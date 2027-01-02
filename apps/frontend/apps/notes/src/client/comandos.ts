@@ -278,10 +278,12 @@ const MAX_CONSULTA = 20;
 /**
  * Si el texto del bloque antes del cursor acaba en una barra que abre el menú,
  * lo escrito tras ella (la consulta, quizá vacía); si no, null. La barra vale al
- * principio o detrás de un blanco: «a/b» o una URL no son comandos.
+ * principio o detrás de un blanco: «a/b» o una URL no son comandos. La consulta
+ * admite espacios simples en medio («/título 1», «/lista numerada»), pero una barra
+ * seguida de espacio («/ »), dos espacios seguidos, otra barra o un salto la cierran.
  */
 export function consultaDeBarra(antes: string): string | null {
-  const m = /(?:^|\s)\/([^\s/]*)$/.exec(antes.replace(/\u00a0/g, ' '));
+  const m = /(?:^|\s)\/(|[^\s/](?:[^\s/]| [^\s/])* ?)$/.exec(antes.replace(/\u00a0/g, ' '));
   if (!m) return null;
   const q = m[1] ?? '';
   return q.length <= MAX_CONSULTA ? q : null;

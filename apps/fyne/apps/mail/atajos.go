@@ -51,6 +51,16 @@ func (b *Buzon) Atajos(c fyne.Canvas) {
 	c.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyComma, Modifier: fyne.KeyModifierShortcutDefault}, func(s fyne.Shortcut) {
 		b.AtajoPersonalizado(s)
 	})
+	// Lo elegido de un correo. Con el foco en un campo, el atajo es del campo.
+	c.AddShortcut(&fyne.ShortcutCopy{}, func(fyne.Shortcut) { b.copiarLoElegido() })
+}
+
+// copiarLoElegido copia lo elegido en el original o en un adjunto, si está abierto —al soltar el
+// ratón fuera del cuadro este pierde el foco, y con él su atajo—, o en el correo.
+func (b *Buzon) copiarLoElegido() {
+	if b.escrito == nil || !b.escritoVivo() || !b.escrito.copiar() {
+		b.P.Lector.CopiarElegido()
+	}
 }
 
 // Atajo atiende una tecla suelta. Devuelve si era suya.
@@ -80,13 +90,12 @@ func (b *Buzon) Atajo(c fyne.Canvas, r rune) bool {
 	case '/':
 		b.P.Bandeja.EnfocarBusqueda()
 	case 'j', 'k':
-		b.moverCursor(r == 'j')
+		b.moverCursor(r == 'j', true)
 	case 'u': // volver a la lista; Escape ya es de los diálogos y los menús
 		if !hay {
 			return false
 		}
-		b.cerrarHilo()
-		b.P.Refrescar()
+		b.cerrarLector()
 	case 'r', 'a', 'f', 'F':
 		return b.atajoDeRespuesta(r, abierta, hay)
 	case 'x', 'l', 'v':
@@ -259,7 +268,7 @@ func (b *Buzon) marcarCursor() bool {
 // cursor: tras archivar, esa posición ya la ocupa la siguiente (como Gmail). Bajar
 // desde la última cargada, si quedan páginas, pide la siguiente y abre la que llega
 // (`seguirTrasPagina`), como `pasoDelCursor` de la web.
-func (b *Buzon) moverCursor(siguiente bool) {
+func (b *Buzon) moverCursor(siguiente, enfocar bool) {
 	convs := b.P.Bandeja.Conversaciones
 	if len(convs) == 0 {
 		return
@@ -283,7 +292,20 @@ func (b *Buzon) moverCursor(siguiente bool) {
 	if convs[destino].HiloID != b.hiloID {
 		b.Abrir(convs[destino])
 	}
+	if enfocar {
+		b.P.Bandeja.EnfocarFila(destino)
+		return
+	}
 	b.P.Bandeja.VerFila(destino)
+}
+
+// cerrarLector vuelve a la lista con el foco en la fila de lo que se cerró, o en la
+// primera si ya no está: el teclado no empieza de nuevo por arriba de la página.
+func (b *Buzon) cerrarLector() {
+	i := max(b.indiceAbierta(), 0)
+	b.cerrarHilo()
+	b.P.Refrescar()
+	b.P.Bandeja.EnfocarFila(i)
 }
 
 // indiceAbierta es la fila de la conversación abierta en la lista; -1 si no hay

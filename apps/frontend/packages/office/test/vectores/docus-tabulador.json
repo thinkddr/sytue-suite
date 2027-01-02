@@ -1,0 +1,171 @@
+{
+  "version": 1,
+  "nota": "La tecla Tab (y Mayús+Tab, «atras») en Docus: `canvas/teclaTab.ts` y `tecla_tab.go`. «desde» y «hasta» son [bloque de texto, posición]; «elegido», lo que queda seleccionado. Los escribe la prueba de Go con SYTUE_ACTUALIZAR=1.",
+  "casos": [
+    {
+      "nombre": "en mitad de un párrafo",
+      "antes": "<p>hola mundo</p>",
+      "desde": [0, 4],
+      "hasta": [0, 4],
+      "sale": "<p style=\"white-space: pre-wrap; tab-size: 48px;\">hola\t mundo</p>",
+      "elegido": ""
+    },
+    {
+      "nombre": "al principio de un párrafo",
+      "antes": "<p>hola</p>",
+      "desde": [0, 0],
+      "hasta": [0, 0],
+      "sale": "<p style=\"white-space: pre-wrap; tab-size: 48px;\">\thola</p>",
+      "elegido": ""
+    },
+    {
+      "nombre": "en un título",
+      "antes": "<h2>Título</h2>",
+      "desde": [0, 6],
+      "hasta": [0, 6],
+      "sale": "<h2 style=\"white-space: pre-wrap; tab-size: 48px;\">Título\t</h2>",
+      "elegido": ""
+    },
+    {
+      "nombre": "sustituye a lo elegido",
+      "antes": "<p>hola <b>mundo</b></p>",
+      "desde": [0, 5],
+      "hasta": [0, 10],
+      "sale": "<p style=\"white-space: pre-wrap; tab-size: 48px;\">hola \t</p>",
+      "elegido": ""
+    },
+    {
+      "nombre": "los blancos que no se veían siguen sin verse",
+      "antes": "<p>hola\n   gran  mundo</p>",
+      "desde": [0, 4],
+      "hasta": [0, 4],
+      "sale": "<p style=\"white-space: pre-wrap; tab-size: 48px;\">hola\t gran mundo</p>",
+      "elegido": ""
+    },
+    {
+      "nombre": "el segundo, en un párrafo que ya los conserva",
+      "antes": "<p style=\"white-space: pre-wrap; tab-size: 48px;\">a\tb  c</p>",
+      "desde": [0, 3],
+      "hasta": [0, 3],
+      "sale": "<p style=\"white-space: pre-wrap; tab-size: 48px;\">a\tb\t  c</p>",
+      "elegido": ""
+    },
+    {
+      "nombre": "con las paradas del documento",
+      "antes": "<p style=\"white-space: pre-wrap; tab-size: 47.2px;\">a\tb</p><p>cd</p>",
+      "desde": [1, 1],
+      "hasta": [1, 1],
+      "sale": "<p style=\"white-space: pre-wrap; tab-size: 47.2px;\">a\tb</p><p style=\"white-space: pre-wrap; tab-size: 47.2px;\">c\td</p>",
+      "elegido": ""
+    },
+    {
+      "nombre": "en mitad de un elemento de lista",
+      "antes": "<ul><li>Uno</li><li>Dos</li></ul>",
+      "desde": [1, 3],
+      "hasta": [1, 3],
+      "sale": "<ul><li>Uno</li><li style=\"white-space: pre-wrap; tab-size: 48px;\">Dos\t</li></ul>",
+      "elegido": ""
+    },
+    {
+      "nombre": "al principio de un elemento, lo mete un nivel",
+      "antes": "<ul><li>Uno</li><li>Dos</li></ul>",
+      "desde": [1, 0],
+      "hasta": [1, 0],
+      "sale": "<ul><li>Uno<ul><li>Dos</li></ul></li></ul>",
+      "elegido": ""
+    },
+    {
+      "nombre": "Mayús en un elemento, lo saca",
+      "antes": "<ul><li>Uno<ul><li>Dos</li></ul></li></ul>",
+      "desde": [1, 2],
+      "hasta": [1, 2],
+      "atras": true,
+      "sale": "<ul><li>Uno</li><li>Dos</li></ul>",
+      "elegido": ""
+    },
+    {
+      "nombre": "varios párrafos se sangran",
+      "antes": "<p>Uno</p><p>Dos</p>",
+      "desde": [0, 1],
+      "hasta": [1, 2],
+      "sale": "<p style=\"margin-left: 40px;\">Uno</p><p style=\"margin-left: 40px;\">Dos</p>",
+      "elegido": "noDo"
+    },
+    {
+      "nombre": "Mayús en un párrafo le quita sangría",
+      "antes": "<p style=\"margin-left: 40px;\">Uno</p>",
+      "desde": [0, 2],
+      "hasta": [0, 2],
+      "atras": true,
+      "sale": "<p>Uno</p>",
+      "elegido": ""
+    },
+    {
+      "nombre": "Mayús en un párrafo sin sangría no hace nada",
+      "antes": "<p>Uno</p>",
+      "desde": [0, 2],
+      "hasta": [0, 2],
+      "atras": true,
+      "sale": "<p>Uno</p>",
+      "elegido": ""
+    },
+    {
+      "nombre": "de una celda a la siguiente",
+      "antes": "<table><tbody><tr><td>A1</td><td>B1</td></tr><tr><td>A2</td><td>B2</td></tr></tbody></table><p>fin</p>",
+      "desde": [0, 1],
+      "hasta": [0, 1],
+      "sale": "<table><tbody><tr><td>A1</td><td>B1</td></tr><tr><td>A2</td><td>B2</td></tr></tbody></table><p>fin</p>",
+      "elegido": "B1"
+    },
+    {
+      "nombre": "de una fila a la siguiente",
+      "antes": "<table><tbody><tr><td>A1</td><td>B1</td></tr><tr><td>A2</td><td>B2</td></tr></tbody></table><p>fin</p>",
+      "desde": [1, 0],
+      "hasta": [1, 0],
+      "sale": "<table><tbody><tr><td>A1</td><td>B1</td></tr><tr><td>A2</td><td>B2</td></tr></tbody></table><p>fin</p>",
+      "elegido": "A2"
+    },
+    {
+      "nombre": "Mayús, a la celda anterior",
+      "antes": "<table><tbody><tr><td>A1</td><td>B1</td></tr><tr><td>A2</td><td>B2</td></tr></tbody></table><p>fin</p>",
+      "desde": [2, 1],
+      "hasta": [2, 1],
+      "atras": true,
+      "sale": "<table><tbody><tr><td>A1</td><td>B1</td></tr><tr><td>A2</td><td>B2</td></tr></tbody></table><p>fin</p>",
+      "elegido": "B1"
+    },
+    {
+      "nombre": "Mayús en la primera celda se queda",
+      "antes": "<table><tbody><tr><td>A1</td><td>B1</td></tr><tr><td>A2</td><td>B2</td></tr></tbody></table><p>fin</p>",
+      "desde": [0, 1],
+      "hasta": [0, 1],
+      "atras": true,
+      "sale": "<table><tbody><tr><td>A1</td><td>B1</td></tr><tr><td>A2</td><td>B2</td></tr></tbody></table><p>fin</p>",
+      "elegido": ""
+    },
+    {
+      "nombre": "en la última celda nace una fila",
+      "antes": "<table><tbody><tr><td>A1</td><td>B1</td></tr><tr><td>A2</td><td>B2</td></tr></tbody></table><p>fin</p>",
+      "desde": [3, 2],
+      "hasta": [3, 2],
+      "sale": "<table><tbody><tr><td>A1</td><td>B1</td></tr><tr><td>A2</td><td>B2</td></tr><tr><td><br></td><td><br></td></tr></tbody></table><p>fin</p>",
+      "elegido": ""
+    },
+    {
+      "nombre": "una celda de varios párrafos",
+      "antes": "<table><tbody><tr><td>A</td><td><p>B</p><p>C</p></td></tr></tbody></table>",
+      "desde": [0, 0],
+      "hasta": [0, 0],
+      "sale": "<table><tbody><tr><td>A</td><td><p>B</p><p>C</p></td></tr></tbody></table>",
+      "elegido": "BC"
+    },
+    {
+      "nombre": "en el encabezado de la tabla",
+      "antes": "<table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>C</td><td>D</td></tr></tbody></table>",
+      "desde": [1, 1],
+      "hasta": [1, 1],
+      "sale": "<table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>C</td><td>D</td></tr></tbody></table>",
+      "elegido": "C"
+    }
+  ]
+}

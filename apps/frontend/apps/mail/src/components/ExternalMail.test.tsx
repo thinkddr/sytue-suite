@@ -430,6 +430,15 @@ test('la lista nombra la cuenta de iCloud como iCloud Mail, no como IMAP', async
   expect(filas[1]).toContain('ana@example.org · IMAP');
 });
 
+// En el teléfono el texto va en su propia fila: al lado de tres botones la dirección se
+// partía letra a letra (visto a 390 px en Chromium; aquí no hay geometría que medir).
+test('en el teléfono, los datos de la cuenta no comparten fila con sus botones', async () => {
+  await abrir();
+  const datos = document.querySelector('[data-instance] > div');
+  expect(datos?.textContent).toContain('ana@example.org');
+  expect(datos?.classList.contains('max-md:basis-full')).toBe(true);
+});
+
 // Una contraseña de app revocada en account.apple.com: «Volver a iniciar sesión»
 // (desde el lateral o desde la franja de la carpeta, AvisoExterno) abre el formulario
 // de iCloud con su dirección, no el de IMAP. VISTO EN ROJO (2026-11-06) sin

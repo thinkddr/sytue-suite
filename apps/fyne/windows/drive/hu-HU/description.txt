@@ -1,0 +1,20 @@
+Fájlok és együttműködés saját márkanév alatt.
+
+• Feltöltés, rendszerezés és megosztás ellenőrzött hivatkozásokkal (jogosultság és lejárat).
+• Kliensoldali, posztkvantum titkosított széf, a Sytue ID-jával feloldva.
+• Külső tárhely csatlakoztatása: Google Drive, OneDrive, S3, WebDAV vagy saját NAS.
+• Európai régiókban futó S3-tárhely beépített megjelenítőkkel és PDF-eszközökkel.
+• Saját meghajtó, csapatmeghajtók, velem megosztott, kitűzött mappák, legutóbbiak, kedvencek és kereshető kuka tömeges visszaállítással.
+• Megosztási hivatkozások két szinttel (megtekintés vagy szerkesztés), jelszóval és lejárattal, valamint érzékenységi címkék a nem kívánt nyilvános linkek tiltásához.
+• Verzióelőzmények visszaállítással és egymás melletti verzió-összehasonlítással.
+• Beépített megjelenítők letöltés nélkül: képek nagyítással, forgatással és diavetítéssel, formázott Markdown, CSV-táblák, PDF és ZIP előnézet/kicsomagolás.
+• Egyszerű szöveges fájlok helyben létrehozása és szerkesztése, vagy irodai dokumentumok megnyitása a Docus, Calcus, Diapos és CertiPDF alkalmazásokban.
+• PDF-oldalak rendezése közvetlenül a Drive-ból: kijelölés, átrendezés, törlés, forgatás, számozás, vízjel, élőfejek és élőlábak.
+• Kliensoldali posztkvantum titkosított széf (age-MLKEM768-X25519), egyszeri feloldással a Sytue ID-val és a csomagban megosztva.
+• Saját tárhely csatlakoztatása: Google Drive, Microsoft OneDrive, S3-tárolók, WebDAV vagy helyi NAS Sytue-alagúton keresztül.
+• Tárhelyeszközök: fájltípus szerinti szűrés, mappaméretek, duplikátumkereső, legnagyobb helyfoglalók és mappalista exportálása CSV-be.
+• Megosztás egy Rooms-csatornára, csatolás a Mailben a fájl megkettőzése nélkül, vagy videó másolása közvetlenül a Sytue Castba.
+• S3-tárhely európai régiókban, a kvótája mindig látható.
+• Offline várólista a natív alkalmazásban és keresés a teljes programcsomagban.
+
+Titkosítás átvitel közben (TLS 1.3). A Sytue infrastruktúrája az EU-ban található. A külső szolgáltatások helye a szolgáltatójuktól függ.

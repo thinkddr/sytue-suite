@@ -81,6 +81,11 @@ type MiniMes struct {
 	// Puntos son los colores de lo que hay cada día, por `claveDia`. Sobre la Superficie
 	// no se pintan: ahí solo se elige una fecha.
 	Puntos map[int][]color.NRGBA
+
+	// trans es la transición de cambio de mes compartida con quien monta el mini-mes
+	// (el lateral o el desplegable del formulario). nil: en reposo.
+	trans    *transicionMes
+	renderer *miniMesRenderer
 }
 
 // enFranja dice si el día va en la banda de la semana visible.
@@ -93,6 +98,36 @@ func (m *MiniMes) enFranja(d time.Time) bool {
 		return false
 	}
 	return !m.SinFinesDeSemana || (int(d.In(loc).Weekday())+6)%7 < 5
+}
+
+// fondoVelo es el token del fondo sólido sobre el que vive el mini-mes, para fundir la
+// entrada del mes nuevo sin rasterizar mapas de bits.
+func (m *MiniMes) fondoVelo() string {
+	if m.Superficie {
+		return "menu-surface"
+	}
+	return "sidebar-bg"
+}
+
+func (m *MiniMes) dxTransicion() float32 {
+	if m.trans == nil {
+		return 0
+	}
+	return m.trans.dx()
+}
+
+func (m *MiniMes) alfaVeloTransicion() float32 {
+	if m.trans == nil {
+		return 0
+	}
+	return m.trans.alfaVelo()
+}
+
+// refrescarRejilla recoloca y repinta solo la rejilla de días durante una transición de mes.
+func (m *MiniMes) refrescarRejilla() {
+	if r := m.renderer; r != nil && r.rejilla != nil {
+		r.rejilla.recolocar()
+	}
 }
 
 // tinta es el token de color de la pieza: el del lateral, o su equivalente sobre una
@@ -144,7 +179,7 @@ func MedidaMiniMes() fyne.Size {
 	return fyne.NewSize(0, alto)
 }
 
-// CreateRenderer arma cabecera, iniciales y 42 días.
+// CreateRenderer arma cabecera, iniciales y 42 días dentro de una rejilla recortada.
 func (m *MiniMes) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &miniMesRenderer{
@@ -157,7 +192,7 @@ func (m *MiniMes) CreateRenderer() fyne.WidgetRenderer {
 	r.franja = canvas.NewRectangle(tema.Color(m.tinta("sidebar-hover-bg"), v))
 	r.franja.CornerRadius = tema.RadioMD
 	r.franja.Hide()
-	r.objetos = []fyne.CanvasObject{r.titulo, r.franja}
+	r.objetos = []fyne.CanvasObject{r.titulo}
 	// Las flechas del mini-mes son `h-6 w-6` sobre el cromo, con su aro BLANCO: el
 	// azul global no contrasta sobre la tinta, que es lo que dice SidebarItem. Por eso
 	// van con `ui.NuevaAccionLateral`, que es justo esa pieza del catálogo.
@@ -183,10 +218,11 @@ func (m *MiniMes) CreateRenderer() fyne.WidgetRenderer {
 		r.objetos = append(r.objetos, s)
 	}
 	for _, d := range Dias(m.Cursor, m.zona()) {
-		b := nuevoDiaMini(m, d)
-		r.dias = append(r.dias, b)
-		r.objetos = append(r.objetos, b)
+		r.dias = append(r.dias, nuevoDiaMini(m, d))
 	}
+	r.rejilla = nuevaRejillaMini(m, r.franja, r.dias)
+	r.objetos = append(r.objetos, r.rejilla)
+	m.renderer = r
 	return r
 }
 
@@ -203,15 +239,20 @@ type miniMesRenderer struct {
 	antes, despues fyne.CanvasObject
 	iniciales      []*canvas.Text
 	dias           []*diaMini
+	rejilla        *rejillaMini
 	objetos        []fyne.CanvasObject
 }
 
 func (r *miniMesRenderer) MinSize() fyne.Size           { return MedidaMiniMes() }
 func (r *miniMesRenderer) Objects() []fyne.CanvasObject { return r.objetos }
-func (r *miniMesRenderer) Destroy()                     {}
+func (r *miniMesRenderer) Destroy() {
+	if r.m.renderer == r {
+		r.m.renderer = nil
+	}
+}
 
-// Layout coloca cabecera, iniciales y días. El ancho de columna sale de `Rejilla` con
-// el ancho ÚTIL (el del bloque menos su `px-1` a cada lado).
+// Layout coloca cabecera, iniciales y la rejilla de días. El ancho de columna sale de
+// `Rejilla` con el ancho ÚTIL (el del bloque menos su `px-1` a cada lado).
 func (r *miniMesRenderer) Layout(t fyne.Size) {
 	util := max(t.Width-2*RellenoMiniMes, 0)
 	altoCab := max(tema.TextoSM.Linea, LadoChevronMini)
@@ -234,29 +275,8 @@ func (r *miniMesRenderer) Layout(t fyne.Size) {
 		ui.ColocarTexto(s, tema.Texto2XS, col+(cuadriculaMini.AnchoColumna(util)-ancho)/2, y+(AltoInicialMini-tema.Texto2XS.Linea)/2)
 	}
 	y += AltoInicialMini
-	ancho := cuadriculaMini.AnchoColumna(util)
-	desde, hasta := -1, -1
-	for i, b := range r.dias {
-		fila, col := i/7, i%7
-		b.Move(fyne.NewPos(RellenoMiniMes+cuadriculaMini.X(util, col), y+float32(fila)*AltoDiaMini))
-		b.Resize(fyne.NewSize(ancho, AltoDiaMini))
-		if r.m.enFranja(b.dia) {
-			if desde < 0 {
-				desde = i
-			}
-			hasta = i
-		}
-	}
-	// La semana visible cae en una sola fila: la banda va de su primer día al último.
-	if desde < 0 {
-		r.franja.Hide()
-		return
-	}
-	x0 := RellenoMiniMes + cuadriculaMini.X(util, desde%7)
-	x1 := RellenoMiniMes + cuadriculaMini.X(util, hasta%7) + ancho
-	r.franja.Move(fyne.NewPos(x0, y+float32(desde/7)*AltoDiaMini))
-	r.franja.Resize(fyne.NewSize(x1-x0, AltoDiaMini))
-	r.franja.Show()
+	r.rejilla.Move(fyne.NewPos(0, y))
+	r.rejilla.Resize(fyne.NewSize(t.Width, 6*AltoDiaMini))
 }
 
 func (r *miniMesRenderer) Refresh() {
@@ -267,6 +287,108 @@ func (r *miniMesRenderer) Refresh() {
 	for _, s := range r.iniciales {
 		s.Color = tema.Color(r.m.tinta("sidebar-fg-muted"), v)
 	}
+	for _, o := range r.objetos {
+		o.Refresh()
+	}
+}
+
+// rejillaMini envuelve la banda de semana, los 42 días y el velo de transición del
+// mini-mes para recortar (`IsClip`) el deslizamiento horizontal sin recortar los aros de
+// foco de las flechas de la cabecera.
+type rejillaMini struct {
+	widget.BaseWidget
+	m        *MiniMes
+	franja   *canvas.Rectangle
+	dias     []*diaMini
+	renderer *rejillaMiniRenderer
+}
+
+var _ fyne.Widget = (*rejillaMini)(nil)
+
+func nuevaRejillaMini(m *MiniMes, franja *canvas.Rectangle, dias []*diaMini) *rejillaMini {
+	g := &rejillaMini{m: m, franja: franja, dias: dias}
+	g.ExtendBaseWidget(g)
+	return g
+}
+
+func (g *rejillaMini) recolocar() {
+	if r := g.renderer; r != nil {
+		r.Layout(g.Size())
+		canvas.Refresh(g)
+	}
+}
+
+func (g *rejillaMini) CreateRenderer() fyne.WidgetRenderer {
+	velo := canvas.NewRectangle(color.NRGBA{})
+	velo.Hide()
+	r := &rejillaMiniRenderer{g: g, velo: velo}
+	r.objetos = make([]fyne.CanvasObject, 0, len(g.dias)+2)
+	r.objetos = append(r.objetos, g.franja)
+	for _, b := range g.dias {
+		r.objetos = append(r.objetos, b)
+	}
+	r.objetos = append(r.objetos, velo)
+	g.renderer = r
+	return r
+}
+
+type rejillaMiniRenderer struct {
+	g       *rejillaMini
+	velo    *canvas.Rectangle
+	objetos []fyne.CanvasObject
+}
+
+// IsClip recorta el desplazamiento horizontal del cambio de mes (`overflow-x-clip`).
+func (r *rejillaMiniRenderer) IsClip() {}
+
+func (r *rejillaMiniRenderer) MinSize() fyne.Size           { return fyne.NewSize(0, 6*AltoDiaMini) }
+func (r *rejillaMiniRenderer) Objects() []fyne.CanvasObject { return r.objetos }
+func (r *rejillaMiniRenderer) Destroy() {
+	if r.g.renderer == r {
+		r.g.renderer = nil
+	}
+}
+
+func (r *rejillaMiniRenderer) Layout(t fyne.Size) {
+	util := max(t.Width-2*RellenoMiniMes, 0)
+	ancho := cuadriculaMini.AnchoColumna(util)
+	dx := r.g.m.dxTransicion()
+	desde, hasta := -1, -1
+	for i, b := range r.g.dias {
+		fila, col := i/7, i%7
+		b.Move(fyne.NewPos(RellenoMiniMes+cuadriculaMini.X(util, col)+dx, float32(fila)*AltoDiaMini))
+		b.Resize(fyne.NewSize(ancho, AltoDiaMini))
+		if r.g.m.enFranja(b.dia) {
+			if desde < 0 {
+				desde = i
+			}
+			hasta = i
+		}
+	}
+	// La semana visible cae en una sola fila: la banda va de su primer día al último.
+	if desde < 0 {
+		r.g.franja.Hide()
+	} else {
+		x0 := RellenoMiniMes + cuadriculaMini.X(util, desde%7) + dx
+		x1 := RellenoMiniMes + cuadriculaMini.X(util, hasta%7) + ancho + dx
+		r.g.franja.Move(fyne.NewPos(x0, float32(desde/7)*AltoDiaMini))
+		r.g.franja.Resize(fyne.NewSize(x1-x0, AltoDiaMini))
+		r.g.franja.Show()
+	}
+	if alfa := r.g.m.alfaVeloTransicion(); alfa > 0 {
+		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+		r.velo.FillColor = colorConAlfa(tema.Color(r.g.m.fondoVelo(), v), alfa)
+		r.velo.Move(fyne.NewPos(0, 0))
+		r.velo.Resize(t)
+		r.velo.Show()
+		r.velo.Refresh()
+	} else {
+		r.velo.Hide()
+	}
+}
+
+func (r *rejillaMiniRenderer) Refresh() {
+	r.Layout(r.g.Size())
 	for _, o := range r.objetos {
 		o.Refresh()
 	}

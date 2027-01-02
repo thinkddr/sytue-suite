@@ -28,6 +28,7 @@ func htmlDibujo(respaldo string) string {
 }
 
 func TestDibujoViajaComoImagenDeRespaldoAOfficeYNoComoTextoSuelto(t *testing.T) {
+	t.Parallel()
 	for _, caso := range []struct {
 		format        BlobFormat
 		ext, media, c string
@@ -61,6 +62,7 @@ func TestDibujoViajaComoImagenDeRespaldoAOfficeYNoComoTextoSuelto(t *testing.T) 
 }
 
 func TestDibujoSinRespaldoDejaUnMarcadorConElTextoAlternativo(t *testing.T) {
+	t.Parallel()
 	for _, format := range []BlobFormat{FormatOOXML, FormatODF} {
 		data, _, _, err := Export(KindDocument, "", stateWithContent(t, "doc:html", htmlDibujo("")), format)
 		if err != nil {
@@ -88,6 +90,7 @@ func TestDibujoSinRespaldoDejaUnMarcadorConElTextoAlternativo(t *testing.T) {
 }
 
 func TestDibujoEnPDFQuedaComoMarcadorConElTextoAlternativo(t *testing.T) {
+	t.Parallel()
 	// El PDF de Docus es de texto: sin imágenes, el dibujo deja su marcador y NO el texto del SVG.
 	data, _, _, err := Export(KindDocument, "", stateWithContent(t, "doc:html", htmlDibujo(onePxPNG)), FormatPDF)
 	if err != nil {
@@ -101,6 +104,7 @@ func TestDibujoEnPDFQuedaComoMarcadorConElTextoAlternativo(t *testing.T) {
 }
 
 func TestDibujoNoArrastraUnaFiguraAjena(t *testing.T) {
+	t.Parallel()
 	// Una <figure> normal sigue recorriéndose como siempre (su texto sale).
 	data, _, _, err := Export(KindDocument, "", stateWithContent(t, "doc:html", `<figure><p>Pie de figura</p></figure>`), FormatOOXML)
 	if err != nil {
@@ -156,6 +160,7 @@ func svgDe(t *testing.T, files map[string][]byte) string {
 }
 
 func TestDibujoLlevaSuSVGVectorialSaneadoADocxYOdt(t *testing.T) {
+	t.Parallel()
 	for _, format := range []BlobFormat{FormatOOXML, FormatODF} {
 		files := exportaVectorial(t, format)
 		svg := svgDe(t, files)
@@ -177,6 +182,7 @@ func TestDibujoLlevaSuSVGVectorialSaneadoADocxYOdt(t *testing.T) {
 }
 
 func TestDocxDeclaraElSvgBlipConElPNGDeRespaldo(t *testing.T) {
+	t.Parallel()
 	files := exportaVectorial(t, FormatOOXML)
 	doc := string(files["word/document.xml"])
 	mustContain(t, "docx", doc, `<asvg:svgBlip xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main" r:embed="rId`)
@@ -198,6 +204,7 @@ func TestDocxDeclaraElSvgBlipConElPNGDeRespaldo(t *testing.T) {
 }
 
 func TestOdtPoneElSvgAntesDelPNGEnElMismoMarco(t *testing.T) {
+	t.Parallel()
 	files := exportaVectorial(t, FormatODF)
 	c := string(files["content.xml"])
 	i, j := strings.Index(c, `.svg" xlink:type`), strings.Index(c, `.png" xlink:type`)
@@ -210,6 +217,7 @@ func TestOdtPoneElSvgAntesDelPNGEnElMismoMarco(t *testing.T) {
 // Ida y vuelta: lo exportado por Sytue vuelve a ser un dibujo EDITABLE (escena intacta), con su
 // SVG saneado y el PNG de respaldo, y no una imagen suelta ni dos.
 func TestDibujoVuelveComoDibujoEditableAlImportar(t *testing.T) {
+	t.Parallel()
 	for _, caso := range []struct {
 		format BlobFormat
 		ext    string
@@ -252,6 +260,7 @@ func TestDibujoVuelveComoDibujoEditableAlImportar(t *testing.T) {
 
 // Un SVG de terceros (sin la escena de Sytue) NO se convierte en dibujo ni entra como <img>.
 func TestUnSvgAjenoNoSeVuelveDibujo(t *testing.T) {
+	t.Parallel()
 	if got := dibujoDesdeSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><script>x</script></svg>`), onePxPNG, 10, 10, ""); got != "" {
 		t.Fatalf("un SVG ajeno salió como dibujo: %s", got)
 	}
@@ -267,6 +276,7 @@ func TestUnSvgAjenoNoSeVuelveDibujo(t *testing.T) {
 }
 
 func TestHTMLConservaElSVGDelDibujoYMarkdownDejaElTextoAlternativo(t *testing.T) {
+	t.Parallel()
 	data, _, _, err := Export(KindDocument, "", stateWithContent(t, "doc:html", htmlDibujo(onePxPNG)), FormatHTML)
 	if err != nil {
 		t.Fatal(err)
@@ -289,6 +299,7 @@ func TestHTMLConservaElSVGDelDibujoYMarkdownDejaElTextoAlternativo(t *testing.T)
 // LibreOffice en el contenedor de los agentes (`soffice --convert-to pdf`). Sin la variable no
 // hace nada.
 func TestDibujoEscribeParaLibreOffice(t *testing.T) {
+	t.Parallel()
 	dir := os.Getenv("SYTUE_DIBUJO_SALIDA")
 	if dir == "" {
 		t.Skip("solo con SYTUE_DIBUJO_SALIDA")

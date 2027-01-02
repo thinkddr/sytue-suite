@@ -14,6 +14,11 @@
 // pasan por tablas que viven en otra parte del documento.
 package pdf
 
+import (
+	"fmt"
+	"slices"
+)
+
 // Marcador es una entrada del índice, ya aplanada con su nivel.
 //
 // Se entrega en una lista plana y no en un árbol porque es lo que la interfaz
@@ -81,6 +86,95 @@ func (d *PDFDoc) IndiceDelDocumento() []Marcador {
 		out = append(out, m)
 	})
 	return out
+}
+
+// PaginasDeMarcadores devuelve las páginas (0-based, ordenadas y sin duplicados) cubiertas por
+// los marcadores elegidos por su índice (0-based en preorden, el mismo orden de IndiceDelDocumento).
+// Cada marcador abarca desde su página (o la del primer descendiente con destino) hasta la página
+// anterior al siguiente marcador hermano o de nivel superior (o el final del documento).
+func PaginasDeMarcadores(doc *PDFDoc, indices []int) ([]int, error) {
+	if doc == nil {
+		return nil, inputError("The PDF is missing.")
+	}
+	return PaginasDeMarcadoresEnIndice(doc.IndiceDelDocumento(), doc.Vista().NumPaginas(), indices)
+}
+
+// PaginasDeMarcadoresEnIndice calcula las páginas (0-based, ordenadas y sin duplicados) cubiertas
+// por los marcadores de `indices` sobre un índice plano en preorden y un total de páginas dados.
+func PaginasDeMarcadoresEnIndice(marcadores []Marcador, totalPaginas int, indices []int) ([]int, error) {
+	if len(indices) == 0 {
+		return nil, inputError("Choose at least one bookmark.")
+	}
+	if len(marcadores) == 0 {
+		return nil, inputError("This document has no bookmarks.")
+	}
+	if totalPaginas <= 0 {
+		return nil, inputError("This document has no pages.")
+	}
+	elegidas := map[int]bool{}
+	for _, idx := range indices {
+		if idx < 0 || idx >= len(marcadores) {
+			return nil, inputError(fmt.Sprintf("Bookmark %d does not exist.", idx+1))
+		}
+		inicio, fin, ok := rangoDeMarcador(marcadores, totalPaginas, idx)
+		if !ok {
+			continue
+		}
+		for p := inicio; p <= fin; p++ {
+			elegidas[p] = true
+		}
+	}
+	if len(elegidas) == 0 {
+		return nil, inputError("The selected bookmarks do not point to any page.")
+	}
+	out := make([]int, 0, len(elegidas))
+	for p := range elegidas {
+		out = append(out, p)
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+// rangoDeMarcador devuelve el tramo [inicio, fin] (0-based, ambos incluidos) del marcador idx.
+func rangoDeMarcador(marcadores []Marcador, totalPaginas, idx int) (inicio, fin int, ok bool) {
+	valido := func(p int) bool { return p >= 0 && p < totalPaginas }
+	nivel := marcadores[idx].Nivel
+	// Donde acaba el subárbol del marcador idx (primer hermano o ancestro siguiente).
+	trasSubarbol := idx + 1
+	for trasSubarbol < len(marcadores) && marcadores[trasSubarbol].Nivel > nivel {
+		trasSubarbol++
+	}
+	inicio = -1
+	maxDesc := -1
+	if valido(marcadores[idx].Pagina) {
+		inicio = marcadores[idx].Pagina
+		maxDesc = inicio
+	}
+	for d := idx + 1; d < trasSubarbol; d++ {
+		if p := marcadores[d].Pagina; valido(p) {
+			if inicio < 0 {
+				inicio = p
+			}
+			if p > maxDesc {
+				maxDesc = p
+			}
+		}
+	}
+	if inicio < 0 {
+		return 0, 0, false
+	}
+	// Primer marcador posterior al subárbol con destino válido: fija el corte.
+	fin = totalPaginas - 1
+	for k := trasSubarbol; k < len(marcadores); k++ {
+		if p := marcadores[k].Pagina; valido(p) {
+			fin = max(inicio, p-1)
+			break
+		}
+	}
+	if maxDesc > fin {
+		fin = maxDesc
+	}
+	return inicio, fin, true
 }
 
 // marcadorDe lee uno, sin decir en qué nivel está.

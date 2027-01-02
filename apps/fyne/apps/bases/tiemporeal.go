@@ -317,6 +317,9 @@ func (p *Pantalla) latiendo(ctx context.Context, base string, rt *enVivo) {
 	}
 }
 
+// Cerrar detiene el flujo en tiempo real y el latido de la base abierta, si la hay.
+func (p *Pantalla) Cerrar() { p.dejarDeSeguir(p.abierta) }
+
 // dejarDeSeguir cierra el flujo y el latido de una base que se deja (al volver a la
 // lista o al abrir otra). Al cerrarse el flujo, el servicio quita su presencia.
 func (p *Pantalla) dejarDeSeguir(b *Base) {

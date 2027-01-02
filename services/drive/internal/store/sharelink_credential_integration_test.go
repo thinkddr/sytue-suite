@@ -24,6 +24,7 @@ import (
 )
 
 func TestDriveEnlaceSinCredencialRechazado(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	root, err := store.New(h.Pool).EnsureRoot(tenantCtx("acme"))
 	if err != nil {
@@ -74,6 +75,7 @@ func TestDriveEnlaceSinCredencialRechazado(t *testing.T) {
 // columna YA NO ESTÁ, y que crear y resolver un enlace sigue funcionando sin
 // ella. Borrar la columna y romper los enlaces no sería un arreglo.
 func TestDriveTokenEnClaroYaNoExiste(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := tenantCtx("acme")
 	st := store.New(h.Pool)

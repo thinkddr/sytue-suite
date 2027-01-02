@@ -15,6 +15,8 @@ import { nombreDeRespuesta, nombreOcupado, textoConRespuesta } from './respuesta
 import { conRecordatorio, repartir, type Recordatorio } from './recordatorios.js';
 import { enviaLaTecla } from './teclaEnviar.js';
 import { wavDe } from './voz.js';
+import { debeSonar, SONIDO_POR_DEFECTO } from './sonidoAviso.js';
+import { matchesKeyword } from './mentions.js';
 
 interface Compartido {
   cita: { nombre: string; cuerpo: string; autor: string; quiero: string }[];
@@ -47,6 +49,24 @@ interface Compartido {
     quedan: string[];
   };
   enviar: { mayus: boolean; ctrl: boolean; conCtrl: boolean; quiero: boolean }[];
+  sonido: {
+    nombre: string;
+    clase?: string;
+    nivel?: string;
+    tipo?: string;
+    sinCanal?: boolean;
+    propio?: boolean;
+    personal?: boolean;
+    bloqueado?: boolean;
+    silencio?: boolean;
+    silenciado?: boolean;
+    activo?: boolean;
+    foco?: boolean;
+    directos?: boolean;
+    resto?: boolean;
+    quiero: boolean;
+  }[];
+  palabrasClave: { texto: string; claves: string[]; quiero: boolean }[];
   voz: { pcm: number[]; wav: string };
 }
 
@@ -144,6 +164,32 @@ describe('los mismos casos que la app nativa', () => {
       expect(enviaLaTecla({ ...e, ctrlKey: c.ctrl }, c.conCtrl)).toBe(c.quiero);
       expect(enviaLaTecla({ ...e, ctrlKey: false, metaKey: c.ctrl }, c.conCtrl)).toBe(c.quiero);
     }
+  });
+
+  test('qué mensajes suenan', () => {
+    for (const c of casos.sonido) {
+      const canal = c.sinCanal
+        ? undefined
+        : {
+            kind: c.clase ?? 'channel',
+            muted: c.silenciado ?? false,
+            notifyLevel: c.nivel ?? 'all',
+          };
+      const suena = debeSonar({ mine: c.propio ?? false, type: c.tipo ?? 'user' }, canal, {
+        personal: c.personal ?? false,
+        canalActivo: c.activo ?? false,
+        ventanaConFoco: c.foco ?? false,
+        bloqueado: c.bloqueado ?? false,
+        silencio: c.silencio ?? false,
+        prefs: {
+          directos: c.directos ?? SONIDO_POR_DEFECTO.directos,
+          resto: c.resto ?? SONIDO_POR_DEFECTO.resto,
+        },
+      });
+      expect(suena, c.nombre).toBe(c.quiero);
+    }
+    for (const c of casos.palabrasClave)
+      expect(matchesKeyword(c.texto, c.claves), `${c.texto} / ${c.claves.join()}`).toBe(c.quiero);
   });
 
   test('el WAV de un mensaje de voz', () => {

@@ -34,6 +34,9 @@ type servicioVivo struct {
 	antesDe func(*api.Photo)
 	// escena contesta las variantes con un paisaje (capturas_test.go).
 	escena bool
+	// imagenes son las de algunas; las demás van a bandas. sinEllas son las que ya no están.
+	imagenes map[string]image.Image
+	sinEllas map[string]bool
 }
 
 func appViva(t *testing.T, n int) (*App, *servicioVivo) {
@@ -41,17 +44,28 @@ func appViva(t *testing.T, n int) (*App, *servicioVivo) {
 	s := &servicioVivo{
 		servicioFalso: &servicioFalso{fotos: fotosDelServicio(n), porPagina: 100},
 		recetas:       map[string]string{}, albumes: map[string][]string{}, pierde: map[string]bool{}, niega: map[string]bool{},
+		imagenes: map[string]image.Image{}, sinEllas: map[string]bool{},
 	}
+	return appSobre(t, s), s
+}
+
+// appSobre es la app con ese servicio delante, ya en la galería.
+func appSobre(t *testing.T, s http.Handler) *App {
+	t.Helper()
 	srv := httptest.NewServer(s)
 	t.Cleanup(srv.Close)
 	test.NewTempApp(t)
 	a := Nueva(api.NewPhotos(srv.URL, nil, nil), vistaDePrueba(t, NuevaFototeca()), nil)
 	a.v.TecaGrande = NuevaFototeca()
 	a.IA = api.NewIA(srv.URL, nil, nil)
+	a.Drive = api.NewDrive(srv.URL, nil, nil)
 	a.lanzar = func(f func()) { f() }
 	a.espera = 0
+	reposo := reposoDeCerca
+	reposoDeCerca = 0
+	t.Cleanup(func() { reposoDeCerca = reposo })
 	a.Arrancar()
-	return a, s
+	return a
 }
 
 func (s *servicioVivo) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -68,6 +82,10 @@ func (s *servicioVivo) conMemoria(w http.ResponseWriter, r *http.Request, partes
 	id, cola := partes[1], strings.Join(partes[2:], "/")
 	if s.niega[r.Method+" "+id] {
 		w.WriteHeader(http.StatusBadGateway)
+		return true
+	}
+	if partes[0] == "assets" && (s.sinEllas[id] || posicion(s.fotos, id) < 0) {
+		w.WriteHeader(http.StatusNotFound)
 		return true
 	}
 	contestar := func(v any) {
@@ -135,6 +153,10 @@ func (s *servicioVivo) conMemoria(w http.ResponseWriter, r *http.Request, partes
 		w.WriteHeader(http.StatusNoContent)
 	case strings.HasPrefix(ruta, "GET assets variants/"):
 		s.pedido = append(s.pedido, ruta+" "+id)
+		if m := s.imagenes[id]; m != nil {
+			_, _ = w.Write(pngDe(m))
+			return true
+		}
 		if s.escena {
 			_, _ = w.Write(pngDe(escena(id, 1024, 768)))
 			return true
@@ -587,13 +609,13 @@ func TestElEditorRehace(t *testing.T) {
 	a, _ := appViva(t, 1)
 	e := abrirEditorVivo(t, a)
 	a.moverAjuste(api.PasoContraste, 0.25)
-	a.anyadirPaso(api.PasoReceta{Tipo: api.PasoEspejo, Eje: "h"})
+	a.espejarMarco("h")
 	a.deshacerEditor()
 	if len(e.receta.Pasos) != 1 {
 		t.Fatalf("deshacer deja %v", e.receta.Pasos)
 	}
 	a.rehacerEditor()
-	if len(e.receta.Pasos) != 2 || e.receta.Pasos[1].Tipo != api.PasoEspejo {
+	if len(e.receta.Pasos) != 2 || e.receta.Pasos[0].Tipo != api.PasoEspejo { // la geometría va delante
 		t.Fatalf("rehacer deja %v", e.receta.Pasos)
 	}
 	a.deshacerEditor()
@@ -640,7 +662,7 @@ func TestFiltrosYEnderezar(t *testing.T) {
 	if e.aviso != a.v.Traduce("editor.saveFailed") || gradosDe(e.receta) != 3.5 || !e.sucia() {
 		t.Errorf("un fallo cualquiera: %q", e.aviso)
 	}
-	if !noEndereza(&api.Error{Status: 400}, e.receta) || noEndereza(&api.Error{Status: 400}, api.RecetaVacia()) || noEndereza(&api.Error{Status: 500}, e.receta) {
+	if !noLaEntiende(&api.Error{Status: 400}) || noLaEntiende(&api.Error{Status: 500}) {
 		t.Error("solo un 400 con enderezado es de un servicio que no lo conoce")
 	}
 }

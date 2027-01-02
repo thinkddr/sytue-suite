@@ -132,6 +132,7 @@ export function PosponerMenu({ locale, onPosponer, rotulo }: Props): JSX.Element
   return (
     <>
       <Dropdown
+        cierraAlElegir
         label={titulo}
         align="end"
         trigger={(p) => (
@@ -150,34 +151,15 @@ export function PosponerMenu({ locale, onPosponer, rotulo }: Props): JSX.Element
           />
         )}
       >
-        {(cerrar) => (
-          <>
-            {opciones.map(({ opcion, fecha }) => (
-              <MenuItem
-                key={opcion}
-                onClick={() => {
-                  cerrar();
-                  onPosponer(fecha);
-                }}
-              >
-                <span class="flex flex-1 items-center justify-between gap-4">
-                  <span>{t(ROTULOS[opcion])}</span>
-                  <span class="text-text-subtle text-sm tabular-nums">
-                    {fechaCorta(locale, fecha)}
-                  </span>
-                </span>
-              </MenuItem>
-            ))}
-            <MenuItem
-              onClick={() => {
-                cerrar();
-                abrirPersonalizada();
-              }}
-            >
-              {t('snooze.custom')}
-            </MenuItem>
-          </>
-        )}
+        {opciones.map(({ opcion, fecha }) => (
+          <MenuItem key={opcion} onClick={() => onPosponer(fecha)}>
+            <span class="flex flex-1 items-center justify-between gap-4">
+              <span>{t(ROTULOS[opcion])}</span>
+              <span class="text-text-subtle text-sm tabular-nums">{fechaCorta(locale, fecha)}</span>
+            </span>
+          </MenuItem>
+        ))}
+        <MenuItem onClick={abrirPersonalizada}>{t('snooze.custom')}</MenuItem>
       </Dropdown>
       <Modal
         open={eligiendo}

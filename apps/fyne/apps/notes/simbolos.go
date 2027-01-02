@@ -6,10 +6,12 @@ package notes
 import (
 	"image/color"
 	"slices"
+	"strings"
 	"unicode/utf8"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/widget"
 
@@ -19,12 +21,12 @@ import (
 
 // «SÍMBOLOS»: el selector de caracteres que no están en el teclado —flechas, signos
 // matemáticos, monedas, la tipografía de las comillas y las rayas, y las marcas de una
-// lista—, con los dieciséis últimos usados arriba («Recientes»). Se abre desde el botón
+// lista—, con una búsqueda y los dieciséis últimos usados arriba («Recientes»). Se abre desde el botón
 // Ω de la barra y desde «/» → «Símbolos…», y escribe el símbolo donde está el cursor,
 // pisando lo seleccionado, en un paso de deshacer.
 //
 // Es un `Popover` (ui.MostrarPopover): se lleva el foco y lo devuelve al cuerpo al
-// cerrarse. Se recorre con las flechas (arriba y abajo van a la misma columna de la fila
+// cerrarse. La rejilla se recorre con las flechas (arriba y abajo van a la misma columna de la fila
 // de al lado, también entre apartados), Inicio y Fin, Intro o Espacio eligen y Escape
 // cierra. Con el dedo, cada casilla mide 44.
 //
@@ -39,17 +41,70 @@ const clavePrefSimbolos = "sytue-notes-simbolos-recientes"
 // MaxRecientesSimbolos es cuántos recuerda.
 const MaxRecientesSimbolos = 16
 
-// CategoriasSimbolos son los apartados fijos, en su orden, con la clave de su rótulo.
+// CategoriasSimbolos son los apartados fijos, en su orden, con la clave de su rótulo, y las
+// palabras con que se busca cada símbolo: las de `CATEGORIAS` en client/simbolos.ts.
 var CategoriasSimbolos = []struct {
 	Clave    string
-	Simbolos []string
+	Simbolos []simboloEmoji
 }{
-	{"editor.symbolsArrows", []string{"←", "→", "↑", "↓", "⇒", "↔"}},
-	{"editor.symbolsMath", []string{"±", "×", "÷", "≠", "≤", "≥", "∞", "√", "∑", "π", "°"}},
-	{"editor.symbolsCurrency", []string{"€", "$", "£", "¥", "₿"}},
-	{"editor.symbolsTypography", []string{"«", "»", "“", "”", "—", "–", "…", "•", "·", "§", "¶", "©", "®", "™"}},
-	{"editor.symbolsMarks", []string{"✓", "✗", "★", "☆", "♥", "⚠", "☐", "☑"}},
+	{"editor.symbolsArrows", []simboloEmoji{
+		{"←", "flecha izquierda arrow left"},
+		{"→", "flecha derecha arrow right"},
+		{"↑", "flecha arriba arrow up"},
+		{"↓", "flecha abajo arrow down"},
+		{"⇒", "implica doble flecha implies double arrow"},
+		{"↔", "flecha doble ida vuelta arrow both"},
+	}},
+	{"editor.symbolsMath", []simboloEmoji{
+		{"±", "mas menos plus minus"},
+		{"×", "por multiplicar times multiply"},
+		{"÷", "entre dividir divide"},
+		{"≠", "distinto no igual not equal"},
+		{"≤", "menor o igual less equal"},
+		{"≥", "mayor o igual greater equal"},
+		{"∞", "infinito infinity"},
+		{"√", "raiz root square"},
+		{"∑", "suma sumatorio sum sigma"},
+		{"π", "pi"},
+		{"°", "grado degree"},
+	}},
+	{"editor.symbolsCurrency", []simboloEmoji{
+		{"€", "euro"},
+		{"$", "dolar dollar"},
+		{"£", "libra pound"},
+		{"¥", "yen yuan"},
+		{"₿", "bitcoin"},
+	}},
+	{"editor.symbolsTypography", []simboloEmoji{
+		{"«", "comillas angulares abrir quote guillemet"},
+		{"»", "comillas angulares cerrar quote guillemet"},
+		{"“", "comillas abrir quote left"},
+		{"”", "comillas cerrar quote right"},
+		{"—", "raya guion largo em dash"},
+		{"–", "semirraya guion medio en dash"},
+		{"…", "puntos suspensivos ellipsis"},
+		{"•", "vineta punto bullet"},
+		{"·", "punto medio middle dot"},
+		{"§", "seccion section"},
+		{"¶", "parrafo calderon pilcrow paragraph"},
+		{"©", "copyright"},
+		{"®", "registrado registered"},
+		{"™", "marca trademark"},
+	}},
+	{"editor.symbolsMarks", []simboloEmoji{
+		{"✓", "visto hecho check tick"},
+		{"✗", "cruz no cross"},
+		{"★", "estrella llena star"},
+		{"☆", "estrella vacia star outline"},
+		{"♥", "corazon heart"},
+		{"⚠", "aviso cuidado warning"},
+		{"☐", "casilla vacia checkbox"},
+		{"☑", "casilla marcada checkbox checked"},
+	}},
 }
+
+// frecuentesSimbolos es lo que sale en «Recientes» mientras no se ha usado nada.
+var frecuentesSimbolos = []string{"→", "✓", "…", "—", "€", "«", "»", "•"}
 
 // recientesSimbolos son los últimos usados, el más reciente primero.
 func recientesSimbolos() []string {
@@ -79,39 +134,55 @@ type seccionSimbolos struct {
 	simbolos []string
 }
 
-// seccionesSimbolos son los apartados que se ven: los recientes, si los hay, y los fijos.
-func (e *EditorNota) seccionesSimbolos() []seccionSimbolos {
-	var out []seccionSimbolos
-	if r := recientesSimbolos(); len(r) > 0 {
-		out = append(out, seccionSimbolos{e.tr.T("editor.symbolsRecent", nil), r})
+// seccionesSimbolos son los apartados que se ven: los recientes (o, sin ninguno, los más
+// socorridos) y los fijos; con `soloEmoji`, los emoji y nada más.
+func (e *EditorNota) seccionesSimbolos(soloEmoji bool) []seccionSimbolos {
+	emoji := seccionSimbolos{e.tr.T("editor.emoji", nil), dibujosDe(Emoji)}
+	if soloEmoji {
+		return []seccionSimbolos{emoji}
 	}
+	r := recientesSimbolos()
+	if len(r) == 0 {
+		r = frecuentesSimbolos
+	}
+	out := []seccionSimbolos{{e.tr.T("editor.symbolsRecent", nil), r}}
 	for _, c := range CategoriasSimbolos {
-		out = append(out, seccionSimbolos{e.tr.T(c.Clave, nil), c.Simbolos})
+		out = append(out, seccionSimbolos{e.tr.T(c.Clave, nil), dibujosDe(c.Simbolos)})
 	}
-	emoji := make([]string, len(Emoji))
-	for i, x := range Emoji {
-		emoji[i] = x.s
-	}
-	return append(out, seccionSimbolos{e.tr.T("editor.emoji", nil), emoji})
+	return append(out, emoji)
 }
 
-// abrirEmoji abre el selector de símbolos con la primera casilla de los emoji activa:
-// «/» → «Emoji…» y su botón (el `abrirSimbolos('emoji')` de la web).
-func (e *EditorNota) abrirEmoji(disparador fyne.CanvasObject) {
-	e.abrirSimbolos(disparador)
-	if s := e.simbolos; s != nil {
-		k := 0
-		for _, sec := range s.secciones[:len(s.secciones)-1] {
-			k += len(sec.simbolos)
-		}
-		s.mover(k)
+func dibujosDe(xs []simboloEmoji) []string {
+	out := make([]string, len(xs))
+	for i, x := range xs {
+		out[i] = x.s
 	}
+	return out
 }
 
-// abrirSimbolos abre el selector colgando de `disparador` (el botón, «Más» o el cursor).
-func (e *EditorNota) abrirSimbolos(disparador fyne.CanvasObject) {
+// buscarSimbolos son los símbolos y emoji que casan con lo buscado, en el orden del panel.
+func buscarSimbolos(q string) []string {
+	var out []string
+	for _, c := range CategoriasSimbolos {
+		out = append(out, dibujosDe(losQueCasan(c.Simbolos, q))...)
+	}
+	return append(out, dibujosDe(losQueCasan(Emoji, q))...)
+}
+
+// abrirEmoji abre el selector solo con los emoji: «/» → «Emoji…» y su botón (el
+// `enfoque="emoji"` de la web). Buscar sigue mirando en todo.
+func (e *EditorNota) abrirEmoji(disparador fyne.CanvasObject) { e.abrirSelector(disparador, true) }
+
+// abrirSimbolos abre el selector entero colgando de `disparador` (el botón, «Más» o el cursor).
+func (e *EditorNota) abrirSimbolos(disparador fyne.CanvasObject) { e.abrirSelector(disparador, false) }
+
+// abrirSelector monta el panel: la búsqueda, con el foco, y debajo la rejilla, que se
+// desplaza sola con las flechas. ↓ baja a ella, ↑ desde su primera fila vuelve, e Intro en
+// la búsqueda escribe el primero que casa.
+func (e *EditorNota) abrirSelector(disparador fyne.CanvasObject, soloEmoji bool) {
 	var em *ui.Emergente
-	s := nuevoSelectorSimbolos(e.seccionesSimbolos(), e.tr.T("editor.symbols", nil))
+	rotulo := e.tr.T("editor.symbols", nil)
+	s := nuevoSelectorSimbolos(e.seccionesSimbolos(soloEmoji), rotulo)
 	s.cerrar = func() {
 		if em != nil {
 			em.Cerrar()
@@ -122,9 +193,64 @@ func (e *EditorNota) abrirSimbolos(disparador fyne.CanvasObject) {
 		s.cerrar()
 		e.insertarSimbolo(x)
 	}
-	em = ui.MostrarPopover(disparador, s)
-	em.Rotulo = s.rotulo
-	e.simbolos = s
+	campo := ui.NuevaEntrada(e.tr.T("editor.symbolsSearch", nil)).Con(ui.CampoSM)
+	campo.Rotulo, campo.Busqueda, campo.Ancho = e.tr.T("editor.symbolsSearch", nil), true, s.MinSize().Width
+	enfocar := func(o fyne.Focusable) {
+		if c := fyne.CurrentApp().Driver().CanvasForObject(campo); c != nil {
+			ui.Enfocar(c, o)
+		}
+	}
+	s.salirArriba = func() { enfocar(campo) }
+	s.desplazador = container.NewVScroll(s)
+	cuerpo := container.NewStack()
+	pintar := func() {
+		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+		var dentro fyne.CanvasObject = s.desplazador
+		if len(s.todos) == 0 {
+			dentro = container.New(ui.MargenXY(tema.Espacio(1), tema.Espacio(2)),
+				lineaTok(e.tr.T("editor.slashNoResults", nil), tema.TextoSM, ui.Normal, "text-muted", v))
+		}
+		m := s.MinSize()
+		s.desplazador.SetMinSize(fyne.NewSize(m.Width, min(m.Height, altoSelector)))
+		s.desplazador.ScrollToTop()
+		cuerpo.Objects = []fyne.CanvasObject{dentro}
+		cuerpo.Refresh()
+		if em != nil {
+			em.Recolocar()
+		}
+	}
+	campo.AlCambiar(func(q string) {
+		if strings.TrimSpace(q) == "" {
+			s.poner(e.seccionesSimbolos(soloEmoji))
+		} else {
+			s.poner([]seccionSimbolos{{rotulo, buscarSimbolos(q)}})
+		}
+		pintar()
+	})
+	campo.AlTeclear = func(k *fyne.KeyEvent) bool {
+		switch k.Name {
+		case fyne.KeyDown:
+			if len(s.todos) > 0 {
+				s.mover(0)
+				enfocar(s)
+			}
+			return true
+		case fyne.KeyReturn, fyne.KeyEnter:
+			if strings.TrimSpace(campo.Texto()) != "" {
+				s.elegirActivo()
+			}
+			return true
+		case fyne.KeyEscape:
+			s.cerrar()
+			return true
+		default:
+		}
+		return false
+	}
+	pintar()
+	em = ui.MostrarPopover(disparador, container.New(ui.Columna{Hueco: tema.Espacio(2)}, campo, cuerpo))
+	em.Rotulo = rotulo
+	e.simbolos, e.buscaSimbolos = s, campo
 }
 
 // insertarSimbolo escribe el símbolo donde está el cursor, pisando lo seleccionado, en
@@ -147,6 +273,8 @@ var (
 	huecoCeldaSimbolo = tema.Espacio(0.5)
 	bajoRotuloSimbolo = tema.Espacio(1)
 	entreSecciones    = tema.Espacio(2)
+	// altoSelector es el `max-h-64` de la rejilla.
+	altoSelector = tema.Espacio(64)
 )
 
 func columnasSimbolos() int {
@@ -170,6 +298,9 @@ type selectorSimbolos struct {
 	elegir    func(string)
 	cerrar    func()
 	r         *selectorSimbolosRenderer
+	// desplazador es la caja que la recorta, y salirArriba lo que hace ↑ en la primera fila.
+	desplazador *container.Scroll
+	salirArriba func()
 }
 
 var (
@@ -180,12 +311,21 @@ var (
 )
 
 func nuevoSelectorSimbolos(secciones []seccionSimbolos, rotulo string) *selectorSimbolos {
-	s := &selectorSimbolos{secciones: secciones, rotulo: rotulo}
+	s := &selectorSimbolos{rotulo: rotulo}
+	s.ExtendBaseWidget(s)
+	s.poner(secciones)
+	return s
+}
+
+// poner cambia los apartados, con el primer símbolo activo.
+func (s *selectorSimbolos) poner(secciones []seccionSimbolos) {
+	s.secciones, s.todos, s.activo = secciones, nil, 0
 	for _, sec := range secciones {
 		s.todos = append(s.todos, sec.simbolos...)
 	}
-	s.ExtendBaseWidget(s)
-	return s
+	if s.r != nil {
+		s.r.armar()
+	}
 }
 
 // AccessibilityLabel dice el nombre del selector y el símbolo activo.
@@ -220,12 +360,17 @@ func (s *selectorSimbolos) TypedKey(k *fyne.KeyEvent) {
 		}
 		return
 	}
+	defer s.revelar()
 	switch k.Name {
 	case fyne.KeyLeft:
 		s.mover(max(s.activo-1, 0))
 	case fyne.KeyRight:
 		s.mover(min(s.activo+1, n-1))
 	case fyne.KeyUp, fyne.KeyDown:
+		if fila, _ := s.posicion(s.activo); fila == 0 && k.Name == fyne.KeyUp {
+			llamar0(s.salirArriba)
+			return
+		}
 		s.mover(s.vecina(k.Name == fyne.KeyDown))
 	case fyne.KeyHome:
 		s.mover(0)
@@ -243,6 +388,13 @@ func (s *selectorSimbolos) mover(i int) {
 	if i != s.activo {
 		s.activo = i
 		s.Refresh()
+	}
+}
+
+// revelar desplaza la rejilla lo justo para que se vea la casilla activa.
+func (s *selectorSimbolos) revelar() {
+	if d := s.desplazador; d != nil && s.r != nil && s.activo < len(s.r.cajas) {
+		d.ScrollToOffset(fyne.NewPos(0, desplazamientoMenu(d.Offset.Y, s.r.cajas[s.activo].Y, ladoCelda(), d.Size().Height, s.MinSize().Height)))
 	}
 }
 
@@ -317,21 +469,10 @@ func (s *selectorSimbolos) MouseMoved(ev *desktop.MouseEvent) {
 func (s *selectorSimbolos) MouseOut() {}
 
 func (s *selectorSimbolos) CreateRenderer() fyne.WidgetRenderer {
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &selectorSimbolosRenderer{s: s, activa: canvas.NewRectangle(color.NRGBA{})}
 	r.activa.CornerRadius = tema.RadioMD
-	for _, sec := range s.secciones {
-		r.titulos = append(r.titulos, ui.Texto(sec.titulo, tema.TextoXS, ui.Medio, tema.Color("text-subtle", v)))
-		for _, x := range sec.simbolos {
-			g := ui.Texto(x, tema.TextoLG, ui.Normal, tema.Color("text", v))
-			if letra, _ := utf8.DecodeRuneInString(x); esEmoji(letra) {
-				g.FontSource = caraEmoji() // los emoji, en su cara de color (emoji.go)
-			}
-			r.glifos = append(r.glifos, g)
-		}
-	}
 	s.r = r
-	r.Refresh()
+	r.armar()
 	return r
 }
 
@@ -341,6 +482,23 @@ type selectorSimbolosRenderer struct {
 	titulos []*canvas.Text
 	glifos  []*canvas.Text
 	cajas   []fyne.Position
+}
+
+// armar rehace los rótulos y los símbolos de los apartados.
+func (r *selectorSimbolosRenderer) armar() {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	r.titulos, r.glifos = nil, nil
+	for _, sec := range r.s.secciones {
+		r.titulos = append(r.titulos, ui.Texto(sec.titulo, tema.TextoXS, ui.Medio, tema.Color("text-subtle", v)))
+		for _, x := range sec.simbolos {
+			g := ui.Texto(x, tema.TextoLG, ui.Normal, tema.Color("text", v))
+			if letra, _ := utf8.DecodeRuneInString(x); esEmoji(letra) {
+				g.FontSource = caraEmoji() // los emoji, en su cara de color (emoji.go)
+			}
+			r.glifos = append(r.glifos, g)
+		}
+	}
+	r.Refresh()
 }
 
 func (r *selectorSimbolosRenderer) MinSize() fyne.Size {
@@ -400,7 +558,9 @@ func (r *selectorSimbolosRenderer) Layout(fyne.Size) {
 		filas := (len(sec.simbolos) + cols - 1) / cols
 		y += float32(filas)*lado + float32(max(filas-1, 0))*huecoCeldaSimbolo
 	}
-	if a := r.s.activo; a < len(r.cajas) {
+	if a := r.s.activo; a >= len(r.cajas) {
+		r.activa.Resize(fyne.Size{})
+	} else {
 		r.activa.Move(r.cajas[a])
 		r.activa.Resize(fyne.NewSize(lado, lado))
 	}

@@ -35,7 +35,7 @@ describe('opcionesContextuales: qué ofrece cada zona', () => {
         'sheet.ctx.clear',
       ],
       ['data.sortAsc', 'data.sortDesc', 'sheet.sortMulti'],
-      ['sheet.series'],
+      ['sheet.quick', 'sheet.series'],
       ['sheet.ctx.freeze'],
     ]);
   });

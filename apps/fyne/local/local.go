@@ -13,7 +13,8 @@
 //     configurar nada, la app no abre ni una conexión (R-RED).
 //
 // Las pantallas son las mismas que las de la edición conectada (D-04): lo que cambia es
-// lo que se les enchufa, y eso se hace en `cmd-local/<app>/main.go` con lo de aquí.
+// lo que se les enchufa, y eso se hace en `local/apps/<app>` con lo de aquí. Cada una la
+// abren `cmd-local/<app>` y, sin cuenta, la app de siempre (paquete sincuenta, ADR 0116).
 package local
 
 import (
@@ -27,17 +28,16 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/storage"
 
 	"git.sytue.eu/sytue/one/apps/fyne/anfitrion"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
-	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
@@ -49,6 +49,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/local/copia"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/cuentas"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/novedades"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/nube"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/red"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/secretos"
@@ -71,12 +72,15 @@ type App struct {
 	Cuentas *cuentas.Registro
 	Copia   *copia.Copia
 	Avisos  *avisos.Avisos
+	// Novedades pone la app al día, si la persona lo enciende (novedades.go).
+	Novedades *novedades.Novedades
 
 	mu            sync.Mutex
 	abrirElemento func(clase, id string)
 	elementos     [][2]string
 	abrirEnlace   func(*url.URL)
 	enlaces       []*url.URL
+	catalogos     []fs.FS // los del último Traductor
 	// arrancada: el bucle de la interfaz ya corre y la ventana tiene lienzo. Hasta
 	// entonces, los enlaces y elementos que llegan (los argumentos) esperan: un formulario
 	// abierto antes no tendría dónde pintarse.
@@ -90,6 +94,8 @@ type App struct {
 	alReciente func(ruta, tipo string) error
 	exportar   func() (string, []byte, error)
 	cerrar     []func()
+	alFondo    []func()
+	alVolver   []func()
 	// Lo que la app añade a Ajustes (ajustes_apps.go).
 	secciones    []seccionApp
 	gestores     map[string]GestorCuentas
@@ -99,29 +105,50 @@ type App struct {
 	// esquema de la app (`sytueoffice-<producto>:/oauth`, §5.10); nil en el escritorio,
 	// donde vuelven a 127.0.0.1.
 	vuelta *nube.Vuelta
+	// enFondo: en iOS, la app ha dejado la pantalla y no ha vuelto (FueraDePantalla).
+	enFondo atomic.Bool
+	// alHaberNovedad pone al día en la barra el botón de la versión nueva (novedades.go).
+	alHaberNovedad func()
+	personal       *Personal
 }
 
+// FueraDePantalla dice si la app no está en la pantalla en un sistema que cierra la que
+// sigue trabajando ahí, iOS: lo que gasta mucha memoria o procesador espera a que vuelva.
+// En los demás, siempre false.
+func (l *App) FueraDePantalla() bool { return l.enFondo.Load() }
+
+// DeVuelta dice que la app ha vuelto a la pantalla, y contesta si estaba fuera de ella. Lo
+// llama quien se apunta a SetOnEnteredForeground, que admite un solo receptor.
+func (l *App) DeVuelta() (estabaFuera bool) { return l.enFondo.Swap(false) }
+
 // Abrir prepara una app local. No habla con la red. Un binario compilado sin la
-// etiqueta `edicionlocal` no arranca ([ErrSinEtiqueta], D-02).
+// etiqueta `edicionlocal` no arranca ([ErrSinEtiqueta], D-02), salvo el de una app de
+// siempre que haya dicho que trabaja sin cuenta (espacio.Incrustar, ADR 0116).
 func Abrir(a fyne.App, producto string) (*App, error) {
-	if !escritorio.EdicionLocal {
+	if !escritorio.EdicionLocal && !espacio.Incrustada() {
 		return nil, ErrSinEtiqueta
 	}
+	// En un binario con varias apps (dentro.go), las que se abren después de la primera: los
+	// argumentos del proceso eran de aquella, y salir del proceso se la llevaría.
+	otraDentro := len(appsDentro) > 0 && abiertaLaPrimera.Swap(true)
 	// En Android no hay $HOME hasta que se le da la carpeta privada de la app: sin ella
 	// no se lee ni se guarda nada.
 	anfitrion.PrepararCasa()
+	sistema.PonerHoraLocal() // en un teléfono, antes de enseñar ninguna hora
 	// En Android, `ficheros.Elegir` («Abrir…», «Añadir fotos», «Importar…») abre el
 	// selector de documentos del sistema, como en la edición conectada (anfitrion
 	// elegir.go). En iOS ya lo pone `ficheros` al arrancar (movil_ios.go).
 	if runtime.GOOS == "android" {
 		anfitrion.PonerSelector(a)
 	}
-	raiz, grupo := "", ""
-	if Tactil() {
-		raiz = a.Storage().RootURI().Path()
+	raiz, grupo := raizMovil(a, espacio.Incrustada()), ""
+	if raiz != "" {
 		// En iOS las apps de la edición comparten los ajustes por su App Group (si el
 		// perfil de aprovisionamiento lo lleva; si no, cada app tiene los suyos).
-		grupo, _ = ficheros.CarpetaDeGrupo(espacio.GrupoApple)
+		grupo, _ = ficheros.CarpetaDeGrupo(espacio.Grupo())
+		if espacio.Incrustada() && grupo != "" {
+			grupo = filepath.Join(grupo, espacio.Carpeta) // aparte de lo de la app con cuenta
+		}
 	}
 	e, err := espacio.AbrirMovil(raiz, grupo)
 	if err != nil {
@@ -141,13 +168,8 @@ func Abrir(a fyne.App, producto string) (*App, error) {
 	ventana.SeguirAjustes(a, l.aplicarApariencia)
 	// Las apps de la edición no usan SetOnStarted: es de la cáscara (alArrancar).
 	a.Lifecycle().SetOnStarted(l.alArrancar)
-	if runtime.GOOS == "ios" {
-		a.Lifecycle().SetOnExitedForeground(func() {
-			ui.VaciarCacheSombras()
-			runtime.GC()
-			debug.FreeOSMemory()
-		})
-	}
+	a.Lifecycle().SetOnExitedForeground(l.irseAlFondo)
+	a.Lifecycle().SetOnEnteredForeground(l.volverDelFondo) // se puede haber viajado
 	if r, ok := a.(fyne.URLHandler); ok {
 		r.SetOnOpenURL(func(u *url.URL) { l.recibir(u) })
 	}
@@ -155,13 +177,24 @@ func Abrir(a fyne.App, producto string) (*App, error) {
 	// enlace de los esquemas que la app registra (el suyo, `mailto:`…).
 	extra := esquemasExtra(a)
 	var enlaces []*url.URL
-	for _, arg := range os.Args[1:] {
-		if u, ok := uriDeArgumento(arg, extra); ok {
-			enlaces = append(enlaces, u)
+	if !otraDentro {
+		for _, arg := range os.Args[1:] {
+			if u, ok := uriDeArgumento(arg, extra); ok {
+				enlaces = append(enlaces, u)
+			}
 		}
 	}
-	// Si la app ya está abierta, lo que traía va a esa copia y esta se cierra.
-	l.copiaUnica(enlaces)
+	// Si la app ya está abierta, lo que traía va a esa copia y esta se cierra; salvo que sea la
+	// que se acaba de cerrar para volver a abrirse.
+	escritorio.EsperarRelevo()
+	if l.copiaUnica(enlaces) {
+		if otraDentro {
+			l.Cerrar()
+			return nil, ErrOtraCopia
+		}
+		// La app aún no ha abierto ventana ni almacén (lo hace al volver de Abrir).
+		os.Exit(0) //nolint:revive // deep-exit: esta copia sobra y no tiene nada que cerrar
+	}
 	for _, u := range enlaces {
 		l.recibir(u)
 	}
@@ -175,7 +208,10 @@ func (l *App) prepararVuelta(movil bool) {
 	if !movil {
 		return
 	}
-	l.vuelta = nube.NuevaVuelta(cmp.Or(l.A.Metadata().Custom["esquema"], espacio.Esquema(l.Producto)))
+	l.vuelta = nube.NuevaVuelta(cmp.Or(l.A.Metadata().Custom["esquema"], api.EsquemaOfficeInstalado(l.Producto)))
+	// Con varias apps en un binario (conjunto), al cerrarse esta vuelve a mandar la de antes.
+	antes := nube.VueltaDeLaApp()
+	l.AlCerrar(func() { nube.UsarVuelta(antes) })
 	nube.UsarVuelta(l.vuelta)
 }
 
@@ -184,8 +220,10 @@ func (l *App) Idioma() i18n.Locale {
 	return i18n.Negotiate(sistema.Idioma(), cmp.Or(os.Getenv("SYTUE_IDIOMA"), l.Espacio.Perfil.Idioma))
 }
 
-// Traductor carga los catálogos del producto en el idioma de la app.
+// Traductor carga los catálogos del producto en el idioma de la app, y los recuerda para el
+// menú de la cáscara (PonerMenu).
 func (l *App) Traductor(catalogos ...fs.FS) (*i18n.Translator, error) {
+	l.catalogos = catalogos
 	return i18n.New(l.Idioma(), append([]fs.FS{i18n.Common()}, catalogos...)...)
 }
 
@@ -209,6 +247,44 @@ func (l *App) AlCerrar(f func()) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.cerrar = append(l.cerrar, f)
+}
+
+// AlFondo apunta algo que hacer cuando la app deja el primer plano. En el móvil el sistema
+// puede no volver a dejarla correr. Se le llama en el hilo de la interfaz.
+func (l *App) AlFondo(f func()) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.alFondo = append(l.alFondo, f)
+}
+
+// AlVolver apunta una acción para cuando la app vuelve al primer plano, sin pisar la
+// actualización de zona horaria ni otros receptores registrados en el proceso.
+func (l *App) AlVolver(f func()) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.alVolver = append(l.alVolver, f)
+}
+
+func (l *App) volverDelFondo() {
+	sistema.PonerHoraLocal()
+	l.DeVuelta()
+	l.mu.Lock()
+	quienes := slices.Clone(l.alVolver)
+	l.mu.Unlock()
+	for _, f := range quienes {
+		f()
+	}
+}
+
+func (l *App) irseAlFondo() {
+	l.enFondo.Store(runtime.GOOS == "ios")
+	l.mu.Lock()
+	quienes := slices.Clone(l.alFondo)
+	l.mu.Unlock()
+	for _, f := range quienes {
+		f()
+	}
+	sistema.SoltarMemoria() // lo último: alguno acaba de vaciar lo suyo
 }
 
 // Cerrar ejecuta lo apuntado con AlCerrar, del último al primero.
@@ -292,6 +368,7 @@ func (l *App) recibir(u *url.URL) {
 	if l.vuelta != nil && l.vuelta.Recibir(u) {
 		return
 	}
+	u = espacio.DeEntrada(u)
 	switch {
 	case u.Scheme == "file" || u.Scheme == "content":
 		l.entregar(api.Apertura{Local: u.String()})
@@ -302,10 +379,14 @@ func (l *App) recibir(u *url.URL) {
 		// `sytueoffice-notes:/abrir?clase=nota&id=…` (el Hub, un aviso): AlAbrirElemento.
 		// Cualquier otro enlace del esquema (`sytueoffice-mail:/redactar?…`,
 		// `sytueoffice-calendar:/events/new?action=create…`): AlAbrirEnlace.
+		// Y las direcciones de la suite, que traen el widget y los accesos del icono: rutas.go.
 		q := u.Query()
+		_, _, deCuentas := LeerEnlaceCuentas(u)
 		if loc := q.Get("local"); loc != "" {
 			l.entregar(api.Apertura{Local: loc})
-		} else if id := q.Get("id"); id != "" {
+		} else if clase, id, ok := elementoDeRuta(u); ok {
+			l.entregarElemento(clase, id)
+		} else if id := q.Get("id"); id != "" && !deCuentas {
 			l.entregarElemento(q.Get("clase"), id)
 		} else {
 			l.entregarEnlace(u)
@@ -366,7 +447,7 @@ func esquemasExtra(a fyne.App) map[string]bool {
 
 func uriDeArgumento(a string, extra map[string]bool) (*url.URL, bool) {
 	if u, err := url.Parse(a); err == nil && u.Scheme != "" && len(u.Scheme) > 1 {
-		esq := strings.ToLower(u.Scheme)
+		esq := strings.ToLower(espacio.DeEntrada(u).Scheme)
 		return u, esq == "file" || strings.HasPrefix(esq, espacio.PrefijoEsquema) || extra[esq]
 	}
 	abs, err := filepath.Abs(a)
@@ -425,24 +506,41 @@ type Personal struct {
 	vals map[string]string
 }
 
-// Personal devuelve el almacén por persona de esta instalación.
+// Personal devuelve el almacén por persona de esta instalación (único por App).
 func (l *App) Personal() *Personal {
-	p := &Personal{ruta: l.Espacio.Ajuste("personal.json"), vals: map[string]string{}}
-	_ = espacio.LeerJSON(p.ruta, &p.vals)
-	return p
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.personal == nil {
+		p := &Personal{ruta: l.Espacio.Ajuste("personal.json"), vals: map[string]string{}}
+		_ = espacio.LeerJSON(p.ruta, &p.vals)
+		l.personal = p
+	}
+	return l.personal
 }
 
-// Leer devuelve el valor de clave.
+// Leer devuelve el valor de clave (recargando de disco por si otra app local lo cambió).
 func (p *Personal) Leer(clave string) string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	actual := map[string]string{}
+	if err := espacio.LeerJSON(p.ruta, &actual); err == nil {
+		p.vals = actual
+	}
 	return p.vals[clave]
 }
 
-// Poner guarda valor en clave.
+// Poner guarda valor en clave fusionando con lo que haya en disco para no pisar claves
+// escritas por otras apps locales ni por otras pantallas.
 func (p *Personal) Poner(clave, valor string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	actual := map[string]string{}
+	if err := espacio.LeerJSON(p.ruta, &actual); err == nil {
+		p.vals = actual
+	}
+	if p.vals == nil {
+		p.vals = map[string]string{}
+	}
 	p.vals[clave] = valor
 	_ = espacio.EscribirJSON(p.ruta, p.vals)
 }

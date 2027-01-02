@@ -29,6 +29,7 @@ func hasSlug(items []any, slug string) bool {
 }
 
 func TestTenant_CreateAndList(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	u := l.mkUser(t, "founder@id.test", "founder-pass-123")
 	tok := l.token(t, u.ID, "", []string{"admin"})
@@ -86,6 +87,7 @@ func TestTenant_CreateAndList(t *testing.T) {
 }
 
 func TestTenant_ListScopedToManaged(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	orgA, admin := l.seedOrgAdmin(t, "acme") // admin: rol admin de A
 	orgB, _ := l.seedOrgAdmin(t, "globex")
@@ -111,6 +113,7 @@ func TestTenant_ListScopedToManaged(t *testing.T) {
 }
 
 func TestTenant_UpdateSettingsAndAuthz(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	orgA, adminA := l.seedOrgAdmin(t, "acme")
 	member := l.addMember(t, orgA, "member@acme.test", domain.RoleMember)
@@ -150,6 +153,7 @@ func TestTenant_UpdateSettingsAndAuthz(t *testing.T) {
 // de página de las apps (ADR 0056) tampoco se burla por esta vía. Es la misma
 // comprobación que el alta guiada aplica en onboarding.
 func TestTenant_CreateOrgRejectsReservedPageSlug(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	orgA, admin := l.seedOrgAdmin(t, "acme")
 	tok := l.token(t, admin.ID, orgA.Slug, []string{"admin"})
@@ -183,6 +187,7 @@ func TestTenant_CreateOrgRejectsReservedPageSlug(t *testing.T) {
 // desde Sytue Admin (ADR 0038): requireOrgKind solo mira la organización ACTIVA, así
 // que las rutas que reciben otra por el slug tienen que comprobarla ellas.
 func TestTenant_LaCuentaPersonalNoSeAdministraDesdeLaEmpresa(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	empresa, admin := l.seedOrgAdmin(t, "acme")
 	personal, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{
@@ -225,6 +230,7 @@ func TestTenant_LaCuentaPersonalNoSeAdministraDesdeLaEmpresa(t *testing.T) {
 }
 
 func TestTenant_UpdateCrossOrgIsolation(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	orgA, adminA := l.seedOrgAdmin(t, "acme")
 	_, _ = l.seedOrgAdmin(t, "globex")

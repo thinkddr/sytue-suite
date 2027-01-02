@@ -290,7 +290,7 @@
   "error.code.fourEyes": "Du kan ikke godkjenne et dokument du selv har opprettet eller selv har bedt om godkjenning av.",
   "error.code.importNotSimulable": "Denne filen kan ikke forhåndsvises: bare CSV-importer kan simuleres.",
   "error.code.invalidAction": "Den handlingen kan ikke brukes på flere poster samtidig.",
-  "error.code.invalidBasesConnection": "Den Sytue Bases-tilkoblingen gjelder ikke for ERP: den kan være tilbakekalt, utløpt eller høre til et annet produkt eller en annen organisasjon.",
+  "error.code.invalidBasesConnection": "Den Sytue Dashboards-tilkoblingen gjelder ikke for ERP: den kan være tilbakekalt, utløpt eller høre til et annet produkt eller en annen organisasjon.",
   "error.code.invalidCsv": "Filen kunne ikke leses som CSV.",
   "error.code.invalidIds": "Velg høyst 500 poster å eksportere.",
   "error.code.invalidReport": "Den rapporten er ikke gyldig.",

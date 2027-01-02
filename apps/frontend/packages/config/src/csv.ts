@@ -39,9 +39,30 @@ export interface Csv {
  */
 export function leerCsv(texto: string): Csv | null {
   const s = texto.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
-  const linea = s.split('\n', 1)[0] ?? '';
-  const veces = (sep: string): number => linea.split(sep).length;
-  const separador = [',', ';', '\t'].reduce((a, b) => (veces(b) > veces(a) ? b : a));
+  const cantidades = new Map<string, number>([
+    [',', 0],
+    [';', 0],
+    ['\t', 0],
+  ]);
+  let dentro = false;
+  for (const c of s.replace(/^(?:[ ]*\n)+/, '')) {
+    if (c === '"') dentro = !dentro;
+    if (dentro) continue;
+    if (c === '\n') break;
+    if (cantidades.has(c)) cantidades.set(c, cantidades.get(c)! + 1);
+  }
+  const separador = [...cantidades.keys()].reduce((a, b) =>
+    cantidades.get(b)! > cantidades.get(a)! ? b : a,
+  );
+  const filas = leerFilasDelimitadas(s, separador);
+  if (!filas) return null;
+  const [cabecera, ...resto] = filas.filter((f) => f.some((x) => x.trim() !== ''));
+  if (!cabecera) return null;
+  return { cabecera: cabecera.map((x) => x.trim()), filas: resto };
+}
+
+/** Comparte las reglas de comillas con las hojas pegadas. Conserva filas vacías para no desplazar celdas. */
+export function leerFilasDelimitadas(s: string, separador: string): string[][] | null {
   const filas: string[][] = [[]];
   let celda = '';
   let entreComillas = false;
@@ -60,7 +81,5 @@ export function leerCsv(texto: string): Csv | null {
   }
   if (entreComillas) return null;
   filas.at(-1)!.push(celda);
-  const [cabecera, ...resto] = filas.filter((f) => f.some((x) => x.trim() !== ''));
-  if (!cabecera) return null;
-  return { cabecera: cabecera.map((x) => x.trim()), filas: resto };
+  return filas;
 }

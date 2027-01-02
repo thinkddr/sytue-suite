@@ -1,18 +1,21 @@
 CardDAV-tengiliðir, sameiginlegir í öllu fyrirtækinu.
 
-• Sameiginleg nafnaskrá fyrir allt fyrirtækið.
-• Innflutningur og útflutningur á vCard-sniði.
-• Sameinaðu tvítekningar án þess að tapa gögnum.
+• Sameiginleg nafnaskrá fyrir fyrirtækið þitt, með nýlegum samskiptum.
+• Innflutningur og útflutningur í vCard og CSV.
+• Sameinaðu tvítekningar án þess að tapa gögnum og finndu ófullgerð spjöld.
 • Virkar með hvaða CardDAV-biðlara sem er.
-• Nafnaskrár, þar á meðal sameiginleg nafnaskrá fyrirtækisins.
-• Fullkomið spjald: símanúmer, netföng, heimilisföng, fyrirtæki, afmælisdagur, glósur og mynd.
-• Merki og eftirlæti til að flokka og finna.
-• Greining og sameining tvítekninga án þess að tapa gögnum.
-• Innflutningur og útflutningur á vCard og CSV; útflutningur á stökum tengilið.
-• Fjöldaaðgerðir og rusl með endurheimt.
-• Tafarlaus leit og sjálfvirk útfylling meðan þú skrifar í Mail.
+• Nafnaskrár, þar á meðal sameiginleg skrá fyrirtækisins og flokkun eftir fyrirtæki.
+• Fullt spjald: símanúmer, netföng, heimilisföng, fyrirtæki, afmæli, tímamót, dagsettar flýtiglósur, tengsl og mynd.
+• Spjald nýlegra samskipta með nýjustu tölvupóstum og Calendar-viðburðum með viðkomandi, auk samstarfsfólks úr sama fyrirtæki.
+• Merki (búin til á staðnum við merkingu), eftirlæti og nýlega skoðaðir tengiliðir.
+• Greining og sameining tvítekninga án gagnataps, viðvörun við stofnun ef nafn er þegar til og sía fyrir ófullgerð spjöld.
+• Innflutningur og útflutningur í vCard og CSV; tvöfalda, afrita spjald eða tengil, deila með tölvupósti eða flytja út stakan tengilið.
+• Fjöldaaðgerðir: afrita netföng, skoða símanúmer eða bóka fund fyrir valda, auk rusls með fullri endurheimt.
+• Tafarlaus leit með virkjum, röðun eftir eftirnafni og sjálfvirk útfylling við skrif í Mail og Calendar.
 • Virkar með hvaða CardDAV-biðlara sem er.
-• Væntanlegir afmælisdagar úr nafnaskránni, með afmælum mánaðarins merktum.
-• Búðu til fund með tengilið eða afritaðu netfang tengiliðarins án þess að fara af spjaldinu.
+• Næstu afmæli og tímamót úr nafnaskránni þinni, bætt í Calendar með einum smelli.
+• Byrjaðu fund, sendu SMS eða afritaðu netfang án þess að yfirgefa spjaldið.
+• Smellanleg tengsl sem opna tengda spjaldið beint.
+• Tiltækt án nettengingar á tölvu og í farsíma, með valfrjálsri samstillingu við Sytue.
 
 Dulkóðað í flutningi (TLS 1.3). Innviðir Sytue eru innan ESB. Staðsetning ytri þjónustu fer eftir þjónustuveitanda hennar.

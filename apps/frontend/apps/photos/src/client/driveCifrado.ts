@@ -27,28 +27,21 @@
  *   versión nueva de ese fichero; aquí, como con `on_conflict=keep_both` en el
  *   servidor, la nueva se llama «IMG_0001 (2).jpg».
  */
-import { DriveClient } from '@sytue/api-clients';
-import type { MatrixStorageScope } from '@sytue/config/matrix';
 import {
   PrivateDriveError,
   safeAttachmentType,
   type PrivateDriveRepository,
 } from '@sytue/offline/matrix';
-import type { PqVault, PqVaultOpenOptions } from '@sytue/offline/vault';
 import {
   collectPrivateDriveFile,
-  consumerPrivateDriveFailure,
   freePrivateDriveName,
-  openConsumerPrivateDrive,
+  motivoDeDrive,
   privateDriveFolderEntries,
   privateDriveRootFolder,
-  type DiarioDeDrive,
-  type PrivateDriveSource,
+  type MotivoDeDrive,
 } from '@sytue/offline/vault/drive';
-import { withBase } from '@sytue/ui';
+import type { DriveCifradoAbierto } from '@sytue/shell/drive-boveda';
 
-/** El prefijo de las rutas del BFF de Photos para la bóveda de Drive. */
-export const RUTA_DRIVE_CIFRADO = '/api/drive-cifrado';
 /** La carpeta de los originales: la misma que en el Drive del servidor. */
 export const CARPETA_FOTOS_CIFRADAS = 'Fotos';
 /** Lo más grande que se descifra para enseñarlo en la galería. */
@@ -61,19 +54,10 @@ export const MAXIMO_A_LA_VISTA = 64 * 1024 * 1024;
  * admite escrituras hasta que acabe (no es un fallo: se dice como la puerta);
  * `fallo`, cualquier otra cosa.
  */
-export type MotivoDriveCifrado = 'entrar' | 'pendiente' | 'fusion' | 'fallo';
+export type MotivoDriveCifrado = MotivoDeDrive;
 
-export function motivoDriveCifrado(error: unknown): MotivoDriveCifrado {
-  if (error instanceof FotoEnElDiario) return 'fusion';
-  const motivo = consumerPrivateDriveFailure(error);
-  return motivo === 'signin'
-    ? 'entrar'
-    : motivo === 'pending'
-      ? 'pendiente'
-      : motivo === 'merging'
-        ? 'fusion'
-        : 'fallo';
-}
+export const motivoDriveCifrado = (error: unknown): MotivoDriveCifrado =>
+  error instanceof FotoEnElDiario ? 'fusion' : motivoDeDrive(error);
 
 /** Lo que la galería usa del repositorio de Drive de la bóveda. */
 export type RepositorioFotos = Pick<
@@ -89,17 +73,10 @@ export type RepositorioFotos = Pick<
   | 'restore'
 >;
 
-/**
- * El Drive de la bóveda abierto para la galería. `cerrar` lo suelta todo. `diario` es
- * lo que la reanudación de abrir (y las siguientes) dejó sin subir: abrirlo reanuda el
- * diario de Drive del dispositivo, y antes la galería lo hacía en silencio.
- */
-export interface DriveCifrado {
+/** El Drive de la bóveda abierto para la galería. `cerrar` lo suelta. */
+export type DriveCifrado = Pick<DriveCifradoAbierto, 'signal' | 'diario' | 'cerrar'> & {
   readonly repositorio: RepositorioFotos;
-  readonly signal: AbortSignal;
-  readonly diario: DiarioDeDrive;
-  cerrar: () => Promise<void>;
-}
+};
 
 /**
  * La foto chocó con la fusión de la organización y su subida quedó en el diario de
@@ -117,62 +94,6 @@ export class FotoEnElDiario extends Error {
     super('photos: la foto quedó en el diario de Drive', options);
     this.name = 'FotoEnElDiario';
   }
-}
-
-const baseDelBff = (): string => withBase(import.meta.env.BASE_URL, RUTA_DRIVE_CIFRADO);
-
-/** El cliente de Drive del navegador sobre las rutas de la bóveda de Drive de Photos. */
-function fuenteDelNavegador(): PrivateDriveSource {
-  return new DriveClient({ baseUrl: window.location.origin + baseDelBff() });
-}
-
-/**
- * ¿El Drive del servidor de esta persona ya no admite escrituras (está, o está
- * pasando, a la bóveda)? Solo lee el estado de la fuente, sin claves. Ante la duda
- * (sin organización, error de red) contesta que no: la galería sigue como siempre.
- */
-export async function driveEnBoveda(
-  actor: string,
-  tenant: string | undefined,
-  fuente: () => Pick<PrivateDriveSource, 'privateStorageState'> = fuenteDelNavegador,
-  signal?: AbortSignal,
-): Promise<boolean> {
-  if (!tenant) return false;
-  const scope: MatrixStorageScope = { tenant, subject: actor, product: 'drive' };
-  try {
-    return (await fuente().privateStorageState(scope, signal)).mode !== 'legacy';
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Abre el Drive de la bóveda para la galería: solo si ya existe y tiene el recibo
- * de la migración. Lanza lo que haya que contar (`motivoDriveCifrado`).
- */
-export async function abrirDriveCifrado(options: {
-  actor: string;
-  tenant?: string | undefined;
-  signal?: AbortSignal | undefined;
-  /** Sustituibles en pruebas. */
-  abrir?: (options: PqVaultOpenOptions) => Promise<PqVault>;
-  fuente?: () => PrivateDriveSource;
-  base?: string;
-}): Promise<DriveCifrado> {
-  const drive = await openConsumerPrivateDrive({
-    actor: options.actor,
-    tenant: options.tenant,
-    basePath: options.base ?? baseDelBff(),
-    source: options.fuente ?? fuenteDelNavegador,
-    signal: options.signal,
-    open: options.abrir,
-  });
-  return {
-    repositorio: drive.repository,
-    signal: drive.signal,
-    diario: drive.diario,
-    cerrar: drive.close,
-  };
 }
 
 /** `nombre`, o «nombre (2).ext» y siguientes si ya está cogido (como `nombreLibre` en Go). */

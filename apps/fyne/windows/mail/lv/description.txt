@@ -1,0 +1,23 @@
+Privāts Eiropas pasts ar JMAP — bez izsekotājiem un reklāmām.
+
+• Ātra iesūtne ar pavedieniem, iezīmēm, filtriem, atlikšanu un saglabātiem meklējumiem.
+• Pievienojiet ārējos kontus (Gmail, Outlook, Yahoo, iCloud, IMAP un POP3).
+• Izvēles postkvantu šifrēts seifs, Drive pielikumi un Calendar saites.
+• Šifrēts pārsūtīšanas laikā (TLS 1.3). Sytue infrastruktūra atrodas ES. Ārējo pakalpojumu atrašanās vieta ir atkarīga no to sniedzēja.
+• Sarunu pavedieni ar lasīšanu, atbildēšanu, pārsūtīšanu kā pielikumu, meklēšanu pavedienā un visa pavediena drukāšanu.
+• Mapes, krāsu iezīmes, svarīgas adreses, saglabātie un nesenie meklējumi un operatori (from:, has:attachment, is:unread…).
+• Automātiski noteikumi ienākošajiem vai esošajiem e-pastiem, atlikšana, pavedienu apklusināšana, sarunu piespraušana un atgādinājumi par atbildi.
+• Ieplānota sūtīšana (tostarp tūlītēja nosūtīšana), “Atsaukt sūtīšanu”, nosūtīšana ar arhivēšanu un bezsaistes rakstīšanas rinda.
+• Vairāki paraksti, saglabātas atbilžu veidnes, adreses aizstājvārdi un automātiska atvaļinājuma atbilde.
+• Kopīgotas un deleģētas pastkastes ar lasīšanas un sūtīšanas atļaujām.
+• Bagātinātā teksta redaktors ar Drive pielikumiem bez failu dublēšanas, fotoattēlu samazināšanu, vilkšanu un brīdinājumiem par ārējām adresēm.
+• Attālais saturs pēc noklusējuma bloķēts, izsekotāju skaitītājs, brīdinājumi par maldinošām saitēm un atteikšanās no sarakstiem ar vienu klikšķi.
+• Sūtīšanas adreses verifikācija (SPF, DKIM, DMARC) un parakstīti e-pasti (PGP un S/MIME) pārbaudīti un atzīmēti; neapstrādātas galvenes un oriģinālais .eml skats.
+• Izvēles pastkaste postkvantu šifrētajā seifā ar pilniem meklēšanas operatoriem, noteikumiem un Drive integrāciju.
+• Ārējie konti lietotnē Mail: pievienojiet Gmail, Outlook, Yahoo, iCloud, IMAP un POP3 blakus savai Sytue pastkastei.
+• Piekļuve arī no Thunderbird, Outlook, Apple Mail vai tālruņa ar lietotņu parolēm.
+• Iekļauts pielikumu priekšskatījums, visu pielikumu lejupielāde ZIP failā un verifikācijas kodu kopēšana ar vienu klikšķi.
+• Adrešu čipi ar Contacts viena klikšķa attālumā, automātiska diskrētā kopija daudzām personām un brīdinājums, ja rakstāt “pielikums” bez pielikuma.
+• Kārtība iesūtnē: visu e-pastu iztīrīšana no vienas adreses, lielāko failu pārskats un masveida pārvietošana vai lejupielāde.
+
+Šifrēts pārsūtīšanas laikā (TLS 1.3). Sytue infrastruktūra atrodas ES. Ārējo pakalpojumu atrašanās vieta ir atkarīga no to sniedzēja.

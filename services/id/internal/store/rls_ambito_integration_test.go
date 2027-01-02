@@ -71,6 +71,7 @@ func esViolacionDeRLS(err error) bool {
 // RLS habilitada Y forzada. Sin excepciones: si una tabla nueva nace sin ella, falla
 // el día que se crea.
 func TestRLSForzadaEnSytueID(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	pgtest.ExigirRLSForzada(t, h, nil)
 }
@@ -80,6 +81,7 @@ func TestRLSForzadaEnSytueID(t *testing.T) {
 // tabla con SU función: una tabla por persona sin política sería un hueco silencioso,
 // y una con la RLS forzada pero sin política dejaría al IdP sin poder leerla.
 func TestCadaTablaConDuenoTieneSuAmbito(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	// Tablas que tienen columnas de ámbito y no se confinan, con su porqué.
 	excepciones := map[string]string{
@@ -144,6 +146,7 @@ func contar(s, sub string) int {
 // todo; con el de A, ni leer ni tocar ni insertar en B; y al acabar la transacción la
 // conexión vuelve a no tener ámbito (la variable queda vacía, no con el valor viejo).
 func TestAmbitoConSQLCrudo(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := context.Background()
@@ -227,6 +230,7 @@ func TestAmbitoConSQLCrudo(t *testing.T) {
 // del store —Query, QueryRow y Exec sueltos, y InTx— aunque el método pida
 // expresamente la otra organización.
 func TestAmbitoEnElStore(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	d := sembrarDos(ctx, t, st)
 	enA := store.ConAmbitoDeOrganizacion(ctx, d.a.ID, d.a.Slug)
@@ -286,6 +290,7 @@ func TestAmbitoEnElStore(t *testing.T) {
 // las suyas. Con la política aplicada dentro del disparador solo se escribiría la de
 // la organización activa: una revocación a medias que no falla.
 func TestLosDisparadoresVenTodasLasOrganizaciones(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := context.Background()

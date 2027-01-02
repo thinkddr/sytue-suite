@@ -200,7 +200,7 @@ func (s *Suite) presenciaPara(texto string) api.EstadoPresencia {
 // publicarEstado lo manda al Hub y lo da por bueno. Lo llama quien tiene `turnoEstado`:
 // sin turno, un latido a medias volvería a publicar lo que se acaba de cambiar.
 func (s *Suite) publicarEstado(ctx context.Context, persona string, e api.EstadoPresencia, m mensajeAnunciado, caduca time.Time) error {
-	cada, err := s.Hub.PonerPresencia(ctx, e, m.Texto)
+	cada, err := s.Hub.PonerPresencia(ctx, e, m.Texto, zonaPropia())
 	if err != nil {
 		return err
 	}

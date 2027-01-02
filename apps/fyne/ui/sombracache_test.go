@@ -25,6 +25,10 @@ import (
 // tamPlantilla y sin la comprobación de la columna y la fila del medio, ya el primer caso
 // (`xs`, 200×120) sale distinto de la entera.
 func TestLaSombraDeNuevePartesEsLaMismaQueLaEntera(t *testing.T) {
+	if conRaza {
+		t.Skip("desenfoque puro sin concurrencia; corre en la pasada sin -race de validar-fyne-ui")
+	}
+	t.Parallel()
 	// El último no es diádico: se pinta entero y tiene que dar lo mismo.
 	tamanos := []fyne.Size{
 		{Width: 200, Height: 120},
@@ -36,6 +40,8 @@ func TestLaSombraDeNuevePartesEsLaMismaQueLaEntera(t *testing.T) {
 	propias := []tema.CapaSombra{
 		{DesplX: -3, DesplY: 8.5, Desenfoque: 20, Color: color.NRGBA{R: 15, G: 23, B: 42, A: 40}},
 		{DesplY: 1, Desenfoque: 3, Color: color.NRGBA{R: 15, G: 23, B: 42, A: 25}},
+		{Extension: 1, Color: color.NRGBA{R: 15, G: 23, B: 42, A: 36}},
+		{DesplY: 2, Desenfoque: 8, Extension: -2, Color: color.NRGBA{R: 15, G: 23, B: 42, A: 41}},
 	}
 	estiradas := 0
 	for n := tema.SombraXS; n <= tema.SombraXL; n++ {
@@ -176,11 +182,11 @@ func TestVaciarCacheSombras(t *testing.T) {
 	if antes == 0 {
 		t.Fatal("la caché de sombras debería tener bytes tras pintar una sombra")
 	}
-	VaciarCacheSombras()
+	sombras.vaciar()
 	sombras.mu.Lock()
 	despues, entradas := sombras.usados, len(sombras.entradas)
 	sombras.mu.Unlock()
 	if despues != 0 || entradas != 0 {
-		t.Fatalf("tras VaciarCacheSombras quedan %d bytes y %d entradas", despues, entradas)
+		t.Fatalf("tras vaciar la caché quedan %d bytes y %d entradas", despues, entradas)
 	}
 }

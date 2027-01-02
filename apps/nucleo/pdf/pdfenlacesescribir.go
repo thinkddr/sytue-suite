@@ -5,9 +5,10 @@ package pdf
 
 import (
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // EnlaceNuevo es una zona pulsable que se pone: lleva a una dirección o a una página.
@@ -242,7 +243,7 @@ func (a AdondeLleva) escribirEn(doc *PDFDoc, dict pdfDict) error {
 	return nil
 }
 
-var correoEntero = regexp.MustCompile(`^[^\s@/:]+@[^\s@/:]+\.[^\s@/:]+$`)
+var correoEntero = expresion.Perezosa(`^[^\s@/:]+@[^\s@/:]+\.[^\s@/:]+$`)
 
 // direccionDeEnlace completa lo que se escribe a mano —«www.example.org», «ana@example.org»—
 // y lo deja en ASCII, que es lo que admite /URI.
@@ -271,7 +272,7 @@ func direccionDeEnlace(s string) (string, bool) {
 
 // --- Las direcciones escritas -----------------------------------------------------
 
-var direccionWeb = patronDeDatos{formas: expresionesDe(`(?i)(?:https?://|www\.)[\p{L}\d\[][^\s<>"«»“”‘’\x{3000}-\x{303F}\x{FF00}-\x{FF0F}\x{FF1A}-\x{FF20}]*`), sinPuntoFinal: true}
+var direccionWeb = patronDeDatos{formas: expresion.Perezosas(`(?i)(?:https?://|www\.)[\p{L}\d\[][^\s<>"«»“”‘’\x{3000}-\x{303F}\x{FF00}-\x{FF0F}\x{FF1A}-\x{FF20}]*`), sinPuntoFinal: true}
 
 // direccionesSinEnlace son las direcciones escritas en el documento que no tienen ya un
 // enlace encima.

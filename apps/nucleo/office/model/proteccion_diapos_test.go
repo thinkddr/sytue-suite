@@ -130,6 +130,7 @@ func presentacionProtegida(t *testing.T) *simD {
 }
 
 func TestDiapasBloqueadasCajasYPatron(t *testing.T) {
+	t.Parallel()
 	const extra = `,"theme":"carbon","master":{"boxes":[{"id":"m1","content":"logo"}]}`
 	casos := []struct {
 		nombre string
@@ -173,6 +174,7 @@ func TestDiapasBloqueadasCajasYPatron(t *testing.T) {
 }
 
 func TestDiapasBloqueadasNoSeBorranNiSeMueven(t *testing.T) {
+	t.Parallel()
 	s := presentacionProtegida(t)
 	const extra = `,"theme":"carbon","master":{"boxes":[{"id":"m1","content":"logo"}]}`
 	ds := func(cuerpo string) string {
@@ -215,6 +217,7 @@ func TestDiapasBloqueadasNoSeBorranNiSeMueven(t *testing.T) {
 // La contraseña no entra nunca en el modelo: se quita lo que el cliente intente colar, y
 // hasPassword lo fija el servidor.
 func TestDiapasLaContrasenaNoEntraEnElModelo(t *testing.T) {
+	t.Parallel()
 	s := nuevaSimD(t)
 	guardado, err := s.escribe(mod{protect: `{"password":"s3creto","hasPassword":true,"slides":["s1"]}`}.json(), false, Proteccion{})
 	if err != nil {
@@ -248,6 +251,7 @@ func TestDiapasLaContrasenaNoEntraEnElModelo(t *testing.T) {
 }
 
 func TestDiapasSinContrasenaSoloElPropietario(t *testing.T) {
+	t.Parallel()
 	s := nuevaSimD(t)
 	if _, err := s.escribe(mod{protect: `{"slides":["s1"]}`}.json(), false, Proteccion{}); err != nil {
 		t.Fatal(err)
@@ -264,6 +268,7 @@ func TestDiapasSinContrasenaSoloElPropietario(t *testing.T) {
 
 // Quitar la protección borra la contraseña: quien la protege de nuevo parte de cero.
 func TestDiapasQuitarLaProteccionBorraLaClave(t *testing.T) {
+	t.Parallel()
 	s := presentacionProtegida(t)
 	s.lam++
 	v, _ := json.Marshal(mod{}.json())
@@ -277,6 +282,7 @@ func TestDiapasQuitarLaProteccionBorraLaClave(t *testing.T) {
 }
 
 func TestDiapasOpPerdedoraNoCuenta(t *testing.T) {
+	t.Parallel()
 	s := presentacionProtegida(t)
 	antes := s.est.Modelo
 	v, _ := json.Marshal(mod{s1: "TRUCADA"}.json())
@@ -288,6 +294,7 @@ func TestDiapasOpPerdedoraNoCuenta(t *testing.T) {
 }
 
 func TestDiapasValorIlegibleEquivaleAQuitar(t *testing.T) {
+	t.Parallel()
 	s := presentacionProtegida(t)
 	s.lam += 10
 	v, _ := json.Marshal("esto no es json {")
@@ -298,6 +305,7 @@ func TestDiapasValorIlegibleEquivaleAQuitar(t *testing.T) {
 }
 
 func TestDiapasSinProteccionNoCuestanNada(t *testing.T) {
+	t.Parallel()
 	s := nuevaSimD(t)
 	if _, err := s.escribe(mod{s1: "x"}.json(), false, Proteccion{}); err != nil {
 		t.Fatal(err)
@@ -310,6 +318,7 @@ func TestDiapasSinProteccionNoCuestanNada(t *testing.T) {
 // Un identificador repetido en el modelo vigente no se puede proteger, y no deja fuera a
 // los editores por ello.
 func TestDiapasIdentificadorRepetidoNoBloqueaAFuera(t *testing.T) {
+	t.Parallel()
 	s := nuevaSimD(t)
 	dup := `{"slides":[{"id":"s1","boxes":[]},{"id":"s1","boxes":[]},{"id":"s2","boxes":[]}],"protect":{"slides":["s1","s2"]}}`
 	if _, err := s.escribe(dup, false, Proteccion{}); err != nil {
@@ -322,6 +331,7 @@ func TestDiapasIdentificadorRepetidoNoBloqueaAFuera(t *testing.T) {
 }
 
 func TestEstadoInicialDeDiapos(t *testing.T) {
+	t.Parallel()
 	st := NewState()
 	v, _ := json.Marshal(mod{protect: protegeTodo, extra: `,"theme":"carbon"`}.json())
 	if _, err := st.Apply(Op{Kind: OpSet, Key: claveDiapos, Value: v, Dot: Dot{Actor: "x", Counter: 1}, Lamport: 7}); err != nil {
@@ -342,6 +352,7 @@ func TestEstadoInicialDeDiapos(t *testing.T) {
 }
 
 func TestProtegeEscrituraDeDiapos(t *testing.T) {
+	t.Parallel()
 	set := []Op{{Kind: OpSet, Key: claveDiapos}}
 	if !ProtegeEscritura(KindPresentation, set) || ProtegeEscritura(KindPresentation, []Op{{Kind: OpSet, Key: "otra"}}) {
 		t.Fatal("solo el set de doc:slides pasa por la protección de Diapos")

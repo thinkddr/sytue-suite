@@ -5,6 +5,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -402,14 +403,98 @@ func TestPromotePreviewRechazaProduccionYNoLista(t *testing.T) {
 }
 
 // Un proyecto pausado no tiene instancias: reiniciarlo no puede pasar por hecho.
-// El corte va ANTES de tocar el clúster, así que este caso ni siquiera necesita
-// runtime — y por eso el test lo alcanza sin uno.
+// El corte va ANTES de encolar la orden al controlador.
 func TestRestartAppRechazaProyectoPausado(t *testing.T) {
 	fs := &fakeStore{project: domain.Project{ID: uuid.New(), Slug: "web", Paused: true}}
-	s := newTestService(fs, nil)
+	pub := &capturePub{}
+	s := newTestService(fs, pub)
 	if _, err := s.RestartApp(tenantCtx(t), uuid.New()); !errors.Is(err, domain.ErrInvalidState) {
 		t.Fatalf("reiniciar un proyecto pausado debe dar ErrInvalidState, got %v", err)
 	}
+	if len(pub.events) != 0 || len(fs.audited) != 0 {
+		t.Fatalf("un proyecto pausado no debe encolar ni auditar: events=%d audited=%d", len(pub.events), len(fs.audited))
+	}
+}
+
+// RestartApp delega el reinicio en cloud-controller vía outbox (cloud-api no tiene
+// permiso para parchear Deployments), audita la acción y devuelve el número
+// efectivo de instancias del proyecto.
+func TestRestartAppEncolaOrdenYAudita(t *testing.T) {
+	projID, depID := uuid.New(), uuid.New()
+
+	t.Run("sin producción activa devuelve ErrNotFound y no encola", func(t *testing.T) {
+		fs := &fakeStore{project: domain.Project{ID: projID, Slug: "web"}}
+		pub := &capturePub{}
+		s := newTestService(fs, pub)
+		if _, err := s.RestartApp(tenantCtx(t), projID); !errors.Is(err, domain.ErrNotFound) {
+			t.Fatalf("sin producción activa esperaba ErrNotFound, got %v", err)
+		}
+		if len(pub.events) != 0 || len(fs.audited) != 0 {
+			t.Fatalf("sin producción activa no debe encolar ni auditar: events=%d audited=%d", len(pub.events), len(fs.audited))
+		}
+	})
+
+	t.Run("encola EventAppRestart con tenant, deployment_id y project_id", func(t *testing.T) {
+		fs := &fakeStore{
+			project:    domain.Project{ID: projID, Slug: "web", InstanceCount: 3},
+			activeProd: domain.Deployment{ID: depID, Tenant: "acme", ProjectID: projID, Target: domain.TargetProduction, Status: domain.DeployReady},
+		}
+		pub := &capturePub{}
+		s := newTestService(fs, pub)
+		n, err := s.RestartApp(tenantCtx(t), projID)
+		if err != nil {
+			t.Fatalf("RestartApp: %v", err)
+		}
+		if n != 3 {
+			t.Fatalf("restarted = %d, quiero 3", n)
+		}
+		if len(pub.events) != 1 {
+			t.Fatalf("esperaba 1 evento, got %d", len(pub.events))
+		}
+		ev := pub.events[0]
+		if ev.Type != EventAppRestart || ev.Tenant != "acme" {
+			t.Fatalf("evento = (%q, %q), quiero (%q, %q)", ev.Type, ev.Tenant, EventAppRestart, "acme")
+		}
+		var payload struct {
+			DeploymentID uuid.UUID `json:"deployment_id"`
+			ProjectID    uuid.UUID `json:"project_id"`
+		}
+		if err := json.Unmarshal(ev.Payload, &payload); err != nil {
+			t.Fatalf("payload JSON: %v", err)
+		}
+		if payload.DeploymentID != depID || payload.ProjectID != projID {
+			t.Fatalf("payload = %+v, quiero deployment_id=%s project_id=%s", payload, depID, projID)
+		}
+		assertAudited(t, fs, "app.restart")
+		if fs.audited[0].Resource != projID.String() || fs.audited[0].Detail["restarted"] != 3 {
+			t.Errorf("auditoría = %+v", fs.audited[0])
+		}
+	})
+
+	t.Run("instancia por defecto devuelve 1 cuando InstanceCount=0", func(t *testing.T) {
+		fs := &fakeStore{
+			project:    domain.Project{ID: projID, Slug: "web"},
+			activeProd: domain.Deployment{ID: depID, Tenant: "acme", ProjectID: projID},
+		}
+		n, err := newTestService(fs, &capturePub{}).RestartApp(tenantCtx(t), projID)
+		if err != nil || n != 1 {
+			t.Fatalf("RestartApp = (%d, %v), quiero (1, nil)", n, err)
+		}
+	})
+
+	t.Run("fallo al publicar se propaga y no audita", func(t *testing.T) {
+		fs := &fakeStore{
+			project:    domain.Project{ID: projID, Slug: "web"},
+			activeProd: domain.Deployment{ID: depID, Tenant: "acme", ProjectID: projID},
+		}
+		pub := &capturePub{err: errBoom}
+		if _, err := newTestService(fs, pub).RestartApp(tenantCtx(t), projID); !errors.Is(err, errBoom) {
+			t.Fatalf("error de publicación debe propagarse, got %v", err)
+		}
+		if len(fs.audited) != 0 {
+			t.Fatalf("no debe auditar si no se encoló la orden: %+v", fs.audited)
+		}
+	})
 }
 
 func TestRollbackEmits(t *testing.T) {

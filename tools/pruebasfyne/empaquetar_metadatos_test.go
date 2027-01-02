@@ -17,6 +17,7 @@ import (
 // lo que lleva el identificador de paquete. Un `cmd/` sin él se queda fuera en
 // silencio, que es como se publica una release a la que le falta una app.
 func TestEmpaquetarCadaAppDeclaraSusMetadatos(t *testing.T) {
+	t.Parallel()
 	d := empaquetarDirs(t)
 	for _, app := range empaquetarApps(t) {
 		dir := empaquetarUnir(d.fyne, "cmd", app)
@@ -44,19 +45,23 @@ func TestEmpaquetarCadaAppDeclaraSusMetadatos(t *testing.T) {
 // Docus se ofrece para documentos y plantillas con su tipo MIME, que es lo que leen el
 // `.desktop` y el `intent-filter`.
 func TestEmpaquetarTiposMIME(t *testing.T) {
+	t.Parallel()
 	casos := []struct{ app, quiero, mensaje string }{
-		{"docus", "application/vnd.openxmlformats-officedocument.wordprocessingml.document\n" +
+		{"docus", "application/vnd.sytue.docus+zip\n" +
+			"application/vnd.openxmlformats-officedocument.wordprocessingml.document\n" +
 			"application/vnd.openxmlformats-officedocument.wordprocessingml.template\n" +
 			"application/vnd.oasis.opendocument.text\n" +
 			"application/vnd.oasis.opendocument.text-template\n" +
-			"application/vnd.apple.pages", "empaquetar.sh tipos docus no da los cinco tipos de Docus"},
-		{"calcus", "application/vnd.apple.numbers\n" +
+			"application/vnd.apple.pages", "empaquetar.sh tipos docus no da los tipos de Docus"},
+		{"calcus", "application/vnd.sytue.calcus+zip\n" +
+			"application/vnd.apple.numbers\n" +
 			"application/vnd.oasis.opendocument.spreadsheet\n" +
 			"application/vnd.oasis.opendocument.spreadsheet-template\n" +
 			"application/vnd.ms-excel.sheet.macroEnabled.12\n" +
 			"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\n" +
 			"application/vnd.openxmlformats-officedocument.spreadsheetml.template", "Calcus no declara los tipos MIME de documentos y plantillas"},
-		{"diapos", "application/vnd.apple.keynote\n" +
+		{"diapos", "application/vnd.sytue.diapos+zip\n" +
+			"application/vnd.apple.keynote\n" +
 			"application/vnd.oasis.opendocument.presentation\n" +
 			"application/vnd.oasis.opendocument.presentation-template\n" +
 			"application/vnd.openxmlformats-officedocument.presentationml.template\n" +
@@ -91,6 +96,7 @@ func empaquetarAppRara(t *testing.T) string {
 // extensión sin UTI conocido falla, como sin tipo MIME. Visto en rojo quitando `pptx` de
 // `uti_de` y la línea de LSHandlerRank.
 func TestEmpaquetarDocumentosMac(t *testing.T) {
+	t.Parallel()
 	for _, par := range []string{
 		"calcus:org.oasis-open.opendocument.spreadsheet", "calcus:org.openxmlformats.spreadsheetml.sheet",
 		"docus:org.oasis-open.opendocument.text", "docus:org.openxmlformats.wordprocessingml.document",
@@ -111,7 +117,7 @@ func TestEmpaquetarDocumentosMac(t *testing.T) {
 			t.Errorf("el Info.plist de %s no declara el tipo %s", a, uti)
 		}
 	}
-	if n := empaquetarCuenta(empaquetarJunto(empaquetar(t, "documentos-mac", "diapos")), `LSHandlerRank string Owner$`); n != 4 {
+	if n := empaquetarCuenta(empaquetarJunto(empaquetar(t, "documentos-mac", "diapos")), `LSHandlerRank string Owner$`); n != 5 {
 		t.Errorf("los tipos de Diapos no van con LSHandlerRank Owner: no podría ser la predeterminada (%d)", n)
 	}
 	// Los de iWork se abren convertidos y no se guardan en su formato: se declaran para leer
@@ -145,6 +151,7 @@ func TestEmpaquetarDocumentosMac(t *testing.T) {
 // que es lo que la pone en «Aplicaciones predeterminadas», y el desinstalador lo quita.
 // Visto en rojo quitando la línea de RegisteredApplications del desinstalador.
 func TestEmpaquetarRegistroWindows(t *testing.T) {
+	t.Parallel()
 	reg := empaquetarJunto(empaquetar(t, "registro-windows", "calcus"))
 	for _, l := range []string{
 		`WriteRegStr HKCU "Software\Sytue\eu.sytue.calcus\Capabilities\FileAssociations" ".xlsx" "eu.sytue.calcus.documento"`,
@@ -168,6 +175,7 @@ func TestEmpaquetarRegistroWindows(t *testing.T) {
 // Se mira dónde deja cada `File` sus DLL, siguiendo el último SetOutPath; y que al
 // desinstalar la carpeta se va. Visto en rojo poniendo `SetOutPath "$INSTDIR"` en nsis_mesa.
 func TestEmpaquetarMesaWindows(t *testing.T) {
+	t.Parallel()
 	mesa := empaquetarJunto(empaquetar(t, "mesa-windows", "/m"))
 	// awk '/^  SetOutPath / { d = $2 } /^  File .*\.dll"$/ && d != "\"$INSTDIR\\mesa\"" { print }'
 	destino := ""
@@ -201,6 +209,7 @@ func TestEmpaquetarMesaWindows(t *testing.T) {
 // cuál lo dice su FyneApp.toml (`bundle`); una app de la suite que no lo diga saldría
 // en un bundle suyo, que es justo lo que se quitó, así que aquí es rojo.
 func TestEmpaquetarBundlesDeEscritorio(t *testing.T) {
+	t.Parallel()
 	d := empaquetarDirs(t)
 	for _, app := range empaquetarApps(t) {
 		if app == "demo" {

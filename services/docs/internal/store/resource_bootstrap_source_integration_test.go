@@ -18,6 +18,7 @@ import (
 )
 
 func TestOfficeResourceBootstrapSourceUsesActualFrozenDocumentOwnerAndVersion(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	st := store.New(h.Pool)
 	for _, product := range []string{"docs", "sheets", "slides"} {

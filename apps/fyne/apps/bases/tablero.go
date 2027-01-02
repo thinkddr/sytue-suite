@@ -298,6 +298,7 @@ func (p *Pantalla) tarjetaDeTablero(v tema.Variante, r api.BasesRecord, agrupar 
 		hijos = append(hijos, etiquetaPresentes(p.t("rt.inCell", i18n.Vars{"names": strings.Join(quienes, ", ")}), v))
 	}
 	hijos = append(hijos, p.lineasDeTarjeta(r, que, interior, v)...)
+	hijos = append(hijos, container.New(ui.Fila{}, p.botonComentar(r, nombre)))
 	return caja(tema.Color("surface", v), tema.RadioMD, margenTablero, v, container.New(ui.Columna{Hueco: tema.Espacio(2)}, hijos...))
 }
 

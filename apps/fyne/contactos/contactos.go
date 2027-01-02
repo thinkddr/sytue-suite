@@ -168,6 +168,8 @@ type Pantalla struct {
 	AlNota func(c api.Contact, nota string, listo func(error))
 	// AlVerOrganizacion enseña en la lista a todos los de una organización.
 	AlVerOrganizacion func(organizacion string)
+	// AlAbrirInteraccion abre un correo o un evento de «Interacciones recientes».
+	AlAbrirInteraccion func(api.HubHit)
 	// AlCrearEtiquetaPara es «Crear etiqueta…» desde una ficha o la selección: la crea y
 	// se la pone.
 	AlCrearEtiquetaPara func([]api.Contact)
@@ -268,6 +270,8 @@ type Pantalla struct {
 	alAnchoFicha []func(ancho float32)
 	// notaRapida es la que se está escribiendo en la ficha (ver nota_rapida.go).
 	notaRapida *notaRapida
+	// interacciones son las de la ficha abierta, o nil si no se enseñan (interacciones.go).
+	interacciones *interacciones
 	// listaPendiente es la lista que la ventana cambió de ancho mientras no se veía: se
 	// rehace al volver a verse (medidorVentana).
 	listaPendiente bool
@@ -529,9 +533,11 @@ func (p *Pantalla) estrella(relleno bool, v tema.Variante) fyne.CanvasObject {
 	return Glifo(EstrellaD, ui.GlifoMenu, "sidebar-fg-muted", v).Objeto()
 }
 
+// contarDestacados cuenta los de la libreta ENTERA: es lo que enseña «Destacados» al
+// pulsarlo, y no cambia con lo que se escribe en el buscador.
 func (p *Pantalla) contarDestacados() int {
 	n := 0
-	for _, c := range p.Contactos {
+	for _, c := range p.Libreta {
 		if p.Destacados[api.CleanUID(c.UID)] {
 			n++
 		}

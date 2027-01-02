@@ -263,3 +263,16 @@ test('al guardarse solo, dice a qué hora', async () => {
     'la hora',
   );
 });
+
+test('en el teléfono el redactor se abre a toda la altura y el mensaje se queda el hueco', async () => {
+  await redactar({ to: 'ana@acme.eu' });
+  // Las clases las resuelve el CSS; aquí se fija la cadena entera, porque basta con que un
+  // eslabón deje de crecer para que el editor vuelva a sus cuatro líneas.
+  const editor = document.querySelector('#compose-body') as HTMLElement;
+  const dialogo = editor.closest('[role="dialog"]') as HTMLElement;
+  expect(dialogo.classList.contains('max-md:h-full')).toBe(true);
+  expect(editor.classList.contains('max-md:max-h-none')).toBe(true);
+  expect(editor.classList.contains('max-md:flex-[1_0_0]')).toBe(true);
+  for (let n = editor.parentElement!; !n.matches('[data-sytue-dialog-body]'); n = n.parentElement!)
+    expect(n.className).toMatch(/max-md:grow|flex-1/);
+});

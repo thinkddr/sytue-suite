@@ -41,6 +41,12 @@ func (StubPlatform) ApplyApp(ctx context.Context, spec AppSpec) (bool, error) {
 
 func (StubPlatform) AppServing(context.Context, string, string) (bool, error) { return true, nil }
 
+// RestartApp no hace nada en dev.
+func (StubPlatform) RestartApp(ctx context.Context, namespace, deploymentID string) error {
+	log.From(ctx).Info("stub-platform: reiniciar app (dev)", "namespace", namespace, "deployment", deploymentID)
+	return nil
+}
+
 // RetireApp no hace nada en dev.
 func (StubPlatform) RetireApp(ctx context.Context, namespace, deploymentID string) error {
 	log.From(ctx).Info("stub-platform: retirar app (dev)", "namespace", namespace, "deployment", deploymentID)

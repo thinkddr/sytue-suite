@@ -1,16 +1,20 @@
 Rozprávajte príbeh; snímka drží krok.
 
-• Motívy prezentácií s identitou vašej organizácie.
-• Zobrazenie prezentujúceho s poznámkami a ďalšou snímkou.
-• Obrázky, tvary, grafy a SmartArt.
+• Vlastné motívy, rozloženia a predlohy snímok so značkou vašej organizácie.
+• Zobrazenie prezentujúceho s poznámkami, laserovým ukazovadlom, živým perom a vysielaním cez Cast.
+• 62 tvarov, zlučovanie vektorov, efekty, grafy, SmartArt a rovnice.
 • Export do ODP, PPTX a PDF; otváranie súborov PowerPoint.
-• Motívy a palety v súlade so značkou vašej organizácie.
-• Plátno s tvarmi, obrázkami, grafmi, SmartArt a spojnicami.
-• Prezentácia na celú obrazovku so zobrazením prezentujúceho a poznámkami.
-• Spolupráca v reálnom čase s prítomnosťou a komentármi.
-• Snímky s pozadiami, plagátmi a rozloženiami.
-• Export do ODP, PPTX a PDF.
-• Otváranie súborov PowerPoint z Drive.
-• Automatické ukladanie s verziami.
+• Vlastné motívy a palety so značkou vašej organizácie, vlastné rozloženia snímok, úpravy predlohy a upozornenia na kontrast.
+• 62 tvarov Office so žltými úchytmi, zlučovanie tvarov a kreslenie voľnou rukou, prechody, SmartArt, grafy, spojnice a rovnice.
+• Vizuálne efekty na tvaroch, obrázkoch a texte: vonkajší a vnútorný tieň, žiara, mäkké okraje, odraz, skosenie, textové efekty, orezanie/nahradenie a jas/kontrast/prefarbenie.
+• Galéria 24 štýlov tabuliek, pomenované sekcie na páse snímok, zobrazenie osnovy a opätovné použitie snímok z iných prezentácií vrátane sekcií a komentárov.
+• Vložené video a zvuk so strihom v aplikácii, viacjazyčné titulky WebVTT a hlasový komentár k jednotlivým snímkam.
+• Vlastné prezentácie, skúšanie časovania, animácie a prechody (zotretie, zakrytie, odkrytie, rozdelenie, štvorec) s trvaním a oneskorením.
+• Prezentujte naživo cez Sytue Cast s naplánovaním prenosu a synchronizáciou aktívnej snímky.
+• Spolupráca v reálnom čase s prítomnosťou, komentármi ukotvenými k snímke, globálnym späť/znova a hovormi priamo z prezentácie.
+• Chráňte snímky, objekty alebo predlohu snímok pred úpravami, s heslom alebo bez neho.
+• Kontrola prístupnosti vrátane predlohy, hľadanie a nahrádzanie v poznámkach prezentujúceho a tlač podkladov alebo strán s poznámkami.
+• Export do ODP, PPTX a PDF; otváranie súborov PowerPoint a Impress z Drive.
+• Automatické ukladanie s úplnou históriou verzií.
 
 Šifrovanie pri prenose (TLS 1.3). Infraštruktúra Sytue je v EÚ. Umiestnenie externých služieb závisí od ich poskytovateľa.

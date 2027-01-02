@@ -798,6 +798,44 @@ test('del campo a su botón se sigue dentro, y Escape deshace lo elegido', () =>
   expect(elBoton()).toBeNull();
 });
 
+test('el primer Escape tras moverse con flechas en el calendario lo cierra y devuelve el día inicial', () => {
+  pintar({ campos: [fecha] });
+  lanzar(en(30), 'focusin');
+  en(30).focus();
+  expect(abrir(() => elBoton()!.click())).toEqual(['2026-12-24']);
+  let desenfocado = 0;
+  const blurOriginal = elDia().blur.bind(elDia());
+  elDia().blur = () => {
+    desenfocado++;
+    blurOriginal();
+  };
+  // Caso 1: flecha + Escape directamente en el `<input type="date">`.
+  act(() => {
+    elDia().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    elDia().value = '2026-12-25';
+    elDia().dispatchEvent(new Event('change', { bubbles: true }));
+    elDia().dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+  });
+  expect([
+    relleno.valor(fecha),
+    elDia().value,
+    desenfocado,
+    document.activeElement === en(30),
+  ]).toEqual(['24/12/2026 09:30', '2026-12-24', 1, true]);
+
+  // Caso 2: Chromium revierte el día con `change` en el primer Escape tras moverse con flechas.
+  expect(abrir(() => elBoton()!.click())).toEqual(['2026-12-24']);
+  elegirDia('2026-12-25');
+  elegirDia('2026-12-24');
+  expect([relleno.valor(fecha), desenfocado, document.activeElement === en(30)]).toEqual([
+    '24/12/2026 09:30',
+    2,
+    true,
+  ]);
+});
+
 test('elegida la fecha con el foco ya fuera, se echan las cuentas', async () => {
   const dias = campo('dias', { calculado: true, valor: '', sitios: [sitio(32)] });
   pintar({ campos: [fecha, dias] });
@@ -928,27 +966,47 @@ test('la imagen que ya trae el documento se quita, también con el teclado', () 
   expect([relleno.imagenes(), relleno.hayCambios()]).toEqual([{}, false]);
 });
 
-test('la imagen elegida o quitada mientras se guarda queda por guardar', () => {
+test('la imagen elegida mientras se guarda queda por guardar y se ve al releer', () => {
   const [una, otra] = ['una', 'otra'].map((x) => ({ url: `data:,${x}`, ancho: 1, alto: 1 }));
   const [vacio, lleno] = [foto(false), foto(true)];
   pintar({ campos: [vacio] });
-  relleno.ponerImagen(vacio, una!);
+  act(() => relleno.ponerImagen(vacio, una!));
   relleno.guardando(relleno.cambios());
   pintar({ campos: [lleno] });
-  expect(relleno.hayCambios()).toBe(false);
-  relleno.ponerImagen(lleno, una!);
+  expect([relleno.hayCambios(), relleno.imagenes(), laImagen()]).toEqual([false, {}, null]);
+
+  // Se elige otra mientras la primera viaja al servidor: al volver el documento sigue pendiente.
+  act(() => relleno.ponerImagen(lleno, una!));
   relleno.guardando(relleno.cambios());
-  relleno.ponerImagen(lleno, otra!);
+  act(() => relleno.ponerImagen(lleno, otra!));
   pintar({ campos: [foto(true)] });
-  expect(relleno.imagenes()).toEqual({ foto: 'otra' });
-  // Quitada cuando el documento aún no la tenía: al leerlo ya la tiene.
-  relleno.descartar();
+  expect([relleno.hayCambios(), relleno.imagenes(), laImagen()?.getAttribute('src')]).toEqual([
+    true,
+    { foto: 'otra' },
+    'data:,otra',
+  ]);
+
+  // Si el guardado falla, lo pendiente no se pierde.
+  relleno.guardando(null);
+  pintar({ campos: [foto(true)] });
+  expect([relleno.hayCambios(), relleno.imagenes()]).toEqual([true, { foto: 'otra' }]);
+});
+
+test('la imagen quitada mientras se guarda queda por quitar al releer', () => {
+  const una = { url: 'data:,una', ancho: 1, alto: 1 };
+  const [vacio, lleno] = [foto(false), foto(true)];
+  // Quitada cuando el documento aún no la tenía: al leerlo ya la tiene y toca borrarla.
   pintar({ campos: [vacio] });
-  relleno.ponerImagen(vacio, una!);
+  act(() => relleno.ponerImagen(vacio, una));
   relleno.guardando(relleno.cambios());
-  relleno.ponerImagen(vacio, null);
+  act(() => relleno.ponerImagen(vacio, null));
   pintar({ campos: [lleno] });
-  expect(relleno.imagenes()).toEqual({ foto: '' });
+  expect([
+    relleno.hayCambios(),
+    relleno.imagenes(),
+    laImagen(),
+    host.querySelector('[style*="background-color"]') !== null,
+  ]).toEqual([true, { foto: '' }, null, true]);
 });
 
 test('sin fondo, detrás de la imagen se ve el papel, salvo que haya otra que tapar', async () => {
@@ -995,4 +1053,28 @@ test('en el panel, la imagen se elige, se ve y se quita', async () => {
   const fija = [{ ...foto(true), solo_lectura: true }];
   act(() => render(<Panel c={fija} />, host));
   expect(botones()).toEqual(['Página 1', 'Elegir una imagen']);
+});
+
+test('los campos en la página usan la fuente y estilo de /DA de su sitio', () => {
+  const conLetra: Campo[] = [
+    campo('serif', {
+      sitios: [
+        sitio(1, { fuente: 'Times-BoldItalic', remate: true, negrita: true, cursiva: true }),
+      ],
+    }),
+    campo('mono', {
+      sitios: [sitio(2, { ancho_fijo: true })],
+    }),
+    campo('normal', { sitios: [sitio(3)] }),
+  ];
+  pintar({ campos: conLetra });
+  const serif = host.querySelector<HTMLInputElement>('[data-campo="serif"]')!;
+  const mono = host.querySelector<HTMLInputElement>('[data-campo="mono"]')!;
+  const normal = host.querySelector<HTMLInputElement>('[data-campo="normal"]')!;
+  expect(serif.style.fontFamily).toContain('Times');
+  expect(serif.style.fontFamily).toContain('serif');
+  expect(serif.style.fontWeight).toBe('700');
+  expect(serif.style.fontStyle).toBe('italic');
+  expect(mono.style.fontFamily).toContain('monospace');
+  expect(normal.style.fontFamily).toBe('Arial, Helvetica, sans-serif');
 });

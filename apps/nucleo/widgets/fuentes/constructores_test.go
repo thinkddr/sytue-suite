@@ -4,6 +4,7 @@
 package fuentes
 
 import (
+	"context"
 	"strconv"
 	"strings"
 	"testing"
@@ -94,7 +95,7 @@ func TestPhotosDejaSitioALasFotosYNoFijaElFormatoDeLaFecha(t *testing.T) {
 		{ID: "p1", Name: "IMG_1234.JPG", Favorite: true, TakenAt: tomada, Tags: []string{"playa", " ", "atardecer", "mar"}, DriveFileID: "d1"},
 		{ID: "p2", Name: "Retrato.heic", Description: "Abuela", Camera: "iPhone 17", DriveFileID: "d2"},
 		{ID: "p3", Name: ".jpg", DriveFileID: "d3"},
-	})
+	}, enDrive)
 	if len(fotos) != 3 {
 		t.Fatalf("fotos: %+v", fotos)
 	}
@@ -184,13 +185,58 @@ func TestContactsPublicaFichasConMonograma(t *testing.T) {
 	}
 }
 
-func TestDrivePoneLasCarpetasDelanteYElTamanoDeLosFicheros(t *testing.T) {
-	items := itemsDeRaiz("es", api.Children{
-		Folders: []api.Folder{{ID: "f", Name: "Proyectos"}},
-		Files:   []api.File{{ID: "a", Name: "informe.pdf", SizeBytes: 2048, ContentType: "application/pdf"}},
-	})
-	if len(items) != 2 || items[0].Badge != "DIR" || items[1].Title != "informe.pdf" || items[1].Badge == "" {
+func TestDriveEnsenaPrimeroLoUltimoTocado(t *testing.T) {
+	ahora := time.Date(2026, 11, 1, 8, 0, 0, 0, time.UTC)
+	hijos := api.Children{Files: []api.File{{ID: "a", Name: "informe.pdf", SizeBytes: 2048, ContentType: "application/pdf", UpdatedAt: ahora}}}
+	for i := range widgets.MaxItems {
+		hijos.Folders = append(hijos.Folders, api.Folder{ID: strconv.Itoa(i), Name: "Carpeta " + strconv.Itoa(i), UpdatedAt: ahora.Add(-time.Duration(i+1) * time.Hour)})
+	}
+	items := itemsDeRaiz("es", hijos)
+	if len(items) != widgets.MaxItems || items[0].Title != "informe.pdf" || items[1].Title != "Carpeta 0" || items[1].Badge != "DIR" {
 		t.Fatalf("items de la raíz: %+v", items)
+	}
+	if items[0].Subtitle != i18n.FormatBytes("es", 2048) || items[0].Badge != "" {
+		t.Fatalf("el fichero lleva su tamaño debajo, no el tipo en crudo: %+v", items[0])
+	}
+}
+
+// TestLasFilasNoLlevanDatosEnCrudo: la fecha y la hora las pinta el widget desde StartAt, en
+// el idioma y el formato del teléfono; antes iban en la insignia, fijas («15:04»,
+// «2026-12-06»), y con ellas el papel de la persona («OWNER») o un «PDF» en cada fila.
+func TestLasFilasNoLlevanDatosEnCrudo(t *testing.T) {
+	ahora := time.Date(2026, 11, 6, 10, 0, 0, 0, time.UTC)
+	base := servidor(t, map[string]any{
+		"/actividades": map[string]any{"actividades": []api.ERPActividad{{ID: "a", Resumen: "Enviar", Vence: "2026-11-05"}, {ID: "b", Resumen: "Ordenar"}}},
+		"/bases":       []api.BasesBase{{ID: "b", Name: "Clientes", Role: "owner", UpdatedAt: ahora}},
+	})
+	// En Honolulu, donde la medianoche UTC del 5 cae en la víspera.
+	c := Comunes{Ahora: func() time.Time { return ahora }, Zona: func() *time.Location { return time.FixedZone("Honolulu", -10*3600) }}
+	tareas, err := ERP(c, api.NewERP(base, nil, nil, "es"))(context.Background())
+	if err != nil || len(tareas.Items) != 2 {
+		t.Fatalf("tareas: %+v, %v", tareas, err)
+	}
+	if it := tareas.Items[0]; it.Badge != "" || !it.AllDay || it.StartAt != time.Date(2026, 11, 5, 0, 0, 0, 0, time.UTC).Unix() {
+		t.Fatalf("el vencimiento es un día, no un texto: %+v", it)
+	}
+	if it := tareas.Items[1]; it.Badge != "" || it.AllDay || it.StartAt != 0 {
+		t.Fatalf("una tarea sin vencimiento no lleva fecha: %+v", it)
+	}
+	bases, err := Bases(c, api.NewBases(base, nil, nil))(context.Background())
+	if err != nil || len(bases.Items) != 1 {
+		t.Fatalf("bases: %+v, %v", bases, err)
+	}
+	filas := map[string][]widgets.Item{
+		"bases": bases.Items,
+		"mail":  cabecerasDeEntrada([]api.MailMessage{{ID: "m", From: "ana@sytue.eu", ReceivedAt: ahora}}),
+		"pdf":   itemsDePDF([]api.File{{ID: "a", Name: "Contrato.pdf", UpdatedAt: ahora}}, enCarpetaPDF),
+	}
+	for app, items := range filas {
+		if items[0].Badge != "" || items[0].StartAt != ahora.Unix() {
+			t.Fatalf("%s: la fila lleva su fecha y ningún dato en crudo: %+v", app, items[0])
+		}
+	}
+	if it := itemsDeContactos([]api.Contact{{ID: "c", FormattedName: "Elena", UpdatedAt: ahora}})[0]; it.StartAt != 0 {
+		t.Fatalf("el día en que se tocó una ficha no dice nada de la persona: %+v", it)
 	}
 }
 
@@ -219,11 +265,11 @@ func TestCadaFilaLlevaLaRutaDeSuElemento(t *testing.T) {
 			itemsDeRaiz("es", api.Children{Files: []api.File{{ID: "a", Name: "ñ.pdf", SizeBytes: 1}}}),
 			"/?preview=%2F%C3%B1.pdf",
 		},
-		"pdf":          {itemsDePDF([]api.File{{ID: "a", Name: "Contrato.pdf"}}), "/pdf?path=%2FPDF%2FContrato.pdf"},
+		"pdf":          {itemsDePDF([]api.File{{ID: "a", Name: "Contrato.pdf"}}, enCarpetaPDF), "/pdf?path=%2FPDF%2FContrato.pdf"},
 		"cast":         {itemsDeCast(Comunes{}, nil, []api.CastVideo{{ID: "v1", Title: "Demo"}}, nil), "/watch/v1"},
-		"rooms":        {detalleRooms([]api.RoomsChannel{{ID: "!c1:sytue.eu", Kind: "public", Name: "general"}}, nil, true).Items, "/channels/%21c1%3Asytue.eu"},
+		"rooms":        {detalleRooms([]api.RoomsChannel{{ID: "!c1:sytue.eu", Kind: "public", Name: "general"}}, nil, true, sinNotas).Items, "/channels/%21c1%3Asytue.eu"},
 		"photos album": {itemsDeAlbumes(Comunes{}, []api.Album{{ID: "al1", Title: "Viaje", Count: 3}}), "/album?id=al1"},
-		"photos foto":  {itemsDeFotos([]api.Photo{{ID: "p1", Name: "IMG.jpg", DriveFileID: "df1"}}), "/abrir?file=df1"},
+		"photos foto":  {itemsDeFotos([]api.Photo{{ID: "p1", Name: "IMG.jpg", DriveFileID: "df1"}}, enDrive), "/abrir?file=df1"},
 		"one reciente": {actividadReciente(Comunes{}, []api.HubHit{{Source: "notes", Kind: "note", Title: "Plan"}}), "/actividad"},
 		"one agenda":   {agendaDeHoy([]api.EventoDeHoy{{Resumen: "Daily", Inicio: ahora}}, ahora), "/agenda?date=2026-11-24"},
 		// Uno de día completo es flotante: su fecha, aunque en la zona de la app fuera otra.
@@ -232,8 +278,8 @@ func TestCadaFilaLlevaLaRutaDeSuElemento(t *testing.T) {
 				ahora.In(time.FixedZone("Honolulu", -10*3600))),
 			"/agenda?date=2026-11-24&all_day=1",
 		},
-		"mail":          {cabecerasDeEntrada(Comunes{}, []api.MailMessage{{ID: "m1", ThreadID: "t 1", From: "ana@sytue.eu"}}), "/?thread=t%201"},
-		"mail sin hilo": {cabecerasDeEntrada(Comunes{}, []api.MailMessage{{ID: "m1", From: "ana@sytue.eu"}}), ""},
+		"mail":          {cabecerasDeEntrada([]api.MailMessage{{ID: "m1", ThreadID: "t 1", From: "ana@sytue.eu"}}), "/?thread=t%201"},
+		"mail sin hilo": {cabecerasDeEntrada([]api.MailMessage{{ID: "m1", From: "ana@sytue.eu"}}), ""},
 	}
 	firmas, _ := itemsDeFirmas(api.PDFPeticionesFirma{Recibidas: []api.PDFPeticionFirma{
 		{Ruta: "/PDF/Alta.pdf", Estado: "pendiente"}, {Nombre: "De fuera.pdf", NombrePide: "Ana", Estado: "pendiente"},

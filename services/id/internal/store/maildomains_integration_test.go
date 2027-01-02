@@ -56,6 +56,7 @@ func listados(ctx context.Context, t *testing.T, st *store.Store, orgID string) 
 }
 
 func TestVariosDominiosDeCorreo(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	st.SetSuiteDomain("sytue.eu")
 	org := orgConBuzones(ctx, t, st, "acme")

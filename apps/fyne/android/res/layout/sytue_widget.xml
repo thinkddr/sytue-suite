@@ -47,7 +47,7 @@
                 android:scaleType="fitCenter" android:visibility="gone" />
             <ImageView android:id="@+id/sytue_widget_strip" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:adjustViewBounds="true"
-                android:scaleType="fitCenter" android:importantForAccessibility="no"
+                android:scaleType="fitCenter" android:importantForAccessibility="yes"
                 android:visibility="gone" />
             <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content">
                 <ImageView android:id="@+id/sytue_widget_row0" android:layout_width="match_parent"

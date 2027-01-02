@@ -247,7 +247,7 @@ export const pt: AppCatalog<typeof en> = {
   'error.code.invalidAction': 'Essa ação não pode ser aplicada a vários registos de uma vez.',
   'error.code.noIds': 'Selecione pelo menos um registo.',
   'error.code.invalidBasesConnection':
-    'Essa ligação ao Sytue Bases não é válida para o ERP: pode ter sido revogada, ter expirado ou pertencer a outro produto ou a outra organização.',
+    'Essa ligação ao Sytue Dashboards não é válida para o ERP: pode ter sido revogada, ter expirado ou pertencer a outro produto ou a outra organização.',
   'error.code.attachmentType':
     'Carregue um PDF, uma imagem (JPEG, PNG ou WebP) ou o XML de uma fatura eletrónica.',
   'error.code.attachmentTooLarge': 'O ficheiro tem mais de 10 MB.',

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -35,7 +36,7 @@ func TestMain(m *testing.M) {
 	// No `test.NewTempApp(t)`: sustituye la app de la suite y rompe TestLaLetraEsFigtree
 	// en otro fichero.
 	test.NewApp().Settings().SetTheme(tema.Sytue{})
-	tema.FormaDeLosGuardianes()
+	tema.SistemaDeLosGuardianes()
 	// El cromo de Notepads, que fija quien abre la ventana (conjunto.Solo), no la pantalla.
 	tema.ElegirCromo(tema.CromoPapel)
 	os.Exit(m.Run())
@@ -419,4 +420,13 @@ func guardar(t *testing.T, img image.Image) {
 		t.Fatal(err)
 	}
 	t.Logf("captura escrita en %s", destino)
+}
+
+// TestLasFechasDeUnaNotaSonLasDeAqui: el servicio las manda en UTC.
+func TestLasFechasDeUnaNotaSonLasDeAqui(t *testing.T) {
+	hecho := time.Date(2026, 12, 4, 23, 30, 0, 0, time.UTC)
+	n := notes.DeNota(api.Note{ID: "n1", UpdatedAt: hecho, CreatedAt: hecho})
+	if !n.Tocada.Equal(hecho) || n.Tocada.Location() != time.Local || n.Creada.Location() != time.Local {
+		t.Errorf("tocada %v y creada %v; las quiero en la hora de aquí", n.Tocada, n.Creada)
+	}
 }

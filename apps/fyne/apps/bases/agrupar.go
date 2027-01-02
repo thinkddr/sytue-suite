@@ -103,7 +103,7 @@ func (g *rejilla) yDeGrupo(i int) float32 {
 
 // enY es lo que hay a esa altura: una fila, la cabecera de un grupo, o nada (-1 los dos).
 func (g *rejilla) enY(y float32) (fila, grupo int) {
-	if g.r == nil || g.r.alto <= 0 || y < g.altoCab() {
+	if g.r == nil || g.r.alto <= 0 || y < g.fijas.Y+g.altoCab() {
 		return -1, -1
 	}
 	cabeceras := 0

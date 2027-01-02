@@ -57,6 +57,7 @@ func nonEmptyBlocks(blocks []xblock) []xblock {
 }
 
 func TestImportDocxRoundTrip(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:html", roundTripHTML)
 	data, _, ext, err := Export(KindDocument, "", s, FormatOOXML)
 	if err != nil || ext != "docx" {
@@ -76,6 +77,7 @@ func TestImportDocxRoundTrip(t *testing.T) {
 }
 
 func TestImportDocxHyperlink(t *testing.T) {
+	t.Parallel()
 	const withLink = `<p>ver <a href="https://sytue.com/x">enlace</a> aquí</p>`
 	s := stateWithContent(t, "doc:html", withLink)
 	data, _, _, err := Export(KindDocument, "", s, FormatOOXML)
@@ -91,6 +93,7 @@ func TestImportDocxHyperlink(t *testing.T) {
 }
 
 func TestImportOdtRoundTrip(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:html", roundTripHTML)
 	data, _, ext, err := Export(KindDocument, "", s, FormatODF)
 	if err != nil || ext != "odt" {
@@ -119,6 +122,7 @@ const nestedListHTML = `<ol><li>Preparar<ol><li>Abrir la tapa<ul><li>con guantes
 	`<li>Vaciar el depósito</li></ol></li><li>Montar</li></ol>`
 
 func TestImportListasAnidadasRoundTrip(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		format BlobFormat
@@ -145,6 +149,7 @@ func TestImportListasAnidadasRoundTrip(t *testing.T) {
 // TestImportListasAnidadasDocxAjeno: .docx a mano con w:ilvl (como lo escribe
 // Word), independiente de nuestro exportador.
 func TestImportListasAnidadasDocxAjeno(t *testing.T) {
+	t.Parallel()
 	const numbering = `<?xml version="1.0"?><w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">` +
 		`<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/></w:lvl>` +
 		`<w:lvl w:ilvl="1"><w:numFmt w:val="lowerLetter"/></w:lvl></w:abstractNum>` +
@@ -170,6 +175,7 @@ func TestImportListasAnidadasDocxAjeno(t *testing.T) {
 // DENTRO del <text:list-item> y el tipo declarado en <text:list-style> por nivel
 // (los nombres de estilo son "L1", no dicen si es viñeta o número).
 func TestImportListasAnidadasOdtAjeno(t *testing.T) {
+	t.Parallel()
 	content := xmlHeader +
 		`<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" ` +
 		`xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" ` +
@@ -198,6 +204,7 @@ func TestImportListasAnidadasOdtAjeno(t *testing.T) {
 // TestImportMarkdownListaAnidada: en Markdown el nivel lo da la SANGRÍA, y cada
 // editor sangra distinto (2 espacios, 4 o tabulador).
 func TestImportMarkdownListaAnidada(t *testing.T) {
+	t.Parallel()
 	for _, md := range []string{
 		"1. Uno\n  1. Uno.a\n  2. Uno.b\n2. Dos\n",     // 2 espacios
 		"1. Uno\n    1. Uno.a\n    2. Uno.b\n2. Dos\n", // 4 espacios
@@ -214,6 +221,7 @@ func TestImportMarkdownListaAnidada(t *testing.T) {
 
 // TestImportPptxListaAnidada: viñetas con subniveles en una diapositiva (a:pPr lvl).
 func TestImportPptxListaAnidada(t *testing.T) {
+	t.Parallel()
 	const boxHTML = `<ul><li>Punto<ul><li>Subpunto</li></ul></li><li>Otro</li></ul>`
 	model := `{"slides":[{"id":"s1","boxes":[{"x":10,"y":10,"w":80,"h":40,"kind":"text","html":"` +
 		strings.ReplaceAll(boxHTML, `"`, `\"`) + `"}]}]}`
@@ -250,6 +258,7 @@ func pngBytes(t *testing.T) []byte {
 }
 
 func TestImportDocxImagenAnclada(t *testing.T) {
+	t.Parallel()
 	doc := `<?xml version="1.0"?><w:document ` +
 		`xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ` +
 		`xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ` +
@@ -284,6 +293,7 @@ func TestImportDocxImagenAnclada(t *testing.T) {
 }
 
 func TestImportOdtImagenAnclada(t *testing.T) {
+	t.Parallel()
 	content := xmlHeader +
 		`<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" ` +
 		`xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" ` +
@@ -315,6 +325,7 @@ func TestImportOdtImagenAnclada(t *testing.T) {
 // editor: marcador superíndice + una sección de notas al final del folio.
 
 func TestImportDocxNotasAlPie(t *testing.T) {
+	t.Parallel()
 	doc := `<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>` +
 		`<w:p><w:r><w:t>Beneficio anual</w:t></w:r><w:r><w:footnoteReference w:id="2"/></w:r>` +
 		`<w:r><w:t> y previsión</w:t></w:r><w:r><w:footnoteReference w:id="3"/></w:r>` +
@@ -360,6 +371,7 @@ func TestImportDocxNotasAlPie(t *testing.T) {
 }
 
 func TestImportOdtNotasAlPie(t *testing.T) {
+	t.Parallel()
 	content := xmlHeader +
 		`<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" ` +
 		`xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0">` +
@@ -409,6 +421,7 @@ func sheetForImport() sheetData {
 }
 
 func TestImportXlsxRoundTrip(t *testing.T) {
+	t.Parallel()
 	src := sheetForImport()
 	src.Formats = map[string]numFmtSpec{"B2": {ID: "currency", Decimals: new(2)}}
 	mj, _ := json.Marshal(sheetModel{Sheets: []sheetData{src}})
@@ -436,6 +449,7 @@ func TestImportXlsxRoundTrip(t *testing.T) {
 }
 
 func TestImportOdsRoundTrip(t *testing.T) {
+	t.Parallel()
 	src := sheetForImport()
 	mj, _ := json.Marshal(sheetModel{Sheets: []sheetData{src}})
 	s := stateWithContent(t, "doc:sheet", string(mj))
@@ -458,6 +472,7 @@ func TestImportOdsRoundTrip(t *testing.T) {
 // TestImportXlsxSharedStrings cubre la ruta sharedStrings + resolución de rels
 // que el exportador (inlineStr) NO ejercita: fichero xlsx mínimo hecho a mano.
 func TestImportXlsxSharedStrings(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{
 		"[Content_Types].xml":        `<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>`,
 		"xl/workbook.xml":            `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Hoja" sheetId="1" r:id="rId1"/></sheets></workbook>`,
@@ -482,6 +497,7 @@ func TestImportXlsxSharedStrings(t *testing.T) {
 // TestImportMinimalDocx prueba un .docx mínimo hecho a mano (independiente del
 // exportador): un párrafo con negrita.
 func TestImportMinimalDocx(t *testing.T) {
+	t.Parallel()
 	doc := `<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>` +
 		`<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Hola</w:t></w:r><w:r><w:t xml:space="preserve"> mundo</w:t></w:r></w:p>` +
 		`</w:body></w:document>`
@@ -495,6 +511,7 @@ func TestImportMinimalDocx(t *testing.T) {
 // --- PRESENTACIÓN ---
 
 func TestImportPptxRoundTrip(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:slides", slidesJSON(t))
 	data, _, ext, err := Export(KindPresentation, "Charla", s, FormatOOXML)
 	if err != nil || ext != "pptx" {
@@ -540,6 +557,7 @@ func TestImportPptxRoundTrip(t *testing.T) {
 }
 
 func TestImportOdpRoundTrip(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:slides", slidesJSON(t))
 	data, _, ext, err := Export(KindPresentation, "Charla", s, FormatODF)
 	if err != nil || ext != "odp" {
@@ -567,6 +585,7 @@ func TestImportOdpRoundTrip(t *testing.T) {
 }
 
 func TestImportOdpGroupedAndCustomShape(t *testing.T) {
+	t.Parallel()
 	data := zipStore(t, map[string]string{
 		"mimetype": "application/vnd.oasis.opendocument.presentation",
 		"styles.xml": `<?xml version="1.0" encoding="UTF-8"?>
@@ -630,6 +649,7 @@ func TestImportOdpGroupedAndCustomShape(t *testing.T) {
 // --- Texto / Markdown / HTML ---
 
 func TestImportMarkdown(t *testing.T) {
+	t.Parallel()
 	md := "# Título\n\nHola **negrita** y *cursiva* con [enlace](https://sytue.com).\n\n- uno\n- dos\n\n1. primero\n2. segundo\n"
 	res, err := Import("notas.md", []byte(md))
 	if err != nil {
@@ -651,6 +671,7 @@ func TestImportMarkdown(t *testing.T) {
 }
 
 func TestImportPlainText(t *testing.T) {
+	t.Parallel()
 	res, err := Import("nota.txt", []byte("Línea uno\n\nLínea dos\n"))
 	if err != nil {
 		t.Fatalf("import txt: %v", err)
@@ -661,6 +682,7 @@ func TestImportPlainText(t *testing.T) {
 }
 
 func TestImportHTMLNormalizes(t *testing.T) {
+	t.Parallel()
 	full := `<!doctype html><html><head><title>x</title></head><body><h2>Cabecera</h2><p>Cuerpo <b>fuerte</b></p></body></html>`
 	res, err := Import("pagina.html", []byte(full))
 	if err != nil {
@@ -672,6 +694,7 @@ func TestImportHTMLNormalizes(t *testing.T) {
 // --- Detección / límites ---
 
 func TestDetectFormatByMagic(t *testing.T) {
+	t.Parallel()
 	// Sin extensión reconocida: se olfatea el contenido.
 	if f := detectFormat("data.bin", []byte("<html><body>hola</body></html>")); f != fmtHTML {
 		t.Errorf("magic html = %v", f)
@@ -691,6 +714,7 @@ func TestDetectFormatByMagic(t *testing.T) {
 // extensión) se leía como texto plano y volcaba el ZIP crudo —«PK…»— dentro del
 // documento: destrozo silencioso, el mismo agujero que ya se cerró para el PDF.
 func TestDetectFormatFirmaSobreExtension(t *testing.T) {
+	t.Parallel()
 	docx := zipStore(t, map[string]string{
 		"word/document.xml": `<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">` +
 			`<w:body><w:p><w:r><w:t>Contenido real</w:t></w:r></w:p></w:body></w:document>`,
@@ -733,6 +757,7 @@ func TestDetectFormatFirmaSobreExtension(t *testing.T) {
 }
 
 func TestImportRejectsEmptyAndOversize(t *testing.T) {
+	t.Parallel()
 	if _, err := Import("x.txt", nil); err == nil {
 		t.Error("fichero vacío debería fallar")
 	}
@@ -743,6 +768,7 @@ func TestImportRejectsEmptyAndOversize(t *testing.T) {
 }
 
 func TestImportUnknownFormat(t *testing.T) {
+	t.Parallel()
 	// ZIP válido pero sin partes ofimáticas reconocibles.
 	blob := zipStore(t, map[string]string{"random.txt": "nada"})
 	if _, err := Import("cosa.bin", blob); err == nil {
@@ -754,6 +780,7 @@ func TestImportUnknownFormat(t *testing.T) {
 // anidados (entrada maliciosa) no desborda la pila: el tope de profundidad corta
 // la recursión. La prueba supera el test simplemente completando sin panic.
 func TestImportODFDeepNestingNoPanic(t *testing.T) {
+	t.Parallel()
 	const n = 5000
 	inner := strings.Repeat(`<text:span>`, n) + "hola" + strings.Repeat(`</text:span>`, n)
 	content := xmlHeader +
@@ -776,6 +803,7 @@ func TestImportODFDeepNestingNoPanic(t *testing.T) {
 // --- Unidad: parser inline de Markdown (ruta crítica) ---
 
 func TestParseInlineMarkdown(t *testing.T) {
+	t.Parallel()
 	runs := parseInline("a **b** c *d* `e` [f](u) ~~g~~ **sin cierre")
 	// Reconstruye por texto+flags para una aserción legible.
 	got := make([]string, 0, len(runs))

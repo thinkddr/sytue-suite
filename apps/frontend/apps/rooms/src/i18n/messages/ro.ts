@@ -7,10 +7,26 @@ import type { en } from './en.js';
 
 export const ro: AppCatalog<typeof en> = {
   'matrix.notYetEncrypted': 'Încă nu este disponibil în conversațiile criptate integral.',
-  'external.title': 'Canale externe',
+  'external.title': 'Aplicații conectate',
   'external.body':
-    'Citiți și răspundeți în Slack, Teams și Google Chat. Furnizorul procesează aceste mesaje; nu folosesc criptarea integrală Rooms.',
+    'Citiți și răspundeți în Slack, Zoom, Teams și Google Chat. Furnizorul procesează aceste mesaje; nu folosesc criptarea integrală Rooms.',
+  'external.linked': 'Cont asociat',
+  'external.chatUnavailable':
+    'Conversațiile nu s-au încărcat. Verificați dacă aveți acces la {provider} cu acest cont sau adăugați alt cont.',
   'external.addAccount': 'Adaugă cont',
+  'external.readChannels': 'Permite citirea canalelor',
+  'external.allChannels': 'Toate canalele',
+  'external.zoom.assistance': 'Ajutor și asistență',
+  'external.zoom.help': 'Zoom în Rooms',
+  'external.zoom.start':
+    'Aveți nevoie de un cont Zoom. În aplicațiile conectate, alegeți Zoom pentru mesaje directe sau apeluri video. Conectați-vă și permiteți accesul aplicației Sytue One.',
+  'external.zoom.use':
+    'Deschideți un contact sau un canal pentru a trimite un mesaj ori a atașa fișiere. Rooms afișează conversațiile din ultimele 28 de zile. Zoom procesează mesajele și fișierele.',
+  'external.zoom.support':
+    'Indicați la ce pas a apărut problema și ce dispozitiv folosiți. Omiteți parolele și mesajele private.',
+  'external.zoom.body': 'Creați un link Zoom cu propriul cont Zoom și distribuiți-l unde doriți.',
+  'external.zoom.unknown':
+    'Este posibil ca întâlnirea să fi fost creată. Verificați în Zoom înainte de a crea alta.',
   'external.unavailable': 'Conexiunea la {provider} nu este încă configurată.',
   'external.open': 'Deschide conversația',
   'external.protection': '{provider} · fără criptarea integrală Rooms',

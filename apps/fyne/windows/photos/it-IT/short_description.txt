@@ -1,0 +1,1 @@
+Galleria foto ed editor di immagini non distruttivo con livelli e vettori.

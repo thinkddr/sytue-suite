@@ -54,34 +54,71 @@ export const POST: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
   if (!session) return respuestaSinSesion();
 
-  let cuerpo: { imagenes?: unknown; texto?: unknown; nombre?: unknown; suelto?: unknown };
+  let cuerpo: {
+    imagenes?: unknown;
+    texto?: unknown;
+    plantilla?: unknown;
+    tamano?: unknown;
+    horizontal?: unknown;
+    paginas?: unknown;
+    titulo?: unknown;
+    etiquetas?: unknown;
+    nombre?: unknown;
+    suelto?: unknown;
+  };
   try {
     cuerpo = (await ctx.request.json()) as typeof cuerpo;
   } catch {
     return json({ error: 'invalid_json' }, 400);
   }
 
-  const deTexto = typeof cuerpo.texto === 'string';
-  const crudas = !deTexto && Array.isArray(cuerpo.imagenes) ? cuerpo.imagenes : [];
-  if (crudas.length === 0 && !deTexto) return json({ error: 'sin_imagenes' }, 400);
+  const dePlantilla =
+    (typeof cuerpo.plantilla === 'string' && cuerpo.plantilla.trim() !== '') ||
+    (cuerpo.plantilla !== null &&
+      typeof cuerpo.plantilla === 'object' &&
+      !Array.isArray(cuerpo.plantilla));
+  const deTexto = !dePlantilla && typeof cuerpo.texto === 'string';
+  const crudas = !dePlantilla && !deTexto && Array.isArray(cuerpo.imagenes) ? cuerpo.imagenes : [];
+  if (crudas.length === 0 && !deTexto && !dePlantilla) return json({ error: 'sin_imagenes' }, 400);
   if (crudas.length > MAX_HOJAS) return json({ error: 'demasiadas' }, 413);
 
   const form = new FormData();
-  if (typeof cuerpo.texto === 'string') {
-    form.append('file', new Blob([cuerpo.texto], { type: 'text/plain' }), 'texto.txt');
+  if (dePlantilla) {
+    form.append('op', 'plantilla');
+    if (typeof cuerpo.plantilla === 'object' && cuerpo.plantilla !== null) {
+      form.append('plantilla', JSON.stringify(cuerpo.plantilla));
+    } else {
+      form.append('plantilla', String(cuerpo.plantilla).trim());
+      if (typeof cuerpo.tamano === 'string' && cuerpo.tamano.trim() !== '')
+        form.append('tamano', cuerpo.tamano.trim());
+      if (typeof cuerpo.horizontal === 'boolean' || typeof cuerpo.horizontal === 'string')
+        form.append('horizontal', String(cuerpo.horizontal));
+      if (typeof cuerpo.paginas === 'number' || typeof cuerpo.paginas === 'string')
+        form.append('paginas', String(cuerpo.paginas));
+      if (typeof cuerpo.titulo === 'string' && cuerpo.titulo !== '')
+        form.append('titulo', cuerpo.titulo);
+      if (typeof cuerpo.etiquetas === 'string' && cuerpo.etiquetas.trim() !== '')
+        form.append('etiquetas', cuerpo.etiquetas);
+      else if (cuerpo.etiquetas && typeof cuerpo.etiquetas === 'object')
+        form.append('etiquetas', JSON.stringify(cuerpo.etiquetas));
+    }
+  } else {
+    if (typeof cuerpo.texto === 'string') {
+      form.append('file', new Blob([cuerpo.texto], { type: 'text/plain' }), 'texto.txt');
+    }
+    let total = 0;
+    for (const [i, cruda] of crudas.entries()) {
+      const img = deDataURL(typeof cruda === 'string' ? cruda : '');
+      if (!img) return json({ error: 'imagen_invalida', pagina: i + 1 }, 415);
+      total += img.datos.byteLength;
+      // El tope se mira SOBRE LA MARCHA y no al final: con cincuenta fotos de
+      // móvil se pasa de sobra, y decodificarlas todas antes de comprobarlo es
+      // justo el gasto que el tope existe para evitar.
+      if (total > MAX_BYTES) return json({ error: 'too_large' }, 413);
+      form.append('file', new Blob([img.datos], { type: img.tipo }), `hoja-${i + 1}`);
+    }
+    form.append('op', deTexto ? 'texto-a-pdf' : 'imagenes-a-pdf');
   }
-  let total = 0;
-  for (const [i, cruda] of crudas.entries()) {
-    const img = deDataURL(typeof cruda === 'string' ? cruda : '');
-    if (!img) return json({ error: 'imagen_invalida', pagina: i + 1 }, 415);
-    total += img.datos.byteLength;
-    // El tope se mira SOBRE LA MARCHA y no al final: con cincuenta fotos de
-    // móvil se pasa de sobra, y decodificarlas todas antes de comprobarlo es
-    // justo el gasto que el tope existe para evitar.
-    if (total > MAX_BYTES) return json({ error: 'too_large' }, 413);
-    form.append('file', new Blob([img.datos], { type: img.tipo }), `hoja-${i + 1}`);
-  }
-  form.append('op', deTexto ? 'texto-a-pdf' : 'imagenes-a-pdf');
 
   let hecho: Response;
   try {
@@ -95,7 +132,13 @@ export const POST: APIRoute = async (ctx) => {
   }
   if (!hecho.ok) {
     const { code } = cuerpoDeError(await hecho.text().catch(() => ''));
-    return json({ error: (deTexto && code) || 'scan_failed' }, hecho.status === 413 ? 413 : 400);
+    return json(
+      {
+        error:
+          ((deTexto || dePlantilla) && code) || (dePlantilla ? 'template_failed' : 'scan_failed'),
+      },
+      hecho.status === 413 ? 413 : 400,
+    );
   }
   const pdf = await hecho.blob();
   const incompleto = hecho.headers.has('X-Sytue-Letras-Perdidas');
@@ -115,7 +158,10 @@ export const POST: APIRoute = async (ctx) => {
   });
   try {
     await client.createFolder(CARPETA).catch(() => undefined);
-    const destino = await rutaLibre(client, nombreSeguro(cuerpo.nombre));
+    const destino = await rutaLibre(
+      client,
+      nombreSeguro(cuerpo.nombre, dePlantilla ? 'plantilla.pdf' : 'escaneo.pdf'),
+    );
     const recurso = await client.upload(destino, pdf, 'application/pdf');
     return json({ path: destino, resource: recurso, paginas: crudas.length, incompleto }, 201);
   } catch {
@@ -137,9 +183,7 @@ function deDataURL(url: string): { datos: Uint8Array<ArrayBuffer>; tipo: string 
   const m = /^data:([^;,]+);base64,(.+)$/s.exec(url);
   if (!m?.[1] || !m[2] || !TIPOS.test(m[1])) return null;
   try {
-    const bin = atob(m[2]);
-    const datos = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) datos[i] = bin.charCodeAt(i);
+    const datos = Uint8Array.fromBase64(m[2]);
     return datos.byteLength > 0 ? { datos, tipo: m[1] } : null;
   } catch {
     // base64 mal formado: es un error de quien sube, no del servicio.
@@ -148,14 +192,14 @@ function deDataURL(url: string): { datos: Uint8Array<ArrayBuffer>; tipo: string 
 }
 
 /** Nombre utilizable. Lo escribe quien sube, así que de aquí saldría un «../». */
-function nombreSeguro(crudo: unknown): string {
+function nombreSeguro(crudo: unknown, defecto = 'escaneo.pdf'): string {
   let n = (typeof crudo === 'string' ? crudo : '').trim();
   const corte = Math.max(n.lastIndexOf('/'), n.lastIndexOf('\\'));
   if (corte >= 0) n = n.slice(corte + 1);
   n = n.replace(/[ -"*:<>?|]/g, '_').trim();
   if (!/\.pdf$/i.test(n)) n += '.pdf';
   if (n.length > 120) n = n.slice(-120);
-  return n === '.pdf' ? 'escaneo.pdf' : n;
+  return n === '.pdf' ? defecto : n;
 }
 
 /**

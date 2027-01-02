@@ -33,6 +33,7 @@ func envioDePrueba(t *testing.T, f *importFixture, asunto string) (api.MailOutgo
 // VISTO EN ROJO (2026-12-14), con `toca` siempre cierto (sin esperas): «en 5 s,
 // intentos 1 y no 0» y «tras el segundo fallo no espera 20 s: 1».
 func TestLoQueNoAvanzaEsperaCadaVezMas(t *testing.T) {
+	t.Parallel()
 	f := setupDrafts(t, "sent", "scheduled")
 	input, transport := envioDePrueba(t, f, "No avanza")
 	caido := errors.New("el relevo no contesta")
@@ -106,6 +107,7 @@ func TestLoQueNoAvanzaEsperaCadaVezMas(t *testing.T) {
 // avanza): «a los 5 s lo vuelve a entregar: 1» y «tras el segundo fallo temporal no
 // espera 20 s: 1».
 func TestUnFalloTemporalDelDestinoEsperaCadaVezMas(t *testing.T) {
+	t.Parallel()
 	f := setupDrafts(t, "sent", "scheduled")
 	input, transport := envioDePrueba(t, f, "Buzón lleno")
 	transport.state = "ready"
@@ -160,6 +162,7 @@ func TestUnFalloTemporalDelDestinoEsperaCadaVezMas(t *testing.T) {
 // VISTO EN ROJO (2026-12-14), con el avance de antes: «un «sending» que se queda igual
 // no espera 10s: 0s» y «un «ready» que vuelve tras entregar no espera 10s: 0s».
 func TestSoloAvanzaElReciboQueCambia(t *testing.T) {
+	t.Parallel()
 	ahora := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
 	e := nuevasEsperas(func() time.Time { return ahora })
 	const op = "op"
@@ -213,6 +216,7 @@ func TestSoloAvanzaElReciboQueCambia(t *testing.T) {
 // VISTO EN ROJO (2026-12-14), sin distinguir la valla ni la red: «fusión: espera 10m0s y
 // no 30s» (y lo mismo para la valla del relevo y sin red).
 func TestLaFusionYLaRedNoFrenanMasDeMedioMinuto(t *testing.T) {
+	t.Parallel()
 	ahora := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
 	const op = "op"
 	tras := func(err error, veces int) time.Duration {

@@ -23,18 +23,25 @@ import (
 	"fyne.io/fyne/v2"
 
 	"git.sytue.eu/sytue/one/apps/fyne/apps/bases"
+	"git.sytue.eu/sytue/one/apps/fyne/catalogos"
 	"git.sytue.eu/sytue/one/apps/fyne/cifrado"
 	"git.sytue.eu/sytue/one/apps/fyne/conjunto"
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
+	enlocal "git.sytue.eu/sytue/one/apps/fyne/local/apps/bases"
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/fyne/soltar"
+	"git.sytue.eu/sytue/one/apps/fyne/subida"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	privateBases "git.sytue.eu/sytue/one/apps/nucleo/bases"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/subir"
 	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
 )
+
+func init() { catalogos.Registrar("bases", catalogos.Bases) }
 
 // Seccion es Sytue Bases.
 var Seccion = conjunto.Seccion{
@@ -46,7 +53,8 @@ var Seccion = conjunto.Seccion{
 		// vuelve a publicar tras cada escritura del cliente de arriba (ClienteConAviso).
 		s.PublicadorWidget(s.FuenteWidget(t))
 	},
-	Montar: montar,
+	Montar:    montar,
+	SinCuenta: enlocal.Ejecutar,
 }
 
 // montar es el `main` de Sytue Bases entre la ventana y la barra.
@@ -81,9 +89,19 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			pending(p)
 			pending = nil
 		}
+		// Lo que se guardó en este equipo sin cuenta, para quien quiera tenerlo también en ella.
+		subida.Ofrecer(subida.Oferta{
+			App: a, Ventana: w, Idioma: t.Locale(), Producto: "bases", Vida: resources.Context(), Alcance: resources.PrivateStorageScope(),
+			AlFrente: c.Activa,
+			Abrir: func(ctx context.Context, e *espacio.Espacio) (*subir.Lote, error) {
+				return subir.Bases(ctx, e, facade)
+			},
+			AlCopiar: p.Recargar,
+		})
 		return cifrado.ApplicationView{
 			Object: p.Objeto(),
 			Detach: func() {
+				p.Cerrar()
 				if current == p {
 					current = nil
 				}
@@ -120,6 +138,9 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			return mount(cuenta, api.NewBases(s.URL("bases"), cuenta.HTTP(), s.ClienteConAviso(nil))), nil
 		},
 	})
+	if err != nil {
+		return nil, err
+	}
 
 	// Adjuntos e importar un CSV: el selector del sistema (en el móvil, el que pone la
 	// sesión) o soltar los ficheros sobre la ventana. El texto soltado (un bloque copiado
@@ -168,9 +189,6 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		}
 	})
 
-	if err != nil {
-		return nil, err
-	}
 	return &conjunto.Montada{
 		Objeto: private.Objeto(),
 		// Con interfaz: lanzada por iOS solo para el widget no se pide la lista.

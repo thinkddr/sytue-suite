@@ -5,11 +5,10 @@ package calcus
 
 import (
 	"math"
-	"regexp"
 	"slices"
 	"strings"
-	"time"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/numfmt"
 )
@@ -121,24 +120,23 @@ func conMascara(mascara string, n float64) (texto, color string) {
 
 var redondearJS = numfmt.RedondearJS
 
-// epocaFechas es el serial 0 del sistema de fechas 1900, el 31-12-1899: lo usa la
-// validación de fechas tecleadas.
-var epocaFechas = time.Date(1899, 12, 31, 0, 0, 0, 0, time.UTC)
-
 // ---- el formato visual ----
 
 // Estilo es `CellStyle`: el formato visual de una celda. Es un VALOR: se sustituye
 // entero, nunca se toca en su sitio, porque las fotos de deshacer comparten los
 // punteros de dentro.
 type Estilo struct {
-	Fuente   string `json:"font,omitempty"`
-	Tam      int    `json:"size,omitempty"` // en pt
-	Tinta    string `json:"color,omitempty"`
-	Relleno  string `json:"fill,omitempty"`
-	Subraya  bool   `json:"u,omitempty"`
-	Tacha    bool   `json:"s,omitempty"`
-	Vertical string `json:"valign,omitempty"` // "top", "middle" o "bottom"
-	Ajustar  bool   `json:"wrap,omitempty"`
+	Fuente      string `json:"font,omitempty"`
+	Tam         int    `json:"size,omitempty"` // en pt
+	Tinta       string `json:"color,omitempty"`
+	Relleno     string `json:"fill,omitempty"`
+	Subraya     bool   `json:"u,omitempty"`
+	Raya        string `json:"ul,omitempty"` // con Subraya, una de rayasDeCelda; vacía, la simple
+	Tacha       bool   `json:"s,omitempty"`
+	Superindice bool   `json:"sup,omitempty"`
+	Subindice   bool   `json:"sub,omitempty"`    // uno quita al otro
+	Vertical    string `json:"valign,omitempty"` // "top", "middle" o "bottom"
+	Ajustar     bool   `json:"wrap,omitempty"`
 	// Giro son grados, de -90 a 90 (positivo, hacia arriba); Sangria, niveles desde el lado
 	// al que se alinea; Reducir encoge la letra lo justo para que el texto quepa.
 	Giro    int    `json:"rot,omitempty"`
@@ -153,6 +151,9 @@ type Estilo struct {
 	// organización, para que «Actualizar a la marca actual» la encuentre. Se conserva tal cual.
 	Tema string `json:"tema,omitempty"`
 }
+
+// rayasDeCelda son las de un subrayado que no es el simple (SUBRAYADOS de la web).
+var rayasDeCelda = []string{"double", "singleAccounting", "doubleAccounting"}
 
 // Bordes son los lados de `CellBorder` y, de cada uno, su color (TC…, #RRGGBB) y su trazo
 // (TS…, uno de Trazos): los trae un libro importado; vacíos, la línea fina de serie.
@@ -225,30 +226,33 @@ func (e Estilo) vacio() bool { return e == Estilo{} }
 // enseña el selector cuando la celda no tiene fuente.
 var Fuentes = []string{"Inter", "Arial", "Georgia", "Times New Roman", "Courier New", "JetBrains Mono"}
 
-// TamanosFuente es FONT_SIZES, en pt.
-var TamanosFuente = []int{8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72}
+// topeTamano es el mayor tamaño de letra de una celda, en pt (`parseStyle` de la web).
+const topeTamano = 96
 
-var reHex = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+var reHex = expresion.Perezosa(`^#[0-9a-fA-F]{6}$`)
 
 // estiloCrudo es un CellStyle tal y como llega, sin fiarse de los tipos: un `size` con
 // decimales, un `u` que no es booleano… La web no rechaza el documento por eso: se
 // queda con lo que vale.
 type estiloCrudo struct {
-	Fuente   any `json:"font"`
-	Tam      any `json:"size"`
-	Tinta    any `json:"color"`
-	Relleno  any `json:"fill"`
-	Subraya  any `json:"u"`
-	Tacha    any `json:"s"`
-	Vertical any `json:"valign"`
-	Ajustar  any `json:"wrap"`
-	Giro     any `json:"rot"`
-	Sangria  any `json:"indent"`
-	Reducir  any `json:"shrink"`
-	Bordes   any `json:"border"`
-	Bloq     any `json:"locked"`
-	Oculta   any `json:"hidden"`
-	Tema     any `json:"tema"`
+	Fuente      any `json:"font"`
+	Tam         any `json:"size"`
+	Tinta       any `json:"color"`
+	Relleno     any `json:"fill"`
+	Subraya     any `json:"u"`
+	Raya        any `json:"ul"`
+	Tacha       any `json:"s"`
+	Superindice any `json:"sup"`
+	Subindice   any `json:"sub"`
+	Vertical    any `json:"valign"`
+	Ajustar     any `json:"wrap"`
+	Giro        any `json:"rot"`
+	Sangria     any `json:"indent"`
+	Reducir     any `json:"shrink"`
+	Bordes      any `json:"border"`
+	Bloq        any `json:"locked"`
+	Oculta      any `json:"hidden"`
+	Tema        any `json:"tema"`
 }
 
 // sanear es `sanitizeCellStyle`: solo familias del catálogo, colores `#RRGGBB`, el
@@ -256,11 +260,9 @@ type estiloCrudo struct {
 // false si no queda nada.
 func (c estiloCrudo) sanear() (Estilo, bool) {
 	var e Estilo
-	if s, ok := c.Fuente.(string); ok && contiene(Fuentes, s) {
-		e.Fuente = s
-	}
+	e.Fuente = deLista(c.Fuente, Fuentes)
 	if n, ok := c.Tam.(float64); ok && !math.IsNaN(n) && !math.IsInf(n, 0) {
-		e.Tam = min(96, max(6, int(math.Trunc(n))))
+		e.Tam = min(topeTamano, max(6, int(math.Trunc(n))))
 	}
 	if s, ok := c.Tinta.(string); ok && reHex.MatchString(s) {
 		e.Tinta = s
@@ -268,7 +270,11 @@ func (c estiloCrudo) sanear() (Estilo, bool) {
 	if s, ok := c.Relleno.(string); ok && reHex.MatchString(s) {
 		e.Relleno = s
 	}
-	e.Subraya, e.Tacha, e.Ajustar, e.Oculta = c.Subraya == true, c.Tacha == true, c.Ajustar == true, c.Oculta == true
+	e.Subraya, e.Tacha, e.Superindice, e.Ajustar, e.Oculta = c.Subraya == true, c.Tacha == true, c.Superindice == true, c.Ajustar == true, c.Oculta == true
+	if e.Subraya {
+		e.Raya = deLista(c.Raya, rayasDeCelda)
+	}
+	e.Subindice = c.Subindice == true && !e.Superindice
 	if s, ok := c.Vertical.(string); ok && (s == "top" || s == "middle" || s == "bottom") {
 		e.Vertical = s
 	}
@@ -287,6 +293,14 @@ func (c estiloCrudo) sanear() (Estilo, bool) {
 	// luego la marca): una celda sin más que la marca no gana estilo.
 	e.Tema, _ = c.Tema.(string)
 	return e, true
+}
+
+// deLista es un texto si está en la lista, o "" si no.
+func deLista(v any, lista []string) string {
+	if s, ok := v.(string); ok && contiene(lista, s) {
+		return s
+	}
+	return ""
 }
 
 // enteroEntre es `entero`: un número truncado y acotado, o 0 si no lo es.
@@ -313,7 +327,11 @@ func (e Estilo) crudo() estiloCrudo {
 	if e.Relleno != "" {
 		c.Relleno = e.Relleno
 	}
-	c.Subraya, c.Tacha, c.Ajustar, c.Oculta = e.Subraya, e.Tacha, e.Ajustar, e.Oculta
+	c.Subraya, c.Tacha, c.Superindice, c.Ajustar, c.Oculta = e.Subraya, e.Tacha, e.Superindice, e.Ajustar, e.Oculta
+	c.Subindice = e.Subindice
+	if e.Raya != "" {
+		c.Raya = e.Raya
+	}
 	c.Giro, c.Sangria, c.Reducir = float64(e.Giro), float64(e.Sangria), e.Reducir
 	if e.Vertical != "" {
 		c.Vertical = e.Vertical
@@ -336,6 +354,12 @@ func conTinta(s string) Parche   { return func(c *estiloCrudo) { c.Tinta = s } }
 func conRelleno(s string) Parche { return func(c *estiloCrudo) { c.Relleno = s } }
 func conSubraya(b bool) Parche   { return func(c *estiloCrudo) { c.Subraya = b } }
 func conTacha(b bool) Parche     { return func(c *estiloCrudo) { c.Tacha = b } }
+func conSuperindice(b bool) Parche {
+	return func(c *estiloCrudo) { c.Superindice, c.Subindice = b, nil }
+}
+
+func conSubindice(b bool) Parche { return func(c *estiloCrudo) { c.Superindice, c.Subindice = nil, b } }
+
 func conBordes(b *Bordes) Parche {
 	return func(c *estiloCrudo) {
 		if b == nil {

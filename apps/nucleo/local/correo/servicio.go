@@ -39,6 +39,14 @@ var rolesFijos = []string{"inbox", "snoozed", "drafts", "sent", "trash"}
 
 var ordenRoles = []string{"inbox", "snoozed", "drafts", "sent", "archive", "junk", "trash"}
 
+// contarCarpetas son los mensajes de cada carpeta y los que quedan sin leer; lo pospuesto cuenta en
+// «Pospuestos» y no en la carpeta donde sigue en el servidor. SQLite no elige solo el índice que
+// lleva todo lo que se cuenta, y con otro va a la fila de cada mensaje.
+const contarCarpetas = `SELECT m.cuenta, m.carpeta, CASE WHEN m.pospuesto > 0 THEN 'snoozed' ELSE COALESCE(f.rol, '') END AS r,
+	COUNT(*), SUM(CASE WHEN m.marcas LIKE '%\Seen%' THEN 0 ELSE 1 END)
+	FROM mensajes m INDEXED BY mensajes_cuentas LEFT JOIN carpetas f ON f.cuenta = m.cuenta AND f.nombre = m.carpeta
+	GROUP BY m.cuenta, m.carpeta, r`
+
 // Mailboxes son las carpetas: las de rol, juntas entre cuentas, y las de la persona,
 // por cuenta. Los contadores son los de lo que hay en el equipo.
 func (b *Buzon) Mailboxes(ctx context.Context) ([]api.Mailbox, error) {
@@ -49,9 +57,7 @@ func (b *Buzon) Mailboxes(ctx context.Context) ([]api.Mailbox, error) {
 	type cuenta struct{ total, sinLeer int }
 	porRol := map[string]*cuenta{}
 	porCarpeta := map[string]*cuenta{}
-	// Lo pospuesto cuenta en «Pospuestos» y no en la carpeta donde sigue en el servidor.
-	filas, err := b.x.db.QueryContext(ctx, `SELECT m.cuenta, m.carpeta, CASE WHEN m.pospuesto > 0 THEN 'snoozed' ELSE COALESCE(f.rol, '') END AS r,
-		COUNT(*), SUM(CASE WHEN m.marcas LIKE '%\Seen%' THEN 0 ELSE 1 END)`+desde+`GROUP BY m.cuenta, m.carpeta, r`)
+	filas, err := b.x.db.QueryContext(ctx, contarCarpetas)
 	if err != nil {
 		return nil, err
 	}
@@ -589,6 +595,12 @@ func (b *Buzon) Aliases(context.Context) (string, []api.MailAlias, error) {
 		otras = append(otras, api.MailAlias{ID: c.ID, Address: c.Direccion})
 	}
 	return cs[0].Direccion, otras, nil
+}
+
+// NombreDe es el nombre con que firma la cuenta de esa dirección. Cada una tiene el suyo.
+func (b *Buzon) NombreDe(direccion string) string {
+	c, _ := b.reg.porDireccion(direccion)
+	return c.Nombre
 }
 
 // Send deja el mensaje en la bandeja de salida; sale al vencer la ventana de deshacer

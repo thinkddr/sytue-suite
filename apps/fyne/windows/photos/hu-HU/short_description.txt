@@ -1,0 +1,1 @@
+Fotógaléria és roncsolásmentes képszerkesztő rétegekkel és vektorokkal.

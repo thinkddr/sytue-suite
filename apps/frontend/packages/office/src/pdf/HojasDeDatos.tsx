@@ -17,7 +17,7 @@ import { useDocumentos } from './documentosDeTanda';
 import { ERRORES, mensajeDeError } from './errores';
 import { useFuentePdf } from './fuente';
 import type { DatosDeFormularios, HojaMirada, InformeDeDatos, PeticionDeDatos } from './hojas';
-import { descargarBlob } from './imagenes';
+import { descargarBlob } from '../lib/blob';
 
 interface Comunes {
   t: DocsT;

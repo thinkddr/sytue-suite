@@ -76,6 +76,9 @@ func TestUnDialogoNoSeCierraSiFalla(t *testing.T) {
 			if !dice(pie, fallo) {
 				t.Error("el pie no dice que ha fallado")
 			}
+			if p.Error != "" {
+				t.Errorf("el fallo sale duplicado en la pantalla: %q", p.Error)
+			}
 			if b := botonesDe(pie)["Aplicar"]; b != nil && b.Inerte {
 				t.Error("no se puede volver a intentar")
 			}

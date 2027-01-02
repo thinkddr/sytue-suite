@@ -46,6 +46,7 @@ func hayRastroDeReseteo(t *testing.T, l *liveServer, userID string) bool {
 }
 
 func TestResetPassword_AuditoriaSoloSiElCorreoSale(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 
 	// Envío roto: la respuesta es la misma (uniforme, no enumera) pero NO puede

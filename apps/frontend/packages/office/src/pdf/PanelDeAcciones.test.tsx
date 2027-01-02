@@ -317,10 +317,19 @@ test('si no se puede leer se dice, y se reintenta', async () => {
   expect(casilla(DEL_ENLACE)).toBeDefined();
 });
 
-test('mientras se guarda no se quita nada más', async () => {
+test('mientras se guarda no se quita nada más y el botón conserva el foco', async () => {
   await pintar(doc(), true);
   await pulsar(casilla(DEL_ENLACE));
-  expect([boton(elegidas(1)).disabled, boton(TODO_JS).disabled]).toEqual([true, true]);
+  const quitarElegidas = boton(elegidas(1));
+  const quitarJs = boton(TODO_JS);
+  quitarJs.focus();
+  expect([
+    quitarElegidas.getAttribute('aria-disabled'),
+    quitarJs.getAttribute('aria-disabled'),
+    document.activeElement === quitarJs,
+  ]).toEqual(['true', 'true', true]);
+  await pulsar(quitarJs);
+  expect(mandado).toEqual([]);
 });
 
 test('mientras se vuelve a leer no se quita nada, y lo que llega tarde no cuenta', async () => {
@@ -329,7 +338,12 @@ test('mientras se vuelve a leer no se quita nada, y lo que llega tarde no cuenta
   let tarde: (e: Error) => void = () => {};
   contesta = () => new Promise((_, no) => (tarde = no));
   await pintar(doc());
-  expect([boton(elegidas(1)).disabled, boton(TODO_JS).disabled]).toEqual([true, true]);
+  expect([
+    boton(elegidas(1)).getAttribute('aria-disabled'),
+    boton(TODO_JS).getAttribute('aria-disabled'),
+  ]).toEqual(['true', 'true']);
+  await pulsar(boton(TODO_JS));
+  expect(mandado).toEqual([]);
   contesta = () => Promise.resolve(lista([enlace]));
   await pintar(doc());
   await act(() => tarde(new ErrorPDF('x', 'pdf_unreadable', 422)));

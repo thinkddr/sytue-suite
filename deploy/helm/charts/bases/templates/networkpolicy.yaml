@@ -48,8 +48,8 @@ spec:
         - podSelector:
             matchLabels:
               app.kubernetes.io/part-of: sytue-one
-    # Postgres EXTERNO (RDB), Cockpit (OTLP) y el almacén de objetos de los adjuntos
-    # (S3 por 443). Nada más: Bases no llama a terceros.
+    # Postgres EXTERNO (RDB), Cockpit (OTLP), el almacén de objetos de los adjuntos (S3 por
+    # 443) y los orígenes de datos externos: PostgreSQL y las API por esos mismos puertos.
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0
@@ -60,4 +60,11 @@ spec:
           port: 5432
         - protocol: TCP
           port: 443
+        # Orígenes de datos externos (ADR 0103): MySQL/MariaDB y SQL Server. Los destinos los
+        # escribe el cliente, así que el código los pasa además por la barrera SSRF
+        # (ssrfhttp): solo direcciones públicas.
+        - protocol: TCP
+          port: 3306
+        - protocol: TCP
+          port: 1433
 {{- end }}

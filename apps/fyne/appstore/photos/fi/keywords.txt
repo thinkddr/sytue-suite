@@ -1,1 +1,1 @@
-EXIF,album,Kuvat,albumit,muokkaus
+EXIF,album,editor,LUT,Kuvat,albumit,muokkaus

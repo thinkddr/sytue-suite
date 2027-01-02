@@ -13,11 +13,12 @@ package pdf
 import (
 	"fmt"
 	"hash/fnv"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 const (
@@ -578,19 +579,19 @@ func (r *lectorDeAcciones) deLosMarcadores() {
 // busca el nombre, no se interpreta el guion: avisar de más es mejor que callar.
 var llamadasDeGuion = []struct {
 	hace string
-	re   *regexp.Regexp
+	re   *expresion.Regexp
 }{
-	{hacePedirFuera, regexp.MustCompile(`\b(launchURL|getURL|submitForm|mailDoc|mailForm|mailMsg|mailGetAddrs|XMLHttpRequest)\b|\b(Net|SOAP|ADBC|Collab|RSS)\s*\.\s*[A-Za-z]`)},
-	{haceFicheros, regexp.MustCompile(`\b(exportDataObject|importDataObject|openDataObject|getDataObjectContents|saveAs|extractPages|importAnX?FDF|importTextData|importXFAData|exportAs\w+|exportXFAData|readFileIntoStream|importIcon|buttonImportIcon|openDoc|newDoc|browseForDoc|insertPages|replacePages)\b`)},
-	{hacePrograma, regexp.MustCompile(`\b(execMenuItem|trustedFunction|trustPropagatorFunction|beginPriv|addMenuItem|addToolButton)\b`)},
-	{haceCambios, regexp.MustCompile(`\b(addAnnot|addField|removeField|addWatermark\w*|deletePages|insertPages|replacePages|movePage|newPage|setPage(?:Boxes|Rotations|Labels|Action)|flattenPages|addLink|removeLinks|addWeblinks|removeWeblinks|addScript|removeScript|setAction|resetForm|removeDataObject|setOCGOrder|destroy|setFocus|embedDocAsDataObject)\b|\.\s*(display|hidden|readonly|state|rect|fillColor|textColor|strokeColor)\s*=[^=]`)},
-	{haceImprimir, regexp.MustCompile(`\b(print|getPrintParams)\s*\(`)},
-	{haceAvisos, regexp.MustCompile(`\bapp\s*\.\s*(alert|response|popUpMenu|popUpMenuEx|execDialog|beep)\b`)},
-	{haceCodigo, regexp.MustCompile(`\b(eval|unescape|fromCharCode|Function|setTimeOut|setInterval|atob)\s*\(|\\x[0-9a-fA-F]{2}\\x|\\u00[0-7][0-9a-fA-F]\\u`)},
+	{hacePedirFuera, expresion.Perezosa(`\b(launchURL|getURL|submitForm|mailDoc|mailForm|mailMsg|mailGetAddrs|XMLHttpRequest)\b|\b(Net|SOAP|ADBC|Collab|RSS)\s*\.\s*[A-Za-z]`)},
+	{haceFicheros, expresion.Perezosa(`\b(exportDataObject|importDataObject|openDataObject|getDataObjectContents|saveAs|extractPages|importAnX?FDF|importTextData|importXFAData|exportAs\w+|exportXFAData|readFileIntoStream|importIcon|buttonImportIcon|openDoc|newDoc|browseForDoc|insertPages|replacePages)\b`)},
+	{hacePrograma, expresion.Perezosa(`\b(execMenuItem|trustedFunction|trustPropagatorFunction|beginPriv|addMenuItem|addToolButton)\b`)},
+	{haceCambios, expresion.Perezosa(`\b(addAnnot|addField|removeField|addWatermark\w*|deletePages|insertPages|replacePages|movePage|newPage|setPage(?:Boxes|Rotations|Labels|Action)|flattenPages|addLink|removeLinks|addWeblinks|removeWeblinks|addScript|removeScript|setAction|resetForm|removeDataObject|setOCGOrder|destroy|setFocus|embedDocAsDataObject)\b|\.\s*(display|hidden|readonly|state|rect|fillColor|textColor|strokeColor)\s*=[^=]`)},
+	{haceImprimir, expresion.Perezosa(`\b(print|getPrintParams)\s*\(`)},
+	{haceAvisos, expresion.Perezosa(`\bapp\s*\.\s*(alert|response|popUpMenu|popUpMenuEx|execDialog|beep)\b`)},
+	{haceCodigo, expresion.Perezosa(`\b(eval|unescape|fromCharCode|Function|setTimeOut|setInterval|atob)\s*\(|\\x[0-9a-fA-F]{2}\\x|\\u00[0-7][0-9a-fA-F]\\u`)},
 }
 
 // reValorDeOtro es una asignación al valor de algo; la de `event` es la del propio campo.
-var reValorDeOtro = regexp.MustCompile(`(\w*)\s*\.\s*value\s*[-+*/]?=[^=]`)
+var reValorDeOtro = expresion.Perezosa(`(\w*)\s*\.\s*value\s*[-+*/]?=[^=]`)
 
 func loQuePide(a AccionDelDocumento, codigo string) []string {
 	var out []string

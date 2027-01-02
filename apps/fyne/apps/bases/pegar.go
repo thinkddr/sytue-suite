@@ -26,9 +26,13 @@ import (
 // bloque parte un texto copiado de una hoja de cálculo en filas y columnas.
 func bloque(texto string) [][]string {
 	texto = strings.ReplaceAll(texto, "\r\n", "\n")
+	texto = strings.ReplaceAll(strings.TrimPrefix(texto, "\uFEFF"), "\r", "\n")
 	texto = strings.TrimSuffix(texto, "\n")
 	if texto == "" {
 		return nil
+	}
+	if filas := leerFilasDelimitadas(texto, '\t'); filas != nil {
+		return filas
 	}
 	lineas := strings.Split(texto, "\n")
 	out := make([][]string, len(lineas))
@@ -47,7 +51,7 @@ func valorPegado(campo api.BasesField, texto string) (any, bool) {
 		return nil, false
 	case api.BasesKindCheckbox:
 		switch strings.ToLower(t) {
-		case "", "0", "no", "false", "falso", "✗":
+		case "", "0", "no", "false", "falso", "✗", "off", "☐", "faux", "nein", "não", "falsch", "non", "nee":
 			return nil, true
 		}
 		return true, true
@@ -61,7 +65,9 @@ func valorPegado(campo api.BasesField, texto string) (any, bool) {
 			if !slices.Contains(campo.Choices, parte) {
 				return nil, false
 			}
-			elegidos = append(elegidos, parte)
+			if !slices.Contains(elegidos, any(parte)) {
+				elegidos = append(elegidos, parte)
+			}
 		}
 		if len(elegidos) == 0 {
 			return nil, true
@@ -109,7 +115,12 @@ func (p *Pantalla) pegar(desde celda, texto string) {
 		saltados += mal
 		fila := desde.fila + i
 		if fila >= len(g.Registros) {
-			nuevos = append(nuevos, datos)
+			for _, v := range datos {
+				if v != nil {
+					nuevos = append(nuevos, datos)
+					break
+				}
+			}
 			continue
 		}
 		r := g.Registros[fila]

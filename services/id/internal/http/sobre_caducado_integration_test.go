@@ -45,6 +45,7 @@ func sobreSinArgon(t *testing.T, kind, userID, cred string, kdf recoverywrap.KDF
 // su sobre) quita la marca. Las salidas del candado nativo no cambian: deciden con
 // la huella, que el sobre caducado conserva.
 func TestRestablecerLaContrasenaCaducaSuSobreYLaPasskeyPasaASerLaUltima(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, admin := l.seedOrgAdmin(t, "acme")
 	adminTok := l.token(t, admin.ID, org.Slug, []string{"admin"})

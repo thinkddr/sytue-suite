@@ -22,6 +22,7 @@ import (
 // abre otra versión; otra persona sí; quien no puede escribirla no ve su historial; y
 // lo que pasa de 50 se poda.
 func TestHistorialDeVersionesDeUnaNota(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

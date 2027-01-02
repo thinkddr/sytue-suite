@@ -1,4 +1,5 @@
 ---
+import { fontFamily, themeColors, brand } from '@sytue/config';
 import { roomsT } from '../../../i18n/index.js';
 export const prerender = false;
 Astro.response.headers.set('cache-control', 'no-store');
@@ -11,16 +12,34 @@ const t = roomsT(Astro.locals.locale);
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />
+    <meta name="robots" content="noindex" />
     <title>Sytue</title>
   </head>
   <body>
-    <p role="status" id="matrix-native-status" data-failed={t('whatsappConnection.sameAccount')}>
-      Sytue
-    </p>
+    <main>
+      <p role="status" id="matrix-native-status" data-failed={t('whatsappConnection.sameAccount')}>
+        Sytue
+      </p>
+      <p id="matrix-native-manual" hidden>
+        <a id="matrix-native-open">{t('meet.inApp.open')}</a>
+      </p>
+    </main>
     <script>
-      import { completeMatrixNative } from '../../../client/matrix/native.js';
+      import {
+        completeMatrixNative,
+        matrixNativeReturnTargets,
+      } from '../../../client/matrix/native.js';
       void completeMatrixNative()
-        .then((destination) => window.location.replace(destination))
+        .then((destination) => {
+          const target = matrixNativeReturnTargets(destination, window.navigator.userAgent);
+          const link = document.querySelector('#matrix-native-open');
+          if (link instanceof HTMLAnchorElement) link.href = target.manual;
+          window.setTimeout(() => {
+            const manual = document.querySelector('#matrix-native-manual');
+            if (manual instanceof HTMLElement) manual.hidden = false;
+          }, 1500);
+          window.location.replace(target.auto);
+        })
         .catch(() => {
           const status = document.querySelector('#matrix-native-status');
           if (status instanceof HTMLElement) status.textContent = status.dataset.failed ?? '';
@@ -28,3 +47,54 @@ const t = roomsT(Astro.locals.locale);
     </script>
   </body>
 </html>
+<style
+  define:vars={{
+    font: fontFamily.sans,
+    bg: themeColors.light.bg,
+    fg: themeColors.light.text,
+    muted: themeColors.light['text-muted'],
+    accent: brand.primary[700],
+    ring: brand.primary[500],
+  }}
+>
+  :global(html) {
+    color-scheme: light;
+  }
+  :global(body) {
+    margin: 0;
+    min-block-size: 100dvh;
+    display: grid;
+    place-items: center;
+    padding: 1.5rem;
+    box-sizing: border-box;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font);
+  }
+  main {
+    inline-size: min(100%, 27rem);
+    text-align: center;
+  }
+  p {
+    color: var(--muted);
+    font-size: 1rem;
+    line-height: 1.6;
+    margin-block: 1rem;
+  }
+  a {
+    min-block-size: 3rem;
+    display: grid;
+    place-items: center;
+    border-radius: 0.7rem;
+    background: var(--accent);
+    color: white;
+    font: inherit;
+    font-weight: 600;
+    text-decoration: none;
+    padding-inline: 1rem;
+  }
+  a:focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 3px;
+  }
+</style>

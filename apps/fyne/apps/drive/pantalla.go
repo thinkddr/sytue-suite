@@ -32,6 +32,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
+	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
 // SinGuardarSinConexion son las rutas de Drive que la caché «sin conexión» no guarda
@@ -40,7 +41,7 @@ import (
 // estado del NAS trae el secreto del túnel) (FYS-05).
 var SinGuardarSinConexion = []string{
 	"/api/v1/files/", "/api/v1/batch/", "/api/v1/shared/", "/api/v1/shares",
-	"/api/v1/team-drives/", "/api/v1/storage/",
+	"/api/v1/team-drives/", "/api/v1/storage/", "/api/v1/private-storage/",
 }
 
 // Pantalla es la aplicación entera: el armazón con su menú y la vista de la sección
@@ -94,6 +95,9 @@ type Pantalla struct {
 	// sección: una página de lo que se miraba antes no se mezcla con lo de ahora (el
 	// `epoch` de la web). Sube desde la rutina de la carga, de ahí que sea atómica.
 	epoca atomic.Uint64
+	// epocaPlana es lo mismo para «Recientes» y «Favoritos». Es otra porque la primera carga
+	// de la carpeta puede cruzarse con la suya, y no debe tirarla.
+	epocaPlana atomic.Uint64
 	// cursor es el de la página siguiente de la carpeta; vacío, no hay más. Solo se
 	// toca en la rutina de la interfaz.
 	cursor string
@@ -302,12 +306,17 @@ func (p *Pantalla) Cerrar() {
 		ui.OlvidarSuperposiciones(p.win.Canvas())
 	}
 	p.explor.Elementos, p.papelera.Elementos, p.lateral.Fijadas = nil, nil, nil
-	p.sec.recientes.Elementos, p.sec.destacados.Elementos = nil, nil
 	clear(p.favoritos)
 	clear(p.pidiendo)
 	p.taxonomia = nil
-	clear(p.explor.Miniaturas)
+	p.explor.Miniaturas.Vaciar()
 	p.sec.compartido.Raices, p.sec.compartido.Raiz, p.sec.compartido.Carpeta = nil, nil, nil
+	p.sec.servidor.Items, p.sec.servidor.Abiertas, p.sec.servidor.Contenido = nil, nil, nil
+	p.sec.servidor.Fallo, p.sec.servidor.FalloDentro, p.sec.servidor.CursorDentro = false, false, ""
+	p.sec.servidor.Revocando, p.sec.servidor.Resolviendo, p.sec.servidor.Ocupado = "", "", ""
+	clear(p.sec.servidor.Personas)
+	clear(p.sec.servidor.Peticiones)
+	p.peticionDueno.Soltar()
 	p.sec.documentos.Documentos = nil
 	p.sec.equipos.Unidades, p.sec.equipos.Abierta, p.sec.equipos.Contenido = nil, nil, nil
 	p.sec.nube.Elementos, p.sec.nube.Pila = nil, nil
@@ -323,7 +332,8 @@ func (p *Pantalla) Cerrar() {
 // conexión» se pide otra vez.
 func (p *Pantalla) conexion(hay bool) {
 	p.explor.Desconectado, p.papelera.Desconectado = !hay, !hay
-	p.sec.recientes.Desconectado, p.sec.destacados.Desconectado, p.sec.compartido.Desconectado = !hay, !hay, !hay
+	p.sec.compartido.Desconectado = !hay
+	p.sec.servidor.Desconectado = !hay
 	p.sec.equipos.Desconectado, p.sec.nube.Desconectado = !hay, !hay
 	p.Repintar()
 	if hay && (p.explor.Fase == SinConexion || p.papelera.Fase == SinConexion) && p.dentro {
@@ -335,11 +345,7 @@ func (p *Pantalla) conexion(hay bool) {
 // sustituye el cromo de la ventana (CONVENTIONS.md §13.6, excepción 1).
 func (p *Pantalla) Objeto() fyne.CanvasObject {
 	v := p.variante()
-	vista := p.vista(v)
-	if f := peticion.Franja(&p.peticionDueno, false, "", p.tr.T); f != nil {
-		vista = container.New(Pila{Elastico: 1}, f, vista)
-	}
-	arm := ui.NuevoArmazon(vista)
+	arm := ui.NuevoArmazon(p.vista(v))
 	p.lateral.SoloEquipo = p.enEquipo()
 	if p.enEquipo() {
 		p.montarUnidades()
@@ -423,8 +429,7 @@ func CorteDe(ancho float32) int {
 // un redimensionado rehace el árbol entero sin cambiar nada de lo que se ve.
 func (p *Pantalla) alMedir(ancho float32) {
 	p.explor.Ventana, p.papelera.Ventana = ancho, ancho
-	p.sec.recientes.Ventana, p.sec.destacados.Ventana = ancho, ancho
-	p.sec.compartido.Ventana, p.sec.documentos.Ventana = ancho, ancho
+	p.sec.compartido.Ventana, p.sec.servidor.Ventana, p.sec.documentos.Ventana = ancho, ancho, ancho
 	p.sec.equipos.Ventana, p.sec.nube.Ventana = ancho, ancho
 	if c := CorteDe(ancho); c != p.corte {
 		p.corte = c
@@ -448,12 +453,8 @@ func (p *Pantalla) vista(v tema.Variante) fyne.CanvasObject {
 			p.papelera.Franja = p.explor.barraSubida
 		}
 		o = p.papelera.Objeto(v)
-	case MiUnidad:
+	case MiUnidad, Recientes, Favoritos:
 		o = p.explor.Objeto(v)
-	case Recientes:
-		o = p.sec.recientes.Objeto(v)
-	case Favoritos:
-		o = p.sec.destacados.Objeto(v)
 	case CompartidoConmigo:
 		o = p.sec.compartido.Objeto(v)
 	case Documentos:
@@ -464,7 +465,11 @@ func (p *Pantalla) vista(v tema.Variante) fyne.CanvasObject {
 		o = p.sec.nube.Objeto(v)
 	}
 	if o != nil {
-		return p.refrescoSeccion(o)
+		o = p.refrescoSeccion(o)
+		if f := peticion.Franja(&p.peticionDueno, false, "", p.tr.T); f != nil {
+			return container.New(Pila{Elastico: 1}, f, o)
+		}
+		return o
 	}
 	x := ui.NuevoVacio(p.tr.T("ui.loading", nil), "")
 	return centrar(x, v)
@@ -505,7 +510,7 @@ func (p *Pantalla) Repintar() {
 	// desplazador y la lista del explorador, y los dos buscadores. Un buscador suelto
 	// volvería con el mismo tamaño y sin colocar por dentro, o sea sin su caja.
 	e := p.explor
-	soltarArboles(viejos, p.raiz, e.desplazable, e.filasObj, e.listaFranja, e.buscador, p.papelera.buscador)
+	soltarArboles(viejos, p.raiz, e.desplazable, e.filasObj, e.buscador, p.papelera.buscador)
 }
 
 // soltarArboles es `ui.SoltarArboles`; el guardián de la memoria retenida lo cambia para
@@ -567,14 +572,40 @@ func (p *Pantalla) hayRed() bool {
 
 // irA cambia de sección y carga lo que haga falta.
 func (p *Pantalla) irA(s Seccion) {
-	p.seccion = s
-	p.lateral.Activa = s
+	p.entrarEn(s)
 	p.Repintar()
 	if !p.dentro {
 		return
 	}
 	if cargar := p.cargadorDe(s); cargar != nil {
 		go cargar()
+	}
+}
+
+// enExplorador dice si lo que hay delante es el explorador: una carpeta, «Recientes» o
+// «Favoritos».
+func (p *Pantalla) enExplorador() bool {
+	return p.seccion == MiUnidad || p.seccion == Recientes || p.seccion == Favoritos
+}
+
+// entrarEn cambia de sección sin cargar nada. El explorador es uno para tres secciones: al
+// pasar de una a otra suelta lo de la anterior, que un clic suelto caería en lo que ya no toca.
+func (p *Pantalla) entrarEn(s Seccion) {
+	p.seccion, p.lateral.Activa = s, s
+	e := p.explor
+	if !p.enExplorador() || e.Plana == s {
+		return
+	}
+	if e.EnBusqueda || e.Consulta != "" {
+		p.salirDeLaBusqueda()
+	}
+	e.Plana, e.Elementos, e.Tipo = s, nil, ""
+	e.HayMas, e.CargandoMas, e.MasFallida = false, false, false
+	clear(e.Seleccion)
+	p.ancla = -1
+	e.AlPrincipio()
+	if p.dentro {
+		e.Fase = Cargando
 	}
 }
 
@@ -625,8 +656,8 @@ func (p *Pantalla) Arrancar(dentro bool) {
 	p.dentro = dentro
 	if !dentro {
 		p.explor.Fase, p.papelera.Fase = SinSesion, SinSesion
-		p.sec.recientes.Fase, p.sec.destacados.Fase = SinSesion, SinSesion
 		p.sec.compartido.Fase, p.sec.documentos.Fase = SinSesion, SinSesion
+		p.sec.servidor.Items, p.sec.servidor.Fallo = nil, false
 		p.sec.equipos.Fase, p.sec.nube.Fase = SinSesion, SinSesion
 		p.Repintar()
 		return
@@ -681,12 +712,18 @@ func (p *Pantalla) Sesion(dentro bool) {
 //
 // Vuelve SIEMPRE arriba, como la web, que al recargar vacía la lista y la vuelve a
 // montar: tras subir o renombrar, lo nuevo se ve desde el principio.
+//
+// Con «Recientes» o «Favoritos» delante no toca nada: el explorador es suyo, y la carpeta se
+// vuelve a pedir al volver a «Mi unidad».
 func (p *Pantalla) cargarCarpeta(id string) {
 	epoca := p.epoca.Add(1)
 	enHilo(func() {
+		if p.explor.esPlana() {
+			return
+		}
 		p.explor.Fase = Cargando
 		p.explor.EnBusqueda = false
-		p.explor.HayMas, p.explor.CargandoMas = false, false
+		p.explor.HayMas, p.explor.CargandoMas, p.explor.MasFallida = false, false, false
 		p.cursor = ""
 		p.explor.AlPrincipio()
 		p.Repintar()
@@ -715,7 +752,7 @@ func (p *Pantalla) cargarCarpeta(id string) {
 	hijos, err := p.svc.ChildrenEn(ctx, id, "", orden.Listado())
 	elementos := DeHijos(hijos)
 	enHilo(func() {
-		if p.epoca.Load() != epoca {
+		if !p.vigente(epoca) {
 			return
 		}
 		p.explor.Elementos = elementos
@@ -735,15 +772,27 @@ func (p *Pantalla) cargarCarpeta(id string) {
 	})
 }
 
+// vigente dice si lo pedido con esa época es aún lo que se espera en la carpeta.
+func (p *Pantalla) vigente(epoca uint64) bool {
+	return p.epoca.Load() == epoca && !p.explor.esPlana()
+}
+
+// revision cambia con cada carga del explorador, de una carpeta o de una sección plana.
+func (p *Pantalla) revision() uint64 { return p.epoca.Load() + p.epocaPlana.Load() }
+
 // cargarMas pide la página siguiente y la AÑADE al final. Se llama en la rutina de la
 // interfaz (desde la lista o el botón de la rejilla) y la marca de «cargando» se pone
 // antes de salir de ella: la lista pinta varias filas del final de golpe y sin esa
 // marca pediría la misma página varias veces (el `fetchingMore` de la web).
 func (p *Pantalla) cargarMas() {
+	if p.explor.esPlana() {
+		p.masRecientes()
+		return
+	}
 	if p.explor.CargandoMas || p.cursor == "" || p.explor.EnBusqueda || p.svc == nil {
 		return
 	}
-	p.explor.CargandoMas = true
+	p.explor.CargandoMas, p.explor.MasFallida = true, false
 	carpeta, cursor, orden, epoca := p.carpetaActual(), p.cursor, p.ordenCursor, p.epoca.Load()
 	go func() {
 		enHilo(p.Repintar)
@@ -762,13 +811,13 @@ func (p *Pantalla) cargarMas() {
 			hijos, err = p.svc.ChildrenEn(ctx, id, cursor, orden.Listado())
 		}
 		enHilo(func() {
-			if p.epoca.Load() != epoca {
+			if !p.vigente(epoca) {
 				return
 			}
 			p.explor.CargandoMas = false
 			if err != nil {
-				// No se rompe lo ya cargado: se avisa, y se reintenta al volver a
-				// llegar al final.
+				// No se rompe lo ya cargado: se avisa, y al final queda «Cargar más».
+				p.explor.MasFallida = true
 				p.avisar(ui.AvisoPeligro, p.tr.T("files.loadMoreFailed", nil), "")
 				p.Repintar()
 				return
@@ -783,7 +832,7 @@ func (p *Pantalla) cargarMas() {
 
 func (p *Pantalla) fallo(epoca uint64, err error) {
 	enHilo(func() {
-		if p.epoca.Load() != epoca {
+		if !p.vigente(epoca) {
 			return
 		}
 		p.explor.Fase = FaseDe(err, p.hayRed() || err == nil, 0)
@@ -834,14 +883,16 @@ func (p *Pantalla) cargarPapelera() {
 // enganchar conecta las acciones de las vistas con el servicio.
 func (p *Pantalla) enganchar() {
 	e := p.explor
+	e.Favoritos = p.favoritos
 	e.AlAbrir = p.abrir
 	e.AlNavegar = p.navegar
 	e.AlReintentar = p.reintentar
+	e.AlRefrescar = func() { p.refrescar() }
 	e.Refresco.Actualizar = p.reintentar
 	e.Refresco.Puede = func() bool {
 		return p.dentro && p.hayRed() && e.Fase != Cargando && !e.Ocupado && !e.CargandoMas && !e.AlgoMarcado()
 	}
-	e.Refresco.Revision = p.epoca.Load
+	e.Refresco.Revision = p.revision
 	e.AlCambiarVista = func(rejilla bool) {
 		e.Rejilla = rejilla
 		GuardarVista(prefs(), rejilla)
@@ -863,7 +914,6 @@ func (p *Pantalla) enganchar() {
 	e.AlMover = p.pedirMover
 	e.AlMoverA = func(origenes []Elemento, destino Elemento) { p.moverArrastrando(origenes, destino) }
 	e.AlSacar = p.sacar
-	e.Miniaturas = map[string]image.Image{}
 	e.AlMiniatura = p.pedirMiniatura
 	e.AlSubir = p.elegirYSubir
 	e.AlCargarMas = p.cargarMas
@@ -895,6 +945,10 @@ func (p *Pantalla) enganchar() {
 // encima de un documento cuyo formato no entienda, que es la única forma de garantizar
 // que no se corrompe.
 func (p *Pantalla) abrir(el Elemento) {
+	if el.Carpeta && p.explor.esPlana() {
+		p.abrirCarpetaLejana(el)
+		return
+	}
 	if el.Carpeta && p.explor.EnBusqueda {
 		p.salirDeLaBusqueda()
 		p.unidadPara(el) // en Sytue Office, una carpeta de una nube se mira en su unidad
@@ -1059,6 +1113,9 @@ func (p *Pantalla) buscar(texto string) {
 func (p *Pantalla) ejecutarBusqueda(q string) {
 	epoca := p.epoca.Add(1)
 	enHilo(func() {
+		if p.explor.esPlana() {
+			return
+		}
 		if !p.explor.EnBusqueda {
 			p.explor.Afinado = FiltroBusqueda{} // una búsqueda nueva empieza sin filtros
 		}
@@ -1076,7 +1133,7 @@ func (p *Pantalla) ejecutarBusqueda(q string) {
 	elementos := DeHijos(res)
 	aqui := p.rutaDeBusqueda(ctx)
 	enHilo(func() {
-		if p.epoca.Load() != epoca {
+		if !p.vigente(epoca) {
 			return
 		}
 		p.explor.RutaAqui, p.busquedaEntera = aqui, false
@@ -1119,7 +1176,7 @@ func (p *Pantalla) buscarEnTodo(q string) {
 	todo = slices.DeleteFunc(todo, func(el Elemento) bool { return !buscar.Contiene(el.Nombre, q) })
 	slices.SortStableFunc(todo, func(a, b Elemento) int { return b.Modificado.Compare(a.Modificado) })
 	enHilo(func() {
-		if p.epoca.Load() != epoca {
+		if !p.vigente(epoca) {
 			return
 		}
 		p.busquedaEntera = err == nil
@@ -1143,14 +1200,16 @@ func (p *Pantalla) rutaDeBusqueda(ctx context.Context) string {
 	return "/"
 }
 
-// reintentar es el botón de los estados de error: vuelve a entrar si la sesión
-// caducó, repite la búsqueda si lo que falló fue ella, y recarga la carpeta si no.
+// reintentar es el botón de los estados de error: vuelve a entrar si la sesión caducó,
+// repite la búsqueda si lo que falló fue ella, y recarga la carpeta o la sección si no.
 func (p *Pantalla) reintentar() {
 	switch {
 	case p.explor.Fase == SinSesion:
 		p.entrar()
 	case p.explor.EnBusqueda:
 		go p.ejecutarBusqueda(strings.TrimSpace(p.explor.Consulta))
+	case p.explor.esPlana():
+		go p.cargadorDe(p.explor.Plana)()
 	default:
 		go p.cargarCarpeta(p.carpetaActual())
 	}
@@ -1176,7 +1235,7 @@ func (p *Pantalla) marcar(id string) {
 	e := p.explor
 	// La serie es la que se VE: con la franja de carpetas, primero sus teselas y después
 	// la lista (`posicionEnLista` e `idsDelRango` de teselas.ts).
-	enOrden := e.EnOrden()
+	enOrden := e.Visibles()
 	switch i := indiceDe(enOrden, id); {
 	case id == "":
 		clear(e.Seleccion)
@@ -1194,7 +1253,7 @@ func (p *Pantalla) marcar(id string) {
 // deja (`marcarAlPasar` en FileList). En la cuadrícula, que salta filas, marca el tramo.
 func (p *Pantalla) ampliar(de, a Elemento) {
 	e := p.explor
-	enOrden := e.EnOrden()
+	enOrden := e.Visibles()
 	i, j := indiceDe(enOrden, de.ID), indiceDe(enOrden, a.ID)
 	if de.ID == "" || a.ID == "" || i < 0 || j < 0 {
 		return
@@ -1216,7 +1275,7 @@ func (p *Pantalla) repintarMarcas() {
 	e := p.explor
 	// En su sitio, si lo que está en pantalla es el explorador: marcar no cambia nada
 	// más (ni el menú, ni las carpetas, ni lo que se ve de la rejilla).
-	if p.seccion == MiUnidad && p.arm != nil && p.arm.Contenido != nil && e.ActualizarSeleccion(p.variante()) {
+	if p.enExplorador() && p.arm != nil && p.arm.Contenido != nil && e.ActualizarSeleccion(p.variante()) {
 		return
 	}
 	p.Repintar()
@@ -1350,8 +1409,10 @@ func (p *Pantalla) pedirPurga(el Elemento) {
 func (p *Pantalla) purgar(el Elemento) {
 	p.papeleraOcupada(true)
 	defer p.papeleraOcupada(false)
+	var resumen storage.EraseSummary
 	ctx, cancelar := context.WithTimeout(p.vida(), PlazoEliminar)
 	defer cancelar()
+	ctx = storage.WithEraseSummary(ctx, &resumen)
 	if err := p.svc.Purge(ctx, claseDe(el), el.ID); err != nil {
 		// El servicio puede negarse con un motivo (hoy: retención legal). Decirlo es
 		// la diferencia entre «reintenta en vano» y «esto no depende de ti».
@@ -1369,7 +1430,11 @@ func (p *Pantalla) purgar(el Elemento) {
 		p.avisar(ui.AvisoPeligro, p.tr.T("trash.purgeFailed", nil), "")
 		return
 	}
-	p.avisar(ui.AvisoExito, p.tr.T("trash.purged", i18n.Vars{"name": el.Nombre}), "")
+	detalle := ""
+	if resumen.SourceRetained() > 0 {
+		detalle = p.tr.T("trash.purgeSourceRetained", nil)
+	}
+	p.avisar(ui.AvisoExito, p.tr.T("trash.purged", i18n.Vars{"name": el.Nombre}), detalle)
 	p.cargarPapelera()
 }
 
@@ -1391,10 +1456,16 @@ func (p *Pantalla) pedirVaciar() {
 func (p *Pantalla) vaciarPapelera(todo []Elemento) {
 	p.papeleraOcupada(true)
 	defer p.papeleraOcupada(false)
-	if quedan := p.purgarTodo(conID(todo)); quedan == 0 {
-		p.avisar(ui.AvisoExito, p.tr.T("trash.emptiedAll", nil), "")
+	var resumen storage.EraseSummary
+	quedan := p.purgarTodo(conID(todo), &resumen)
+	detalle := ""
+	if resumen.SourceRetained() > 0 {
+		detalle = p.tr.T("trash.purgeSourceRetained", nil)
+	}
+	if quedan == 0 {
+		p.avisar(ui.AvisoExito, p.tr.T("trash.emptiedAll", nil), detalle)
 	} else {
-		p.avisar(ui.AvisoPeligro, p.tr.T("trash.emptyAllPartial", i18n.Vars{"count": quedan}), "")
+		p.avisar(ui.AvisoPeligro, p.tr.T("trash.emptyAllPartial", i18n.Vars{"count": quedan}), detalle)
 	}
 	p.cargarPapelera()
 }
@@ -1402,10 +1473,11 @@ func (p *Pantalla) vaciarPapelera(todo []Elemento) {
 // purgarTodo purga esos elementos y da cuántos no pudo. Con el Drive cifrado, en una sola
 // operación. El servicio no tiene «vaciar»: cada uno por su id, en tandas (`lote.go`), y
 // cada purga pasa por su autorización; lo que se niega (hoy, la retención legal) se queda.
-func (p *Pantalla) purgarTodo(todo []Elemento) int {
+func (p *Pantalla) purgarTodo(todo []Elemento, resumen *storage.EraseSummary) int {
 	if p.svc.PuedePurgarEnLote() {
 		ctx, cancelar := context.WithTimeout(p.vida(), PlazoEliminar)
 		defer cancelar()
+		ctx = storage.WithEraseSummary(ctx, resumen)
 		ficheros, carpetas := partir(todo)
 		// El error no trae nada que no diga ya el recuento.
 		hecho, _ := p.svc.BatchPurge(ctx, ficheros, carpetas)
@@ -1414,6 +1486,7 @@ func (p *Pantalla) purgarTodo(todo []Elemento) int {
 	_, fallidos := ui.EnTandas(todo, func(el Elemento) error {
 		ctx, cancelar := p.ctx()
 		defer cancelar()
+		ctx = storage.WithEraseSummary(ctx, resumen)
 		return p.svc.Purge(ctx, claseDe(el), el.ID)
 	}, ui.EnParalelo)
 	return len(fallidos)
@@ -1764,8 +1837,16 @@ func (p *Pantalla) AvisarMovido() {
 	p.avisar(ui.AvisoAdvertencia, p.tr.T("files.upload.moved", i18n.Vars{"folder": p.tr.T("nav.myDrive", nil)}), "")
 }
 
-// AvisarApartado dice que hay algo que esta versión no puede enseñar.
-func (p *Pantalla) AvisarApartado() { p.avisar(ui.AvisoAdvertencia, p.tr.T("files.aside", nil), "") }
+// AvisarApartado dice que hay algo que esta versión no puede enseñar, y qué: los nombres que
+// se sepan, y no más de tres.
+func (p *Pantalla) AvisarApartado(nombres []string) {
+	nombres = slices.DeleteFunc(slices.Clone(nombres), func(n string) bool { return n == "" })
+	cuales := strings.Join(nombres[:min(len(nombres), 3)], ", ")
+	if len(nombres) > 3 {
+		cuales += "…"
+	}
+	p.avisar(ui.AvisoAdvertencia, p.tr.T("files.aside", nil), cuales)
+}
 
 // avisar apila un aviso desde cualquier rutina.
 func (p *Pantalla) avisar(tono ui.TonoAviso, titulo, descripcion string) {
@@ -1817,7 +1898,7 @@ func (p *Pantalla) pedirMiniatura(el Elemento) {
 // todas las que lleguen en la misma vuelta de la rutina de la interfaz: una carpeta de
 // fotos repintaba la cuadrícula entera por cada una.
 func (p *Pantalla) llegaMiniatura(id string, img image.Image) {
-	p.explor.Miniaturas[id] = img
+	p.explor.Miniaturas.Poner(id, img)
 	if !p.explor.Rejilla || p.repintePendiente {
 		return
 	}

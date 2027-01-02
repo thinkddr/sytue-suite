@@ -53,29 +53,19 @@ test('el icono se recoloca con la talla, o se sale del control', () => {
   render(null, chico);
 });
 
-test('el buscador de Marco lleva la esquina de campo y no se come el hover ni el error', () => {
+test('el buscador es un campo más: su esquina, su borde y su error', () => {
   const clases = (el: Element) => el.className.split(/\s+/);
   const host = montar(<Input type="search" leadingIcon={<svg />} />);
   const cls = clases(host.querySelector('input')!);
-  expect(cls).toContain('marco:bg-surface-raised');
-  // Ni píldora (docs/design.md §4.3: esquina de control desde el 2026-12-20) ni el
-  // relleno y la lupa corridos que la acompañaban.
+  // Ni píldora (docs/design.md §4.3) ni nada suelto en el teléfono.
   expect(cls.some((c) => /rounded-(full|pill)/.test(c))).toBe(false);
   expect(cls).toContain('rounded-md');
-  expect(cls.some((c) => c.startsWith('marco:pl-'))).toBe(false);
   expect(host.querySelector('span')!.className).toContain('left-3');
-  expect(host.querySelector('span')!.className).not.toContain('marco:left');
-  // Carril conserva su campo: nada suelto en el teléfono.
   expect(cls.some((c) => c.startsWith('max-md:'))).toBe(false);
-  // `marco:` pesa más que `hover:`: el borde suave lleva su propio `:hover`.
-  expect(cls).toContain('marco:border-border-subtle');
-  expect(cls).toContain('marco:hover:border-text-subtle');
   render(null, host);
 
   const mal = montar(<Input type="search" invalid />);
-  const malCls = clases(mal.querySelector('input')!);
-  expect(malCls).toContain('border-danger');
-  expect(malCls).not.toContain('marco:border-border-subtle');
+  expect(clases(mal.querySelector('input')!)).toContain('border-danger');
   render(null, mal);
 });
 

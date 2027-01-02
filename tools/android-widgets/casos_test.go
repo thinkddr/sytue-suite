@@ -40,6 +40,9 @@ func rotulos(locale string) map[string]any {
 	for _, e := range etiquetas {
 		r[e[1]] = e[0] + " · " + locale
 	}
+	for c, k := range muestras {
+		r[k] = c + " · " + locale
+	}
 	r["widgets.updatedAt"] = "{time} · " + locale
 	r["notifications.unread"] = map[string]any{"one": "{count} sin leer", "other": "{count} sin leer"}
 	return r
@@ -54,6 +57,9 @@ func arbolDeJuguete(t testing.TB, dir string) string {
 	escribirPrueba(t, filepath.Join(fyne, "cmd", "demo", "FyneApp.toml"), "[Details]\n  ID = \"eu.sytue.fyne.demo\"\n")
 	escribirPrueba(t, filepath.Join(fyne, "cmd-local", "docus", "FyneApp.toml"), "[Details]\n  ID = \"eu.sytue.office.docus\"\n")
 	escribirPrueba(t, filepath.Join(fyne, "android", "res", "layout", "sytue_widget.xml"), "<LinearLayout><TextView android:id=\"@+id/titulo\" /></LinearLayout>\n")
+	for _, m := range []string{muestra, muestraCalendar} {
+		escribirPrueba(t, filepath.Join(fyne, "android", "res", "layout", m), "<LinearLayout><!-- "+m+" --></LinearLayout>\n")
+	}
 	escribirPrueba(t, filepath.Join(fyne, "android", "res", "xml", "sytue_widget_info.xml"), "<appwidget-provider android:initialLayout=\"@layout/sytue_widget\" />\n")
 	escribirPrueba(t, filepath.Join(fyne, "android", "res", "values", "colors.xml"), "<resources><color name=\"sytue_fondo\">#fff</color></resources>\n")
 	locales := filepath.Join(dir, "apps", "nucleo", "i18n", "locales")

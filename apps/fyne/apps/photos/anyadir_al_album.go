@@ -5,13 +5,9 @@ package photos
 
 import (
 	"context"
-	"strings"
-	"time"
 
-	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 
-	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
@@ -21,33 +17,15 @@ import (
 // compartido para editar (`POR_LLAMADA` en AnyadirAlAlbum.tsx).
 const porLlamada = 100
 
-// escalaElegir es el tamaño de las fotos en el diálogo, más pequeñas que en la galería.
-const escalaElegir = 0.65
-
 // anyadirAlAlbum es AnyadirAlAlbum.tsx: la galería en un diálogo, para marcar las que
 // entran. Las que ya están dentro se ven y se dice, pero no se pueden marcar.
 type anyadirAlAlbum struct {
-	a      *App
-	d      *ui.Dialogo
-	album  api.Album
-	dentro map[string]bool
-
-	buscador *ui.Entrada
-	espera   *time.Timer
-	cuerpo   *fyne.Container
+	rejillaParaElegir
+	album    api.Album
+	dentro   map[string]bool
 	anyadir  *ui.Boton
-
-	fotos    []api.Photo
-	teselas  []*Miniatura
-	cursor   string
-	cargando bool
-	error    string
-	// deNuevo es «Reintentar»: repite lo que falló, la página o el añadir.
-	deNuevo  func()
 	marcadas map[string]bool
 	ancla    int
-	// vuelta distingue una página de la búsqueda de ahora de la de una anterior.
-	vuelta int
 }
 
 // anyadirDesdeElAlbum abre la galería para elegir las que entran en el álbum abierto.
@@ -55,18 +33,16 @@ func (a *App) anyadirDesdeElAlbum() {
 	if a.cli == nil || a.uno.fotos == nil {
 		return
 	}
-	x := &anyadirAlAlbum{a: a, album: a.uno.album, dentro: map[string]bool{}, marcadas: map[string]bool{}, ancla: -1}
+	x := &anyadirAlAlbum{album: a.uno.album, dentro: map[string]bool{}, marcadas: map[string]bool{}, ancla: -1}
+	x.a, x.vestir, x.alEmpezar = a, x.vestida, func() { x.ancla = -1 }
+	x.pagina = paginaDeLaGaleria
 	x.album.ID = a.uno.id
 	for _, f := range a.uno.fotos {
 		x.dentro[f.ID] = true
 	}
-	x.buscador = nuevoBuscador(a.v, "")
-	x.buscador.AlCambiar(func(string) { x.buscar() })
-	x.cuerpo = container.New(ui.Margen{})
 	cancelar := ui.NuevoBoton(a.v.Traduce("common.cancel"), a.cerrarEleccion).Con(ui.Fantasma, ui.TallaMD)
 	x.anyadir = ui.NuevoBoton("", x.confirmar).Con(ui.Primario, ui.TallaMD)
-	x.d = ui.NuevoDialogo(a.v.T.T("album.addPhotosTitle", i18n.Vars{"title": x.album.Title}),
-		ui.PilaBloques(ui.Bloque{Obj: x.buscador, Margen: tema.Espacio(3)}, ui.Bloque{Obj: x.cuerpo})).
+	x.d = ui.NuevoDialogo(a.v.T.T("album.addPhotosTitle", i18n.Vars{"title": x.album.Title}), x.armar()).
 		Con(ui.DialogoXL, container.New(ui.PieAcciones{}, cancelar, x.anyadir))
 	x.d.RotuloCerrar = a.v.Traduce("ui.close")
 	x.d.AlCerrar = a.cerrarEleccion
@@ -78,121 +54,21 @@ func (a *App) anyadirDesdeElAlbum() {
 	}
 }
 
-// cerrarEleccion cierra el diálogo; lo que siga llegando para él se tira.
+// cerrarEleccion cierra el diálogo.
 func (a *App) cerrarEleccion() {
-	x := a.eligiendo
-	if x == nil {
-		return
+	if x := a.eligiendo; x != nil {
+		a.eligiendo = nil
+		x.cerrar()
 	}
-	a.eligiendo = nil
-	x.vuelta++
-	if x.espera != nil {
-		x.espera.Stop()
-	}
-	x.d.Cerrar()
 }
 
-func (x *anyadirAlAlbum) buscar() {
-	if x.espera != nil {
-		x.espera.Stop()
+func (x *anyadirAlAlbum) vestida(i int, m *Miniatura) {
+	m.Fija, m.Seleccionada = x.dentro[m.Foto.ID], x.marcadas[m.Foto.ID]
+	if m.Fija {
+		m.Rotulo = m.Foto.Name + " — " + x.a.v.Traduce("album.alreadyIn")
+	} else {
+		m.AlPulsar = func() { x.alternar(i) }
 	}
-	x.vuelta++
-	mia := x.vuelta
-	x.espera = time.AfterFunc(x.a.espera, func() {
-		fyne.Do(func() {
-			if x.vuelta == mia {
-				x.cargar(true)
-			}
-		})
-	})
-}
-
-// cargar pide la primera página de lo buscado o la siguiente.
-func (x *anyadirAlAlbum) cargar(desdeElPrincipio bool) {
-	x.vuelta++
-	mia, texto, cursor := x.vuelta, strings.TrimSpace(x.buscador.Texto()), x.cursor
-	if desdeElPrincipio {
-		cursor = ""
-	}
-	x.cargando, x.error = true, ""
-	x.pintar()
-	type pagina struct {
-		fotos     []api.Photo
-		siguiente string
-	}
-	pedir(x.a, func(c context.Context, cli *api.Photos) (pagina, error) {
-		fotos, siguiente, err := cli.Timeline(c, cursor, 100, false, texto)
-		return pagina{fotos, siguiente}, err
-	}, func(p pagina, err error) {
-		if x.vuelta != mia {
-			return
-		}
-		// Lo pinta [App.pintar], que corre después de esto.
-		x.cargando = false
-		switch {
-		case err != nil:
-			x.error, x.deNuevo = x.a.textoDeFallo(err), func() { x.cargar(desdeElPrincipio) }
-		case desdeElPrincipio:
-			x.fotos, x.cursor, x.ancla = p.fotos, p.siguiente, -1
-		default:
-			x.fotos, x.cursor = append(x.fotos, p.fotos...), p.siguiente
-		}
-	})
-}
-
-// pintar rehace lo de debajo del buscador, que conserva su foco y lo escrito.
-func (x *anyadirAlAlbum) pintar() {
-	v := x.a.v
-	v.Escala = escalaElegir
-	v.Desplaza = x.d.Desplazador()
-	var bloques []ui.Bloque
-	if x.error != "" {
-		bloques = append(bloques,
-			ui.Bloque{Obj: ui.NuevoParrafo(x.error, tema.TextoSM, ui.Normal, "danger-text", v.Variante), Margen: tema.Espacio(3)},
-			ui.Bloque{Obj: container.New(ui.Fila{},
-				ui.NuevoBoton(v.Traduce("action.retry"), x.deNuevo).Con(ui.Secundario, ui.TallaSM)), Margen: tema.Espacio(3)})
-	}
-	if !x.cargando && x.error == "" && len(x.fotos) == 0 {
-		titulo := v.Traduce("gallery.empty.title")
-		if q := strings.TrimSpace(x.buscador.Texto()); q != "" {
-			titulo = v.T.T("gallery.noResults.title", i18n.Vars{"query": q})
-		}
-		vacio := ui.NuevoVacio(titulo, "")
-		vacio.Compacto = true
-		bloques = append(bloques, ui.Bloque{Obj: vacio})
-	}
-	x.teselas = x.teselas[:0]
-	if len(x.fotos) > 0 {
-		hijos := make([]fyne.CanvasObject, len(x.fotos))
-		for i, f := range x.fotos {
-			m := NuevaMiniatura(f, v.Teca)
-			m.Filete, m.Seleccionando = true, true
-			m.Fija, m.Seleccionada = x.dentro[f.ID], x.marcadas[f.ID]
-			m.Rotulo = v.T.T("gallery.selectTile", i18n.Vars{"name": f.Name})
-			if m.Fija {
-				m.Rotulo = f.Name + " — " + v.Traduce("album.alreadyIn")
-			} else {
-				m.AlPulsar = func() { x.alternar(i) }
-			}
-			x.teselas = append(x.teselas, m)
-			hijos[i] = m
-		}
-		enlazarFlechas(v, hijos)
-		bloques = append(bloques, ui.Bloque{Obj: container.New(filasDe(v, x.fotos), hijos...), Margen: tema.Espacio(3)})
-	}
-	switch {
-	case x.cargando:
-		r := ui.NuevaRueda(ui.LadoRueda, "text", v.Variante)
-		r.Rotulo = v.Traduce("ui.loading")
-		bloques = append(bloques, ui.Bloque{Obj: container.New(centradoH{}, r)})
-	case x.cursor != "":
-		mas := ui.NuevoBoton(v.Traduce("notifications.loadMore"), func() { x.cargar(false) }).Con(ui.Secundario, ui.TallaSM)
-		bloques = append(bloques, ui.Bloque{Obj: container.New(centradoH{}, mas)})
-	}
-	x.cuerpo.Objects = []fyne.CanvasObject{ui.PilaBloques(bloques...)}
-	x.cuerpo.Refresh()
-	x.d.Desplazador().Refresh()
-	x.d.Recolocar()
 }
 
 // alternar marca o suelta una; con Mayús, el tramo desde la última, sin las que ya están.

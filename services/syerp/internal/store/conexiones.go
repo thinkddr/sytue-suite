@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -331,20 +332,29 @@ func (s *Store) BuscarPorNIF(ctx context.Context, modelo, nif string) (string, e
 	return id, err
 }
 
-// BuscarPorEtiqueta localiza un registro por su nombre legible, sin distinguir
-// mayúsculas. Es lo que permite que un CSV traiga «Cliente: ACME» en vez de un
-// identificador que nadie tiene fuera de este ERP. Devuelve el más antiguo si
-// hay varios: es determinista, y dos contactos con el mismo nombre son un
-// problema de datos que la importación no puede resolver.
+const buscarPorEtiquetaSQL = `
+	SELECT id::text FROM records
+	 WHERE tenant = current_setting('app.tenant', true)
+	   AND model = $1
+	   AND (plegar(etiqueta) = plegar($2) OR (ref <> '' AND plegar(ref) = plegar($2)))
+	   AND deleted_at IS NULL
+	 ORDER BY created_at
+	 LIMIT 1`
+
+// BuscarPorEtiqueta localiza un registro por su nombre legible o su referencia,
+// sin distinguir mayúsculas ni tildes. Es lo que permite que un CSV traiga
+// «Cliente: ACME» o «Pedido: PV-2026-00001» en vez de un identificador que nadie
+// tiene fuera de este ERP. Devuelve el más antiguo si hay varios: es
+// determinista, y dos contactos con el mismo nombre son un problema de datos que
+// la importación no puede resolver.
 func (s *Store) BuscarPorEtiqueta(ctx context.Context, modelo, etiqueta string) (string, error) {
+	etiqueta = strings.TrimSpace(etiqueta)
+	if etiqueta == "" {
+		return "", ErrNoEncontrado
+	}
 	var id string
 	err := s.pool.InTenantTx(ctx, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `
-			SELECT id::text FROM records
-			 WHERE tenant = current_setting('app.tenant', true)
-			   AND model = $1 AND lower(etiqueta) = lower($2) AND deleted_at IS NULL
-			 ORDER BY created_at
-			 LIMIT 1`, modelo, etiqueta).Scan(&id)
+		return tx.QueryRow(ctx, buscarPorEtiquetaSQL, modelo, etiqueta).Scan(&id)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrNoEncontrado

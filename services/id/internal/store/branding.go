@@ -93,25 +93,12 @@ func (s *Store) BorrarLogo(ctx context.Context, q pg.Querier, orgID string) erro
 	return errf("BorrarLogo", err)
 }
 
-// consultaDeApariencia es el UPDATE de cada valor por defecto de apariencia de la
-// organización. Una consulta escrita por columna, y no la columna concatenada: el
-// nombre llega de quien llama.
-var consultaDeApariencia = map[string]string{
-	"color": `UPDATE organizations SET color = $2, updated_at = now() WHERE id = $1`,
-	"forma": `UPDATE organizations SET forma = $2, updated_at = now() WHERE id = $1`,
-}
-
-// GuardarApariencia fija un valor por defecto de la organización: su color o su
-// forma. Quien llama ya validó el valor contra el dominio (domain.OrgColors,
-// domain.OrgFormas); aquí solo se escribe.
-func (s *Store) GuardarApariencia(ctx context.Context, q pg.Querier, orgID, eje, valor string) error {
-	consulta, ok := consultaDeApariencia[eje]
-	if !ok {
-		return errf("GuardarApariencia", errors.New("eje de apariencia desconocido: "+eje))
-	}
+// GuardarColor fija el color por defecto de la organización. Quien llama ya validó el
+// valor contra el dominio (domain.OrgColors); aquí solo se escribe.
+func (s *Store) GuardarColor(ctx context.Context, q pg.Querier, orgID, color string) error {
 	if q == nil {
 		q = s.DB()
 	}
-	_, err := q.Exec(ctx, consulta, orgID, valor)
-	return errf("GuardarApariencia", err)
+	_, err := q.Exec(ctx, `UPDATE organizations SET color = $2, updated_at = now() WHERE id = $1`, orgID, color)
+	return errf("GuardarColor", err)
 }

@@ -492,6 +492,39 @@ func TestLaCasillaSeCentraEnUnaFilaAlta(t *testing.T) {
 	}
 }
 
+// En una tableta la tabla se marca y se ordena con el dedo: la casilla y las cabeceras cogen
+// 44 alrededor sin moverse de donde se ven.
+func TestConElDedoLaTablaDaSitioParaPulsar(t *testing.T) {
+	colocar := func() (casilla *CasillaNativa, orden *BotonOrden) {
+		casilla, orden = NuevaCasillaNativa("Todas", false, func() {}), NuevoBotonOrden("Cliente", true, true, func() {})
+		lay := &filaCeldas{
+			anchos: []float32{40, 200}, casilla: casilla, casillaY: cabeceraCasillaY,
+			piezas: []piezaEn{{obj: orden, col: 1, alto: tema.TextoXS.Linea}},
+		}
+		lay.Layout(nil, fyne.NewSize(240, AltoCabeceraERP))
+		return casilla, orden
+	}
+	centro := func(o fyne.CanvasObject) fyne.Position {
+		return o.Position().AddXY(o.Size().Width/2, o.Size().Height/2)
+	}
+	casilla, orden := colocar()
+	if casilla.Size().Width != LadoCasillaNativa || orden.Size().Height != tema.TextoXS.Linea {
+		t.Fatalf("con ratón miden %v y %v", casilla.Size(), orden.Size())
+	}
+	defer ui.TactilDePrueba(true)()
+	conDedo, ordenDedo := colocar()
+	if s := conDedo.Size(); s.Width < 44 || s.Height < 44 || ordenDedo.Size().Height < 44 {
+		t.Errorf("con el dedo miden %v y %v", s, ordenDedo.Size())
+	}
+	if centro(conDedo) != centro(casilla) || centro(ordenDedo) != centro(orden) {
+		t.Errorf("se mueven: %v y %v, de %v y %v", centro(conDedo), centro(ordenDedo), centro(casilla), centro(orden))
+	}
+	rotulo := test.WidgetRenderer(ordenDedo).(*ordenRenderer).flecha
+	if y := rotulo.Position().Y; y <= 0 || y >= 44/2 {
+		t.Errorf("la flecha está en %v", y)
+	}
+}
+
 // TestConElDedoElBuscadorDeLaListaMideComoSusBotones: en el teléfono, la barra de la
 // lista pone el buscador al lado de «Descargar» y «Nuevo», que con el dedo miden 44
 // (`pointer-coarse:min-h-[max(44px,2.75rem)]`). El buscador se quedaba en 32 y la fila

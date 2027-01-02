@@ -87,6 +87,9 @@ const (
 var (
 	relajado = tema.Escalon{Tam: tema.TextoSM.Tam, Linea: 1.625 * tema.TextoSM.Tam}
 	ajustado = tema.Escalon{Tam: tema.TextoXS.Tam, Linea: 1.375 * tema.TextoXS.Tam}
+	// tituloAyuda es el del titular: lleva su propio `text-sm`, que trae su línea (18) y
+	// no hereda la relajada del bloque.
+	tituloAyuda = tema.TextoSM
 )
 
 // AyudaEnLinea es el `InlineHelp`: el bloque de contexto dentro del flujo —«qué
@@ -156,7 +159,7 @@ func AltoAyudaEnLinea(a *AyudaEnLinea, ancho float32) float32 {
 	cabe := a.cabe(ancho)
 	alto := float32(0)
 	if a.Titulo != "" {
-		alto += float32(len(Repartir(a.Titulo, relajado, SemiNegrita, cabe))) * relajado.Linea
+		alto += float32(len(Repartir(a.Titulo, tituloAyuda, SemiNegrita, cabe))) * tituloAyuda.Linea
 	}
 	if a.Cuerpo != "" {
 		if alto > 0 {
@@ -206,7 +209,7 @@ func (a *AyudaEnLinea) CreateRenderer() fyne.WidgetRenderer {
 		if a.Tono != AyudaNeutra {
 			tinte = tintaTono[a.Tono]
 		}
-		a.titulo = NuevoParrafo(a.Titulo, relajado, SemiNegrita, tinte, v)
+		a.titulo = NuevoParrafo(a.Titulo, tituloAyuda, SemiNegrita, tinte, v)
 		r.objetos = append(r.objetos, a.titulo)
 	}
 	if a.Cuerpo != "" {

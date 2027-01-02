@@ -7,9 +7,10 @@ import (
 	"context"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/app"
 
+	"git.sytue.eu/sytue/one/apps/fyne/local"
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
+	"git.sytue.eu/sytue/one/apps/fyne/sincuenta"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	ventanas "git.sytue.eu/sytue/one/apps/fyne/ventana"
@@ -25,7 +26,7 @@ const (
 
 // Solo ejecuta la sección como su propia aplicación: lo que hacía su
 // `cmd/<app>/main.go`. No vuelve hasta que se cierra la app.
-func Solo(sec Seccion) { SoloCon(app.New(), sec) }
+func Solo(sec Seccion) { SoloCon(local.NuevaApp(""), sec) }
 
 // SoloCon es [Solo] con la app ya creada: para el `main` que tiene que hacer algo con
 // ella antes —`app.NewWithID` (Photos, Calendar, Contacts), la tarea en fondo de Photos
@@ -54,7 +55,13 @@ func Solo(sec Seccion) { SoloCon(app.New(), sec) }
 // almacenamiento privado (`cifrado`), sus receptores de enlaces y ficheros
 // (AlAbrirURL, RutaPropia, AlAbrirFichero, AceptarFicheros), lo que se suelta en la
 // ventana (`SetOnDropped`, `soltar`) y lo que se pone en la barra.
+//
+// Antes de todo eso, si este equipo trabaja sin cuenta, la app es la de sin cuenta
+// ([sincuenta.Correr]) y no hay sesión que abrir.
 func SoloCon(a fyne.App, sec Seccion) {
+	if sincuenta.Correr(a, sec.SinCuenta) {
+		return
+	}
 	a.Settings().SetTheme(tema.Sytue{})
 	// La sesión, la apariencia y el idioma son TRANSVERSALES a las apps de la suite: esto
 	// lo lee de donde lo dejó la última que lo tocó. `Abrir` no habla con la red.
@@ -80,13 +87,14 @@ func SoloCon(a fyne.App, sec Seccion) {
 		sec.Widget(s, t)
 	}
 
-	c := &Contexto{Suite: s, App: a, Traductor: t, Ventana: w, Producto: sec.Producto, Marca: sec.Marca, Nombre: nombre}
+	c := &Contexto{Suite: s, App: a, Traductor: t, Ventana: w, Producto: sec.Producto, Marca: sec.Marca, Nombre: nombre, cerrar: w.Close}
 	m, err := sec.Montar(c)
 	if err != nil || m == nil {
 		m = nil
 	}
+	var pendienteSalir func()
 	if m != nil && m.AntesDeCerrar != nil {
-		c.cerrar = func() { intentarCerrar(w, m.AntesDeCerrar) }
+		c.cerrar = func() { intentarCerrarCon(w, m.AntesDeCerrar, &pendienteSalir) }
 	}
 	barra, contenido := contenidoSolo(t, s, sec, m)
 	w.SetContent(contenido)
@@ -95,7 +103,13 @@ func SoloCon(a fyne.App, sec Seccion) {
 		if m.Titulo != "" {
 			w.SetTitle(m.Titulo)
 		}
-		w.SetOnClosed(m.Cerrar)
+		w.SetOnClosed(func() {
+			pendienteSalir = nil
+			ventanas.AntesDeSalir(nil)
+			if m.Cerrar != nil {
+				m.Cerrar()
+			}
+		})
 		atenderServicios(w, func(producto string) *Montada {
 			if producto != sec.Producto {
 				return nil
@@ -103,7 +117,7 @@ func SoloCon(a fyne.App, sec Seccion) {
 			return m
 		})
 		// Con interfaz: lanzada por iOS solo para el widget no se carga nada.
-		s.CuandoHayaEscena(func() { conEscena(w, m) })
+		s.CuandoHayaEscena(func() { conEscenaCon(w, m, &pendienteSalir) })
 	}
 	s.Arrancar(context.Background())
 	if m != nil && m.Bucle != nil {
@@ -151,9 +165,28 @@ func nombreDe(a fyne.App, sec Seccion) string {
 }
 
 // conEscena es el paso 7 de [SoloCon]: lo que espera a que haya interfaz.
-func conEscena(w cerrable, m *Montada) {
+func conEscena(w cerrable, m *Montada) { conEscenaCon(w, m, nil) }
+
+func conEscenaCon(w cerrable, m *Montada, pendiente *func()) {
 	if m.AntesDeCerrar != nil {
-		interceptarCierre(w, m.AntesDeCerrar)
+		w.SetCloseIntercept(func() {
+			if pendiente != nil {
+				*pendiente = nil
+			}
+			intentarCerrar(w, m.AntesDeCerrar)
+		})
+		ventanas.AntesDeSalir(func(salir func()) {
+			if m.AntesDeCerrar() {
+				if pendiente != nil {
+					*pendiente = nil
+				}
+				salir()
+				return
+			}
+			if pendiente != nil {
+				*pendiente = salir
+			}
+		})
 	}
 	if m.Arrancar != nil {
 		m.Arrancar()
@@ -179,9 +212,19 @@ func interceptarCierre(w cerrable, preparar func() bool) {
 
 // intentarCerrar es ese gesto de cerrar.
 func intentarCerrar(w cerrable, preparar func() bool) {
+	intentarCerrarCon(w, preparar, nil)
+}
+
+func intentarCerrarCon(w cerrable, preparar func() bool, pendiente *func()) {
 	if !preparar() {
 		return
 	}
 	w.SetCloseIntercept(nil)
+	if pendiente != nil && *pendiente != nil {
+		salir := *pendiente
+		*pendiente = nil
+		salir()
+		return
+	}
 	w.Close()
 }

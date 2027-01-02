@@ -8,7 +8,8 @@
 # es peor que no tener gate.
 #
 # Se importa, no se copia: lo usan `publicar-imagen-go.sh` y
-# `publicar-imagen-frontend.sh`, que llevan siete `timeout` cada uno.
+# `publicar-imagen-frontend.sh`, que llevan siete `timeout` cada uno, y los
+# generadores de la marca con su gate (`magick_con_rsvg`).
 
 # `timeout` es de GNU coreutils y el macOS de serie no lo trae. Se define SOLO
 # si falta, así que en Linux —donde corre el CI de verdad— sigue usándose el
@@ -63,4 +64,24 @@ crane_reintentando() { # <tope en segundos> <argumentos de crane...>
   local tope="$1"
   shift
   reintentar "${CRANE_INTENTOS:-4}" "${CRANE_ESPERA:-45}" timeout "$tope" crane "$@"
+}
+
+# magick_con_rsvg deja delante en el PATH un ImageMagick que dibuje los SVG con
+# librsvg, como el del CI, y devuelve 1 (con un aviso) si en este equipo no hay ninguno.
+#
+# El `imagemagick` de Homebrew viene SIN librsvg: dibuja los SVG por otra vía y los
+# iconos salen distintos. Medido el 2026-12-28: 16 de ellos pasaban del umbral de
+# `lint:marca` (hasta 0,118 en los de www) y el gate rechazaba cualquier empuje de
+# frontend desde un Mac, sin que nadie hubiera tocado la marca. `imagemagick-full` sí lo
+# lleva, pero Homebrew no lo pone en el PATH, así que se busca donde lo deja.
+magick_con_rsvg() {
+  local dir
+  for dir in "" /opt/homebrew/opt/imagemagick-full/bin/ /usr/local/opt/imagemagick-full/bin/; do
+    grep -q '(RSVG ' <<<"$("${dir}magick" -list format 2>/dev/null)" || continue
+    [ -z "$dir" ] || export PATH="${dir%/}:$PATH"
+    return 0
+  done
+  echo "⚠ ${0##*/}: no hay un ImageMagick con librsvg; los iconos no saldrían como en el CI." >&2
+  echo "  En macOS: brew install imagemagick-full" >&2
+  return 1
 }

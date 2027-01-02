@@ -45,6 +45,7 @@ func Login(ctx context.Context, cfg Config, openBrowser func(string) error) (_ *
 	if err := c.resumeLogout(ctx); err != nil {
 		return nil, err
 	}
+	c.releasePreLoginStore()
 	flow, err := c.cli.GetLoginFlows(ctx)
 	if err != nil {
 		return nil, err
@@ -112,6 +113,7 @@ func LoginNative(ctx context.Context, cfg Config, rooms *api.Rooms, await func(c
 	if err := c.resumeLogout(ctx); err != nil {
 		return nil, err
 	}
+	c.releasePreLoginStore()
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
 	product := cfg.Bootstrap.StorageProduct
@@ -160,6 +162,12 @@ func LoginNative(ctx context.Context, cfg Config, rooms *api.Rooms, await func(c
 }
 
 func (c *Client) finishLogin(ctx context.Context, loginToken string) (*Client, error) {
+	if err := c.acquireStore(ctx); err != nil {
+		return nil, err
+	}
+	if err := c.resumeLogout(ctx); err != nil {
+		return nil, err
+	}
 	cfg := c.cfg
 	var err error
 	// A saved session that belongs to another identity (ErrIdentity) is stale, not

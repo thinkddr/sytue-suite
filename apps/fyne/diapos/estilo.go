@@ -4,12 +4,10 @@
 package diapos
 
 import (
-	"math"
-	"regexp"
 	"slices"
-	"strings"
 
-	"git.sytue.eu/sytue/one/apps/fyne/editor/figuras"
+	"git.sytue.eu/sytue/one/apps/fyne/editor/dibujo"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/htmltext"
 )
 
@@ -23,14 +21,6 @@ import (
 
 func puntero[T any](v T) *T { return &v }
 
-// finito es el número de un campo opcional, si lo lleva y es un número de verdad.
-func finito(p *float64) (float64, bool) {
-	if p == nil || math.IsNaN(*p) || math.IsInf(*p, 0) {
-		return 0, false
-	}
-	return *p, true
-}
-
 func cierto(p *bool) bool { return p != nil && *p }
 
 // siCierto es el booleano tal como lo escribe la web: `true`, o sin campo.
@@ -41,58 +31,22 @@ func siCierto(v bool) *bool {
 	return &v
 }
 
-// redondoJS es `Math.round`: la mitad, hacia arriba también con negativos.
-func redondoJS(v float64) float64 { return math.Floor(v + 0.5) }
-
-// r2 redondea a centésimas, como `r2` y `cpx`.
-func r2(v float64) float64 { return redondoJS(v*100) / 100 }
-
 // ---- trazo ----
 
-const (
-	grosorMin = 0.5
-	grosorMax = 24
-)
+// ---- recorte ----
 
-// Grosores son los que ofrece el menú, en px del escenario (1 px = 1 pt del .pptx).
-var Grosores = []float64{1, 2, 3, 4, 6, 8, 12}
+// RecorteDe es el recorte saneado de la caja, o nil si no quita nada.
+func RecorteDe(c Caja) *dibujo.Recorte { return c.Recorte.Limpio() }
 
-// rayas son los tipos de trazo en múltiplos del grosor: raya, hueco… Los de OOXML.
-var rayas = map[string][]float64{"dash": {4, 3}, "dot": {1, 3}, "dashDot": {4, 3, 1, 3}}
-
-// Trazos son los tipos de trazo, en el orden del menú (el continuo va aparte: sin campo).
-var Trazos = []string{"dash", "dot", "dashDot"}
-
-// grosorDeSerie es el de una forma sin grosor propio: 3 en la línea y la flecha, 2 en lo demás.
-func grosorDeSerie(forma string) float64 {
-	if forma == "line" || forma == "arrow" {
-		return 3
-	}
-	return 2
+// recortarCaja es la caja después de recortar (dibujo.Recortar): aquí mide en % del escenario,
+// que tiene sw×sh px.
+func recortarCaja(c Caja, nw, nh float64, recorte dibujo.Recorte, sw, sh float64) Caja {
+	r, queda := dibujo.Recortar(dibujo.Rect{X: c.X / 100 * sw, Y: c.Y / 100 * sh, W: c.W / 100 * sw, H: c.H / 100 * sh},
+		aspectoDe(c, 1), c.Recorte, nw, nh, recorte)
+	c.X, c.Y, c.W, c.H = r3(r.X/sw*100), r3(r.Y/sh*100), r3(r.W/sw*100), r3(r.H/sh*100)
+	c.Recorte = queda
+	return c
 }
-
-// GrosorDe es el grosor que se pinta: el propio, acotado, o el de serie.
-func GrosorDe(v *float64, serie float64) float64 {
-	n, ok := finito(v)
-	if !ok || n <= 0 {
-		return serie
-	}
-	return acotar(n, grosorMin, grosorMax)
-}
-
-// RayasDe es el `stroke-dasharray` de ese trazo con ese grosor; "" si es continuo.
-func RayasDe(raya string, grosor float64) string {
-	d := rayas[raya]
-	partes := make([]string, len(d))
-	for i, n := range d {
-		partes[i] = figuras.N2(n * grosor)
-	}
-	return strings.Join(partes, " ")
-}
-
-// margenDeTrazo es lo que hay que meter hacia dentro el dibujo de una forma para que un
-// borde más grueso que el de serie no se salga de la caja.
-func margenDeTrazo(grosor float64) float64 { return max(0, grosor/2-1) }
 
 // ---- volteo ----
 
@@ -130,20 +84,12 @@ func voltearCajas(cs []Caja, ids []string, vertical bool) []Caja {
 
 // OpacidadDe es la opacidad con la que se pinta la caja, de 0 a 1.
 func OpacidadDe(c Caja) float64 {
-	n, ok := finito(c.Opacidad)
+	n, ok := dibujo.Finito(c.Opacidad)
 	if !ok {
 		return 1
 	}
 	return acotar(n, 0, 1)
 }
-
-// La sombra: hacia abajo, difuminada, de la tinta al 35 %. Es una sola en toda la suite (px
-// del escenario); el .pptx lleva la misma.
-const (
-	sombraDY         = 4
-	sombraDifuminado = 8
-	sombraAlfa       = 0x59
-)
 
 // ---- texto de la caja ----
 
@@ -154,7 +100,7 @@ var Margenes = []float64{0, 8, 16, 24, 40}
 
 // MargenDe es el margen propio del texto de la caja, si lo lleva.
 func MargenDe(c Caja) (float64, bool) {
-	n, ok := finito(c.Margen)
+	n, ok := dibujo.Finito(c.Margen)
 	if !ok {
 		return 0, false
 	}
@@ -171,103 +117,11 @@ func verticalDe(v string) string {
 
 // ---- recorte ----
 
-// sanearRecorte es `clampCrop`: cada lado entre 0 y 0,9, y entre los dos de un eje no más
-// de 0,9.
-func sanearRecorte(r RecorteImagen) RecorteImagen {
-	lado := func(v float64) float64 {
-		if math.IsNaN(v) {
-			return 0
-		}
-		return acotar(v, 0, 0.9)
-	}
-	eje := func(a, z float64) (float64, float64) {
-		if s := a + z; s > 0.9 {
-			return a * 0.9 / s, z * 0.9 / s
-		}
-		return a, z
-	}
-	t, b := eje(lado(r.T), lado(r.B))
-	l, d := eje(lado(r.L), lado(r.R))
-	return RecorteImagen{T: r3(t), R: r3(d), B: r3(b), L: r3(l)}
-}
-
-// RecorteDe es el recorte saneado de la caja, o nil si no quita nada.
-func RecorteDe(c Caja) *RecorteImagen {
-	if c.Recorte == nil {
-		return nil
-	}
-	r := sanearRecorte(*c.Recorte)
-	if r == (RecorteImagen{}) {
-		return nil
-	}
-	return &r
-}
-
-// Rect es un rectángulo en px del escenario.
-type Rect struct {
-	X float64 `json:"x"`
-	Y float64 `json:"y"`
-	W float64 `json:"w"`
-	H float64 `json:"h"`
-}
-
-// Encuadre es dónde se pinta una imagen de nw×nh px dentro de una caja de w×h: `ventana` es
-// lo que se ve (el trozo recortado, entero y centrado, como `object-fit: contain`) e `imagen`
-// la imagen completa respecto a la ventana, que la recorta.
-func Encuadre(nw, nh, w, h float64, r *RecorteImagen) (ventana, imagen Rect) {
-	var c RecorteImagen
-	if r != nil {
-		c = *r
-	}
-	nw, nh = max(1, nw), max(1, nh)
-	vw, vh := nw*(1-c.L-c.R), nh*(1-c.T-c.B)
-	k := min(w/vw, h/vh)
-	return Rect{X: r2((w - vw*k) / 2), Y: r2((h - vh*k) / 2), W: r2(vw * k), H: r2(vh * k)},
-		Rect{X: r2(-c.L * nw * k), Y: r2(-c.T * nh * k), W: r2(nw * k), H: r2(nh * k)}
-}
-
-// recortarCaja es la caja después de recortar: la imagen no cambia de escala ni de sitio en
-// la diapositiva, y la caja se ciñe a lo que queda, como en PowerPoint. sw y sh son los px
-// del escenario.
-func recortarCaja(c Caja, nw, nh float64, recorte RecorteImagen, sw, sh float64) Caja {
-	cw, ch := c.W/100*sw, c.H/100*sh
-	antes := RecorteDe(c)
-	ventana, imagen := Encuadre(nw, nh, cw, ch, antes)
-	r := sanearRecorte(recorte)
-	if antes == nil {
-		antes = &RecorteImagen{}
-	}
-	// Con la caja volteada, lo que se quita por la izquierda del original sale por la derecha.
-	izq, izq0 := r.L, antes.L
-	if cierto(c.VolteoH) {
-		izq, izq0 = r.R, antes.R
-	}
-	arr, arr0 := r.T, antes.T
-	if cierto(c.VolteoV) {
-		arr, arr0 = r.B, antes.B
-	}
-	w, h := imagen.W*(1-r.L-r.R), imagen.H*(1-r.T-r.B)
-	// Lo que se mueve el centro va en los ejes de la caja: si está girada, se gira con ella.
-	dx := ventana.X + (izq-izq0)*imagen.W + w/2 - cw/2
-	dy := ventana.Y + (arr-arr0)*imagen.H + h/2 - ch/2
-	giro := c.Giro
-	if math.IsNaN(giro) || math.IsInf(giro, 0) {
-		giro = 0
-	}
-	sen, cos := math.Sincos(giro * math.Pi / 180)
-	cx := c.X/100*sw + cw/2 + dx*cos - dy*sen
-	cy := c.Y/100*sh + ch/2 + dx*sen + dy*cos
-	c.X, c.Y = r3((cx-w/2)/sw*100), r3((cy-h/2)/sh*100)
-	c.W, c.H = r3(w/sw*100), r3(h/sh*100)
-	c.Recorte = RecorteDe(Caja{Recorte: &r})
-	return c
-}
-
 // ---- imagen de fondo ----
 
 // reImagenIncrustada es una imagen que se puede pintar de fondo: solo mapa de bits y en
 // base64, así que no hay nada que descargar.
-var reImagenIncrustada = regexp.MustCompile(`^data:image/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$`)
+var reImagenIncrustada = expresion.Perezosa(`^data:image/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$`)
 
 // FondoImagen es la imagen de fondo de la diapositiva, si es una que se pueda pintar.
 func FondoImagen(d Diapo) string {
@@ -293,11 +147,11 @@ const (
 
 // milis es un tiempo opcional en ms, acotado y entero; false si no lo lleva o no vale.
 func milis(p *float64, lo, hi float64) (int, bool) {
-	n, ok := finito(p)
+	n, ok := dibujo.Finito(p)
 	if !ok || n <= 0 {
 		return 0, false
 	}
-	return int(redondoJS(acotar(n, lo, hi))), true
+	return int(dibujo.Redondo(acotar(n, lo, hi))), true
 }
 
 // DuracionDe es la duración propia de una animación en ms; false si lleva la de su efecto.
@@ -314,11 +168,11 @@ func TransicionMSDe(d Diapo) (int, bool) { return milis(d.TransicionMS, durMin, 
 
 // AvanceDe son los segundos ensayados de la diapositiva, con una décima.
 func AvanceDe(d Diapo) (float64, bool) {
-	n, ok := finito(d.Avance)
+	n, ok := dibujo.Finito(d.Avance)
 	if !ok || n <= 0 {
 		return 0, false
 	}
-	return redondoJS(acotar(n, 0.1, avanceMax)*10) / 10, true
+	return dibujo.Redondo(acotar(n, 0.1, avanceMax)*10) / 10, true
 }
 
 // ---- igualar tamaño y copiar formato ----
@@ -356,7 +210,7 @@ func claseDe(c Caja) string {
 }
 
 // ponerAspecto es `pegarFormato`: el aspecto de `de` puesto en `c`. Entre clases distintas
-// solo pasa lo que las dos tienen: opacidad y sombra. Nunca el contenido, el sitio ni el
+// solo pasa lo que las dos tienen: opacidad y sombra, y los efectos entre una imagen y una forma. Nunca el contenido, el sitio ni el
 // enlace.
 func ponerAspecto(c, de Caja) Caja {
 	misma := claseDe(c) == claseDe(de)
@@ -365,6 +219,13 @@ func ponerAspecto(c, de Caja) Caja {
 	}
 	if misma && claseDe(c) == "text" {
 		c.Vertical, c.Margen = de.Vertical, de.Margen
+	}
+	if misma && c.Tipo == "image" {
+		c.Tono = de.Tono
+	}
+	if seVoltea(c) && seVoltea(de) {
+		c.Resplandor, c.Suave, c.Reflejo = de.Resplandor, de.Suave, de.Reflejo
+		c.Interior, c.Bisel = de.Interior, de.Bisel
 	}
 	c.Opacidad, c.Sombra = de.Opacidad, de.Sombra
 	return c

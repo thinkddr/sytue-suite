@@ -434,7 +434,7 @@ func (t *traida) dicenLoMismo(propio, ajeno pdfDict) bool {
 var sinRetornos = strings.NewReplacer("\r\n", "\n", "\r", "\n")
 
 // loQueDice es el texto de un comentario: su /Contents; si solo trae el texto con formato
-// (/RC), lo que dice, y si un cuadro de texto no trae ninguno, lo que pinta.
+// (/RC), lo que dice, y si un cuadro de texto o un sello no trae ninguno, lo que pinta.
 func (d *PDFDoc) loQueDice(ad pdfDict) string {
 	if s := d.textoDe(ad["Contents"]); s != "" {
 		return s
@@ -444,7 +444,7 @@ func (d *PDFDoc) loQueDice(ad pdfDict) string {
 			return textoSinFormato(raiz.primero("body"))
 		}
 	}
-	if ad["Subtype"] == pdfName("FreeText") {
+	if ad["Subtype"] == pdfName("FreeText") || ad["Subtype"] == pdfName("Stamp") {
 		return d.loQuePinta(ad)
 	}
 	return ""

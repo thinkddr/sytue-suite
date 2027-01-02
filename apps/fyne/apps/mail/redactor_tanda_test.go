@@ -8,6 +8,7 @@ import (
 	"image"
 	"image/color"
 	"image/jpeg"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -400,7 +401,7 @@ func TestSinConexionNoSeAdelanta(t *testing.T) {
 	s := servicioConTodas()
 	s.programados = []api.MailScheduled{{ID: "p1", Subject: "Informe", ReleaseAt: time.Now().Add(48 * time.Hour)}}
 	b, w, _ := ventanaConTodas(t, s)
-	b.P.Bandeja.Estado = SinConexion
+	b.mirarRed(&url.Error{Op: "Get", URL: "https://mail.sytue.eu", Err: errSinRed}) // y la lista sigue a la vista
 	b.verProgramados()
 	if x := ofrece(w, b.P.T.T("scheduled.sendNow", nil)); x == nil || !x.Inerte {
 		t.Error("sin conexión tiene que verse inerte")

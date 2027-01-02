@@ -19,6 +19,7 @@ import (
 )
 
 func TestMatrixNativeHandoffBindsActorTenantPKCEAndConsumesOnce(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, testCipher(t))
 	ctx := tenantCtx("acme")
@@ -66,6 +67,7 @@ func TestMatrixNativeHandoffBindsActorTenantPKCEAndConsumesOnce(t *testing.T) {
 }
 
 func TestMatrixIsolatedNativeConsentResolvesOnlyItsOwnersImmutableTenant(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, testCipher(t))
 	acme, beta := tenantCtx("acme"), tenantCtx("beta")
@@ -109,6 +111,7 @@ func TestMatrixIsolatedNativeConsentResolvesOnlyItsOwnersImmutableTenant(t *test
 }
 
 func TestMatrixDraftRoomsOnlyProvisionForActorAndStopAfterDenial(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -130,6 +133,7 @@ func TestMatrixDraftRoomsOnlyProvisionForActorAndStopAfterDenial(t *testing.T) {
 }
 
 func TestMatrixNativeConsentPersistsOnlyItsOriginalProduct(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, testCipher(t))
 	ctx := tenantCtx("acme")
@@ -162,6 +166,7 @@ func TestMatrixNativeConsentPersistsOnlyItsOriginalProduct(t *testing.T) {
 }
 
 func TestMatrixNativeConsentCannotDowngradeOrCrossIdentityVersions(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, testCipher(t))
 	ctx := tenantCtx("acme")

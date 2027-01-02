@@ -300,7 +300,7 @@
   "error.code.fourEyes": "Ma tistax tapprova dokument li ħloqt int jew li int tlabt l-approvazzjoni tiegħu.",
   "error.code.importNotSimulable": "Dan il-fajl ma jistax jintwera minn qabel: l-importazzjonijiet CSV biss jistgħu jiġu simulati.",
   "error.code.invalidAction": "Dik l-azzjoni ma tistax tiġi applikata għal diversi rekords f'daqqa.",
-  "error.code.invalidBasesConnection": "Dik il-konnessjoni ta' Sytue Bases mhijiex valida għall-ERP: setgħet ġiet revokata, skadiet jew tappartjeni lil prodott ieħor jew lil organizzazzjoni oħra.",
+  "error.code.invalidBasesConnection": "Dik il-konnessjoni ta' Sytue Dashboards mhijiex valida għall-ERP: setgħet ġiet revokata, skadiet jew tappartjeni lil prodott ieħor jew lil organizzazzjoni oħra.",
   "error.code.invalidCsv": "Il-fajl ma setax jinqara bħala CSV.",
   "error.code.invalidIds": "Agħżel sa 500 rekord biex tesporta.",
   "error.code.invalidReport": "Dak ir-rapport mhuwiex validu.",

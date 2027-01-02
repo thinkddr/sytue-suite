@@ -13,9 +13,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/secciones/certipdf"
 	"git.sytue.eu/sytue/one/apps/fyne/secciones/diapos"
 	"git.sytue.eu/sytue/one/apps/fyne/secciones/docus"
-	"git.sytue.eu/sytue/one/apps/fyne/secciones/drive"
 	"git.sytue.eu/sytue/one/apps/fyne/secciones/erp"
-	"git.sytue.eu/sytue/one/apps/fyne/secciones/photos"
 )
 
 // secciones son los productos que Sytue One lleva DENTRO en las tiendas de Apple (iOS y
@@ -26,9 +24,9 @@ import (
 // Con alguna, el `main` ejecuta `conjunto.Ejecutar` con el Hub (`secciones/hub`) como
 // principal, y su Inicio solo tiene tesela para estas; vacía, sigue siendo el Hub suelto.
 // Van en el orden del carril: primero la oficina (documentos, hojas, presentaciones y
-// PDF), luego lo personal (Drive, fotos y vídeo) y al final lo de empresa.
+// PDF), luego el vídeo y al final lo de empresa. Drive y Photos salieron el 2026-12-27: en
+// esas tiendas son su propia app, como Mail, Calendar, Notepads y Rooms.
 var secciones = []conjunto.Seccion{
 	docus.Seccion, calcus.Seccion, diapos.Seccion, certipdf.Seccion,
-	drive.Seccion, photos.Seccion, cast.Seccion,
-	bases.Seccion, erp.Seccion,
+	cast.Seccion, bases.Seccion, erp.Seccion,
 }

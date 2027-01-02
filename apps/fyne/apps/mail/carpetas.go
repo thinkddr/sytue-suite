@@ -8,6 +8,7 @@ import (
 	"errors"
 	"image/color"
 	"net/http"
+	"slices"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -74,10 +75,22 @@ type gestorCarpetas struct {
 	cuentas   []api.MailAlias
 	cuenta    string
 	selCuenta *ui.Selector
-	// borrando es la carpeta que pregunta «¿Borrar carpeta?»; ocupada, la que espera
-	// al servidor.
-	borrando, ocupada string
+	// borrando es la carpeta que pregunta «¿Borrar carpeta?».
+	borrando string
+	// filas son los controles de cada carpeta; anadir, el botón de crear.
+	filas  map[string]*filaCarpetas
+	anadir *ui.Boton
 }
+
+// filaCarpetas es una fila; ocupada, mientras espera al servidor. Es de cada una: con un
+// renombrado de camino, el de otra carpeta se tiraba sin decir nada.
+type filaCarpetas struct {
+	*filaEditable
+	ocupada bool
+}
+
+// maxNombreCarpeta es el `maxLength` del nombre.
+const maxNombreCarpeta = 255
 
 // verCarpetas abre «Carpetas». Devuelve el gestor para las pruebas.
 func (b *Buzon) verCarpetas() *gestorCarpetas {
@@ -89,7 +102,7 @@ func (b *Buzon) verCarpetas() *gestorCarpetas {
 	g := &gestorCarpetas{b: b, ancho: AnchoCuerpoDialogo(ui.DialogoLG, lienzo.Size().Width)}
 	g.nombre = ui.NuevaEntrada(t.T("folderNew.placeholder", nil))
 	g.nombre.Ancho = g.ancho
-	g.nombre.AlCambiar(func(string) { g.pintar() })
+	conTope(g.nombre, maxNombreCarpeta, func(string) { g.pintar() })
 	g.nombre.AlTeclear = func(k *fyne.KeyEvent) bool {
 		if k.Name == fyne.KeyReturn || k.Name == fyne.KeyEnter {
 			g.crear()
@@ -173,71 +186,72 @@ func (g *gestorCarpetas) pintar() {
 	g.nombre.Refresh()
 	campo := ui.GrupoCampo(t.T("common.name", nil), false, g.nombre, "", "")
 	campo.Add(pista)
-	crear := ui.NuevoBoton(t.T("folderNew.create", nil), g.crear)
-	crear.Icono, crear.Cargando = iconos.Mas, g.creando
-	crear.Inerte = strings.TrimSpace(g.nombre.Texto()) == "" || dup
-	filas := []fyne.CanvasObject{campo, container.New(&extremos{}, canvas.NewRectangle(color.NRGBA{}), crear)}
+	if g.anadir == nil {
+		g.anadir = ui.NuevoBoton(t.T("folderNew.create", nil), g.crear)
+		g.anadir.Icono = iconos.Mas
+	}
+	g.anadir.Cargando, g.anadir.Inerte = g.creando, strings.TrimSpace(g.nombre.Texto()) == "" || dup
+	filas := []fyne.CanvasObject{campo, container.New(&extremos{}, canvas.NewRectangle(color.NRGBA{}), g.anadir)}
 	if g.selCuenta != nil {
 		filas = append([]fyne.CanvasObject{ui.GrupoCampo(t.T("externalMail.account", nil), false, g.selCuenta, "", "")}, filas...)
 	}
 	// Sin descripción: la pista del campo ya lo dice, y lo decía dos veces seguidas.
 	nueva := seccion(t.T("folders.newTitle", nil), "", g.ancho, filas...)
 
-	g.caja.Objects = []fyne.CanvasObject{
-		ayuda,
+	rehacer(g.caja, ayuda,
 		seccion(t.T("folders.yoursTitle", nil), t.T("folders.yoursDescription", nil), g.ancho, tuyas),
-		container.New(ui.Columna{Hueco: aireSeccionNueva}, canvasFilete(v), nueva),
-	}
-	g.caja.Refresh()
+		container.New(ui.Columna{Hueco: aireSeccionNueva}, canvasFilete(v), nueva))
 	if g.d != nil {
 		g.d.Recolocar() // el diálogo se vuelve a medir con su contenido nuevo
 	}
 }
+
+// filaDe son los controles de una carpeta, siempre los mismos. La carpeta se busca por su id
+// al usarlos: la fila vive más que cada lista.
+func (g *gestorCarpetas) filaDe(id string) *filaCarpetas {
+	if f := g.filas[id]; f != nil {
+		return f
+	}
+	con := func(f func(api.Mailbox)) {
+		if i := slices.IndexFunc(g.b.carpetas, func(m api.Mailbox) bool { return m.ID == id }); i >= 0 {
+			f(g.b.carpetas[i])
+		}
+	}
+	f := &filaCarpetas{}
+	f.filaEditable = g.b.nuevaFilaEditable(maxNombreCarpeta,
+		func(escrito string) { con(func(m api.Mailbox) { g.renombrar(m, escrito) }) },
+		func() { g.preguntar(id); g.b.enfocar(f.si) },
+		func() { con(g.borrar) },
+		func() { g.preguntar(""); g.b.enfocar(f.quitar) })
+	f.quitar.SoloIcono, f.quitar.Icono, f.quitar.TamIcono = true, iconos.Cerrar, 16
+	if g.filas == nil {
+		g.filas = map[string]*filaCarpetas{}
+	}
+	g.filas[id] = f
+	return f
+}
+
+// preguntar abre el «¿Borrar carpeta?» de una fila, o lo cierra sin id.
+func (g *gestorCarpetas) preguntar(id string) { g.borrando = id; g.pintar() }
 
 // fila es `FolderRow`: el glifo, el nombre editable (se guarda al salir del campo), el
 // recuento y borrar, que pregunta en la propia fila.
 func (g *gestorCarpetas) fila(m api.Mailbox) fyne.CanvasObject {
 	t := g.b.P.T
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	ocupada := g.ocupada == m.ID
-	nombre := ui.NuevaEntrada("")
-	nombre.PonerTexto(m.Name)
-	nombre.Inerte(ocupada)
-	nombre.AlEnfocar = func(si bool) {
-		if !si {
-			g.renombrar(m, nombre)
-		}
-	}
-	nombre.AlTeclear = func(k *fyne.KeyEvent) bool {
-		if k.Name != fyne.KeyReturn && k.Name != fyne.KeyEnter {
-			return false
-		}
-		if c := g.b.P.Lienzo(); c != nil {
-			c.Unfocus() // `blur()`: el guardado lo hace la salida del campo
-		}
-		return true
-	}
+	f := g.filaDe(m.ID)
+	de := i18n.Vars{"folder": m.Name}
+	f.poner(m.Name, t.T("folders.rowName", de), t.T("folders.deleteFolder", de))
+	f.nombre.Inerte(f.ocupada)
+	f.si.Cargando, f.no.Inerte, f.quitar.Inerte = f.ocupada, f.ocupada, f.ocupada
 	recuento := ui.NuevoRotulo(t.T("folders.messageCount", i18n.Vars{"count": m.TotalEmails}), tema.TextoXS, ui.Normal, "text-subtle")
-	var fin fyne.CanvasObject
-	if g.borrando == m.ID {
-		si := ui.NuevoBoton(t.T("common.yes", nil), func() { g.borrar(m) }).Con(ui.Peligro, ui.TallaSM)
-		si.Cargando = ocupada
-		no := ui.NuevoBoton(t.T("common.no", nil), func() { g.borrando = ""; g.pintar() }).Con(ui.Secundario, ui.TallaSM)
-		no.Inerte = ocupada
-		fin = container.New(ui.Fila{Hueco: tema.Espacio(1.5)},
-			ui.NuevoRotulo(t.T("folders.confirmDelete", nil), tema.TextoXS, ui.Normal, "text-muted"), si, no)
-	} else {
-		x := ui.NuevoBoton(t.T("folders.deleteFolder", i18n.Vars{"folder": m.Name}), func() { g.borrando = m.ID; g.pintar() }).
-			Con(ui.Fantasma, ui.TallaSM)
-		x.SoloIcono, x.Icono, x.TamIcono, x.Inerte = true, iconos.Cerrar, 16, ocupada
-		fin = x
-	}
+	fin := f.fin(t, g.borrando == m.ID, "folders.confirmDelete")
 	glifo := Glifo(CarpetaD, 16, "text-subtle", v).Objeto()
 	// En el teléfono el recuento va debajo del nombre (`max-md:order-last basis-full pl-7`):
 	// en la misma línea, el campo se quedaba en cien píxeles y el nombre no se leía.
 	tel := enTelefono(g.b)
 	return container.New(ui.Margen{Izq: margenXFilaEtiqueta, Der: margenXFilaEtiqueta, Arr: margenYFilaEtiqueta, Abj: margenYFilaEtiqueta},
-		container.New(&filaEtiqueta{lado: 16, coloresAbajo: tel, finAbajo: tel && g.borrando == m.ID, ancho: g.ancho - 2*margenXFilaEtiqueta}, glifo, nombre, recuento, fin))
+		container.New(&filaEtiqueta{lado: 16, coloresAbajo: tel, finAbajo: tel && g.borrando == m.ID, ancho: g.ancho - 2*margenXFilaEtiqueta}, glifo, f.nombre, recuento, fin))
 }
 
 // informar es `reportar`: el motivo del rechazo en palabras, o el aviso de hecho y el
@@ -245,7 +259,7 @@ func (g *gestorCarpetas) fila(m api.Mailbox) fyne.CanvasObject {
 func (g *gestorCarpetas) informar(motivo api.MailboxSetError, err error, hecho, fallo string, vars i18n.Vars) bool {
 	switch clave := ClaveRechazoCarpeta(motivo); {
 	case err != nil || (motivo != "" && clave == ""):
-		g.b.avisar(ui.AvisoPeligro, fallo, nil)
+		g.b.avisarFallo(err, fallo, nil)
 	case clave != "":
 		g.b.avisar(ui.AvisoPeligro, clave, nil)
 	default:
@@ -289,36 +303,40 @@ func (g *gestorCarpetas) crear() {
 }
 
 // renombrar es `guardarNombre`: vacío o igual, vuelve a lo que había.
-func (g *gestorCarpetas) renombrar(m api.Mailbox, campo *ui.Entrada) {
-	nuevo := strings.TrimSpace(campo.Texto())
-	if g.ocupada != "" || nuevo == "" || nuevo == m.Name {
-		if campo.Texto() != m.Name {
-			campo.PonerTexto(m.Name)
-		}
+func (g *gestorCarpetas) renombrar(m api.Mailbox, nuevo string) {
+	f := g.filaDe(m.ID)
+	if f.ocupada || nuevo == "" || nuevo == m.Name {
+		f.restaurar()
 		return
 	}
-	g.ocupada = m.ID
+	f.ocupada = true
+	g.pintar()
 	pedir(g.b, func(ctx context.Context) (api.MailboxSetError, error) {
 		return g.b.S.RenameMailbox(ctx, m.ID, nuevo)
 	}, func(motivo api.MailboxSetError, err error) {
-		g.ocupada = ""
+		f.ocupada = false
 		if !g.informar(motivo, err, "folders.renamed", "folders.renameFailed", nil) {
-			campo.PonerTexto(m.Name)
+			f.restaurar()
 		}
 		g.pintar()
 	})
 }
 
 func (g *gestorCarpetas) borrar(m api.Mailbox) {
-	if g.ocupada != "" {
+	f := g.filaDe(m.ID)
+	if f.ocupada {
 		return
 	}
-	g.ocupada = m.ID
+	g.b.soltarFoco()
+	f.ocupada = true
 	g.pintar()
 	pedir(g.b, func(ctx context.Context) (api.MailboxSetError, error) {
 		return g.b.S.DeleteMailbox(ctx, m.ID)
 	}, func(motivo api.MailboxSetError, err error) {
-		g.ocupada, g.borrando = "", ""
+		f.ocupada = false
+		if g.borrando == m.ID { // entretanto puede estar preguntando otra
+			g.borrando = ""
+		}
 		g.informar(motivo, err, "folders.deleted", "folders.deleteFailed", nil)
 		g.pintar()
 	})

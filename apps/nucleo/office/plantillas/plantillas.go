@@ -90,44 +90,72 @@ var catalogo = []struct {
 var hueco = regexp.MustCompile(`\{\{(=?)([a-z0-9_.]+)\}\}`)
 
 var (
-	cargaUnaVez sync.Once
-	textos      map[string]map[string]string // idioma → clave → texto
-	errCarga    error
+	indiceUnaVez sync.Once
+	// textos son los de cada idioma, y se leen la primera vez que se pide el suyo. Una app usa
+	// uno o dos de los veintiséis, y leídos todos ocupaban más de un mega en la portada.
+	textos    map[string]func() (map[string]string, error)
+	errIndice error
 )
 
-// cargar lee los textos embebidos una vez por proceso.
-func cargar() error {
-	cargaUnaVez.Do(func() {
+// cargarIndice mira qué idiomas hay, una vez por proceso y sin leer ninguno.
+func cargarIndice() error {
+	indiceUnaVez.Do(func() {
 		entradas, err := fsys.ReadDir("textos")
 		if err != nil {
-			errCarga = err
+			errIndice = err
 			return
 		}
-		textos = make(map[string]map[string]string, len(entradas))
+		textos = make(map[string]func() (map[string]string, error), len(entradas))
 		for _, e := range entradas {
-			datos, err := fsys.ReadFile("textos/" + e.Name())
-			if err != nil {
-				errCarga = err
-				return
-			}
-			m := map[string]string{}
-			if err := json.Unmarshal(datos, &m); err != nil {
-				errCarga = fmt.Errorf("plantillas: %s: %w", e.Name(), err)
-				return
-			}
-			textos[strings.TrimSuffix(e.Name(), ".json")] = m
+			textos[strings.TrimSuffix(e.Name(), ".json")] = sync.OnceValues(func() (map[string]string, error) {
+				datos, err := fsys.ReadFile("textos/" + e.Name())
+				if err != nil {
+					return nil, err
+				}
+				m := map[string]string{}
+				if err := json.Unmarshal(datos, &m); err != nil {
+					return nil, fmt.Errorf("plantillas: %s: %w", e.Name(), err)
+				}
+				return m, nil
+			})
 		}
 		if textos[idiomaBase] == nil {
-			errCarga = fmt.Errorf("plantillas: faltan los textos en %q", idiomaBase)
+			errIndice = fmt.Errorf("plantillas: faltan los textos en %q", idiomaBase)
 		}
 	})
-	return errCarga
+	return errIndice
+}
+
+// tabla son los textos de un idioma, con el inglés de respaldo.
+type tabla struct{ suyos, base map[string]string }
+
+func cargar(pedido string) (tabla, error) {
+	idioma := Idioma(pedido)
+	if errIndice != nil {
+		return tabla{}, errIndice
+	}
+	base, err := textos[idiomaBase]()
+	if err != nil {
+		return tabla{}, err
+	}
+	suyos, err := textos[idioma]()
+	if err != nil {
+		return tabla{}, err
+	}
+	return tabla{suyos, base}, nil
+}
+
+func (t tabla) texto(clave string) string {
+	if s, ok := t.suyos[clave]; ok {
+		return s
+	}
+	return t.base[clave]
 }
 
 // Idioma normaliza lo que llega («es-ES», «pt_PT», «EN») al código con textos;
 // lo que no tiene textos cae al inglés.
 func Idioma(pedido string) string {
-	if cargar() != nil {
+	if cargarIndice() != nil {
 		return idiomaBase
 	}
 	base, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(pedido)), "-")
@@ -138,58 +166,50 @@ func Idioma(pedido string) string {
 	return idiomaBase
 }
 
-// texto es la cadena de `clave` en `idioma`, con el inglés de respaldo.
-func texto(idioma, clave string) string {
-	if s, ok := textos[idioma][clave]; ok {
-		return s
-	}
-	return textos[idiomaBase][clave]
-}
-
 // Listar devuelve la galería en el idioma pedido, en su orden.
 func Listar(idioma string) ([]Info, error) {
-	if err := cargar(); err != nil {
+	t, err := cargar(idioma)
+	if err != nil {
 		return nil, err
 	}
-	idioma = Idioma(idioma)
 	out := make([]Info, 0, len(catalogo))
 	for _, p := range catalogo {
-		out = append(out, info(p.clave, p.kind, idioma))
+		out = append(out, info(p.clave, p.kind, t))
 	}
 	return out, nil
 }
 
-func info(clave string, kind model.Kind, idioma string) Info {
+func info(clave string, kind model.Kind, t tabla) Info {
 	return Info{
 		Key: clave, Kind: kind,
-		Name:        texto(idioma, clave+".nombre"),
-		Description: texto(idioma, clave+".descripcion"),
+		Name:        t.texto(clave + ".nombre"),
+		Description: t.texto(clave + ".descripcion"),
 	}
 }
 
 // Generar devuelve la plantilla y su contenido inicial (el valor del registro de
 // contenido del editor) en el idioma pedido. ErrNoExiste si la clave no está.
 func Generar(clave, idioma string) (Info, string, error) {
-	if err := cargar(); err != nil {
+	t, err := cargar(idioma)
+	if err != nil {
 		return Info{}, "", err
 	}
-	idioma = Idioma(idioma)
 	for _, p := range catalogo {
 		if p.clave != clave {
 			continue
 		}
-		contenido, err := rellenar("modelos/"+clave, p.kind, idioma)
+		contenido, err := rellenar("modelos/"+clave, p.kind, t)
 		if err != nil {
 			return Info{}, "", err
 		}
-		return info(clave, p.kind, idioma), contenido, nil
+		return info(clave, p.kind, t), contenido, nil
 	}
 	return Info{}, "", ErrNoExiste
 }
 
 // rellenar lee el modelo `base`.html (documento) o `base`.json y sustituye sus huecos por
-// los textos de `idioma`. Lo comparten la galería y los bloques reutilizables.
-func rellenar(base string, kind model.Kind, idioma string) (string, error) {
+// los textos de `t`. Lo comparten la galería y los bloques reutilizables.
+func rellenar(base string, kind model.Kind, t tabla) (string, error) {
 	fichero := base + ".json"
 	if kind == model.KindDocument {
 		fichero = base + ".html"
@@ -207,7 +227,7 @@ func rellenar(base string, kind model.Kind, idioma string) (string, error) {
 	}
 	contenido := hueco.ReplaceAllStringFunc(fuente, func(m string) string {
 		partes := hueco.FindStringSubmatch(m)
-		s := texto(idioma, partes[2])
+		s := t.texto(partes[2])
 		if partes[1] != "=" {
 			s = html.EscapeString(s)
 		}

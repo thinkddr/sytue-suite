@@ -9,6 +9,7 @@ import (
 )
 
 func TestReceiptInventoryRequiresCommittedAtomicRevision(t *testing.T) {
+	t.Parallel()
 	for _, committed := range []bool{false, true} {
 		t.Run(map[bool]string{false: "orphan", true: "committed"}[committed], func(t *testing.T) {
 			crypto := newCryptoFixture()

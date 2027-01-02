@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"context"
 	"fmt"
 	"image"
 	"image/color"
@@ -205,7 +206,7 @@ func cromoPrueba(t *testing.T, ancho, alto float32, filas ...fyne.CanvasObject) 
 	return m, b
 }
 
-// TestLaEsquinaDeMarcaContinuaElCarril es la forma Carril (dueño, 2026-10-04): el menú
+// TestLaEsquinaDeMarcaContinuaElCarril (dueño, 2026-10-04): el menú
 // lateral es de color de arriba abajo, la barra superior es CLARA y solo su esquina de
 // marca lleva el color del carril, con el ancho del menú. Sustituye a la regla del
 // 2026-09-23, que pintaba la barra entera del color del lateral.
@@ -248,7 +249,7 @@ func TestLaEsquinaDeMarcaContinuaElCarril(t *testing.T) {
 	}
 }
 
-// TestLaEsquinaDeMarcaSeCineSinMenuLateral: en Carril, en una app SIN menú lateral (el
+// TestLaEsquinaDeMarcaSeCineSinMenuLateral: en una app SIN menú lateral (el
 // Hub, SyPhotos, la portada de un editor), la esquina de marca pinta solo lo que ocupa la
 // marca —su `ps-4 pe-3`— en vez del ancho de un menú que no existe, pero RESERVA lo
 // mismo: el buscador no se mueve al pasar de una app a otra. Es
@@ -263,7 +264,7 @@ func TestLaEsquinaDeMarcaSeCineSinMenuLateral(t *testing.T) {
 	hoja := webref.Read(t, "apps/frontend/packages/config/src/tokens/appearance.css")
 	barra := webref.Read(t, "apps/frontend/packages/ui/src/components/TopBar.tsx")
 	for _, c := range []struct{ fuente, trozo, porque string }{
-		{hoja, "  [data-forma='carril']:not(:has(nav:is(.bg-sidebar, .bg-rail))) .sytue-esquina-marca {\n    width: fit-content;", "sin menú lateral, la esquina se ciñe (desde 768)"},
+		{hoja, "  :root:not(:has(nav:is(.bg-sidebar, .bg-rail))) .sytue-esquina-marca {\n    width: fit-content;", "sin menú lateral, la esquina se ciñe (desde 768)"},
 		{barra, `'-ms-4 flex shrink-0 self-stretch md:w-[var(--spacing-sidebar)] lg:-ms-6',`, "la caja de fuera reserva el ancho del menú"},
 		{barra, `<div class="sytue-esquina-marca bg-sidebar text-sidebar-fg flex w-full items-center gap-2 ps-4 pe-3">`, "la de dentro pinta, con su relleno"},
 	} {
@@ -357,9 +358,9 @@ func TestEnPapelLaBarraSinMenuLateralEsContinua(t *testing.T) {
 }
 
 // TestRetratoDeLaBarraConElLateral guarda la barra y su armazón para MIRAR el cromo:
-// filete, divisor, campana con aviso, avatar y esquinas de la hoja. No afirma nada.
+// filete, divisor, campana con aviso y avatar. No afirma nada.
 // Con `SYTUE_CAPTURA_CROMO=/ruta/cromo` deja PNGs de los tres modos, a 390 táctil y
-// 1280 de escritorio, a ×1, ×1,25, ×1,5, ×2 y ×3. `SYTUE_FORMA=marco` elige Marco.
+// 1280 de escritorio, a ×1, ×1,25, ×1,5, ×2 y ×3.
 // Es el pintor de SOFTWARE: no sustituye a una captura del dispositivo con GL.
 func TestRetratoDeLaBarraConElLateral(t *testing.T) {
 	base := os.Getenv("SYTUE_CAPTURA_CROMO")
@@ -392,7 +393,7 @@ func TestRetratoDeLaBarraConElLateral(t *testing.T) {
 				b.cuenta.boton.avatar.Presencia = EnLinea
 				b.avisos.sinLeer = 3
 				b.Refresh()
-				t.Logf("pintor=software marco=%v táctil=%v ventana=%gx%g barra=%g", tema.EsMarco(), ventana.tactil,
+				t.Logf("pintor=software táctil=%v ventana=%gx%g barra=%g", ventana.tactil,
 					ventana.ancho, ventana.alto, AltoBarraSuite())
 				for _, esc := range []float32{1, 1.25, 1.5, 2, 3} {
 					nombre := fmt.Sprintf("%s-%s-%g-x%g.png", base, variante, ventana.ancho, esc)
@@ -775,6 +776,10 @@ func esperar(t *testing.T, listo func() bool) {
 // cinco fallos que esta sesión encontró pasaban todos los guardianes y solo se vieron
 // mirando. Con `SYTUE_CAPTURA=/ruta/barra.png go test -run Retrato ./ui`.
 func TestRetratoDeLaBarra(t *testing.T) {
+	ruta := os.Getenv("SYTUE_CAPTURA")
+	if ruta == "" {
+		t.Skip("sin SYTUE_CAPTURA no hay retrato que guardar")
+	}
 	b := NuevaBarraSuite(traductorPrueba(t), nil, iconos.Mail)
 	b.cuenta.ficha = api.Profile{Name: "Ada Lovelace", Email: "ada@sytue.eu", ActiveOrg: "corporate"}
 	b.cuenta.estado = estadoSesion{Sujeto: "ada", Presencia: api.EnLinea}
@@ -787,10 +792,6 @@ func TestRetratoDeLaBarra(t *testing.T) {
 	b.Resize(fyne.NewSize(anchoPrueba, AltoBarraSuite()))
 	img := pintaA(t, 2, anchoPrueba, AltoBarraSuite()+20, b)
 
-	ruta := os.Getenv("SYTUE_CAPTURA")
-	if ruta == "" {
-		return
-	}
 	f, err := os.Create(ruta)
 	if err != nil {
 		t.Fatal(err)
@@ -806,6 +807,10 @@ func TestRetratoDeLaBarra(t *testing.T) {
 // pinta el panel suelto porque la capa de superposición necesita una ventana de
 // verdad y aquí no la hay. Con `SYTUE_CAPTURA_MENU=/ruta/menu.png`.
 func TestRetratoDelMenuDeCuenta(t *testing.T) {
+	ruta := os.Getenv("SYTUE_CAPTURA_MENU")
+	if ruta == "" {
+		t.Skip("sin SYTUE_CAPTURA_MENU no hay retrato que guardar")
+	}
 	b := NuevaBarraSuite(traductorPrueba(t), nil, iconos.Mail)
 	b.cuenta.ficha = api.Profile{Name: "Ada Lovelace", Email: "ada@sytue.eu", ActiveOrg: "corporate"}
 	b.cuenta.estado = estadoSesion{Sujeto: "ada", Presencia: api.NoMolestar}
@@ -816,10 +821,6 @@ func TestRetratoDelMenuDeCuenta(t *testing.T) {
 	test.WidgetRenderer(m).Layout(tam)
 	img := pintaA(t, 2, tam.Width+16, tam.Height+16, m)
 
-	ruta := os.Getenv("SYTUE_CAPTURA_MENU")
-	if ruta == "" {
-		return
-	}
 	f, err := os.Create(ruta)
 	if err != nil {
 		t.Fatal(err)
@@ -1122,5 +1123,77 @@ func TestElPanelEscondidoDelBuscadorNoPintaSuSombra(t *testing.T) {
 	if !r.sombra.hecha || r.sombra.ancho != p.Size().Width || r.sombra.alto != p.Size().Height {
 		t.Errorf("al abrirse, la sombra del panel no está hecha a su tamaño %v (hecha %v, %g×%g)",
 			p.Size(), r.sombra.hecha, r.sombra.ancho, r.sombra.alto)
+	}
+}
+
+func TestCerrarBusquedaInvalidaInclusoLaMismaConsulta(t *testing.T) {
+	b := barraPrueba(t).buscador
+	b.mu.Lock()
+	b.hits = []api.HubHit{{Title: "Anterior"}}
+	b.termino = "informe"
+	b.preparar(time.Hour)
+	if len(b.hits) != 0 || b.activa != -1 {
+		t.Error("siguen activos resultados anteriores")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	anterior := b.cancelar
+	b.cancelar = func() { anterior(); cancel() }
+	b.mu.Unlock()
+	b.cerrar()
+	if ctx.Err() == nil {
+		t.Fatal("la petición sigue viva")
+	}
+	b.buscar(ctx, "informe")
+	if b.estado != enReposo || b.alTeclear(&fyne.KeyEvent{Name: fyne.KeyDown}) {
+		t.Fatal("una respuesta tardía reactivó el buscador")
+	}
+}
+
+func TestRecorrerResultadosConservaFilasYRevelaLaActiva(t *testing.T) {
+	p := nuevoPanelBarra()
+	hijos := make([]fyne.CanvasObject, 1, 13)
+	hijos[0] = nuevaCabeceraGrupo("mail", true)
+	for range 12 {
+		hijos = append(hijos, nuevaFilaResultado("Correo", "Detalle", nil))
+	}
+	p.Poner(hijos)
+	p.Resize(fyne.NewSize(320, 180))
+	primero := p.hijos[1]
+	p.marcar(0)
+	p.marcar(11)
+	if p.hijos[1] != primero || primero.(*filaResultado).marcada || !p.hijos[12].(*filaResultado).marcada || p.r.desplaza.Offset.Y == 0 {
+		t.Fatal("el último resultado no está visible y marcado")
+	}
+	p.marcar(0)
+	if p.r.desplaza.Offset.Y > primero.Position().Y {
+		t.Fatal("no volvió al primer resultado")
+	}
+}
+
+func TestBarraEscritorioAlineaMarcaYAcciones(t *testing.T) {
+	defer TactilDePrueba(false)()
+	t.Cleanup(func() { tema.Elegir("") })
+	b := barraPrueba(t)
+	r := test.WidgetRenderer(b).(*barraSuiteRenderer)
+	nombre := test.WidgetRenderer(b.marca).(*marcaBarraRenderer).nombre
+	for _, modo := range []string{"claro", "oscuro"} {
+		tema.Elegir(modo)
+		b.Refresh()
+		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+		if nombre.TextSize != 14 || nombre.Position().X != RellenoMarcaIzq+iconos.MarcaMD+8 ||
+			nombre.Color != tema.Color("sidebar-fg", v) || nombre.Hidden {
+			t.Errorf("marca en %s: letra %v en %v, tinta %v", modo, nombre.TextSize, nombre.Position(), nombre.Color)
+		}
+		for _, ancho := range []float32{768, 1024, 1440} {
+			b.Resize(fyne.NewSize(ancho, AltoBarraSuite()))
+			campana, cuenta := b.avisos.boton, b.cuenta.boton
+			d := r.divisor
+			izq := d.Position().X - (campana.Position().X + (campana.Size().Width+TamGlifoBarra)/2)
+			der := cuenta.Position().X + (cuenta.Size().Width-MedidaAvatar(AvatarXS).Width)/2 - (d.Position().X + d.Size().Width)
+			if izq != 18 || der != izq || d.Size().Height != TamGlifoBarra ||
+				d.Position().Y+d.Size().Height/2 != AltoBarraSuite()/2 || d.FillColor != tema.Color("chrome-divider", v) {
+				t.Errorf("divisor en %s a %v: %v en %v, márgenes %v y %v", modo, ancho, d.Size(), d.Position(), izq, der)
+			}
+		}
 	}
 }

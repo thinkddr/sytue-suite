@@ -172,7 +172,7 @@ test('un worker precalentado que nadie adopta se termina: al soltarlo o al caduc
   expect(FakeWorker.all[1]!.terminated).toBe(true);
 });
 
-test('solo el núcleo de la bóveda lleva los resúmenes de la página; otro módulo pide su manifiesto', () => {
+test('sin resúmenes propios, otro módulo pide su manifiesto', () => {
   for (const module of ['pdf', 'core'] as const) {
     FakeWorker.all = [];
     const soltar = prewarmClientCore(module);
@@ -182,5 +182,28 @@ test('solo el núcleo de la bóveda lleva los resúmenes de la página; otro mó
       module,
     });
     soltar();
+  }
+});
+
+test('Mail descarta una precarga fallida antes de enviar la primera petición', async () => {
+  for (const fallo of ['error', 'failed']) {
+    FakeWorker.all = [];
+    prewarmClientCore('mail');
+    const warm = FakeWorker.all[0]!;
+    if (fallo === 'error') warm.onerror?.();
+    else warm.emit({ type: 'failed' });
+    const owner = lease();
+    const mail = new PqcRuntime(owner.lease, 'mail');
+    try {
+      const request = { operation: 'mail.capabilities' };
+      const pending = mail.invoke(request);
+      expect(warm.terminated).toBe(true);
+      expect(warm.posted).toHaveLength(1);
+      expect(FakeWorker.all).toHaveLength(2);
+      FakeWorker.all[1]!.emit({ type: 'ready', module_id: 'mail' });
+      expect(await pending).toEqual(request);
+    } finally {
+      owner.life.abort();
+    }
   }
 });

@@ -268,3 +268,38 @@ func TestElResumenLlevaEditar(t *testing.T) {
 		t.Errorf("«Editar» de «Qué hago» lleva al paso %d", g.paso)
 	}
 }
+
+// Con el teclado, el botón de «Continuar» se rehacía en cada paso y el foco se quedaba en
+// el viejo: el segundo Intro volvía a avanzar sin mirar si se podía, y el cuarto se salía
+// de los tres pasos.
+//
+// VISTO EN ROJO (2026-12-29) antes de usar `ui.Asistente`: panic: runtime error: index out
+// of range [3] with length 3, en `asistente`.
+func TestIntroSeguidoNoSeSaleDelAsistente(t *testing.T) {
+	b, w, _ := buzonConVentana(t, servicioConTodas(), fyne.NewSize(1280, 800))
+	g := b.verReglas(nil)
+	g.empezar(BorradorRegla{De: "banco@"})
+	c := w.Canvas()
+	intro := func() {
+		if f := c.Focused(); f != nil {
+			f.TypedKey(&fyne.KeyEvent{Name: fyne.KeyReturn})
+		}
+	}
+	c.Focus(ofrece(w, traductor(t).T("ui.wizard.next", nil)))
+	for range 5 { // la tecla mantenida repite
+		intro()
+	}
+	if g.paso != 1 {
+		t.Fatalf("Intro mantenido lleva al paso %d; quiero que se pare en el 1, que no tiene acción elegida", g.paso)
+	}
+	// El foco se va al encabezado del paso, como en la web: Intro ahí no hace nada.
+	g.borrador.Leido = true
+	g.pintar()
+	intro()
+	if g.paso != 1 {
+		t.Errorf("Intro en el encabezado ha llevado al paso %d", g.paso)
+	}
+	if b, es := c.Focused().(*ui.Boton); es {
+		t.Errorf("tras cambiar de paso el foco sigue en «%s»", b.Texto)
+	}
+}

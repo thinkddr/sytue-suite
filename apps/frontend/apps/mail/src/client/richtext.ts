@@ -196,6 +196,26 @@ function safeUrl(raw: string): boolean {
   return v.startsWith('/') || v.startsWith('#');
 }
 
+/** Los siete tamaños de `<font size>`, en los puntos con que los rotula el redactor. */
+const PUNTOS_DE_FONT = ['8pt', '10pt', '12pt', '14pt', '18pt', '24pt', '36pt'];
+
+/**
+ * Los atributos de un `<font>`, como estilo. Es lo que escribe el navegador al elegir color,
+ * tipografía o tamaño, y lo que trae mucho correo pegado: desenvuelto como una etiqueta
+ * cualquiera, lo elegido se veía al escribir y no salía en el mensaje.
+ */
+function estiloDeFont(el: Element): string {
+  const talla = PUNTOS_DE_FONT[Number(el.getAttribute('size')) - 1];
+  return [
+    ['color', el.getAttribute('color')],
+    ['font-family', el.getAttribute('face')],
+    ['font-size', talla],
+  ]
+    .filter(([, valor]) => valor)
+    .map(([prop, valor]) => `${prop}: ${valor!.split(';')[0]};`)
+    .join(' ');
+}
+
 /** Reconstruye recursivamente un subárbol saneado dentro de `out`. */
 function cleanInto(src: Node, out: Node, doc: Document): void {
   for (const child of Array.from(src.childNodes)) {
@@ -205,7 +225,8 @@ function cleanInto(src: Node, out: Node, doc: Document): void {
     }
     if (child.nodeType !== 1 /* element */) continue; // comentarios/otros: fuera
     const el = child as Element;
-    const tag = el.tagName.toLowerCase();
+    const esFont = el.localName === 'font';
+    const tag = esFont ? 'span' : el.tagName.toLowerCase();
     if (DROP_WITH_CONTENT.has(tag)) continue;
     if (!ALLOWED_TAGS.has(tag)) {
       // Etiqueta desconocida: se desenvuelve (se conservan sus hijos saneados).
@@ -232,7 +253,8 @@ function cleanInto(src: Node, out: Node, doc: Document): void {
       const v = el.getAttribute(attr);
       if (v !== null && !v.toLowerCase().includes('javascript:')) clean.setAttribute(attr, v);
     }
-    const estilo = cleanStyle(el.getAttribute('style') ?? '');
+    const propio = el.getAttribute('style') ?? '';
+    const estilo = cleanStyle(esFont ? `${estiloDeFont(el)} ${propio}` : propio);
     if (estilo) clean.setAttribute('style', estilo);
     cleanInto(el, clean, doc);
     out.appendChild(clean);
@@ -243,8 +265,11 @@ function cleanInto(src: Node, out: Node, doc: Document): void {
 function sanitizedBody(html: string): HTMLElement {
   const body = createDOMPurify(window).sanitize(html, {
     RETURN_DOM: true,
-    ALLOWED_TAGS: [...ALLOWED_TAGS, '#text'],
+    ALLOWED_TAGS: [...ALLOWED_TAGS, 'font', '#text'],
     ALLOWED_ATTR: [
+      'color',
+      'face',
+      'size',
       'href',
       'rel',
       'style',

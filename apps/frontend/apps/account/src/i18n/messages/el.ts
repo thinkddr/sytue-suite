@@ -345,7 +345,7 @@ export const el: AppCatalog<typeof en> = {
   'activity.kind.signin_locked': 'Η σύνδεση αποκλείστηκε μετά από αποτυχημένες προσπάθειες',
   'activity.kind.password_changed': 'Ο κωδικός άλλαξε',
   'activity.kind.mfa_enabled': 'Η επαλήθευση σε δύο βήματα ενεργοποιήθηκε',
-  'activity.kind.mfa_disabled': 'Η επαλήθευση σε δύο βήματα απενεργοποιήθηκε',
+  'activity.kind.mfa_disabled': 'Αφαιρέθηκε η εφαρμογή ελέγχου ταυτότητας',
   'activity.kind.recovery_codes': 'Νέοι κωδικοί ανάκτησης',
   'activity.kind.passkey_added': 'Προστέθηκε κλειδί πρόσβασης',
   'activity.kind.passkey_removed': 'Αφαιρέθηκε κλειδί πρόσβασης',

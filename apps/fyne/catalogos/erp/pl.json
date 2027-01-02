@@ -300,7 +300,7 @@
   "error.code.fourEyes": "Nie możesz zatwierdzić dokumentu, który sam utworzyłeś lub którego zatwierdzenia sam zażądałeś.",
   "error.code.importNotSimulable": "Tego pliku nie można wyświetlić w podglądzie: symulować można tylko importy CSV.",
   "error.code.invalidAction": "Tej czynności nie można zastosować do kilku rekordów naraz.",
-  "error.code.invalidBasesConnection": "To połączenie z Sytue Bases nie jest ważne dla ERP: mogło zostać cofnięte, wygasnąć albo należeć do innego produktu lub innej organizacji.",
+  "error.code.invalidBasesConnection": "To połączenie z Sytue Dashboards nie jest ważne dla ERP: mogło zostać cofnięte, wygasnąć albo należeć do innego produktu lub innej organizacji.",
   "error.code.invalidCsv": "Nie udało się odczytać pliku jako CSV.",
   "error.code.invalidIds": "Wybierz do eksportu najwyżej 500 rekordów.",
   "error.code.invalidReport": "Ten raport jest nieprawidłowy.",

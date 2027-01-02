@@ -5,12 +5,17 @@ package rico
 
 import (
 	"image/color"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/office/escena"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/model"
 )
 
 // Tipo es la clase de un bloque.
@@ -24,7 +29,7 @@ const (
 	Titulo
 	Cita
 	Regla       // <hr>
-	SaltoPagina // el `<div data-page-break>` de «Insertar → Salto de página»
+	SaltoPagina // el `<div data-page-break>` de «Insertar → Salto de página», o la marca de una sección
 	Figura      // una forma, un gráfico, un diagrama o un bloque atómico (un dibujo, un informe)
 )
 
@@ -41,13 +46,26 @@ type Bloque struct {
 	// Recuadro es el del índice (`nav[data-toc]`) que envuelve al bloque; nil fuera.
 	Recuadro *Recuadro
 	// Region es [Encabezado] o [Pie] si el bloque es una de las dos regiones, que van
-	// fuera de la corriente, en el margen; "" en el cuerpo. Oculta es el encabezado con
-	// «Primera página distinta», que en la web no se ve (`display: none`).
-	Region string
+	// fuera de la corriente, en el margen; "" en el cuerpo. DeRegion dice cuál.
+	Region   string
+	DeRegion Region
+	// Oculta es una región que no sale en la vista de corrido, donde solo se ve la corriente de la
+	// primera sección; con páginas lo dice el folio.
 	Oculta bool
+	// Seccion es la sección con papel propio en la que está (hojas.go).
+	Seccion int
+	// Notas dice que está en la sección de notas al pie del final, y Nota, el número de la suya.
+	Notas bool
+	Nota  string
 	// Columnas es el envoltorio `div.sytue-cols` en el que va el bloque; nil fuera. Sus
 	// bloques van seguidos y comparten el puntero.
 	Columnas *Columnas
+	// Marco es el cuadro de texto en el que va el bloque; nil fuera. Sus bloques van seguidos y
+	// comparten el puntero. Uno dentro de una celda, de unas columnas o de una región va en su texto.
+	Marco *Marco
+	// Protegida es la sección protegida en la que va el bloque; nil fuera. Sus bloques van
+	// seguidos y comparten el puntero.
+	Protegida *Protegida
 	// Celda es la celda de tabla en la que está el bloque; nil fuera de una tabla. Los
 	// bloques de una tabla van seguidos, celda a celda en orden de documento, y los de una
 	// misma celda comparten el puntero: así se agrupan.
@@ -120,11 +138,42 @@ type Tramo struct {
 	// Formulario es el campo de formulario (`span[data-formfield]`) que es este objeto; la
 	// vista lo pinta con su valor y, al rellenar, lo cambia con [Documento.RellenarCampo].
 	Formulario *CampoFormulario
-	nodo       *html.Node // el del objeto
+	// Ecuacion es la ecuación (`span[data-sytue-eq]`) que es este objeto.
+	Ecuacion *Ecuacion
+	nodo     *html.Node // el del objeto
 	// cadena son los elementos en línea que envuelven al texto, de fuera adentro. Son los
 	// NODOS del documento, no una traducción: al reescribir un bloque editado vuelven tal
 	// cual, con atributos que este paquete no necesita entender para no perderlos.
 	cadena []*html.Node
+}
+
+// Borrado dice si el control de cambios lo tiene por borrado, él o el bloque en que está.
+func (t *Tramo) Borrado() bool {
+	return borrada(t.cadena) || t.Estilo.Pista.Clase == model.MarcaBorrado
+}
+
+// LlamadaDeNota es la nota al pie que se cita en el tramo, o "". Las del final van en el texto.
+func (t *Tramo) LlamadaDeNota() string {
+	for _, n := range t.cadena {
+		if n.DataAtom == atom.Sup && atributo(n, "data-note-class") != "endnote" {
+			if id := atributo(n, "data-footnote-ref"); id != "" {
+				return id
+			}
+		}
+	}
+	return ""
+}
+
+// Titulos son las filas de título de la tabla, las primeras: las de su cabecera o las que solo llevan
+// celdas de título. Nunca son todas.
+func (t *Tabla) Titulos() int {
+	n := t.Filas - 1
+	for _, c := range t.Celdas {
+		if !c.Cabecera && (c.fila == nil || c.fila.Parent == nil || c.fila.Parent.DataAtom != atom.Thead) {
+			n = min(n, c.Fila)
+		}
+	}
+	return max(n, 0)
 }
 
 // ObjetoRuna es la runa que ocupa un objeto (una imagen) en el texto de un bloque: el
@@ -149,18 +198,27 @@ func (b Bloque) Texto() string {
 
 // Bloques recorre el documento y lo devuelve como líneas, en orden.
 func (d *Documento) Bloques() []Bloque {
-	c := &caminante{}
+	hijos := 0 // casi siempre, un bloque por hijo: la lista no crece a trompicones
+	for n := d.raiz.FirstChild; n != nil; n = n.NextSibling {
+		if n.Type == html.ElementNode {
+			hijos++
+		}
+	}
+	c := &caminante{bloques: make([]Bloque, 0, hijos)}
 	c.contenedor(d.raiz, d.base(), Parrafo, 0, 0)
 	return c.bloques
 }
 
 // base es el estilo del contenedor: el de su hoja, o el del folio.
 func (d *Documento) base() Estilo {
-	if d.hoja == nil {
-		return estiloBase
+	e := estiloBase
+	if d.hoja != nil {
+		e = d.hoja.Base
+		e.hoja = d.hoja
 	}
-	e := d.hoja.Base
-	e.hoja = d.hoja
+	if p := d.PaginaDe(); p != nil && p.Guiones {
+		e.Guiones = p.Idioma
+	}
 	return e
 }
 
@@ -169,7 +227,7 @@ func (d *Documento) Texto() string {
 	bloques := d.Bloques()
 	lineas := make([]string, 0, len(bloques))
 	for _, b := range bloques {
-		lineas = append(lineas, b.Texto())
+		lineas = append(lineas, b.TextoLeido(0, math.MaxInt))
 	}
 	return strings.Join(lineas, "\n")
 }
@@ -229,9 +287,16 @@ type caminante struct {
 	marca    string    // la del <li> en curso, hasta que la gasta su primer bloque
 	celda    *Celda    // la celda en curso
 	recuadro *Recuadro // el índice en curso
-	region   string    // la región en curso
+	region   Region    // la región en curso
+	hoja     int       // la sección con papel propio en curso
+	vistas   [2]bool   // si ya ha salido el encabezado o el pie corriente de la primera
+	notas    bool      // dentro de las notas al pie
+	nota     string    // la nota en curso
 	columnas *Columnas // las columnas en curso
+	marco    *Marco    // el cuadro de texto en curso
+	seccion  *Protegida
 	oculta   bool
+	tramos   []Tramo // donde se junta cada línea antes de guardarla con su medida justa
 }
 
 // enLinea dice si el nodo va DENTRO de una línea. Un elemento en línea que envuelve
@@ -286,7 +351,7 @@ func (c *caminante) contenedor(n *html.Node, e Estilo, tipo Tipo, nivel, prof in
 // texto emite el bloque de una racha de nodos en línea. Una racha de solo blancos entre
 // bloques (el salto de línea entre </p> y <p>) no es una línea del documento.
 func (c *caminante) texto(l Lugar, e Estilo, tipo Tipo, nivel int) {
-	a := aplanador{base: e}
+	a := aplanador{base: e, tramos: c.tramos[:0]}
 	for n := l.primero; n != nil; n = n.NextSibling {
 		a.nodo(n, e, nil, 0)
 		if n == l.ultimo {
@@ -294,10 +359,15 @@ func (c *caminante) texto(l Lugar, e Estilo, tipo Tipo, nivel int) {
 		}
 	}
 	a.cerrar()
+	c.tramos = a.tramos
 	if len(a.tramos) == 0 && !l.cubre() {
 		return
 	}
-	c.emitir(Bloque{Tipo: tipo, Nivel: nivel, Base: e, Tramos: a.tramos, Lugar: l})
+	var tramos []Tramo
+	if len(a.tramos) > 0 {
+		tramos = slices.Clone(a.tramos)
+	}
+	c.emitir(Bloque{Tipo: tipo, Nivel: nivel, Base: e, Tramos: tramos, Lugar: l})
 }
 
 func (c *caminante) emitir(b Bloque) {
@@ -307,10 +377,11 @@ func (c *caminante) emitir(b Bloque) {
 		}
 	}
 	b.Marca, c.marca = c.marca, ""
-	b.Celda, b.Recuadro, b.Region, b.Oculta, b.Columnas = c.celda, c.recuadro, c.region, c.oculta, c.columnas
+	b.Celda, b.Recuadro, b.Columnas, b.Protegida, b.Marco = c.celda, c.recuadro, c.columnas, c.seccion, c.marco
+	b.Region, b.DeRegion, b.Oculta = regionDe(c.region.nodo), c.region, c.oculta
+	b.Seccion, b.Notas, b.Nota = c.hoja, c.notas, c.nota
 	if h := b.Base.hoja; h != nil {
-		// Con el reset de Tailwind no hay más márgenes que los de la hoja, ni marcas.
-		b.Marca = ""
+		// Con el reset de Tailwind no hay más márgenes que los de la hoja.
 		switch {
 		case b.Tipo == SaltoPagina:
 			b.Arriba, b.Abajo = 1.5*b.Base.Tamano, 1.5*b.Base.Tamano // su `margin: 1.5em 0`, en línea
@@ -359,6 +430,16 @@ func (b *Bloque) margenesPropios() {
 	}
 }
 
+// enRegion recorre un encabezado o un pie. En la primera página sale el primero corriente de cada clase.
+func (c *caminante) enRegion(n *html.Node, r string, dentro Estilo, tipo Tipo, nivel, prof int) {
+	vista := &c.vistas[indiceDeClase(r)]
+	sale := c.hoja == 0 && !*vista && cualDe(n, r) == corriente
+	*vista = *vista || sale
+	c.region, c.oculta = Region{n}, !sale || tieneAtributo(n, "data-first-page-different")
+	c.contenedor(n, dentro, tipo, nivel, prof)
+	c.region, c.oculta = Region{}, false
+}
+
 //nolint:gocyclo // una rama por etiqueta de bloque
 func (c *caminante) bloque(n *html.Node, e Estilo, tipo Tipo, nivel, prof int) {
 	if n.Type != html.ElementNode || invisibles[n.DataAtom] || capaDecorativa(n) {
@@ -370,7 +451,18 @@ func (c *caminante) bloque(n *html.Node, e Estilo, tipo Tipo, nivel, prof int) {
 		c.columnas = nil
 		return
 	}
+	if esMarco(n) {
+		c.cuadro(n, e, tipo, nivel, prof)
+		return
+	}
+	if esProtegida(n) && c.seccion == nil {
+		c.seccion = protegidaDe(n)
+		c.contenedor(n, aplicar(e, n), tipo, nivel, prof)
+		c.seccion = nil
+		return
+	}
 	if esFigura(n) {
+		e.Pista = pistaDeNodo(e.Pista, n)
 		c.emitir(Bloque{Tipo: Figura, Ilustracion: figuraDe(n), Base: e, cont: n.Parent, primero: n, ultimo: n})
 		return
 	}
@@ -379,7 +471,10 @@ func (c *caminante) bloque(n *html.Node, e Estilo, tipo Tipo, nivel, prof int) {
 	case atom.H1, atom.H2, atom.H3, atom.H4, atom.H5, atom.H6:
 		c.contenedor(n, dentro, Titulo, int(n.Data[1]-'0'), prof)
 	case atom.Blockquote:
-		c.contenedor(n, dentro, Cita, 0, prof)
+		if model.SangriaDeCita(n) == 0 {
+			tipo, nivel = Cita, 0
+		}
+		c.contenedor(n, dentro, tipo, nivel, prof)
 	case atom.Nav:
 		if c.recuadro == nil && tieneAtributo(n, "data-toc") {
 			c.recuadro = &Recuadro{nodo: n}
@@ -392,22 +487,34 @@ func (c *caminante) bloque(n *html.Node, e Estilo, tipo Tipo, nivel, prof int) {
 		c.lista(n, dentro, tipo, nivel, prof)
 	case atom.Li:
 		c.marca = c.marcaDe(n)
+		antes := c.nota
+		if id, ok := strings.CutPrefix(atributo(n, "id"), "fn-"); ok && c.notas {
+			c.nota = id
+		}
 		c.contenedor(n, dentro, tipo, nivel, prof)
-		c.marca = ""
+		c.marca, c.nota = "", antes
 	case atom.Hr:
+		e.Pista = pistaDeNodo(e.Pista, n)
 		c.emitir(Bloque{Tipo: Regla, Base: e, cont: n.Parent, primero: n, ultimo: n})
 	case atom.Div:
-		if r := regionDe(n); r != "" && c.region == "" {
-			c.region, c.oculta = r, r == Encabezado && tieneAtributo(n, "data-first-page-different")
-			c.contenedor(n, dentro, tipo, nivel, prof)
-			c.region, c.oculta = "", false
+		if r := regionDe(n); r != "" && !c.region.Hay() {
+			c.enRegion(n, r, dentro, tipo, nivel, prof)
 			return
 		}
-		if tieneAtributo(n, "data-page-break") {
+		if marca := tieneMarcaDeHoja(n); marca || tieneAtributo(n, "data-page-break") {
+			if marca && esMarcaDeHoja(n) {
+				c.hoja++
+			}
+			e.Pista = pistaDeNodo(e.Pista, n)
 			c.emitir(Bloque{Tipo: SaltoPagina, Base: e, cont: n.Parent, primero: n, ultimo: n})
 			return
 		}
 		c.contenedor(n, dentro, tipo, nivel, prof)
+	case atom.Section:
+		antes := c.notas
+		c.notas = antes || tieneAtributo(n, "data-footnotes")
+		c.contenedor(n, dentro, tipo, nivel, prof)
+		c.notas = antes
 	case atom.Table:
 		if c.celda != nil {
 			// Una tabla dentro de otra no se edita (ver `entender`): su texto se lee en la
@@ -503,7 +610,8 @@ func (c *caminante) tabla(n *html.Node, e Estilo, prof int) {
 		// El fondo y la alineación vertical son de la CAJA de la celda: no se heredan. La
 		// celda sin fondo propio deja ver el de su fila (`tr { background-color }`).
 		base := e
-		base.Fondo = aplicar(e, cel.fila).Fondo
+		fila := aplicar(e, cel.fila)
+		base.Fondo, base.Pista = fila.Fondo, fila.Pista
 		dentro := aplicar(base, cel.nodo)
 		cel.Fondo, cel.Vertical = dentro.Fondo, dentro.valign
 		if f, ok := fondoAbreviado(cel.nodo); ok {
@@ -626,6 +734,7 @@ func (a *aplanador) nodo(n *html.Node, e Estilo, cadena []*html.Node, prof int) 
 		a.tramos = append(a.tramos, Tramo{Salto: true, Estilo: e, cadena: cadena})
 		a.conTexto, a.trasEspacio = false, false
 	case objetoAlLeer(n):
+		e.Pista = pistaDeNodo(e.Pista, n)
 		t := Tramo{Objeto: n.Data, Estilo: e, cadena: cadena, nodo: n, CampoPagina: esCampoPagina(n)}
 		if esVuelta(n) || esCita(n) || esCampoCombinacion(n) {
 			// El enlace de vuelta de una nota al final no se edita: es UNA runa, que se
@@ -640,6 +749,9 @@ func (a *aplanador) nodo(n *html.Node, e Estilo, cadena []*html.Node, prof int) 
 		}
 		if esCampoFormulario(n) {
 			t.Formulario, t.Estilo = campoDe(n), aplicar(e, n)
+		}
+		if esEcuacion(n) {
+			t.Ecuacion, t.Estilo = ecuacionDe(n), aplicar(e, n)
 		}
 		if n.DataAtom == atom.Img && n.Namespace == "" {
 			t.Imagen = leerImagen(n)
@@ -658,7 +770,6 @@ func (a *aplanador) nodo(n *html.Node, e Estilo, cadena []*html.Node, prof int) 
 }
 
 func (a *aplanador) texto(s string, e Estilo, cadena []*html.Node) {
-	var b strings.Builder
 	if a.base.pre {
 		// `white-space: pre-wrap`: los blancos se quedan como están, tabuladores incluidos.
 		if s != "" {
@@ -667,6 +778,15 @@ func (a *aplanador) texto(s string, e Estilo, cadena []*html.Node) {
 		}
 		return
 	}
+	if a.tal(s) { // lo corriente: nada que juntar, y el tramo es el propio texto del nodo
+		if s != "" {
+			a.conTexto, a.trasEspacio = true, s[len(s)-1] == ' '
+			a.tramos = append(a.tramos, Tramo{Texto: s, Estilo: e, cadena: cadena})
+		}
+		return
+	}
+	var b strings.Builder
+	b.Grow(len(s))
 	for _, r := range s {
 		if r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '\f' {
 			// El espacio se queda en el tramo DONDE ESTABA: al reescribir un bloque editado,
@@ -683,6 +803,26 @@ func (a *aplanador) texto(s string, e Estilo, cadena []*html.Node) {
 	if b.Len() > 0 {
 		a.tramos = append(a.tramos, Tramo{Texto: b.String(), Estilo: e, cadena: cadena})
 	}
+}
+
+// tal dice si el texto se queda como está: sus blancos son espacios sueltos, ninguno al
+// principio de la línea ni detrás de otro.
+func (a *aplanador) tal(s string) bool {
+	blanco := !a.conTexto || a.trasEspacio
+	for i := range len(s) {
+		switch s[i] {
+		case '\t', '\n', '\r', '\f':
+			return false
+		case ' ':
+			if blanco {
+				return false
+			}
+			blanco = true
+		default:
+			blanco = false
+		}
+	}
+	return utf8.ValidString(s) // lo que no lo es se reescribe runa a runa (U+FFFD)
 }
 
 // recortar quita el espacio con el que acaba la línea: un navegador no lo pinta.
@@ -724,7 +864,9 @@ type Imagen struct {
 	// Recorte es `data-crop`: lo recortado de cada lado (arriba, derecha, abajo, izquierda)
 	// como fracción de su lado, ya saneado (`clampCrop`).
 	Recorte [4]float32
-	nodo    *html.Node
+	// Tono es `data-tone`: brillo, contraste y recolorear (escena.Correccion).
+	Tono string
+	nodo *html.Node
 }
 
 // Flota dice si la imagen va fuera de la línea: en su propio renglón (arriba y abajo),
@@ -756,6 +898,7 @@ func leerImagen(n *html.Node) *Imagen {
 	}
 	im.Ancho, im.Alto, im.X, im.Y = num("data-w"), num("data-h"), num("data-x"), num("data-y")
 	im.Recorte = leerRecorte(atributo(n, "data-crop"))
+	im.Tono = escena.SanearCorreccion(atributo(n, "data-tone"))
 	for _, d := range declaraciones(atributo(n, "style")) {
 		px, ok := pxCSS(strings.ToLower(d[1]))
 		switch {

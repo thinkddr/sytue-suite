@@ -20,7 +20,7 @@ import {
 import { COLORES } from './comentarios';
 import { mensajeDeError } from './errores';
 import type { FuentePdf } from './fuente';
-import { descargarBlob } from './imagenes';
+import { descargarBlob } from '../lib/blob';
 import type { Aplicar } from './Paneles';
 import { claveDeTipo } from './tipos';
 import { paginasPedidas } from './visor';

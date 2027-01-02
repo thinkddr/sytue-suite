@@ -952,8 +952,10 @@ async function conDesplegablesAbiertos(page) {
     await page.evaluate((k) => globalThis.__sytueDisparadores[k]?.click(), i);
     await page.waitForTimeout(400);
     // El reloj externo no certifica que Chromium haya terminado el transform.
-    // El detector conserva su umbral de 1px y mide el cajón ya en reposo.
-    await esperarCajones(page);
+    // El detector conserva su umbral de 1px y mide el cajón ya en reposo. El plazo solo evita
+    // esperar para siempre a uno atascado: con 2 s, un parón del ejecutor dejaba sin medir una
+    // pantalla de 966 y el barrido entero en rojo (2026-12-29).
+    await esperarCajones(page, { limiteMs: 10_000 });
     const r = await page.evaluate(MEDIDOR);
     if (!MARGENES) await page.evaluate(DETECTOR_FUGAS);
     unir(hallazgos, r.hallazgos);
@@ -1434,14 +1436,14 @@ for (const [nombre, perfil, opts] of ELEGIDOS) {
         //
         // TAMBIÉN EN MÓVIL. Era solo de escritorio porque «en móvil la página se
         // desplaza y no hay techo», y eso deja de ser verdad en cuanto algo recorta:
-        // en la v3.11.1 la hoja de la forma «Marco» recortaba la portada de Docs, y en
+        // en la v3.11.1 una hoja recortaba la portada de Docs, y en
         // un iPhone 12 no se llegaba a la lista de documentos —«Recientes» empezaba en
         // y=950 con el documento acabado en 664—. Escritorio lo cantó (−170 px a
         // 1280×800); el barrido de móvil, que es donde no se veía NI UN documento,
         // salió en verde. No en la pasada de márgenes, que juzga otra cosa.
         const v = MARGENES ? null : await page.evaluate(DETECTOR_VERTICAL);
         // El documento contra su armazón, en las dos superficies: en una pantalla de
-        // alto fijo no desplaza, y en una de página el marco llega a su final. No en
+        // alto fijo no desplaza. No en
         // la pasada de márgenes, que juzga otra cosa.
         const doc = MARGENES ? null : await page.evaluate(DETECTOR_DOCUMENTO);
         // Y la condición de la que sale, que no espera a que haya filas bastantes.

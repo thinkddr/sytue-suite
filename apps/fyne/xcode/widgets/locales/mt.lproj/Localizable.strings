@@ -27,10 +27,16 @@
 "widgets.recent" = "Riċenti";
 "widgets.albums" = "Albums";
 "widgets.noEventsToday" = "Xejn fl-aġenda għal-lum.";
+"widgets.noUpcoming" = "L-ebda avveniment li ġej";
+"widgets.events" = "Avvenimenti tal-lum";
+"widgets.withEvents" = "B’avvenimenti";
+"widgets.toSign" = "Biex tiffirma";
 "widgets.greetingMorning" = "Bonġu";
 "widgets.greetingAfternoon" = "Wara nofsinhar it-tajjeb";
 "widgets.greetingEvening" = "Bonswa";
 "widgets.complete" = "Lest";
+"widgets.sampleMeeting" = "Laqgħa tat-tim";
+"widgets.sampleLunch" = "Ikla ta’ nofsinhar";
 "app.bases.description" = "Tabelli relazzjonali kollaborattivi";
 "app.sheets.description" = "Spreadsheets";
 "app.calendar.description" = "Avvenimenti, tfakkiriet u stediniet";
@@ -47,7 +53,6 @@
 "app.photos.description" = "Ritratti, albums u editjar";
 "app.rooms.description" = "Kanali, messaġġi u sejħiet";
 "dataflow.item.files" = "Fajls";
-"dataflow.item.events" = "Kalendarju";
 "dataflow.item.documents" = "Dokumenti";
 "dataflow.item.contacts" = "Kuntatti";
 "widgets.updatedAgo" = "Aġġornat %@";

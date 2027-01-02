@@ -46,7 +46,7 @@ func TestElMesCabeEnLaVentanaYElMasSalta(t *testing.T) {
 	w := test.NewWindow(vista)
 	t.Cleanup(w.Close)
 	w.SetPadded(false)
-	s := vista.(*container.ThemeOverride).Content.(*container.Scroll)
+	s := loDelMes(vista).Content.(*container.Scroll)
 	m := s.Content.(*Mes)
 	r := test.WidgetRenderer(m).(*mesRenderer)
 

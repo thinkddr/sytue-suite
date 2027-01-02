@@ -209,10 +209,12 @@ func (a *ajenas) es(work outboundIntent) bool {
 // resolverEnviosDeOtroCatalogo cancela en el relevo los envíos de otro catálogo. Se
 // llama dentro de r.run; sus errores son de este paso y el llamador los descarta.
 func (r *Repository) resolverEnviosDeOtroCatalogo(ctx context.Context, s storage.AtomicCatalogSnapshot) error {
-	// Sin relevo no se toca nada: la fila solo se lista («cancelando»).
-	if !r.cancelaAjenos(s) || r.cfg.Submission == nil || r.cfg.AuthorizeSubmission == nil {
+	if !r.cancelaAjenos(s) {
 		return nil
 	}
+	// Sin relevo no se cancela lo que pudo llegar a él (solo se lista como
+	// «cancelando»); una fila sin fuente nunca salió de este diario y se quita igual.
+	sinRelevo := r.cfg.Submission == nil || r.cfg.AuthorizeSubmission == nil
 	rows, err := r.cfg.Journal.List(r.outboundOwner(), outboundNamespace)
 	if err != nil {
 		return err
@@ -228,8 +230,9 @@ func (r *Repository) resolverEnviosDeOtroCatalogo(ctx context.Context, s storage
 			continue
 		}
 		ajena := vistas.es(work)
+		huerfana := work.sinFuente()
 		clear(work.Envelope)
-		if !ajena {
+		if !ajena || sinRelevo && !huerfana {
 			continue
 		}
 		if err := r.cfg.Journal.Exclusive(ctx, r.outboundOwner(), outboundNamespace, row.ID, func() error {
@@ -262,6 +265,14 @@ func (r *Repository) resolverAjenoBloqueado(ctx context.Context, id string) erro
 		return err
 	}
 	if !r.deOtroCatalogo(work, ix, actual) {
+		return nil
+	}
+	if work.sinFuente() {
+		// Nunca tuvo mensaje ni salió de este diario: no llegó al relevo ni a ningún
+		// catálogo, y no hay copia que conservar ni control que cancelar.
+		return r.cfg.Journal.Delete(r.outboundOwner(), outboundNamespace, id)
+	}
+	if r.cfg.Submission == nil || r.cfg.AuthorizeSubmission == nil {
 		return nil
 	}
 	return r.cancelarAjeno(ctx, &work)

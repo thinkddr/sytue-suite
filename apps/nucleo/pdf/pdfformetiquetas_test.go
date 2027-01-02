@@ -283,3 +283,55 @@ func TestUnCampoNuevoQueNoCambiaMas(t *testing.T) {
 		t.Errorf("en uno firmado se lee %s", hay)
 	}
 }
+
+// Borrar un campo quita su OBJR, poda su /Form vacío y limpia su entrada de /ParentTree.
+func TestBorrarCampoLimpiaSuForm(t *testing.T) {
+	t.Parallel()
+	renglon := func(y float64, s string) string { return lineas("F1", 10, 50, y, 12, s) }
+	contenido := renglon(700, "Nombre:") + renglon(660, "NIF:") + renglon(620, "Fin.")
+	d := ponerCampos(t, etiquetado(t, hojaDeTexto(t, contenido, "", ""), OpcionesDeEtiquetado{}),
+		campoEn("nombre", 0, 100, 696, 200), campoEn("nif", 0, 100, 656, 200))
+	if hay := conSusCampos(d); hay != "P(Nombre:) Form[nombre] P(NIF:) Form[nif] P(Fin.)" {
+		t.Fatalf("antes de borrar se lee %s", hay)
+	}
+	claveDe := func(doc *PDFDoc, nombre string) int64 {
+		t.Helper()
+		for _, c := range doc.CamposDelFormulario() {
+			if c.Nombre == nombre {
+				w, _ := doc.resolver(pdfRef{Num: c.Sitios[0].widget}).(pdfDict)
+				k, ok := comoEntero(w["StructParent"])
+				if !ok {
+					t.Fatalf("sin StructParent en %s", nombre)
+				}
+				return k
+			}
+		}
+		t.Fatalf("no encuentro el campo %s", nombre)
+		return -1
+	}
+	claveNIF := claveDe(d, "nif")
+
+	out, err := CambiarCamposPDF(d, []CampoCambiado{{Nombre: "nif", Borrar: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d = bienEtiquetado(t, reabrir(t, out))
+	if hay := conSusCampos(d); hay != "P(Nombre:) Form[nombre] P(NIF:) P(Fin.)" {
+		t.Errorf("tras borrar nif se lee %s", hay)
+	}
+	d.recorrerArbol(d.arbolDeEtiquetas()["ParentTree"], "Nums", func(clave, _ pdfObj) {
+		if k, ok := comoEntero(clave); ok && k == claveNIF {
+			t.Errorf("la clave %d del campo borrado sigue en /ParentTree", claveNIF)
+		}
+	})
+
+	// Y al borrar el último, tampoco queda ningún /Form vacío.
+	out, err = CambiarCamposPDF(d, []CampoCambiado{{Nombre: "nombre", Borrar: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d = bienEtiquetado(t, reabrir(t, out))
+	if hay := conSusCampos(d); hay != "P(Nombre:) P(NIF:) P(Fin.)" {
+		t.Errorf("tras borrar todos se lee %s", hay)
+	}
+}

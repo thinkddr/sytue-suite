@@ -86,6 +86,7 @@ func (l *liveServer) cookieDeSesion(t *testing.T, userID string) *http.Cookie {
 }
 
 func TestAltaDePasskeyDesdeMiCuenta(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	u := l.mkUser(t, "passkey@id.test", "")
 	origen := l.srv.cfg.RPOrigins[0]

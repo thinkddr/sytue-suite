@@ -21,7 +21,8 @@ func TestElSQLLlevaLaOrganizacion(t *testing.T) {
 		Columna:     "org_id",
 		Paquetes:    []string{"."},
 		Excepciones: map[string]string{
-			"scim.go:ListSyncCandidates": "el barrido de sincronización recorre las conexiones activas de todas las organizaciones, en segundo plano (puerta de mantenimiento)",
+			"external_activity.go:ExternalCandidates": "el barrido de avisos solo enumera pares de ID y organización en modo de mantenimiento (0008). ClaimExternal, LatestExternal y FinishExternal sí exigen la organización",
+			"scim.go:ListSyncCandidates":              "el barrido de sincronización recorre las conexiones activas de todas las organizaciones, en segundo plano (puerta de mantenimiento)",
 		},
 	})
 }

@@ -7,11 +7,12 @@ import (
 	"bytes"
 	"encoding/xml"
 	"maps"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
+	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula/analisis"
 )
 
@@ -50,7 +51,7 @@ type libroOds struct {
 	tablas   [][]byte // cada <table:table>…</table:table> de content.xml
 	resto    []byte   // <office:body> sin las tablas: validaciones, filtros, nombres y dinámicas
 	vistas   vistasODS
-	perdidas []string
+	macros   bool
 }
 
 func abrirLibroOds(files map[string][]byte) (*libroOds, error) {
@@ -67,7 +68,7 @@ func abrirLibroOds(files map[string][]byte) (*libroOds, error) {
 		tablas:   tablas,
 		resto:    resto,
 		vistas:   leerVistasODS(files["settings.xml"]),
-		perdidas: perdidasODS(files),
+		macros:   macrosODS(files),
 	}, nil
 }
 
@@ -101,15 +102,16 @@ func (l *libroOds) modelo(p *presupuesto) *sheetModel {
 			}
 		}
 	}
+	l.vistas.poner(model) // sin encabezados, las figuras se cuentan desde más arriba
 	aplicarObjetosODS(model, l.objs)
 	if len(model.Sheets) == 0 {
 		model.Sheets = []sheetData{{Name: "Hoja1", Cells: map[string]string{}}}
 	}
 	resolverListas(model)
-	l.vistas.poner(model)
-	model.Lost = l.perdidas
+	model.Lost = model.perdidas(l.macros)
 	model.mostrarAlguna()
 	attachOdsPivots(l.resto, model)
+	casarGraficos(model)
 	desgemelarHojas(model) // «Ventas» y «VENTAS»: la segunda, «VENTAS (2)»
 	ajustarMatrices(model)
 	return model
@@ -158,6 +160,7 @@ func aplicarObjetosODS(model *sheetModel, objs []objetosHoja) {
 			break
 		}
 		obj := objs[model.indiceTabla[i]]
+		obj.colocar(model.Sheets[i])
 		model.Sheets[i].objetosHoja = obj
 		for _, t := range obj.Tables {
 			if r, ok := leerRango(t.Range); ok && t.TotalsRow {
@@ -198,6 +201,7 @@ func parseODSTableSlice(raw []byte, numHoja int, names *[]definedName, ctx *odsC
 		sd.Protect = protectDeODS(se)
 		sd.TabColor = ctx.estilos.pestanas[attrLocal(se, "style-name")]
 		sd.Hidden = ctx.estilos.ocultas[attrLocal(se, "style-name")]
+		sd.Print = ctx.estilos.impresionDe(attrLocal(se, "style-name"), attrLocal(se, "print-ranges"), &sd)
 		return sd, true
 	}
 }
@@ -226,6 +230,7 @@ func parseODSTable(dec *xml.Decoder, raw []byte, name string, names *[]definedNa
 		return sd
 	}
 	var abiertas matricesAbiertas
+	cabecera := 0 // dónde empieza la cabecera repetida abierta
 	for {
 		tok, err := dec.Token()
 		if err != nil {
@@ -238,7 +243,16 @@ func parseODSTable(dec *xml.Decoder, raw []byte, name string, names *[]definedNa
 				if attrLocal(e, "visibility") == "collapse" && len(filasColapsadas) < maxGruposHoja {
 					filasColapsadas = append(filasColapsadas, analisis.Tramo{Start: row, End: row + rep - 1})
 				}
-				if m := ctx.estilos.medida(attrLocal(e, "style-name")); m.alto > 0 && !m.optimo {
+				if attrLocal(e, "visibility") == "filter" {
+					for r := row; r < row+min(rep, maxFilasEsquema); r++ {
+						sd.filtrar(r)
+					}
+				}
+				m := ctx.estilos.medida(attrLocal(e, "style-name"))
+				if m.salto {
+					sd.saltosFilas = conSaltosODS(sd.saltosFilas, row+1, rep)
+				}
+				if m.alto > 0 && !m.optimo {
 					for k := 0; k < min(rep, maxFilasConAlto) && row+k < maxFilasHoja && !ctx.presupuesto.recorta(row+k+1); k++ {
 						sd.fijarAlto(row+k, m.alto)
 					}
@@ -264,7 +278,11 @@ func parseODSTable(dec *xml.Decoder, raw []byte, name string, names *[]definedNa
 				if attrLocal(e, "visibility") == "collapse" && len(colsColapsadas) < maxGruposHoja {
 					colsColapsadas = append(colsColapsadas, analisis.Tramo{Start: col, End: col + rep - 1})
 				}
-				if m := ctx.estilos.medida(attrLocal(e, "style-name")); m.ancho > 0 {
+				m := ctx.estilos.medida(attrLocal(e, "style-name"))
+				if m.salto {
+					sd.saltosCols = conSaltosODS(sd.saltosCols, col+1, rep)
+				}
+				if m.ancho > 0 {
 					for k := 0; k < min(rep, maxColumnasConAncho) && col+k < maxColumnasHoja; k++ {
 						sd.fijarAncho(col+k, m.ancho)
 					}
@@ -279,6 +297,12 @@ func parseODSTable(dec *xml.Decoder, raw []byte, name string, names *[]definedNa
 			} else if e.Name.Local == "table-column-group" {
 				colGrupos = append(colGrupos, grupoAbierto{col, attrLocal(e, "display") == "false"})
 			} else if esContenedorODS[e.Name.Local] {
+				switch e.Name.Local {
+				case "table-header-rows":
+					cabecera = row
+				case "table-header-columns":
+					cabecera = col
+				}
 				continue // grupos y cabeceras de filas y columnas: lo de dentro es de la tabla
 			} else if e.Name.Local == "scenario" {
 				sd.escenarioODS = &escenarioODS{rangos: attrLocal(e, "scenario-ranges")}
@@ -293,6 +317,10 @@ func parseODSTable(dec *xml.Decoder, raw []byte, name string, names *[]definedNa
 			switch e.Name.Local {
 			case "table":
 				return fin()
+			case "table-header-rows":
+				sd.titulos.f1, sd.titulos.f2 = cabecera+1, row
+			case "table-header-columns":
+				sd.titulos.c1, sd.titulos.c2 = cabecera+1, col
 			case "table-row-group":
 				filaGrupos = cerrarGrupoODS(filaGrupos, row, &sd.RowGroups)
 			case "table-column-group":
@@ -391,6 +419,13 @@ func parseODSRow(dec *xml.Decoder, sd *sheetData, rowNum int, ctx *odsCtx, valid
 				if spec == nil && text != "" {
 					spec = formatoPorTipoODS(tipo)
 				}
+				celda := ""
+				if text != "" {
+					celda = envolverCelda(escaparCelda(text), estilo.negrita, estilo.cursiva, estilo.alinear)
+					if h, st, ok := ctx.estilos.celdaConSpans(leida.spans, text, estilo); ok {
+						celda, estilo.estilo = h, st
+					}
+				}
 				escribe := text != "" || (rep <= maxRepeticionVacia && (estilo.visible() || validacion != ""))
 				if (combinada || escribe) && ctx.presupuesto.recorta(rowNum) {
 					sd.recortada = true
@@ -407,7 +442,6 @@ func parseODSRow(dec *xml.Decoder, sd *sheetData, rowNum int, ctx *odsCtx, valid
 					for k := 0; k < min(rep, tope) && col+k < maxColumnasHoja && rowNum <= maxFilasHoja; k++ {
 						ref := A1Ref(rowNum, col+k+1)
 						if text != "" {
-							celda := envolverCelda(escaparCelda(text), estilo.negrita, estilo.cursiva, estilo.alinear)
 							ctx.presupuesto.gastar(len(ref) + len(celda))
 							if !esFormulaCruda(text) && abiertas.cubre(rowNum, col+k+1) {
 								sd.cubierta(ref, celda)
@@ -616,6 +650,7 @@ const maxRepeticionVacia = 64
 // primer hipervínculo y su nota.
 type celdaLeidaODS struct {
 	texto, tipo string
+	spans       []tramoODS // los trozos de su texto con otra letra, si los lleva
 	enlace      string
 	nota        *notaCelda
 	// matriz son las columnas y las filas que cubre su fórmula, si es de matriz.
@@ -634,6 +669,12 @@ func (out *celdaLeidaODS) leerHijo(dec *xml.Decoder, t xml.StartElement) {
 		if out.enlace == "" {
 			out.enlace = strings.TrimSpace(attrLocal(t, "href"))
 		}
+	default:
+		// Una figura o un gráfico colgados de la celda (import_ods_objetos.go): su texto no es de
+		// ella.
+		if deDibujoODF(t) {
+			_ = dec.Skip()
+		}
 	}
 }
 
@@ -641,88 +682,96 @@ func (out *celdaLeidaODS) leerHijo(dec *xml.Decoder, t xml.StartElement) {
 // valor numérico (office:value) o texto (<text:p>). Consume el elemento celda. La nota de la
 // celda (office:annotation) lleva sus propios <text:p>, que no son texto de la celda.
 func odsCellText(dec *xml.Decoder, se xml.StartElement) celdaLeidaODS {
-	formula := attrLocal(se, "formula")
-	valueType := attrLocal(se, "value-type")
-	officeValue := attrLocal(se, "value")
-	boolValue := attrLocal(se, "boolean-value")
-	fecha := attrLocal(se, "date-value")
-	if valueType == "time" {
-		fecha = attrLocal(se, "time-value")
+	v := valorODS{
+		formula: attrLocal(se, "formula"), tipo: attrLocal(se, "value-type"),
+		numero: attrLocal(se, "value"), logico: attrLocal(se, "boolean-value"), fecha: attrLocal(se, "date-value"),
 	}
-	out := celdaLeidaODS{tipo: valueType, conValor: formula != "" && valueType != ""}
+	if v.tipo == "time" {
+		v.fecha = attrLocal(se, "time-value")
+	}
+	out := celdaLeidaODS{tipo: v.tipo, conValor: v.formula != "" && v.tipo != ""}
 	if c, f := attrLocal(se, "number-matrix-columns-spanned"), attrLocal(se, "number-matrix-rows-spanned"); c != "" || f != "" {
 		out.matrizCols, out.matrizFilas = repeticionesODS(c), repeticionesODS(f)
 	}
-	fin := func(texto string) celdaLeidaODS {
-		out.texto = odsResolveValue(formula, valueType, officeValue, boolValue, fecha, texto)
-		return out
+	text := tramosODS{}
+	text.leer(dec, &out)
+	out.texto = v.resolver(text.texto.String())
+	if v.formula == "" && v.tipo == "string" {
+		out.spans = text.deTexto()
 	}
+	return out
+}
 
-	// Texto interno de los <text:p> de la celda (para tipo string): uno por línea.
-	var text strings.Builder
+// leer recorre lo de dentro de una celda: el texto de sus <text:p>, uno por línea, y lo demás.
+func (t *tramosODS) leer(dec *xml.Decoder, out *celdaLeidaODS) {
 	depth, parrafos := 0, 0
 	for {
 		tok, err := dec.Token()
 		if err != nil {
-			break
+			return
 		}
-		switch t := tok.(type) {
+		switch e := tok.(type) {
 		case xml.CharData:
 			if depth > 0 {
-				text.WriteString(blancosODF.Replace(string(t)))
+				t.escribir(blancosODF.Replace(string(e)))
 			}
 		case xml.StartElement:
-			switch t.Name.Local {
+			switch e.Name.Local {
 			case "p":
 				if parrafos > 0 {
-					text.WriteByte('\n')
+					t.escribir("\n")
 				}
 				parrafos++
 				depth++
+			case "span":
+				t.abrir(e)
 			case "s": // ODF junta los espacios seguidos y escribe aparte cuántos son
-				text.WriteString(strings.Repeat(" ", min(repeticionesODS(attrLocal(t, "c")), 1024)))
+				t.escribir(strings.Repeat(" ", min(repeticionesODS(attrLocal(e, "c")), 1024)))
 			case "tab":
-				text.WriteByte('\t')
+				t.escribir("\t")
 			case "line-break":
-				text.WriteByte('\n')
+				t.escribir("\n")
 			default:
-				out.leerHijo(dec, t)
+				out.leerHijo(dec, e)
 			}
 		case xml.EndElement:
-			switch t.Name.Local {
+			switch e.Name.Local {
 			case "p":
-				if depth > 0 {
-					depth--
-				}
+				depth = max(depth-1, 0)
+			case "span":
+				t.cerrar()
 			case "table-cell", "covered-table-cell":
-				return fin(text.String())
+				return
 			}
 		}
 	}
-	return fin(text.String())
 }
 
 // blancosODF: un salto o un tabulador del propio XML es un espacio (ODF 1.3 §6.1.2).
 var blancosODF = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ", "\t", " ")
 
-func odsResolveValue(formula, valueType, officeValue, boolValue, fecha, text string) string {
-	if strings.TrimSpace(formula) != "" {
-		return "=" + odfFormulaToA1(formula)
+// valorODS es lo que dicen de su valor los atributos de una celda de ODF.
+type valorODS struct{ formula, tipo, numero, logico, fecha string }
+
+// resolver es el texto crudo de la celda: su fórmula, su valor o el texto que enseña.
+func (v valorODS) resolver(text string) string {
+	if strings.TrimSpace(v.formula) != "" {
+		return "=" + odfFormulaToA1(v.formula)
 	}
-	switch valueType {
+	switch v.tipo {
 	case "float", "percentage", "currency":
-		if officeValue != "" {
-			return officeValue
+		if v.numero != "" {
+			return v.numero
 		}
 	case "date", "time":
-		if n, ok := serialDeODS(valueType, fecha); ok {
+		if n, ok := serialDeODS(v.tipo, v.fecha); ok {
 			return textoSerial(n)
 		}
 	case "boolean":
-		if boolValue == "true" {
+		if v.logico == "true" {
 			return "TRUE"
 		}
-		if boolValue == "false" {
+		if v.logico == "false" {
 			return "FALSE"
 		}
 	}
@@ -770,6 +819,13 @@ type odsEstilos struct {
 	pestanas map[string]string
 	// ocultas son los estilos de tabla de una hoja oculta (`table:display="false"`).
 	ocultas map[string]bool
+	// maestras es la página maestra de cada estilo de tabla; paginas, el diseño de cada maestra;
+	// papeles, lo que dice cada diseño (sheet_impresion.go); textos, los estilos de texto; y
+	// encabezados, los de cada maestra (sheet_encabezado.go).
+	maestras, paginas map[string]string
+	papeles           map[string]*disenoODS
+	textos            map[string]map[string]string
+	encabezados       map[string]*analisis.EncabezadoHoja
 }
 
 // odsMedida es el ancho de un estilo de columna o el alto de uno de fila, en px; `optimo`
@@ -777,6 +833,7 @@ type odsEstilos struct {
 type odsMedida struct {
 	ancho, alto float64
 	optimo      bool
+	salto       bool // empieza página
 }
 
 // medida es la de un estilo de columna o de fila; la vacía si no hay.
@@ -797,12 +854,14 @@ type odsEstiloCrudo struct {
 //
 //nolint:gocognit,gocyclo // traductor de un formato a otro: un caso por tipo, y trocearlo reparte la tabla sin simplificarla
 func parseODSEstilos(docs ...[]byte) *odsEstilos {
-	e := &odsEstilos{crudo: map[string]*odsEstiloCrudo{}, alias: map[string]string{}, cache: map[string]odsVisual{}, medidas: map[string]*odsMedida{}, pestanas: map[string]string{}, ocultas: map[string]bool{}}
+	e := &odsEstilos{crudo: map[string]*odsEstiloCrudo{}, alias: map[string]string{}, cache: map[string]odsVisual{}, medidas: map[string]*odsMedida{}, pestanas: map[string]string{}, ocultas: map[string]bool{}, maestras: map[string]string{}, paginas: map[string]string{}, papeles: map[string]*disenoODS{}, textos: map[string]map[string]string{}, encabezados: map[string]*analisis.EncabezadoHoja{}}
 	for _, doc := range docs {
 		dec := xml.NewDecoder(bytes.NewReader(doc))
 		var actual *odsEstiloCrudo
 		var medida *odsMedida
-		tabla := "" // el estilo de tabla abierto
+		tabla := ""   // el estilo de tabla abierto
+		diseno := ""  // el diseño de página abierto
+		marginal := 0 // de su encabezado (0) o de su pie (1)
 		for fin := false; !fin; {
 			tok, err := dec.Token()
 			if err != nil {
@@ -817,11 +876,19 @@ func parseODSEstilos(docs ...[]byte) *odsEstilos {
 					actual, medida, tabla = nil, nil, ""
 					if attrLocal(t, "family") == "table" {
 						tabla = attrLocal(t, "name")
+						if m := attrLocal(t, "master-page-name"); m != "" && len(e.maestras) < maxEstilosHoja {
+							e.maestras[tabla] = m
+						}
 						continue
 					}
 					if fam := attrLocal(t, "family"); fam == "table-column" || fam == "table-row" {
 						medida = &odsMedida{}
 						e.medidas[attrLocal(t, "name")] = medida
+						continue
+					}
+					if attrLocal(t, "family") == "text" && len(e.textos) < maxEstilosHoja {
+						actual = &odsEstiloCrudo{props: map[string]string{}}
+						e.textos[attrLocal(t, "name")] = actual.props
 						continue
 					}
 					if attrLocal(t, "family") != "table-cell" || len(e.crudo) >= maxEstilosHoja {
@@ -832,6 +899,27 @@ func parseODSEstilos(docs ...[]byte) *odsEstilos {
 					e.crudo[nombre] = actual
 					if d := attrLocal(t, "display-name"); d != "" {
 						e.alias[d] = nombre
+					}
+				case "page-layout":
+					diseno = attrLocal(t, "name")
+				case "page-layout-properties":
+					if len(e.papeles) < maxEstilosHoja {
+						e.papeles[diseno] = impresionDeODS(t)
+					}
+				case "header-style", "footer-style":
+					marginal = 0
+					if t.Name.Local == "footer-style" {
+						marginal = 1
+					}
+				case "header-footer-properties":
+					if d := e.papeles[diseno]; d != nil {
+						d.altos[marginal] = altoMarginalODS(t)
+					}
+				case "master-page":
+					if len(e.paginas) < maxEstilosHoja {
+						n := attrLocal(t, "name")
+						e.paginas[n] = attrLocal(t, "page-layout-name")
+						e.encabezados[n] = encabezadoDeODS(dec, e.textos)
 					}
 				case "table-properties":
 					// La pestaña: `tableooo:tab-color`, el que escribe LibreOffice, o el de ODF 1.3.
@@ -846,6 +934,7 @@ func parseODSEstilos(docs ...[]byte) *odsEstilos {
 						medida.ancho, _ = medidaValida(longitudPx(attrLocal(t, "column-width")), maxAnchoPx)
 						medida.alto, _ = medidaValida(longitudPx(attrLocal(t, "row-height")), maxAltoPx)
 						medida.optimo = attrLocal(t, "use-optimal-row-height") == "true"
+						medida.salto = attrLocal(t, "break-before") == "page"
 					}
 				case "table-cell-properties", "text-properties", "paragraph-properties":
 					if actual != nil {
@@ -948,29 +1037,14 @@ func (e *odsEstilos) visual(nombre string) odsVisual {
 	if bg := p["background-color"]; bg != "transparent" {
 		v.estilo.Fill = colorHex(bg)
 	}
-	if c := colorHex(p["color"]); c != "#000000" {
-		v.estilo.Color = c
+	var l formula.LetraTramo
+	letraDeODS(p, base, &l)
+	v.negrita, v.cursiva = l.Negrita, l.Cursiva
+	v.estilo.U, v.estilo.S, v.estilo.Sup, v.estilo.Sub = l.Subraya, l.Tacha, l.Sup, l.Sub
+	if l.Subraya && p["text-underline-type"] == "double" {
+		v.estilo.UL = "double"
 	}
-	v.negrita = p["font-weight"] == "bold" || (p["font-weight"] != "" && atoiDefault(p["font-weight"], 0) >= 600)
-	v.cursiva = p["font-style"] == "italic" || p["font-style"] == "oblique"
-	v.estilo.U = p["text-underline-style"] != "" && p["text-underline-style"] != "none"
-	v.estilo.S = p["text-line-through-style"] != "" && p["text-line-through-style"] != "none"
-	nombreFuente := func(m map[string]string) string {
-		if m["font-name"] != "" {
-			return m["font-name"]
-		}
-		return m["font-family"]
-	}
-	if f := nombreFuente(p); f != "" && !strings.EqualFold(f, nombreFuente(base)) {
-		for _, fam := range fuentesDelEditor {
-			if strings.EqualFold(strings.Trim(f, `'"`), fam) {
-				v.estilo.Font = fam
-			}
-		}
-	}
-	if t := longitudPt(p["font-size"]); t > 0 && t != longitudPt(base["font-size"]) {
-		v.estilo.Size = min(96, max(6, t))
-	}
+	v.estilo.Color, v.estilo.Font, v.estilo.Size = l.Tinta, l.Fuente, int(l.Tam)
 	lado := func(k string) (bool, string, string) {
 		b, ok := p["border-"+k]
 		if !ok {
@@ -1017,12 +1091,12 @@ func (e *odsEstilos) visual(nombre string) odsVisual {
 // --- Validaciones de ODF ---
 
 var (
-	reODSTipoNum = regexp.MustCompile(`^cell-content-is-(whole-number|decimal-number|date|time)\(\)\s+and\s+(.*)$`)
-	reODSCmp     = regexp.MustCompile(`^(cell-content|cell-content-text-length)\(\)\s*(>=|<=|!=|<>|>|<|=)\s*(.+)$`)
-	reODSEntre   = regexp.MustCompile(`^(cell-content-is-between|cell-content-is-not-between|cell-content-text-length-is-between|cell-content-text-length-is-not-between)\((.*)\)$`)
-	reODSLista   = regexp.MustCompile(`^cell-content-is-in-list\((.*)\)$`)
-	reODSFormula = regexp.MustCompile(`^is-true-formula\((.*)\)$`)
-	reODSCadenas = regexp.MustCompile(`"((?:[^"]|"")*)"`)
+	reODSTipoNum = expresion.Perezosa(`^cell-content-is-(whole-number|decimal-number|date|time)\(\)\s+and\s+(.*)$`)
+	reODSCmp     = expresion.Perezosa(`^(cell-content|cell-content-text-length)\(\)\s*(>=|<=|!=|<>|>|<|=)\s*(.+)$`)
+	reODSEntre   = expresion.Perezosa(`^(cell-content-is-between|cell-content-is-not-between|cell-content-text-length-is-between|cell-content-text-length-is-not-between)\((.*)\)$`)
+	reODSLista   = expresion.Perezosa(`^cell-content-is-in-list\((.*)\)$`)
+	reODSFormula = expresion.Perezosa(`^is-true-formula\((.*)\)$`)
+	reODSCadenas = expresion.Perezosa(`"((?:[^"]|"")*)"`)
 	opDeODS      = map[string]string{">": "gt", ">=": "ge", "<": "lt", "<=": "le", "=": "eq", "!=": "ne", "<>": "ne"}
 )
 
@@ -1127,6 +1201,7 @@ func leerValidacionesODS(dec *xml.Decoder, ctx *odsCtx) {
 			case "error-message":
 				// LibreOffice enseña el aviso; solo `stop` rechaza.
 				v.Strict = attrLocal(t, "message-type") == "stop" && attrLocal(t, "display") != "false"
+				v.ErrorTitle = strings.TrimSpace(attrLocal(t, "title"))
 				v.Error = textoHijoODS(dec)
 			}
 		case xml.EndElement:
@@ -1263,8 +1338,8 @@ func direccionesODS(s string) []string {
 }
 
 var (
-	reODSOperador = regexp.MustCompile(`^(>=|<=|!=|<>|>|<|=)\s*(.+)$`)
-	reODSFuncion  = regexp.MustCompile(`^([a-z-]+)\((.*)\)$`)
+	reODSOperador = expresion.Perezosa(`^(>=|<=|!=|<>|>|<|=)\s*(.+)$`)
+	reODSFuncion  = expresion.Perezosa(`^([a-z-]+)\((.*)\)$`)
 )
 
 // operandoCondicionODS es un operando de una condición como texto del editor: un número, un

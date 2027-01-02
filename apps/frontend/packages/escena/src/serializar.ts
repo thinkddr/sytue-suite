@@ -15,6 +15,9 @@
  * entendemos al guardar): devuelve `version-futura` para que quien llama muestre
  * el SVG de respaldo en solo lectura.
  */
+import { FORMAS_CATALOGO } from './catalogo.js';
+import { sanearDegradado } from './degradado.js';
+import { esFormaAjustada, esFormaLibre } from './trazadoForma.js';
 import { ESCENA_VERSION } from './tipos.js';
 import type { Capa, Escena, Estilo, ExtremoConector, Nodo, TipoForma } from './tipos.js';
 import type { ConnectorAnchor, ConnectorKind } from './conector.js';
@@ -51,6 +54,7 @@ const FORMAS: ReadonlySet<string> = new Set<TipoForma>([
   'star',
   'cylinder',
   'callout',
+  ...FORMAS_CATALOGO.map((f) => f.id),
 ]);
 const TRAZADOS: ReadonlySet<string> = new Set<ConnectorKind>(['straight', 'elbow', 'curved']);
 const LADOS: ReadonlySet<string> = new Set<ConnectorAnchor>(['top', 'right', 'bottom', 'left']);
@@ -83,7 +87,7 @@ function poner<T extends object, K extends string, V>(o: T, k: K, v: V | undefin
 function estilo(raw: unknown): Estilo | undefined {
   if (!esObj(raw)) return undefined;
   const e: Estilo = {};
-  poner(e, 'relleno', color(raw['relleno']));
+  poner(e, 'relleno', color(raw['relleno']) ?? sanearDegradado(raw['relleno'])?.toLowerCase());
   poner(e, 'trazo', color(raw['trazo']));
   if (typeof raw['grosor'] === 'number') poner(e, 'grosor', num(raw['grosor'], 0, 0, 64));
   if (typeof raw['opacidad'] === 'number' && raw['opacidad'] !== 1) {
@@ -154,7 +158,10 @@ function nodo(raw: unknown, ctx: Ctx, prof: number): Nodo | undefined {
       const o: Obj = {
         ...base(),
         tipo: 'forma',
-        forma: typeof f === 'string' && FORMAS.has(f) ? f : 'rect',
+        forma:
+          typeof f === 'string' && (FORMAS.has(f) || esFormaAjustada(f) || esFormaLibre(f))
+            ? f
+            : 'rect',
         ...caja(),
       };
       poner(o, 'texto', texto(raw['texto'], LIMITES.texto));

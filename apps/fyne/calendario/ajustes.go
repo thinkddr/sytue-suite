@@ -359,7 +359,7 @@ func (p *Pantalla) paginaAjustes() fyne.CanvasObject {
 	marco := container.New(&anchoAcotado{max: AnchoPaginaAjustes, canalon: tema.Espacio(6)}, pagina)
 	// Con el hueco del «+» flotante al final, como las vistas: la última tarjeta se baja por
 	// encima de él (`ajustesOpen && 'sytue-reserva-flotante'` en CalendarApp.tsx).
-	return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), container.NewVScroll(ui.ConReservaFlotante(marco)))
+	return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja, v)), container.NewVScroll(ui.ConReservaFlotante(marco)))
 }
 
 // ajustesDeFechas son los selectores de cómo se ven la hora, la semana y la vista de varios

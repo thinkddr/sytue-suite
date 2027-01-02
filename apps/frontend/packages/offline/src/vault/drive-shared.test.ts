@@ -237,4 +237,47 @@ describe('SharedConsumerPrivateDrive (ADR 0095)', () => {
     await pool.closeAll();
     expect(byActor.get('bob')!.closedCount()).toBe(1);
   });
+
+  test('con reanudar: false no reanuda el diario ni al abrir ni al reutilizar, y una apertura normal sí lo reanuda', async () => {
+    const seen: (boolean | undefined)[] = [];
+    const fake = makeFakeDrive('ro');
+    const pool = new SharedConsumerPrivateDrive(async (opts: OpenConsumerPrivateDriveOptions) => {
+      seen.push(opts.reanudar);
+      return fake.drive;
+    });
+
+    const primera = await pool.open({
+      actor: 'user-1',
+      tenant: 'acme',
+      basePath: '/api/drive-cifrado',
+      source: dummySource,
+      reanudar: false,
+    });
+    await primera.reanudado;
+    expect(seen).toEqual([false]);
+    expect(fake.resumedCount()).toBe(0);
+    await primera.close();
+
+    const segunda = await pool.open({
+      actor: 'user-1',
+      tenant: 'acme',
+      basePath: '/api/drive-cifrado',
+      source: dummySource,
+      reanudar: false,
+    });
+    await segunda.reanudado;
+    expect(fake.resumedCount()).toBe(0);
+    await segunda.close();
+
+    // Una app que sí escribe reutiliza la bóveda y entonces sí reanuda el diario.
+    const tercera = await pool.open({
+      actor: 'user-1',
+      tenant: 'acme',
+      basePath: '/api/drive-cifrado',
+      source: dummySource,
+    });
+    await tercera.reanudado;
+    expect(fake.resumedCount()).toBe(1);
+    await pool.closeAll();
+  });
 });

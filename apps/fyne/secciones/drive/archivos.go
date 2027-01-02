@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
@@ -48,11 +49,27 @@ type archivos struct {
 	revocarNueva func(context.Context, string) error
 	webdav       func(context.Context) (string, error)
 	correo       func(context.Context) (string, error)
+	// generacion es la marca de sesión compartida (Estado.GeneracionSesion): al volver
+	// a identificarse (Suite.Reidentificar) cambia, y entonces se reintenta tras un
+	// app_password_reauth (D21) sin repetir 403 en cada aviso de apariencia o foco.
+	generacion func() string
+	// avisar se llama fuera del cerrojo cuando cambia pideEntrar.
+	avisar func()
 
 	// Una vuelta cada vez: dos avisos de sesión seguidos no crean dos contraseñas. hecho
 	// es lo último que salió bien: el aviso de sesión llega también por cambiar el tema.
-	mu    sync.Mutex
-	hecho string
+	mu          sync.Mutex
+	hecho       string
+	pideEntrar  atomic.Bool
+	genAviso    string
+	quieroAviso string
+	errReauth   error
+}
+
+// pideVolverAEntrar dice si el alta de File Provider espera a que la persona vuelva a
+// identificarse en Sytue ID (app_password_reauth, D21).
+func (a *archivos) pideVolverAEntrar() bool {
+	return a != nil && a.pideEntrar.Load()
 }
 
 // conectarArchivos sigue la sesión y la elección local. Sólo el host firmado que
@@ -90,6 +107,7 @@ func conectarArchivos(s *sesion.Suite) *archivos {
 			yo, err := cuenta.Me(ctx)
 			return yo.Email, err
 		},
+		generacion: func() string { return s.Estado().GeneracionSesion },
 	}
 	// Cada operación queda ligada a la misma identidad, aunque la sesión compartida
 	// cambie mientras hay una petición a Sytue ID en vuelo.
@@ -104,35 +122,69 @@ func conectarArchivos(s *sesion.Suite) *archivos {
 	return a
 }
 
+func (a *archivos) objetivo(dentro bool) (quiero string, actualDentro, habilitado bool) {
+	if a.dentro != nil {
+		dentro = a.dentro()
+	}
+	habilitado = a.habilitado == nil || a.habilitado()
+	switch {
+	case !habilitado:
+		return "desactivado", dentro, false
+	case dentro:
+		return "dentro " + a.sujeto(), true, true
+	default:
+		return "fuera", false, true
+	}
+}
+
+func (a *archivos) limpiarReauth() bool {
+	a.genAviso, a.quieroAviso, a.errReauth = "", "", nil
+	return a.pideEntrar.Swap(false)
+}
+
 // seguir deja el proveedor como dice la sesión. Los fallos se apuntan y se reintenta en
-// el siguiente aviso o arranque: la app funciona igual sin él.
+// el siguiente aviso o arranque: la app funciona igual sin él. Ante app_password_reauth
+// (D21) no repite el 403 en cada aviso hasta que haya una identificación nueva.
 func (a *archivos) seguir(dentro bool) error {
+	cambio := false
+	defer func() {
+		if cambio && a.avisar != nil {
+			a.avisar()
+		}
+	}()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.preparar != nil {
 		a.preparar()
 	}
 	// Un aviso viejo que esperó al cerrojo no puede volver a abrir la cuenta anterior.
-	if a.dentro != nil {
-		dentro = a.dentro()
-	}
-	habilitado := a.habilitado == nil || a.habilitado()
-	quiero := "fuera"
-	if !habilitado {
-		quiero = "desactivado"
-	}
-	if dentro && habilitado {
-		quiero = "dentro " + a.sujeto()
-	}
+	quiero, dentro, habilitado := a.objetivo(dentro)
 	if a.hecho == quiero {
 		return nil
+	}
+	gen := ""
+	if a.generacion != nil {
+		gen = a.generacion()
+	}
+	if !dentro || !habilitado {
+		cambio = a.limpiarReauth()
+	} else if a.pideEntrar.Load() && a.quieroAviso == quiero && a.generacion != nil && gen == a.genAviso {
+		// Sytue ID ya pidió volver a identificarse y no ha habido un inicio de sesión nuevo.
+		return a.errReauth
 	}
 	ctx, parar := context.WithTimeout(context.Background(), time.Minute)
 	defer parar()
 	if err := a.paso(ctx, dentro); err != nil {
+		if api.PideVolverAEntrar(err) && dentro && habilitado {
+			cambio = !a.pideEntrar.Swap(true)
+			a.genAviso, a.quieroAviso, a.errReauth = gen, quiero, err
+			slog.Info("drive: Archivos espera a que la persona vuelva a entrar en Sytue ID")
+			return err
+		}
 		slog.Warn("drive: Sytue Drive no queda en el Finder ni en Archivos", "error", err)
 		return err
 	}
+	cambio = a.limpiarReauth() || cambio
 	a.hecho = quiero
 	return nil
 }

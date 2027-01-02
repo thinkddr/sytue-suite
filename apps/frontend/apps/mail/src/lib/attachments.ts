@@ -24,9 +24,7 @@ export interface AttachmentPayload {
 export function decodeAttachment(a: AttachmentPayload): OutgoingAttachment {
   const b64 = (a.contentBase64 ?? '').replace(/\s/g, '');
   if (!b64) throw new Error('empty');
-  const bin = atob(b64); // valida el base64 (lanza si es inválido)
-  const content = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) content[i] = bin.charCodeAt(i) & 0xff;
+  const content = Uint8Array.fromBase64(b64); // lanza si el base64 es inválido
   return {
     name: a.name || 'adjunto',
     type: a.type || 'application/octet-stream',

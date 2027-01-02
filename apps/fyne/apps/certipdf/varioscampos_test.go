@@ -314,7 +314,7 @@ func TestRepetirCamposEnOtrasPaginas(t *testing.T) {
 func TestAlinearImagenes(t *testing.T) {
 	p, w, caja, listo := conHerramientaDeImagenes(t)
 	antes := slices.Clone(p.puestas.de[0])
-	p.elegirObjetos(&p.puestas, elegidos{0, []string{antes[2].ID, antes[0].ID}})
+	p.elegirObjetos(&p.puestas, elegidos{pagina: 0, ids: []string{antes[2].ID, antes[0].ID}})
 	menu := menuAlinear(t, p, w)
 	if len(menu) != 10 || menu["Mismo ancho"] != nil || !menu["Distribuir verticalmente"].Inerte {
 		t.Fatalf("se ofrecen %d", len(menu))
@@ -335,7 +335,7 @@ func TestAlinearImagenes(t *testing.T) {
 		t.Errorf("quedan elegidas %d", n)
 	}
 	p.puestas.de[0][0].Fija = true
-	p.elegirObjetos(&p.puestas, elegidos{0, []string{p.puestas.de[0][0].ID}})
+	p.elegirObjetos(&p.puestas, elegidos{pagina: 0, ids: []string{p.puestas.de[0][0].ID}})
 	if ofrece(p.hojas[0].marco.opciones, "Alinear") {
 		t.Error("una fija no se puede mover")
 	}

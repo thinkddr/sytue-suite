@@ -290,7 +290,7 @@
   "error.code.fourEyes": "Nem hagyhat jóvá olyan dokumentumot, amelyet Ön hozott létre, vagy amelynek jóváhagyását Ön kérte.",
   "error.code.importNotSimulable": "Ennek a fájlnak nincs előnézete: csak a CSV-importálás szimulálható.",
   "error.code.invalidAction": "Ez a művelet nem alkalmazható egyszerre több rekordra.",
-  "error.code.invalidBasesConnection": "Ez a Sytue Bases-kapcsolat nem érvényes az ERP-hez: lehet, hogy visszavonták, lejárt, vagy egy másik termékhez vagy szervezethez tartozik.",
+  "error.code.invalidBasesConnection": "Ez a Sytue Dashboards-kapcsolat nem érvényes az ERP-hez: lehet, hogy visszavonták, lejárt, vagy egy másik termékhez vagy szervezethez tartozik.",
   "error.code.invalidCsv": "A fájlt nem sikerült CSV-ként beolvasni.",
   "error.code.invalidIds": "Legfeljebb 500 rekordot válasszon ki exportálásra.",
   "error.code.invalidReport": "Ez a jelentés érvénytelen.",

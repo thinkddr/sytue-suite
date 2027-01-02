@@ -17,6 +17,7 @@ import (
 // que hizo como administradora (una acción de `org.`) ni lo de otra persona, y con la
 // clase pública en vez del nombre interno del log.
 func TestActividadDeLaCuentaEsSoloLaPropia(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, adminTok := l.orgAdmin(t, "acme", "ana@acme.example")
 	ana, err := l.st.GetUserByEmail(l.ctx, "ana@acme.example")
@@ -57,6 +58,7 @@ func TestActividadDeLaCuentaEsSoloLaPropia(t *testing.T) {
 // Renombrar una passkey: la propia cambia de nombre y queda en la actividad; la de
 // otra persona es un 404 y no se toca; un nombre vacío es un 400.
 func TestRenombrarPasskeyPropia(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	_, tok := l.orgAdmin(t, "acme", "ana@acme.example")
 	ana, err := l.st.GetUserByEmail(l.ctx, "ana@acme.example")

@@ -61,6 +61,7 @@ var templateAliases = map[string][]string{
 	"gmail-mail":                {"google-workspace", "google-drive"},
 	"microsoft-mail":            {"microsoft365", "azure", "onedrive"},
 	"slack-chat":                {"slack"},
+	"zoom-rooms":                {"zoom"},
 	"microsoft-teams-chat":      {"microsoft-teams", "microsoft365", "azure", "onedrive"},
 	"google-chat-conversations": {"google-workspace", "google-drive"},
 	"whatsapp-business":         {"meta"},

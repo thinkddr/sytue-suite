@@ -7,11 +7,13 @@ import (
 	"bytes"
 	"context"
 	"maps"
+	"runtime"
 	"slices"
 	"sort"
 	"strconv"
 	"sync"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/pqc"
 )
@@ -25,8 +27,7 @@ import (
 // cambian nunca y se añaden en serie y con `seq` creciente, y el historial se pagina de
 // más nuevo a más viejo con ese `seq` como cursor: basta pedir la cabeza para saber qué
 // hay de nuevo. Lo único que se quita es el contenido de lo eliminado del todo
-// (borrar.go), nunca un índice, así que el catálogo ya visto vale para siempre; si lo que
-// se quitó era la cima del tramo, no se enlaza y se vuelve a leer entero.
+// (borrar.go), nunca un índice, así que el catálogo ya visto vale para siempre (enlaza).
 //
 // SE GUARDAN LOS ÍNDICES Y, CON TOPE, LO PEQUEÑO. El catálogo es lo único que recorre
 // el historial, y de cada página se queda con los registros de índice y tira el resto
@@ -41,16 +42,38 @@ import (
 //     bytes; lo grande, o lo que ya no cabe, queda apuntado solo como visto (su `seq` y
 //     su id), para no abrirlo otra vez al recorrer, y se pide al servidor si hace falta.
 //
-// Es el mismo espejo que el de la web (`record-mirror.ts`, ADR 0086), aquí solo en
-// memoria: Close lo borra. Sirve las mismas páginas que el servidor (mismo corte y
-// mismo cursor) y entrega siempre copias, porque quien lee un registro lo borra al
-// acabar.
+// Es el mismo espejo que el de la web (`record-mirror.ts`, ADR 0086). Close borra lo de
+// memoria; lo que se guarda en el dispositivo para la próxima apertura está en
+// espejo_guardado.go. Sirve las mismas páginas que el servidor (mismo corte y mismo
+// cursor) y entrega siempre copias, porque quien lee un registro lo borra al acabar.
+type semillaCabeza struct {
+	version     int64
+	headSeq     int64
+	headEventID string
+}
+
 type espejo struct {
 	mu sync.Mutex
+	// guardado es la copia del dispositivo; nil, solo memoria.
+	guardado *guardado
+	// cerrado: la bóveda se cerró; ya no se guarda nada.
+	cerrado bool
 	// tramo es lo conocido, de más nuevo a más viejo y sin huecos.
 	tramo []entradaEspejo
 	// completo: el tramo llega hasta el primer registro de la bóveda.
 	completo bool
+	// fresco: el servidor ya dijo cuál es la cabeza desde que se abrió la bóveda. Lo
+	// recuperado del dispositivo no lo es: por encima puede faltar algo.
+	fresco bool
+	// semilla es la versión y cabeza devueltas por PQVaultKeys al abrir (un solo uso).
+	semilla *semillaCabeza
+	// version es la última versión confirmada en el servidor para el tramo actual.
+	version int64
+	// generacion y reescrituras identifican el estado del tramo para CatalogTailReader.
+	generacion   uint64
+	reescrituras uint64
+	// cambios cuenta las entradas que entraron o salieron del tramo sin guardarse.
+	cambios int
 	// porID son los índices del tramo.
 	porID map[string]storage.Record
 	// contenidos son registros del tramo que no son índice y son pequeños, con tope.
@@ -184,14 +207,26 @@ func (e *espejo) vaciarSueltos() {
 	e.bytesSueltos = 0
 }
 
-// indexar apunta por id los registros de unas entradas nuevas del tramo. Con el cerrojo.
+// marcaEliminado es lo que lleva el commit de un objeto eliminado del todo. Una cadena de
+// los metadatos no puede contenerlo: sus comillas irían escapadas.
+var marcaEliminado = []byte(`"state":"deleted"`)
+
+// indexar apunta por id los registros de unas entradas nuevas del tramo. De un objeto que
+// consta como eliminado (quizá desde otro equipo) se olvida lo que se recordara de su
+// contenido: si hiciera falta, se vuelve a pedir. Con el cerrojo.
 func (e *espejo) indexar(entradas []entradaEspejo) {
 	if e.porID == nil {
 		e.porID = map[string]storage.Record{}
 	}
+	e.cambios += len(entradas)
+	eliminados := map[string]bool{}
+	defer func() { e.olvidarContenidos(eliminados) }()
 	for _, entrada := range entradas {
 		if entrada.registro == nil {
 			continue
+		}
+		if bytes.Contains(entrada.registro.Payload, marcaEliminado) {
+			eliminados[entrada.registro.ObjectID] = true
 		}
 		e.porID[entrada.id] = *entrada.registro
 		if suelto, ok := e.sueltos[entrada.id]; ok {
@@ -202,6 +237,28 @@ func (e *espejo) indexar(entradas []entradaEspejo) {
 	}
 }
 
+// olvidarContenidos borra lo que se recuerda del contenido de esos objetos. Con el cerrojo.
+func (e *espejo) olvidarContenidos(objetos map[string]bool) {
+	if len(objetos) == 0 {
+		return
+	}
+	for id, r := range e.contenidos {
+		if objetos[r.ObjectID] {
+			e.bytesContenidos -= len(r.Payload)
+			clear(r.Payload)
+			delete(e.contenidos, id)
+		}
+	}
+}
+
+// descartarSemilla invalida la cabeza inicial tras una escritura local.
+func (e *espejo) descartarSemilla() {
+	e.mu.Lock()
+	e.semilla = nil
+	e.version = 0
+	e.mu.Unlock()
+}
+
 // olvidar tira el tramo: lo guardado no es de este historial. Con el cerrojo.
 func (e *espejo) olvidar() {
 	for _, entrada := range e.tramo {
@@ -209,7 +266,8 @@ func (e *espejo) olvidar() {
 			clear(entrada.registro.Payload)
 		}
 	}
-	e.tramo, e.completo = nil, false
+	e.tramo, e.completo, e.version = nil, false, 0
+	e.reescrituras++
 	clear(e.porID)
 	for id, r := range e.contenidos {
 		clear(r.Payload)
@@ -222,6 +280,7 @@ func (e *espejo) olvidar() {
 func (e *espejo) vaciar() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	e.cerrado = true
 	e.olvidar()
 	e.vaciarSueltos()
 }
@@ -231,7 +290,18 @@ func (e *espejo) vaciar() {
 func (e *espejo) quitar(ids map[string]bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	e.quitarDelTramo(ids)
+}
+
+// quitarDelTramo es quitar con el cerrojo.
+func (e *espejo) quitarDelTramo(ids map[string]bool) {
+	antes := len(e.tramo)
 	e.tramo = slices.DeleteFunc(e.tramo, func(entrada entradaEspejo) bool { return ids[entrada.id] })
+	if quitados := antes - len(e.tramo); quitados > 0 {
+		e.cambios += quitados
+		e.reescrituras++
+		e.version = 0
+	}
 	for id := range ids {
 		if r, ok := e.contenidos[id]; ok {
 			e.bytesContenidos -= len(r.Payload)
@@ -252,7 +322,7 @@ func (e *espejo) quitar(ids map[string]bool) {
 func (e *espejo) ausentes(ids map[string]bool) map[string]bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if !e.completo || len(ids) == 0 {
+	if !e.completo || !e.fresco || len(ids) == 0 {
 		return nil
 	}
 	faltan := maps.Clone(ids)
@@ -264,13 +334,31 @@ func (e *espejo) ausentes(ids map[string]bool) map[string]bool {
 
 // paginaDelServidor pide una página y la comprueba: de esta bóveda y de más nuevo a más
 // viejo, con el `seq` del último como cursor si queda más.
-func (v *Vault) paginaDelServidor(ctx context.Context, cursor string) ([]paginaCruda, string, error) {
-	page, err := v.server.PQVaultRecords(ctx, v.scope, v.vaultID, cursor, paginaServidor)
+func (v *Vault) paginaDelServidor(ctx context.Context, cursor string) ([]paginaCruda, string, int64, error) {
+	return v.paginaDelServidorConMin(ctx, cursor, 0)
+}
+
+func (v *Vault) paginaDelServidorConMin(ctx context.Context, cursor string, minSeq int64) ([]paginaCruda, string, int64, error) {
+	var (
+		page api.PQVaultRecordPage
+		err  error
+	)
+	if minSeq > 0 {
+		if ranged, ok := v.server.(interface {
+			PQVaultRecordsRange(context.Context, storage.Scope, string, string, int64, int) (api.PQVaultRecordPage, error)
+		}); ok {
+			page, err = ranged.PQVaultRecordsRange(ctx, v.scope, v.vaultID, cursor, minSeq, paginaServidor)
+		} else {
+			page, err = v.server.PQVaultRecords(ctx, v.scope, v.vaultID, cursor, paginaServidor)
+		}
+	} else {
+		page, err = v.server.PQVaultRecords(ctx, v.scope, v.vaultID, cursor, paginaServidor)
+	}
 	if err != nil {
-		return nil, "", err
+		return nil, "", 0, err
 	}
 	if len(page.Entries) > paginaServidor {
-		return nil, "", storage.ErrRecord
+		return nil, "", 0, storage.ErrRecord
 	}
 	anterior, _ := cursorEspejo(cursor)
 	out := make([]paginaCruda, 0, len(page.Entries))
@@ -278,23 +366,23 @@ func (v *Vault) paginaDelServidor(ctx context.Context, cursor string) ([]paginaC
 	for _, item := range page.Entries {
 		ref := storage.Reference{RoomID: item.VaultID, EventID: item.EventID}
 		if item.VaultID != v.vaultID || !ref.Valid() {
-			return nil, "", ErrIdentity
+			return nil, "", 0, ErrIdentity
 		}
 		if item.Seq < 1 || item.Seq >= anterior || vistos[item.EventID] {
-			return nil, "", storage.ErrRecord
+			return nil, "", 0, storage.ErrRecord
 		}
 		vistos[item.EventID] = true
 		anterior = item.Seq
 		wire, found, err := pqc.DecodeStorageMessage(item.Payload)
 		if err != nil || !found {
-			return nil, "", storage.ErrRecord
+			return nil, "", 0, storage.ErrRecord
 		}
 		out = append(out, paginaCruda{seq: item.Seq, ref: ref, wire: wire})
 	}
 	if page.NextCursor != "" && (len(out) == 0 || page.NextCursor != strconv.FormatInt(out[len(out)-1].seq, 10)) {
-		return nil, "", storage.ErrRecord
+		return nil, "", 0, storage.ErrRecord
 	}
-	return out, page.NextCursor, nil
+	return out, page.NextCursor, page.Version, nil
 }
 
 type paginaCruda struct {
@@ -303,97 +391,141 @@ type paginaCruda struct {
 	wire pqc.StorageWire
 }
 
-// abrirPagina abre y comprueba las entradas de una página. Nada de ella se da por
-// bueno hasta que abre toda: un registro que no abre corta la lectura.
+// abridores es cuántos registros se abren a la vez. Abrir es CPU (y red, si el registro
+// va partido): uno detrás de otro, la primera lectura de una bóveda usaba un solo núcleo.
+var abridores = min(runtime.GOMAXPROCS(0), 8)
+
+// abrirPagina abre y comprueba las entradas de una página, varias a la vez. Nada de ella
+// se da por bueno hasta que abre toda: un registro que no abre corta la lectura. Con el
+// cerrojo del espejo.
+//
+// El papel de un registro va dentro del sobre cifrado, así que hay que abrirlo una vez
+// para saberlo. De lo que no es de índice, que el catálogo no usa, la entrada queda sin
+// registro y se recuerda aparte lo pequeño (guardarContenido). Lo que esta misma bóveda
+// acaba de publicar o de leer ya está abierto y comprobado (sueltos).
 func (v *Vault) abrirPagina(ctx context.Context, crudas []paginaCruda) ([]entradaEspejo, error) {
-	out := make([]entradaEspejo, 0, len(crudas))
-	fallo := func(err error) ([]entradaEspejo, error) {
-		for _, entrada := range out {
-			if entrada.registro != nil {
-				clear(entrada.registro.Payload)
+	e := &v.espejo
+	abiertos := make([]*storage.Record, len(crudas))
+	// El primer fallo para a los demás y es el que se cuenta, no los que él provoca.
+	vida, parar := context.WithCancelCause(ctx)
+	defer parar(nil)
+	turnos := make(chan struct{}, abridores)
+	var grupo sync.WaitGroup
+	for i, cruda := range crudas {
+		if cruda.wire.Kind == "fragment" {
+			continue
+		}
+		if suelto, ok := e.sueltos[cruda.ref.EventID]; ok {
+			record := clonarRegistro(suelto)
+			abiertos[i] = &record
+			continue
+		}
+		turnos <- struct{}{}
+		grupo.Go(func() {
+			defer func() { <-turnos }()
+			if vida.Err() != nil {
+				return
+			}
+			record, err := v.open(vida, cruda.ref, cruda.wire)
+			if err != nil {
+				parar(err)
+				return
+			}
+			abiertos[i] = &record
+		})
+	}
+	grupo.Wait()
+	if err := context.Cause(vida); err != nil {
+		for _, record := range abiertos {
+			if record != nil {
+				clear(record.Payload)
 			}
 		}
 		return nil, err
 	}
-	for _, cruda := range crudas {
-		entrada := entradaEspejo{seq: cruda.seq, id: cruda.ref.EventID}
-		if cruda.wire.Kind != "fragment" {
-			registro, err := v.indiceDe(ctx, cruda)
-			if err != nil {
-				return fallo(err)
-			}
-			entrada.registro = registro
+	out := make([]entradaEspejo, len(crudas))
+	for i, cruda := range crudas {
+		out[i] = entradaEspejo{seq: cruda.seq, id: cruda.ref.EventID}
+		switch record := abiertos[i]; {
+		case record == nil:
+		case record.Role == rolIndice:
+			out[i].registro = record
+		default:
+			e.guardarContenido(cruda.ref.EventID, *record)
 		}
-		out = append(out, entrada)
 	}
 	return out, nil
 }
 
-// indiceDe abre una entrada del historial y devuelve su registro si es de índice; nil
-// si es de otro papel, que el catálogo no usa (lo pequeño se recuerda aparte, ver
-// guardarContenido). El papel va dentro del sobre cifrado, así que hay que abrirlo
-// una vez para saberlo; lo que esta misma bóveda acaba de publicar o de leer ya está
-// abierto y comprobado (sueltos). Con el cerrojo del espejo.
-func (v *Vault) indiceDe(ctx context.Context, cruda paginaCruda) (*storage.Record, error) {
-	e := &v.espejo
-	id := cruda.ref.EventID
-	if suelto, ok := e.sueltos[id]; ok {
-		if suelto.Role != rolIndice {
-			e.guardarContenido(id, clonarRegistro(suelto))
-			return nil, nil //nolint:nilnil // «No es un índice» no es un error: es lo normal.
+// enlaza dice si `cruda`, lo más nuevo del servidor que no es más nuevo que el tramo, está
+// en él. Lo de encima ya no lo da el servidor: vale solo si no era de índice, que es lo
+// que se elimina del todo desde otro equipo, y entonces se olvida también aquí. Un índice
+// no se borra nunca: si falta uno, el historial es otro. Con el cerrojo.
+func (e *espejo) enlaza(cruda paginaCruda) bool {
+	en := e.indiceBajo(cruda.seq + 1)
+	if en == len(e.tramo) || e.tramo[en].seq != cruda.seq || e.tramo[en].id != cruda.ref.EventID {
+		return false
+	}
+	faltan := map[string]bool{}
+	for _, entrada := range e.tramo[:en] {
+		if entrada.registro != nil {
+			return false
 		}
-		record := clonarRegistro(suelto)
-		return &record, nil
+		faltan[entrada.id] = true
 	}
-	record, err := v.open(ctx, cruda.ref, cruda.wire)
-	if err != nil {
-		return nil, err
+	if len(faltan) > 0 {
+		e.quitarDelTramo(faltan)
 	}
-	if record.Role != rolIndice {
-		e.guardarContenido(id, record)
-		return nil, nil //nolint:nilnil // Ídem.
+	return true
+}
+
+func (e *espejo) coincideSemilla(s *semillaCabeza) bool {
+	if s == nil || s.version <= 0 || !e.completo || e.version != s.version {
+		return false
 	}
-	return &record, nil
+	if s.headSeq == 0 {
+		return len(e.tramo) == 0 && s.headEventID == ""
+	}
+	return len(e.tramo) > 0 && e.tramo[0].seq == s.headSeq && e.tramo[0].id == s.headEventID
 }
 
 // refrescarCabeza pregunta al servidor por la cabeza y enlaza lo nuevo con lo que ya
 // se tenía. Con el cerrojo del espejo.
 func (v *Vault) refrescarCabeza(ctx context.Context) error {
 	e := &v.espejo
-	var frescas []entradaEspejo
+	semilla := e.semilla
+	e.semilla = nil
+	if e.coincideSemilla(semilla) {
+		e.fresco = true
+		return nil
+	}
+	var minSeq int64
+	if semilla != nil && len(e.tramo) > 0 && semilla.headSeq > e.tramo[0].seq {
+		minSeq = e.tramo[0].seq
+	}
+	var (
+		frescas       []entradaEspejo
+		versionCabeza int64
+	)
 	cursor := ""
-	enlazado, fin := false, false
+	var enlazado, fin bool
 	for {
-		crudas, siguiente, err := v.paginaDelServidor(ctx, cursor)
+		crudas, siguiente, ver, err := v.pedirPaginaCabeza(ctx, cursor, minSeq)
 		if err != nil {
 			return err
 		}
-		nuevas := crudas
-		if len(e.tramo) > 0 {
-			cima := e.tramo[0]
-			if en := slices.IndexFunc(crudas, func(c paginaCruda) bool { return c.seq <= cima.seq }); en >= 0 {
-				if crudas[en].seq == cima.seq && crudas[en].ref.EventID == cima.id {
-					nuevas, enlazado = crudas[:en], true
-				} else {
-					// Lo guardado no es de este historial: no vale nada de ello.
-					e.olvidar()
-				}
-			}
+		if cursor == "" && ver > 0 {
+			versionCabeza = ver
 		}
+		var nuevas []paginaCruda
+		nuevas, enlazado = e.enlazarPagina(crudas)
 		abiertas, err := v.abrirPagina(ctx, nuevas)
 		if err != nil {
 			return err
 		}
 		frescas = append(frescas, abiertas...)
-		if enlazado {
-			break
-		}
-		if siguiente == "" {
-			fin = true
-			break
-		}
-		// Sin nada con lo que enlazar basta esta página: el resto se pide por abajo.
-		if len(e.tramo) == 0 {
+		if enlazado || siguiente == "" || len(e.tramo) == 0 {
+			fin = !enlazado && siguiente == ""
 			break
 		}
 		cursor = siguiente
@@ -408,7 +540,66 @@ func (v *Vault) refrescarCabeza(ctx context.Context) error {
 		e.tramo, e.completo = frescas, fin
 	}
 	e.indexar(frescas)
+	e.actualizarVersionCabeza(semilla, versionCabeza)
+	e.fresco = true
 	return nil
+}
+
+func (v *Vault) pedirPaginaCabeza(ctx context.Context, cursor string, minSeq int64) ([]paginaCruda, string, int64, error) {
+	if cursor != "" || minSeq <= 0 {
+		return v.paginaDelServidor(ctx, cursor)
+	}
+	crudas, siguiente, ver, err := v.paginaDelServidorConMin(ctx, "", minSeq)
+	if err != nil {
+		return nil, "", 0, err
+	}
+	// Si el ancla no apareció en la respuesta acotada (p. ej. borrada), caemos al
+	// recorrido normal sin `min_seq`.
+	e := &v.espejo
+	if siguiente == "" && len(e.tramo) > 0 && !slices.ContainsFunc(crudas, func(c paginaCruda) bool { return c.seq <= e.tramo[0].seq }) {
+		return v.paginaDelServidor(ctx, "")
+	}
+	return crudas, siguiente, ver, nil
+}
+
+func (e *espejo) enlazarPagina(crudas []paginaCruda) ([]paginaCruda, bool) {
+	if len(e.tramo) == 0 {
+		return crudas, false
+	}
+	cima := e.tramo[0].seq
+	en := slices.IndexFunc(crudas, func(c paginaCruda) bool { return c.seq <= cima })
+	if en < 0 {
+		return crudas, false
+	}
+	if e.enlaza(crudas[en]) {
+		return crudas[:en], true
+	}
+	// Lo guardado no es de este historial: no vale nada de ello.
+	e.olvidar()
+	return crudas, false
+}
+
+func (e *espejo) actualizarVersionCabeza(semilla *semillaCabeza, versionCabeza int64) {
+	versionConfirmada := versionCabeza
+	if versionConfirmada == 0 && semilla != nil && semilla.version > 0 {
+		var cima *entradaEspejo
+		if len(e.tramo) > 0 {
+			cima = &e.tramo[0]
+		}
+		if (semilla.headSeq == 0 && cima == nil) || (cima != nil && cima.seq == semilla.headSeq && cima.id == semilla.headEventID) {
+			versionConfirmada = semilla.version
+		}
+	}
+	if versionConfirmada <= 0 {
+		e.version = 0
+		return
+	}
+	if e.version != versionConfirmada {
+		e.version = versionConfirmada
+		if e.completo && e.cambios == 0 {
+			e.cambios = 1
+		}
+	}
 }
 
 // extenderAbajo pide la página siguiente por debajo del tramo. Con el cerrojo.
@@ -423,7 +614,7 @@ func (v *Vault) extenderAbajo(ctx context.Context) error {
 		}
 		return nil
 	}
-	crudas, siguiente, err := v.paginaDelServidor(ctx, strconv.FormatInt(e.tramo[len(e.tramo)-1].seq, 10))
+	crudas, siguiente, _, err := v.paginaDelServidor(ctx, strconv.FormatInt(e.tramo[len(e.tramo)-1].seq, 10))
 	if err != nil {
 		return err
 	}

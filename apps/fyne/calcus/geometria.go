@@ -6,9 +6,11 @@ package calcus
 import (
 	"maps"
 	"math"
-	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Las MEDIDAS PROPIAS de filas y columnas: los anchos y altos de un .xlsx o un .ods, y los
@@ -75,7 +77,7 @@ func indiceEn(pos []float32, x float32) int {
 }
 
 // reMedida es lo que se teclea en «Ancho de columna…»: «120», «120px» o «120,5».
-var reMedida = regexp.MustCompile(`^(\d+(?:[.,]\d+)?)\s*(?:px)?$`)
+var reMedida = expresion.Perezosa(`^(\d+(?:[.,]\d+)?)\s*(?:px)?$`)
 
 // medidaPedida es lo que pide `colwidth`/`rowheight`: unos px o el autoajuste.
 type medidaPedida struct {
@@ -177,32 +179,48 @@ func altoDeLineas(lineas int, px float32) float32 {
 // lineasAjustadas son las líneas en las que se lee `texto` en `ancho` px: parte por los
 // espacios, y una palabra que no cabe entera, por donde toque.
 func lineasAjustadas(texto string, ancho float32, medir func(string) float32) []string {
-	var out []string
-	cabe := func(s string) bool { return medir(strings.TrimRight(s, " \t")) <= ancho }
+	partes := partirLineas(texto, ancho, func(i, j int) float32 { return medir(texto[i:j]) })
+	out := make([]string, len(partes))
+	for i, p := range partes {
+		out[i] = texto[p[0]:p[1]]
+	}
+	return out
+}
+
+// partirLineas es lineasAjustadas en octetos del texto, que es lo que hace falta saber para medir un
+// trozo que no lleva todo la misma letra.
+func partirLineas(texto string, ancho float32, medir func(i, j int) float32) [][2]int {
+	var out [][2]int
+	cabe := func(i, j int) bool { return medir(i, i+len(strings.TrimRight(texto[i:j], " \t"))) <= ancho }
+	ini := 0 // donde empieza el párrafo
 	for parrafo := range strings.SplitSeq(texto, "\n") {
-		if ancho <= 0 || medir(parrafo) <= ancho {
-			out = append(out, parrafo)
+		fin := ini + len(parrafo)
+		if ancho <= 0 || medir(ini, fin) <= ancho {
+			out = append(out, [2]int{ini, fin})
+			ini = fin + 1
 			continue
 		}
-		actual := ""
+		a, b := ini, ini // la línea que se va llenando
 		for palabra := range strings.SplitAfterSeq(parrafo, " ") {
-			if cabe(actual + palabra) {
-				actual += palabra
+			if cabe(a, b+len(palabra)) {
+				b += len(palabra)
 				continue
 			}
-			if actual != "" {
-				out = append(out, actual)
+			if b > a {
+				out = append(out, [2]int{a, b})
 			}
-			actual = ""
+			a = b
 			for _, letra := range palabra {
-				if actual != "" && !cabe(actual+string(letra)) {
-					out = append(out, actual)
-					actual = ""
+				n := utf8.RuneLen(letra)
+				if b > a && !cabe(a, b+n) {
+					out = append(out, [2]int{a, b})
+					a = b
 				}
-				actual += string(letra)
+				b += n
 			}
 		}
-		out = append(out, actual)
+		out = append(out, [2]int{a, b})
+		ini = fin + 1
 	}
 	return out
 }

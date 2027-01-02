@@ -10,6 +10,7 @@ import type { Notification } from '@sytue/api-clients';
 import { catalogs } from '@sytue/i18n';
 import {
   abrirAviso,
+  alCambiarDatos,
   alLlegarAviso,
   conectarAvisos,
   esConcesion,
@@ -910,6 +911,11 @@ describe('cuerpoAviso', () => {
     expect(cuerpoAviso('es', n)).toMatch(/2026|oct/);
     expect(cuerpoAviso('es', aviso('a', { body: 'hola' }))).toBe('hola');
   });
+
+  it('un día completo es su fecha, sin hora, y el lugar va detrás', () => {
+    const params = { start: '2026-10-01T00:00:00Z', all_day: '1', location: ' Sala 2 ' };
+    expect(cuerpoAviso('es', aviso('a', { body: '', params }))).toBe('1 oct 2026 · Sala 2');
+  });
 });
 
 describe('destinoAviso', () => {
@@ -948,6 +954,53 @@ describe('el flujo del Hub, para la página (desbloqueo en vivo de la franja)', 
     quitar();
     d.flujos[0]?.emitir('notification', JSON.stringify(aviso('d'))); // ya sin oyente
     expect(oidos).toEqual(['c']);
+    avisos.cerrar();
+    g.window = habia;
+  });
+
+  // VISTO EN ROJO sin el oyente de `datos`, sin comparar el producto y sin `saludado`
+  // (el primer saludo ya hacía releer lo que se acababa de cargar).
+  it('la señal de cambios le llega a la pantalla de SU producto, y al volver el flujo a todas', async () => {
+    const g = globalThis as { window?: EventTarget };
+    const habia = g.window;
+    g.window ??= new EventTarget();
+    const oidos: string[] = [];
+    const quitar = [
+      alCambiarDatos('calendar', () => oidos.push('calendar')),
+      alCambiarDatos('mail', () => oidos.push('mail')),
+    ];
+    const d = hubDoble([], 0);
+    const esperas: (() => void)[] = [];
+    const avisos = conectarAvisos(d.hub, () => undefined, {
+      limite: 30,
+      programar: (fn) => {
+        esperas.push(fn);
+        return () => undefined;
+      },
+    });
+    await tick();
+    const flujo = d.flujos[0];
+    flujo?.emitir('ready', '{}');
+    expect(oidos).toEqual([]); // el primer saludo: la pantalla acaba de cargar
+    flujo?.emitir('datos', '{"producto":"calendar"}');
+    expect(oidos).toEqual(['calendar']);
+    flujo?.emitir('datos', 'esto no es JSON');
+    flujo?.emitir('datos', '{}');
+    flujo?.emitir('datos', '{"producto":"drive"}');
+    expect(oidos).toEqual(['calendar']);
+    // Un aviso de Calendar (una invitación) también es un cambio suyo.
+    flujo?.emitir('notification', JSON.stringify(aviso('inv', { source: 'calendar' })));
+    expect(oidos).toEqual(['calendar', 'calendar']);
+
+    flujo?.emitir('error');
+    for (const fn of esperas.splice(0)) fn();
+    await tick();
+    d.flujos[1]?.emitir('ready', '{}');
+    expect(oidos.slice(2)).toEqual(['calendar', 'mail']);
+
+    for (const q of quitar) q();
+    d.flujos[1]?.emitir('datos', '{"producto":"calendar"}');
+    expect(oidos).toHaveLength(4);
     avisos.cerrar();
     g.window = habia;
   });

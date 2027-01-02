@@ -6,10 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/cuentas/chat"
 )
 
 // External conversations stay in the consenting actor's provider account. Native
@@ -24,12 +28,13 @@ type ExternalChatCapabilities struct {
 	E2EE        bool `json:"e2ee"`
 }
 type ExternalChatAccount struct {
-	InstanceID    string `json:"instance_id"`
-	Provider      string `json:"provider"`
-	Name          string `json:"name"`
-	Connected     bool   `json:"connected"`
-	WorkspaceName string `json:"workspace_name"`
-	AccountID     string `json:"account_id"`
+	PendingConsent bool   `json:"pending_consent,omitempty"`
+	InstanceID     string `json:"instance_id"`
+	Provider       string `json:"provider"`
+	Name           string `json:"name"`
+	Connected      bool   `json:"connected"`
+	WorkspaceName  string `json:"workspace_name"`
+	AccountID      string `json:"account_id"`
 }
 type ExternalChatProvider struct {
 	Provider      string                   `json:"provider"`
@@ -43,16 +48,17 @@ type ExternalChatAccounts struct {
 	Meetings  []ExternalMeeting      `json:"meetings"`
 }
 
-// ExternalMeeting is the exact personal Google Meet or Teams meeting account.
+// ExternalMeeting is the exact personal Google Meet, Zoom or Teams meeting account.
 type ExternalMeeting struct {
-	Provider      string `json:"provider"`
-	Name          string `json:"name,omitempty"`
-	Available     bool   `json:"available"`
-	Connected     bool   `json:"connected"`
-	InstanceID    string `json:"instance_id"`
-	AccountID     string `json:"account_id"`
-	E2EERequired  bool   `json:"e2ee_required"`
-	DisabledByOrg bool   `json:"disabled_by_org"`
+	PendingConsent bool   `json:"pending_consent,omitempty"`
+	Provider       string `json:"provider"`
+	Name           string `json:"name,omitempty"`
+	Available      bool   `json:"available"`
+	Connected      bool   `json:"connected"`
+	InstanceID     string `json:"instance_id"`
+	AccountID      string `json:"account_id"`
+	E2EERequired   bool   `json:"e2ee_required"`
+	DisabledByOrg  bool   `json:"disabled_by_org"`
 }
 
 type ExternalMeetingResult struct {
@@ -68,21 +74,36 @@ type ExternalChatChannel struct {
 	Kind         string                   `json:"kind"`
 	Capabilities ExternalChatCapabilities `json:"capabilities"`
 }
+type ExternalChannelSelection struct {
+	All bool     `json:"all"`
+	IDs []string `json:"ids"`
+}
+
+func (i *Integraciones) SaveExternalChannels(ctx context.Context, instance string, selection ExternalChannelSelection) (ExternalChannelSelection, error) {
+	return PostJSON[ExternalChannelSelection](ctx, i.c, ruta("/external-conversations/", instance, "/channels"), selection)
+}
+
 type ExternalChatChannels struct {
-	Items      []ExternalChatChannel `json:"items"`
-	NextCursor string                `json:"next_cursor"`
+	Selection  *ExternalChannelSelection `json:"selection,omitempty"`
+	Items      []ExternalChatChannel     `json:"items"`
+	NextCursor string                    `json:"next_cursor"`
+}
+type ExternalChatFile struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 type ExternalChatMessage struct {
-	ID         string    `json:"id"`
-	RemoteID   string    `json:"remote_id"`
-	AuthorID   string    `json:"author_id"`
-	AuthorName string    `json:"author_name"`
-	Text       string    `json:"text"`
-	CreatedAt  time.Time `json:"created_at"`
-	ThreadID   string    `json:"thread_id"`
-	ReplyCount int       `json:"reply_count"`
-	Edited     bool      `json:"edited"`
-	Owned      bool      `json:"owned"`
+	Files      []ExternalChatFile `json:"files,omitempty"`
+	ID         string             `json:"id"`
+	RemoteID   string             `json:"remote_id"`
+	AuthorID   string             `json:"author_id"`
+	AuthorName string             `json:"author_name"`
+	Text       string             `json:"text"`
+	CreatedAt  time.Time          `json:"created_at"`
+	ThreadID   string             `json:"thread_id"`
+	ReplyCount int                `json:"reply_count"`
+	Edited     bool               `json:"edited"`
+	Owned      bool               `json:"owned"`
 }
 type ExternalChatMessages struct {
 	Items        []ExternalChatMessage    `json:"items"`
@@ -109,12 +130,22 @@ func (i *Integraciones) ExternalChatAccounts(ctx context.Context) (ExternalChatA
 // ExternalChatStart uses the personal gateway flow; generic instance creation is
 // reserved for organisation administration and must not be used here.
 func (i *Integraciones) ExternalChatStart(ctx context.Context, provider, instance string) (OAuthAuthorization, error) {
+	if provider == "zoom" {
+		return i.externalConsent(ctx, provider, instance, "chat")
+	}
 	return i.externalConsent(ctx, provider, instance, "")
 }
 
+func (i *Integraciones) ExternalTeamsChannelsStart(ctx context.Context, instance string) (OAuthAuthorization, error) {
+	if instance == "" {
+		return OAuthAuthorization{}, ErrOAuthState
+	}
+	return i.externalConsent(ctx, "microsoft-teams", instance, "channels")
+}
+
 func (i *Integraciones) ExternalMeetingStart(ctx context.Context, provider, instance string) (OAuthAuthorization, error) {
-	if provider == "google-meet" {
-		return i.ExternalChatStart(ctx, provider, instance)
+	if provider == "google-meet" || provider == "zoom" {
+		return i.externalConsent(ctx, provider, instance, "")
 	}
 	if provider != "microsoft-teams" {
 		return OAuthAuthorization{}, ErrOAuthState
@@ -125,6 +156,8 @@ func (i *Integraciones) ExternalMeetingStart(ctx context.Context, provider, inst
 func (i *Integraciones) externalConsent(ctx context.Context, provider, instance, purpose string) (OAuthAuthorization, error) {
 	var host string
 	switch provider {
+	case "zoom":
+		host = "zoom.us"
 	case "slack":
 		host = "slack.com"
 	case "microsoft-teams":
@@ -208,20 +241,43 @@ func (i *Integraciones) ExternalMeetingCreate(ctx context.Context, instance ...s
 	if len(instance) == 1 {
 		account = instance[0]
 	}
+	return i.PersonalMeeting(ctx, "google-meet", account)
+}
+
+// PersonalMeeting crea una reunión por consentimiento, sin cambiar de proveedor
+// si la cuenta no está disponible. Teams tiene su propia confirmación protegida.
+func (i *Integraciones) PersonalMeeting(ctx context.Context, provider, account string) (string, error) {
+	if provider != "google-meet" && (provider != "zoom" || account == "") {
+		return "", ErrOAuthState
+	}
 	result, err := PostJSON[struct {
 		URL string `json:"url"`
 	}](ctx, i.c, "/external-conversations/meeting", struct {
 		Provider string `json:"provider"`
 		Instance string `json:"instance_id,omitempty"`
-	}{"google-meet", account})
+	}{provider, account})
 	if err != nil {
 		return "", err
+	}
+	if provider == "zoom" {
+		return chat.EnlaceZoom(result.URL)
 	}
 	u, err := url.Parse(result.URL)
 	if err != nil || u.Scheme != "https" || u.Host != "meet.google.com" || u.User != nil {
 		return "", fmt.Errorf("integraciones: enlace de Meet no válido")
 	}
 	return u.String(), nil
+}
+
+type ExternalChatActivity struct {
+	At       int64          `json:"at"`
+	Incoming bool           `json:"incoming"`
+	Unread   map[string]int `json:"unread"`
+	Offset   int            `json:"offset"`
+}
+
+func (i *Integraciones) ExternalActivity(ctx context.Context, instance string, since int64, offset int) (ExternalChatActivity, error) {
+	return JSON[ExternalChatActivity](ctx, i.c, Request{Path: ruta("/external-conversations/", instance, "/activity"), Query: url.Values{"since": {strconv.FormatInt(since, 10)}, "offset": {strconv.Itoa(offset)}}})
 }
 
 func (i *Integraciones) ExternalChatChannels(ctx context.Context, instance, cursor string) (ExternalChatChannels, error) {
@@ -254,4 +310,54 @@ func (i *Integraciones) ExternalChatDisconnect(ctx context.Context, instance str
 		return err
 	}
 	return res.Body.Close()
+}
+
+type ExternalContact struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Email string `json:"email"`
+}
+type ExternalContacts struct {
+	Items      []ExternalContact `json:"items"`
+	NextCursor string            `json:"next_cursor"`
+}
+
+func (i *Integraciones) ExternalContacts(ctx context.Context, instance, cursor string) (ExternalContacts, error) {
+	return JSON[ExternalContacts](ctx, i.c, Request{Path: ruta("/external-conversations/", instance, "/contacts"), Query: url.Values{"cursor": {cursor}}})
+}
+
+func (i *Integraciones) ExternalDirect(ctx context.Context, instance, id string) (ExternalChatChannel, error) {
+	return PostJSON[ExternalChatChannel](ctx, i.c, ruta("/external-conversations/", instance, "/direct"), map[string]string{"contact_id": id})
+}
+
+const (
+	ExternalChatMaxFiles = 5
+	ExternalChatMaxMB    = 20
+)
+
+func (i *Integraciones) ExternalChatUpload(ctx context.Context, instance string, in ExternalChatWrite, files []ArchivoFormulario) (ExternalChatMessage, error) {
+	total := 0
+	if len(files) == 0 || len(files) > ExternalChatMaxFiles {
+		return ExternalChatMessage{}, errors.New("chat: invalid attachment count")
+	}
+	for _, f := range files {
+		total += len(f.Datos)
+		if f.Campo != "file" || f.Nombre == "" || strings.ContainsAny(f.Nombre, "/\\\r\n\x00") || len(f.Datos) == 0 || total > ExternalChatMaxMB<<20 {
+			return ExternalChatMessage{}, errors.New("chat: invalid file")
+		}
+	}
+	req, err := formularioArchivos(ruta("/external-conversations/", instance, "/files"), url.Values{"remote_id": {in.RemoteID}, "thread_id": {in.ThreadID}, "text": {in.Text}}, files)
+	if err != nil {
+		return ExternalChatMessage{}, err
+	}
+	return JSON[ExternalChatMessage](ctx, i.c, req)
+}
+
+func (i *Integraciones) ExternalChatDownload(ctx context.Context, instance, remote, message, file, thread string) (io.ReadCloser, error) {
+	q := url.Values{"remote_id": {remote}, "message_id": {message}, "file_id": {file}, "thread_id": {thread}}
+	resp, err := i.c.Do(ctx, Request{Path: ruta("/external-conversations/", instance, "/files"), Query: q})
+	if err != nil {
+		return nil, err
+	}
+	return resp.Body, nil
 }

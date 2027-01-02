@@ -34,6 +34,7 @@ import {
   type IdColorDeUsuario,
 } from '@sytue/config';
 import { useI18n } from '@sytue/i18n/preact';
+import { useSesionCaida } from '@sytue/shell';
 import type { SensitivityLabel, SensitivityLabelInput } from '../lib/types.js';
 
 export interface SensitivityLabelWizardProps {
@@ -149,6 +150,10 @@ export default function SensitivityLabelWizard({
     form.block ? 'wizard.label.effect.summaryBlock' : 'wizard.label.effect.summaryInform',
   );
 
+  // Con la sesión caída, guardar no es «No se pudo guardar»: es volver a entrar, en otra
+  // pestaña para no perder la etiqueta ya redactada (useSesionCaida).
+  const sesion = useSesionCaida();
+
   async function save() {
     if (busy) return;
     setBusy(true);
@@ -160,7 +165,7 @@ export default function SensitivityLabelWizard({
       block_external_share: form.block,
     };
     try {
-      const res = await fetch(
+      const res = await sesion.mandar(
         editing
           ? `/api/admin/sensitivity-labels/${encodeURIComponent(editing.id)}`
           : '/api/admin/sensitivity-labels',
@@ -170,6 +175,7 @@ export default function SensitivityLabelWizard({
           body: JSON.stringify(payload),
         },
       );
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       onSaved((await res.json()) as SensitivityLabel);
       setStep(4);
@@ -336,6 +342,7 @@ export default function SensitivityLabelWizard({
     onNext: () => void save(),
     content: (
       <div class="flex max-w-2xl flex-col gap-4">
+        {sesion.aviso}
         <ReviewSummary items={summary} />
         {editing ? (
           <InlineHelp tone="info" title={t('wizard.label.review.editNoteTitle')}>

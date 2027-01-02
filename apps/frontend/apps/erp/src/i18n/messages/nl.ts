@@ -255,7 +255,7 @@ export const nl: AppCatalog<typeof en> = {
   'error.code.invalidAction': 'Die actie kan niet op meerdere records tegelijk worden toegepast.',
   'error.code.noIds': 'Selecteer minstens één record.',
   'error.code.invalidBasesConnection':
-    'Die Sytue Bases-koppeling is niet geldig voor de ERP: ze is misschien ingetrokken, verlopen of hoort bij een ander product of een andere organisatie.',
+    'Die Sytue Dashboards-koppeling is niet geldig voor de ERP: ze is misschien ingetrokken, verlopen of hoort bij een ander product of een andere organisatie.',
   'error.code.attachmentType':
     'Upload een pdf, een afbeelding (JPEG, PNG of WebP) of de XML van een e-factuur.',
   'error.code.attachmentTooLarge': 'Het bestand is groter dan 10 MB.',

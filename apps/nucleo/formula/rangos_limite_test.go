@@ -9,6 +9,7 @@ import (
 )
 
 func TestDimensionRangoLimites(t *testing.T) {
+	t.Parallel()
 	for _, caso := range []struct {
 		nombre            string
 		inicio, fin, tope int
@@ -42,6 +43,7 @@ func TestDimensionRangoLimites(t *testing.T) {
 }
 
 func TestDimensionesRangoAcotaProducto(t *testing.T) {
+	t.Parallel()
 	if filas, cols, ok := dimensionesRango(RefRange{R1: 0, R2: 1, C1: 0, C2: 2}, 6); !ok || filas != 2 || cols != 3 {
 		t.Fatalf("rango en el tope: (%d, %d, %v)", filas, cols, ok)
 	}

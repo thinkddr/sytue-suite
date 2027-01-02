@@ -169,6 +169,7 @@ func ownerSubject() Subject { return Subject{Sub: "owner"} }
 func newOwnedDoc() *Document { return &Document{ID: "d1", OwnerSub: "owner", Kind: KindDocument} }
 
 func TestServiceCreate(t *testing.T) {
+	t.Parallel()
 	svc := NewService(&fakeStore{})
 	ctx := context.Background()
 
@@ -195,6 +196,7 @@ func TestServiceCreate(t *testing.T) {
 }
 
 func TestServiceAuthorize(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	// Owner alcanza cualquier rol mínimo.
@@ -226,6 +228,7 @@ func TestServiceAuthorize(t *testing.T) {
 }
 
 func TestServiceMutationsRequireRoles(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	// Rename requiere editor; el owner lo tiene.
@@ -262,6 +265,7 @@ func TestServiceMutationsRequireRoles(t *testing.T) {
 }
 
 func TestServiceApplyOps(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	fs := &fakeStore{doc: newOwnedDoc()}
 	svc := NewService(fs)
@@ -283,6 +287,7 @@ func TestServiceApplyOps(t *testing.T) {
 }
 
 func TestServiceLoadFull(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	// Estado inline: se devuelve tal cual.
@@ -309,6 +314,7 @@ func TestServiceLoadFull(t *testing.T) {
 }
 
 func TestServiceSnapshotInline(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	fs := &fakeStore{doc: newOwnedDoc(), loaded: &LoadedState{State: NewState(), Seq: 2}}
 	ver, err := NewService(fs).Snapshot(ctx, ownerSubject(), "d1", nil, true, 0, nil, nil, nil)
@@ -321,6 +327,7 @@ func TestServiceSnapshotInline(t *testing.T) {
 }
 
 func TestServiceRestoreVersion(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	// target con un carácter que el estado actual no tiene -> Diff genera ops.
@@ -359,6 +366,7 @@ func TestServiceRestoreVersion(t *testing.T) {
 }
 
 func TestServiceShares(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	// CreateShare rechaza rol owner y roles inválidos.
@@ -389,6 +397,7 @@ func TestServiceShares(t *testing.T) {
 }
 
 func TestServiceList(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	doc := newOwnedDoc()
 	doc.StarredBy = []string{"owner"}
@@ -402,6 +411,7 @@ func TestServiceList(t *testing.T) {
 }
 
 func TestTokenRoundTrip(t *testing.T) {
+	t.Parallel()
 	tok, err := NewToken()
 	if err != nil || len(tok) != 64 {
 		t.Fatalf("NewToken: %q err=%v", tok, err)

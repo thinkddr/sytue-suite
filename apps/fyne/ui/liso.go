@@ -125,6 +125,11 @@ type conElTema struct {
 
 func (c *conElTema) MinSize(objs []fyne.CanvasObject) fyne.Size { return objs[0].MinSize() }
 
+// AltoCon es el de lo que envuelve, a ese ancho.
+func (c *conElTema) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
+	return AltoA(objs[0], ancho)
+}
+
 func (c *conElTema) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	// La variante se apunta ANTES de rehacer: si lo rehecho vuelve a colocar este
 	// contenedor, ya no hay nada que rehacer.

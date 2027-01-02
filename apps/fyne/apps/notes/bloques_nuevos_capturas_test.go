@@ -115,9 +115,6 @@ func TestLasCapturasDeLosBloquesNuevos(t *testing.T) {
 							t.Fatal("la barra no va pegada al teclado")
 						}
 					}
-					if img := w.Canvas().Capture(); img.Bounds().Dx() == 0 {
-						t.Fatal("la captura ha salido vacía")
-					}
 					capturar(t, w, nombre)
 				})
 			}

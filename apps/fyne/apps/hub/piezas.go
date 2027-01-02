@@ -29,8 +29,8 @@ import (
 //
 // Sin intro son 56 justos (14 + 5,25 + 36,75), que es lo que mide `header.mb-8` del
 // lanzador.
-// Es `rounded-card`, un radio de la FORMA (16 en Marco, 14 en Carril): una función, que
-// la forma se elige con la app abierta.
+
+// RadioTarjeta es `rounded-card`.
 func RadioTarjeta() float32 { return tema.Forma("radius-card") }
 
 const (
@@ -48,7 +48,7 @@ const (
 type cabecera struct {
 	sobre *ui.Versal
 	// rotulo es el H1 y titulo, sus líneas ya repartidas: un `<h1>` pasa de línea si no
-	// cabe («Buenas tardes, Ana» a 360), y en una sola se salía de la hoja.
+	// cabe («Mis datos personales» a 360), y en una sola se salía de la hoja.
 	rotulo string
 	titulo []*canvas.Text
 	intro  []*canvas.Text
@@ -122,10 +122,8 @@ func (c *cabecera) preparar(v tema.Variante, ancho float32) {
 // del sobretítulo. En «Tus aplicaciones» son 5 px de más al final de un rótulo
 // alineado a la izquierda. Se cierra pasando este rótulo a `ui.NuevoEspaciado`, que ya
 // reparte el tracking de `tracking-wide` (`ui.NuevoVersalCon`).
-func (c *cabecera) colocar(x float32) float32 { return c.colocarEn(x, MargenY) }
-
-// colocarEn es colocar con otro margen de página: el `marco:py-5` de la portada.
-func (c *cabecera) colocarEn(x, y float32) float32 {
+func (c *cabecera) colocar(x float32) float32 {
+	y := MargenY
 	c.sobre.Colocar(x, y)
 	y += tema.TextoXS.Linea + MargenTitulo
 	for _, l := range c.titulo {
@@ -217,8 +215,8 @@ func (a *accionCabecera) Layout(o []fyne.CanvasObject, t fyne.Size) {
 }
 
 // fondo es el de `Card`: la superficie blanca. Fue `.hub-section-card` —gris en reposo
-// y azul pastel al pasar el puntero o al enfocar algo de dentro—, que la web retiró con
-// la forma Carril: la sección ya no cambia con el puntero.
+// y azul pastel al pasar el puntero o al enfocar algo de dentro—, que la web retiró:
+// la sección ya no cambia con el puntero.
 func (t *tarjeta) fondo() string { return "surface" }
 
 func (t *tarjeta) CreateRenderer() fyne.WidgetRenderer { return &tarjetaRenderer{t: t} }

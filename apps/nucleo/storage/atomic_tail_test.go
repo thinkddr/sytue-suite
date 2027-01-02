@@ -199,70 +199,74 @@ func (h *tailHistory) batch(complete bool) {
 // el primero en vez del último, sin correr las posiciones de las que van detrás y sin
 // quitar los padres de las cabezas.
 func TestElCatalogoExtendidoEsElDeCargarloTodo(t *testing.T) {
-	ctx := t.Context()
+	t.Parallel()
 	for seed := range uint64(16) {
-		room := "!private:test"
-		p := &tailPort{binding: Binding{Scope: catalogScope, Target: PublicationTarget{RoomID: room, DeviceID: "DEVICE"}, Rooms: []string{room}}, records: map[Reference]Record{}}
-		h := &tailHistory{t: t, rng: rand.New(rand.NewPCG(seed, 2026)), p: p, versions: map[string][]Reference{}, heads: map[string][]Reference{}, used: map[string]bool{}}
-		previous, err := LoadAtomicCatalogFrom(ctx, p, catalogScope, AtomicCatalogSnapshot{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		extended := 0
-		for step := range 120 {
-			onlyPlain := true
-			var changed []string
-			switch choice := h.rng.IntN(40); {
-			case choice == 0 && len(h.objects) > 0:
-				h.batch(true)
-				onlyPlain = false
-			case choice == 1 && len(h.objects) > 0:
-				h.batch(false)
-				onlyPlain = false
-			case choice == 2 && len(p.entries) > 0:
-				p.generation++ // el diario, releído
-				onlyPlain = false
-			default:
-				for range 1 + h.rng.IntN(3) {
-					if object := h.plain(); !slices.Contains(changed, object) {
-						changed = append(changed, object)
+		t.Run(fmt.Sprintf("semilla_%d", seed), func(t *testing.T) {
+			t.Parallel()
+			ctx := t.Context()
+			room := "!private:test"
+			p := &tailPort{binding: Binding{Scope: catalogScope, Target: PublicationTarget{RoomID: room, DeviceID: "DEVICE"}, Rooms: []string{room}}, records: map[Reference]Record{}}
+			h := &tailHistory{t: t, rng: rand.New(rand.NewPCG(seed, 2026)), p: p, versions: map[string][]Reference{}, heads: map[string][]Reference{}, used: map[string]bool{}}
+			previous, err := LoadAtomicCatalogFrom(ctx, p, catalogScope, AtomicCatalogSnapshot{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			extended := 0
+			for step := range 120 {
+				onlyPlain := true
+				var changed []string
+				switch choice := h.rng.IntN(40); {
+				case choice == 0 && len(h.objects) > 0:
+					h.batch(true)
+					onlyPlain = false
+				case choice == 1 && len(h.objects) > 0:
+					h.batch(false)
+					onlyPlain = false
+				case choice == 2 && len(p.entries) > 0:
+					p.generation++ // el diario, releído
+					onlyPlain = false
+				default:
+					for range 1 + h.rng.IntN(3) {
+						if object := h.plain(); !slices.Contains(changed, object) {
+							changed = append(changed, object)
+						}
 					}
 				}
-			}
-			got, err := LoadAtomicCatalogFrom(ctx, p, catalogScope, previous)
-			want, wantErr := LoadAtomicCatalog(ctx, wholePort{p}, catalogScope)
-			if err != nil || wantErr != nil {
-				t.Fatalf("semilla %d, paso %d: %v / %v", seed, step, err, wantErr)
-			}
-			if !SameAtomicCatalog(got, want) {
-				t.Fatalf("semilla %d, paso %d: la carga extendida no es la de cargarlo todo\nextendida: %v\nentera:    %v", seed, step, refsOf(got.History), refsOf(want.History))
-			}
-			objects, ok := got.ExtendedFrom(previous)
-			if ok != onlyPlain {
-				t.Fatalf("semilla %d, paso %d: extendida %v con solo versiones sueltas %v", seed, step, ok, onlyPlain)
-			}
-			if ok {
-				extended++
-				slices.Sort(objects)
-				slices.Sort(changed)
-				if !slices.Equal(objects, changed) {
-					t.Fatalf("semilla %d, paso %d: cambian %v y dice %v", seed, step, changed, objects)
+				got, err := LoadAtomicCatalogFrom(ctx, p, catalogScope, previous)
+				want, wantErr := LoadAtomicCatalog(ctx, wholePort{p}, catalogScope)
+				if err != nil || wantErr != nil {
+					t.Fatalf("semilla %d, paso %d: %v / %v", seed, step, err, wantErr)
 				}
+				if !SameAtomicCatalog(got, want) {
+					t.Fatalf("semilla %d, paso %d: la carga extendida no es la de cargarlo todo\nextendida: %v\nentera:    %v", seed, step, refsOf(got.History), refsOf(want.History))
+				}
+				objects, ok := got.ExtendedFrom(previous)
+				if ok != onlyPlain {
+					t.Fatalf("semilla %d, paso %d: extendida %v con solo versiones sueltas %v", seed, step, ok, onlyPlain)
+				}
+				if ok {
+					extended++
+					slices.Sort(objects)
+					slices.Sort(changed)
+					if !slices.Equal(objects, changed) {
+						t.Fatalf("semilla %d, paso %d: cambian %v y dice %v", seed, step, changed, objects)
+					}
+				}
+				previous = got
 			}
-			previous = got
-		}
-		if extended < 60 {
-			t.Fatalf("semilla %d: solo %d cargas extendidas", seed, extended)
-		}
-		// Una versión cuyo padre no está: falla como al cargarlo todo.
-		ghost := catalogEntry(h.event(), "ghost", "live", Reference{RoomID: room, EventID: "$missing"})
-		ghost.Record.ObjectID = h.objects[0]
-		p.entries = append(p.entries, ghost)
-		_, err = LoadAtomicCatalogFrom(ctx, p, catalogScope, previous)
-		_, wantErr := LoadAtomicCatalog(ctx, wholePort{p}, catalogScope)
-		if err == nil || !errors.Is(err, wantErr) {
-			t.Fatalf("semilla %d: con un padre que no está, %v y al cargarlo todo %v", seed, err, wantErr)
-		}
+			if extended < 60 {
+				t.Fatalf("semilla %d: solo %d cargas extendidas", seed, extended)
+			}
+			// Una versión cuyo padre no está: falla como al cargarlo todo.
+			ghost := catalogEntry(h.event(), "ghost", "live", Reference{RoomID: room, EventID: "$missing"})
+			ghost.Record.ObjectID = h.objects[0]
+			p.entries = append(p.entries, ghost)
+			_, err = LoadAtomicCatalogFrom(ctx, p, catalogScope, previous)
+			_, wantErr := LoadAtomicCatalog(ctx, wholePort{p}, catalogScope)
+			if err == nil || !errors.Is(err, wantErr) {
+				t.Fatalf("semilla %d: con un padre que no está, %v y al cargarlo todo %v", seed, err, wantErr)
+			}
+		})
 	}
 }
 

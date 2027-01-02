@@ -6,6 +6,10 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const fi: AppCatalog<typeof en> = {
+  'notebook.review': 'Muistikirjan katsaus',
+  'notebook.titles': 'Toistuvat otsikot',
+  'notebook.bodies': 'Toistuva teksti',
+  'notebook.untagged': 'Ei tunnisteita',
   'tasks.title': 'Tehtävät',
   'tasks.cancelled': 'Perutut',
   'tasks.empty.open': 'Ei avoimia tehtäviä',
@@ -142,7 +146,7 @@ export const fi: AppCatalog<typeof en> = {
   'notebook.title': 'Nimi',
   'layout.label': 'Asettelu',
   'layout.tree': 'Puu',
-  'layout.tree.hint': 'Muistiinpanot puuna vasemmalla, muistiinpano oikealla. Oletus.',
+  'layout.tree.hint': 'Muistiinpanot puuna vasemmalla, muistiinpano oikealla.',
   'tree.rename': 'Nimeä uudelleen',
   'tree.newInside': 'Uusi muistiinpano sisälle',
   'tree.unnest': 'Siirrä pois yläkohteesta',

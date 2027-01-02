@@ -76,10 +76,10 @@ func TestRellenarConIA(t *testing.T) {
 			}
 		}
 		if tam.Width == 1280 {
-			guarda(t, w.Canvas().Capture())
+			guardaLienzo(t, w.Canvas())
 		} else if d := os.Getenv("SYTUE_CAPTURA"); d != "" {
 			t.Setenv("SYTUE_CAPTURA", strings.TrimSuffix(d, ".png")+"-360.png")
-			guarda(t, w.Canvas().Capture())
+			guardaLienzo(t, w.Canvas())
 		}
 		pulsar("data.aiFill.write")
 		if lz.Libro.HTML(1, 2) != "<b>LP</b>" || lz.Libro.Crudo(1, 4) != "P" || lz.Libro.Crudo(1, 3) != "" {

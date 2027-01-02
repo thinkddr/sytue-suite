@@ -22,7 +22,8 @@ import { ORDENES_FOTOS, type OrdenFotos } from '../lib/ordenFotos.js';
 import { CAMPO_TACTIL } from '../lib/tactil.js';
 import type { T } from '../i18n/index.js';
 
-const ROTULO = {
+/** Cómo se llama cada orden de las fotos de un álbum. */
+export const ROTULO_ORDEN = {
   anyadidas: 'album.sort.added',
   nuevas: 'album.sort.newest',
   antiguas: 'album.sort.oldest',
@@ -66,7 +67,7 @@ export function HerramientasDeAlbum({
         >
           {ORDENES_FOTOS.map((o) => (
             <option key={o} value={o}>
-              {t(ROTULO[o])}
+              {t(ROTULO_ORDEN[o])}
             </option>
           ))}
         </Select>
@@ -137,6 +138,7 @@ export function MandosDeTarjeta({
       ) : null}
       <span class="pointer-events-auto absolute right-1 bottom-1">
         <Dropdown
+          cierraAlElegir
           label={titulo}
           align="end"
           trigger={(props) => (
@@ -145,26 +147,16 @@ export function MandosDeTarjeta({
             </IconButton>
           )}
         >
-          {(cerrar) => {
-            const y = (hacer: () => void) => () => {
-              cerrar();
-              hacer();
-            };
-            return (
-              <>
-                <MenuItem icon={<Icon name="pin" size={16} />} onClick={y(alFijar)}>
-                  {t(fijado ? 'albums.unpin' : 'albums.pin')}
-                </MenuItem>
-                <MenuItem icon={<Icon name="pen" size={16} />} onClick={y(alRenombrar)}>
-                  {t('album.rename')}
-                </MenuItem>
-                <MenuSeparator />
-                <MenuItem danger icon={<Icon name="trash" size={16} />} onClick={y(alBorrar)}>
-                  {t('albums.delete')}
-                </MenuItem>
-              </>
-            );
-          }}
+          <MenuItem icon={<Icon name="pin" size={16} />} onClick={alFijar}>
+            {t(fijado ? 'albums.unpin' : 'albums.pin')}
+          </MenuItem>
+          <MenuItem icon={<Icon name="pen" size={16} />} onClick={alRenombrar}>
+            {t('album.rename')}
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem danger icon={<Icon name="trash" size={16} />} onClick={alBorrar}>
+            {t('albums.delete')}
+          </MenuItem>
         </Dropdown>
       </span>
     </div>

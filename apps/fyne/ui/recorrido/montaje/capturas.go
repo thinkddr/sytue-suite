@@ -34,15 +34,15 @@ var MedidasAuditoria = []MedidaCaptura{
 }
 
 // Capturar deja en `SYTUE_CAPTURAS` la ventana montada bajo la barra de la suite, como
-// `cmd/<app>/main.go`, en las ocho combinaciones de la auditoría: teléfono y escritorio,
-// Marco y Carril, claro y oscuro. `<nombre>-<medida>-<forma>-<tema>.png`. Sin la variable
-// no hace nada: las imágenes son para mirarlas, no comprueban nada por sí solas.
+// `cmd/<app>/main.go`, en las cuatro combinaciones de la auditoría: teléfono y
+// escritorio, claro y oscuro. `<nombre>-<medida>-<tema>.png`. Sin la variable no hace
+// nada: las imágenes son para mirarlas, no comprueban nada por sí solas.
 //
 // Con el cromo «papel» de las quince apps (ADR 0080), salvo `SYTUE_CAPTURAS_CROMO=color`,
 // que pinta el de color de la suite.
 //
 // `preparar` corre tras cada cambio de medida, antes de pintar (abrir una hoja, llevar
-// el desplazamiento a un sitio). Devuelve forma, tema, toque y medida como estaban.
+// el desplazamiento a un sitio). Devuelve tema, toque y medida como estaban.
 func Capturar(t testing.TB, w fyne.Window, nombre string, producto iconos.Producto, preparar ...func(MedidaCaptura)) {
 	t.Helper()
 	dir := os.Getenv("SYTUE_CAPTURAS")
@@ -56,10 +56,6 @@ func Capturar(t testing.TB, w fyne.Window, nombre string, producto iconos.Produc
 	if err != nil {
 		t.Fatal(err)
 	}
-	formaAntes := "marco"
-	if !tema.EsMarco() {
-		formaAntes = "carril"
-	}
 	contenido, tamano, relleno := w.Canvas().Content(), w.Canvas().Size(), w.Padded()
 	apariencia := fyne.CurrentApp().Settings().Theme()
 	barra, restaurar := ui.BarraSuiteDePrueba(tr, producto)
@@ -70,7 +66,6 @@ func Capturar(t testing.TB, w fyne.Window, nombre string, producto iconos.Produc
 		fallo := recover()
 		restaurar()
 		tema.ElegirCromo("")
-		tema.ElegirForma(formaAntes)
 		tema.Elegir("")
 		if fallo != nil {
 			panic(fallo) // SetTheme puede conservar un mutex tomado tras el pánico.
@@ -85,29 +80,26 @@ func Capturar(t testing.TB, w fyne.Window, nombre string, producto iconos.Produc
 	w.SetContent(barra.Montar(contenido))
 	for _, m := range MedidasAuditoria {
 		volver := ui.TactilDePrueba(m.Tactil)
-		for _, forma := range []string{"marco", "carril"} {
-			for _, variante := range []string{"claro", "oscuro"} {
-				tema.ElegirForma(forma)
-				tema.Elegir(variante)
-				fyne.CurrentApp().Settings().SetTheme(apariencia)
-				w.Resize(m.Tam)
-				w.Canvas().Content().Refresh()
-				fyne.DoAndWait(func() {})
-				for _, p := range preparar {
-					p(m)
-				}
-				fyne.DoAndWait(func() {})
-				ruta := filepath.Join(dir, fmt.Sprintf("%s-%s-%s-%s.png",
-					strings.ReplaceAll(nombre, "/", "-"), m.Nombre, forma, variante))
-				f, err := os.Create(ruta) //nolint:gosec // la ruta la pone quien lanza el test
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := png.Encode(f, w.Canvas().Capture()); err != nil {
-					t.Fatal(err)
-				}
-				_ = f.Close()
+		for _, variante := range []string{"claro", "oscuro"} {
+			tema.Elegir(variante)
+			fyne.CurrentApp().Settings().SetTheme(apariencia)
+			w.Resize(m.Tam)
+			w.Canvas().Content().Refresh()
+			fyne.DoAndWait(func() {})
+			for _, p := range preparar {
+				p(m)
 			}
+			fyne.DoAndWait(func() {})
+			ruta := filepath.Join(dir, fmt.Sprintf("%s-%s-%s.png",
+				strings.ReplaceAll(nombre, "/", "-"), m.Nombre, variante))
+			f, err := os.Create(ruta) //nolint:gosec // la ruta la pone quien lanza el test
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := png.Encode(f, w.Canvas().Capture()); err != nil {
+				t.Fatal(err)
+			}
+			_ = f.Close()
 		}
 		volver()
 	}

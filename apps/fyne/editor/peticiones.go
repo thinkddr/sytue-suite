@@ -38,7 +38,7 @@ var EsperaCanalRol = 2 * time.Second
 // propio manejador del mensaje `role`. `reabrir` vuelve a cargar el documento: el rol
 // nuevo decide todo lo demás (la cinta, el guardado, la franja).
 func EngancharPeticionEdicion(c *Contexto, svc *api.Docs, id, rol string, escuchar bool, recomponer, reabrir func()) {
-	DejarDeEscucharRol()
+	DejarDeEscucharRolDe(c)
 	c.Peticion = peticion.Estado{}
 	if svc == nil || id == "" {
 		return
@@ -57,24 +57,36 @@ func EngancharPeticionEdicion(c *Contexto, svc *api.Docs, id, rol string, escuch
 		T: func(k string, v i18n.Vars) string { return c.Traducir(k, v) },
 	})
 	if sinPermiso && escuchar {
-		escucharRol(svc, id, reabrir)
+		escucharRol(c, svc, id, reabrir)
 	}
 }
 
-// ponytail: UNA escucha por proceso, que es lo que abre cada app (un documento a la
-// vez). Si una app llega a tener dos documentos abiertos, pasa a ser por Contexto.
 var (
-	muRol     sync.Mutex
-	cortarRol context.CancelFunc
+	muRol        sync.Mutex
+	cortarPorCtx = map[*Contexto]context.CancelFunc{}
 )
 
-// DejarDeEscucharRol corta la escucha del rol del documento que se deja (Volver).
+// DejarDeEscucharRol corta todas las escuchas de rol activas.
 func DejarDeEscucharRol() {
 	muRol.Lock()
 	defer muRol.Unlock()
-	if cortarRol != nil {
-		cortarRol()
-		cortarRol = nil
+	for k, cancelar := range cortarPorCtx {
+		cancelar()
+		delete(cortarPorCtx, k)
+	}
+}
+
+// DejarDeEscucharRolDe corta la escucha de rol asociada únicamente a ese Contexto, sin
+// interferir con otro editor abierto en paralelo (p. ej. dentro de un conjunto).
+func DejarDeEscucharRolDe(c *Contexto) {
+	if c == nil {
+		return
+	}
+	muRol.Lock()
+	defer muRol.Unlock()
+	if cancelar, ok := cortarPorCtx[c]; ok {
+		cancelar()
+		delete(cortarPorCtx, c)
 	}
 }
 
@@ -82,12 +94,25 @@ func DejarDeEscucharRol() {
 // rol de quien lo tiene abierto ha cambiado, y llama a `reabrir` (en el hilo de la
 // interfaz) cuando ya puede escribir. Es el canal que el servicio ya tiene, no un
 // sondeo: Calcus y Diapos no coeditan todavía y no lo abrían.
-func escucharRol(svc *api.Docs, id string, reabrir func()) {
+func escucharRol(clave *Contexto, svc *api.Docs, id string, reabrir func()) {
 	ctx, cancelar := context.WithCancel(context.Background())
 	muRol.Lock()
-	cortarRol = cancelar
+	if prev := cortarPorCtx[clave]; prev != nil {
+		prev()
+	}
+	cortarPorCtx[clave] = cancelar
 	muRol.Unlock()
 	go func() {
+		defer func() {
+			muRol.Lock()
+			if cortarPorCtx[clave] != nil {
+				// Solo limpiar si nadie sustituyó la entrada con otra escucha.
+				if ctx.Err() != nil {
+					delete(cortarPorCtx, clave)
+				}
+			}
+			muRol.Unlock()
+		}()
 		espera := EsperaCanalRol
 		for ctx.Err() == nil {
 			// Desde una seq inalcanzable: solo se quiere el rol, no la repetición de todas

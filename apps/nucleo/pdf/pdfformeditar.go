@@ -998,7 +998,7 @@ func (c *editorDeCampos) escribir() ([]byte, error) {
 	if err := c.listas.escribirEn(cambiados); err != nil {
 		return nil, err
 	}
-	if err := c.d.etiquetarWidgets(c.e, cambiados, c.puestos); err != nil {
+	if err := c.d.actualizarEtiquetasWidgets(c.e, cambiados, c.puestos, c.fuera); err != nil {
 		return nil, err
 	}
 	return anexar(c.d, c.e, cambiados)

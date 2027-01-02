@@ -16,7 +16,7 @@ import (
 // puertosDeNotas son los puertos sobre los que corre el repositorio de Notepads: el de
 // las pruebas en memoria de la edición conectada (el publicador privado de mentira, tras
 // importar la instantánea), el almacén en claro de Sytue Office en disco
-// (`local/almacen`, con NewLocal, como lo abría `cmd-local/notes`) y, desde el
+// (`local/almacen`, con NewLocal, como lo abría `local/apps/notes`) y, desde el
 // 2026-12-06, la base SQLite de Sytue Office (`local/cuadernos`, el plan B de §5.6), que
 // no es un puerto del motor sino otro almacén de filas debajo del MISMO repositorio
 // (NewSobre). Ese lo pone contrato_cuadernos_test.go (PonerPuertoDeNotas): local/cuadernos

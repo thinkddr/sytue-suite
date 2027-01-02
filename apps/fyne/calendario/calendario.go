@@ -154,8 +154,16 @@ type Pantalla struct {
 	// vista y se conserva al navegar de semana, como en la web.
 	scrollHorario float32
 	scrollPuesto  bool
+	// horasDesplaz es el desplazable del día del teléfono del último pintado, y
+	// diaEncuadrado el último día que se colocó: cada uno se encuadra una vez (encuadrarDia).
+	horasDesplaz  *container.Scroll
+	diaEncuadrado time.Time
+	// conmutadorDia es el botón del título del día del teléfono, para devolverle el foco.
+	conmutadorDia *ui.BotonIcono
 	// pendiente es el bloque soltado que se está guardando; lo quita la App.
 	pendiente *Fantasma
+	// gestoHoras es el deslizar de las horas del día del teléfono en pantalla (enGesto).
+	gestoHoras *deslizador
 	// cuerpoHorario es el de la vista en pantalla, para mover la línea de la hora.
 	cuerpoHorario *cuerpoHorario
 	// cajonAbierto es el menú sacado como cajón en ventana estrecha.
@@ -175,9 +183,6 @@ type Pantalla struct {
 	altoHoja    float32
 	hayAltoHoja bool
 	animHoja    *fyne.Animation
-	// hojaEnGesto es el asa con el dedo: mientras, ninguna lista refresca (un segundo
-	// dedo no lo convierte en un tirón). Es el `data-gesto-en-curso` de la web.
-	hojaEnGesto bool
 	// diaElegido y asaMes son el día elegido y el asa del último pintado del mes del
 	// teléfono: adonde vuelve el foco tras repintar si estaba en un día o en el asa.
 	diaElegido *diaCompacto
@@ -230,7 +235,6 @@ type Pantalla struct {
 	AlSuscribirse       func()
 	AlGestionarRecursos func()
 	AlReintentar        func()
-	Refresco            ui.RefrescoLista
 	// AlConmutarCajon abre o cierra el menú en ventana estrecha.
 	AlConmutarCajon func()
 
@@ -260,12 +264,48 @@ type Pantalla struct {
 	// latidos son los esqueletos de carga del último pintado (ver `conLatido`).
 	latidos []latido
 
-	// mes, mesDesplazador, mesRefresco y mesObjeto son el mes de escritorio montado, el
-	// mismo en cada repintado (ver vistaMes).
+	// mes, mesDesplazador y mesObjeto son el mes de escritorio montado, el mismo en cada
+	// repintado (ver vistaMes). mesEnPantalla y mesUsado distinguen un cambio de mes con
+	// el mes ya visible de entrar desde otra vista o del primer pintado.
 	mes            *Mes
 	mesDesplazador *container.Scroll
-	mesRefresco    *ui.RefrescoLista
 	mesObjeto      fyne.CanvasObject
+	mesEnPantalla  bool
+	mesUsado       bool
+	// transCompacta, transDia, transHorario, transAgenda y transMini animan el cambio de
+	// periodo en cada vista según su unidad (mes, semana o día): viven en Pantalla para
+	// seguir sin saltos si llegan eventos o puntos a mitad de la animación y reconstruyen
+	// el widget.
+	transCompacta     transicionMes
+	mesCompactoActivo *mesCompacto
+	mesCompactoCursor time.Time
+	mesCompactoModo   PosicionAsa
+	mesCompactoEnUso  bool
+
+	transDia       transicionMes
+	marcoDiaActivo *marcoTransicion
+	diaListaCursor time.Time
+	diaListaEnUso  bool
+	diaListaUsada  bool
+
+	transHorario    transicionMes
+	cabHorarioAct   *cabeceraHoraria
+	cuerpoHorarioAc *cuerpoHorario
+	horarioVista    Vista
+	horarioMovil    bool
+	horarioCursor   time.Time
+	horarioEnUso    bool
+	horarioUsado    bool
+
+	transAgenda       transicionMes
+	marcoAgendaActivo *marcoTransicion
+	agendaCursor      time.Time
+	agendaEnUso       bool
+
+	transMini     transicionMes
+	miniMesActivo *MiniMes
+	miniMesCursor time.Time
+	habiaMiniMes  bool
 	// menuHecho y cabeceraHecha son el menú y la cabecera del último repintado, con la
 	// clave con que se hicieron (menuConservado, cabeceraConservada); grupoMenu es el
 	// selector de vista de ese menú.
@@ -280,18 +320,21 @@ type Pantalla struct {
 	buscadorAgendaEn i18n.Locale
 	listaAgendaViva  *fyne.Container
 	// compactaHecha es la vista del mes del teléfono del último pintado, con la clave con
-	// que se hizo, el día elegido y el asa que lleva (los del foco) y el refresco de su
-	// desplazable; agendaHecha, la agenda. Un pintado con la misma clave las devuelve
-	// tal cual (vistaMesCompacta, vistaAgenda).
-	compactaHecha    fyne.CanvasObject
-	compactaClave    claveCompacta
-	compactaDia      *diaCompacto
-	compactaAsa      *asaMes
-	compactaRefresco *ui.RefrescoLista
-	agendaHecha      fyne.CanvasObject
-	agendaClave      claveCompacta
+	// que se hizo, el día elegido, el asa y el botón del título (los del foco);
+	// agendaHecha, la agenda. Un pintado con la misma clave las devuelve tal cual
+	// (vistaMesCompacta, vistaAgenda).
+	compactaHecha fyne.CanvasObject
+	compactaClave claveCompacta
+	compactaDia   *diaCompacto
+	compactaAsa   *asaMes
+	compactaBoton *ui.BotonIcono
+	agendaHecha   fyne.CanvasObject
+	agendaClave   claveCompacta
 	// compactaUsada y agendaUsada dicen si el pintado en curso las enseña (contenido).
 	compactaUsada, agendaUsada bool
+	// compactaDesplaz y agendaDesplaz son sus desplazables, para que ponerse al día sola no
+	// los devuelva arriba (repintarEnSuSitio).
+	compactaDesplaz, agendaDesplaz *container.Scroll
 }
 
 // latido es un esqueleto de carga que late hasta que alguien lo para.
@@ -404,18 +447,35 @@ func capitalizar(s string) string {
 	return s
 }
 
-// cabecera arma la barra de control con sus dos grupos.
+// cabecera arma la barra de control con sus dos grupos. En el teléfono (solo la vista
+// de varios días llega aquí) los controles de vista, buscar, recordatorios e invitaciones
+// viven en el cajón y «Hoy» en la barra superior, así que aquí quedan solo `[‹ | ›]` y el
+// rango de fechas.
 func (p *Pantalla) cabecera() *CabeceraVista {
-	izquierda := []fyne.CanvasObject{
-		nuevaPildoraNavegacion(
-			p.t("header.today", nil), p.AlIrHoy,
+	if p.enMovil() {
+		nav := nuevaPildoraFlechas(
 			p.t("nav.prev", nil), func() { p.navegar(-1) },
 			p.t("nav.next", nil), func() { p.navegar(1) },
-		),
+		)
+		nav.antes.pista = p.conTecla(nav.antes.rotulo, "P")
+		nav.despues.pista = p.conTecla(nav.despues.rotulo, "N")
+		return NuevaCabeceraVista(p.Titulo(), []fyne.CanvasObject{nav}, nil)
 	}
+	nav := nuevaPildoraNavegacion(
+		p.t("header.today", nil), p.AlIrHoy,
+		p.t("nav.prev", nil), func() { p.navegar(-1) },
+		p.t("nav.next", nil), func() { p.navegar(1) },
+	)
+	// Cada uno dice su tecla, como el `title` de la web.
+	nav.hoy.pista = p.conTecla(nav.hoy.rotulo, "T")
+	nav.antes.pista = p.conTecla(nav.antes.rotulo, "P")
+	nav.despues.pista = p.conTecla(nav.despues.rotulo, "N")
+	izquierda := []fyne.CanvasObject{nav}
 
 	buscar := BotonIconoCabecera(iconos.Buscar, p.t("search.events", nil), p.AlBuscar)
 	buscar.TamIcono = 18 // `<Icon name="search" size={18} />`
+	conTecla := ui.NuevaPista(p.conTecla(buscar.Rotulo, "/"), buscar)
+	conTecla.Abajo = true
 
 	// «Invitaciones» lleva `users` y NO `bell`: la campana ya es el centro de
 	// recordatorios, que va justo a su izquierda, y dos campanas seguidas con
@@ -423,7 +483,7 @@ func (p *Pantalla) cabecera() *CabeceraVista {
 	invitaciones := nuevoBotonInvitaciones(p.t("header.invitations", nil), p.Invitaciones,
 		p.t("header.pending", i18n.Vars{"count": p.Invitaciones}), p.AlVerInvitaciones)
 
-	derecha := []fyne.CanvasObject{buscar, p.nuevaCampana(), invitaciones}
+	derecha := []fyne.CanvasObject{conTecla, p.nuevaCampana(), invitaciones}
 	if p.SinPersonas {
 		derecha = derecha[:2]
 	}
@@ -475,13 +535,31 @@ func (p *Pantalla) contenido() fyne.CanvasObject {
 	// Lo que no se enseña en este pintado no se conserva: guardarlo era recorrerlo en
 	// cada repintado para no soltarlo (soltarArboles), sin volver a enseñarlo hasta
 	// cruzar el corte del teléfono o cambiar de vista, que lo rehacen de todos modos.
-	p.compactaUsada, p.agendaUsada = false, false
+	p.compactaUsada, p.agendaUsada, p.mesUsado, p.horarioUsado, p.diaListaUsada = false, false, false, false, false
 	defer func() {
 		if !p.compactaUsada {
-			p.compactaHecha = nil
+			p.compactaHecha, p.compactaDesplaz = nil, nil
+			p.mesCompactoEnUso, p.mesCompactoActivo = false, nil
+			p.transCompacta.parar()
+		}
+		if !p.diaListaUsada {
+			p.diaListaEnUso, p.marcoDiaActivo = false, nil
+			p.transDia.parar()
+		}
+		if !p.horarioUsado {
+			p.horarioEnUso, p.cabHorarioAct, p.cuerpoHorarioAc = false, nil, nil
+			p.transHorario.parar()
 		}
 		if !p.agendaUsada {
-			p.agendaHecha = nil
+			p.agendaHecha, p.agendaDesplaz = nil, nil
+			p.agendaEnUso, p.marcoAgendaActivo = false, nil
+			p.transAgenda.parar()
+		}
+		if !p.mesUsado {
+			p.mesEnPantalla = false
+			if p.mes != nil {
+				p.mes.pararTransicion()
+			}
 		}
 	}()
 	if p.EnAjustes {
@@ -504,6 +582,7 @@ type claveCabecera struct {
 	vista               Vista
 	invitaciones, nRecs int
 	dias                int
+	enMovil             bool
 }
 
 // cabeceraConservada es la cabecera del último repintado mientras su clave no cambie,
@@ -513,7 +592,7 @@ func (p *Pantalla) cabeceraConservada() *CabeceraVista {
 	k := claveCabecera{
 		v: tema.De(fyne.CurrentApp().Settings().ThemeVariant()), locale: p.locale(), titulo: p.Titulo(),
 		vista: p.Vista, invitaciones: p.Invitaciones, nRecs: len(p.Recordatorios),
-		dias: diasDeVista(),
+		dias: diasDeVista(), enMovil: p.enMovil(),
 	}
 	if p.cabeceraHecha == nil || k != p.cabeceraClave {
 		p.cabeceraHecha, p.cabeceraClave = p.cabecera(), k
@@ -543,6 +622,7 @@ func (p *Pantalla) cuerpo() fyne.CanvasObject {
 
 // vista es la vista activa con sus datos.
 func (p *Pantalla) vista() fyne.CanvasObject {
+	p.olvidarDia()
 	if p.Vista != VistaSemana && p.Vista != VistaDias && p.Vista != VistaDia {
 		// Volver a semana o día vuelve a encuadrar la jornada, como un montaje nuevo.
 		p.scrollPuesto, p.cuerpoHorario = false, nil
@@ -563,12 +643,20 @@ func (p *Pantalla) vista() fyne.CanvasObject {
 // invitación, el menú). El mes se rehace solo si cambia lo que lo decide (`claveMes`), y
 // el desplazador vuelve arriba al cambiar de mes, como uno nuevo.
 func (p *Pantalla) vistaMes() fyne.CanvasObject {
+	p.mesUsado = true
 	m := p.mes
+	dir := 0
 	if m == nil {
 		m = NuevoMes(p.locale(), p.Cursor)
-	} else if m.Cursor.Year() != p.Cursor.Year() || m.Cursor.Month() != p.Cursor.Month() {
-		p.mesDesplazador.Offset = fyne.Position{}
+	} else {
+		if p.mesEnPantalla {
+			dir = direccionMes(m.Cursor, p.Cursor, p.zona())
+		}
+		if m.Cursor.Year() != p.Cursor.Year() || m.Cursor.Month() != p.Cursor.Month() {
+			p.mesDesplazador.Offset = fyne.Position{}
+		}
 	}
+	p.mesEnPantalla = true
 	m.Locale, m.Cursor = p.locale(), p.Cursor
 	m.Zona = p.zona()
 	m.Eventos = p.Eventos
@@ -593,15 +681,16 @@ func (p *Pantalla) vistaMes() fyne.CanvasObject {
 		// El mes conserva seis semanas legibles en horizontal: si no cabe su mínimo,
 		// se recorre entero en vez de apretar los números y eventos unos sobre otros.
 		desplazar, vista := desplazable(m)
-		p.mes, p.mesDesplazador, p.mesRefresco = m, desplazar, &ui.RefrescoLista{}
-		p.mesObjeto = ui.RefrescarAlTirar(vista, p.mesRefresco)
+		// Tumbado o en un plegable el mes se desplaza, y su papel no puede seguir hasta el
+		// pie desde dentro: va uno detrás.
+		p.mes, p.mesDesplazador, p.mesObjeto = m, desplazar, container.NewStack(ui.NuevoFondoAlPie("surface"), vista)
 	} else {
 		// Rehace el mes si hace falta y recoloca el desplazador si cambia su mínimo.
 		p.mesDesplazador.Refresh()
+		if dir != 0 {
+			m.iniciarTransicion(dir)
+		}
 	}
-	desplazar := p.mesDesplazador
-	*p.mesRefresco = p.Refresco
-	p.mesRefresco.Arriba = func() bool { return desplazar.Offset.Y <= 0.5 }
 	return p.mesObjeto
 }
 
@@ -776,6 +865,7 @@ func (b *bajoCabecera) MinSize(objs []fyne.CanvasObject) fyne.Size {
 }
 
 func (b *bajoCabecera) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	b.c.medirPara(t)
 	(&arriba{Alto: b.c.AltoPara(t.Width)}).Layout(objs, t)
 }
 

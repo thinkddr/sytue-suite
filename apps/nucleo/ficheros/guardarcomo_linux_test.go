@@ -16,6 +16,7 @@ import (
 // guardar, el nombre propuesto con su extensión y el filtro, y devuelve la ruta que el
 // selector escribe con la extensión puesta si la persona la quitó.
 func TestGuardarComoPideNombreYTipo(t *testing.T) {
+	conProgramasFingidos(t)
 	dir := t.TempDir()
 	apunte := filepath.Join(dir, "apunte")
 	guion := "#!/bin/sh\nfor a in \"$@\"; do echo \"$a\" >> " + apunte + "; done\necho /home/ana/Informe\n"
@@ -37,6 +38,7 @@ func TestGuardarComoPideNombreYTipo(t *testing.T) {
 
 // TestGuardarComoCancelar: un selector que sale con código distinto de cero es cancelar.
 func TestGuardarComoCancelar(t *testing.T) {
+	conProgramasFingidos(t)
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "zenity"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil { //nolint:gosec // G306: tiene que poder ejecutarse
 		t.Fatal(err)
@@ -56,6 +58,7 @@ func TestGuardarComoCancelar(t *testing.T) {
 // TestEscribirComo: en la ruta que se elige; cancelar no escribe nada, y sin selector va a descargas
 // sin pisar lo que haya.
 func TestEscribirComo(t *testing.T) {
+	conProgramasFingidos(t)
 	dir := t.TempDir()
 	poner := func(guion string) {
 		if err := os.WriteFile(filepath.Join(dir, "zenity"), []byte("#!/bin/sh\n"+guion+"\n"), 0o755); err != nil { //nolint:gosec // G306: tiene que poder ejecutarse

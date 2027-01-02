@@ -18,7 +18,7 @@ import (
 // Bases también pasó su almacén a SQLite (`local/tablas`): migrado, Ajustes → Datos lo
 // ofrece, pide cerrar el Hub (que lo lee) y lo borra sin tocar las bases.
 // VISTO EN ROJO (2026-12-06): sin la entrada de Bases en antesDeLaMigracion, «la
-// ventana no dice "Bases: lo de antes ocupa"» con lo de antes migrado y presente.
+// ventana no dice "Dashboards: lo de antes ocupa"» con lo de antes migrado y presente.
 func TestBorrarLasBasesDeAntesDesdeAjustes(t *testing.T) {
 	t.Setenv("SYTUE_IDIOMA", "es")
 	l, w := appConDatosDePrueba(t)
@@ -54,11 +54,11 @@ func TestBorrarLasBasesDeAntesDesdeAjustes(t *testing.T) {
 	}
 	t.Cleanup(func() { abiertasDeLaEdicion = antes })
 	fyne.DoAndWait(func() { w.SetContent(l.ajustesDatos(w)) })
-	esperar(t, w, "Bases: lo de antes ocupa")
+	esperar(t, w, "Dashboards: lo de antes ocupa")
 	pulsarBoton(t, w, "Borrar los datos de antes de la migración")
-	esperar(t, w, "Se borrarán los datos de Bases de antes de la migración")
+	esperar(t, w, "Se borrarán los datos de Dashboards de antes de la migración")
 	pulsarBoton(t, w, "Borrar")
-	esperar(t, w, "Bases: datos de antes borrados")
+	esperar(t, w, "Dashboards: datos de antes borrados")
 	if len(preguntadas) != 1 || !slices.Equal(preguntadas[0], []string{"bases", "hub"}) {
 		t.Errorf("pregunta por %v", preguntadas)
 	}

@@ -461,6 +461,43 @@ func TestLasFirmasEnsenanQueHaCambiado(t *testing.T) {
 	}
 }
 
+// Comparar desde «Firmas» guarda antes lo rellenado en el formulario para que aparezca en la
+// comparación, y no abre la comparación si ese guardado falla.
+func TestCompararDesdeFirmasGuardaElFormularioAntes(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("testdata", "formulario.pdf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _, caja, listo := abrirConMotor(t, conUnaFirma(t, raw))
+	fyne.DoAndWait(func() {
+		p.panel.Abrir(PanelFirmas)
+		p.panel.respuestas().poner(zona(t, p, "nombre", 0).x, "Clara")
+	})
+	if !p.HayRespuestas() {
+		t.Fatal("debería constar como rellenado sin guardar")
+	}
+	// Si guardar falla, no compara y conserva lo escrito.
+	caja.falla = os.ErrPermission
+	fyne.DoAndWait(func() { p.panel.firmasP.compararCon(1) })
+	esperarQue(t, listo, "fallar al guardar antes de comparar", func() bool {
+		return p.Error != "" && !p.Trabajando && p.panel.firmasP.comparando == 0
+	})
+	if p.comparada != nil || !p.HayRespuestas() || caja.guardados.Load() != 0 {
+		t.Fatalf("si falla guardar: comparada=%v respuestas=%v guardados=%d", p.comparada != nil, p.HayRespuestas(), caja.guardados.Load())
+	}
+	// Si guardar sale bien, primero guarda el formulario y luego abre la comparación sin cancelarla al recargar.
+	caja.falla = nil
+	fyne.DoAndWait(func() {
+		p.Error = ""
+		p.panel.firmasP.compararCon(1)
+	})
+	v := comparadaPuesta(t, p)
+	if v.x.firma != 1 || caja.guardados.Load() != 1 || p.HayRespuestas() {
+		t.Errorf("tras guardar y comparar: firma=%d guardados=%d respuestas=%v", v.x.firma, caja.guardados.Load(), p.HayRespuestas())
+	}
+	fyne.DoAndWait(v.cerrar)
+}
+
 // ---- Los cambios como comentarios ----
 
 func loUltimo(d *driveDePrueba) (nombre string, datos []byte) {

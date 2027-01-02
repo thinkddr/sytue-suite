@@ -13,6 +13,7 @@ import (
 // La misma frontera del dominio atiende POST /ops y los lotes WS: no depende
 // de ocultar un botón ni del tipo de lienzo (Docus, Calcus o Diapos).
 func TestOfficeMatrizDeEscrituraPorRolYTipo(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []Kind{KindDocument, KindSpreadsheet, KindPresentation} {
 		for _, role := range []Role{RoleViewer, RoleCommenter, RoleEditor, RoleOwner, "", "unknown"} {
 			t.Run(string(kind)+"/"+string(role), func(t *testing.T) {
@@ -31,6 +32,7 @@ func TestOfficeMatrizDeEscrituraPorRolYTipo(t *testing.T) {
 }
 
 func TestOfficeEnlacesNoConcedenRolesInvalidosNiPropiedad(t *testing.T) {
+	t.Parallel()
 	for _, role := range []Role{RoleOwner, "", "unknown"} {
 		if _, ok := ResolveShare(&ShareLink{Role: role}, func(*ShareLink) bool { return false }); ok {
 			t.Fatalf("enlace concedió %q", role)

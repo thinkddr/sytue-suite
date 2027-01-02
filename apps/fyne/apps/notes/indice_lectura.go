@@ -5,6 +5,7 @@ package notes
 
 import (
 	"image/color"
+	"slices"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -202,10 +203,36 @@ func (p *Pantalla) volverAPosicion() {
 	}
 	y, s := p.volverA, p.desplazador
 	p.volverA = 0
-	if s == nil || s.Content == nil || p.llegada != "" || p.ancla != "" || p.lienzo.Llenar || p.filtro != "" || p.filtroEstado != "" {
+	if s == nil || s.Content == nil || p.llegada != "" && !p.deVuelta || p.ancla != "" || p.lienzo.Llenar || p.filtro != "" || p.filtroEstado != "" {
 		return
 	}
 	s.Offset.Y = min(y, max(s.Content.Size().Height-s.Size().Height, 0))
 	s.Refresh()
 	p.lienzo.alDesplazar()
+}
+
+// llegarA apunta la nota a la que se va a propósito, para enseñarla cuando esté pintada
+// (enseñarNota).
+func (p *Pantalla) llegarA(id string) { p.llegada, p.porVer = id, id }
+
+// enseñarNota lleva a la vista, una sola vez, la nota a la que se ha llegado, la recién creada o
+// la que se mueve con el teclado. Si la esconde un filtro, lo quita: pulsar un resultado de la
+// búsqueda no puede no hacer nada.
+func (p *Pantalla) enseñarNota() {
+	id := p.porVer
+	if id == "" || p.vista != VistaCuaderno || p.cuadernoLeido != p.activo.ID || p.bloqueado || p.lienzo.Fase != Exito {
+		return
+	}
+	p.porVer = ""
+	if _, ok := p.nota(id); !ok || p.ancla != "" || p.lienzo.Llenar {
+		return
+	}
+	if !slices.ContainsFunc(p.lienzo.Notas, func(n Nota) bool { return n.ID == id }) && p.llegada == id {
+		if p.ocultarTerminadas {
+			p.ocultarTerminadas = false
+			fyne.CurrentApp().Preferences().SetBool(clavePrefOcultarTerminadas, false)
+		}
+		p.sinFiltros()
+	}
+	p.lienzo.traerNota(id)
 }

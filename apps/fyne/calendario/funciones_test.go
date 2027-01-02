@@ -347,10 +347,16 @@ func TestElLugarConEnlaceSePulsa(t *testing.T) {
 		t.Fatal("el lugar no es un enlace")
 	}
 	e.Tapped(nil)
-	// El texto que sigue a una dirección no se le pega: el párrafo se come su espacio.
-	tz, _ := a.P.conEnlaces(textoXS("Acta en https://x.org/a y dudas", "text", 400, 0)).(*fyne.Container)
-	if d := tz.Layout.(*trozosDeTexto); len(d.pos) != 3 || d.pos[2].X < d.pos[1].X+d.anchos[1] {
-		t.Errorf("los trozos caen en %v con %v", d.pos, d.anchos)
+	// Lo de alrededor sigue siendo texto y está en su sitio, con su espacio.
+	p := a.P.conEnlaces(textoXS("Acta en https://x.org/a y dudas", "text", 400, 0)).(*ui.Parrafo)
+	p.Resize(p.MinSize())
+	tz := test.WidgetRenderer(p).Objects()
+	if len(tz) != 3 {
+		t.Fatalf("salen %d trozos; quiero 3", len(tz))
+	}
+	sigue := ui.Medir("Acta en https://x.org/a", p.Escalon, p.Peso).Width
+	if x := tz[2].Position().X; tz[1].Position().X <= 0 || x < sigue-1 || x > sigue+1 {
+		t.Errorf("los trozos caen en %v y %v; el texto sigue en %v", tz[1].Position(), tz[2].Position(), sigue)
 	}
 	if !slices.Equal(abiertos, []string{"https://meet.example.org/sala"}) {
 		t.Errorf("abre %q", abiertos)
@@ -466,7 +472,7 @@ func TestImportarUnaSerieConExcepciones(t *testing.T) {
 	}
 	s := servicioConComite()
 	a, _ := appConAlmacen(t, s, almacenMemoria{})
-	if ya, err := importarPorAPI(t.Context(), a.Cal, "mio", eventos[0].ICS); ya || err != nil {
+	if ya, err := ImportarPorAPI(t.Context(), a.Cal, "mio", eventos[0].ICS); ya || err != nil {
 		t.Fatal(ya, err)
 	}
 	hechas, cuerpos := s.escrito()
@@ -478,7 +484,7 @@ func TestImportarUnaSerieConExcepciones(t *testing.T) {
 	s = servicioConComite()
 	s.falla = suelto
 	a, _ = appConAlmacen(t, s, almacenMemoria{})
-	if _, err := importarPorAPI(t.Context(), a.Cal, "mio", eventos[0].ICS); err == nil {
+	if _, err := ImportarPorAPI(t.Context(), a.Cal, "mio", eventos[0].ICS); err == nil {
 		t.Fatal("una excepción perdida no es un éxito")
 	}
 	if hechas, _ := s.escrito(); hechas[len(hechas)-1] != "DELETE /api/v1/events/nuevo1" {

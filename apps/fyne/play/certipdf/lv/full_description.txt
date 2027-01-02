@@ -1,17 +1,21 @@
-PDF no sākuma līdz beigām jūsu pārlūkā.
+PDF no sākuma līdz beigām jūsu pārlūkā un vietējās lietotnēs.
 
-• Iezīmēšana, pasvītrošana, komentāri un zīmēšana dokumentā.
-• Veidlapas: lauku aizpildīšana vai savu veidošana.
-• Apvienošana, izgūšana, pagriešana, numurēšana un ūdenszīme.
-• Parakstu panelis, neatgriezeniska aizklāšana un ar paroli aizsargāti dokumenti.
-• Ātrs skatītājs ar struktūru, sīktēliem, meklēšanu un tālummaiņu pēc lappuses vai platuma.
-• Anotācijas: iezīmēšana, pasvītrošana, pārsvītrošana, komentāri, zīmējumi, formas, bultas un zīmogi.
-• Teksta lodziņi, mērījumi un apgabala momentuzņēmumi.
-• Veidlapas: esošo lauku aizpildīšana vai savu lauku pievienošana.
-• Dokumentu parakstīšanas panelis.
-• Neatgriezeniska aizklāšana: atzīmētais pazūd no faila, ne tikai no skata.
-• Lappuses: apvienošana, izgūšana, dzēšana, pagriešana, numurēšana (arī Bates), galvenes un kājenes.
-• Ūdenszīme, fons un rediģējami metadati.
-• Ar paroli aizsargāti dokumenti un atļaujas.
+• Ērta lasīšana, iezīmēšana, komentāri, zīmēšana, mērījumi un salīdzināšana.
+• Parakstiet ar savu sertifikātu, pieprasiet ārējos parakstus un pārbaudiet atsaukšanu.
+• Vizuāls lappušu kārtotājs: apvienošana, sadalīšana, starplappuses, buklets, apgriešana un ūdenszīme.
+• Veidlapas, neatgriezeniska aizklāšana, OCR, paroles un pilns seifa atbalsts ierīcē.
+• Ātrs skatītājs ar struktūru, sīktēliem, izceltu meklēšanu, atgriešanos iepriekšējā vietā, turpināšanu no pamestās vietas, tumšo un sēpijas papīru, automātisko ritināšanu un prezentācijas režīmu.
+• Anotācijas: iezīmēšana, pasvītrošana, pārsvītrošana, komentāru pavedieni, brīvrokas zīmēšana, formas, bultas, pielāgoti zīmogi un kontūras, aizpildījuma un necaurredzamības vadīklas.
+• Tekstlodziņi, attāluma un laukuma mērījumi, apgabala momentuzņēmumi un attēlu izgūšana.
+• Veidlapas: esošo lauku aizpildīšana vai savu veidlapu veidošana un rediģēšana.
+• Digitālie paraksti: parakstīšana ar jūsu sistēmas sertifikātu (tostarp kvalificēti zīmogi) un parakstu pieprasīšana personām organizācijā vai ārpus tās.
+• Parakstu verifikācijas panelis ar izvēles OCSP/CRL atsaukšanas pārbaudi un ES uzticamā saraksta atbalstu.
+• Neatgriezeniska aizklāšana: atzīmētais pazūd no paša faila, ne tikai no skata.
+• Vizuāls lappušu kārtotājs: apvienošana, sadalīšana failos, izgūšana, dzēšana, pārkārtošana, pagriešana, starplappuses, dubultlappušu dalīšana, vairākas lapas uz loksnes un buklets.
+• Vizuāla apgriešana vai automātiska balto malu noņemšana, lappušu numurēšana (arī Bates), galvenes, kājenes, ūdenszīmes, foni un rediģējami metadati.
+• Divu PDF failu salīdzināšana blakus un izvēlēto lappušu selektīva drukāšana.
+• OCR teksta slānis meklēšanai skenētos PDF failos (kad jūsu organizācija iespējo Sytue AI).
+• Ar paroli aizsargāti dokumenti un detalizētas atļaujas.
+• Pilns atbalsts ierīcē PDF failiem jūsu šifrētajā Drive seifā: aizsardzība, aizklāšana, parakstīšana, salīdzināšana un sertificēšana, nepametot ierīci.
 
 Šifrēts pārsūtīšanas laikā (TLS 1.3). Sytue infrastruktūra atrodas ES. Ārējo pakalpojumu atrašanās vieta ir atkarīga no to sniedzēja.

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"unicode"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/office/efectos"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/numeracion"
 )
 
@@ -40,6 +41,12 @@ type docxRPr struct {
 	espaciado                             *float64 // w:spacing (§17.3.2.35), en puntos
 	posicion                              *float64 // w:position (§17.3.2.24), en puntos; positivo sube
 	borde                                 *string  // w:bdr (§17.3.2.4): CSS de border o "none"
+	hueca                                 *bool    // w:outline
+	contorno                              *efectos.Contorno
+	sombra                                *efectos.Sombra
+	raya                                  *efectos.Raya // la de u
+	tachadoDoble                          bool          // strike es w:dstrike
+	rev                                   *xtrack       // la marca del párrafo entra o sale (w:ins, w:del); no se hereda
 }
 
 // sobre pisa r con lo que dice o.
@@ -62,6 +69,9 @@ func (r *docxRPr) sobre(o docxRPr) {
 			*p[0] = *p[1]
 		}
 	}
+	if o.strike != nil {
+		r.tachadoDoble = o.tachadoDoble
+	}
 	if o.vert != "" {
 		r.vert = o.vert
 	}
@@ -80,6 +90,8 @@ func (r *docxRPr) sobre(o docxRPr) {
 	if o.borde != nil {
 		r.borde = o.borde
 	}
+	r.hueca, r.contorno, r.sombra = cmp.Or(o.hueca, r.hueca), cmp.Or(o.contorno, r.contorno), cmp.Or(o.sombra, r.sombra)
+	r.raya = cmp.Or(o.raya, r.raya)
 }
 
 // docxPPr son propiedades de párrafo.
@@ -90,7 +102,8 @@ type docxPPr struct {
 	reglaLinea               string   // auto | exact | atLeast
 	contextual               *bool
 	shd                      *string
-	bordes                   [4]*string // top, right, bottom, left: CSS de border o "none"
+	bordes                   [4]*string  // top, right, bottom, left: CSS de border o "none"
+	lados                    [4]ladoDocx // lo que no dice su CSS
 	numID                    *string
 	ilvl                     *int
 	pStyle                   string
@@ -100,7 +113,11 @@ type docxPPr struct {
 	tabs                     []docxTab // paradas propias (w:tabs, §17.3.1.38), por posición
 	marco                    *string   // CSS del marco de texto (framePr); "" es que no lo es
 	marcoAncla               docxAncla // posición del marco cuando va respecto a la página/margen
-	antesPag, finPag         bool      // pageBreakBefore y sectPr en pPr
+	finPag                   bool      // sectPr en pPr
+	siguiente, juntas        *bool     // keepNext y keepLines (reparto_paginas.go)
+	antesPag, sinSueltas     *bool     // pageBreakBefore y widowControl
+	sinLineas, enteras       *bool     // suppressLineNumbers y suppressAutoHyphens
+	cambio                   *eraDocx  // pPrChange: cómo era; no se hereda
 }
 
 // docxTab es una parada de tabulación: posición en twips desde el margen, alineación y relleno.
@@ -108,6 +125,9 @@ type docxTab struct {
 	pos         float64
 	val, leader string // val: left, center, right, decimal o clear (que quita la heredada)
 }
+
+// ladoDocx es un borde de párrafo: a qué distancia del texto va, en puntos, y su grosor, en octavos.
+type ladoDocx struct{ espacio, sz float64 }
 
 // mezclarTabs pone las paradas de o sobre las de base: entre niveles se acumulan, y una
 // «clear» quita la que había en su posición (§17.3.1.37).
@@ -154,7 +174,7 @@ func (p *docxPPr) sobre(o docxPPr) {
 	}
 	for i := range p.bordes {
 		if o.bordes[i] != nil {
-			p.bordes[i] = o.bordes[i]
+			p.bordes[i], p.lados[i] = o.bordes[i], o.lados[i]
 		}
 	}
 	if o.numID != nil {
@@ -172,8 +192,10 @@ func (p *docxPPr) sobre(o docxPPr) {
 	if o.marco != nil {
 		p.marco, p.marcoAncla = o.marco, o.marcoAncla
 	}
-	if o.antesPag {
-		p.antesPag = true
+	for _, f := range [][2]**bool{{&p.siguiente, &o.siguiente}, {&p.juntas, &o.juntas}, {&p.antesPag, &o.antesPag}, {&p.sinSueltas, &o.sinSueltas}, {&p.sinLineas, &o.sinLineas}, {&p.enteras, &o.enteras}} {
+		if *f[1] != nil {
+			*f[0] = *f[1]
+		}
 	}
 	if o.finPag {
 		p.finPag = true
@@ -197,6 +219,7 @@ type docxCeldaPr struct {
 	look    *int        // tblLook de una tabla: qué formato condicional de su estilo se aplica
 	bandaF  int         // tblStyleRowBandSize: filas por banda (0 es 1)
 	bandaC  int         // tblStyleColBandSize
+	titulo  string      // tblCaption de una tabla: su texto alternativo
 }
 
 // Bits de tblLook (§17.4.56), los de su forma antigua en hexadecimal.
@@ -248,29 +271,35 @@ func (c *docxCeldaPr) sobre(o docxCeldaPr) {
 
 type docxEstilo struct {
 	tipo, base string
-	r          docxRPr
-	p          docxPPr
-	celda      docxCeldaPr          // de un estilo de tabla: tblPr y tcPr
-	cond       map[string]*docxCond // de un estilo de tabla: tblStylePr por w:type
+	// nombre, siguiente (w:next), y si es del autor (customStyle), está en la galería (qFormat) u oculto.
+	nombre, siguiente         string
+	propio, enGaleria, oculto bool
+	r                         docxRPr
+	p                         docxPPr
+	celda                     docxCeldaPr          // de un estilo de tabla: tblPr y tcPr
+	cond                      map[string]*docxCond // de un estilo de tabla: tblStylePr por w:type
 }
 
 type docxHoja struct {
 	rDef         docxRPr
 	pDef         docxPPr
 	estilos      map[string]*docxEstilo
+	propios      docxPropios
 	defecto      map[string]string // tipo -> styleId con w:default="1"
 	tema         docxTema
 	familias     map[string]string // nombre de fuente -> familia genérica de CSS (fontTable)
 	tabulador    float64           // w:defaultTabStop de settings.xml, en twips
-	margenIzq    float64           // margen izquierdo de la última sección, en twips (seccionDe)
-	margenArriba float64           // margen superior de la última sección, en twips
+	guiones      bool              // w:autoHyphenation: las palabras se dividen
+	idioma       string            // el del documento, si hace falta decirlo
+	margenIzq    float64           // margen izquierdo de la hoja que se lee, en twips (entrarEnHoja)
+	margenArriba float64           // margen superior, en twips
 	anchoTexto   float64           // ancho de página menos sus márgenes laterales, en twips; 0 si no se sabe
-	altoPag      float64           // alto de página de la última sección, en twips; 0 si no se sabe
+	altoPag      float64           // alto de página, en twips; 0 si no se sabe
 	exportado    bool              // el paquete trae el styles.xml que escribe la exportación de Docus
 	// exportadoAntes es que lo escribió una versión anterior: todas sus listas numeradas eran la
 	// misma (Word las seguía contando, el editor no) y su Título, el título 1.
 	exportadoAntes bool
-	pagina         numeracion.Pagina // formato y comienzo del número de página de la última sección
+	pagina         numeracion.Pagina // formato y comienzo de su número de página
 	// descartes cuenta lo que se lee y no se traduce (ver corpus_docx_test.go); nil no cuenta.
 	descartes map[string]int
 }
@@ -309,28 +338,46 @@ func parseDocxHoja(files map[string][]byte) *docxHoja {
 	h := &docxHoja{estilos: map[string]*docxEstilo{}, defecto: map[string]string{}, descartes: docxDescartes}
 	h.tema = parseDocxTema(files["word/theme/theme1.xml"])
 	h.familias = parseDocxFamilias(files["word/fontTable.xml"])
-	h.tabulador = parseDocxTabulador(files["word/settings.xml"])
-	data := files["word/styles.xml"]
-	if len(data) == 0 || string(data) == docxStyles || slices.Contains(docxStylesAnteriores, string(data)) {
+	h.tabulador, h.guiones = parseDocxAjustes(files["word/settings.xml"])
+	data := reIdiomaEnEstilos.ReplaceAll(files["word/styles.xml"], []byte("$1"))
+	propios, fabrica, deDocus := quitarFijosDocx(string(data))
+	if deDocus || h.guiones {
+		h.idioma = idiomaDeDocx(files["word/styles.xml"])
+	}
+	if len(data) == 0 || deDocus || slices.Contains(docxStylesAnteriores, string(data)) {
 		// Sin estilos, o con los que escribe la exportación de Docus: esos son el reflejo de los
 		// del editor (Calibri 11 para Word, la cursiva de la cita), no formato del autor, y
 		// aplicarlos al volver a abrir el fichero cambiaría el documento que se exportó. De ellos
 		// solo cuenta la negrita de los títulos, que es la del editor: así un título que se
 		// exportó sin negrita (<w:b w:val="0"/>) vuelve sin ella.
 		if len(data) > 0 {
-			h.exportado, h.exportadoAntes = true, string(data) != docxStyles
+			h.exportado, h.exportadoAntes = true, !deDocus
 			for n := 1; n <= 6; n++ {
-				si := true
-				h.estilos["Heading"+strconv.Itoa(n)] = &docxEstilo{tipo: "paragraph", r: docxRPr{b: &si}}
+				if id := "Heading" + strconv.Itoa(n); fabrica[id] == "" { // si no, lo dice el fichero
+					si := true
+					h.estilos[id] = &docxEstilo{tipo: "paragraph", r: docxRPr{b: &si}}
+				}
+			}
+			if deDocus { // y los propios del documento, y lo que cambia de los de siempre, que sí son del autor
+				h.propios.fabrica = fabrica
+				h.leerEstilos([]byte(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">` + propios))
+				h.soloLoCambiado()
 			}
 		}
 		return h
 	}
+	h.leerEstilos(data)
+	return h
+}
+
+// leerEstilos lee un w:styles entero.
+func (h *docxHoja) leerEstilos(data []byte) {
 	dec := xml.NewDecoder(bytes.NewReader(data))
 	for {
 		tok, err := dec.Token()
 		if err != nil {
-			return h
+			h.ponerIDsPropios()
+			return
 		}
 		se, ok := tok.(xml.StartElement)
 		if !ok {
@@ -352,7 +399,7 @@ func parseDocxHoja(files map[string][]byte) *docxHoja {
 }
 
 func (h *docxHoja) leerEstilo(dec *xml.Decoder, se xml.StartElement) {
-	e := &docxEstilo{tipo: attrLocal(se, "type")}
+	e := &docxEstilo{tipo: attrLocal(se, "type"), propio: attrLocal(se, "customStyle") == "1"}
 	id := attrLocal(se, "styleId")
 	if v := attrLocal(se, "default"); v == "1" || v == "true" || v == "on" {
 		if _, ya := h.defecto[e.tipo]; !ya {
@@ -372,8 +419,8 @@ func (h *docxHoja) leerEstilo(dec *xml.Decoder, se xml.StartElement) {
 			continue
 		}
 		switch t.Name.Local {
-		case "basedOn":
-			e.base = attrLocal(t, "val")
+		case "basedOn", "name", "next", "qFormat", "semiHidden", "hidden":
+			e.leerDato(t)
 			_ = dec.Skip()
 		case "rPr":
 			h.leerRPr(dec, &e.r)
@@ -393,7 +440,27 @@ func (h *docxHoja) leerEstilo(dec *xml.Decoder, se xml.StartElement) {
 		}
 	}
 	if id != "" {
+		if h.estilos[id] == nil {
+			h.propios.orden = append(h.propios.orden, id)
+		}
 		h.estilos[id] = e
+	}
+}
+
+// leerDato lee uno de los elementos de un w:style que no son formato.
+func (e *docxEstilo) leerDato(t xml.StartElement) {
+	v := attrLocal(t, "val")
+	switch t.Name.Local {
+	case "basedOn":
+		e.base = v
+	case "name":
+		e.nombre = v
+	case "next":
+		e.siguiente = v
+	case "qFormat":
+		e.enGaleria = boolAttr(t)
+	default:
+		e.oculto = boolAttr(t)
 	}
 }
 
@@ -540,6 +607,7 @@ func (h *docxHoja) resolverR(tabla, parrafo, caracter, directo docxRPr) docxRPr 
 		}
 		*f(&out) = docxAlternar(*f(&h.rDef), est, *f(&directo))
 	}
+	out.ahuecar()
 	return out
 }
 
@@ -557,9 +625,16 @@ func (h *docxHoja) leerRPr(dec *xml.Decoder, r *docxRPr) {
 				return
 			}
 		case xml.StartElement:
-			h.propiedadR(t, r)
-			_ = dec.Skip()
+			h.leerPropiedadR(dec, t, r)
 		}
+	}
+}
+
+// leerPropiedadR lee una propiedad de un rPr, ya abierta, hasta su cierre.
+func (h *docxHoja) leerPropiedadR(dec *xml.Decoder, t xml.StartElement, r *docxRPr) {
+	if !h.efectoR(dec, t, r) {
+		h.propiedadR(t, r)
+		_ = dec.Skip()
 	}
 }
 
@@ -567,13 +642,15 @@ func (h *docxHoja) leerRPr(dec *xml.Decoder, r *docxRPr) {
 func (h *docxHoja) propiedadR(t xml.StartElement, r *docxRPr) {
 	si := func() *bool { v := boolAttr(t); return &v }
 	switch t.Name.Local {
+	case "ins", "del", "moveTo", "moveFrom":
+		r.rev = revisionDocx(t)
 	case "b":
 		r.b = si()
 	case "i":
 		r.i = si()
 	case "strike", "dstrike":
 		if v := si(); *v || r.strike == nil {
-			r.strike = v
+			r.strike, r.tachadoDoble = v, *v && t.Name.Local == "dstrike"
 		}
 	case "caps":
 		r.caps = si()
@@ -587,6 +664,10 @@ func (h *docxHoja) propiedadR(t xml.StartElement, r *docxRPr) {
 		v := attrLocal(t, "val")
 		u := v != "" && v != "none"
 		r.u = &u
+		r.raya = &efectos.Raya{
+			Clase: claseDeRayaOOXML(v),
+			Color: h.colorTema(attrLocal(t, "color"), attrLocal(t, "themeColor"), attrLocal(t, "themeTint"), attrLocal(t, "themeShade")),
+		}
 	case "color":
 		c := h.colorTema(attrLocal(t, "val"), attrLocal(t, "themeColor"), attrLocal(t, "themeTint"), attrLocal(t, "themeShade"))
 		r.color = &c
@@ -616,16 +697,23 @@ func (h *docxHoja) propiedadR(t xml.StartElement, r *docxRPr) {
 	case "bdr":
 		r.borde = h.borde(t)
 	case "rStyle", "lang", "szCs", "bCs", "iCs", "rtl", "cs", "noProof", "webHidden", "specVanish", "kern",
-		"snapToGrid", "ins", "del", "moveFrom", "moveTo", "rPrChange":
+		"snapToGrid", "rPrChange":
 		// Sin efecto en lo que se pinta: rStyle lo lee el tramo; lang, el corrector; los *Cs son
 		// del texto complejo; rtl solo invierte el orden de ese texto; kern es el umbral del
 		// interletraje, que el navegador ya aplica; snapToGrid, la rejilla de Asia oriental; ins,
-		// del y rPrChange, las revisiones de la marca de párrafo y del formato.
+		// del y rPrChange, las revisiones de la marca de párrafo y del formato (leerLetra).
 	case "w":
 		if attrLocal(t, "val") != "100" {
 			h.descarta("rPr", "w") // escala horizontal: CSS no la tiene para texto en línea
 		}
-	case "outline", "emboss", "imprint", "shadow":
+	case "outline":
+		r.hueca = si()
+	case "shadow":
+		r.sombra = &efectos.Sombra{}
+		if boolAttr(t) {
+			r.sombra = &efectos.Sombra{X: 2, Y: 2, Color: "94A3B8"}
+		}
+	case "emboss", "imprint":
 		if boolAttr(t) {
 			h.descarta("rPr", t.Name.Local) // activado: relieve que el editor no pinta
 		}
@@ -672,6 +760,9 @@ func (h *docxHoja) propiedadP(dec *xml.Decoder, t xml.StartElement, p *docxPPr) 
 		p.tieneMarca = true
 		h.leerRPr(dec, &p.marca)
 		return
+	case "pPrChange":
+		p.cambio = h.leerCambioP(dec, t)
+		return
 	case "numPr":
 		h.leerNumPr(dec, p)
 		return
@@ -682,7 +773,7 @@ func (h *docxHoja) propiedadP(dec *xml.Decoder, t xml.StartElement, p *docxPPr) 
 		v, a := h.marcoCSS(t)
 		p.marco, p.marcoAncla = &v, a
 	case "pBdr":
-		h.leerBordes(dec, "pBdr", p.bordes[:])
+		h.leerBordes(dec, "pBdr", p.bordes[:], p.lados[:])
 		p.tieneBordeAb = p.bordes[2] != nil && *p.bordes[2] != "none"
 		return
 	case "pStyle":
@@ -734,23 +825,18 @@ func (h *docxHoja) propiedadP(dec *xml.Decoder, t xml.StartElement, p *docxPPr) 
 		if n, err := strconv.Atoi(attrLocal(t, "val")); err == nil {
 			p.outline = &n
 		}
-	case "keepNext", "keepLines", "widowControl", "suppressAutoHyphens", "suppressLineNumbers",
-		"snapToGrid", "adjustRightInd", "autoSpaceDE", "autoSpaceDN", "kinsoku", "wordWrap",
+	case "keepNext", "keepLines", "widowControl", "pageBreakBefore", "suppressLineNumbers", "suppressAutoHyphens":
+		p.leerRepartoDocx(t)
+	case "snapToGrid", "adjustRightInd", "autoSpaceDE", "autoSpaceDN", "kinsoku", "wordWrap",
 		"overflowPunct", "topLinePunct", "textAlignment", "bidi", "mirrorIndents", "suppressOverlap",
-		"pPrChange", "rPrChange", "cnfStyle", "divId":
-		// Paginación, partición de palabras y tipografía de Asia oriental: el editor no pagina
-		// así; cnfStyle es la caché del formato condicional de una tabla y divId, el div de un
+		"cnfStyle", "divId":
+		// Tipografía de Asia oriental; cnfStyle es la caché del formato condicional de una tabla y divId, el div de un
 		// HTML pegado. bidi=0 es el valor por defecto; activado sí se pierde y se cuenta.
 		if t.Name.Local == "bidi" && boolAttr(t) {
 			h.descarta("pPr", "bidi")
 		}
 	case "sectPr":
 		p.finPag = true
-	case "pageBreakBefore":
-		if boolAttr(t) {
-			p.antesPag = true
-			h.descarta("pPr", "pageBreakBefore")
-		}
 	default:
 		h.descarta("pPr", t.Name.Local)
 	}
@@ -847,8 +933,8 @@ func leerLook(t xml.StartElement) *int {
 var docxLados = map[string]int{"top": 0, "right": 1, "end": 1, "bottom": 2, "left": 3, "start": 3, "insideH": 4, "insideV": 5}
 
 // leerBordes lee pBdr, tblBorders o tcBorders hasta su cierre; los lados que no caben en
-// dst (los interiores de un párrafo, between, bar) se cuentan como descartados.
-func (h *docxHoja) leerBordes(dec *xml.Decoder, fin string, dst []*string) {
+// dst (los interiores de un párrafo, between, bar) se cuentan como descartados. lados es nil en una tabla.
+func (h *docxHoja) leerBordes(dec *xml.Decoder, fin string, dst []*string, lados []ladoDocx) {
 	for {
 		tok, err := dec.Token()
 		if err != nil {
@@ -862,6 +948,10 @@ func (h *docxHoja) leerBordes(dec *xml.Decoder, fin string, dst []*string) {
 		case xml.StartElement:
 			if i, ok := docxLados[t.Name.Local]; ok && i < len(dst) {
 				dst[i] = h.borde(t)
+				if i < len(lados) {
+					lados[i].espacio, _ = strconv.ParseFloat(attrLocal(t, "space"), 64)
+					lados[i].sz, _ = strconv.ParseFloat(attrLocal(t, "sz"), 64)
+				}
 			} else if v := attrLocal(t, "val"); v != "nil" && v != "none" {
 				h.descarta(fin, t.Name.Local)
 			}
@@ -896,7 +986,7 @@ func (h *docxHoja) leerCeldaPr(dec *xml.Decoder, fin string, c *docxCeldaPr) {
 		case xml.StartElement:
 			switch t.Name.Local {
 			case "tblBorders", "tcBorders":
-				h.leerBordes(dec, t.Name.Local, c.bordes[:])
+				h.leerBordes(dec, t.Name.Local, c.bordes[:], nil)
 				continue
 			case "tblCellMar", "tcMar":
 				h.leerMargenes(dec, t.Name.Local, c)
@@ -924,6 +1014,8 @@ func (h *docxHoja) leerCeldaPr(dec *xml.Decoder, fin string, c *docxCeldaPr) {
 				if attrLocal(t, "val") == "restart" {
 					c.vm = "restart"
 				}
+			case "tblCaption":
+				c.titulo = attrLocal(t, "val")
 			case "tblLook":
 				c.look = leerLook(t)
 			case "tblStyleRowBandSize":
@@ -931,7 +1023,7 @@ func (h *docxHoja) leerCeldaPr(dec *xml.Decoder, fin string, c *docxCeldaPr) {
 			case "tblStyleColBandSize":
 				c.bandaC = atoiDefault(attrLocal(t, "val"), 1)
 			case "tblLayout", "tblCellSpacing", "tcPrChange",
-				"tblPrChange", "tblCaption", "tblDescription", "noWrap", "tcFitText", "hideMark", "cnfStyle":
+				"tblPrChange", "tblDescription", "noWrap", "tcFitText", "hideMark", "cnfStyle":
 				// Maquetación que la rejilla del editor no tiene y no cambia lo que se ve.
 			default:
 				h.descarta(fin, t.Name.Local)
@@ -1239,19 +1331,24 @@ func parseDocxFamilias(data []byte) map[string]string {
 	return out
 }
 
-// parseDocxTabulador lee w:defaultTabStop (§17.15.1.25); sin él, media pulgada (720 twips).
-func parseDocxTabulador(data []byte) float64 {
+// parseDocxAjustes lee w:defaultTabStop (§17.15.1.25), que sin él es media pulgada (720 twips), y si las
+// palabras se dividen (w:autoHyphenation, §17.15.1.10).
+func parseDocxAjustes(data []byte) (tabulador float64, guiones bool) {
+	type valor struct {
+		Val string `xml:"val,attr"`
+	}
 	var doc struct {
-		Tab struct {
-			Val string `xml:"val,attr"`
-		} `xml:"defaultTabStop"`
+		Tab     valor  `xml:"defaultTabStop"`
+		Guiones *valor `xml:"autoHyphenation"`
 	}
-	if xml.Unmarshal(data, &doc) == nil {
-		if n, err := strconv.ParseFloat(doc.Tab.Val, 64); err == nil && n >= 60 && n <= 31680 {
-			return n
-		}
+	if xml.Unmarshal(data, &doc) != nil {
+		return 720, false
 	}
-	return 720
+	guiones = doc.Guiones != nil && !slices.Contains([]string{"0", "false", "off"}, doc.Guiones.Val)
+	if n, err := strconv.ParseFloat(doc.Tab.Val, 64); err == nil && n >= 60 && n <= 31680 {
+		return n, guiones
+	}
+	return 720, guiones
 }
 
 // --- A CSS ---
@@ -1377,5 +1474,5 @@ func (h *docxHoja) cssTramo(r, base docxRPr) string {
 	if r.vanish != nil && *r.vanish {
 		css.add("display", "none")
 	}
-	return css.String()
+	return r.conEfectos(css.String())
 }

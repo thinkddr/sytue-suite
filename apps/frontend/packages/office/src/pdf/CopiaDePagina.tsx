@@ -6,6 +6,7 @@
  */
 import { cx } from '@sytue/ui';
 import { useMemo } from 'preact/hooks';
+import { conFuentesDeReserva } from './fuentesSvg';
 
 /** Dónde está la copia. Dos sitios que puedan coincidir en el documento no se llaman igual. */
 export type SitioDeCopia =
@@ -34,7 +35,7 @@ export const conIdsDe = (sitio: SitioDeCopia, svg: string): string =>
 
 /** Llena la caja en la que esté, que lleva `relative`. */
 export function CopiaDePagina(p: { sitio: SitioDeCopia; svg: string; class?: string }) {
-  const html = useMemo(() => conIdsDe(p.sitio, p.svg), [p.sitio, p.svg]);
+  const html = useMemo(() => conFuentesDeReserva(conIdsDe(p.sitio, p.svg)), [p.sitio, p.svg]);
   return (
     <span
       aria-hidden={SE_LEEN.includes(p.sitio) ? undefined : 'true'}

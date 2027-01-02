@@ -2056,6 +2056,20 @@ func (e *PDFEnsamblador) aparienciaParaFundir(l *lienzo, w pdfDict, redibujar bo
 		l.sinLetra = false
 		ap, rect, ok = l.aparienciaVisible(w, false, false)
 	}
+	if varias := l.incrustadasVarias[ap]; len(varias) > 0 {
+		rec, _ := ap.Dict["Resources"].(pdfDict)
+		if rec == nil {
+			rec = pdfDict{}
+			ap.Dict["Resources"] = rec
+		}
+		if e.escribirLetrasRicas(varias, rec) {
+			return ap, rect, 0, true
+		}
+		l.aplanarSinIncrustar = true
+		defer func() { l.aplanarSinIncrustar = false }()
+		ap, rect, ok = l.aparienciaVisible(w, redibujar, false)
+		return ap, rect, 0, ok
+	}
 	letra := l.incrustadas[ap]
 	if !ok || letra == nil || letra.sub.Vacio() {
 		return ap, rect, 0, ok

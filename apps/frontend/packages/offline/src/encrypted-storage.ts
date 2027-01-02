@@ -2,6 +2,7 @@
 /** Local device cache only. Network/storage E2E continues to use maintained Matrix. */
 import {
   readOfflineValue,
+  readOfflineValues,
   mutateOfflineValue,
   listOfflineIDs,
   pageOfflineIDs,
@@ -23,6 +24,7 @@ interface KeyValue {
 }
 export interface EncryptedOfflinePort {
   read: typeof readOfflineValue;
+  readMany?: typeof readOfflineValues;
   mutate: typeof mutateOfflineValue;
   ids: (ownerId: string, namespace: string, maximum: number, prefix?: string) => Promise<string[]>;
   pageIDs: typeof pageOfflineIDs;
@@ -32,6 +34,7 @@ export interface EncryptedOfflinePort {
 }
 const standard: EncryptedOfflinePort = {
   read: readOfflineValue,
+  readMany: readOfflineValues,
   mutate: mutateOfflineValue,
   ids: listOfflineIDs,
   pageIDs: pageOfflineIDs,
@@ -100,6 +103,7 @@ function sealedValue(value: unknown): SealedValue {
  */
 export class EncryptedOfflineValues {
   private closed = false;
+  private rootKey: CryptoKey | null = null;
   private readonly owner: string;
   private readonly encoder = new TextEncoder();
   private readonly epoch: number;
@@ -132,9 +136,14 @@ export class EncryptedOfflineValues {
   }
   private async key(create: boolean, epoch: number): Promise<CryptoKey> {
     this.check(epoch);
+    if (this.rootKey) return this.rootKey;
     const stored = await this.port.read<unknown>(this.owner, keyNamespace, 'root');
     this.check(epoch);
-    if (stored !== null && !emptyLostKey(stored)) return keyValue(stored);
+    if (stored !== null && !emptyLostKey(stored)) {
+      const k = keyValue(stored);
+      this.rootKey = k;
+      return k;
+    }
     if (!create) throw new EncryptedOfflineError();
     // Any retained value forbids implicit key replacement. Overflow also fails
     // closed, without materializing even one encrypted body.
@@ -159,7 +168,47 @@ export class EncryptedOfflineValues {
     this.check(epoch);
     const root = await this.port.read(this.owner, keyNamespace, 'root');
     this.check(epoch);
-    return keyValue(root);
+    const k = keyValue(root);
+    this.rootKey = k;
+    return k;
+  }
+  async readMany(ids: readonly string[]): Promise<Array<Uint8Array<ArrayBuffer> | null>> {
+    if (ids.length === 0) return [];
+    const epoch = this.port.epoch();
+    const aads = ids.map((id) => this.aad(id));
+    this.check(epoch);
+    const raws = this.port.readMany
+      ? await this.port.readMany<unknown>(this.owner, valueNamespace, ids)
+      : await Promise.all(ids.map((id) => this.port.read<unknown>(this.owner, valueNamespace, id)));
+    this.check(epoch);
+    if (raws.every((raw) => raw === null)) return raws.map(() => null);
+    const key = await this.key(false, epoch);
+    this.check(epoch);
+    const clears: Array<Uint8Array<ArrayBuffer> | null> = Array.from(
+      { length: ids.length },
+      () => null,
+    );
+    try {
+      await Promise.all(
+        raws.map(async (raw, i) => {
+          if (raw === null) return;
+          const sealed = sealedValue(raw);
+          const clear = new Uint8Array(
+            await crypto.subtle.decrypt(
+              { name: 'AES-GCM', iv: sealed.iv, additionalData: aads[i]!, tagLength: 128 },
+              key,
+              sealed.ciphertext,
+            ),
+          );
+          clears[i] = clear;
+        }),
+      );
+      this.check(epoch);
+      return clears;
+    } catch {
+      for (const clear of clears) clear?.fill(0);
+      throw new EncryptedOfflineError();
+    }
   }
   async read(id: string): Promise<Uint8Array<ArrayBuffer> | null> {
     const epoch = this.port.epoch(),
@@ -216,6 +265,7 @@ export class EncryptedOfflineValues {
   }
   close(): void {
     this.closed = true;
+    this.rootKey = null;
   }
   async listIDs(maximum = 1000, prefix = ''): Promise<string[]> {
     if (prefix.length > 4096 || !/^[ -~]*$/.test(prefix)) throw new EncryptedOfflineError();

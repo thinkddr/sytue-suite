@@ -23,6 +23,9 @@ var pendientesDeParidad = map[string]string{
 	"iafill":        "web: id heredado de «escribir con IA»; el panel Asistente del carril lo cubre",
 	"scriptsManage": "los scripts de documento (administrar y ejecutar scripts) no tienen todavía control en la cinta nativa; llegaron a la web con el registro de comandos de scripts",
 
+	"underlineStyle": "web: en el desplegable de los efectos de texto",
+	"doubleStrike":   "web: ídem underlineStyle",
+
 	"tableCellBg":     "web: las herramientas de tabla salen solo con el cursor en una tabla",
 	"tableCellValign": "web: ídem tableCellBg",
 	"tableColLeft":    "web: ídem tableCellBg",
@@ -36,6 +39,7 @@ var pendientesDeParidad = map[string]string{
 	"tableRowBelow":   "web: ídem tableCellBg",
 	"tableSort":       "web: ídem tableCellBg",
 	"tableSplitCell":  "web: ídem tableCellBg",
+	"tableStyle":      "web: ídem tableCellBg",
 	"tableToText":     "web: ídem tableCellBg",
 }
 
@@ -56,7 +60,7 @@ func enTabla(t *testing.T) (*Editor, *editor.Contexto) {
 	return e, ctx
 }
 
-// TestConElCursorEnUnaTablaSalenSusHerramientas: las catorce, en «Insertar», y hacen lo suyo
+// TestConElCursorEnUnaTablaSalenSusHerramientas: las quince, en «Insertar», y hacen lo suyo
 // sobre la tabla de la caja, en un paso que se guarda.
 func TestConElCursorEnUnaTablaSalenSusHerramientas(t *testing.T) {
 	e, ctx := enTabla(t)
@@ -66,10 +70,15 @@ func TestConElCursorEnUnaTablaSalenSusHerramientas(t *testing.T) {
 			t.Errorf("%s no tiene control con el cursor en una tabla", id)
 		}
 	}
+	e.Mandar(editor.TablaEstilo, "media-green")
 	e.Mandar(editor.TablaFilaDebajo, "")
 	e.TerminarEscritura()
-	if n := strings.Count(e.m.caja(0, "t").HTML, "<tr"); n != 3 {
-		t.Errorf("«Insertar fila debajo» deja %d filas y son 3: %s", n, e.m.caja(0, "t").HTML)
+	h := e.m.caja(0, "t").HTML
+	if n := strings.Count(h, "<tr"); n != 3 {
+		t.Errorf("«Insertar fila debajo» deja %d filas y son 3: %s", n, h)
+	}
+	if !strings.Contains(h, `data-estilo-tabla="media-green encabezado filas"`) || strings.Count(h, "border-top: 1px solid rgb(") != 6 {
+		t.Errorf("el estilo no llega a las seis celdas: %s", h)
 	}
 }
 

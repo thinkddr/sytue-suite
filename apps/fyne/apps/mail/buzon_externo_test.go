@@ -207,7 +207,7 @@ func TestLaFranjaExternaPideVolverAIniciarSesion(t *testing.T) {
 // Responder a un mensaje externo sale de su cuenta, con su dirección como la que se
 // espera; «Redactar» con su carpeta a la vista, también. Las dos abren el redactor de
 // siempre con esa cuenta en el «De» (fase B, punto 6). VISTO EN ROJO (2026-11-06) sin
-// `responderExterno`: la respuesta salía del buzón de Sytue, a quien no le escribieron.
+// `cuentaQueContesta`: la respuesta salía del buzón de Sytue, a quien no le escribieron.
 func TestResponderAUnExternoSaleDeSuCuenta(t *testing.T) {
 	b, s := buzonConGmail(t)
 	b.ElegirExterna("nueva", "INBOX")
@@ -502,5 +502,36 @@ func TestBuscandoEnTodosLosBorradoresUnRecibidoSeLee(t *testing.T) {
 	}
 	if b.hiloID != c.HiloID {
 		t.Fatalf("no se abre en el lector: hilo %q, quiero %q", b.hiloID, c.HiloID)
+	}
+}
+
+// TestDescargarSeleccionEnUnificadoSoloSiTodoEsDeSytue: en «Todos los buzones de entrada»
+// la descarga en lote (`.eml` en ZIP) se ofrece cuando todo lo marcado es de Sytue y
+// desaparece en cuanto entra una conversación externa (`descargable` de MailApp.tsx).
+func TestDescargarSeleccionEnUnificadoSoloSiTodoEsDeSytue(t *testing.T) {
+	b, _, _, _ := buzonConEnviados(t)
+	b.ElegirUnificado("inbox")
+	iSytue, iGmail := -1, -1
+	for i, c := range b.P.Bandeja.Conversaciones {
+		if esExterno(c.Ultimo.ID) {
+			iGmail = i
+		} else {
+			iSytue = i
+		}
+	}
+	if iSytue < 0 || iGmail < 0 {
+		t.Fatalf("faltan hilos de Sytue (%d) o Gmail (%d) en la mezcla", iSytue, iGmail)
+	}
+	b.marcarFila(b.P.Bandeja.Conversaciones[iSytue], iSytue)
+	if b.P.Bandeja.Lote.Descargar == nil {
+		t.Fatal("marcando solo hilos de Sytue en el unificado no se ofrece Descargar")
+	}
+	b.marcarFila(b.P.Bandeja.Conversaciones[iGmail], iGmail)
+	if b.P.Bandeja.Lote.Descargar != nil {
+		t.Fatal("al añadir un hilo externo a la selección sigue ofreciéndose Descargar")
+	}
+	b.marcarFila(b.P.Bandeja.Conversaciones[iGmail], iGmail)
+	if b.P.Bandeja.Lote.Descargar == nil {
+		t.Fatal("al desmarcar el hilo externo no vuelve Descargar")
 	}
 }

@@ -107,14 +107,16 @@ const manifestCache = new Map<
 /** El manifiesto solo cambia al desplegar Rooms: un minuto de caché basta. */
 const manifestFresh = 60_000;
 
-async function fetchCoreDigests(baseUrl: string, timeoutMs: number): Promise<CoreDigests | null> {
+async function fetchCoreDigests(
+  baseUrl: string,
+  module: string,
+  timeoutMs: number,
+): Promise<CoreDigests | null> {
   const http = new HttpClient({ baseUrl: baseUrl.replace(/\/$/, '') + '/api/v1' });
   try {
     const upstream = await http.request({
       path: '/client-core/manifest.json',
-      // El de la bóveda: es el que arranca PqVaultGate (`prewarmClientCore`). Un Rooms
-      // que aún no lo conozca contesta 400 y la página sale sin resúmenes.
-      query: { module: vaultCoreModule },
+      query: { module },
       signal: AbortSignal.timeout(timeoutMs),
       maxResponseBytes: 4096,
     });
@@ -122,7 +124,7 @@ async function fetchCoreDigests(baseUrl: string, timeoutMs: number): Promise<Cor
     const value = (await upstream.json()) as Record<string, unknown>;
     if (
       value.version !== 1 ||
-      value.module_id !== vaultCoreModule ||
+      value.module_id !== module ||
       typeof value.wasm_sha256 !== 'string' ||
       !hex64.test(value.wasm_sha256) ||
       typeof value.runtime_sha256 !== 'string' ||
@@ -136,19 +138,24 @@ async function fetchCoreDigests(baseUrl: string, timeoutMs: number): Promise<Cor
 }
 
 /** Los resúmenes del núcleo, de caché; pasado un minuto se refrescan sin esperar. */
-function coreDigests(baseUrl: string, timeoutMs: number): Promise<CoreDigests | null> {
-  const cached = manifestCache.get(baseUrl);
+function coreDigests(
+  baseUrl: string,
+  module: string,
+  timeoutMs: number,
+): Promise<CoreDigests | null> {
+  const cacheKey = `${baseUrl}\0${module}`;
+  const cached = manifestCache.get(cacheKey);
   if (cached?.pending && !cached.value) return cached.pending;
   if (cached && (Date.now() - cached.at <= manifestFresh || cached.pending))
     return Promise.resolve(cached.value);
-  const pending = fetchCoreDigests(baseUrl, timeoutMs).then((value) => {
+  const pending = fetchCoreDigests(baseUrl, module, timeoutMs).then((value) => {
     // Un fallo no borra lo que había: un resumen viejo solo cuesta un 412 y el
     // manifiesto en el navegador.
-    const kept = value ?? manifestCache.get(baseUrl)?.value ?? null;
-    manifestCache.set(baseUrl, { value: kept, at: Date.now() });
+    const kept = value ?? manifestCache.get(cacheKey)?.value ?? null;
+    manifestCache.set(cacheKey, { value: kept, at: Date.now() });
     return kept;
   });
-  manifestCache.set(baseUrl, { value: cached?.value ?? null, at: cached?.at ?? 0, pending });
+  manifestCache.set(cacheKey, { value: cached?.value ?? null, at: cached?.at ?? 0, pending });
   // Con algo en caché no se espera al refresco.
   return cached?.value ? Promise.resolve(cached.value) : pending;
 }
@@ -169,27 +176,33 @@ function escapeAttribute(value: string): string {
  * pedirá el worker, para que las sirva la caché. Solo para las pantallas que esperan a la
  * bóveda (Mail, Drive): en las demás el núcleo competiría con la primera carga.
  *
- * `basePath` es el prefijo real de la superficie (`SYTUE_BASE_PATH ?? BASE_URL`). Si
- * Rooms no contesta en `timeoutMs`, no se pinta nada y el navegador pide el
- * manifiesto como antes. Los resúmenes no dan ninguna confianza nueva: el servidor
- * solo sirve un sha256 que sea el suyo (412 si no) y el worker comprueba el del wasm.
+ * `extraModules` permite precargar además el módulo propio de la app (p. ej. `['mail']`
+ * en Mail) con su `<meta name="sytue-client-core-mail">` y `<link rel="preload">`.
  */
 export async function clientCoreHead(
   baseUrl: string,
   basePath: string,
   timeoutMs = 300,
+  extraModules: readonly string[] = [],
 ): Promise<string> {
-  const digests = await coreDigests(baseUrl, timeoutMs);
-  if (!digests) return '';
+  const modules = [vaultCoreModule, ...extraModules.filter((m) => m && m !== vaultCoreModule)];
+  const results = await Promise.all(modules.map((m) => coreDigests(baseUrl, m, timeoutMs)));
   let end = basePath.length;
   while (end > 0 && basePath.charCodeAt(end - 1) === 47) end--;
   const prefix = basePath.slice(0, end);
-  // En el MISMO orden que las construye el worker (`artifact`): module y luego sha256.
-  const asset = (name: string, digest: string): string =>
-    escapeAttribute(`${prefix}/api/client-core/${name}?module=${vaultCoreModule}&sha256=${digest}`);
-  return (
-    `<meta name="sytue-client-core" content="${digests.wasm_sha256} ${digests.runtime_sha256}">` +
-    `<link rel="modulepreload" href="${asset('wasm_exec.js', digests.runtime_sha256)}">` +
-    `<link rel="preload" as="fetch" crossorigin="anonymous" type="application/wasm" href="${asset('core.wasm', digests.wasm_sha256)}">`
-  );
+  let html = '';
+  for (let i = 0; i < modules.length; i++) {
+    const mod = modules[i]!;
+    const digests = results[i];
+    if (!digests) continue;
+    const metaName = mod === vaultCoreModule ? 'sytue-client-core' : `sytue-client-core-${mod}`;
+    // En el MISMO orden que las construye el worker (`artifact`): module y luego sha256.
+    const asset = (name: string, digest: string): string =>
+      escapeAttribute(`${prefix}/api/client-core/${name}?module=${mod}&sha256=${digest}`);
+    html +=
+      `<meta name="${escapeAttribute(metaName)}" content="${digests.wasm_sha256} ${digests.runtime_sha256}">` +
+      `<link rel="modulepreload" href="${asset('wasm_exec.js', digests.runtime_sha256)}">` +
+      `<link rel="preload" as="fetch" crossorigin="anonymous" type="application/wasm" href="${asset('core.wasm', digests.wasm_sha256)}">`;
+  }
+  return html;
 }

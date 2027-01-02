@@ -431,7 +431,7 @@ func (r *avisosRespuestaRenderer) Refresh() {
 	a, t := r.a, r.a.b.T
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r.fondo.FillColor, r.filete.FillColor = tema.Color("bg-subtle", v), tema.Color("border-subtle", v)
-	r.reloj = Glifo(RelojD, TallaClip, "text-subtle", v)
+	r.reloj = Glifo(RelojD, TallaMarca, "text-subtle", v)
 	r.titulo = ui.NuevoEspaciado(ui.Versalitas(t.T(a.titulo, nil)), tema.Texto2XS, ui.SemiNegrita,
 		tema.Color("text-subtle", v), trackingGrupo)
 	filas := container.New(ui.Columna{})
@@ -453,6 +453,7 @@ func (r *avisosRespuestaRenderer) Refresh() {
 			ui.NuevoRotulo(hace, tema.TextoXS, ui.Normal, "text-subtle"), quitar))
 	}
 	r.filas = container.NewVScroll(filas)
+	ui.DejarSubirTeclas(filas)
 	r.objetos = append([]fyne.CanvasObject{r.fondo, r.reloj.Objeto()}, r.titulo.Objetos()...)
 	r.objetos = append(r.objetos, r.filas, r.filete)
 	r.Layout(a.Size())
@@ -464,8 +465,8 @@ func (r *avisosRespuestaRenderer) Layout(t fyne.Size) {
 	r.fondo.Resize(t)
 	r.filete.Move(fyne.NewPos(0, t.Height-tema.Borde))
 	r.filete.Resize(fyne.NewSize(t.Width, tema.Borde))
-	r.reloj.Colocar(x, y+(tema.Texto2XS.Linea-TallaClip)/2, TallaClip)
-	r.titulo.Colocar(x+TallaClip+tema.Espacio(1.5), y)
+	r.reloj.Colocar(x, y+(tema.Texto2XS.Linea-TallaMarca)/2, TallaMarca)
+	r.titulo.Colocar(x+TallaMarca+tema.Espacio(1.5), y)
 	y += tema.Texto2XS.Linea
 	// Los botones llevan su propio relleno: el texto de la fila empieza donde el título.
 	r.filas.Move(fyne.NewPos(x-tema.Espacio(3), y))

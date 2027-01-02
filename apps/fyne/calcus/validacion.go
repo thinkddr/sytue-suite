@@ -5,15 +5,15 @@ package calcus
 
 import (
 	"math"
-	"regexp"
 	"slices"
-	"strconv"
 	"strings"
-	"time"
 	"unicode/utf16"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/aspecto"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/consulta"
 )
 
 // # La validación de datos
@@ -26,16 +26,17 @@ import (
 
 // Validacion es `DataValidation`. `type` vacío es la lista de siempre.
 type Validacion struct {
-	Rango   string   `json:"range"`
-	Tipo    string   `json:"type,omitempty"`
-	Error   string   `json:"error,omitempty"`
-	Estrict bool     `json:"strict,omitempty"`
-	Valores []string `json:"values,omitempty"`
-	Formula string   `json:"formula,omitempty"`
-	Op      string   `json:"op,omitempty"`
-	A       string   `json:"a,omitempty"`
-	B       string   `json:"b,omitempty"`
-	Entero  bool     `json:"integer,omitempty"`
+	Rango       string   `json:"range"`
+	Tipo        string   `json:"type,omitempty"`
+	TituloError string   `json:"errorTitle,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
+	Error       string   `json:"error,omitempty"`
+	Estrict     bool     `json:"strict,omitempty"`
+	Valores     []string `json:"values,omitempty"`
+	Formula     string   `json:"formula,omitempty"`
+	Op          string   `json:"op,omitempty"`
+	A           string   `json:"a,omitempty"`
+	B           string   `json:"b,omitempty"`
+	Entero      bool     `json:"integer,omitempty"`
 	// TituloAviso y Aviso son el mensaje de entrada: lo que se enseña al elegir la celda,
 	// antes de escribir.
 	TituloAviso string `json:"promptTitle,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
@@ -45,26 +46,25 @@ type Validacion struct {
 var (
 	tiposValidacion = []string{"list", "number", "date", "textLength", "formula", "checkbox"}
 	opsValidacion   = []string{"between", "notBetween", "eq", "ne", "gt", "lt", "ge", "le"}
-	reSepValores    = regexp.MustCompile(`[\n,]`)
-	reNoNumEstricto = regexp.MustCompile(`[^\d\s.,+-]`)
-	reNumSuelto     = regexp.MustCompile(`^[-+]?\d+(?:[.,]\d+)?$`)
-	reFechaES       = regexp.MustCompile(`^(\d{1,4})[/.-](\d{1,2})[/.-](\d{1,4})$`)
+	reSepValores    = expresion.Perezosa(`[\n,]`)
+	reNoNumEstricto = expresion.Perezosa(`[^\d\s.,+-]`)
 )
 
 // validacionCruda es una DataValidation como llega.
 type validacionCruda struct {
-	Rango   any `json:"range"`
-	Tipo    any `json:"type"`
-	Error   any `json:"error"`
-	Estrict any `json:"strict"`
-	Valores any `json:"values"`
-	Formula any `json:"formula"`
-	Op      any `json:"op"`
-	A       any `json:"a"`
-	B       any `json:"b"`
-	Entero  any `json:"integer"`
-	Titulo  any `json:"promptTitle"` //nolint:tagliatelle // el nombre lo fija la web
-	Aviso   any `json:"prompt"`
+	Rango       any `json:"range"`
+	Tipo        any `json:"type"`
+	TituloError any `json:"errorTitle"` //nolint:tagliatelle // el nombre lo fija la web
+	Error       any `json:"error"`
+	Estrict     any `json:"strict"`
+	Valores     any `json:"values"`
+	Formula     any `json:"formula"`
+	Op          any `json:"op"`
+	A           any `json:"a"`
+	B           any `json:"b"`
+	Entero      any `json:"integer"`
+	Titulo      any `json:"promptTitle"` //nolint:tagliatelle // el nombre lo fija la web
+	Aviso       any `json:"prompt"`
 }
 
 // valoresValidacion es `parseValidationValues`: una entrada por línea o por coma, sin
@@ -97,39 +97,16 @@ func (c validacionCruda) sanear() (Validacion, bool) {
 	if !contiene(tiposValidacion, tipo) {
 		tipo = "list"
 	}
-	v := Validacion{Rango: rango}
+	v := Validacion{Rango: rango, Estrict: c.Estrict == true}
 	if tipo != "list" {
 		v.Tipo = tipo
 	}
-	if e, ok := c.Error.(string); ok && strings.TrimSpace(e) != "" {
-		v.Error = cortarUTF16(strings.TrimSpace(e), 200)
-	}
-	v.Estrict = c.Estrict == true
-	// Los topes son los de Excel: con más, el .xlsx no se podría escribir entero.
-	if s, ok := c.Titulo.(string); ok {
-		v.TituloAviso = cortarUTF16(strings.TrimSpace(s), 32)
-	}
-	if s, ok := c.Aviso.(string); ok {
-		v.Aviso = cortarUTF16(strings.TrimSpace(s), 255)
-	}
+	c.rellenarMensajes(&v)
 	switch tipo {
 	case "checkbox":
 		return v, true
 	case "list":
-		lista, _ := c.Valores.([]any)
-		var textos []string
-		for _, x := range lista {
-			if s, ok := x.(string); ok {
-				textos = append(textos, s)
-			}
-		}
-		// Una coma es del valor: «1,5» o «Pérez, Ana», que salen de un rango o de un fichero.
-		v.Valores = valoresUnicos(textos)
-		// El rango o el nombre de donde salen, si salen de uno.
-		if f, ok := c.Formula.(string); ok && strings.TrimSpace(f) != "" {
-			v.Formula = "=" + strings.TrimPrefix(strings.TrimSpace(f), "=")
-		}
-		return v, len(v.Valores) > 0 || v.Formula != ""
+		return c.sanearLista(v)
 	case "formula":
 		f, ok := c.Formula.(string)
 		if !ok || strings.TrimSpace(f) == "" {
@@ -139,6 +116,39 @@ func (c validacionCruda) sanear() (Validacion, bool) {
 		return v, true
 	}
 	return c.sanearComparacion(tipo, v)
+}
+
+func (c validacionCruda) rellenarMensajes(v *Validacion) {
+	// Los topes son los de Excel: con más, el .xlsx no se podría escribir entero.
+	if e, ok := c.TituloError.(string); ok && strings.TrimSpace(e) != "" {
+		v.TituloError = cortarUTF16(strings.TrimSpace(e), 32)
+	}
+	if e, ok := c.Error.(string); ok && strings.TrimSpace(e) != "" {
+		v.Error = cortarUTF16(strings.TrimSpace(e), 200)
+	}
+	if s, ok := c.Titulo.(string); ok {
+		v.TituloAviso = cortarUTF16(strings.TrimSpace(s), 32)
+	}
+	if s, ok := c.Aviso.(string); ok {
+		v.Aviso = cortarUTF16(strings.TrimSpace(s), 255)
+	}
+}
+
+func (c validacionCruda) sanearLista(v Validacion) (Validacion, bool) {
+	lista, _ := c.Valores.([]any)
+	var textos []string
+	for _, x := range lista {
+		if s, ok := x.(string); ok {
+			textos = append(textos, s)
+		}
+	}
+	// Una coma es del valor: «1,5» o «Pérez, Ana», que salen de un rango o de un fichero.
+	v.Valores = valoresUnicos(textos)
+	// El rango o el nombre de donde salen, si salen de uno.
+	if f, ok := c.Formula.(string); ok && strings.TrimSpace(f) != "" {
+		v.Formula = "=" + strings.TrimPrefix(strings.TrimSpace(f), "=")
+	}
+	return v, len(v.Valores) > 0 || v.Formula != ""
 }
 
 // sanearComparacion valida el operador y los operandos de un número, una fecha o una
@@ -178,40 +188,7 @@ func numeroEstricto(texto string) (float64, bool) {
 
 // fechaTecleada es `parseEsDate`: «dd/mm/aaaa» (con «/», «-» o «.»), «aaaa-mm-dd» o un
 // número suelto que ya es un serial; en el sistema de 1900 del motor.
-func fechaTecleada(texto string) (float64, bool) {
-	t := strings.TrimSpace(texto)
-	if t == "" {
-		return 0, false
-	}
-	if reNumSuelto.MatchString(t) {
-		return numeroTecleado(t)
-	}
-	m := reFechaES.FindStringSubmatch(t)
-	if m == nil {
-		return 0, false
-	}
-	n := func(s string) int { x, _ := strconv.Atoi(s); return x }
-	a, d := n(m[3]), n(m[1])
-	if len(m[1]) == 4 {
-		a, d = n(m[1]), n(m[3])
-	}
-	mes := n(m[2])
-	if a < 1900 || a > 9999 || mes < 1 || mes > 12 || d < 1 || d > 31 {
-		return 0, false
-	}
-	f := time.Date(a, time.Month(mes), d, 0, 0, 0, 0, time.UTC)
-	if f.Year() != a || int(f.Month()) != mes || f.Day() != d {
-		return 0, false // el 31 de febrero no existe
-	}
-	dias := int(math.Round(f.Sub(epocaFechas).Hours() / 24))
-	if dias < 1 {
-		return 0, false
-	}
-	if dias >= 60 {
-		dias++ // se salta el 29-2-1900 fantasma (serial 60)
-	}
-	return float64(dias), true
-}
+var fechaTecleada = consulta.Fecha
 
 // operando es `parseOperand`: una fecha en su serial; lo demás, número estricto.
 func operando(tipo, texto string) (float64, bool) {
@@ -443,13 +420,18 @@ func (l *Libro) QuitarValidacion(i int) {
 // ESTRICTA, y con qué mensaje. La de fórmula se evalúa con el candidato puesto en un motor
 // aparte (`dvFormulaOk`), que no toca la hoja.
 func (l *Libro) rechaza(c, f int, texto string) (string, bool) {
-	return l.rechazaEn(l.f.activa, c, f, texto)
+	_, msg, no := l.rechazaEnConTitulo(l.f.activa, c, f, texto)
+	return msg, no
 }
 
-func (l *Libro) rechazaEn(hoja, c, f int, texto string) (string, bool) {
+func (l *Libro) rechazaConTitulo(c, f int, texto string) (titulo, msg string, no bool) {
+	return l.rechazaEnConTitulo(l.f.activa, c, f, texto)
+}
+
+func (l *Libro) rechazaEnConTitulo(hoja, c, f int, texto string) (titulo, msg string, no bool) {
 	v := l.validacionDe(hoja, c, f)
 	if v == nil || !v.Estrict {
-		return "", false
+		return "", "", false
 	}
 	conCandidato := func() *Libro {
 		aparte := &Libro{}
@@ -462,42 +444,28 @@ func (l *Libro) rechazaEn(hoja, c, f int, texto string) (string, bool) {
 		if !ok {
 			return true
 		}
-		ff := v.Formula
-		if !strings.HasPrefix(ff, "=") {
-			ff = "=" + ff
-		}
-		movida := formula.ShiftRefs(ff, c-r.C1, f-r.R1)
-		aparte, nombre := conCandidato(), l.f.hojas[hoja].nombre
-		_ = aparte.motor.SetCell(nombre, celdaApoyo, movida)
-		res, _ := aparte.motor.GetValue(nombre, celdaApoyo)
-		switch x := res.(type) {
-		case bool:
-			return x
-		case float64:
-			return x != 0
-		}
-		return false
+		return aspecto.Evaluar(conCandidato().motor, l.f.hojas[hoja].nombre, v.Formula, c-r.C1, f-r.R1)
 	}
 	valor := formula.TextoDeLiteral(texto)
 	if strings.HasPrefix(texto, "=") { // de una fórmula se mira su resultado
 		valor = formula.Display(conCandidato().motor.ValueAt(l.f.hojas[hoja].nombre, c, f))
 	}
 	if v.cumple(valor, evaluar) {
-		return "", false
+		return "", "", false
 	}
-	return v.mensaje(Ref(c, f), l.traducir), true
+	return v.TituloError, v.mensaje(Ref(c, f), l.traducir), true
 }
 
 // marcaInvalida dice si una celda con un literal que NO cumple una validación no
 // estricta se marca en rojo. Las fórmulas no se miran, como en la web.
 func (l *Libro) marcaInvalida(c, f int) bool {
 	v := l.validacionEn(c, f)
-	if v == nil || v.Estrict {
-		return false
-	}
-	html := l.HTML(c, f)
-	if html == "" || esFormula(html) {
-		return false
-	}
-	return !v.cumple(textoLiteral(html), nil)
+	return v != nil && !v.Estrict && l.noCumple(c, f)
+}
+
+// noCumple dice si en la celda hay un dato escrito a mano que no cumple su validación, sea o no
+// estricta.
+func (l *Libro) noCumple(c, f int) bool {
+	v, html := l.validacionEn(c, f), l.HTML(c, f)
+	return v != nil && html != "" && !esFormula(html) && !v.cumple(textoLiteral(html), nil)
 }

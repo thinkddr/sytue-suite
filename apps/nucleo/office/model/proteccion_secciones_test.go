@@ -49,6 +49,7 @@ func nuevaSimS(t *testing.T) *simS {
 }
 
 func TestSeccionesProtegidasPorPersonaYGrupo(t *testing.T) {
+	t.Parallel()
 	ana, luis := Subject{Sub: "ana"}, Subject{Sub: "luis"}
 	eva := Subject{Sub: "eva", Groups: []string{"legal"}}
 	otra := Subject{Sub: "otra"}
@@ -94,6 +95,7 @@ func TestSeccionesProtegidasPorPersonaYGrupo(t *testing.T) {
 
 // Las formas equivalentes de escribir lo mismo no cuentan como cambio.
 func TestSeccionesCompararCanonicamente(t *testing.T) {
+	t.Parallel()
 	s := nuevaSimS(t)
 	otra := Subject{Sub: "otra"}
 	equivalente := `<P>intro</P>` +
@@ -105,6 +107,7 @@ func TestSeccionesCompararCanonicamente(t *testing.T) {
 }
 
 func TestSeccionesSinSeccionesNoCuestanNada(t *testing.T) {
+	t.Parallel()
 	s := &simS{t: t, est: EstadoProteccion{Claves: map[string]ClaveHash{}}}
 	if err := s.escribe("<p>hola</p>", false, Subject{Sub: "x"}); err != nil {
 		t.Fatal(err)
@@ -119,6 +122,7 @@ func TestSeccionesSinSeccionesNoCuestanNada(t *testing.T) {
 }
 
 func TestSeccionesOpPerdedoraNoCuenta(t *testing.T) {
+	t.Parallel()
 	s := nuevaSimS(t)
 	v, _ := json.Marshal("<p>sin secciones</p>")
 	// Lamport 0: pierde contra el registro, que el CRDT descarta: no puede quitar nada.
@@ -132,6 +136,7 @@ func TestSeccionesOpPerdedoraNoCuenta(t *testing.T) {
 }
 
 func TestEstadoInicialDeSecciones(t *testing.T) {
+	t.Parallel()
 	st := NewState()
 	v, _ := json.Marshal(doc("a", "b", "c"))
 	if _, err := st.Apply(Op{Kind: OpSet, Key: claveHTML, Value: v, Dot: Dot{Actor: "x", Counter: 1}, Lamport: 7}); err != nil {

@@ -7,6 +7,8 @@
 #   comandos.json  -> packages/office/src/editor/comandos.json              (registro de comandos de la cinta)
 #   comandos.json  -> apps/nucleo/office/model/comandos.json        (qué comandos admite un script; el servicio lo embebe)
 #   pestanas.json  -> packages/office/src/editor/pestanas.json              (taxonomía de pestañas de la cinta)
+#   ecuacion/ecuaciones.json -> packages/office/src/editor/ecuaciones.json  (símbolos y plantillas de las ecuaciones)
+#   portadas.json  -> packages/office/src/editor/portadas.json              (diseños de las portadas de Docus)
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 pares=(
@@ -14,6 +16,8 @@ pares=(
   "apps/nucleo/office/comandos.json:apps/frontend/packages/office/src/editor/comandos.json"
   "apps/nucleo/office/comandos.json:apps/nucleo/office/model/comandos.json"
   "apps/nucleo/office/pestanas.json:apps/frontend/packages/office/src/editor/pestanas.json"
+  "apps/nucleo/office/ecuacion/ecuaciones.json:apps/frontend/packages/office/src/editor/ecuaciones.json"
+  "apps/nucleo/office/portadas.json:apps/frontend/packages/office/src/editor/portadas.json"
 )
 modo="${1:-}"
 case "$modo" in ''|--check) ;; *) echo 'Usage: sync-office-catalog.sh [--check]' >&2; exit 2 ;; esac

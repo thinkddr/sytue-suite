@@ -5,12 +5,12 @@ package notes
 
 import (
 	"cmp"
-	"regexp"
 	"slices"
 	"strings"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/notes/model"
 )
 
@@ -21,10 +21,10 @@ import (
 
 // reHashtag es `#` que empieza palabra y va seguido de letra: ni `texto#ancla`, ni
 // `/#ancla`, ni `#1`, ni `&#39;`, ni el `##` de un título de Markdown.
-var reHashtag = regexp.MustCompile(`(^|[^\p{L}\p{N}_&/#])#(\p{L}[\p{L}\p{N}_-]*)`)
+var reHashtag = expresion.Perezosa(`(^|[^\p{L}\p{N}_&/#])#(\p{L}[\p{L}\p{N}_-]*)`)
 
 // reColorHex es un `#ff0000`, que no es un hashtag aunque lo parezca.
-var reColorHex = regexp.MustCompile(`^[0-9a-fA-F]{6}$`)
+var reColorHex = expresion.Perezosa(`^[0-9a-fA-F]{6}$`)
 
 // etiquetaDe es la etiqueta sin el guion de cola, o "" si es un color o no cabe.
 func etiquetaDe(cruda string) string {
@@ -128,8 +128,8 @@ func hashtagsDe(notas []Nota) []api.Hashtag {
 			continue
 		}
 		textos := []string{n.Titulo}
-		for _, b := range n.Doc.Bloques {
-			if b.Tipo != Codigo && b.Tipo != BloqueOpaco {
+		for _, b := range n.Doc.leidos() {
+			if b.Tipo != Codigo {
 				textos = append(textos, b.Texto())
 			}
 		}

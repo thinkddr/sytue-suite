@@ -45,6 +45,7 @@ type DocsData interface {
 	DocumentPresence(ctx context.Context, id, conn string) ([]DocMiembro, error)
 	SaveDocumentChecked(ctx context.Context, id, clave, valor string, base DocContent, dot DocDot, autoritativo bool) (DocContent, error)
 	DocumentVersions(ctx context.Context, id string) ([]DocVersion, error)
+	DocumentVersionContent(ctx context.Context, id, version string) (string, error)
 	RestoreDocumentVersion(ctx context.Context, id, version string) error
 	CreateDocumentVersion(ctx context.Context, id, label string) (DocVersion, error)
 	ExportDocument(ctx context.Context, id, formato string, plantilla bool, accesible *bool) ([]byte, error)
@@ -57,6 +58,7 @@ type DocsData interface {
 	CreateDocumentComment(ctx context.Context, id, padre, cuerpo string) (DocComment, error)
 	CreateAnchoredDocumentComment(ctx context.Context, id, cuerpo, marca, texto string) (DocComment, error)
 	CreateCellDocumentComment(ctx context.Context, id, cuerpo string, a AnclaCelda) (DocComment, error)
+	CreateSlideDocumentComment(ctx context.Context, id, cuerpo string, a AnclaDiapo) (DocComment, error)
 	ResolveDocumentComment(ctx context.Context, id, comentario string, resuelto bool) error
 	DeleteDocumentComment(ctx context.Context, id, comentario string) error
 }

@@ -14,7 +14,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { docsT } from '../i18n';
 import { rectEnSVG, type Multimedia, type Pagina } from './api';
 import { BOTON_EN_PAGINA } from './cajaMovil';
-import { descargarBlob } from './imagenes';
+import { descargarBlob } from '../lib/blob';
 import { useNombreDePagina } from './rotulos';
 
 type T = ReturnType<typeof docsT>;

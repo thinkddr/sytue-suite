@@ -18,19 +18,14 @@ import (
 // lo vigila `etiquetas-cuadradas.test.ts` en la web).
 // VISTO EN ROJO (2026-12-20) con el radio de la mitad del alto.
 func TestLosFiltrosDeLaAgendaLlevanEsquina(t *testing.T) {
-	t.Cleanup(tema.FormaDeLosGuardianes)
-	for _, forma := range []string{"marco", "carril"} {
-		tema.ElegirForma(forma)
-		for _, activa := range []bool{false, true} {
-			f := nuevaPildoraFiltroAgenda("all", "Todo", iconos.Ninguno, activa, func() {})
-			f.Resize(f.MinSize())
-			r := test.WidgetRenderer(f).(*pildoraFiltroRenderer)
-			r.Layout(f.Size())
-			fondo := r.caja.Objetos()[0].(*canvas.Rectangle)
-			if control := tema.Forma("radius-control"); fondo.CornerRadius > control {
-				t.Errorf("%s (activa %v): el filtro tiene radio %v; quiero el de control, %v",
-					forma, activa, fondo.CornerRadius, control)
-			}
+	for _, activa := range []bool{false, true} {
+		f := nuevaPildoraFiltroAgenda("all", "Todo", iconos.Ninguno, activa, func() {})
+		f.Resize(f.MinSize())
+		r := test.WidgetRenderer(f).(*pildoraFiltroRenderer)
+		r.Layout(f.Size())
+		fondo := r.caja.Objetos()[0].(*canvas.Rectangle)
+		if control := tema.Forma("radius-control"); fondo.CornerRadius > control {
+			t.Errorf("(activa %v): el filtro tiene radio %v; quiero el de control, %v", activa, fondo.CornerRadius, control)
 		}
 	}
 }

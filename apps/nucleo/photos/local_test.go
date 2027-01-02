@@ -24,7 +24,7 @@ import (
 )
 
 // abrirLocal monta Photos sobre el almacén en claro de Sytue Office, como
-// `cmd-local/photos`: un solo repositorio, sin Drive ni servidor.
+// `local/apps/photos`: un solo repositorio, sin Drive ni servidor.
 func abrirLocal(t *testing.T, dir string) (*photos.Repository, *api.Photos, func()) {
 	t.Helper()
 	rec, err := almacen.Abrir(context.Background(), dir, "photos", "instalacion-1")
@@ -67,6 +67,7 @@ func jpegDePrueba(t *testing.T) []byte {
 // la línea de tiempo, su original vuelve byte a byte, su miniatura se puede leer y el
 // original está en claro en la carpeta de objetos.
 func TestPhotosImportaYSobreviveAReabrirElAlmacenEnClaro(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	ctx := t.Context()
 	foto := jpegDePrueba(t)

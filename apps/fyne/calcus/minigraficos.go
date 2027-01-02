@@ -11,6 +11,7 @@ import (
 	"fyne.io/fyne/v2"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/aspecto"
 )
 
 // # Los minigráficos: `sparklineGeom` y `sparklineSvg`
@@ -21,136 +22,13 @@ import (
 // real (en vez de 84 estirado), que es la misma transformación salvo el grosor del
 // trazo, que el navegador ensancha un 5 % y aquí no.
 
-// Las medidas de `format.ts`: el lienzo de 84×18 con 2 de aire arriba y abajo.
-const (
-	anchoMini float64 = 84
-	altoMini  float64 = 18
-	aireMini  float64 = 2
-)
-
-// Los colores: `SPARK_BLUE` por defecto y `SPARK_RED` para las pérdidas.
-const (
-	azulMini = "#2563EB"
-	rojoMini = "#DC2626"
-)
-
-// barraMini es una barra de columnas o de ganancia/pérdida.
-type barraMini struct {
-	X, Y, W, H float64
-	Neg        bool
-}
-
-// geometriaMini es `SparkGeom`: los puntos de la línea o las barras, en el lienzo 84×18.
-type geometriaMini struct {
-	Puntos [][2]float64
-	Barras []barraMini
-}
-
-// redondear2 es `round2`: al céntimo de píxel.
-func redondear2(n float64) float64 { return redondearJS(float64(n*100)) / 100 }
-
-// geometriaMinigrafico es `sparklineGeom`: lo no finito cuenta 0.
-func geometriaMinigrafico(valores []float64, tipo string) geometriaMini {
-	vals := make([]float64, len(valores))
-	for i, v := range valores {
-		if !math.IsNaN(v) && !math.IsInf(v, 0) {
-			vals[i] = v
-		}
-	}
-	n := len(vals)
-	dentro := altoMini - aireMini*2
-	var out geometriaMini
-	if n == 0 {
-		return out
-	}
-	if tipo == "line" {
-		lo, hi := slices.Min(vals), slices.Max(vals)
-		tramo := hi - lo
-		if tramo == 0 {
-			tramo = 1
-		}
-		paso := 0.0
-		if n > 1 {
-			paso = anchoMini / float64(n-1)
-		}
-		for i, v := range vals {
-			x := anchoMini / 2
-			if n > 1 {
-				x = float64(i) * paso
-			}
-			out.Puntos = append(out.Puntos, [2]float64{redondear2(x), redondear2(aireMini + float64((1-(v-lo)/tramo)*dentro))})
-		}
-		return out
-	}
-	hueco := anchoMini / float64(n)
-	bw := max(1, hueco*0.7)
-	if tipo == "winloss" {
-		medio, bh := altoMini/2, dentro/2
-		for i, v := range vals {
-			b := barraMini{X: redondear2(float64(float64(i)*hueco) + (hueco-bw)/2), Y: redondear2(medio - bh), W: redondear2(bw), H: redondear2(bh), Neg: v < 0}
-			if v < 0 {
-				b.Y = redondear2(medio)
-			}
-			if v == 0 {
-				b.H = 0
-			}
-			out.Barras = append(out.Barras, b)
-		}
-		return out
-	}
-	lo, hi := min(0, slices.Min(vals)), max(0, slices.Max(vals))
-	tramo := hi - lo
-	if tramo == 0 {
-		tramo = 1
-	}
-	cero := aireMini + float64((hi/tramo)*dentro)
-	for i, v := range vals {
-		vy := aireMini + float64(((hi-v)/tramo)*dentro)
-		out.Barras = append(out.Barras, barraMini{
-			X: redondear2(float64(float64(i)*hueco) + (hueco-bw)/2), Y: redondear2(min(vy, cero)),
-			W: redondear2(bw), H: redondear2(math.Abs(vy - cero)), Neg: v < 0,
-		})
-	}
-	return out
-}
-
-// svgMinigrafico es `sparklineSvg` con el lienzo declarado a `ancho` px de CSS: las x se
-// estiran como las estira `preserveAspectRatio="none"`.
+// svgMinigrafico es `sparklineSvg` con el lienzo declarado a `ancho` px de CSS.
 func svgMinigrafico(valores []float64, tipo, color string, ancho float64) string {
-	g := geometriaMinigrafico(valores, tipo)
-	principal := azulMini
-	if reHex.MatchString(color) {
-		principal = color
-	}
-	ex := ancho / anchoMini
 	var b strings.Builder
 	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ` + numSVG(ancho) + ` ` + numSVG(altoMini) +
 		`" width="` + numSVG(ancho) + `" height="` + numSVG(altoMini) + `">`)
-	if tipo == "line" {
-		if len(g.Puntos) > 0 {
-			b.WriteString(`<path d="`)
-			for i, p := range g.Puntos {
-				if i == 0 {
-					b.WriteString("M")
-				} else {
-					b.WriteString("L")
-				}
-				b.WriteString(numSVG(p[0]*ex) + " " + numSVG(p[1]))
-			}
-			b.WriteString(`" fill="none" stroke="` + principal + `" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>`)
-		}
-	} else {
-		for _, br := range g.Barras {
-			if br.H <= 0 {
-				continue
-			}
-			col := principal
-			if tipo == "winloss" && br.Neg {
-				col = rojoMini
-			}
-			b.WriteString(`<rect x="` + numSVG(br.X*ex) + `" y="` + numSVG(br.Y) + `" width="` + numSVG(br.W*ex) +
-				`" height="` + numSVG(br.H) + `" fill="` + col + `"/>`)
-		}
+	for _, x := range aspecto.MarcasMini(valores, tipo, color, ancho) {
+		b.WriteString(x.SVG())
 	}
 	b.WriteString(`</svg>`)
 	return b.String()
@@ -195,7 +73,7 @@ func (l *Libro) minigraficosPorCelda() map[Celda]Minigrafico {
 
 // AnadirMinigrafico es `sparkadd`: uno por celda, así que sustituye al que hubiera.
 func (l *Libro) AnadirMinigrafico(crudo minigraficoCrudo) bool {
-	m, ok := crudo.sanear()
+	m, ok := crudo.Sanear()
 	if !ok {
 		return false
 	}

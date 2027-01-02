@@ -10,7 +10,7 @@ export function sharedThemeDomain(hostname: string, apex: string): string | null
 
 /**
  * La cookie no contiene identidad: comparte únicamente la elección de apariencia.
- * El modo, el color y la forma se guardan igual, cada uno bajo su clave. Con `value`
+ * El modo y el color se guardan igual, cada uno bajo su clave. Con `value`
  * nulo la elección se OLVIDA —cookie y almacenamiento—, que es como una persona
  * vuelve a seguir a su organización.
  */

@@ -323,7 +323,7 @@ export const lt: AppCatalog<typeof en> = {
   'files.doc.created': 'Dokumentas sukurtas.',
   'files.doc.createdWhere': 'Jį rasite šoninės juostos skiltyje „Dokumentai“.',
   'files.doc.failed': 'Nepavyko sukurti dokumento.',
-  'files.new.bases': 'Sytue Bases rodinys',
+  'files.new.bases': 'Sytue Dashboards rodinys',
   'files.bases.prompt':
     'Įklijuokite Sytue Drive suteikto tik skaitomo ryšio prieigos raktą. Rodinys bus įrašytas į šį aplanką kaip CSV.',
   'files.bases.confirm': 'Eksportuoti čia',
@@ -613,6 +613,8 @@ export const lt: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'Jo aplanke jau yra elementas pavadinimu „{name}“.',
   'trash.restoreFailed': 'Nepavyko atkurti.',
   'trash.purged': '„{name}“ ištrintas visam laikui.',
+  'trash.purgeSourceRetained':
+    'Serveris vis dar saugo dalį senosios kopijos (pavyzdžiui, jei ja dalijamasi arba ji pasikeitė po šifravimo).',
   'trash.purgeDenied': '„{name}“ negalima ištrinti',
   'trash.purgeFailed': 'Nepavyko ištrinti.',
   'trash.emptyAll': 'Išvalyti šiukšlinę',

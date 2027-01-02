@@ -20,6 +20,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { Badge, Button, ConfirmDialog, useToast } from '@sytue/ui';
 import { formatDateTime, type Locale } from '@sytue/i18n';
+import { useSesionCaida } from '@sytue/shell';
 import { useTGestion } from '../i18n/gestion/index.js';
 import { pedirReautenticacion } from '../lib/reautenticar.js';
 import { diasParaRestaurar, type CuentaCerrada } from '../lib/gestion.js';
@@ -31,6 +32,7 @@ interface Props {
 export default function BajasRecuperables({ locale }: Props) {
   const tg = useTGestion(locale);
   const toast = useToast();
+  const sesion = useSesionCaida({ locale, enOtraPestana: false });
   const [cuentas, setCuentas] = useState<CuentaCerrada[]>([]);
   const [retencion, setRetencion] = useState(30);
   const [aRestaurar, setARestaurar] = useState<CuentaCerrada | null>(null);
@@ -55,9 +57,10 @@ export default function BajasRecuperables({ locale }: Props) {
   async function restaurar(c: CuentaCerrada) {
     setRestaurando(true);
     try {
-      const res = await fetch(`/api/admin/users/${encodeURIComponent(c.id)}/restore`, {
+      const res = await sesion.mandar(`/api/admin/users/${encodeURIComponent(c.id)}/restore`, {
         method: 'POST',
       });
+      if (!res) return;
       if (await pedirReautenticacion(res)) return;
       if (!res.ok) throw new Error(String(res.status));
       setCuentas((prev) => prev.filter((x) => x.id !== c.id));
@@ -115,7 +118,10 @@ export default function BajasRecuperables({ locale }: Props) {
                 size="sm"
                 variant="secondary"
                 disabled={dias === 0 || restaurando}
-                onClick={() => setARestaurar(c)}
+                onClick={() => {
+                  sesion.olvidar();
+                  setARestaurar(c);
+                }}
               >
                 {tg('gestion.bajas.restaurar')}
               </Button>
@@ -126,7 +132,10 @@ export default function BajasRecuperables({ locale }: Props) {
       <ConfirmDialog
         open={aRestaurar !== null}
         onClose={() => {
-          if (!restaurando) setARestaurar(null);
+          if (!restaurando) {
+            sesion.olvidar();
+            setARestaurar(null);
+          }
         }}
         onConfirm={() => {
           if (aRestaurar) void restaurar(aRestaurar);
@@ -138,6 +147,7 @@ export default function BajasRecuperables({ locale }: Props) {
         busy={restaurando}
       >
         <p class="text-text-muted text-sm">{tg('gestion.bajas.confirmar')}</p>
+        {sesion.aviso}
       </ConfirmDialog>
     </section>
   );

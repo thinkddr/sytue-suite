@@ -76,8 +76,8 @@ func finalDeMaquina(m string) string {
 }
 
 // losAvisos son los de esta tarjeta desplegada, o nil: sus destinatarios enteros, si se han
-// pedido; que es la primera vez que escribe; los enlaces que mienten; el código que trae, y lo
-// encontrado con «Buscar en la conversación».
+// pedido; que es la primera vez que escribe; si el remitente es quien dice ser; los enlaces que
+// mienten; el código que trae, y lo encontrado con «Buscar en la conversación».
 func (t *TarjetaMensaje) losAvisos() *avisosTarjeta {
 	if !t.Expandida || t.L == nil {
 		return nil
@@ -91,50 +91,59 @@ func (t *TarjetaMensaje) losAvisos() *avisosTarjeta {
 	todas := t.todas && t.masDirecciones()
 	primera := l.PrimeraVez != nil && l.esElUltimo(t.Mensaje.ID) && l.PrimeraVez(t.Mensaje)
 	hallado := l.halladoEn(t.Mensaje.ID)
-	if !todas && !primera && len(c.Enganosos) == 0 && codigo == "" && len(hallado) == 0 {
+	remitente := t.Mensaje.Autenticacion.Resumen()
+	if !todas && !primera && remitente == SinResumen && len(c.Enganosos) == 0 && codigo == "" && len(hallado) == 0 {
 		t.avisos = nil
 		return nil
 	}
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	clave := fmt.Sprint(todas, primera, c.Enganosos, codigo, hallado, v)
+	clave := fmt.Sprint(todas, primera, remitente, t.verificacion, c.Enganosos, codigo, hallado, v)
 	if t.avisos != nil && t.avisos.clave == clave {
 		return t.avisos
 	}
 	a := &avisosTarjeta{clave: clave}
-	poner := func(o fyne.CanvasObject, alto func(float32) float32, suelto bool) {
-		a.bloques = append(a.bloques, bloqueAviso{o, alto, suelto})
-	}
-	ayuda := func(x *ui.AyudaEnLinea) {
-		poner(x, func(ancho float32) float32 { return ui.AltoAyudaEnLinea(x, ancho) }, false)
-	}
 	if todas {
 		d := nuevasDirecciones(t.direccionesEnteras())
-		poner(d.campo, d.alto, false)
+		a.poner(d.campo, d.alto, false)
 	}
 	if primera {
-		ayuda(ui.NuevaAyudaEnLinea(tr.T("firstTime.banner", i18n.Vars{"address": t.Mensaje.De[0].Correo})).ConTono(ui.AyudaInfo))
+		a.ayuda(ui.NuevaAyudaEnLinea(tr.T("firstTime.banner", i18n.Vars{"address": t.Mensaje.De[0].Correo})).ConTono(ui.AyudaInfo))
 	}
+	t.avisarRemitente(a, remitente)
 	if len(c.Enganosos) > 0 {
-		frases := make([]string, 0, len(c.Enganosos))
-		for _, e := range c.Enganosos {
-			frases = append(frases, tr.T("reader.deceptiveItem",
-				i18n.Vars{"shown": finalDeMaquina(e.Dice), "actual": finalDeMaquina(e.Lleva)}))
-		}
-		ayuda(ui.NuevaAyudaEnLinea(strings.Join(frases, " · ")).
-			ConTono(ui.AyudaAviso).ConTitulo(tr.T("reader.deceptiveTitle", nil)))
+		a.ayuda(t.avisoEnganosos(c.Enganosos))
 	}
 	if codigo != "" {
 		copiar := ui.NuevoBoton(tr.T("reader.copyCode", i18n.Vars{"code": codigo}),
 			func() { l.AlCopiarCodigo(codigo) }).Con(ui.Secundario, ui.TallaSM)
 		copiar.Icono, copiar.TamIcono = iconos.Copias, TallaGlifoLector
-		poner(copiar, func(float32) float32 { return altoBotonCita() }, true)
+		a.poner(copiar, func(float32) float32 { return altoBotonCita() }, true)
 	}
 	if len(hallado) > 0 {
 		f := nuevosFragmentos(hallado, v)
-		poner(f, func(float32) float32 { return f.MinSize().Height }, false)
+		a.poner(f, func(float32) float32 { return f.MinSize().Height }, false)
 	}
 	t.avisos = a
 	return a
+}
+
+// avisoEnganosos nombra los enlaces que dicen una máquina y llevan a otra.
+func (t *TarjetaMensaje) avisoEnganosos(enlaces []EnlaceEnganoso) *ui.AyudaEnLinea {
+	frases := make([]string, 0, len(enlaces))
+	for _, e := range enlaces {
+		frases = append(frases, t.L.T.T("reader.deceptiveItem",
+			i18n.Vars{"shown": finalDeMaquina(e.Dice), "actual": finalDeMaquina(e.Lleva)}))
+	}
+	return ui.NuevaAyudaEnLinea(strings.Join(frases, " · ")).
+		ConTono(ui.AyudaAviso).ConTitulo(t.L.T.T("reader.deceptiveTitle", nil))
+}
+
+func (a *avisosTarjeta) poner(o fyne.CanvasObject, alto func(float32) float32, suelto bool) {
+	a.bloques = append(a.bloques, bloqueAviso{o, alto, suelto})
+}
+
+func (a *avisosTarjeta) ayuda(x *ui.AyudaEnLinea) {
+	a.poner(x, func(ancho float32) float32 { return ui.AltoAyudaEnLinea(x, ancho) }, false)
 }
 
 func (a *avisosTarjeta) alto(util float32) float32 {
@@ -182,10 +191,10 @@ func (b *Buzon) copiarCodigo(codigo string) {
 // ---- El menú del pie ----
 
 // conMenu dice si este mensaje tiene algo que ofrecer en su «⋯». A uno de una cuenta externa
-// le quedan sus enlaces: su original no está en Sytue.
+// le quedan citar lo elegido y sus enlaces: su original no está en Sytue.
 func (t *TarjetaMensaje) conMenu() bool {
 	l := t.L
-	return l.AlReenviarAdjunto != nil || l.AlUsarComoNuevo != nil || l.AlVerOriginal != nil || l.AlEnlaces != nil
+	return l.AlCitar != nil || (!l.SoloLectura && (l.AlReenviarAdjunto != nil || l.AlUsarComoNuevo != nil)) || l.AlVerOriginal != nil || l.AlEnlaces != nil
 }
 
 // botonMenu es el «⋯» del pie. Va en el pie y no en la barra del lector porque es de UN
@@ -211,8 +220,13 @@ func (t *TarjetaMensaje) menuMensaje() *ui.Menu {
 	deMail := func(d string) func(string) *ui.ElementoMenu {
 		return func(texto string) *ui.ElementoMenu { return elementoGlifo(texto, d, false, nil) }
 	}
-	poner("reader.forwardAttachment", l.AlReenviarAdjunto, deMail(ClipD))
-	poner("reader.useAsNew", l.AlUsarComoNuevo, deMail(RedactarD))
+	if c := t.elementoCitar(); c != nil {
+		els = append(els, c)
+	}
+	if !l.SoloLectura {
+		poner("reader.forwardAttachment", l.AlReenviarAdjunto, deMail(ClipD))
+		poner("reader.useAsNew", l.AlUsarComoNuevo, deMail(RedactarD))
+	}
 	poner("links.action", l.AlEnlaces, func(texto string) *ui.ElementoMenu {
 		return elementoIcono(texto, iconos.Enlace, nil)
 	})
@@ -281,14 +295,38 @@ func (b *Buzon) usarComoNuevo(m Mensaje) {
 // descargarTodo baja todos los adjuntos en un ZIP con el asunto por nombre. O van todos o
 // no va ninguno: un ZIP al que le falta uno parece completo.
 func (b *Buzon) descargarTodo(m Mensaje, adjuntos []AdjuntoVisible) {
+	b.descargarTodoCon(m, adjuntos, nil)
+}
+
+func (b *Buzon) descargarTodoCon(m Mensaje, adjuntos []AdjuntoVisible, alOcupar func(bool)) {
+	l := b.P.Lector
+	if l.DescargandoTodo[m.ID] {
+		return
+	}
+	if l.DescargandoTodo == nil {
+		l.DescargandoTodo = map[string]bool{}
+	}
+	l.DescargandoTodo[m.ID] = true
+	if alOcupar != nil {
+		alOcupar(true)
+	}
+	l.Refresh()
 	nombre := nombreDeFichero(m.Asunto, b.P.T.T("reader.attachments", nil)) + ".zip"
-	b.Lanzar(func() {
+	pedir(b, func(context.Context) (struct{}, error) {
 		datos, err := zipDeAdjuntos(adjuntos, m.Recibido)
 		if err != nil {
-			fyne.Do(func() { b.descargaFallida(nombre) })
-			return
+			return struct{}{}, err
 		}
-		b.descargar(nombre, bytes.NewReader(datos))
+		return struct{}{}, Guardar(nombre, bytes.NewReader(datos))
+	}, func(_ struct{}, err error) {
+		delete(l.DescargandoTodo, m.ID)
+		if alOcupar != nil {
+			alOcupar(false)
+		}
+		l.Refresh()
+		if err != nil {
+			b.descargaFallida(nombre)
+		}
 	})
 }
 

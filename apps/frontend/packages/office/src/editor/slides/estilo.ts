@@ -10,6 +10,7 @@
  * La app nativa tiene las mismas reglas en `apps/fyne/diapos/estilo.go` y las dos cumplen
  * los vectores de `test/vectores/diapos-funciones.json`.
  */
+import { bordesSuaves, filtroDe, filtroResplandor, idDentro, idSuave } from '@sytue/escena';
 import { hrefSeguro } from '../enlace-seguro';
 import { clampCrop } from '../images';
 import type { ImageCrop } from '../images';
@@ -99,24 +100,41 @@ export function opacidadDe(b: Pick<SlideBox, 'opacity'>): number {
  *  (px del escenario); `export_slides.go` escribe la misma en el .pptx. */
 export const SOMBRA = { dy: 4, difuminado: 8, color: '#0A0A0A', alfa: '59' } as const;
 
-/** Estilo CSS de la opacidad, la sombra y el volteo. Va en el CONTENIDO de la caja y no en
+/** Estilo CSS de la opacidad, las correcciones, los efectos, la sombra y el volteo. El filtro
+ *  de los bordes suaves, la sombra interior y el bisel lo pone el dibujo (caja.tsx). Va en el CONTENIDO de la caja y no en
  *  el marco que se posiciona: los tiradores no se reflejan ni se apagan, y las animaciones
  *  (que animan la opacidad y el `transform` del marco) se suman a lo suyo. */
 export function estiloContenido(
-  b: Pick<SlideBox, 'kind' | 'opacity' | 'shadow' | 'flipH' | 'flipV'>,
+  b: Pick<
+    SlideBox,
+    'kind' | 'opacity' | 'shadow' | 'flipH' | 'flipV' | 'tone' | 'glow' | 'soft' | 'inner' | 'bevel'
+  >,
 ): { opacity?: number; filter?: string; scale?: string } {
   const o = opacidadDe(b);
   const v = estiloVolteo(b);
   // El reflejo se aplica después del filtro: del revés, la sombra tiene que salir hacia
   // arriba para que acabe cayendo hacia abajo.
   const dy = seVoltea(b) && b.flipV === true ? -SOMBRA.dy : SOMBRA.dy;
+  const suave = bordesSuaves(b.soft);
+  const dentro = idDentro(b.inner, b.bevel);
+  const filter = [
+    ...(b.kind === 'image' ? [filtroDe(b.tone)] : []),
+    ...(seVoltea(b)
+      ? [
+          dentro === '' ? '' : `url(#${dentro})`,
+          suave === undefined ? '' : `url(#${idSuave(suave)})`,
+          filtroResplandor(b.glow),
+        ]
+      : []),
+    ...(b.shadow === true
+      ? [`drop-shadow(0 ${dy}px ${SOMBRA.difuminado / 2}px ${SOMBRA.color}${SOMBRA.alfa})`]
+      : []),
+  ]
+    .filter((f) => f !== '')
+    .join(' ');
   return {
     ...(o < 1 ? { opacity: o } : {}),
-    ...(b.shadow === true
-      ? {
-          filter: `drop-shadow(0 ${dy}px ${SOMBRA.difuminado / 2}px ${SOMBRA.color}${SOMBRA.alfa})`,
-        }
-      : {}),
+    ...(filter === '' ? {} : { filter }),
     ...v,
   };
 }
@@ -321,10 +339,19 @@ const ASPECTO = [
   'pad',
   'opacity',
   'shadow',
+  'tone',
+  'glow',
+  'soft',
+  'reflect',
+  'inner',
+  'bevel',
 ] as const;
 /** Lo que solo tiene sentido en algunas clases de caja. */
 const DE_FORMA = new Set<string>(['fill', 'stroke', 'strokeWidth', 'dash']);
 const DE_TEXTO = new Set<string>(['valign', 'pad']);
+const DE_IMAGEN = new Set<string>(['tone']);
+const DE_OBJETO = new Set<string>(['glow', 'soft', 'reflect', 'inner', 'bevel']);
+const esObjeto = (clase: string): boolean => clase === 'image' || clase === 'shape';
 
 export interface FormatoCopiado {
   /** La clase de la caja de la que sale. */
@@ -351,12 +378,14 @@ export function copiarFormato(b: SlideBox): FormatoCopiado {
 }
 
 /** Pone el aspecto copiado en una caja. Entre clases distintas solo pasa lo que las dos
- *  tienen: opacidad y sombra. Pura. */
+ *  tienen: opacidad y sombra, y los efectos entre una imagen y una forma. Pura. */
 export function pegarFormato(b: SlideBox, f: FormatoCopiado): SlideBox {
   const clase = b.kind ?? 'text';
   let out = b;
   for (const k of ASPECTO) {
     if (DE_FORMA.has(k) && (clase !== 'shape' || f.clase !== 'shape')) continue;
+    if (DE_OBJETO.has(k) && !(esObjeto(clase) && esObjeto(f.clase))) continue;
+    if (DE_IMAGEN.has(k) && (clase !== 'image' || f.clase !== 'image')) continue;
     if (DE_TEXTO.has(k) && (clase !== 'text' || f.clase !== 'text')) continue;
     out = con(out, k, f.valores[k]);
   }

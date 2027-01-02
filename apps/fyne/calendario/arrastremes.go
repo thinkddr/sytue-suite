@@ -50,10 +50,16 @@ var (
 	_ fyne.Draggable = (*barraArrastrable)(nil)
 )
 
-func (p *pildoraArrastrable) Dragged(e *fyne.DragEvent) { p.m.arrastrar(p.o, p, e) }
-func (p *pildoraArrastrable) DragEnd()                  { p.m.soltar(p) }
-func (b *barraArrastrable) Dragged(e *fyne.DragEvent)   { b.m.arrastrar(b.t.Item, b, e) }
-func (b *barraArrastrable) DragEnd()                    { b.m.soltar(b) }
+func (p *pildoraArrastrable) Dragged(e *fyne.DragEvent) {
+	p.titulo.cerrar()
+	p.m.arrastrar(p.o, p, e)
+}
+func (p *pildoraArrastrable) DragEnd() { p.m.soltar(p) }
+func (b *barraArrastrable) Dragged(e *fyne.DragEvent) {
+	b.titulo.cerrar()
+	b.m.arrastrar(b.t.Item, b, e)
+}
+func (b *barraArrastrable) DragEnd() { b.m.soltar(b) }
 
 // arrastrable dice si una ocurrencia se puede arrastrar en esta rejilla.
 func (m *Mes) arrastrable(o Ocurrencia) bool {

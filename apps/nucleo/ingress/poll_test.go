@@ -174,3 +174,30 @@ func TestWorkerPollNoReclamaEntregasDeOtraClave(t *testing.T) {
 		t.Fatal("la entrega de su clave no se intentó")
 	}
 }
+
+func TestWorkerWakeAdvancesAuthenticatedPollAndCoalescesSignals(t *testing.T) {
+	f := newWorkerFixture(t)
+	source := &pollingWorkerSource{workerSource: f.source}
+	f.cfg.Source = source
+	worker := f.open(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	var rounds int
+	err := worker.Run(ctx, func(result PollResult, _ error) {
+		rounds++
+		if rounds == 1 {
+			// A burst during the first poll should cause one more poll, not
+			// one concurrent receiver per notification.
+			worker.Wake()
+			worker.Wake()
+			return
+		}
+		if result.Completed != 1 || len(worker.wake) != 0 {
+			t.Fatalf("unexpected second poll: %+v, queued wakes %d", result, len(worker.wake))
+		}
+		cancel()
+	})
+	if !errors.Is(err, context.Canceled) || rounds != 2 || f.source.acks != 1 {
+		t.Fatalf("rounds=%d acks=%d err=%v", rounds, f.source.acks, err)
+	}
+}

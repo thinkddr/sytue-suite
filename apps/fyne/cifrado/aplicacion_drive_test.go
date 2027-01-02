@@ -37,6 +37,7 @@ func (p *puertaFalsa) IniciarVaciando(ctx context.Context) {
 	p.vida, p.vaciando = ctx, true
 }
 func (p *puertaFalsa) NotificarClave() { p.notificaciones++ }
+func (p *puertaFalsa) CancelarEspera() {}
 func (p *puertaFalsa) Cerrar()         { p.cerrada = true }
 
 type repoBovedaFalso struct {

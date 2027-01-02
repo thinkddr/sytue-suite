@@ -147,7 +147,8 @@ func (p *Pantalla) crearDesdeIrA(titulo string, cerrar func()) {
 			return p.crearNota(in, cuaderno, "", nil, func(n Nota) {
 				cerrar()
 				p.sinFiltros() // recién creada, un filtro puesto la escondería
-				p.vista, p.llegada, p.lote, p.fueraDelTablero = VistaCuaderno, n.ID, nil, true
+				p.vista, p.lote, p.fueraDelTablero = VistaCuaderno, nil, true
+				p.llegarA(n.ID)
 				p.abrirNota(n.ID)
 				p.abrirEditor(n)
 			})
@@ -173,7 +174,8 @@ func (p *Pantalla) crearDesdeIrA(titulo string, cerrar func()) {
 			cerrar()
 			p.sinFiltros()
 			p.abrirCuaderno(DeCuaderno(nb))
-			p.lienzo.Seleccionada, p.llegada, p.fueraDelTablero, p.escribirAlLlegar = n.ID, n.ID, true, n.ID
+			p.lienzo.Seleccionada, p.fueraDelTablero, p.escribirAlLlegar = n.ID, true, n.ID
+			p.llegarA(n.ID)
 			p.iniciar(p.cargarCuadernos)
 		})
 	})

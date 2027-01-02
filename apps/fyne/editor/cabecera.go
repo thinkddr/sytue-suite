@@ -19,7 +19,7 @@ import (
 )
 
 // Cabecera es la cabecera del editor (§6.1): volver, la marca del producto con su
-// filete, título editable, chip de guardado, y a la derecha compartir y descargar.
+// deshacer y rehacer, título editable, chip de guardado, y a la derecha compartir y descargar.
 //
 // La flecha de volver es la ÚNICA diferencia deliberada con la web: allí sale al Hub,
 // porque la lista de Docus es una página más de un subdominio y la portada conjunta
@@ -39,7 +39,8 @@ type Cabecera struct {
 
 	volver       *BotonCinta
 	marca        *iconos.Dibujo
-	filete       *canvas.Rectangle
+	filete       *canvas.Rectangle // tras la marca
+	filete2      *canvas.Rectangle // tras los accesos rápidos
 	titulo       *ui.Entrada
 	deshacer     *BotonCinta
 	rehacer      *BotonCinta
@@ -54,6 +55,10 @@ type Cabecera struct {
 	menu         *ui.Menu
 	// chip es el «Guardado hace 2 min»: abre el historial o, en error, reintenta.
 	chip *ChipGuardado
+	// presentes son los avatares de quien más tiene el documento abierto.
+	presentes *filaPresentes
+	// llamar es «Llamar desde el documento», o «Unirse a la llamada».
+	llamar *ui.Boton
 
 	// AlFormato, AlMas y HojaAbierta enlazan la cabecera móvil de 52 px con las hojas
 	// del dock móvil (`DockMovil`); las cablea NuevoMarco.
@@ -77,7 +82,7 @@ func NuevaCabecera(ctx *Contexto, alVolver func()) *Cabecera {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	c.volver = ui.EsAtras(NuevoBotonCinta(iconos.EdChevronIzq, ctx.Traducir("ui.backToList"), alVolver))
 	c.marca = iconos.Marca(ctx.Tipo.Producto(), LadoMarcaCabecera, v)
-	c.filete = canvas.NewRectangle(tema.Color("border", v))
+	c.filete, c.filete2 = canvas.NewRectangle(tema.Color("border", v)), canvas.NewRectangle(tema.Color("border", v))
 	c.titulo = ui.NuevaEntrada(ctx.Traducir("header.title.label")).ConPropia(ui.CampoPropio{
 		// El editor común reserva 1 px a cada lado para la caja. Plano la apaga:
 		// el margen 5 deja el texto en px-1.5=6; 18+2*4+2 da h-7=28.
@@ -148,9 +153,14 @@ func NuevaCabecera(ctx *Contexto, alVolver func()) *Cabecera {
 	// (`text-primary-text` del fantasma).
 	c.descargar.Glifo = iconos.TrazoEd(iconos.EdDescargar, IconoBotonCinta, "primary-text", v)
 	c.descargar.TamIcono = IconoBotonCinta
+	c.descargar.Rotulo = c.descargar.Texto // también cuando se queda en el icono
 	c.chip = &ChipGuardado{}
 	c.chip.AlPulsar = c.pulsarChip
 	c.chip.ExtendBaseWidget(c.chip)
+	c.presentes = nuevaFilaPresentes(ctx)
+	c.llamar = ui.NuevoBoton("", func() { ctx.Llamar() }).Con(ui.Fantasma, ui.TallaSM)
+	c.llamar.Glifo = iconos.TrazoEd(iconos.EdVideo, IconoBotonCinta, "primary-text", v)
+	c.llamar.TamIcono = IconoBotonCinta
 	c.Sincronizar()
 	return c
 }
@@ -192,11 +202,11 @@ func (c *Cabecera) EnfocarTitulo() {
 	}
 }
 
-// LadoMarcaCabecera es el `<ProductIcon size={24}>`, y AltoFileteCabecera el `h-6 w-px`
-// que la separa del título. Los dos son `max-md:hidden`.
+// LadoMarcaCabecera es el `<ProductIcon size={24}>`, y AltoFileteCabecera el `h-5 w-px`
+// que la separa de los accesos rápidos, y a estos del título. Son `max-md:hidden`.
 var (
 	LadoMarcaCabecera  float32 = 24
-	AltoFileteCabecera         = tema.Espacio(6)
+	AltoFileteCabecera         = tema.Espacio(5)
 )
 
 // Sincronizar trae a la cabecera el título, el permiso y la descarga en curso del
@@ -260,6 +270,7 @@ func (c *Cabecera) Sincronizar() {
 	}
 	c.descargar.Refresh()
 	c.compartir.Refresh()
+	c.presentes.alDia()
 	c.marcarGuardado()
 }
 
@@ -439,10 +450,10 @@ func (r *cabeceraRenderer) MinSize() fyne.Size { return r.c.MinSize() }
 
 func (r *cabeceraRenderer) Objects() []fyne.CanvasObject {
 	return []fyne.CanvasObject{
-		r.fondo, r.acento, r.linea, r.c.volver, r.c.marca.Objeto(), r.c.filete, r.c.titulo, r.c.chip,
-		r.c.deshacer, r.c.rehacer, r.c.comentarios, r.c.inspector,
-		r.c.vistaMovil, r.c.formatoMovil, r.c.presentar, r.c.mas,
-		r.c.compartir, r.c.descargar,
+		r.fondo, r.acento, r.linea, r.c.volver, r.c.marca.Objeto(), r.c.filete,
+		r.c.deshacer, r.c.rehacer, r.c.presentar, r.c.filete2, r.c.titulo, r.c.chip,
+		r.c.vistaMovil, r.c.formatoMovil, r.c.mas,
+		r.c.presentes, r.c.llamar, r.c.comentarios, r.c.inspector, r.c.compartir, r.c.descargar,
 	}
 }
 
@@ -472,6 +483,7 @@ func (r *cabeceraRenderer) Layout(t fyne.Size) {
 // Diapos: Deshacer/Rehacer/Presentar/Más).
 func (r *cabeceraRenderer) layoutMovil(t fyne.Size) {
 	r.c.filete.Hide()
+	r.c.filete2.Hide()
 	r.c.comentarios.Hide()
 	r.c.inspector.Hide()
 	r.c.compartir.Hide()
@@ -482,6 +494,8 @@ func (r *cabeceraRenderer) layoutMovil(t fyne.Size) {
 	r.c.formatoMovil.Hide()
 	r.c.presentar.Hide()
 	r.c.mas.Hide()
+	r.c.presentes.Hide()
+	r.c.llamar.Hide()
 
 	lado := max(ui.SueloTactil(LadoBotonCinta), LadoBotonMovil)
 	yBtn := (t.Height - tema.Borde - lado) / 2
@@ -558,76 +572,100 @@ func (r *cabeceraRenderer) layoutEscritorio(t fyne.Size) {
 		return x + m.Width + HuecoCabecera
 	}
 
+	filete := func(o *canvas.Rectangle, x float32) float32 {
+		o.Show()
+		o.Move(fyne.NewPos(x, (t.Height-tema.Borde-AltoFileteCabecera)/2))
+		o.Resize(fyne.NewSize(tema.Borde, AltoFileteCabecera))
+		return x + tema.Borde + HuecoCabecera
+	}
+
 	x := MargenCabecera
 	r.c.volver.Show()
 	x = centrar(r.c.volver, x)
 	r.c.marca.Ver(true)
 	r.c.marca.Colocar(x, (t.Height-tema.Borde-LadoMarcaCabecera)/2, LadoMarcaCabecera)
-	x += LadoMarcaCabecera + HuecoCabecera
-	r.c.filete.Show()
-	r.c.filete.Move(fyne.NewPos(x, (t.Height-tema.Borde-AltoFileteCabecera)/2))
-	r.c.filete.Resize(fyne.NewSize(tema.Borde, AltoFileteCabecera))
-	x += tema.Borde + HuecoCabecera
+	x = filete(r.c.filete, x+LadoMarcaCabecera+HuecoCabecera)
 
+	// Junto a la marca, deshacer, rehacer y, en Diapos, presentar; la hoja los tiene en su cinta.
+	rapidos := []*BotonCinta{r.c.deshacer, r.c.rehacer, r.c.presentar}
+	switch r.c.ctx.Tipo {
+	case Documento:
+		rapidos = rapidos[:2]
+	case Hoja:
+		rapidos = nil
+	case Presentacion:
+	}
+	for _, b := range []*BotonCinta{r.c.deshacer, r.c.rehacer, r.c.presentar} {
+		b.Hide()
+	}
+	r.c.filete2.Hide()
+	for _, b := range rapidos {
+		b.Show()
+		x = centrar(b, x) - HuecoCabecera + tema.Espacio(0.5)
+	}
+	if len(rapidos) > 0 {
+		x = filete(r.c.filete2, x+tema.Espacio(1))
+	}
+
+	// `flex-1` y luego lo de la derecha, pegado a ella. Por debajo de `lg`, Descargar se queda en el
+	// icono, y Comentarios y el inspector no salen: los dos están a la vista en los carriles.
+	ancha := t.Width >= ui.CorteLG
+	if r.c.descargar.SoloIcono == ancha {
+		r.c.descargar.SoloIcono = !ancha
+		r.c.descargar.Refresh()
+	}
+	r.c.descargar.Show()
+	der := t.Width - MargenCabecera
+	alaDerecha := func(o fyne.CanvasObject) {
+		m := o.MinSize()
+		der -= m.Width
+		o.Move(fyne.NewPos(der, (t.Height-tema.Borde-m.Height)/2))
+		o.Resize(m)
+		der -= HuecoCabecera
+	}
+	alaDerecha(r.c.descargar)
+	if r.c.compartir.Visible() {
+		alaDerecha(r.c.compartir)
+	}
+	for _, b := range []*BotonCinta{r.c.inspector, r.c.comentarios} {
+		if !ancha {
+			b.Hide()
+			continue
+		}
+		b.Show()
+		alaDerecha(b)
+	}
+
+	// El título se ciñe a lo que pide su texto, con el `max-w-[360px]` como tope, y es lo que encoge
+	// cuando no cabe todo. El suelo es el ancho de la marca de agua, que si no se sale de la caja y se
+	// mete debajo del chip de guardado — se vio en la captura con el documento sin título.
 	r.c.ponerChip(time.Now())
 	chip := MedidaChipGuardado(r.c.chip.Texto).Width
-	// El título se ciñe a lo que pide su texto, con el `max-w-[360px]` como tope: en
-	// producción mide 217,5, no 360. El suelo es el ancho de la marca de agua, que si
-	// no se sale de la caja y se mete debajo del chip de guardado — se vio en la
-	// captura con el documento sin título.
 	texto := r.c.titulo.Texto()
 	if texto == "" {
 		texto = r.c.ctx.Traducir("header.title.label")
 	}
-	ancho := min(ui.Medir(texto, tema.TextoSM, ui.SemiNegrita).Width+
-		2*tema.Espacio(1.5), AnchoTitulo)
-	r.c.titulo.Ancho = max(ancho, tema.Espacio(24))
+	ancho := min(ui.Medir(texto, tema.TextoSM, ui.SemiNegrita).Width+2*tema.Espacio(1.5), AnchoTitulo)
+	r.c.titulo.Ancho = max(min(ancho, der-x-chip-HuecoCabecera), tema.Espacio(24))
 	x = centrar(r.c.titulo, x)
-
 	altoChip := r.c.chip.MinSize().Height
 	r.c.chip.Move(fyne.NewPos(x, (t.Height-tema.Borde-altoChip)/2))
 	r.c.chip.Resize(fyne.NewSize(chip, altoChip))
-
-	// `flex-1` y luego los dos botones pegados a la derecha.
-	der := t.Width - MargenCabecera
-	r.c.descargar.Show()
-	for _, b := range []*ui.Boton{r.c.descargar, r.c.compartir} {
-		if !b.Visible() {
-			continue
-		}
-		m := b.MinSize()
-		der -= m.Width
-		b.Move(fyne.NewPos(der, (t.Height-tema.Borde-m.Height)/2))
-		b.Resize(m)
-		der -= HuecoCabecera
-	}
-
-	// Accesos rápidos de escritorio (Deshacer, Rehacer, Presentar en Diapos, Comentarios
-	// e Inspector lateral) cuando hay anchura suficiente sin pisar el chip de guardado.
-	rapidos := []*BotonCinta{r.c.inspector, r.c.comentarios}
-	switch r.c.ctx.Tipo {
-	case Presentacion:
-		rapidos = append(rapidos, r.c.presentar, r.c.rehacer, r.c.deshacer)
-	case Documento:
-		r.c.presentar.Hide()
-		rapidos = append(rapidos, r.c.rehacer, r.c.deshacer)
-	case Hoja:
-		r.c.presentar.Hide()
-		r.c.deshacer.Hide()
-		r.c.rehacer.Hide()
-	}
 	finChip := x + chip + HuecoCabecera
-	for _, q := range rapidos {
-		m := q.MinSize()
-		if der-m.Width < finChip {
-			q.Hide()
+
+	// «Llamar» y, delante, los avatares, si caben.
+	r.c.ponerLlamar(t.Width)
+	for _, o := range []fyne.CanvasObject{r.c.llamar, r.c.presentes} {
+		m := o.MinSize()
+		if o == fyne.CanvasObject(r.c.llamar) && r.c.ctx.Llamada == nil {
 			continue
 		}
-		q.Show()
-		der -= m.Width
-		q.Move(fyne.NewPos(der, (t.Height-tema.Borde-m.Height)/2))
-		q.Resize(m)
-		der -= tema.Espacio(0.5)
+		if m.Width == 0 || der-m.Width < finChip {
+			o.Hide()
+			continue
+		}
+		o.Show()
+		alaDerecha(o)
 	}
 }
 
@@ -637,13 +675,14 @@ func (r *cabeceraRenderer) Refresh() {
 	r.fondo.FillColor = tema.Color("surface", v)
 	r.acento.FillColor = tema.Color(r.c.ctx.Tipo.TokenAcento(), v)
 	r.linea.FillColor = tema.Color("border", v)
-	r.c.filete.FillColor = tema.Color("border", v)
+	r.c.filete.FillColor, r.c.filete2.FillColor = tema.Color("border", v), tema.Color("border", v)
 	r.c.marca.TenirCon(tema.Color("product-tile-ring", v))
 	r.c.descargar.Glifo.Tenir("primary-text", v)
+	r.c.llamar.Glifo.Tenir("primary-text", v)
 	if s := r.c.Size(); s.Width > 0 {
 		r.Layout(s) // el chip cambia de texto con el reloj, y en un móvil se recorta
 	}
-	for _, o := range []fyne.CanvasObject{r.fondo, r.acento, r.linea, r.c.chip, r.c.filete} {
+	for _, o := range []fyne.CanvasObject{r.fondo, r.acento, r.linea, r.c.chip, r.c.filete, r.c.filete2} {
 		o.Refresh()
 	}
 }

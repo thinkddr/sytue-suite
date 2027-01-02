@@ -226,9 +226,11 @@ func reconocer(ctx context.Context, bgra []byte, ancho, alto int, etiqueta strin
 			return errors.New(errSinResultado)
 		}
 		defer op.Soltar()
-		if err := esperar(ctx, op); err != nil {
+		cerrarOp, err := esperar(ctx, op)
+		if err != nil {
 			return err
 		}
+		defer cerrarOp()
 		var resultado *com.Objeto
 		if err := com.HR(op.Llamar(opGetResults, uintptr(unsafe.Pointer(&resultado))), "GetResults"); err != nil {
 			return err
@@ -308,42 +310,50 @@ func crearBitmap(bgra []byte, ancho, alto int) (*com.Objeto, error) {
 }
 
 // esperar pregunta por el estado de la operación hasta que acaba; si ctx se acaba antes,
-// la cancela. Siempre la cierra.
-func esperar(ctx context.Context, op *com.Objeto) error {
+// la cancela y la cierra. Cuando acaba bien devuelve cerrar para que quien llama cierre
+// IAsyncInfo DESPUÉS de GetResults (cerrar antes devuelve RO_E_CLOSED).
+func esperar(ctx context.Context, op *com.Objeto) (func(), error) {
 	var info *com.Objeto
 	if err := com.HR(op.Llamar(metodoQueryInterface, uintptr(unsafe.Pointer(&iidAsyncInfo)), uintptr(unsafe.Pointer(&info))), "IAsyncInfo"); err != nil {
-		return err
+		return nil, err
 	}
 	if info == nil {
-		return errors.New("ocrwindows: la operación no dice su estado")
+		return nil, errors.New("ocrwindows: la operación no dice su estado")
 	}
-	defer info.Soltar()
-	defer info.Llamar(infoClose)
+	cerrar := func() {
+		_ = info.Llamar(infoClose)
+		info.Soltar()
+	}
 	for {
 		var estado int32
 		if err := com.HR(info.Llamar(infoGetStatus, uintptr(unsafe.Pointer(&estado))), "AsyncInfo.Status"); err != nil {
-			return err
+			cerrar()
+			return nil, err
 		}
 		switch estado {
 		case asyncHecha:
-			return nil
+			return cerrar, nil
 		case asyncCancelada:
+			cerrar()
 			if err := ctx.Err(); err != nil {
-				return err
+				return nil, err
 			}
-			return context.Canceled
+			return nil, context.Canceled
 		case asyncConFallo:
 			var hr int32
 			_ = info.Llamar(infoGetError, uintptr(unsafe.Pointer(&hr)))
-			return &com.Error{Que: "RecognizeAsync", HR: uint32(hr)} //nolint:gosec // G115: un HRESULT son 32 bits
+			cerrar()
+			return nil, &com.Error{Que: "RecognizeAsync", HR: uint32(hr)} //nolint:gosec // G115: un HRESULT son 32 bits
 		case asyncEmpezada:
 		default:
-			return fmt.Errorf("ocrwindows: estado desconocido %d", estado)
+			cerrar()
+			return nil, fmt.Errorf("ocrwindows: estado desconocido %d", estado)
 		}
 		select {
 		case <-ctx.Done():
-			info.Llamar(infoCancel)
-			return ctx.Err()
+			_ = info.Llamar(infoCancel)
+			cerrar()
+			return nil, ctx.Err()
 		case <-time.After(esperaSondeo):
 		}
 	}

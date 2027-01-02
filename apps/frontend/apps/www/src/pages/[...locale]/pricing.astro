@@ -17,12 +17,21 @@ import PricingCalculator, {
   type PricingCalculatorLabels,
 } from '../../components/PricingCalculator';
 import PricingPlans from '../../components/PricingPlans.astro';
-import { localeFromParam, localeParams, useT } from '../../i18n';
+import { localeFromParam, localeParams, localePath, useT } from '../../i18n';
+import { breadcrumbJsonLd, softwareApplicationJsonLd } from '../../lib/seo';
 
 export const getStaticPaths = localeParams;
 
 const locale = localeFromParam(Astro.params.locale);
 const t = useT(locale);
+
+const jsonLd = [
+  softwareApplicationJsonLd(locale, t),
+  breadcrumbJsonLd([
+    { name: 'Sytue One', url: localePath(locale, '/') },
+    { name: t('nav.pricing'), url: localePath(locale, '/pricing') },
+  ]),
+];
 
 const calcLabels: PricingCalculatorLabels = {
   plan: t('pricing.calc.plan'),
@@ -48,6 +57,7 @@ const calcLabels: PricingCalculatorLabels = {
   title={t('meta.pricing.title')}
   description={t('meta.pricing.description')}
   alternates={LOCALES}
+  jsonLd={jsonLd}
 >
   <section class="mx-auto max-w-6xl px-6 pt-16 md:pt-20">
     <h1 class="sytue-h1 text-text text-balance">{t('nav.pricing')}</h1>

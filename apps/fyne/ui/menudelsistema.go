@@ -57,9 +57,13 @@ func textosDelMenu(m MenuDeLaApp) map[string]string {
 func (m MenuDeLaApp) hacer(o escritorio.Orden, nativa uintptr) {
 	switch o {
 	case escritorio.OrdenAjustes:
-		m.Ajustes()
+		if m.Ajustes != nil {
+			m.Ajustes()
+		}
 	case escritorio.OrdenAtajos:
-		m.Atajos()
+		if m.Atajos != nil {
+			m.Atajos()
+		}
 	default:
 		if w := ventanaConTeclado(nativa); w != nil {
 			darEdicion(o, w.Canvas())

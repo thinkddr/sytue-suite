@@ -101,10 +101,7 @@ func TestElAvisoDelMenuPintaElPuntoYCambiaElNombre(t *testing.T) {
 		t.Errorf("el punto acaba en %v y va a 15 del centro del botón (%v)", x, cx+DesvioPuntoAvisoMovil)
 	}
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	token := "indicator"
-	if tema.EsMarco() {
-		token = "sidebar-indicator"
-	}
+	const token = "indicator"
 	if r.punto.FillColor != tema.Color(token, v) {
 		t.Errorf("el punto es %v y es el color de señal %s", r.punto.FillColor, token)
 	}

@@ -376,16 +376,18 @@ func infoPlist(plataforma string) string {
 	<key>ITSAppUsesNonExemptEncryption</key><false/>
 `
 	extras := map[string]string{
-		"ios": `	<key>CFBundleDisplayName</key><string>$(PRODUCT_NAME)</string>
+		// Sin UIRequiresFullScreen, con 120 Hz y con ratón: ver `plist_apple` (empaquetar.sh).
+		"ios": `	<key>CADisableMinimumFrameDurationOnPhone</key><true/>
+	<key>CFBundleDisplayName</key><string>$(PRODUCT_NAME)</string>
 	<key>LSRequiresIPhoneOS</key><true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key><true/>
 	<key>UIApplicationSceneManifest</key><dict>
 		<key>UIApplicationSupportsMultipleScenes</key><false/>
 	</dict>
+	<key>UIApplicationSupportsIndirectInputEvents</key><true/>
 	<key>UIFileSharingEnabled</key><true/>
 	<key>UILaunchScreen</key><dict/>
 	<key>UIRequiredDeviceCapabilities</key><array><string>arm64</string></array>
-	<key>UIRequiresFullScreen</key><true/>
 	<key>UISupportedInterfaceOrientations</key><array>
 		<string>UIInterfaceOrientationPortrait</string>
 		<string>UIInterfaceOrientationLandscapeLeft</string>
@@ -487,9 +489,11 @@ func clavesWidgets(cat *catalogo.Catalogo) []string {
 		"newDocument", "newSpreadsheet", "newPresentation", "openToUpdate", "notes", "rows",
 		"pending", "channels", "photos", "episodes", "apps", "calendars", "address_books", "storage",
 		"allDay", "now", "next", "today", "tomorrow", "live", "recent", "albums",
-		"noEventsToday", "greetingMorning", "greetingAfternoon", "greetingEvening",
+		"noEventsToday", "noUpcoming", "events", "withEvents", "toSign", "greetingMorning", "greetingAfternoon", "greetingEvening",
 		// La casilla de una tarea (ADR 0096): para VoiceOver, «Completar: <tarea>».
 		"complete",
+		// Los dos eventos inventados de la galería de widgets (SytueWidgetTimeline.sample).
+		"sampleMeeting", "sampleLunch",
 	} {
 		claves = append(claves, "widgets."+c)
 	}
@@ -498,7 +502,7 @@ func clavesWidgets(cat *catalogo.Catalogo) []string {
 			claves = append(claves, "app."+a.Marca+".description")
 		}
 	}
-	for _, c := range []string{"files", "events", "documents", "contacts"} {
+	for _, c := range []string{"files", "documents", "contacts"} {
 		claves = append(claves, "dataflow.item."+c)
 	}
 	return append(claves, "widgets.updatedAgo")

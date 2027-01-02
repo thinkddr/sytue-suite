@@ -114,6 +114,8 @@ type Lateral struct {
 	// porque el Hub ya no la recibe y «En línea» al lado de «Sin conexión» se
 	// contradice.
 	Presencia ui.Presencia
+	// SinTiempoReal es que la conexión se ha caído y se está rehaciendo.
+	SinTiempoReal bool
 	// EstadoPersonal es el texto de estado que la persona escribió («En una
 	// reunión»): cuando lo hay, se lee EN LUGAR del nombre del estado.
 	EstadoPersonal string
@@ -258,6 +260,9 @@ func (l *Lateral) cabecera() fyne.CanvasObject {
 	p := l.Presencia
 	if p == ui.SinPresencia {
 		p = ui.EnLinea // el `useState('online')` de la web: el punto no se queda sin color
+	}
+	if l.SinTiempoReal {
+		p = ui.Desconectado
 	}
 	estado := t.T(clavePresencia(p), nil)
 	texto, nombre := estado, t.T("status.yoursIs", i18n.Vars{"state": estado})

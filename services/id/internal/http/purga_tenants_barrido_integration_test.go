@@ -25,6 +25,7 @@ import (
 // comprueba es el ciclo en la cola de Sytue ID: espera a los objetos, se cierra
 // cuando el servicio los borra y lo deja en la auditoría.
 func TestBarrerPurgasDeTenant(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	ctx := l.ctx
 	_, org, err := l.srv.crearCuentaPersonal(ctx, domain.User{Email: "eva-purga@id.test", EmailVerified: true, Name: "Eva"})

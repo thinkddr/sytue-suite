@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -375,12 +376,19 @@ func (r *RoomsService) Thread(ctx context.Context, parent string) (api.RoomsThre
 	if err != nil {
 		return thread, err
 	}
-	thread.Root, err = r.hydrateAt(ctx, thread.Root, epoch)
+	// The root in the same page: one that does not open must not hide its replies.
+	messages, err := r.hydrateMany(ctx, append([]api.RoomsMessage{thread.Root}, thread.Replies...), epoch)
 	if err != nil {
-		return thread, err
+		return api.RoomsThread{}, err
 	}
-	thread.Replies, err = r.hydrateMany(ctx, thread.Replies, epoch)
-	return thread, err
+	thread.Root, thread.Replies = messages[0], messages[1:]
+	return thread, nil
+}
+
+// Reread opens again messages already on screen, by their encrypted references alone:
+// the ones that could not be read, when their key arrives.
+func (r *RoomsService) Reread(ctx context.Context, messages []api.RoomsMessage) ([]api.RoomsMessage, error) {
+	return r.hydrateMany(ctx, slices.Clone(messages), r.revision())
 }
 
 func (r *RoomsService) Around(ctx context.Context, channel, message string, limit int) ([]api.RoomsMessage, string, error) {

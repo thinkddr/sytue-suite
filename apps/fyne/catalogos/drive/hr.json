@@ -240,7 +240,7 @@
     "other": "Premještanje nije dovršeno; {count} stavki već je bilo premješteno."
   },
   "files.new": "Novo",
-  "files.new.bases": "Prikaz Sytue Basesa",
+  "files.new.bases": "Prikaz Sytue Dashboardsa",
   "files.new.document": "Dokument",
   "files.new.folder": "Mapa",
   "files.new.presentation": "Prezentacija",
@@ -859,6 +859,7 @@
   "trash.purgeBodyFolder": "Sadržaj „{name}” i svega što je u njoj bit će obrisan sa Sytueovih poslužitelja zajedno s poviješću verzija. Poslije ga više nije moguće vratiti, ni odavde ni putem podrške. Zauzvrat oslobađate prostor koji je zauzimao.",
   "trash.purgeDenied": "„{name}” nije moguće izbrisati",
   "trash.purgeFailed": "Brisanje nije uspjelo.",
+  "trash.purgeSourceRetained": "Poslužitelj još čuva dio stare kopije (na primjer, ako je podijeljena ili se promijenila nakon šifriranja).",
   "trash.purgeTitle": "Trajno izbrisati?",
   "trash.purged": "„{name}” je trajno izbrisano.",
   "trash.restore": "Vrati",

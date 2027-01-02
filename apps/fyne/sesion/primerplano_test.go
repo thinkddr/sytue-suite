@@ -5,12 +5,18 @@ package sesion
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"testing"
 	"time"
 
+	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
 
 // TestLaVidaDeLaAppLlegaATodos: Fyne tiene UN receptor por app para volver y para irse
@@ -88,5 +94,103 @@ func TestVigilarAjustesPausaEnFondoYVuelveAlRegresar(t *testing.T) {
 	case <-hecho:
 	case <-time.After(plazoCuelgue):
 		t.Fatal("vigilarAjustes no paró al cancelar ctx")
+	}
+}
+
+// En iOS, UIKit entrega `scene:openURLContexts:` ANTES de `sceneDidBecomeActive:`.
+// Si la vuelta de Safari despierta MatrixBrowserReturn antes de cerrar conexiones
+// ociosas y de llamar a AlVolver (que saca Matrix de segundo plano), el canje POST
+// inmediato reutiliza un socket muerto tras la suspensión.
+func TestVueltaPorEnlaceEnIOSReanudaAntesDeEntregarLaVuelta(t *testing.T) {
+	aparte(t)
+	a := test.NewApp()
+	s := Abrir(a, "sytue.eu")
+	s.mu.Lock()
+	s.pausaEnFondo = true
+	s.mu.Unlock()
+
+	// Simula un flujo pendiente de Matrix listo para recibir su callback.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"product":       "rooms",
+			"state":         "estado-ios",
+			"authorize_url": "https://rooms.sytue.eu/rooms/matrix/native/start?state=estado-ios",
+		})
+	}))
+	defer srv.Close()
+	start, err := api.NewRooms(srv.URL, nil, srv.Client()).MatrixNativeStart(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	flow := &matrixAuthorization{start: start, arrived: make(chan api.MatrixNativeCallback, 1)}
+	s.app = consentApp{metadata: fyne.AppMetadata{Custom: map[string]string{"esquema": "sytue-rooms"}}}
+	s.mu.Lock()
+	s.principal.matrixConsent = flow
+	s.mu.Unlock()
+
+	var orden []string
+	anteriorCerrar := cerrarOciosas
+	cerrarOciosas = func() {
+		if len(flow.arrived) != 0 {
+			t.Error("recibirMatrix entregó el callback antes de cerrar conexiones ociosas")
+		}
+		orden = append(orden, "cerrar_ociosas")
+	}
+	t.Cleanup(func() { cerrarOciosas = anteriorCerrar })
+
+	var vueltas int
+	s.AlVolver(func() {
+		vueltas++
+		if len(flow.arrived) != 0 {
+			t.Error("recibirMatrix entregó el callback antes de AlVolver")
+		}
+		orden = append(orden, "al_volver")
+	})
+
+	// La app pasa al fondo al abrir Safari.
+	s.repartir(false)
+	if !s.enFondo.Load() {
+		t.Fatal("enFondo no quedó activo al pasar al fondo")
+	}
+
+	// Llega la vuelta por esquema ANTES de sceneDidBecomeActive:.
+	cbURL, _ := url.Parse("sytue-rooms://matrix/callback?state=estado-ios&ticket=ticket-ios")
+	s.recibirURL(cbURL)
+
+	if len(flow.arrived) != 1 {
+		t.Fatalf("callback no entregado: %d", len(flow.arrived))
+	}
+	if s.enFondo.Load() {
+		t.Fatal("enFondo seguía activo tras recibir la vuelta del navegador")
+	}
+	if len(orden) != 2 || orden[0] != "cerrar_ociosas" || orden[1] != "al_volver" {
+		t.Fatalf("orden al recibir URL = %v, quiero [cerrar_ociosas al_volver]", orden)
+	}
+
+	// El sceneDidBecomeActive: inmediato no debe disparar AlVolver por segunda vez.
+	s.repartir(true)
+	if vueltas != 1 {
+		t.Fatalf("AlVolver se llamó %d veces, quiero 1", vueltas)
+	}
+
+	// Un nuevo ciclo fondo -> primer plano sin URL vuelve a disparar AlVolver normalmente.
+	<-flow.arrived
+	s.repartir(false)
+	s.repartir(true)
+	if vueltas != 2 {
+		t.Fatalf("AlVolver tras ciclo normal = %d, quiero 2", vueltas)
+	}
+}
+
+func TestOidcDeComparteTransporteDeAPI(t *testing.T) {
+	o := oidcDe("sytue.eu", true)
+	if o.HTTP == nil {
+		t.Fatal("oidcDe dejó HTTP a nil (caía a http.DefaultTransport con 10 s)")
+	}
+	if o.HTTP.Transport != api.Transporte {
+		t.Fatal("oidcDe no comparte api.Transporte")
+	}
+	if o.HTTP.Timeout < 30*time.Second {
+		t.Fatalf("plazo OIDC = %v, quiero >= 30s", o.HTTP.Timeout)
 	}
 }

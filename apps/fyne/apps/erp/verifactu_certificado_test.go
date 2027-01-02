@@ -194,7 +194,7 @@ func TestSubirElCertificadoDesdeLaPantalla(t *testing.T) {
 	if d == nil {
 		t.Fatal("no se abrió el asistente")
 	}
-	guardarPNG(t, w.Canvas().Capture(), "erp-verifactu-certificado-1.png")
+	capturarPNG(t, w, "erp-verifactu-certificado-1.png")
 	pulsarDelCuerpo(t, d, "Elegir…")
 	if !contiene(textosDe(d.Cuerpo), "fnmt.p12") {
 		t.Fatalf("no se ve el fichero elegido: %v", textosDe(d.Cuerpo))
@@ -209,13 +209,13 @@ func TestSubirElCertificadoDesdeLaPantalla(t *testing.T) {
 	if txt := textosDe(d.Cuerpo); !contiene(txt, "La contraseña del certificado no es correcta.") {
 		t.Fatalf("la contraseña mala no se dice: %v", txt)
 	}
-	guardarPNG(t, w.Canvas().Capture(), "erp-verifactu-certificado-2.png")
+	capturarPNG(t, w, "erp-verifactu-certificado-2.png")
 	primeroDe[*ui.Entrada](d.Cuerpo).PonerTexto("secreta")
 	pulsarDelPie(t, d, "Guardar certificado")
 	if txt := textosDe(d.Cuerpo); !contiene(txt, "Certificado guardado") {
 		t.Fatalf("no se llega a «Listo»: %v", txt)
 	}
-	guardarPNG(t, w.Canvas().Capture(), "erp-verifactu-certificado-3.png")
+	capturarPNG(t, w, "erp-verifactu-certificado-3.png")
 
 	mu.Lock()
 	defer mu.Unlock()

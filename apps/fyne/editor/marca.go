@@ -6,7 +6,6 @@ package editor
 import (
 	"context"
 	"image/color"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -18,6 +17,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -34,7 +34,7 @@ var FuentesDeTema = []string{
 // MaxNombreTema es el tope del nombre de la marca (`MAX_THEME_NAME`).
 const MaxNombreTema = 60
 
-var reHex = regexp.MustCompile(`^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$`)
+var reHex = expresion.Perezosa(`^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$`)
 
 // NormalizarHex es `normalizeHex`: «#RRGGBB» en mayúsculas desde «#RGB», «RGB», «RRGGBB» o
 // «#RRGGBB»; false si no es un color.
@@ -66,8 +66,9 @@ type TemasDoc struct {
 	// DocID es el documento abierto.
 	DocID string
 	// Guardar vuelca lo pendiente ANTES de aplicar —el tema se aplica al estado del
-	// servidor—; corre fuera del hilo de la interfaz. nil, nada pendiente.
-	Guardar func()
+	// servidor—; corre fuera del hilo de la interfaz. Si devuelve error, no se aplica
+	// el tema para no perder los cambios locales. nil, nada pendiente.
+	Guardar func() error
 	// Recargar reabre el documento con el tema ya aplicado.
 	Recargar func()
 
@@ -154,7 +155,10 @@ func (t *TemasDoc) Grupo(c *Contexto) []fyne.CanvasObject {
 func (t *TemasDoc) Aplicar(c *Contexto, id string) {
 	t.lanzar(func() {
 		if t.Guardar != nil {
-			t.Guardar()
+			if err := t.Guardar(); err != nil {
+				fyne.Do(func() { c.Notificar(ui.AvisoPeligro, c.Traducir("theme.msg.failed")) })
+				return
+			}
 		}
 		ctx, cancelar := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancelar()
@@ -265,7 +269,7 @@ func (t *TemasDoc) PedirMarca(c *Contexto, lienzo fyne.Canvas) {
 	grupo := func(rotulo string, control fyne.CanvasObject) fyne.CanvasObject {
 		return ui.GrupoCampo(rotulo, false, control, "", "")
 	}
-	util := ui.AnchoCuerpoTalla(ui.DialogoSM, lienzo.Size())
+	util := ui.AnchoCuerpoTalla(ui.DialogoSM, ui.AreaUtil(lienzo))
 	filaColor := func(rotulo string, k *campoColor) fyne.CanvasObject {
 		controles := container.New(ui.Fila{Hueco: tema.Espacio(2)}, k.muestra, k.campo)
 		// El rótulo, repartido a lo que dejan los controles (`gap-3`): «Acento (títulos y
@@ -374,7 +378,10 @@ func (t *TemasDoc) ActualizarMarca(c *Contexto, lienzo fyne.Canvas) {
 	dlg.Mostrar(lienzo)
 	t.lanzar(func() {
 		if t.Guardar != nil {
-			t.Guardar() // la previa se calcula sobre el estado del servidor
+			if err := t.Guardar(); err != nil { // la previa se calcula sobre el estado del servidor
+				fyne.Do(func() { dlg.CambiarCuerpo(parrafo(tr("theme.update.failed", nil), "text")) })
+				return
+			}
 		}
 		ctx, cancelarCtx := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancelarCtx()

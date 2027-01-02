@@ -1,0 +1,91 @@
+{
+  "nota": "Los números de línea de Docus. `atributos`: lo que dice `data-lineas` y cómo se vuelve a escribir (null, no se entiende y no lleva). `casos`: `secciones` es ese atributo en cada una (\"\" es que no lleva); `renglones`, los que cuentan, por su orden, como [sección, página]; `numeros`, el que se escribe al lado de cada uno (0, ninguno).",
+  "atributos": [
+    ["pagina 1 1", "pagina 1 1"],
+    ["seguida 5 1", "seguida 5 1"],
+    ["seccion 100 32767", "seccion 100 32767"],
+    ["seccion 05 010", "seccion 5 10"],
+    ["", null],
+    ["pagina", null],
+    ["pagina 0 1", null],
+    ["pagina 101 1", null],
+    ["pagina 1 0", null],
+    ["pagina 1 32768", null],
+    ["pagina -1 1", null],
+    ["columna 1 1", null],
+    [" pagina 1 1", null]
+  ],
+  "casos": [
+    {
+      "nombre": "seguidos por todo el documento",
+      "secciones": ["seguida 1 1", "seguida 1 1"],
+      "renglones": [
+        [0, 0],
+        [0, 0],
+        [0, 1],
+        [1, 2],
+        [1, 2]
+      ],
+      "numeros": [1, 2, 3, 4, 5]
+    },
+    {
+      "nombre": "vuelven a empezar en cada página",
+      "secciones": ["pagina 1 1", "pagina 1 1"],
+      "renglones": [
+        [0, 0],
+        [0, 0],
+        [0, 1],
+        [0, 1],
+        [1, 2]
+      ],
+      "numeros": [1, 2, 1, 2, 1]
+    },
+    {
+      "nombre": "vuelven a empezar en cada sección, cada una en su número",
+      "secciones": ["seccion 1 1", "seccion 1 10"],
+      "renglones": [
+        [0, 0],
+        [0, 1],
+        [1, 2],
+        [1, 3]
+      ],
+      "numeros": [1, 2, 10, 11]
+    },
+    {
+      "nombre": "de dos en dos se escriben los pares, empiece donde empiece",
+      "secciones": ["pagina 2 3"],
+      "renglones": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 1],
+        [0, 1]
+      ],
+      "numeros": [0, 4, 0, 6, 0, 4]
+    },
+    {
+      "nombre": "una sección sin números no cuenta",
+      "secciones": ["seguida 1 1", "", "seguida 1 1"],
+      "renglones": [
+        [0, 0],
+        [0, 0],
+        [1, 1],
+        [1, 1],
+        [2, 2]
+      ],
+      "numeros": [1, 2, 0, 0, 3]
+    },
+    {
+      "nombre": "seguida detrás de una por páginas sigue su cuenta, y la primera que lleva empieza en el suyo",
+      "secciones": ["", "pagina 1 5", "seguida 1 1"],
+      "renglones": [
+        [0, 0],
+        [1, 1],
+        [1, 1],
+        [2, 2]
+      ],
+      "numeros": [0, 5, 6, 7]
+    }
+  ]
+}

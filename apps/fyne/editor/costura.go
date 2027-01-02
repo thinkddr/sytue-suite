@@ -172,24 +172,50 @@ type ProveedorMovil interface {
 	PanelInsertarMovil(c *Contexto, cerrar func()) fyne.CanvasObject
 }
 
+// FranjaDeLienzo es la que un lienzo pone entre la cinta y él.
+type FranjaDeLienzo interface {
+	fyne.CanvasObject
+	// AltoPara es lo que ocupa a ese ancho.
+	AltoPara(ancho float32) float32
+}
+
 // LienzoDeDocumento es lo que el cromo ofrece y solo el folio sabe hacer. Calcus y Diapos no
 // lo implementan, y sus pestañas no lo pintan.
 type LienzoDeDocumento interface {
 	// CuerpoAutocorreccion es el formulario de la autocorrección al escribir.
 	CuerpoAutocorreccion(cerrar func()) fyne.CanvasObject
+	// CuerpoProtegerSeccion es el de «Proteger sección».
+	CuerpoProtegerSeccion(cerrar func()) fyne.CanvasObject
 	// AlternarConcentracion enciende o apaga el modo concentración, que es de la vista.
 	AlternarConcentracion()
+	// AlternarMarcas enseña o esconde las marcas de lo que no se ve, que también es de la vista.
+	AlternarMarcas()
+	// AlternarVoz empieza a leer en voz alta desde el cursor, o lo deja; Leyendo dice si se lee.
+	AlternarVoz()
+	Leyendo() bool
+	// Franja es la suya, entre la cinta y la hoja, o nil: los mandos de la voz.
+	Franja() FranjaDeLienzo
 	// CuerpoDeTexto es el texto entero y su idioma, para el índice de legibilidad.
 	CuerpoDeTexto() (string, i18n.Locale)
-	// FichasMovil son las suyas en una pestaña de las hojas del teléfono: «texto»,
-	// «parrafo» o «mas».
+}
+
+// LienzoConFichas es el que suma las suyas a las hojas del teléfono.
+type LienzoConFichas interface {
+	// FichasMovil son las de esa pestaña: «texto», «parrafo» o «mas».
 	FichasMovil(pestana string, cerrar func()) []fyne.CanvasObject
+}
+
+// LienzoConVista es el que tiene botones suyos en el grupo «Mostrar» de la pestaña Vista: la
+// hoja y la presentación.
+type LienzoConVista interface {
+	BotonesDeVista(c *Contexto) []fyne.CanvasObject
 }
 
 // LienzoDeHoja es lo que el cromo ofrece y solo Calcus sabe hacer.
 type LienzoDeHoja interface {
-	// BotonesDeVista son los suyos en el grupo «Mostrar» de la pestaña Vista.
-	BotonesDeVista(c *Contexto) []fyne.CanvasObject
+	LienzoConVista
+	// BotonesDeImpresion son los del grupo «Imprimir», en la misma pestaña.
+	BotonesDeImpresion(c *Contexto) []fyne.CanvasObject
 	// BloquesMovil son los suyos en las hojas del teléfono: «alineacion» o «mas».
 	BloquesMovil(c *Contexto, pestana string, cerrar, refrescar func()) []fyne.CanvasObject
 }
@@ -228,10 +254,12 @@ const (
 	Superindice  Comando = "superscript"
 	Subindice    Comando = "subscript"
 	Fuente       Comando = "font" // valor: la familia, «Arial»
-	Tamano       Comando = "size" // valor: el peldaño de `fontSize`, «1»…«7»
+	Tamano       Comando = "size" // valor: puntos («10.5pt») o un peldaño, «1»…«7» (talla.go)
 	// AumentarLetra y ReducirLetra suben o bajan un peldaño de `size` (Ctrl+Mayús+. y ,).
 	AumentarLetra Comando = "fontGrow"
 	ReducirLetra  Comando = "fontShrink"
+	// ListaCasillas pone o quita la lista de casillas (`canvas/casillas.ts`).
+	ListaCasillas Comando = "listCheck"
 	// OrdenarParrafos ordena los párrafos elegidos. Valor: «asc» o «desc».
 	OrdenarParrafos Comando = "sortParagraphs"
 	ColorTexto      Comando = "color"      // valor: `#rrggbb` de CONTENT_PALETTE
@@ -241,7 +269,10 @@ const (
 	// Los de Docus sobre el texto y el párrafo.
 	Versalitas        Comando = "smallCaps" // sin selección, en la palabra del cursor
 	TodoMayusculas    Comando = "allCaps"
-	EspaciadoLetras   Comando = "letterSpacing"    // valor: px, de -2 a 10; «0» lo quita
+	EspaciadoLetras   Comando = "letterSpacing"  // valor: px, de -2 a 10; «0» lo quita
+	EfectoTexto       Comando = "textEffect"     // valor: lo que lee `efectos.Declaraciones`
+	EstiloSubrayado   Comando = "underlineStyle" // valor: lo que lee `efectos.Raya.ConOrden`
+	TachadoDoble      Comando = "doubleStrike"
 	BordeParrafo      Comando = "paragraphBorder"  // valor: «top», «right», «bottom», «left», «box» o «none»
 	SombreadoParrafo  Comando = "paragraphShading" // valor: `#rrggbb`, o «transparent»
 	EstiloParrafo     Comando = "paragraphStyle"   // valor: «title» o «subtitle», además de los de [Titulo]
@@ -249,8 +280,13 @@ const (
 	ComienzoLista     Comando = "listStart"        // valor: el número, o «continue»
 	MoverSeccion      Comando = "moveSection"      // valor: «N:up» o «N:down», N el puesto del título
 	Autocorrector     Comando = "autocorrect"
+	ProtegerSeccion   Comando = "sectionProtect"
+	EstilosPropios    Comando = "customStyles"
+	Ecuacion          Comando = "equation"
+	SobresEtiquetas   Comando = "envelopesLabels" // valor: las medidas y las celdas, en JSON
 	RevisarAcceso     Comando = "accessibilityCheck"
 	ModoConcentracion Comando = "focusMode"
+	MarcasOcultas     Comando = "hiddenMarks"
 
 	// Los de la pestaña «Insertar».
 	InsertarTabla   Comando = "insertTable" // valor: «FxC», con «h» detrás si lleva fila de encabezado
@@ -272,6 +308,7 @@ const (
 	TablaVertical   Comando = "tableCellValign" // valor: «top», «middle» o «bottom»
 	TablaOrdenar    Comando = "tableSort"       // valor: «asc:auto:1» — sentido, tipo y si hay cabecera
 	TablaCabecera   Comando = "tableHeader"
+	TablaEstilo     Comando = "tableStyle"  // valor: «media-blue», «parte:total» o «none»
 	TablaATexto     Comando = "tableToText" // valor: el separador, o «parrafo»
 	TextoATabla     Comando = "textToTable" // valor: el separador, o «auto»
 	EditarEnlace    Comando = "editLink"    // valor: la URL nueva
@@ -300,9 +337,35 @@ const (
 	InsertarPie           Comando = "footer"
 	InsertarNumeroPagina  Comando = "pageNumber" // valor: el texto al insertarlo, `status.pageOf` ya traducido
 	PrimeraPaginaDistinta Comando = "differentFirstPage"
-	FormatoNumeroPagina   Comando = "pageNumberFormat" // valor: «decimal 1», «lower-roman 5»…
+	PaginasParesDistintas Comando = "oddEvenHeaders"
+	VincularAlAnterior    Comando = "linkHeaders"      // solo en una sección que no es la primera
+	SaltoDeSeccion        Comando = "sectionBreak"     // valor: «pagina», «impar» o «par»
+	FormatoNumeroPagina   Comando = "pageNumberFormat" // valor: «decimal 1», «lower-roman 5», «decimal sigue»…
 	PapelAMedida          Comando = "pageCustom"
+	NumerosDeLinea        Comando = "lineNumbers"
+	DividirPalabras       Comando = "hyphenation"
+	SinNumerosDeLinea     Comando = "suppressLineNumbers"
+	LeerEnVozAlta         Comando = "readAloud"
+
+	// Los del cuadro de texto. Los de cambiarlo actúan sobre el del cursor.
+	PonerPortada        Comando = "coverPage" // valor: `{"id":"banda","titulo":"…"}`, o vacío para quitarla
+	LetraCapital        Comando = "dropCap"   // valor: «none», «drop 3» o «margin 3»
+	InsertarCuadroTexto Comando = "insertTextBox"
+	LadoDeCuadro        Comando = "textBoxAlign"  // valor: «left», «center» o «right»
+	MoverCuadroTexto    Comando = "textBoxMove"   // valor: «ante,lado,separa,baja» (rico.SitioDeCuadro)
+	AnchoDeCuadro       Comando = "textBoxWidth"  // valor: px
+	FondoDeCuadro       Comando = "textBoxFill"   // valor: un color hex o «transparent»
+	BordeDeCuadro       Comando = "textBoxBorder" // valor: un color hex o «transparent»
+	QuitarCuadroTexto   Comando = "textBoxRemove"
 )
+
+// CuadroTexto es cómo es un cuadro de texto: su lado («left», «center» o «right»; «» si no hay cuadro),
+// su ancho en px y los colores de su fondo y su borde, «» sin ellos.
+type CuadroTexto struct {
+	Lado         string
+	Ancho        int
+	Fondo, Borde string
+}
 
 // Alineacion es la de un párrafo.
 type Alineacion uint8
@@ -320,13 +383,14 @@ const (
 type Formato struct {
 	Negrita, Cursiva, Subrayado, Tachado bool
 	Alineacion                           Alineacion
-	Puntos, Numeros                      bool
-	// Titulo es "p", "h1"…"h6", "blockquote" y, en Docus, "title" y "subtitle". Vacío
-	// cuenta como "p".
+	// Casillas es una lista de casillas, que no cuenta como de Puntos.
+	Puntos, Numeros, Casillas bool
+	// Titulo es "p", "h1"…"h6", "blockquote" y, en Docus, "title", "subtitle" o el
+	// identificador de un estilo propio. Vacío cuenta como "p".
 	Titulo                      string
 	PuedeDeshacer, PuedeRehacer bool
 	// Fuente es la familia bajo el cursor tal cual está escrita («Georgia»); vacía es la
-	// del folio. Tamano es su peldaño de `fontSize` («1»…«7») en Docus o puntos en Calcus.
+	// del folio. Tamano es un valor de talla.go en Docus y Diapos, o puntos en Calcus.
 	Fuente, Tamano string
 	// ColorTexto y ColorFondo son los hex (`#rrggbb`) de la celda o selección.
 	ColorTexto, ColorFondo string
@@ -339,12 +403,20 @@ type Formato struct {
 	EnTabla, Cabecera bool
 	// Enlace es que el cursor está en uno: el botón dice «Editar enlace».
 	Enlace bool
+	// Cuadro es cómo es el cuadro de texto del cursor; el cero, fuera de uno.
+	Cuadro CuadroTexto
 	// Imagen es `imageSelected`: hay una imagen seleccionada, y la cinta enseña sus
 	// herramientas.
 	Imagen bool
 	// Brocha es «Copiar formato» armado: el botón sale pulsado hasta que se pinta o se
 	// cancela. No es del `FormatState` de la web, que lo lleva en `brocha.ts`.
 	Brocha bool
+	// Estilos son los estilos propios del documento, como van en su capa (model.LeerEstilos),
+	// y EstiloTexto, el de carácter que lleva lo elegido. Solo en Docus.
+	Estilos, EstiloTexto string
+	// Seccion es la huella de la del cursor (`huellaDeSeccion`): con otra, la cinta enseña su papel y
+	// sus encabezados. Solo en Docus.
+	Seccion string
 }
 
 // Pestana es una pestaña de la cinta: el rótulo de la tira de arriba y los grupos de
@@ -524,6 +596,8 @@ type Contexto struct {
 	Regla bool
 	// Concentracion atenúa lo que no es el párrafo del cursor y lo lleva al centro (Docus).
 	Concentracion bool
+	// Marcas enseña lo que no se ve: el fin de los párrafos, los espacios, los tabuladores (Docus).
+	Marcas bool
 	// Documento es el id del documento abierto, para lo que se recuerda de él en este
 	// equipo (el objetivo de palabras). Vacío, no se recuerda nada.
 	Documento string
@@ -544,8 +618,10 @@ type Contexto struct {
 	// la hoja «Más» móviles.
 	Presentar       func()
 	PresentarInicio func()
-	Ensayar         func()
-	EliminarDiapo   func()
+	// PresentarPases abre las presentaciones personalizadas (Diapos).
+	PresentarPases func()
+	Ensayar        func()
+	EliminarDiapo  func()
 	// IA dice si hay Sytue AI detrás (`ctx.aiEnabled`): sin ella, «Asistente» no se ofrece
 	// en la cinta.
 	IA bool
@@ -564,6 +640,10 @@ type Contexto struct {
 	// Refrescar lo llama cualquier pieza que cambie algo del contexto. Lo pone el
 	// [Marco]; una pieza suelta puede encontrárselo nil y tiene que aguantarlo.
 	Refrescar func()
+
+	// RefrescarCabecera repinta SOLO la cabecera, para lo que cambia sin que nadie toque nada
+	// (ver [Marco.RefrescarCabecera]). También puede ser nil.
+	RefrescarCabecera func()
 
 	// RefrescarEstado repinta SOLO la barra de estado: es lo que pide el lienzo al
 	// desplazarse o al escribir, donde rehacer la cinta entera en cada tecla sobra.
@@ -601,13 +681,19 @@ type Contexto struct {
 	DescargarNotas func()
 	// Imprimir es Ctrl/Cmd+P: el PDF del documento, con lo pendiente ya guardado, al
 	// diálogo de impresión del sistema. En la web lo hace el navegador; aquí lo pone el
-	// producto (`Exportar(FormatoImprimir)`). nil: el atajo no hace nada.
+	// producto (`Exportar(FormatoImprimir)`); en Diapos abre antes «Imprimir la presentación»,
+	// que también está en el menú. nil: el atajo no hace nada.
 	Imprimir func()
 	// Temas es el grupo «Tema» de la cinta (temas comunes y marca de la organización) de
 	// Calcus y Diapos; nil, sin él (marca.go).
 	Temas *TemasDoc
 	// Bloques es el grupo «Bloques» de la cinta (bloques reutilizables); nil, sin él.
 	Bloques *BloquesDoc
+	// ConexionesPowerBI trae las de la organización, para «Insertar informe de Power BI»; nil, sin él.
+	ConexionesPowerBI func(listo func([]api.OAuthInstance))
+	// PlantillaOrg son las entradas del menú «Archivo» de la biblioteca de plantillas de la
+	// organización; nil, sin ellas (plantilla_org.go).
+	PlantillaOrg *PlantillaOrg
 	// GuardarVersion guarda una versión con esa etiqueta, que puede ir vacía. La
 	// pregunta —opcional, como en la web— la hace la cinta (`preguntarVersion`).
 	GuardarVersion func(etiqueta string)
@@ -630,6 +716,13 @@ type Contexto struct {
 	RotuloGuardarFichero, RotuloGuardarComo string
 	// SinRed apaga lo que necesita el servicio (descargar, compartir, versiones).
 	SinRed bool
+	// Presentes son los demás que tienen el documento abierto: la fila de avatares de la
+	// cabecera.
+	Presentes []Presente
+	// Llamada es la de Rooms ligada al documento y Llamar la abre ([Llamadas.Enganchar]); nil, Rooms
+	// no está y el botón no sale.
+	Llamada *api.LlamadaDoc
+	Llamar  func()
 	// Paneles da el cuerpo de un panel del carril que el producto sabe llenar (Docus:
 	// buscar en el folio, el esquema, los comentarios). nil, o nil para un panel,
 	// deja el de por defecto. Se llama en cada recomposición: si el cuerpo tiene estado
@@ -646,10 +739,12 @@ type Contexto struct {
 	NuevoComentario  func()
 	Versiones        func(listo func([]api.DocVersion))
 	RestaurarVersion func(api.DocVersion)
-	// Actividad pide la auditoría del documento (quién cambió qué y cuándo) y llama a
-	// `listo` en el hilo de la interfaz. Solo el propietario la tiene —el servicio da 403
-	// al resto—, así que sin ella el chip «Actividad» no se enseña.
-	Actividad func(listo func([]api.DocActividad, error))
+	// Actividad pide una página de la auditoría del documento (quién cambió qué y cuándo),
+	// la de detrás de `antesDe` o la primera con 0, y llama a `listo` en el hilo de la
+	// interfaz. Solo el propietario la tiene —el servicio da 403 al resto—, así que sin ella
+	// ni el panel «Actividad» ni su chip se enseñan. actividad es el panel abierto.
+	Actividad func(antesDe int64, listo func(api.PaginaActividad, error))
+	actividad *panelActividad
 	// Compartir abre el panel de compartir colgado de `desde`, el botón pulsado.
 	Compartir func(desde fyne.CanvasObject)
 	// El control de cambios, el grupo «Revisión» de Colaboración (solo en Docus, como en
@@ -659,6 +754,8 @@ type Contexto struct {
 	EnRastreo       func() bool
 	AlternarRastreo func()
 	ResolverCambios func(aceptar bool) bool
+	// Comparar es «Comparar documentos» (solo en Docus); nil: el botón sale inerte.
+	Comparar *Comparador
 	// Notificar enseña un aviso de ese tono en la pila de la ventana (`toast.notify`).
 	Notificar func(tono ui.TonoAviso, titulo string)
 	// Vista: «Ajustar al ancho» (lo pone el lienzo que sabe medirse), la pantalla
@@ -739,13 +836,15 @@ const (
 	PanelEsquema
 	PanelComentarios
 	PanelRevision
+	PanelActividad // solo del propietario (Contexto.Actividad)
 	PanelIA
 	PanelAccesibilidad // solo en Docus; va detrás del Esquema
 )
 
-// carril es la fila del carril: su icono y su clave de rótulo.
+// carrilItem es la fila del carril: su icono, la clave del nombre de su botón (el largo) y
+// la del título de la cabecera del panel (el corto), como `labelKey` y `titleKey`.
 type carrilItem struct {
-	p      Panel
-	icono  iconos.Ed
-	rotulo string
+	p              Panel
+	icono          iconos.Ed
+	rotulo, titulo string
 }

@@ -61,7 +61,7 @@ func (i Instantanea) Fraccion() float32 {
 
 // Progreso es el estado compartido de una transferencia.
 type Progreso struct {
-	// Bajada dice que es una descarga: la franja enseña el nombre y no «Subiendo n/m».
+	// Bajada dice que es una descarga: la franja dice «Descargando …» y no «Subiendo n/m».
 	// Se fija al crearlo y no cambia, así que no necesita el cerrojo.
 	Bajada bool
 	// Clave es lo que dice la franja de un lote o de una copia; vacía, lo de siempre.

@@ -14,12 +14,12 @@ import { ErrorPDF, type OpcionesDeExportar, type Pagina } from './api';
 import { PasoContext } from './camposDeDialogo';
 import { ExportarA, PasoDeExportar } from './ExportarA';
 import { fuenteDelServidor, type FuentePdf } from './fuente';
-import * as imagenes from './imagenes';
+import * as blob from '../lib/blob';
 
 if (typeof document === 'undefined') GlobalRegistrator.register();
 
 const t = docsT('es');
-const bajar = spyOn(imagenes, 'descargarBlob');
+const bajar = spyOn(blob, 'descargarBlob');
 const fetchOriginal = globalThis.fetch;
 let pedidos: unknown[][];
 let contesta: () => Promise<Blob>;
@@ -172,11 +172,16 @@ test('cada formato enseña y manda solo lo suyo, y se descarga con el nombre del
 test('en imágenes se eligen la resolución, el color, la calidad y si van todas en una', async () => {
   abrir(fuente, 'png');
   const deTodas = ['Formato', 'Páginas', 'Cuáles', 'Resolución', 'Color'];
-  expect(rotulos()).toEqual([...deTodas, 'Todas las páginas en una sola imagen']);
+  expect(rotulos()).toEqual([
+    ...deTodas,
+    'Entrelazado (progresivo)',
+    'Todas las páginas en una sola imagen',
+  ]);
   await escribir('Páginas', '2,2');
   await escribir('Resolución', '300');
   await enviar();
   await escribir('Páginas', '1-3');
+  await marcar('Entrelazado (progresivo)');
   await marcar('Todas las páginas en una sola imagen');
   await escribir('Color', 'gris');
   await enviar();
@@ -192,7 +197,7 @@ test('en imágenes se eligen la resolución, el color, la calidad y si van todas
   const nombres = { documento: 'Contrato' };
   expect(pedidos.map((p) => p.slice(0, 2))).toEqual([
     ['2', { formato: 'png', ppp: 300, color: '', nombres }],
-    ['1-3', { formato: 'png', ppp: 300, color: 'gris', una: true, nombres }],
+    ['1-3', { formato: 'png', ppp: 300, color: 'gris', una: true, entrelazado: true, nombres }],
     ['1-3', { formato: 'jpg', ppp: 300, color: 'gris', calidad: 50, una: true, nombres }],
     ['1-3', { formato: 'tiff', ppp: 300, color: 'bn', desde: 0, sigue: false, nombres }],
   ]);
@@ -290,6 +295,7 @@ test('como paso de una acción sale con lo que tenía', async () => {
       solo_tablas: true,
       nombres: { tabla: 'Tabla', pagina: 'Página {n}', texto: 'Texto' },
     },
+    { formato: 'png', ppp: 150, color: '', entrelazado: true },
     { formato: 'jpg', ppp: 200, color: 'bn', calidad: 95, una: true },
     { formato: 'tiff', ppp: 96, color: '' },
   ];
@@ -314,7 +320,7 @@ test('como paso de una acción sale con lo que tenía', async () => {
     act(() => render(null, host));
   }
   expect(elegidos).toEqual(pasos.map((datos) => ({ op: 'exportar', datos })));
-  expect([cerrado, pedidos.length]).toEqual([4, 0]);
+  expect([cerrado, pedidos.length]).toEqual([5, 0]);
 });
 
 test('mientras se exporta no se pide otra vez, y cerrado a medias no se descarga', async () => {

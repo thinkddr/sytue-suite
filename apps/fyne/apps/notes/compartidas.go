@@ -4,6 +4,9 @@
 package notes
 
 import (
+	"context"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -34,12 +37,13 @@ type estadoCompartidas struct {
 	notas   []api.NotaCompartida
 	nombres map[string]string
 	// abierta es la nota que se enseña; vacío, la lista.
-	abierta     string
-	lienzo      *Lienzo
-	desplazador *container.Scroll
+	abierta string
+	lienzo  *Lienzo
 	// cache conserva el *Documento de cada nota compartida abierta (con sus desplegables
 	// alternados al leer) mientras no cambie su contenido.
 	cache map[string]Nota
+	// pendientes es lo cambiado de cada una que aún no ha llegado al servicio.
+	pendientes map[string]*pendienteCompartida
 }
 
 // cargarCompartidas trae las notas y quién compartió cada una. Fuera del hilo.
@@ -173,14 +177,12 @@ func (p *Pantalla) notaCompartida(n api.NotaCompartida, v tema.Variante) fyne.Ca
 	cabecera := container.New(&filaElastica{hueco: HuecoBarra}, derecha...)
 	l := p.comp.lienzo
 	l.Cuaderno = Cuaderno{ID: n.NotebookID, Vista: Lista}
-	nota := p.notaCompartidaCacheada(n.Note)
+	nota := p.notaCompartidaCacheada(p.vistaCompartida(n.Note))
 	l.Notas, l.Fase, l.Seleccionada = []Nota{nota}, Exito, n.ID
 	l.Llenar, l.SinMenu, l.Tamano = true, true, factorTexto(p.recuerdos.texto)
 	l.SoloLectura = n.Permiso != api.NivelEditar || !p.hayRed()
-	d := container.NewVScroll(conMargen(container.New(&acotado{ancho: AnchoLectura},
+	return container.NewVScroll(conMargen(container.New(&acotado{ancho: AnchoLectura},
 		container.New(ui.Columna{Hueco: 3 * 0.25 * tema.Rem}, cabecera, l.Objeto(v)))))
-	p.comp.desplazador = d
-	return d
 }
 
 // notaCompartidaCacheada devuelve la Nota interpretada conservando su `*Documento`
@@ -208,7 +210,7 @@ func (p *Pantalla) recolocarCompartida() {
 			}
 		}
 	}
-	if d := p.comp.desplazador; d != nil && d.Content != nil {
+	if d := p.pagina.scroll; d != nil && d.Content != nil {
 		if c, ok := d.Content.(*fyne.Container); ok && c.Layout != nil {
 			c.Layout.Layout(c.Objects, c.Size())
 		}
@@ -225,7 +227,7 @@ func (p *Pantalla) engancharCompartidas() {
 	l.AlEditar = p.abrirEditorCompartida
 	l.AlRenombrar = p.renombrarCompartida
 	l.AlMarcar = func(n Nota, m bool) {
-		p.lanzar(func() error { return p.guardarCompartida(n.ID, Parche{Marcada: &m}) })
+		p.lanzar(p.prepararCompartida(n.ID, Parche{Marcada: &m}))
 	}
 	l.AlPlegarLista = func(n Nota, i int) {
 		if n.Doc == nil {
@@ -236,7 +238,7 @@ func (p *Pantalla) engancharCompartidas() {
 			return
 		}
 		html := d.ParaGuardar()
-		p.lanzar(func() error { return p.guardarCompartida(n.ID, Parche{Contenido: &html}) })
+		p.lanzar(p.prepararCompartida(n.ID, Parche{Contenido: &html}))
 	}
 	l.AlMarcarTarea = func(n Nota, bloque int, marcada bool) {
 		if n.Doc == nil {
@@ -245,7 +247,7 @@ func (p *Pantalla) engancharCompartidas() {
 		d := n.Doc.copia()
 		d.MarcarTarea(bloque, marcada)
 		html := d.ParaGuardar()
-		p.lanzar(func() error { return p.guardarCompartida(n.ID, Parche{Contenido: &html}) })
+		p.lanzar(p.prepararCompartida(n.ID, Parche{Contenido: &html}))
 	}
 	l.Previa = p.previaDe
 	l.AlCambiarAlto = p.recolocarCompartida
@@ -276,10 +278,11 @@ func (p *Pantalla) abrirEditorCompartida(n Nota) {
 	s.guardado = s.html
 	ed.AlCambiar = func(html string) { p.alEscribir(s, html) }
 	ed.AlTerminar = p.cerrarEditor
-	ed.AlCrecer = p.Repintar
+	ed.AlCrecer = p.recolocarCompartida
 	ed.AlEnlazar = func(d fyne.CanvasObject) { p.herramientaEnlace(ed, d) }
 	ed.AlCopiar = p.copiarNota
 	ed.portal = p.portal
+	ed.ponerCursorEn(p.comp.lienzo.pulsado)
 	p.edicion = s
 	p.comp.lienzo.Editando, p.comp.lienzo.Editor = n.ID, ed
 	p.Repintar()
@@ -298,7 +301,7 @@ func (p *Pantalla) renombrarCompartida(n Nota) {
 		nuevo := strings.TrimSpace(s)
 		cerrar()
 		if nuevo != n.Titulo {
-			p.lanzar(func() error { return p.guardarCompartida(n.ID, Parche{Titulo: &nuevo}) })
+			p.lanzar(p.prepararCompartida(n.ID, Parche{Titulo: &nuevo}))
 		}
 	}
 	c.AlCancelar = cerrar
@@ -307,36 +310,196 @@ func (p *Pantalla) renombrarCompartida(n Nota) {
 	p.enfocar(c.Editor())
 }
 
+// pendienteCompartida es lo cambiado en una nota compartida conmigo que no ha llegado: los
+// cambios juntos y la nota del servicio sobre la que se hicieron.
+type pendienteCompartida struct {
+	pa   Parche
+	base api.Note
+	// cambio numera los apuntes: si ha habido otro mientras salía uno, sigue pendiente.
+	cambio int
+	// fallido: el último intento no llegó, y nadie lo está mandando.
+	fallido bool
+}
+
 // guardarCompartida guarda un cambio de una nota compartida conmigo: el PUT de siempre,
 // que el servicio recorta a título y contenido. Fuera del hilo.
 func (p *Pantalla) guardarCompartida(id string, pa Parche) error {
-	var nc api.NotaCompartida
-	var ok bool
-	p.enHiloEsperar(func() { nc, ok = p.compartida(id) })
+	guardar := func() error { return nil }
+	p.enHiloEsperar(func() { guardar = p.prepararCompartida(id, pa) })
+	return guardar()
+}
+
+// prepararCompartida pinta el cambio, le da turno detrás de los de la misma nota y devuelve lo
+// que lo manda, que corre fuera del hilo. En el hilo de la interfaz.
+func (p *Pantalla) prepararCompartida(id string, pa Parche) func() error {
+	nc, ok := p.compartida(id)
 	if !ok || p.svc == nil {
-		return nil
+		return func() error { return nil }
 	}
-	ctx, cancelar := p.ctx()
-	defer cancelar()
-	hecha, err := p.svc.UpdateNote(ctx, id, nc.NotebookID, pa.sobre(nc.Note).Input())
+	if p.comp.pendientes == nil {
+		p.comp.pendientes = map[string]*pendienteCompartida{}
+	}
+	q := p.comp.pendientes[id]
+	if q == nil {
+		q = &pendienteCompartida{base: nc.Note}
+		p.comp.pendientes[id] = q
+	}
+	q.pa, q.fallido = q.pa.mas(pa), false
+	q.cambio++
+	p.apuntes++
+	t, hecho := p.versiones.pedirTurno(id), p.saleAlgo()
+	p.Repintar()
+	return func() error {
+		defer hecho()
+		defer t.soltar()
+		ctx, cancelar := p.ctx()
+		defer cancelar()
+		if err := t.esperar(ctx); err != nil {
+			return err
+		}
+		return p.mandarCompartida(ctx, id)
+	}
+}
+
+// mandarCompartida guarda lo que la nota tenga pendiente. Con el turno cogido, fuera del hilo.
+func (p *Pantalla) mandarCompartida(ctx context.Context, id string) error {
+	var q pendienteCompartida
+	p.enHiloEsperar(func() {
+		if x := p.comp.pendientes[id]; x != nil {
+			q = *x
+		}
+	})
+	if q.base.ID == "" {
+		return nil // lo ha llevado el de delante
+	}
+	hecha, otra, err := p.subirCompartida(ctx, &q)
+	//nolint:contextcheck // Rendering installs future actions that use the retained presenter lifetime.
 	p.enHilo(func() {
-		if err != nil {
-			p.fallo("note.saveFailed", err)
+		x := p.comp.pendientes[id]
+		if x == nil {
 			return
 		}
-		for i := range p.comp.notas {
-			if p.comp.notas[i].ID == id {
-				p.comp.notas[i].Note = hecha
+		switch {
+		case otra != nil:
+			x.fallido = true
+			mia := x.pa.sobre(x.base)
+			if !p.abrirConflicto(&conflictoAbierto{id: id, cuaderno: otra.NotebookID, vista: x.base, in: mia.Input(), mia: mia, otra: *otra, compartida: true}) {
+				p.fallo("note.saveFailed", errEnConflicto)
+			}
+		case err != nil:
+			if x.cambio == q.cambio {
+				x.pa, x.fallido = x.pa.soloTexto(), true
+				if !x.pa.escribe() {
+					delete(p.comp.pendientes, id)
+				}
+			}
+			p.avisarFalloCompartida(id, err)
+		default:
+			p.quitarAvisoDeFallo(id)
+			p.ponerCompartida(hecha)
+			if x.cambio == q.cambio {
+				delete(p.comp.pendientes, id)
+			} else {
+				x.base = hecha
 			}
 		}
 		p.Repintar()
 	})
+	if otra != nil {
+		return errEnConflicto
+	}
 	// Una tarea que repite: la siguiente también se comparte conmigo (editarCon).
 	if err == nil && hecha.RepeatedInto != nil {
-		p.cargarCompartidas()
-		p.cargarRecordatorios()
+		p.cargarCompartidas() //nolint:contextcheck // la lista se pide con su propio plazo, no con lo que quede del guardado
+		p.cargarRecordatoriosConContexto(ctx)
 	}
 	return err
+}
+
+// subirCompartida manda lo pendiente. Si la nota ha cambiado y no en lo que se guarda, sigue
+// sobre la versión nueva, que deja en `q`; si no, la devuelve en `otra`.
+func (p *Pantalla) subirCompartida(ctx context.Context, q *pendienteCompartida) (hecha api.Note, otra *api.Note, err error) {
+	for intento := 0; ; intento++ {
+		hecha, err = p.svc.UpdateNote(ctx, q.base.ID, q.base.NotebookID, sinPosicion(q.pa.sobre(q.base).Input()))
+		if !esConflicto(err) || intento == 2 {
+			return hecha, nil, err
+		}
+		ahora, ok := p.leerCompartida(ctx, q.base.ID)
+		if !ok {
+			return hecha, nil, err
+		}
+		// El servicio solo deja cambiar el título y el texto: lo demás no puede chocar.
+		if ahora.Title != q.base.Title || ahora.Content != q.base.Content {
+			return hecha, &ahora, nil
+		}
+		q.base = ahora
+	}
+}
+
+func (p *Pantalla) avisarFalloCompartida(id string, err error) {
+	p.quitarAvisoDeFallo(id)
+	a := ui.NuevoAviso(ui.AvisoPeligro, p.tr.T("note.saveFailed", nil), p.motivo(err))
+	if x := p.comp.pendientes[id]; x != nil && x.fallido {
+		a.RotuloAccion = p.tr.T("common.retry", nil)
+		a.AlPulsarAccion = func() { p.reintentarCompartida(id) }
+	}
+	p.apuntarAvisoDeFallo(id, a)
+}
+
+func (p *Pantalla) reintentarCompartida(id string) {
+	if x := p.comp.pendientes[id]; x != nil && x.fallido {
+		p.lanzar(p.prepararCompartida(id, Parche{}))
+	}
+}
+
+func (p *Pantalla) reintentarCompartidas() {
+	if !p.hayRed() {
+		return
+	}
+	for _, id := range slices.Sorted(maps.Keys(p.comp.pendientes)) {
+		if !p.aplazados[id] {
+			p.reintentarCompartida(id)
+		}
+	}
+}
+
+// ponerCompartida cambia la nota por la que ha devuelto el servicio.
+func (p *Pantalla) ponerCompartida(n api.Note) {
+	for i := range p.comp.notas {
+		if p.comp.notas[i].ID == n.ID {
+			p.comp.notas[i].Note = n
+		}
+	}
+}
+
+// resolverCompartida deja la nota como se ha elegido en su conflicto.
+func (p *Pantalla) resolverCompartida(n api.Note) {
+	delete(p.comp.pendientes, n.ID)
+	p.quitarAvisoDeFallo(n.ID)
+	p.ponerCompartida(n)
+	p.Repintar()
+}
+
+// vistaCompartida es la nota como se ve: con lo que aún no ha llegado encima.
+func (p *Pantalla) vistaCompartida(n api.Note) api.Note {
+	if x := p.comp.pendientes[n.ID]; x != nil {
+		return x.pa.sobre(n)
+	}
+	return n
+}
+
+// leerCompartida es la versión del servicio de una nota compartida conmigo.
+func (p *Pantalla) leerCompartida(ctx context.Context, id string) (api.Note, bool) {
+	lista, err := p.svc.Compartidas(ctx)
+	if err != nil {
+		return api.Note{}, false
+	}
+	for _, x := range lista {
+		if x.ID == id {
+			return x.Note, true
+		}
+	}
+	return api.Note{}, false
 }
 
 // ---- Compartir lo mío ----

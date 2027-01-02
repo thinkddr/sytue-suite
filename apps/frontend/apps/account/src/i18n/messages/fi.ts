@@ -336,7 +336,7 @@ export const fi: AppCatalog<typeof en> = {
   'activity.kind.signin_locked': 'Kirjautuminen estetty epäonnistuneiden yritysten jälkeen',
   'activity.kind.password_changed': 'Salasana vaihdettu',
   'activity.kind.mfa_enabled': 'Kaksivaiheinen vahvistus otettu käyttöön',
-  'activity.kind.mfa_disabled': 'Kaksivaiheinen vahvistus poistettu käytöstä',
+  'activity.kind.mfa_disabled': 'Todennussovellus poistettu',
   'activity.kind.recovery_codes': 'Uudet palautuskoodit',
   'activity.kind.passkey_added': 'Pääsyavain lisätty',
   'activity.kind.passkey_removed': 'Pääsyavain poistettu',

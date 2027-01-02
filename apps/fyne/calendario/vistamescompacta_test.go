@@ -233,7 +233,7 @@ func TestElMesDelTelefonoSeParecaALaCaptura(t *testing.T) {
 			p.recEnCajon = true
 			p.cajonAbierto = true
 			a.pintar()
-			guardar(t, w.Canvas().Capture(), "calendario-mes-movil-cajon-oscuro")
+			capturarCanvas(t, w, "calendario-mes-movil-cajon-oscuro")
 		}
 	}
 }
@@ -372,7 +372,7 @@ func TestConUnDiaEnfocadoSiguenLosAtajos(t *testing.T) {
 }
 
 // deslizar arrastra sobre el mes desde x con dx en cuatro pasos y suelta.
-func deslizar(m *mesCompacto, x, dx float32) {
+func deslizar(m fyne.Draggable, x, dx float32) {
 	pos := fyne.NewPos(x, 100)
 	for range 4 {
 		pos = pos.Add(fyne.NewDelta(dx/4, 0))
@@ -607,7 +607,7 @@ func TestLasTresPosicionesDelAsa(t *testing.T) {
 		tema.Elegir(modo)
 		a, w := appTelefono(t)
 		p := a.P
-		guardar(t, w.Canvas().Capture(), "calendario-asa-mes-"+modo)
+		capturarCanvas(t, w, "calendario-asa-mes-"+modo)
 		p.AlCambiarVista(VistaSemana)
 		m := mesDe(t, w.Content())
 		if got := filasVisibles(m); len(got) != 1 || got[0] != 45 {
@@ -616,7 +616,7 @@ func TestLasTresPosicionesDelAsa(t *testing.T) {
 		if tx := textos(w.Content()); !tx["viernes, 6 de noviembre de 2026"] || !tx["Tenis"] {
 			t.Errorf("%s: en la semana falta la lista del día", modo)
 		}
-		guardar(t, w.Canvas().Capture(), "calendario-asa-semana-"+modo)
+		capturarCanvas(t, w, "calendario-asa-semana-"+modo)
 		// La agenda pide su rango: los treinta días desde el cursor. La caché del test es
 		// la del mes; se deja solo lo de ese rango, como lo daría el servicio.
 		todo, claveMes := a.porCal, a.clave
@@ -645,14 +645,14 @@ func TestLasTresPosicionesDelAsa(t *testing.T) {
 		if buscarObjeto(w.Content(), func(o fyne.CanvasObject) bool { _, es := o.(*ui.Entrada); return es }) == nil {
 			t.Errorf("%s: en la agenda falta su buscador", modo)
 		}
-		guardar(t, w.Canvas().Capture(), "calendario-asa-agenda-"+modo)
+		capturarCanvas(t, w, "calendario-asa-agenda-"+modo)
 		p.cajonAbierto = true
 		a.pintar()
 		if g := buscarObjeto(w.Content(), func(o fyne.CanvasObject) bool { _, es := o.(*ui.Segmentado); return es }); g == nil || Vista(g.(*ui.Segmentado).Elegida) != VistaAgenda {
 			t.Errorf("%s: el selector del cajón no marca la agenda", modo)
 		}
 		if modo == "oscuro" {
-			guardar(t, w.Canvas().Capture(), "calendario-asa-agenda-cajon-oscuro")
+			capturarCanvas(t, w, "calendario-asa-agenda-cajon-oscuro")
 		}
 		p.cajonAbierto = false
 		a.pintar()
@@ -660,7 +660,7 @@ func TestLasTresPosicionesDelAsa(t *testing.T) {
 		a.porCal, a.clave = todo, claveMes
 		p.AlCambiarVista(VistaMes)
 		arrastrarAsa(t, w, -100, 60*time.Millisecond, false)
-		guardar(t, w.Canvas().Capture(), "calendario-asa-arrastrando-"+modo)
+		capturarCanvas(t, w, "calendario-asa-arrastrando-"+modo)
 	}
 }
 
@@ -675,15 +675,15 @@ func TestElMesDelTelefonoSoloPorDebajoDe640(t *testing.T) {
 	if p.compacta() {
 		t.Error("a 640 no es compacto")
 	}
-	// La semana y la agenda son posiciones del asa; el día no.
-	for _, v := range []Vista{VistaSemana, VistaAgenda} {
+	// La semana, el día y la agenda son posiciones del asa; los varios días no.
+	for _, v := range []Vista{VistaSemana, VistaDia, VistaAgenda} {
 		if p.Ventana, p.Vista = 390, v; !p.compacta() {
 			t.Errorf("a 390 la vista %d tiene que ser compacta", v)
 		}
 	}
-	p.Ventana, p.Vista = 390, VistaDia
+	p.Ventana, p.Vista = 390, VistaDias
 	if p.compacta() {
-		t.Error("en el día no es compacto")
+		t.Error("en los varios días no es compacto")
 	}
 	p.Ventana, p.Vista = 0, VistaMes
 	if p.compacta() {
@@ -820,11 +820,10 @@ func TestElMenuAvisaDeLoPendiente(t *testing.T) {
 }
 
 // TestLosNombresDelDia: hoy y elegido van en el nombre, porque Fyne no tiene
-// `aria-current` ni `aria-pressed`; un día con eventos dice cuántos. Y el refresco al
-// tirar vale en el mes del teléfono. VISTOS EN ROJO sin «Hoy, …» en el nombre y con
-// `Refresco.Puede` solo en la agenda.
+// `aria-current` ni `aria-pressed`; un día con eventos dice cuántos. VISTO EN ROJO sin
+// «Hoy, …» en el nombre.
 func TestLosNombresDelDia(t *testing.T) {
-	a, w := appTelefono(t)
+	_, w := appTelefono(t)
 	m := mesDe(t, w.Content())
 	if got := diaN(t, m, 6).AccessibilityLabel(); got != "Hoy, viernes, 6 de noviembre, 1 evento, seleccionado" {
 		t.Errorf("el 6: %q", got)
@@ -843,10 +842,6 @@ func TestLosNombresDelDia(t *testing.T) {
 	}
 	if fila.Nombre != "Tenis, 14:00 – 15:00" {
 		t.Errorf("la fila de la lista se llama %q", fila.Nombre)
-	}
-	a.Cal = api.NewCalendars("http://127.0.0.1:9", nil, nil)
-	if !a.P.Refresco.Puede() {
-		t.Error("en el mes del teléfono se puede tirar para refrescar")
 	}
 }
 
@@ -872,7 +867,7 @@ func TestElSelectorDelCajonCabeEnTodosLosIdiomas(t *testing.T) {
 			a.P.cajonAbierto = true
 			a.pintar()
 			if idioma == "el" || idioma == "lt" || idioma == "fi" {
-				guardar(t, w.Canvas().Capture(), "calendario-mes-movil-cajon-"+string(idioma)+"-oscuro")
+				capturarCanvas(t, w, "calendario-mes-movil-cajon-"+string(idioma)+"-oscuro")
 			}
 			g, _ := buscarObjeto(w.Content(), func(o fyne.CanvasObject) bool { _, es := o.(*ui.Segmentado); return es }).(*ui.Segmentado)
 			if g == nil {
@@ -1012,7 +1007,7 @@ func TestElTituloDeSeptiembreA320(t *testing.T) {
 	a.P.AlElegirDia(time.Date(2027, 9, 6, 0, 0, 0, 0, time.UTC))
 	w.Resize(fyne.NewSize(320, 640))
 	a.pintar()
-	guardar(t, w.Canvas().Capture(), "calendario-mes-movil-sep2027-el-320")
+	capturarCanvas(t, w, "calendario-mes-movil-sep2027-el-320")
 	b := barraDe(t, w.Content())
 	r := test.WidgetRenderer(b)
 	var titulo *canvas.Text
@@ -1106,61 +1101,44 @@ func TestUnDiaNoEsShortcutable(t *testing.T) {
 	}
 }
 
-// TestElAsaYTirarParaRefrescarNoSePisan pasa toques por el filtro del teléfono (el
-// mismo que reparte el dedo en un móvil). Un tirón que EMPIEZA en el asa o en la rejilla
-// es del asa o del deslizar: el filtro no lo toma y nunca refresca; desde la lista de
-// debajo, en lo alto, refresca sin mover el asa, también en la agenda. En el mes, tirar
-// del asa hacia abajo estira la hoja con resistencia y vuelve; y con el asa agarrada, un
-// segundo dedo en la lista no refresca. VISTOS EN ROJO sin `ZonaSinRefresco` en la hoja
-// (el filtro se quedaba el tirón del asa y refrescaba: el conflicto del teléfono del
-// dueño), con `AlturaArrastre` en `alto()` (el asa no cedía) y sin `hojaEnGesto`.
-func TestElAsaYTirarParaRefrescarNoSePisan(t *testing.T) {
+// TestCalendarNoTiraParaRefrescar pasa tirones por el filtro del teléfono (el mismo que
+// reparte el dedo en un móvil) en todas las vistas, a lo ancho del teléfono y de la
+// tableta, y desde toda la altura: ninguno es tirar para refrescar. El dedo en vertical es
+// del asa, que cambia de vista, y del desplazamiento, y los dos gestos chocaban. VISTO EN
+// ROJO con `ui.RefrescarAlTirar` de vuelta en las vistas.
+func TestCalendarNoTiraParaRefrescar(t *testing.T) {
 	defer ui.MovilDePrueba(true)()
+	for _, ventana := range []fyne.Size{fyne.NewSize(390, 844), fyne.NewSize(1024, 768)} {
+		a, w := appTelefono(t)
+		w.Resize(ventana)
+		a.P.Ventana = ventana.Width
+		for _, v := range []Vista{VistaMes, VistaSemana, VistaDias, VistaDia, VistaAgenda} {
+			a.Cal = nil // cambiar de vista, sin red
+			a.P.AlCambiarVista(v)
+			// Con servicio y nada cargando, que es cuando se podía refrescar.
+			a.Cal = api.NewCalendars("http://127.0.0.1:9", nil, nil)
+			for y := float32(60); y < ventana.Height-160; y += 40 {
+				if ui.TirarDePrueba(w.Canvas(), fyne.NewPos(ventana.Width/2, y), 150) {
+					t.Errorf("a %v, en la vista %d, un tirón desde y=%v lo tomó el refresco", ventana.Width, v, y)
+					break
+				}
+			}
+		}
+	}
+}
+
+// TestElAsaEstiraEnElMes: en el mes, tirar del asa hacia abajo estira la hoja con
+// resistencia (264 + 24) y al soltar vuelve, sin cambiar de vista. VISTO EN ROJO con
+// `AlturaArrastre` en `alto()` (el asa no cedía).
+func TestElAsaEstiraEnElMes(t *testing.T) {
 	a, w := appTelefono(t)
-	p := a.P
-	refrescos := 0
-	p.Refresco.Actualizar = func() { refrescos++ }
-	p.Refresco.Puede = func() bool { return !p.hojaEnGesto } // sin red: lo que añade la hoja
-	a.pintar()
-	c := w.Canvas()
-	abs := fyne.CurrentApp().Driver().AbsolutePositionForObject
-	centro := func(o fyne.CanvasObject) fyne.Position {
-		return abs(o).Add(fyne.NewPos(o.Size().Width/2, o.Size().Height/2))
-	}
-	m := mesDe(t, w.Content())
-	bajoLaHoja := func(m *mesCompacto, y float32) fyne.Position {
-		return abs(m).Add(fyne.NewPos(195, m.Size().Height+y))
-	}
-
-	if ui.TirarDePrueba(c, centro(m.asa), 150) || ui.TirarDePrueba(c, centro(diaN(t, m, 13)), 150) ||
-		ui.TirarDePrueba(c, centro(m.pastis[2]), 150) || refrescos != 0 {
-		t.Fatalf("un tirón desde la hoja lo tomó el refresco (%d refrescos)", refrescos)
-	}
-	if !ui.TirarDePrueba(c, bajoLaHoja(m, 30), 150) || refrescos != 1 {
-		t.Fatalf("desde la lista en lo alto no refresca (%d)", refrescos)
-	}
-	if m = mesDe(t, w.Content()); p.Vista != VistaMes || m.Size().Height != 264+AltoAsaMes {
-		t.Errorf("el refresco movió la hoja: vista %d, %v", p.Vista, m.Size().Height)
-	}
-
-	// En el mes, el asa hacia abajo estira (264 + 24) y, mientras, la lista no refresca.
-	m = arrastrarAsa(t, w, 48, 60*time.Millisecond, false)
+	m := arrastrarAsa(t, w, 48, 60*time.Millisecond, false)
 	if h := m.Size().Height; h != 288+AltoAsaMes {
 		t.Errorf("tirando del asa en el mes la hoja mide %v y es 288 + el asa", h)
 	}
-	guardar(t, w.Canvas().Capture(), "calendario-asa-estiron-claro")
-	if ui.TirarDePrueba(c, bajoLaHoja(m, 30), 150) || refrescos != 1 {
-		t.Errorf("con el asa agarrada, un segundo dedo en la lista refrescó")
-	}
+	capturarCanvas(t, w, "calendario-asa-estiron-claro")
 	m.asa.DragEnd()
-	if m = mesDe(t, w.Content()); p.Vista != VistaMes || m.Size().Height != 264+AltoAsaMes || p.hojaEnGesto {
-		t.Errorf("al soltar: vista %d, %v, en gesto %v", p.Vista, m.Size().Height, p.hojaEnGesto)
-	}
-
-	// En la agenda: desde su lista refresca; desde el asa, no (el asa baja a la semana).
-	p.AlCambiarVista(VistaAgenda)
-	m = mesDe(t, w.Content())
-	if ui.TirarDePrueba(c, centro(m.asa), 150) || !ui.TirarDePrueba(c, bajoLaHoja(m, 140), 150) || refrescos != 2 {
-		t.Errorf("en la agenda: %d refrescos y son 2 (uno desde la lista)", refrescos)
+	if m = mesDe(t, w.Content()); a.P.Vista != VistaMes || m.Size().Height != 264+AltoAsaMes {
+		t.Errorf("al soltar: vista %d, %v", a.P.Vista, m.Size().Height)
 	}
 }

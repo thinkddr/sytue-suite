@@ -67,9 +67,9 @@ func TestLasCarpetasSeCreanRenombranYBorran(t *testing.T) {
 	}
 
 	s.motivoCarpeta = "forbidden"
-	campo := ui.NuevaEntrada("")
+	campo := g.filaDe(g.propias()[0].ID).nombre
 	campo.PonerTexto("Obra")
-	g.renombrar(g.propias()[0], campo)
+	g.renombrar(g.propias()[0], "Obra")
 	if campo.Texto() != g.propias()[0].Name {
 		t.Errorf("el renombrado rechazado deja %q en el campo", campo.Texto())
 	}

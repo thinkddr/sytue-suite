@@ -14,7 +14,8 @@ import type { SenderAuth } from '@sytue/api-clients';
  * - `null`: no hay base para decir ninguna de las dos (correo propio, importado,
  *   o un dominio sin política): no se pinta nada, como hasta ahora.
  *
- * Fyne no lo pinta aún: el lector nativo no recibe estos campos del sobre.
+ * En Fyne, `apps/fyne/apps/mail/autenticacion.go`; los casos, comunes, en su
+ * `testdata/remitente-verificado.json`.
  */
 export type ResumenRemitente = 'verificado' | 'aviso' | null;
 

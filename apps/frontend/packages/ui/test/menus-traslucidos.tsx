@@ -62,7 +62,7 @@ function NavegacionDeMuestra({ erp }: { erp: boolean }) {
   return (
     <div data-nav-fixture>
       {erp ? (
-        <div class="sytue-frame flex h-[100dvh] flex-col">
+        <div class="flex h-[100dvh] flex-col">
           {/* Sólo geometría del nav propio; color, selección y foco son del producto. */}
           <style>
             {
@@ -198,13 +198,10 @@ render(
           <section class="bg-sidebar">
             <Opciones contexto="cromo" />
           </section>
-          <Card tone="slate">
+          <Card>
             <Opciones contexto="tarjeta" />
             {/* La ayuda va en portal al body —fuera de la tarjeta— salvo que su control
-                esté en un <dialog>: entonces va a ese diálogo. Un <dialog> DENTRO de una
-                tarjeta de color es el único camino por el que una ayuda queda bajo
-                `.sytue-card-tone`, y donde la guarda `:not(.sytue-tooltip-surface)` de
-                appearance.css evita que herede la tinta de su propio fondo. */}
+                esté en un <dialog>: entonces va a ese diálogo y hereda su tinta. */}
             <dialog open aria-label="Diálogo de tarjeta" style={{ position: 'static' }}>
               <Tooltip label="Ayuda de diálogo en tarjeta" placement="bottom">
                 <button type="button" class="text-text">

@@ -27,7 +27,6 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -39,6 +38,7 @@ import (
 	"golang.org/x/image/font/sfnt"
 	"golang.org/x/text/unicode/norm"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/pdffuente"
 )
 
@@ -1801,16 +1801,16 @@ func rasgos(nombre string, l *lienzo, desc pdfDict) (negrita, italica bool) {
 // Las letras con remate y las de ancho fijo que ni lo llevan en el nombre ni lo dicen en
 // /Flags, que las de TeX traen siempre a 4.
 var (
-	nombreConRemate = regexp.MustCompile(`^(cm|sf|ec|tc)(r|rm|bx|b|ti|bi|bxti|bxsl|sl|csc|cc|u|mi|mib)[0-9]+$|` +
+	nombreConRemate = expresion.Perezosa(`^(cm|sf|ec|tc)(r|rm|bx|b|ti|bi|bxti|bxsl|sl|csc|cc|u|mi|mib)[0-9]+$|` +
 		`nimbusrom|palladio|palatino|pagella|termes|schola|bonum|bookman|century|charter|utopia|libertin|stix|xits|caslon|baskerville|bodoni|didot`)
-	nombreDeAnchoFijo = regexp.MustCompile(`^(cm|sf|ec|tc)(tt|itt|sltt|tcsc|st|it)[0-9]+$|nimbusmon|typewriter|inconsolat|menlo`)
-	nombreEnNegrita   = regexp.MustCompile(`^(cm|sf|ec|tc)(bx|b|bi|bxti|bxsl|mib|ssbx)[0-9]+$|nimbus.*-medi|-(bd|blk|hv|sb|demi)|bold|black([-, ]|it|obl|$)|heavy|negr[ei]ta`)
+	nombreDeAnchoFijo = expresion.Perezosa(`^(cm|sf|ec|tc)(tt|itt|sltt|tcsc|st|it)[0-9]+$|nimbusmon|typewriter|inconsolat|menlo`)
+	nombreEnNegrita   = expresion.Perezosa(`^(cm|sf|ec|tc)(bx|b|bi|bxti|bxsl|mib|ssbx)[0-9]+$|nimbus.*-medi|-(bd|blk|hv|sb|demi)|bold|black([-, ]|it|obl|$)|heavy|negr[ei]ta`)
 	// nombreConEstilo son las que ya dicen cómo van: una «VerdanaRegular» lo es, diga lo que diga
 	// por dentro.
-	nombreConEstilo = regexp.MustCompile(`regular|roman|book|normal|medium|light|thin|ital|obli`)
+	nombreConEstilo = expresion.Perezosa(`regular|roman|book|normal|medium|light|thin|ital|obli`)
 	// nombreDePaloSeco son las que no tienen remate aunque su nombre lleve «Century», o un
 	// «Roman» o un «Book» que en ellas es el grueso.
-	nombreDePaloSeco = regexp.MustCompile(`sans|gothic|grotes[kq]|helvet|arial|futura|frutiger|univers|avenir|gotham|myriad|verdana|tahoma|calibri|segoe|optima`)
+	nombreDePaloSeco = expresion.Perezosa(`sans|gothic|grotes[kq]|helvet|arial|futura|frutiger|univers|avenir|gotham|myriad|verdana|tahoma|calibri|segoe|optima`)
 )
 
 // comoSeLlama corrige los rasgos de una fuente incrustada con lo que dice su nombre: con

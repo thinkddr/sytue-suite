@@ -16,13 +16,11 @@ import (
 // integracionesDeSerie son las que cada persona conecta desde la app con solo el
 // consentimiento. Admin no las configura: solo las apaga, una a una.
 //
-// Solo las que algún producto comprueba (`proveedorDePlantilla`): Box y Zoom
-// estaban en la lista sin que nada las mirase, así que su interruptor no apagaba
-// nada. Una fila ya guardada para ellas se queda sin efecto, como antes.
+// El interruptor de Zoom controla los chats y reuniones personales, sin tocar el SSO.
 var integracionesDeSerie = []string{
 	"google-drive", "onedrive", "dropbox",
 	"slack", "microsoft-teams", "google-chat",
-	"google-meet",
+	"google-meet", "zoom",
 	"gmail", "microsoft", "yahoo", "imap", "pop3",
 }
 
@@ -95,8 +93,8 @@ func proveedorDePlantilla(key string) string {
 		return "microsoft-teams"
 	case tmplGoogleChat:
 		return "google-chat"
-	case tmplGoogleMeet:
-		return "google-meet"
+	case tmplGoogleMeet, tmplZoomRooms:
+		return keyMeetingProvider(key)
 	default:
 		return ""
 	}

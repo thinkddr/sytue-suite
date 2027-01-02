@@ -119,7 +119,7 @@ func TestLaVistaRapidaDiceSiSeRepiteYDeQueCalendario(t *testing.T) {
 		t.Fatal("no se abrió la vista rápida")
 	}
 	comprobar(a.vista, "panel")
-	guardar(t, w.Canvas().Capture(), "vista-rapida-repeticion")
+	capturarCanvas(t, w, "vista-rapida-repeticion")
 
 	// En la hoja del teléfono, lo mismo.
 	w.Resize(fyne.NewSize(390, 844))
@@ -129,7 +129,7 @@ func TestLaVistaRapidaDiceSiSeRepiteYDeQueCalendario(t *testing.T) {
 		t.Fatal("no se abrió la hoja")
 	}
 	comprobar(capas[len(capas)-1], "hoja")
-	guardar(t, w.Canvas().Capture(), "hoja-rapida-repeticion")
+	capturarCanvas(t, w, "hoja-rapida-repeticion")
 
 	// Sin regla, ni línea de repetición.
 	o.Event.RRule = ""

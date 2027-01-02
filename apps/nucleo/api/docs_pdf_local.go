@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"image"
 	"net/http"
 	"strconv"
 	"time"
@@ -167,9 +168,7 @@ var localRoutes = map[string]localRoute{
 	"/pdf/annotate": func(p *PDF, ctx context.Context, fields map[string]string, _ []PDFParte, docs ...PDFFichero) (PDFRespuesta, error) {
 		return p.localAnnotations(ctx, fields, docs...)
 	},
-	"/pdf/protect": func(p *PDF, ctx context.Context, fields map[string]string, _ []PDFParte, docs ...PDFFichero) (PDFRespuesta, error) {
-		return p.localProtection(ctx, fields, docs...)
-	},
+	"/pdf/protect": (*PDF).localProtection,
 	"/pdf/tools": func(p *PDF, ctx context.Context, fields map[string]string, _ []PDFParte, docs ...PDFFichero) (PDFRespuesta, error) {
 		return p.localTools(ctx, fields, docs...)
 	},
@@ -225,9 +224,10 @@ var localRoutes = map[string]localRoute{
 
 // localRoutesWithParts son las que reciben ficheros sueltos además del documento: el
 // XFDF, la imagen nueva, la de una marca de agua, la identidad con que se firma o el
-// certificado elegido (o con el que se abre un documento cifrado para él).
+// certificado elegido (o con el que se abre o protege un documento).
 var localRoutesWithParts = map[string]bool{
-	"/pdf/form": true, "/pdf/edit": true, "/pdf/pages": true, "/pdf/sign": true, "/pdf/sign/prepare": true, "/pdf/certificate": true,
+	"/pdf/form": true, "/pdf/edit": true, "/pdf/pages": true, "/pdf/protect": true,
+	"/pdf/sign": true, "/pdf/sign/prepare": true, "/pdf/certificate": true,
 }
 
 func (p *PDF) localMotor(ctx context.Context, route string, fields map[string]string, parts []PDFParte, docs ...PDFFichero) (PDFRespuesta, error) {
@@ -274,6 +274,29 @@ func (p *PDF) localView(ctx context.Context, route string, fields map[string]str
 		return PDFRespuesta{}, err
 	}
 	return response, nil
+}
+
+// dibujarAqui es el lote de imágenes con el motor de este proceso: sin PNG ni base64 de por medio.
+func (p *PDF) dibujarAqui(ctx context.Context, doc PDFFichero, campos map[string]string) (map[int]image.Image, error) {
+	parsed, err := p.readLocalPDFs(ctx, campos["clave"], doc)
+	if err != nil {
+		return nil, err
+	}
+	imgs, err := localpdf.RenderImages(ctx, parsed[0], campos)
+	if err != nil {
+		if cancelled := ctx.Err(); cancelled != nil {
+			return nil, cancelled
+		}
+		return nil, localFailure(localpdf.DescribeOperationError(err))
+	}
+	if err := p.authorizeLocalPDF(ctx); err != nil {
+		return nil, err
+	}
+	out := make(map[int]image.Image, len(imgs))
+	for n, img := range imgs {
+		out[n] = img
+	}
+	return out, nil
 }
 
 func (p *PDF) localForm(ctx context.Context, fields map[string]string, parts []PDFParte, docs ...PDFFichero) (PDFRespuesta, error) {

@@ -3,6 +3,7 @@ package store
 
 import (
 	"context"
+	"errors"
 
 	"github.com/jackc/pgx/v5"
 
@@ -56,4 +57,45 @@ func (s *Store) ListExternalChatInstances(ctx context.Context, actor string) ([]
 		return rows.Err()
 	})
 	return out, err
+}
+
+// ExternalChannelSelection stores only the differences from the default.
+// All=true includes future pages and new channels. IDs then lists exclusions.
+type ExternalChannelSelection struct {
+	All bool     `json:"all"`
+	IDs []string `json:"ids"`
+}
+
+func (s *Store) ChannelSelection(ctx context.Context, id, actor, account string) (ExternalChannelSelection, error) {
+	out := ExternalChannelSelection{All: true, IDs: []string{}}
+	if actor == "" {
+		return out, domain.ErrForbidden
+	}
+	err := s.tenantTx(ctx, func(tx pgx.Tx) error {
+		var saved *ExternalChannelSelection
+		err := tx.QueryRow(ctx, `SELECT CASE WHEN external_channel_selection->>'account'=$3 THEN external_channel_selection->'selection' END
+ FROM app_instances WHERE org_id=current_setting('app.tenant',true) AND id=$1 AND external_chat_actor=$2`, id, actor, account).Scan(&saved)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.ErrForbidden
+		}
+		if saved != nil {
+			out = *saved
+		}
+		return err
+	})
+	return out, err
+}
+
+func (s *Store) SaveChannelSelection(ctx context.Context, id, actor, account string, selection ExternalChannelSelection) error {
+	if actor == "" || account == "" {
+		return domain.ErrForbidden
+	}
+	return s.tenantTx(ctx, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE app_instances SET external_check_at=NULL,external_counts_enc=NULL,external_channel_selection=jsonb_build_object('account',$3::text,'selection',$4::jsonb)
+ WHERE org_id=current_setting('app.tenant',true) AND id=$1 AND external_chat_actor=$2 AND config->>'_external_user_id'=$3`, id, actor, account, selection)
+		if err == nil && tag.RowsAffected() != 1 {
+			return domain.ErrForbidden
+		}
+		return err
+	})
 }

@@ -54,8 +54,6 @@ export interface SytueUser {
    * la casa. Lo ve quien no ha elegido el suyo en su menú de cuenta.
    */
   orgColor?: string | undefined;
-  /** Forma por defecto de la organización (claim `org_forma`), ausente si es la de la casa. */
-  orgForma?: string | undefined;
   /**
    * Clase de la organización activa (claim `org_kind`): `org` o `personal`.
    * Una cuenta personal —una persona cuya organización es su correo— no tiene

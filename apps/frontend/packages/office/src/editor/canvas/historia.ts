@@ -16,9 +16,10 @@
  * último comando de aquí, Ctrl+Z es suyo; si se ha escrito después, es del navegador, y cuando
  * lo escrito se deshace el folio vuelve a coincidir y le toca a este.
  */
+import { quitarSobrantes } from './formatoRastreado';
 import { quitarTabulaciones } from './tabulaciones';
 
-interface Extremos {
+export interface Extremos {
   a: Node;
   ao: number;
   b: Node;
@@ -60,7 +61,7 @@ export function olvidarHistoria(root: HTMLElement | null = null): void {
  * número de página cambia al desplazarse, los tabuladores se envuelven al medir—, que no es
  * un cambio de quien escribe.
  */
-function huella(root: HTMLElement): string {
+export function huella(root: HTMLElement): string {
   let html = quitarTabulaciones(root.innerHTML);
   if (html.includes('data-page-field') || html.includes('data-embed')) {
     const t = document.createElement('template');
@@ -73,7 +74,8 @@ function huella(root: HTMLElement): string {
   return html;
 }
 
-function extremos(root: HTMLElement): Extremos | null {
+/** La selección, por si lo que se hace la mueve ([reponer]). */
+export function extremos(root: HTMLElement): Extremos | null {
   const sel = document.getSelection();
   if (!sel || sel.rangeCount === 0) return null;
   const r = sel.getRangeAt(0);
@@ -83,7 +85,7 @@ function extremos(root: HTMLElement): Extremos | null {
 
 const largo = (n: Node): number => (n instanceof CharacterData ? n.length : n.childNodes.length);
 
-function reponer(root: HTMLElement, e: Extremos | null): void {
+export function reponer(root: HTMLElement, e: Extremos | null): void {
   if (!e || !root.contains(e.a) || !root.contains(e.b)) return;
   const r = document.createRange();
   r.setStart(e.a, Math.min(e.ao, largo(e.a)));
@@ -159,6 +161,28 @@ export function conDeshacer<T>(root: HTMLElement, cambio: () => T): T {
   return r;
 }
 
+/** Lo que se retoca a mano justo detrás de un comando de aquí (la marca de su formato) va en su mismo
+ *  paso. Detrás de uno del navegador no hay paso que ampliar. */
+export function enElMismoPaso(root: HTMLElement, cambio: () => void): void {
+  const p = raiz === root ? hechos.at(-1) : undefined;
+  const eran = p && !grabando && huella(root) === p.despues ? foto(root) : null;
+  cambio();
+  if (!p || !eran) return;
+  for (const c of diferencia(eran, foto(root))) {
+    const ya = p.cambios.find((x) => x.n === c.n);
+    if (ya && c.despues) ya.despues = c.despues;
+    else p.cambios.push(c);
+  }
+  p.despues = huella(root);
+}
+
+/** El HTML sin las marcas de formato: el navegador deshace el cambio, pero no sabe de la suya. */
+const sinFormatos = (html: string): string =>
+  html.replace(
+    / data-track-antes="[^"]*"(?: data-(?:author|author-id|ts|track-color)="[^"]*")*/g,
+    '',
+  );
+
 function aplicar(p: Paso, haciaAtras: boolean): void {
   const tocan = p.cambios.flatMap(({ n, antes, despues }) => {
     const e = haciaAtras ? antes : despues;
@@ -171,15 +195,17 @@ function aplicar(p: Paso, haciaAtras: boolean): void {
   for (const { n, e } of tocan) {
     if (n instanceof CharacterData && e.texto !== null && n.data !== e.texto) n.data = e.texto;
     if (!(n instanceof Element) || n === raiz) continue;
-    const nombres = new Set(e.atributos.map(([k]) => k));
-    for (const k of n.getAttributeNames()) if (!nombres.has(k)) n.removeAttribute(k);
+    // En el mismo orden, que el HTML con que se comparan los estados también lo dice.
+    const nombres = n.getAttributeNames();
+    if (String(nombres) !== String(e.atributos.map(([k]) => k)))
+      nombres.forEach((k) => n.removeAttribute(k));
     for (const [k, v] of e.atributos) if (n.getAttribute(k) !== v) n.setAttribute(k, v);
   }
 }
 
 const toca = (root: HTMLElement, rehacer: boolean): Paso | null => {
   const p = root === raiz ? (rehacer ? deshechos : hechos).at(-1) : undefined;
-  return p && huella(root) === (rehacer ? p.antes : p.despues) ? p : null;
+  return p && sinFormatos(huella(root)) === sinFormatos(rehacer ? p.antes : p.despues) ? p : null;
 };
 
 /** ¿Es el siguiente paso de deshacer (o rehacer) uno de estos? */
@@ -196,6 +222,7 @@ export function moverHistoria(root: HTMLElement, rehacer = false): boolean {
   (rehacer ? deshechos : hechos).pop();
   (rehacer ? hechos : deshechos).push(p);
   aplicar(p, !rehacer);
+  quitarSobrantes(root);
   // Si el navegador rehízo por su cuenta alguno de esos nodos, vale el HTML guardado: antes
   // perder su historial que dejar el folio a medias.
   const debe = rehacer ? p.despues : p.antes;

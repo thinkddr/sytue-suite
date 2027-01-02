@@ -469,7 +469,7 @@ func (c *GrupoFiltro) CreateRenderer() fyne.WidgetRenderer {
 	r := &grupoFiltroRenderer{
 		c:    c,
 		aro:  ui.NuevoAro(tema.RadioMD, ui.SinHueco, v),
-		caja: ui.NuevaCaja(tema.Color(ui.FondoHoja(), v), tema.Color("border", v), tema.RadioMD),
+		caja: ui.NuevaCaja(tema.Color(ui.FondoHoja, v), tema.Color("border", v), tema.RadioMD),
 		sel:  canvas.NewRectangle(tema.Color("selected", v)),
 	}
 	for i, s := range c.Opciones {

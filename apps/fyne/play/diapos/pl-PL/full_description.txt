@@ -1,16 +1,20 @@
 Opowiedz historię; slajd nadąży.
 
-• Motywy prezentacji z identyfikacją wizualną Twojej organizacji.
-• Widok prezentera z notatkami i następnym slajdem.
-• Obrazy, kształty, wykresy i SmartArt.
+• Własne motywy, układy i wzorce slajdów z marką Twojej organizacji.
+• Widok prezentera z notatkami, wskaźnikiem laserowym, pisakiem na żywo i transmisją przez Cast.
+• 62 kształty, łączenie wektorów, efekty, wykresy, SmartArt i równania.
 • Eksport do ODP, PPTX i PDF; otwieranie plików PowerPointa.
-• Motywy i palety zgodne z marką Twojej organizacji.
-• Tablica z kształtami, obrazami, wykresami, SmartArt i łącznikami.
-• Prezentacja na pełnym ekranie z widokiem prezentera i notatkami.
-• Współpraca w czasie rzeczywistym z obecnością i komentarzami.
-• Slajdy z tłami, plakatami i układami.
-• Eksport do ODP, PPTX i PDF.
-• Otwieranie plików PowerPointa z Dysku.
-• Automatyczny zapis z wersjami.
+• Własne motywy i palety z marką Twojej organizacji, własne układy slajdów, edycja wzorca slajdów i ostrzeżenia o kontraście.
+• 62 kształty Office z żółtymi uchwytami, łączenie kształtów i rysowanie odręczne, gradienty, SmartArt, wykresy, łączniki i równania.
+• Efekty dla kształtów, obrazów i tekstu: cienie zewnętrzne i wewnętrzne, poświata, miękkie krawędzie, odbicie, faza, efekty tekstu, przycinanie/podmiana i jasność/kontrast/barwienie.
+• Galeria 24 stylów tabel, nazwane sekcje na pasku slajdów, widok konspektu i ponowne używanie slajdów z innych prezentacji z sekcjami i komentarzami.
+• Osadzone wideo i audio z przycinaniem w aplikacji, wielojęzyczne napisy WebVTT i narracja głosowa dla poszczególnych slajdów.
+• Niestandardowe pokazy slajdów, próba tempa, animacje i przejścia (ścieranie, zakrywanie, odkrywanie, podział, prostokąt) z czasem trwania i opóźnieniem.
+• Prezentuj na żywo przez Sytue Cast, planując transmisję i synchronizując aktywny slajd.
+• Współpraca w czasie rzeczywistym z obecnością, komentarzami przypiętymi do slajdu, globalnym cofaniem/ponawianiem i rozmowami prosto z prezentacji.
+• Chroń slajdy, obiekty lub wzorzec slajdów przed zmianami, z hasłem lub bez.
+• Kontroler dostępności obejmujący slajdy i wzorzec, znajdź i zamień w notatkach prelegenta oraz wydruk materiałów informacyjnych lub stron notatek.
+• Eksport do ODP, PPTX i PDF; otwieranie plików PowerPoint i Impress z Drive.
+• Automatyczny zapis z pełną historią wersji.
 
 Szyfrowanie w transmisji (TLS 1.3). Infrastruktura Sytue znajduje się w UE. Lokalizacja usług zewnętrznych zależy od ich dostawcy.

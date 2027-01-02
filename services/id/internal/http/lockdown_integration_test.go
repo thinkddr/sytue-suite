@@ -16,6 +16,7 @@ import (
 )
 
 func TestLockdown_CierraLaEmisionYSeLevanta(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	l.mkUser(t, "lockdown@id.test", "login-secret-123")
 

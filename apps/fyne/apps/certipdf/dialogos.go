@@ -112,7 +112,7 @@ func (p *Pantalla) mostrarDialogoDe(d Dialogo, campo *Campo, paso *pasoEnCurso) 
 			k.desplegadas = true
 		}
 	case DialogoProteger:
-		a.pintar = nuevoDialogoProteger(a).vista
+		a.pintar = dialogoProtegerDe(a, paso)
 	case DialogoHerramientas:
 		a.pintar = nuevoDialogoHerramientas(a).vista
 	case DialogoFirmar:
@@ -124,7 +124,7 @@ func (p *Pantalla) mostrarDialogoDe(d Dialogo, campo *Campo, paso *pasoEnCurso) 
 	case DialogoCopiaDeImprenta:
 		a.pintar = nuevaCopiaParaImprenta(a, papelDeImprenta{}).vista
 	case DialogoExportar: // solo como paso: suelto lo abre abrirDialogoDeVista
-		a.pintar = nuevoDialogoExportar(a).vista
+		a.pintar = dialogoExportarDe(a, paso)
 	case SinDialogo, DialogoPaginas, DialogoDividir, DialogoRecomponer, DialogoRotulos, DialogoImagenes, DialogoResumen, DialogoRecuento, DialogoTransiciones, DialogoAcciones, DialogoComparar, DialogoEnImagenes:
 		return // los de la vista ya los ha abierto abrirDialogoDeVista
 	}
@@ -143,6 +143,20 @@ func (p *Pantalla) mostrarDialogoDe(d Dialogo, campo *Campo, paso *pasoEnCurso) 
 	p.dialogo = a
 	a.rehacer()
 	a.dlg.Mostrar(c)
+}
+
+func dialogoProtegerDe(a *dialogoAbierto, paso *pasoEnCurso) pintaDialogo {
+	if paso != nil && paso.Op == opProtegerCertificado {
+		return nuevoDialogoProtegerCertificado(a).vista
+	}
+	return nuevoDialogoProteger(a).vista
+}
+
+func dialogoExportarDe(a *dialogoAbierto, paso *pasoEnCurso) pintaDialogo {
+	if paso != nil && paso.Op == opExportarFormulario {
+		return nuevoDialogoExportarFormulario(a).vista
+	}
+	return nuevoDialogoExportar(a).vista
 }
 
 // ancho es el del cuerpo: el del Modal menos sus filetes y su `px-6`.
@@ -274,16 +288,22 @@ func (a *dialogoAbierto) aplicarCon(c api.PDFCambio, mensaje string) {
 }
 
 // alAplicar atiende el resultado. Decir que no a la pregunta de las firmas no es un fallo:
-// el diálogo se queda abierto y no hay nada que decir.
+// el diálogo se queda abierto y no hay nada que decir. Si el diálogo sigue abierto, el fallo
+// se enseña solo en su pie y se limpia de la pantalla para no mostrarlo dos veces.
 func (a *dialogoAbierto) alAplicar(bien bool) {
 	if bien {
 		a.cerrar()
 		return
 	}
-	a.fallo = a.p.Error
-	if a.abierto() {
-		a.rehacer()
+	if !a.abierto() {
+		return
 	}
+	a.fallo = a.p.Error
+	if a.fallo != "" {
+		a.p.Error = ""
+		a.p.Recomponer()
+	}
+	a.rehacer()
 }
 
 func (a *dialogoAbierto) t(clave string) string { return a.p.t(clave) }

@@ -64,6 +64,7 @@ func (c *authorizedHistoricalCrypto) UploadStorageFileAt(ctx context.Context, ga
 }
 
 func TestHistoricalImportKeepsOriginalAuthoritySnapshotAndTargetAtPublication(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"none", "authority", "source-epoch", "target"} {
 		t.Run(fault, func(t *testing.T) {
 			f := setupImport(t)
@@ -130,6 +131,7 @@ func TestHistoricalImportKeepsOriginalAuthoritySnapshotAndTargetAtPublication(t 
 }
 
 func TestHistoricalImportCannotDowngradeWithoutPublicationBinder(t *testing.T) {
+	t.Parallel()
 	f := setupImport(t)
 	f.repo.Close()
 	f.crypto.identity = storage.LegacyIdentity

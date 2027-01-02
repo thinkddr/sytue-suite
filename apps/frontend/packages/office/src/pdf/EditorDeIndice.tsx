@@ -341,8 +341,9 @@ export function EditorDeIndice({
       <div class="flex gap-1">
         <button
           type="button"
-          disabled={trabajando}
+          aria-disabled={trabajando || undefined}
           onClick={() => {
+            if (trabajando) return;
             void onAplicar(
               {
                 op: 'indice',
@@ -354,7 +355,7 @@ export function EditorDeIndice({
               if (ok) onCerrar();
             });
           }}
-          class="bg-primary sytue-focus-ring rounded-control flex-1 px-2 py-1.5 text-xs font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] disabled:opacity-40"
+          class="bg-primary sytue-focus-ring rounded-control flex-1 px-2 py-1.5 text-xs font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] aria-disabled:opacity-40"
         >
           {t('pdf.outline.save')}
         </button>

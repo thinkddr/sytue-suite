@@ -8,15 +8,20 @@
  * NO robar el foco (ni la selección) del lienzo; el <select> es la excepción
  * (necesita foco) y exec() restaura la selección él solo (§3).
  */
+import { formatNumber, type Locale } from '@sytue/i18n';
 import { createContext } from 'preact';
 import type { ComponentChildren, JSX, RefObject } from 'preact';
 import { EditorCtx, useT } from '../context';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
+import { colorMedio } from '@sytue/escena';
 import { BOTON_DE_BARRA, CAMPO_DE_BARRA_BASE, cx, useMobileBack } from '@sytue/ui';
 import { COMANDOS, ariaAtajo, atajoDe, bloqueo } from '../comandos';
 import { textoAtajo } from '../atajosAyuda';
 import type { IdComando } from '../comandos';
 import { EditorIcon } from '../icons';
+import { PUNTOS, leerPuntos } from '../valores';
+import { Degradados, cssDe } from './Degradados';
+import { MasColores } from './MasColores';
 import { CLASE_POPOVER } from './popovers';
 import type { EditorIconName } from '../icons';
 
@@ -363,15 +368,94 @@ export function RibbonSelect(props: RibbonSelectProps): JSX.Element {
   );
 }
 
+/* ---------- RibbonTalla ---------- */
+
+/** Tamaño de letra: se elige de la lista o se escribe el que sea y se acepta con Intro.
+ *  Escribir a medias y salir no cambia nada. */
+export type RibbonTallaProps = ConRotulo & {
+  /** En puntos; null, indeterminado. */
+  value: number | null;
+  locale: Locale;
+  max?: number;
+  /** Calcus guarda el tamaño en puntos enteros. */
+  enteros?: boolean;
+  onSelect: (puntos: number) => void;
+};
+
+export function RibbonTalla(props: RibbonTallaProps): JSX.Element {
+  const { label, bloqueado } = useComando(props.commandId, props.label);
+  const [borrador, setBorrador] = useState<string | null>(null);
+  const escrito = props.value === null ? '' : formatNumber(props.locale, props.value);
+  const aceptar = (): void => {
+    const n = leerPuntos(borrador ?? '', props.max);
+    setBorrador(null);
+    if (n !== null) props.onSelect(props.enteros ? Math.round(n) : n);
+  };
+  return (
+    <div class="relative w-16 min-w-0">
+      <input
+        type="text"
+        inputMode="decimal"
+        autocomplete="off"
+        class={
+          'border-border bg-surface text-text hover:bg-bg-subtle h-7 w-full rounded-sm border pr-6 pl-1.5 text-xs tabular-nums disabled:pointer-events-none disabled:opacity-40 ' +
+          FOCUS_RING
+        }
+        aria-label={label}
+        title={label}
+        value={borrador ?? escrito}
+        disabled={bloqueado}
+        onFocus={(e) => e.currentTarget.select()}
+        onInput={(e) => setBorrador(e.currentTarget.value)}
+        onBlur={() => setBorrador(null)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') aceptar();
+          else if (e.key === 'Escape') setBorrador(null);
+          else return;
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+      />
+      {/* La lista es un `<select>` de verdad, del ancho de su flecha: con el dedo sale la
+          rueda del sistema. */}
+      <div class="has-[:focus-visible]:outline-primary absolute inset-y-0 right-0 w-6 rounded-sm has-[:focus-visible]:outline-2">
+        <select
+          class="h-full w-full cursor-pointer appearance-none opacity-0 disabled:pointer-events-none"
+          aria-label={label}
+          title={label}
+          value={props.value !== null && PUNTOS.includes(props.value) ? String(props.value) : ''}
+          disabled={bloqueado}
+          onChange={(e) => props.onSelect(Number(e.currentTarget.value))}
+        >
+          <option value="" hidden />
+          {PUNTOS.map((n) => (
+            <option key={n} value={String(n)}>
+              {n}
+            </option>
+          ))}
+        </select>
+        <span
+          aria-hidden="true"
+          class="text-text-subtle pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2"
+        >
+          <EditorIcon name="chevronDown" size="sm" />
+        </span>
+      </div>
+    </div>
+  );
+}
+
 /* ---------- RibbonColorSwatch ---------- */
 
-/** Botón con barrita de color + popover de paleta (grid 6×2 de muestras 20×20).
+/** Botón con barrita de color + popover de paleta (grid 6×2 de muestras 20×20) y, debajo, cualquier otro.
  *  Todos los mousedown del popover hacen preventDefault (el foco no sale del lienzo). */
 export type RibbonColorSwatchProps = ConRotulo & {
   icon: EditorIconName; // 'textColor' | 'highlight'
   color: string; // color actual (barrita inferior de 3px)
   palette?: readonly string[]; // por defecto CONTENT_PALETTE
   onPick: (color: string) => void;
+  /** Es el relleno de una forma: también puede ser un degradado. */
+  degradados?: boolean;
 };
 
 export function RibbonColorSwatch(props: RibbonColorSwatchProps): JSX.Element {
@@ -383,6 +467,10 @@ export function RibbonColorSwatch(props: RibbonColorSwatchProps): JSX.Element {
   // firmas de todo lo que hay por el camino.
   const t = useT();
   const palette = props.palette ?? CONTENT_PALETTE;
+  const elegir = (c: string): void => {
+    props.onPick(c);
+    setOpen(false);
+  };
 
   return (
     <div ref={rootRef} class="relative">
@@ -407,7 +495,7 @@ export function RibbonColorSwatch(props: RibbonColorSwatchProps): JSX.Element {
           aria-hidden="true"
           class="absolute bottom-1 left-1/2 h-[3px] w-4 -translate-x-1/2 rounded-[1px]"
           style={{
-            backgroundColor: props.color === 'transparent' ? 'var(--sytue-border)' : props.color,
+            background: props.color === 'transparent' ? 'var(--sytue-border)' : cssDe(props.color),
           }}
         />
       </button>
@@ -418,45 +506,49 @@ export function RibbonColorSwatch(props: RibbonColorSwatchProps): JSX.Element {
         <div
           role="group"
           aria-label={t('palette.label', { name: label })}
-          class={`${POPOVER_SHELL} left-0 grid w-max grid-cols-6 gap-1 p-2`}
-          onMouseDown={(e) => e.preventDefault()}
+          class={`${POPOVER_SHELL} left-0 flex w-max flex-col gap-1.5 p-2`}
+          onMouseDown={(e) => {
+            // En el campo del color sí se escribe: la selección del lienzo se guarda y vuelve sola.
+            if (!(e.target instanceof HTMLInputElement)) e.preventDefault();
+          }}
         >
-          {palette.map((c) => {
-            const transparent = c === 'transparent';
-            const name = transparent ? t('palette.none') : t('palette.color', { hex: c });
-            return (
-              <button
-                key={c}
-                type="button"
-                class={'border-border relative h-6 w-6 rounded-[3px] border ' + FOCUS_RING}
-                style={transparent ? undefined : { backgroundColor: c }}
-                aria-label={name}
-                title={name}
-                onClick={() => {
-                  props.onPick(c);
-                  setOpen(false);
-                }}
-              >
-                {transparent && (
-                  /* Diagonal "sin color" (token danger, sin hex de UI). */
-                  <span
-                    aria-hidden="true"
-                    class="absolute inset-0.5"
-                    style={{
-                      background:
-                        'linear-gradient(to top right, transparent 44%, var(--sytue-danger) 44% 56%, transparent 56%)',
-                    }}
-                  />
-                )}
-                {c === props.color && (
-                  /* Check sobre el color actual (§5); difference garantiza contraste sobre claro y oscuro. */
-                  <span class="absolute inset-0 grid place-items-center text-white mix-blend-difference">
-                    <EditorIcon name="check" size="sm" />
-                  </span>
-                )}
-              </button>
-            );
-          })}
+          <div class="grid w-max grid-cols-6 gap-1">
+            {palette.map((c) => {
+              const transparent = c === 'transparent';
+              const name = transparent ? t('palette.none') : t('palette.color', { hex: c });
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  class={'border-border relative h-6 w-6 rounded-[3px] border ' + FOCUS_RING}
+                  style={transparent ? undefined : { backgroundColor: c }}
+                  aria-label={name}
+                  title={name}
+                  onClick={() => elegir(c)}
+                >
+                  {transparent && (
+                    /* Diagonal "sin color" (token danger, sin hex de UI). */
+                    <span
+                      aria-hidden="true"
+                      class="absolute inset-0.5"
+                      style={{
+                        background:
+                          'linear-gradient(to top right, transparent 44%, var(--sytue-danger) 44% 56%, transparent 56%)',
+                      }}
+                    />
+                  )}
+                  {c === props.color && (
+                    /* Check sobre el color actual (§5); difference garantiza contraste sobre claro y oscuro. */
+                    <span class="absolute inset-0 grid place-items-center text-white mix-blend-difference">
+                      <EditorIcon name="check" size="sm" />
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          <MasColores color={colorMedio(props.color)} palette={palette} onPick={elegir} />
+          {props.degradados && <Degradados valor={props.color} onPick={props.onPick} />}
         </div>
       )}
     </div>

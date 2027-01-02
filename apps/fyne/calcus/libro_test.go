@@ -47,7 +47,8 @@ func TestElHTMLDeLaCeldaEsElDeLaWeb(t *testing.T) {
 	}
 	for html, quiero := range map[string]bool{
 		"<b>x</b>": true, "a &amp; b": true, "a&nbsp;b": true, "=A1&amp;&quot;x&quot;": true,
-		"<u>x</u>": false, "x<br>y": false, "caf&eacute;": false, "&#39;": false, "<b><u>x</u></b>": false,
+		"<u>x</u>": true, "x<br>y": true, "<b><u>x</u></b>": true, `a <span style="color: rgb(255, 0, 0);">b</span>`: true,
+		"caf&eacute;": false, "&#39;": false, `<img src="x">`: false, "<div>x</div>y": false,
 	} {
 		if got := celdaEntendida(html); got != quiero {
 			t.Errorf("celdaEntendida(%q) = %v", html, got)

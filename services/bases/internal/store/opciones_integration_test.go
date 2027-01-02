@@ -22,6 +22,7 @@ func (e *entorno) campos() []domain.Campo {
 // Quitar una opción no borra el valor de los registros que la usan: se queda hasta
 // que alguien lo cambie, y se puede seguir escribiendo junto a las demás.
 func TestCambiarOpcionesConservaLasRetiradas(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	est, err := e.s.CrearCampo(e.ctx, ana, e.tabl.ID, domain.EntradaCampo{Name: "Estado", Kind: domain.TipoSeleccion, Choices: []string{"nuevo", "viejo"}})
 	e.ok(err)
@@ -61,6 +62,7 @@ func TestCambiarOpcionesConservaLasRetiradas(t *testing.T) {
 }
 
 func TestReordenarCampos(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	fecha, err := e.s.CrearCampo(e.ctx, ana, e.tabl.ID, domain.EntradaCampo{Name: "Fecha", Kind: domain.TipoFecha})
 	e.ok(err)

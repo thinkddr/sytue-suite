@@ -5,10 +5,11 @@ package formula
 
 import (
 	"bytes"
-	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Los nombres con los que las funciones van en un FICHERO, que no son los que se escriben. Un
@@ -107,7 +108,7 @@ func ParaExcel(f, tabla string) string {
 
 // reHojaDudosa: un nombre de hoja que Excel escribe entre comillas porque se leería como una
 // celda (de las de letra y número o de las de «F1C1») o como un booleano.
-var reHojaDudosa = regexp.MustCompile(`(?i)^(?:[a-z]{1,3}\d{1,7}|r\d*(?:c\d*)?|c\d*|true|false)$`)
+var reHojaDudosa = expresion.Perezosa(`(?i)^(?:[a-z]{1,3}\d{1,7}|r\d*(?:c\d*)?|c\d*|true|false)$`)
 
 // HojaDudosa dice si un nombre de hoja sin nada raro necesita comillas igualmente.
 func HojaDudosa(h string) bool { return reHojaDudosa.MatchString(h) }

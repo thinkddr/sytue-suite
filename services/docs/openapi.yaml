@@ -378,6 +378,41 @@ paths:
                     type: array
                     items: { $ref: '#/components/schemas/SequencedOp' }
 
+  /v1/documents/{id}/compare:
+    parameters: [ { $ref: '#/components/parameters/DocId' } ]
+    post:
+      tags: [versions]
+      summary: Compara el documento abierto con una versión o con otro contenido (rol editor)
+      description: >-
+        Devuelve el HTML del documento abierto con lo que lo separa del otro marcado
+        como cambios pendientes del control de cambios: insertado, borrado y cambio de
+        formato. No escribe nada; lo que se acepte se guarda como cualquier edición.
+        Las secciones protegidas que quien llama no puede cambiar salen intactas.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [html]
+              properties:
+                html: { type: string, description: el documento abierto, como está en pantalla }
+                version_id: { type: string, format: uuid, description: versión con la que se compara }
+                other: { type: string, description: 'el otro contenido, si no es una versión' }
+                open_is_original: { type: boolean, description: el abierto es el original y el otro el revisado }
+                formatting: { type: boolean, description: marca también los cambios de formato }
+                author: { type: string, description: nombre que llevan las marcas }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  html: { type: string }
+                  changes: { type: integer }
+
   /v1/documents/{id}/comments:
     parameters: [ { $ref: '#/components/parameters/DocId' } ]
     get:
@@ -594,6 +629,8 @@ paths:
     post:
       tags: [exports]
       summary: Materializa un export (OOXML/ODF/PDF/HTML/MD) y lo sube a S3
+      parameters:
+        - { name: utc_offset, in: query, schema: { type: integer, minimum: -840, maximum: 840 }, description: Minutos que quien lo pide va por delante de UTC; es la hora que sale en el encabezado de una hoja. Sin él, la del servidor }
       requestBody:
         required: true
         content:
@@ -603,6 +640,28 @@ paths:
               required: [format]
               properties:
                 format: { $ref: '#/components/schemas/BlobFormat' }
+                selection:
+                  type: object
+                  description: Solo esa parte de una hoja de cálculo, en PDF
+                  required: [sheet, range]
+                  properties:
+                    sheet: { type: integer, minimum: 0, description: La hoja, contada desde 0 }
+                    range:
+                      type: string
+                      description: «A1:C9», «B:D» o «2:5»; vacío, toda la hoja
+                template:
+                  type: boolean
+                  description: Como plantilla de Office u OpenDocument. Solo con ooxml u odf.
+                accessible:
+                  type: boolean
+                  default: true
+                  description: PDF etiquetado, conforme a PDF/UA-1. Solo con pdf.
+                layout:
+                  type: string
+                  enum: ['2', '3', '4', '6', '9', notas]
+                  description: >-
+                    Diapositivas por página, o cada una con sus notas. Solo con el pdf de una
+                    presentación; sin él, una diapositiva por página.
       responses:
         '201':
           description: Creado
@@ -623,6 +682,50 @@ paths:
       parameters:
         - { name: inline, in: query, schema: { type: boolean } }
       responses: { '200': { description: OK } }
+
+  /v1/documents/{id}/media:
+    parameters: [ { $ref: '#/components/parameters/DocId' } ]
+    post:
+      tags: [exports]
+      summary: Guarda el audio de una narración en una presentación (papel editor)
+      description: >
+        Los bytes van en el cuerpo. El tipo se decide por ellos y no por la cabecera. El `id` que
+        vuelve es la huella SHA-256 del contenido: el modelo de la diapositiva lo cita, y guardar
+        dos veces el mismo audio no ocupa más. Se borra y se copia con el documento.
+      requestBody:
+        required: true
+        content:
+          application/octet-stream: { schema: { type: string, format: binary } }
+      responses:
+        '201':
+          description: Guardado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  media:
+                    type: object
+                    properties:
+                      id: { type: string, pattern: '^[0-9a-f]{64}$' }
+                      type: { type: string, enum: [audio/mp4, audio/webm, audio/ogg, audio/wav, audio/mpeg] }
+                      size_bytes: { type: integer }
+        '400': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+
+  /v1/documents/{id}/media/{mediaId}:
+    parameters:
+      - { $ref: '#/components/parameters/DocId' }
+      - { name: mediaId, in: path, required: true, schema: { type: string, pattern: '^[0-9a-f]{64}$' } }
+    get:
+      tags: [exports]
+      summary: El audio de una narración (papel viewer)
+      responses:
+        '200':
+          description: OK
+          content:
+            audio/mp4: { schema: { type: string, format: binary } }
+        '404': { $ref: '#/components/responses/Error' }
 
   /v1/pdf/pages:
     post:

@@ -201,7 +201,7 @@ const CATALOGO_ORDENADO: readonly EntradaCatalogo[] = [
   // (`apps/fyne/cmd/bases`), que llega a la API por `bases.<dominio>/api/v1`.
   {
     key: 'bases',
-    name: 'Sytue Bases',
+    name: 'Sytue Dashboards',
     suite: 'autonomo',
     // La puerta es «Mis bases», también sin org durante SSR.
     ruta: '',

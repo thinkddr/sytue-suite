@@ -20,6 +20,8 @@ type memoryCipherBlobs struct {
 	createErr         error
 	commitBeforeError bool
 	completed         bool
+	cited             []string
+	touched           int
 }
 
 func (m *memoryCipherBlobs) CipherBlob(context.Context, string, string) (domain.CipherBlob, error) {
@@ -55,7 +57,22 @@ func (m *memoryCipherBlobs) CompleteCipherBlobsDelete(_ context.Context, _ strin
 	return len(blobs), nil
 }
 
+func (m *memoryCipherBlobs) CiteCipherBlobs(_ context.Context, _ string, ids []string) (int, error) {
+	m.cited = append(m.cited, ids...)
+	m.blob.Uncited = false
+	return len(ids), nil
+}
+
+func (m *memoryCipherBlobs) TouchUncitedCipherBlob(_ context.Context, _, _ string) error {
+	m.touched++
+	return nil
+}
+
 func (*memoryCipherBlobs) BarrerCifradosBorrados(context.Context, time.Time, int, func(context.Context, string, store.CifradoBorrado) error) (store.ResultadoDeCifrados, error) {
+	return store.ResultadoDeCifrados{}, nil
+}
+
+func (*memoryCipherBlobs) BarrerCifradosSinCitar(context.Context, time.Time, int, func(context.Context, store.CifradoBorrado) error, func(context.Context, string, store.CifradoBorrado) error) (store.ResultadoDeCifrados, error) {
 	return store.ResultadoDeCifrados{}, nil
 }
 
@@ -128,5 +145,39 @@ func TestCipherBlobDeletionRetainsRoutingUntilProviderConfirms(t *testing.T) {
 	blobs.delErr = objectstore.ErrNotFound
 	if err := s.DeleteCipherBlob(ctx, "mail", strings.Repeat("A", 26)); err != nil || !records.completed {
 		t.Fatal("idempotent provider deletion failed", err)
+	}
+}
+
+func TestCipherBlobUncitedStageTouchAndPromotion(t *testing.T) {
+	baseCtx := store.WithOwner(tenantCtx(t), "alice")
+	stagedCtx := store.WithCipherUncited(baseCtx)
+	id := strings.Repeat("B", 26)
+	blobs := &fakeBlobs{}
+	records := &memoryCipherBlobs{}
+	s := newSvc(&fakeStore{quota: domain.Quota{LimitBytes: 1 << 20}}, blobs, nil)
+	s.cipher = records
+
+	saved, err := s.PutCipherBlob(stagedCtx, "drive", id, 6, strings.NewReader("opaque"))
+	if err != nil || !saved.Uncited || !records.blob.Uncited {
+		t.Fatalf("provisional upload should mark blob uncited: saved=%+v err=%v", saved, err)
+	}
+
+	// Retrying with the provisional flag refreshes the grace timestamp without promoting.
+	blobs.getBody = "opaque"
+	retried, err := s.PutCipherBlob(stagedCtx, "drive", id, 6, strings.NewReader("opaque"))
+	if err != nil || !retried.Uncited || records.touched != 1 || len(records.cited) != 0 {
+		t.Fatalf("provisional retry should touch uncited blob: retried=%+v touched=%d cited=%v err=%v", retried, records.touched, records.cited, err)
+	}
+
+	// Retrying without the provisional flag promotes it to cited so it is never swept.
+	promoted, err := s.PutCipherBlob(baseCtx, "drive", id, 6, strings.NewReader("opaque"))
+	if err != nil || promoted.Uncited || records.blob.Uncited || len(records.cited) != 1 || records.cited[0] != id {
+		t.Fatalf("normal retry should promote uncited blob: promoted=%+v cited=%v err=%v", promoted, records.cited, err)
+	}
+
+	// Once cited, a provisional retry never downgrades it back to uncited.
+	again, err := s.PutCipherBlob(stagedCtx, "drive", id, 6, strings.NewReader("opaque"))
+	if err != nil || again.Uncited || records.touched != 1 {
+		t.Fatalf("cited blob must never revert to uncited: again=%+v touched=%d err=%v", again, records.touched, err)
 	}
 }

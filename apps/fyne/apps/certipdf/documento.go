@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/json"
 	"image"
-	"image/png"
 	"maps"
 	"strconv"
 	"sync"
@@ -163,13 +162,13 @@ func (d *Documento) SVG(ctx context.Context, n int) (string, error) {
 // Imagenes dibuja las páginas `desde`..`hasta` (1-based) a `escala` —72 ppp por uno— y
 // las devuelve decodificadas. Una que el motor no supo dibujar NO está en el mapa.
 func (d *Documento) Imagenes(ctx context.Context, desde, hasta int, escala float64) (map[int]image.Image, error) {
-	return d.dibujar(ctx, desde, hasta, escala, d.pdf.RenderPNG)
+	return d.dibujar(ctx, desde, hasta, escala, d.pdf.Dibujar)
 }
 
 // Vistas es [Documento.Imagenes] como se ven en el visor.
 func (d *Documento) Vistas(ctx context.Context, desde, hasta int, escala float64, como api.PDFComoSeVe) (map[int]image.Image, error) {
-	return d.dibujar(ctx, desde, hasta, escala, func(ctx context.Context, doc api.PDFFichero, paginas string, escala float64, clave string) (map[int][]byte, error) {
-		return d.pdf.RenderPNGComo(ctx, doc, paginas, escala, clave, como)
+	return d.dibujar(ctx, desde, hasta, escala, func(ctx context.Context, doc api.PDFFichero, paginas string, escala float64, clave string) (map[int]image.Image, error) {
+		return d.pdf.DibujarComo(ctx, doc, paginas, escala, clave, como)
 	})
 }
 
@@ -188,7 +187,7 @@ func (d *Documento) vistasAparte(ctx context.Context, desde, hasta int, escala f
 	return c
 }
 
-type dibujante = func(ctx context.Context, doc api.PDFFichero, paginas string, escala float64, clave string) (map[int][]byte, error)
+type dibujante = func(ctx context.Context, doc api.PDFFichero, paginas string, escala float64, clave string) (map[int]image.Image, error)
 
 func (d *Documento) dibujar(ctx context.Context, desde, hasta int, escala float64, con dibujante) (map[int]image.Image, error) {
 	doc, clave := d.paraElMotor()
@@ -200,17 +199,7 @@ func dibujarPaginas(ctx context.Context, doc api.PDFFichero, clave string, desde
 	if hasta > desde {
 		rango += "-" + strconv.Itoa(hasta)
 	}
-	crudos, err := con(ctx, doc, rango, escala, clave)
-	if err != nil {
-		return nil, err
-	}
-	out := make(map[int]image.Image, len(crudos))
-	for n, b := range crudos {
-		if img, err := png.Decode(bytes.NewReader(b)); err == nil {
-			out[n] = img
-		}
-	}
-	return out, nil
+	return con(ctx, doc, rango, escala, clave)
 }
 
 // Aplicar cambia el documento (`/api/pdf-aplicar`). Si el resultado SUSTITUYE al original,
@@ -247,18 +236,6 @@ func (d *Documento) RutaDe(f api.File) string {
 		return "/" + f.Name
 	}
 	return d.ruta[:i] + f.Name
-}
-
-// asistir keeps text and page images out of the legacy AI service when the
-// document came from private Drive, including requests queued before a UI change.
-func (d *Documento) asistir(ctx context.Context, client *api.IA, request api.PeticionIA) (string, error) {
-	if d == nil || client == nil {
-		return "", api.ErrPrivatePDFOperation
-	}
-	if err := d.pdf.CheckRemoteProcessing(ctx); err != nil {
-		return "", err
-	}
-	return client.Asistir(ctx, request)
 }
 
 // Versiones es una página del historial del documento en Drive, la actual primero.

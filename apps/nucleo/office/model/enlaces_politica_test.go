@@ -10,6 +10,7 @@ import (
 )
 
 func TestCaducidadDeEnlace(t *testing.T) {
+	t.Parallel()
 	ahora := time.Date(2026, 10, 4, 12, 0, 0, 0, time.UTC)
 	dias := func(n int) *time.Time { v := ahora.Add(time.Duration(n) * 24 * time.Hour); return &v }
 	casos := []struct {

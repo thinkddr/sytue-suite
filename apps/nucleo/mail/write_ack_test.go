@@ -6,6 +6,7 @@ import (
 )
 
 func TestPrivateMailLostMetadataACKAfterNewerEditAndDeviceRecoveryDoesNotRepublish(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	f.crypto.loseIndex = true

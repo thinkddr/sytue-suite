@@ -680,12 +680,17 @@ func (r *campoHojaRenderer) Refresh() {
 // vestirEditor le pone la letra, la alineación y los colores del documento.
 func (r *campoHojaRenderer) vestirEditor() {
 	z := r.z
+	peso := ui.Normal
+	if z.s.Negrita {
+		peso = ui.Negrita
+	}
 	propia := ui.CampoPropio{
 		MargenX: float32(z.h.zoom), Texto: z.escalon(z.r.valor(z.x)),
+		Peso: peso, Mono: z.s.AnchoFijo,
 		Centrado: z.x.Alineacion == 1, ADerecha: z.x.Alineacion == 2,
 		Papel: &ui.ColoresPapel{Fondo: z.fondo(), Tinta: z.tinta()},
 	}
-	if p := z.de.Propia; p != nil && p.Texto == propia.Texto && p.Papel != nil && *p.Papel == *propia.Papel {
+	if p := z.de.Propia; p != nil && p.Texto == propia.Texto && p.Peso == propia.Peso && p.Mono == propia.Mono && p.Papel != nil && *p.Papel == *propia.Papel {
 		return
 	}
 	z.de.ConPropia(propia)
@@ -721,7 +726,7 @@ func (h *Hoja) ponerAvisos() {
 		aviso.Move(fyne.NewPos(float32(c.X*h.zoom), max(float32(c.Y*h.zoom)-tam.Height-tema.Espacio(1), 0)))
 		h.avisos = append(h.avisos, aviso)
 	}
-	canvas.Refresh(h)
+	h.repintar()
 }
 
 // asomar desplaza el documento lo justo para que el campo se vea.
@@ -853,15 +858,50 @@ func (h *Hoja) conCampos(objs []fyne.CanvasObject) []fyne.CanvasObject {
 	return append(objs, h.avisos...)
 }
 
-// renglonesDe reparte un texto en lo que cabe, respetando los saltos que lleva.
-func renglonesDe(texto string, e tema.Escalon, cabe float32) []string {
+// renglonesDeConCara reparte un texto en lo que cabe, respetando los saltos que lleva.
+func renglonesDeConCara(texto string, e tema.Escalon, cabe float32, cara fyne.Resource) []string {
 	var out []string
 	for parrafo := range strings.SplitSeq(texto, "\n") {
-		lineas := ui.Repartir(parrafo, e, ui.Normal, cabe)
+		var lineas []string
+		if cara == nil {
+			lineas = ui.Repartir(parrafo, e, ui.Normal, cabe)
+		} else {
+			lineas = repartirConCara(parrafo, e.Tam, cabe, cara)
+		}
 		if len(lineas) == 0 {
 			lineas = []string{""}
 		}
 		out = append(out, lineas...)
+	}
+	return out
+}
+
+func repartirConCara(parrafo string, tam, cabe float32, cara fyne.Resource) []string {
+	if parrafo == "" || cabe <= 0 {
+		return []string{parrafo}
+	}
+	medir := func(s string) float32 {
+		m, _ := fyne.CurrentApp().Driver().RenderedTextSize(s, tam, fyne.TextStyle{}, cara)
+		return m.Width
+	}
+	var out []string
+	linea := ""
+	for palabra := range strings.FieldsSeq(parrafo) {
+		junta := palabra
+		if linea != "" {
+			junta = linea + " " + palabra
+		}
+		if medir(junta) <= cabe {
+			linea = junta
+			continue
+		}
+		if linea != "" {
+			out = append(out, linea)
+		}
+		linea = palabra
+	}
+	if linea != "" {
+		out = append(out, linea)
 	}
 	return out
 }

@@ -71,6 +71,17 @@ type AplicacionRegistrosConfig[R PrivateRepository] struct {
 	// puede hacer sin los datos de esta app (FuenteRetenidaConfig.Atajos). Los pasa el
 	// Hub, cuya vista tapa la portada entera: «Mi cuenta» y «Tus datos», en la web.
 	Atajos []AtajoRetenida
+	// Local, si está, monta una vista que no necesita los datos privados de la cuenta
+	// (D5): abrir ficheros locales en Docus, Calcus y Diapos (también sin sesión), la
+	// portada pública de Cast o un enlace público de Photos.
+	Local func() (ApplicationView, error)
+	// LocalSinSesion monta Local directamente cuando no hay sesión (Docus, Calcus,
+	// Diapos y Cast). En false (Photos), sin sesión se enseña «Iniciar sesión» hasta
+	// que la app llame a AbrirLocal (por ejemplo, al abrir un enlace público).
+	LocalSinSesion bool
+	// EtiquetaLocal, si está con Local, añade a la fuente retenida (y al fallo) un
+	// botón secundario que entra en modo local (AbrirLocal).
+	EtiquetaLocal string
 }
 
 // SoltarFuente pide al servidor volver a los datos de antes de congelar.
@@ -163,7 +174,10 @@ func NuevaAplicacionRegistros[R PrivateRepository](cfg AplicacionRegistrosConfig
 		sinSesion: func() fyne.CanvasObject {
 			return ui.NuevaPaginaSinSesionCon(translate, func() { go func() { _ = suite.Entrar(context.Background()) }() })
 		},
-		atajos: slices.Clone(cfg.Atajos),
+		atajos:         slices.Clone(cfg.Atajos),
+		local:          cfg.Local,
+		localSinSesion: cfg.LocalSinSesion,
+		etiquetaLocal:  cfg.EtiquetaLocal,
 	}
 	app := &AplicacionRegistros[R]{host: host}
 	suite.AlCambiar(func(sesion.Estado) { fyne.Do(host.adoptar) })
@@ -179,6 +193,16 @@ func (a *AplicacionRegistros[R]) Objeto() fyne.CanvasObject { return a.host.slot
 
 // Start decide para la cuenta de la sesión.
 func (a *AplicacionRegistros[R]) Start() { a.host.adoptar() }
+
+// AbrirLocal entra en modo local (D5) si la vista de la API no está montada (sin
+// sesión, fuente retenida o fallo): monta Local debajo de la franja de fuente retenida
+// si aplica, o directamente si no hay sesión. Si la API ya está montada no hace nada.
+func (a *AplicacionRegistros[R]) AbrirLocal() bool {
+	if a == nil || a.host == nil {
+		return false
+	}
+	return a.host.abrirLocal()
+}
 
 // Show y Retry eran los de la app de Matrix. Sin ella no hacen nada: la vista ya está a
 // la vista, y por la API no hay nada que reintentar. Siguen porque los llaman anfitriones
@@ -216,13 +240,21 @@ type registros struct {
 	// sinSesion es la página de quien no ha entrado, con su «Iniciar sesión».
 	sinSesion func() fyne.CanvasObject
 	// atajos van en la fuente retenida y en el fallo (AplicacionRegistrosConfig.Atajos).
-	atajos []AtajoRetenida
+	atajos         []AtajoRetenida
+	local          func() (ApplicationView, error)
+	localSinSesion bool
+	etiquetaLocal  string
 
 	owner   auth.IdentitySnapshot
 	inside  bool
 	life    context.Context
 	stop    context.CancelFunc
 	cerrado bool
+	// enLocal: la vista montada en `vista` es la del modo local (D5), no la de la API.
+	// modoRetenida conserva el modo de la fuente mientras el destino es destinoRetenida
+	// para poder enseñarla en franja encima de la vista local.
+	enLocal      bool
+	modoRetenida string
 	// ronda cuenta las lecturas del modo que pueden decidir (decidir y revisar): solo
 	// vale la vuelta de la última, así que dos que se cruzan no montan dos vistas.
 	ronda uint64
@@ -244,12 +276,15 @@ func (h *registros) adoptar() {
 		return
 	}
 	owner, inside := h.identity()
-	if h.life != nil && h.owner == owner && h.inside == inside {
+	if (h.life != nil || h.enLocal) && h.owner == owner && h.inside == inside {
 		return
 	}
 	h.soltar()
 	h.owner, h.inside = owner, inside
 	if !inside || owner.Subject == "" {
+		if h.local != nil && h.localSinSesion && h.abrirLocal() {
+			return
+		}
 		h.enseñar(h.sinSesion())
 		return
 	}
@@ -265,7 +300,10 @@ func (h *registros) decidir() {
 	h.mu.Lock()
 	h.destino, h.para = destinoSinDecidir, auth.IdentitySnapshot{}
 	h.mu.Unlock()
-	h.enseñarCargando()
+	h.modoRetenida = ""
+	if !h.enLocal {
+		h.enseñarCargando()
+	}
 	h.ronda++
 	ronda := h.ronda
 	scope := storage.Scope{Tenant: owner.Organization, Subject: owner.Subject, Product: h.product}
@@ -320,13 +358,16 @@ func (h *registros) decidido(life context.Context, owner auth.IdentitySnapshot, 
 		h.mu.Lock()
 		h.destino, h.para = destinoRetenida, owner
 		h.mu.Unlock()
-		retenida := FuenteRetenidaConfig{Translate: h.translate, Modo: modo, Reintentar: h.decidir, Contexto: life, Atajos: h.atajos, Producto: scope.Product}
-		if h.devolver != nil {
-			retenida.Soltar = h.soltarFuente
+		h.modoRetenida = modo
+		if h.enLocal && h.vista != nil {
+			h.pintarLocal()
+			return
 		}
-		h.enseñar(NuevaFuenteRetenida(retenida))
+		h.enseñar(h.vistaRetenida(life, modo, false))
 		return
 	}
+	h.soltarVista() //nolint:contextcheck // Join de la vista local desmontada corre fuera del contexto de decisión.
+	h.modoRetenida = ""
 	cuenta := &CuentaAPI{life: life, scope: scope, session: session, current: func() bool {
 		actual, dentro := h.identity()
 		return dentro && actual == owner
@@ -449,30 +490,106 @@ func (h *registros) soltada(owner auth.IdentitySnapshot) {
 	h.decidir()
 }
 
+func (h *registros) atajosConLocal() []AtajoRetenida {
+	out := slices.Clone(h.atajos)
+	if h.local != nil && h.etiquetaLocal != "" {
+		out = append(out, AtajoRetenida{Etiqueta: h.etiquetaLocal, Abrir: func() { _ = h.abrirLocal() }})
+	}
+	return out
+}
+
+func (h *registros) vistaRetenida(life context.Context, modo string, franja bool) fyne.CanvasObject {
+	atajos := h.atajos
+	if !franja {
+		atajos = h.atajosConLocal()
+	}
+	retenida := FuenteRetenidaConfig{
+		Translate:  h.translate,
+		Modo:       modo,
+		Reintentar: h.decidir,
+		Contexto:   life,
+		Atajos:     atajos,
+		Producto:   h.product,
+		Franja:     franja,
+	}
+	if h.devolver != nil {
+		retenida.Soltar = h.soltarFuente
+	}
+	return NuevaFuenteRetenida(retenida)
+}
+
+func (h *registros) vistaFallo(franja bool) fyne.CanvasObject {
+	aviso := ui.NuevoDesbloqueo(ui.DesbloqueoFallo, h.translate("error.connection"), "").
+		Con(botonDesbloqueo(h.translate("action.retry"), ui.Primario, franja, h.decidir))
+	aviso.Marca = marcaDe(h.product)
+	aviso.Franja = franja
+	atajos := h.atajos
+	if !franja {
+		atajos = h.atajosConLocal()
+	}
+	// Con los atajos debajo: este fallo tapa la vista entera, como la fuente retenida, y
+	// lo que no depende del servicio que no contesta tiene que seguir a mano.
+	aviso.Acciones = append(aviso.Acciones, botonesAtajo(atajos, franja)...)
+	return aviso
+}
+
+func (h *registros) abrirLocal() bool {
+	if h.cerrado || h.local == nil {
+		return false
+	}
+	h.mu.Lock()
+	dest := h.destino
+	h.mu.Unlock()
+	if dest == destinoAPI {
+		return false
+	}
+	if h.enLocal && h.vista != nil {
+		h.pintarLocal()
+		return true
+	}
+	view, err := h.local()
+	if err != nil {
+		return false
+	}
+	h.vista = &view
+	h.enLocal = true
+	h.pintarLocal()
+	return true
+}
+
+func (h *registros) pintarLocal() {
+	if !h.enLocal || h.vista == nil {
+		return
+	}
+	h.mu.Lock()
+	dest := h.destino
+	h.mu.Unlock()
+	switch {
+	case dest == destinoRetenida && h.modoRetenida != "":
+		h.enseñar(container.NewBorder(h.vistaRetenida(h.life, h.modoRetenida, true), nil, nil, nil, h.vista.Object))
+	case dest == destinoFallo:
+		h.enseñar(container.NewBorder(h.vistaFallo(true), nil, nil, nil, h.vista.Object))
+	default:
+		h.enseñar(h.vista.Object)
+	}
+}
+
 func (h *registros) fallar() {
 	h.mu.Lock()
 	h.destino = destinoFallo
 	h.mu.Unlock()
-	aviso := ui.NuevoDesbloqueo(ui.DesbloqueoFallo, h.translate("error.connection"), "").
-		Con(botonDesbloqueo(h.translate("action.retry"), ui.Primario, false, h.decidir))
-	aviso.Marca = marcaDe(h.product)
-	// Con los atajos debajo: este fallo tapa la vista entera, como la fuente retenida, y
-	// lo que no depende del servicio que no contesta tiene que seguir a mano.
-	aviso.Acciones = append(aviso.Acciones, botonesAtajo(h.atajos, false)...)
-	h.enseñar(aviso)
+	h.modoRetenida = ""
+	if h.enLocal && h.vista != nil {
+		h.pintarLocal()
+		return
+	}
+	h.enseñar(h.vistaFallo(false))
 }
 
-// soltar desmonta la vista de la API y corta lo que quede en marcha de esa cuenta.
-func (h *registros) soltar() {
-	if h.stop != nil {
-		h.stop()
-	}
-	h.life, h.stop = nil, nil
-	h.mu.Lock()
-	h.destino, h.para = destinoSinDecidir, auth.IdentitySnapshot{}
-	h.mu.Unlock()
+func (h *registros) soltarVista() {
 	view := h.vista
 	h.vista, h.cuenta = nil, nil
+	h.enLocal = false
 	if view == nil {
 		return
 	}
@@ -482,6 +599,19 @@ func (h *registros) soltar() {
 	if view.Join != nil {
 		go func() { _ = view.Join(context.Background()) }()
 	}
+}
+
+// soltar desmonta la vista de la API o local y corta lo que quede en marcha de esa cuenta.
+func (h *registros) soltar() {
+	if h.stop != nil {
+		h.stop()
+	}
+	h.life, h.stop = nil, nil
+	h.modoRetenida = ""
+	h.mu.Lock()
+	h.destino, h.para = destinoSinDecidir, auth.IdentitySnapshot{}
+	h.mu.Unlock()
+	h.soltarVista()
 }
 
 func (h *registros) cerrar() {

@@ -89,6 +89,7 @@ func montarAmbitos(t *testing.T) ambitos {
 }
 
 func TestSinRLSMiUnidadNoVeOtrosAmbitos(t *testing.T) {
+	t.Parallel()
 	a := montarAmbitos(t)
 	st, ctx := a.st, a.ctx
 	ajenos := map[string]domain.File{"unidad de equipo": a.enLegal, "canal": a.adjunto}
@@ -151,6 +152,7 @@ func TestSinRLSMiUnidadNoVeOtrosAmbitos(t *testing.T) {
 }
 
 func TestSinRLSCadaUnidadYCadaCanalVenSoloLoSuyo(t *testing.T) {
+	t.Parallel()
 	a := montarAmbitos(t)
 	st, ctx := a.st, a.ctx
 
@@ -185,6 +187,7 @@ func TestSinRLSCadaUnidadYCadaCanalVenSoloLoSuyo(t *testing.T) {
 // consulta que lo dice. Tiene que funcionar igual con la RLS evaluada (el rol de la
 // aplicación) que sin ella: antes solo funcionaba sin ella, por accidente.
 func TestGuardarEnMiDriveCruzaDeAmbitoAProposito(t *testing.T) {
+	t.Parallel()
 	montajes := map[string]func(*testing.T) *store.Store{
 		"sin RLS": montarSinRLS,
 		"con RLS": func(t *testing.T) *store.Store {
@@ -240,6 +243,7 @@ func TestGuardarEnMiDriveCruzaDeAmbitoAProposito(t *testing.T) {
 // etiquetar, borrar, compartir ni consultar versiones de los ficheros o
 // carpetas de «Mi unidad» de otra persona, salvo compartición explícita.
 func TestSinRLSMiUnidadAisladaPorPersona(t *testing.T) {
+	t.Parallel()
 	montajes := map[string]func(*testing.T) *store.Store{
 		"sin RLS": montarSinRLS,
 		"con RLS": func(t *testing.T) *store.Store {

@@ -52,6 +52,7 @@ func receiptJournalSnapshot(t *testing.T, journal *offline.Store, owner string, 
 // and begun reading the SDK. It must stop without retiring pending work, and
 // a later live session must still be able to complete the same observation.
 func TestFinalizationReceiptCancellationDuringSDKRead(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{"capture", "readback"} {
 		t.Run(phase, func(t *testing.T) {
 			plan, sdk := batchStageFixture(t)

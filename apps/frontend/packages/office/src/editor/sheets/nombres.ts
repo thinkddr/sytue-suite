@@ -24,7 +24,7 @@ import { isValidDefinedName, numToCol, parseFormula } from '@sytue/formula/motor
 import type { Engine } from '@sytue/formula/motor';
 import type { DefinedName, SheetModel } from '../types';
 import { extractRefs, tokenizeFx } from './formula-edit';
-import { parseRangeRef, sheetPrefix } from './format';
+import { parseRangeRef, sheetPrefix, type RangeRect } from './format';
 import { moverReferencia, reescribirCelda, type Desplazamiento } from './refshift';
 
 /** Tope de Excel para la longitud de un nombre. */
@@ -262,7 +262,7 @@ export function withNames(
 /**
  * El libro con la hoja `i` renombrada, y con ella todo lo que la cita por su nombre: las
  * fórmulas de las celdas, del formato condicional y de las validaciones, las tablas
- * dinámicas que leen de ella y los nombres definidos. Sin esto, cambiar el nombre de
+ * dinámicas y los gráficos que leen de ella y los nombres definidos. Sin esto, cambiar el nombre de
  * «Ventas» dejaba cada `=Ventas!B4` del libro apuntando a una hoja que no existe.
  */
 export function renombrarHoja(model: SheetModel, i: number, nuevo: string): SheetModel {
@@ -284,6 +284,8 @@ export function renombrarHoja(model: SheetModel, i: number, nuevo: string): Shee
       out.pivots = s.pivots.map((p) =>
         p.sourceSheet === viejo ? { ...p, sourceSheet: nuevo } : p,
       );
+    if (s.charts?.some((g) => g.sheet === viejo))
+      out.charts = s.charts.map((g) => (g.sheet === viejo ? { ...g, sheet: nuevo } : g));
     return out;
   });
   return withNames({ ...model, sheets }, renombrarHojaEnNombres(model.names, viejo, nuevo));
@@ -383,4 +385,105 @@ export function applyNameCommand(
     });
   }
   return { model: withNames(next, list) };
+}
+
+/* ---------- Crear nombres desde la selección ----------
+ * Los rótulos de los bordes de un rango dan nombre a las celdas que acompañan. La gemela es
+ * `apps/nucleo/formula/analisis/nombres.go`, con los mismos vectores (testdata/nombres.json). */
+
+/** Los bordes que llevan rótulos. */
+export interface LadosNombres {
+  top?: boolean;
+  left?: boolean;
+  bottom?: boolean;
+  right?: boolean;
+}
+
+/** El nombre que sale de un rótulo: «Ventas 2025» → «Ventas_2025», «Q1» → «_Q1»; '' si no da. */
+export function nombreDeRotulo(rotulo: string): string {
+  const limpio = rotulo
+    .trim()
+    .replace(/[^\p{L}\p{M}\p{Nd}_.]+/gu, '_')
+    .replace(/_+$/, '')
+    .slice(0, MAX_NAME - 1);
+  if (!/[\p{L}\p{Nd}]/u.test(limpio)) return '';
+  return isValidDefinedName(limpio) && !R1C1_RE.test(limpio) ? limpio : `_${limpio}`;
+}
+
+/** Los bordes de la zona que parecen rótulos: los de arriba y los de la izquierda, si son texto. */
+export function ladosPropuestos(
+  z: RangeRect,
+  esTexto: (c: number, r: number) => boolean | null,
+): LadosNombres {
+  // La esquina no cuenta: suele ir vacía o decir de qué es la columna. null: la celda está vacía.
+  const todos = (n: number, de: (i: number) => boolean | null): boolean => {
+    const hay = Array.from({ length: n }, (_, i) => de(i)).filter((x) => x !== null);
+    return hay.length > 0 && hay.every(Boolean);
+  };
+  const [ancho, alto] = [z.c2 - z.c1, z.r2 - z.r1];
+  const left = ancho > 0 && alto > 0 && todos(alto, (i) => esTexto(z.c1, z.r1 + 1 + i));
+  const top =
+    alto > 0 &&
+    (ancho > 0 ? todos(ancho, (i) => esTexto(z.c1 + 1 + i, z.r1)) : esTexto(z.c1, z.r1) === true);
+  return { ...(top && { top }), ...(left && { left }) };
+}
+
+/** Los nombres de esos bordes, con su rango: cada columna y cada fila de dentro, y el interior
+ *  entero para el rótulo de una esquina. De dos iguales queda el primero. */
+export function nombresDesde(
+  z: RangeRect,
+  lados: LadosNombres,
+  texto: (c: number, r: number) => string,
+): { nombre: string; rect: RangeRect }[] {
+  const d: RangeRect = {
+    c1: z.c1 + (lados.left ? 1 : 0),
+    r1: z.r1 + (lados.top ? 1 : 0),
+    c2: z.c2 - (lados.right ? 1 : 0),
+    r2: z.r2 - (lados.bottom ? 1 : 0),
+  };
+  const out = new Map<string, { nombre: string; rect: RangeRect }>();
+  if (d.c1 > d.c2 || d.r1 > d.r2) return [];
+  const poner = (c: number, r: number, rect: RangeRect): void => {
+    const nombre = nombreDeRotulo(texto(c, r));
+    const clave = nombre.toUpperCase();
+    if (nombre !== '' && !out.has(clave)) out.set(clave, { nombre, rect });
+  };
+  for (const r of [...(lados.top ? [z.r1] : []), ...(lados.bottom ? [z.r2] : [])])
+    for (let c = z.c1; c <= z.c2; c++)
+      poner(c, r, c < d.c1 || c > d.c2 ? d : { ...d, c1: c, c2: c });
+  for (const c of [...(lados.left ? [z.c1] : []), ...(lados.right ? [z.c2] : [])])
+    for (let r = d.r1; r <= d.r2; r++) poner(c, r, { ...d, r1: r, r2: r });
+  return [...out.values()];
+}
+
+/** El libro con esos nombres añadidos, del ámbito del libro. El que ya existe con otra
+ *  definición no se cambia: va en `ocupados`. */
+export function crearNombres(
+  model: SheetModel,
+  propuestos: readonly { nombre: string; rect: RangeRect }[],
+  hoja: string,
+): { model: SheetModel; hechos: number; ocupados: string[] } {
+  const names = [...(model.names ?? [])];
+  const book: NameBook = {
+    names,
+    sheets: model.sheets.map((s) => s.name),
+    tables: model.sheets.flatMap((s) => (s.tables ?? []).map((t) => t.name)),
+  };
+  const ocupados: string[] = [];
+  let hechos = 0;
+  for (const { nombre, rect } of propuestos) {
+    const ref = normalizeRef(
+      `${numToCol(rect.c1)}${rect.r1 + 1}:${numToCol(rect.c2)}${rect.r2 + 1}`,
+      hoja,
+    );
+    const clave = scopeKey({ name: nombre });
+    if (names.some((n) => scopeKey(n) === clave && n.ref === ref)) continue; // ya estaba igual
+    if (nameError({ name: nombre, ref }, book) !== null) {
+      ocupados.push(nombre);
+      continue;
+    }
+    names.push({ name: nombre, ref });
+    hechos++;
+  }
+  return { model: hechos > 0 ? withNames(model, names) : model, hechos, ocupados };
 }

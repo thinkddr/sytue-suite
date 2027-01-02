@@ -14,10 +14,10 @@
 export type ShapePoint = readonly [number, number];
 
 /** Margen interior para que el trazo (grosor 2) no se recorte en el borde. */
-const INSET = 2;
+export const INSET = 2;
 
 const clamp = (n: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, n));
-const round2 = (n: number): number => Math.round(n * 100) / 100;
+export const round2 = (n: number): number => Math.round(n * 100) / 100;
 
 /** Vértices de un polígono regular de `n` lados inscrito en la elipse (rx/ry)
  *  centrada en (cx,cy), desde el ángulo `start` (rad), sentido horario. */

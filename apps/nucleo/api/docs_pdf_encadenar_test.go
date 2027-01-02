@@ -5,6 +5,7 @@ package api
 
 import (
 	"bytes"
+	"encoding/pem"
 	"errors"
 	"image"
 	"image/draw"
@@ -17,7 +18,17 @@ import (
 
 	localpdf "git.sytue.eu/sytue/one/apps/nucleo/pdf"
 	"git.sytue.eu/sytue/one/apps/nucleo/pdfoficina"
+	"git.sytue.eu/sytue/one/apps/nucleo/pkcs12"
 )
+
+func pemDePKCS12(t *testing.T, p12 []byte, clave string) string {
+	t.Helper()
+	cadena, _, err := pkcs12.Leer(p12, clave)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cadena[0].Raw}))
+}
 
 func pasoDePaginas(campos ...string) PDFCambio {
 	c := PDFCambio{Op: "paginas", Campos: map[string]string{}}
@@ -195,5 +206,130 @@ func TestEncadenarReconoceTodasLasTandas(t *testing.T) {
 	con := PDFFichero{Nombre: "b.pdf", Datos: dosPaginas("Primera", "Segunda")}
 	if r, err = pdf.Encadenar(t.Context(), con, e); err != nil || r.Hechos != 0 {
 		t.Fatal(r.Hechos, err)
+	}
+}
+
+func TestEncadenarExportarFormularioYOmiteSinCampos(t *testing.T) {
+	pdf := motorLocal(t)
+	// Crear un PDF con un campo relleno.
+	base := dosPaginas("Solicitud", "Anexo")
+	conCampo, err := pdf.Motor(t.Context(), "/pdf/form", map[string]string{
+		"op":     "crear",
+		"campos": `[{"tipo":"texto","nombre":"Cliente","pagina":0,"rect":[20,20,180,45]}]`,
+	}, nil, PDFFichero{Nombre: "solicitud.pdf", Datos: base})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Lote: rellenar → exportar-formulario en xfdf, fdf, json y csv.
+	rellenar := PDFCambio{Op: "rellenar", Datos: map[string]string{"Cliente": "Ana & Sol"}}
+	for _, c := range []struct {
+		formato, ext, contiene string
+	}{
+		{"", "xfdf", "<xfdf"},
+		{"fdf", "fdf", "%FDF-1.2"},
+		{"json", "json", `"Cliente":"Ana \u0026 Sol"`},
+		{"csv", "csv", "Ana & Sol"},
+	} {
+		campos := map[string]string{}
+		if c.formato != "" {
+			campos["formato"] = c.formato
+		}
+		r, err := pdf.Encadenar(t.Context(), PDFFichero{Nombre: "solicitud.pdf", Datos: conCampo.Datos}, PDFEncargo{
+			Pasos: []PDFCambio{rellenar, {Op: "exportar-formulario", Campos: campos}},
+		})
+		if err != nil {
+			t.Fatalf("formato %q: %v", c.formato, err)
+		}
+		if r.Hechos != 2 || r.Extension != c.ext || !strings.Contains(string(r.Datos), c.contiene) {
+			t.Errorf("formato %q: hechos=%d ext=%q datos=%q", c.formato, r.Hechos, r.Extension, r.Datos)
+		}
+	}
+
+	// Un PDF sin campos de formulario se omite en lugar de abortar el lote.
+	sinForm := PDFFichero{Nombre: "normal.pdf", Datos: base}
+	soloExportar, err := pdf.Encadenar(t.Context(), sinForm, PDFEncargo{
+		Pasos: []PDFCambio{{Op: "exportar-formulario"}},
+	})
+	if err != nil || soloExportar.Hechos != 0 || soloExportar.Extension != "pdf" {
+		t.Fatalf("sin campos solo exportar: hechos=%d ext=%q err=%v", soloExportar.Hechos, soloExportar.Extension, err)
+	}
+	conBates, err := pdf.Encadenar(t.Context(), sinForm, PDFEncargo{
+		Pasos: []PDFCambio{pasoDePaginas("op", "bates", "texto", "DOC-"), {Op: "exportar-formulario"}},
+	})
+	if err != nil || conBates.Hechos != 1 || conBates.Extension != "pdf" || !strings.Contains(textoDe(t, conBates.Datos), "DOC-000001") {
+		t.Fatalf("sin campos tras bates: hechos=%d ext=%q err=%v", conBates.Hechos, conBates.Extension, err)
+	}
+}
+
+func TestEncadenarProtegerConCertificado(t *testing.T) {
+	pdf := motorLocal(t)
+	p12, err := os.ReadFile(filepath.Join("..", "pkcs12", "testdata", "moderno.p12"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	certPEM := pemDePKCS12(t, p12, "secreta")
+	doc := PDFFichero{Nombre: "contrato.pdf", Datos: dosPaginas("Cláusula primera", "Cláusula segunda")}
+
+	modos := []struct {
+		nombre string
+		paso   PDFCambio
+	}{
+		{"en Campos", PDFCambio{Op: "proteger-certificado", Campos: map[string]string{"certificados": certPEM, "permisos": "imprimir"}}},
+		{"en Partes", PDFCambio{Op: "proteger-certificado", Campos: map[string]string{"permisos": "imprimir"}, Partes: []PDFParte{{Campo: "certificado", Nombre: "dest.pem", Datos: []byte(certPEM)}}}},
+		{"en Datos", PDFCambio{Op: "proteger-certificado", Datos: map[string]string{"certificados": certPEM, "permisos": "imprimir"}}},
+	}
+	for _, m := range modos {
+		t.Run(m.nombre, func(t *testing.T) {
+			r, err := pdf.Encadenar(t.Context(), doc, PDFEncargo{
+				Pasos: []PDFCambio{
+					pasoDePaginas("op", "bates", "texto", "SEC-", "digitos", "3"),
+					{Op: "metadatos", Datos: map[string]string{"titulo": "Confidencial"}},
+					m.paso,
+				},
+			})
+			if err != nil || r.Hechos != 3 || r.Extension != "pdf" {
+				t.Fatalf("Encadenar: hechos=%d ext=%q err=%v", r.Hechos, r.Extension, err)
+			}
+			// Debe estar cifrado con certificado (Adobe.PubSec).
+			if _, err := localpdf.LeerPDF(r.Datos); !errors.Is(err, localpdf.ErrPDFCertificadoNecesario) {
+				t.Fatalf("sin certificado: %v", err)
+			}
+			// Se abre con la clave privada del destinatario y conserva los pasos previos.
+			ficha, err := pdf.FichaDeCertificado(t.Context(), PDFFichero{Nombre: "contrato.pdf", Datos: r.Datos},
+				[]PDFParte{{Campo: "pkcs12", Nombre: "moderno.p12", Datos: p12}}, "secreta")
+			if err != nil {
+				t.Fatalf("FichaDeCertificado: %v", err)
+			}
+			abierto, err := localpdf.LeerPDFConClave(r.Datos, ficha)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if abierto.Huella().Titulo != "Confidencial" {
+				t.Errorf("título = %q", abierto.Huella().Titulo)
+			}
+			if txt, err := abierto.TextoPlano(0); err != nil || !strings.Contains(txt, "SEC-001") {
+				t.Errorf("texto página 1 = %q (%v)", txt, err)
+			}
+			if !abierto.PermisosDelDocumento().Imprimir || abierto.PermisosDelDocumento().Modificar {
+				t.Errorf("permisos = %+v", abierto.PermisosDelDocumento())
+			}
+		})
+	}
+}
+
+func TestDePlantillaYTextoPorPaginaLocal(t *testing.T) {
+	pdf := motorLocal(t)
+	raw, err := pdf.DePlantilla(t.Context(), localpdf.OpcionesPlantilla{
+		Plantilla: "informe",
+		Paginas:   2,
+		Titulo:    "Informe anual",
+	})
+	if err != nil {
+		t.Fatalf("DePlantilla: %v", err)
+	}
+	paginas, err := pdf.TextoPorPagina(t.Context(), PDFFichero{Nombre: "informe.pdf", Datos: raw}, "")
+	if err != nil || len(paginas) != 2 || !strings.Contains(paginas[0], "Informe anual") {
+		t.Fatalf("TextoPorPagina = %v, %v", paginas, err)
 	}
 }

@@ -1,0 +1,5 @@
+suite
+SSO
+Portál
+spúšťač
+balíka

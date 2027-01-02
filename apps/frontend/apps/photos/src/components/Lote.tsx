@@ -302,7 +302,7 @@ export function BarraDeLote({
   alInvertir: () => void;
   children?: ComponentChildren;
   /** Los elementos de «Más acciones», debajo de invertir. */
-  mas?: (cerrar: () => void) => ComponentChildren;
+  mas?: ComponentChildren;
   quitar?: { icono: IconName; rotulo: string; ocupado?: boolean; alPulsar: () => void } | undefined;
 }): JSX.Element {
   const { ref, queda } = useScrollRestante<HTMLDivElement>(true);
@@ -341,6 +341,7 @@ export function BarraDeLote({
       />
       {children}
       <Dropdown
+        cierraAlElegir
         label={t('gallery.more')}
         align="end"
         trigger={(props) => (
@@ -349,20 +350,10 @@ export function BarraDeLote({
           </IconButton>
         )}
       >
-        {(cerrar) => (
-          <>
-            <MenuItem
-              icon={<Icon name="swap" size={16} />}
-              onClick={() => {
-                cerrar();
-                alInvertir();
-              }}
-            >
-              {t('gallery.invertSelection')}
-            </MenuItem>
-            {mas?.(cerrar)}
-          </>
-        )}
+        <MenuItem icon={<Icon name="swap" size={16} />} onClick={alInvertir}>
+          {t('gallery.invertSelection')}
+        </MenuItem>
+        {mas}
       </Dropdown>
       {quitar ? (
         <>
@@ -414,14 +405,12 @@ export function useAjustesEnLote({
     setOcupado(false);
     if (cambiadas.length > 0) alCambiar(cambiadas);
     if (fallidas.length > 0) {
-      // Un servicio sin actualizar no conoce el paso de enderezar y contesta 400.
-      const noEndereza =
-        copiada?.pasos.some((p) => p.tipo === 'enderezar') &&
-        errores.some((e) => e instanceof ErrorDeFotos && e.status === 400);
+      // Un servicio sin actualizar contesta 400 a un paso que no conoce.
+      const noConoce = errores.some((e) => e instanceof ErrorDeFotos && e.status === 400);
       toast.notify({
         tone: 'danger',
         title: t('gallery.batchFailed', { count: fallidas.length }),
-        description: t(noEndereza ? 'editor.straightenUnsupported' : 'gallery.batchRetry'),
+        description: t(noConoce ? 'editor.unsupported' : 'gallery.batchRetry'),
       });
     }
     return { cambiadas, fallidas };
@@ -497,14 +486,12 @@ export function MenuDeAjustes({
   t,
   ajustes,
   marcadas,
-  cerrar,
   alAcabar,
 }: {
   t: T;
   ajustes: AjustesEnLote;
   /** Las del servidor que hay marcadas; las cifradas no guardan receta. */
   marcadas: readonly Foto[];
-  cerrar: () => void;
   /** Con las que no se pudieron, para dejarlas marcadas. */
   alAcabar: (fallidas: readonly string[]) => void;
 }): JSX.Element {
@@ -516,10 +503,7 @@ export function MenuDeAjustes({
       <MenuItem
         icon={<Icon name="rotate" size={16} />}
         disabled={nada}
-        onClick={() => {
-          cerrar();
-          void ajustes.girar(ids).then(alAcabar);
-        }}
+        onClick={() => void ajustes.girar(ids).then(alAcabar)}
       >
         {t('viewer.rotate')}
       </MenuItem>
@@ -527,7 +511,6 @@ export function MenuDeAjustes({
         icon={<Icon name="copies" size={16} />}
         disabled={ids.length !== 1 || ajustes.ocupado}
         onClick={() => {
-          cerrar();
           if (sola) void ajustes.copiar(sola.id);
         }}
       >
@@ -538,20 +521,14 @@ export function MenuDeAjustes({
           <MenuItem
             icon={<Icon name="clip" size={16} />}
             disabled={nada}
-            onClick={() => {
-              cerrar();
-              void ajustes.pegar(ids, false).then(alAcabar);
-            }}
+            onClick={() => void ajustes.pegar(ids, false).then(alAcabar)}
           >
             {t('gallery.pasteSettings')}
           </MenuItem>
           <MenuItem
             icon={<Icon name="recorte" size={16} />}
             disabled={nada}
-            onClick={() => {
-              cerrar();
-              void ajustes.pegar(ids, true).then(alAcabar);
-            }}
+            onClick={() => void ajustes.pegar(ids, true).then(alAcabar)}
           >
             {t('gallery.pasteSettingsAll')}
           </MenuItem>

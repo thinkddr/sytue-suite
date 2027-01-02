@@ -6,7 +6,7 @@ package diapos
 import (
 	"encoding/base64"
 	"image/color"
-	"regexp"
+	"math"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -16,8 +16,11 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
+	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/model"
 )
 
 // «Insertar → Multimedia»: `MediaPanel` de Insertar.tsx y `addMediaBox` de
@@ -38,8 +41,8 @@ var (
 		"m4a": "audio/mp4", "aac": "audio/aac", "flac": "audio/flac", "opus": "audio/opus",
 		"weba": "audio/webm",
 	}
-	reEsquema = regexp.MustCompile(`^[a-z][a-z0-9+.-]*:`)
-	reDatos   = regexp.MustCompile(`^data:(?:audio|video)/`)
+	reEsquema = expresion.Perezosa(`^[a-z][a-z0-9+.-]*:`)
+	reDatos   = expresion.Perezosa(`^data:(?:audio|video)/`)
 )
 
 // TipoMedio es `mediaKindFor`: "video" o "audio" por el MIME o por la extensión de un
@@ -106,6 +109,9 @@ type Medio struct {
 // grande centrada; solo se escriben las banderas que se apartan del defecto. Si no cabe
 // en un guardado, se dice y no se inserta.
 func (e *Editor) NuevoMedio(m Medio) {
+	if e.soloTextoEnDiseno() {
+		return
+	}
 	src := OrigenMedio(m.Src)
 	if src == "" || (m.Tipo != "video" && m.Tipo != "audio") {
 		e.avisos.Notificar(ui.NuevoAviso(ui.AvisoPeligro, e.t("slides.msg.mediaFailed"), e.t("slides.msg.mediaFailed.detail")))
@@ -131,6 +137,43 @@ func (e *Editor) NuevoMedio(m Medio) {
 	}
 	e.empujarCaja(c)
 }
+
+// RecorteDeMedio son los segundos que no se reproducen de cada punta del medio
+// (`recorteDeMedio`); 0 y 0, suena entero.
+func RecorteDeMedio(c Caja) (ini, fin float64) {
+	de := func(v *float64) float64 {
+		if v == nil {
+			return 0
+		}
+		return model.SegundosDeRecorte(*v)
+	}
+	return de(c.QuitaInicio), de(c.QuitaFin)
+}
+
+// controlesMedio son los de `RecortarMedio`: lo que se quita de cada punta, en segundos, y el botón
+// de cortar por donde va, oyéndolo.
+func (e *Editor) controlesMedio(c Caja) []fyne.CanvasObject {
+	ini, fin := RecorteDeMedio(c)
+	obj, ids := e.objetivo(), e.efectiva()
+	campo := func(clave string, s float64, punta func(*Caja) **float64) fyne.CanvasObject {
+		return e.campoSegundos(e.t(clave), e.t(clave), enMS(s), 24*60*60*1000, e.ctx.SoloLectura, func(ms int) {
+			e.aplicarAspectoEn(obj, ids, "", func(c *Caja) {
+				if c.Tipo == "media" {
+					*punta(c) = tiempoOpcional(float64(ms) / 1000)
+				}
+			})
+		})
+	}
+	oir := editor.NuevoBotonPanel(iconos.EdReproducir, e.t("slides.trim"), e.t("slides.trim"), e.AbrirRecorte)
+	oir.Inerte = e.ctx.SoloLectura || !seOyeAqui(c)
+	return []fyne.CanvasObject{
+		oir,
+		campo("slides.trim.start", ini, func(c *Caja) **float64 { return &c.QuitaInicio }),
+		campo("slides.trim.end", fin, func(c *Caja) **float64 { return &c.QuitaFin }),
+	}
+}
+
+func enMS(s float64) int { return int(math.Round(s * 1000)) }
 
 // ---- el panel ----
 

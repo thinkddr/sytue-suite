@@ -2,7 +2,7 @@
   "producto": "Sytue — Zoom",
   "oauth_app": {
     "redirect_uri": "https://integrations.sytue.eu/api/v1/oauth/callback",
-    "scopes": ["meeting:read", "meeting:write"]
+    "scopes": ["meeting:write:meeting", "team_chat:read:list_contacts"]
   },
   "sso_saml": {
     "sign_in_url": "https://integrations.sytue.eu/saml/metadata",

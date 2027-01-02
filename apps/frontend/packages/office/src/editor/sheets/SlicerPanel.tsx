@@ -11,11 +11,11 @@
  * selección se traduce a `SheetAutoFilter.excl` (excludedFromSelection) y el
  * lienzo oculta las filas (filteredRows) — cero lógica de filtrado propia.
  */
-import type { JSX } from 'preact';
+import type { ComponentChildren, JSX } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import type { Slicer } from '../types';
 import { useT } from '../context';
-import { EditorIcon } from '../icons';
+import { EditorIcon, type EditorIconName } from '../icons';
 import { CHART_POS_MAX } from './format';
 import type { SlicerEntry } from './slicer';
 
@@ -23,33 +23,40 @@ import type { SlicerEntry } from './slicer';
 // definición para toda la suite, en vez de la copia que cada fichero perdía a su manera.
 const FOCUS_RING = 'sytue-focus-ring';
 
-export interface SheetSlicerProps {
+export interface TarjetaProps {
   slicer: Slicer;
+  /** Nombre accesible de la tarjeta. */
+  label: string;
   /** Nombre del campo (cabecera de la columna) o su letra si no hay cabecera. */
   field: string;
-  /** Valores únicos de la columna con su estado de exclusión. */
-  entries: SlicerEntry[];
-  /** Hay un autofiltro que cubre la columna, o la tabla dinámica sigue en la hoja (si
-   *  no, la tarjeta queda inerte). */
-  active: boolean;
+  icon: EditorIconName;
+  /** Ancho de la tarjeta (clase). */
+  ancho: string;
+  /** Hay algo filtrado, así que «Borrar filtro» hace algo. */
+  filtrado: boolean;
   /** Factor del zoom CSS de la rejilla (ctx.ui.zoom/100): corrige los deltas del puntero. */
   zoom: number;
   onMove: (x: number, y: number) => void;
-  /** Aplica una nueva selección (visibles) sobre el conjunto de valores únicos. */
-  onApply: (selected: string[], unique: string[]) => void;
+  onClear: () => void;
   onRemove: () => void;
+  children: ComponentChildren;
 }
 
-export function SheetSlicer({
+/** La tarjeta flotante de una segmentación, sea lista de valores o escala de tiempo: se
+ *  arrastra por la cabecera, que lleva «Borrar filtro» y «Eliminar». */
+export function TarjetaSegmentacion({
   slicer,
+  label,
   field,
-  entries,
-  active,
+  icon,
+  ancho,
+  filtrado,
   zoom,
   onMove,
-  onApply,
+  onClear,
   onRemove,
-}: SheetSlicerProps): JSX.Element {
+  children,
+}: TarjetaProps): JSX.Element {
   const t = useT();
   /** Desplazamiento del arrastre en curso (transform de previsualización). */
   const [drag, setDrag] = useState<{ dx: number; dy: number } | null>(null);
@@ -82,27 +89,15 @@ export function SheetSlicer({
     }
   };
 
-  const unique = entries.map((e) => e.value);
-  const selected = entries.filter((e) => !e.hidden).map((e) => e.value);
-  const anyHidden = entries.some((e) => e.hidden);
-
-  /** Alterna un valor en la selección y reaplica (multi-selección). */
-  const toggle = (value: string): void => {
-    const set = new Set(selected);
-    if (set.has(value)) set.delete(value);
-    else set.add(value);
-    onApply([...set], unique);
-  };
-
   return (
     <section
-      class="sytue-papel border-border bg-surface absolute z-10 w-44 overflow-hidden rounded-lg border shadow-[var(--shadow-md)] select-none"
+      class={`sytue-papel border-border bg-surface absolute z-10 ${ancho} overflow-hidden rounded-lg border shadow-[var(--shadow-md)] select-none`}
       style={{
         left: `${x}px`,
         top: `${y}px`,
         transform: drag ? `translate(${drag.dx}px, ${drag.dy}px)` : undefined,
       }}
-      aria-label={t('slicer.card.label', { field })}
+      aria-label={label}
     >
       {/* Cabecera: asa de arrastre + borrar filtro + eliminar. */}
       <div
@@ -114,7 +109,7 @@ export function SheetSlicer({
         onPointerUp={() => onPointerEnd(true)}
         onPointerCancel={() => onPointerEnd(false)}
       >
-        <EditorIcon name="slicer" size="sm" />
+        <EditorIcon name={icon} size="sm" />
         <span class="text-text min-w-0 flex-1 truncate text-xs font-medium" title={field}>
           {field}
         </span>
@@ -123,9 +118,9 @@ export function SheetSlicer({
           class={`hover:bg-bg-subtle inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm disabled:pointer-events-none disabled:opacity-40 ${FOCUS_RING}`}
           aria-label={t('slicer.clear')}
           title={t('slicer.clear')}
-          disabled={!anyHidden}
+          disabled={!filtrado}
           onPointerDown={(e) => e.stopPropagation()}
-          onClick={() => onApply(unique, unique)}
+          onClick={onClear}
         >
           <EditorIcon name="filterOff" size="sm" />
         </button>
@@ -141,6 +136,64 @@ export function SheetSlicer({
         </button>
       </div>
 
+      {children}
+    </section>
+  );
+}
+
+export interface SheetSlicerProps {
+  slicer: Slicer;
+  /** Nombre del campo (cabecera de la columna) o su letra si no hay cabecera. */
+  field: string;
+  /** Valores únicos de la columna con su estado de exclusión. */
+  entries: SlicerEntry[];
+  /** Hay un autofiltro que cubre la columna, o la tabla dinámica sigue en la hoja (si
+   *  no, la tarjeta queda inerte). */
+  active: boolean;
+  /** Factor del zoom CSS de la rejilla (ctx.ui.zoom/100): corrige los deltas del puntero. */
+  zoom: number;
+  onMove: (x: number, y: number) => void;
+  /** Aplica una nueva selección (visibles) sobre el conjunto de valores únicos. */
+  onApply: (selected: string[], unique: string[]) => void;
+  onRemove: () => void;
+}
+
+export function SheetSlicer({
+  slicer,
+  field,
+  entries,
+  active,
+  zoom,
+  onMove,
+  onApply,
+  onRemove,
+}: SheetSlicerProps): JSX.Element {
+  const t = useT();
+  const unique = entries.map((e) => e.value);
+  const selected = entries.filter((e) => !e.hidden).map((e) => e.value);
+  const anyHidden = entries.some((e) => e.hidden);
+
+  /** Alterna un valor en la selección y reaplica (multi-selección). */
+  const toggle = (value: string): void => {
+    const set = new Set(selected);
+    if (set.has(value)) set.delete(value);
+    else set.add(value);
+    onApply([...set], unique);
+  };
+
+  return (
+    <TarjetaSegmentacion
+      slicer={slicer}
+      label={t('slicer.card.label', { field })}
+      field={field}
+      icon="slicer"
+      ancho="w-44"
+      filtrado={anyHidden}
+      zoom={zoom}
+      onMove={onMove}
+      onClear={() => onApply(unique, unique)}
+      onRemove={onRemove}
+    >
       {!active ? (
         <div class="sytue-meta-dense px-2 py-3">
           {t(slicer.pivot ? 'slicer.pivotInactive' : 'slicer.inactive')}
@@ -183,6 +236,6 @@ export function SheetSlicer({
           </div>
         </>
       )}
-    </section>
+    </TarjetaSegmentacion>
   );
 }

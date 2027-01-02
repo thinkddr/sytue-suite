@@ -318,8 +318,9 @@ func TestUnaBusquedaSeRecuerdaCuandoSeQuedaQuieta(t *testing.T) {
 // ---- Densidad ----
 
 func TestLaFilaCompactaEsMasBajaYCabeEnElla(t *testing.T) {
-	if AltoFilaCompacta >= AltoFilaConversacion() {
-		t.Fatalf("compacta %v, cómoda %v", AltoFilaCompacta, AltoFilaConversacion())
+	// `py-1!` + 22 + 18 + `border-b`: 49, medidos en Chromium.
+	if AltoFilaCompacta != 49 {
+		t.Fatalf("la fila compacta mide %v y las clases de la web dan 49", AltoFilaCompacta)
 	}
 	b, _, _ := buzonConVentana(t, servicioConTodas(), fyne.NewSize(1280, 800))
 	guardado := almacenAjustesFalso{}

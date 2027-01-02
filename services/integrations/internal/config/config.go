@@ -309,6 +309,11 @@ func loadProviderOAuthEnv(l *pcfg.Loader, dst map[string]OAuthClient) map[string
 			keys:   []string{"microsoft-teams", "microsoft-teams-rooms", "microsoft-teams-chat"},
 		},
 		{
+			id:     l.Get("ZOOM_OAUTH_CLIENT_ID"),
+			secret: l.Get("ZOOM_OAUTH_CLIENT_SECRET"),
+			keys:   []string{"zoom-rooms"},
+		},
+		{
 			id:     l.Get("SLACK_OAUTH_CLIENT_ID"),
 			secret: l.Get("SLACK_OAUTH_CLIENT_SECRET"),
 			keys:   []string{"slack", "slack-rooms", "slack-chat"},

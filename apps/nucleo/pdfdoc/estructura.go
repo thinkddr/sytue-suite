@@ -13,18 +13,19 @@ import (
 
 // Elem es un elemento del árbol de estructura lógica (ISO 32000-1, 14.7): lo que un lector
 // de pantalla recorre en vez de adivinar el orden de lectura desde la posición del texto.
-// Los tipos son los estándar (Document, H1-H6, P, L, LI, Lbl, LBody, Table, TR, TH, TD,
-// Figure, Link, Span, BlockQuote): ninguno necesita /RoleMap.
+// Los tipos son los estándar (Document, Sect, H1-H6, P, L, LI, Lbl, LBody, Table, TR, TH, TD,
+// Figure, Link, Span, BlockQuote, Reference, Note): ninguno necesita /RoleMap.
 type Elem struct {
 	Tipo  string
 	padre *Elem
 
-	alt, lang        string
+	alt, lang, id    string
 	scope            string // TH: «Row», «Column» o «Both»
 	colSpan, rowSpan int
 	hijos            []hijo
 	obj              int
-	reg              bool // ya figura entre los hijos de su padre
+	caja             [4]float64 // Figure: su sitio en la página, si se sabe
+	reg              bool       // ya figura entre los hijos de su padre
 }
 
 // hijo es una entrada de /K: otro elemento, un tramo de contenido marcado (MCID de una
@@ -45,7 +46,7 @@ type anotacion struct {
 	obj, key int
 }
 
-// enlace es un destino saliente ya validado, con el texto que se pinta sobre él.
+// enlace es un destino saliente ya validado, o «#» y un Destino, con el texto que se pinta sobre él.
 type enlace struct {
 	uri   string
 	texto string
@@ -91,7 +92,7 @@ func (d *Doc) contenedor() *Elem { return d.pila[len(d.pila)-1] }
 // actual y registra su MCID como hijo de e y en el ParentTree de la página.
 func (d *Doc) abrirMC(e *Elem) {
 	p := d.cur
-	if p.abierto == e {
+	if d.mudo || p.abierto == e {
 		return
 	}
 	d.cerrarMC()
@@ -104,7 +105,7 @@ func (d *Doc) abrirMC(e *Elem) {
 }
 
 func (d *Doc) cerrarMC() {
-	if p := d.cur; p.abierto != nil {
+	if p := d.cur; p.abierto != nil && !d.mudo {
 		p.contenido.WriteString("EMC\n")
 		p.abierto = nil
 	}
@@ -116,6 +117,10 @@ func (d *Doc) artefacto(escribir func(b *strings.Builder)) {
 	d.cerrarMC()
 	var b strings.Builder
 	escribir(&b)
+	if d.mudo {
+		d.cur.contenido.WriteString(b.String())
+		return
+	}
 	if b.Len() > 0 {
 		d.cur.contenido.WriteString("/Artifact BMC\n" + b.String() + "EMC\n")
 	}
@@ -160,6 +165,7 @@ type emisor struct {
 	s      *salida
 	pag    map[*pagina]int
 	duenos map[*anotacion]*Elem // elemento Link de cada anotación, para el ParentTree
+	ids    []string             // los que llevan identificador, para el IDTree
 }
 
 func (em *emisor) asignar(e *Elem) {
@@ -210,19 +216,32 @@ func (em *emisor) emitir(e *Elem, padre int) {
 	if e.lang != "" {
 		b.WriteString(" /Lang " + cadena(e.lang))
 	}
-	if e.scope != "" || e.colSpan > 1 || e.rowSpan > 1 {
-		b.WriteString(" /A << /O /Table")
-		if e.scope != "" {
-			b.WriteString(" /Scope /" + e.scope)
-		}
-		if e.colSpan > 1 {
-			b.WriteString(" /ColSpan " + strconv.Itoa(e.colSpan))
-		}
-		if e.rowSpan > 1 {
-			b.WriteString(" /RowSpan " + strconv.Itoa(e.rowSpan))
-		}
-		b.WriteString(" >>")
+	if e.id != "" {
+		b.WriteString(" /ID " + cadena(e.id))
+		em.ids = append(em.ids, cadena(e.id)+" "+strconv.Itoa(e.obj)+" 0 R")
 	}
+	b.WriteString(e.atributos())
 	b.WriteString(" >>")
 	em.s.objs[e.obj-1] = []byte(b.String())
+}
+
+// atributos son los de una figura (su sitio en la página) o los de una celda.
+func (e *Elem) atributos() string {
+	if e.caja != [4]float64{} {
+		return " /A << /O /Layout /Placement /Block /BBox [" + ftoa(e.caja[0]) + " " + ftoa(e.caja[1]) + " " + ftoa(e.caja[2]) + " " + ftoa(e.caja[3]) + "] >>"
+	}
+	if e.scope == "" && e.colSpan <= 1 && e.rowSpan <= 1 {
+		return ""
+	}
+	out := " /A << /O /Table"
+	if e.scope != "" {
+		out += " /Scope /" + e.scope
+	}
+	if e.colSpan > 1 {
+		out += " /ColSpan " + strconv.Itoa(e.colSpan)
+	}
+	if e.rowSpan > 1 {
+		out += " /RowSpan " + strconv.Itoa(e.rowSpan)
+	}
+	return out + " >>"
 }

@@ -1,17 +1,21 @@
-PDF alusta loppuun, selaimessasi.
+PDF alusta loppuun selaimessasi ja natiivisovelluksissa.
 
-• Korosta, alleviivaa, kommentoi ja piirrä asiakirjaan.
-• Lomakkeet: täytä kenttiä tai luo omia.
-• Yhdistä, poimi, kierrä, numeroi ja lisää vesileima.
-• Allekirjoituspaneeli, pysyvä peittäminen ja salasanalla suojatut asiakirjat.
-• Nopea katseluohjelma jäsennyksellä, pikkukuvilla, haulla ja zoomauksella sivun tai leveyden mukaan.
-• Merkinnät: korostus, alleviivaus, yliviivaus, kommentit, piirrokset, muodot, nuolet ja leimat.
-• Tekstiruudut, mittaukset ja alueen tilannekuvat.
-• Lomakkeet: täytä olemassa olevia kenttiä tai lisää omia.
-• Asiakirjojen allekirjoituspaneeli.
-• Pysyvä peittäminen: merkitsemäsi sisältö katoaa tiedostosta, ei vain näkymästä.
-• Sivut: yhdistä, poimi, poista, kierrä, numeroi (myös Bates), ylä- ja alatunnisteet.
-• Vesileima, tausta ja muokattavat metatiedot.
-• Salasanalla suojatut asiakirjat ja oikeudet.
+• Lue mukavasti, korosta, kommentoi, piirrä, mittaa ja vertaa asiakirjoja.
+• Allekirjoita varmenteellasi, pyydä ulkoisia allekirjoituksia ja tarkista sulkulista.
+• Visuaalinen sivujärjestäjä: yhdistä, jaa, lomita, vihkotaitto, rajaa ja vesileimaa.
+• Lomakkeet, pysyvä peittäminen, OCR, salasanat ja täysi tuki laitteen holville.
+• Nopea katselin jäsennyksellä, pikkukuvilla, korostetulla haulla, paluulla edelliseen kohtaan, jatkamisella viime kohdasta, tummalla ja sepiapaperilla, automaattivierityksellä ja esitystilalla.
+• Merkinnät: korostus, alleviivaus, yliviivaus, ketjukommentit, vapaapiirto, muodot, nuolet, omat leimat sekä viivan, täytön ja läpinäkyvyyden säädöt.
+• Tekstikehykset, etäisyys- ja pinta-alamittaukset, aluekaappaukset ja kuvien poiminta.
+• Lomakkeet: täytä olemassa olevia kenttiä tai luo ja muokkaa omia.
+• Digitaaliset allekirjoitukset: allekirjoita järjestelmäsi varmenteella (myös hyväksytyt leimat) ja pyydä allekirjoituksia organisaatiosi sisältä tai ulkopuolelta.
+• Allekirjoitusten tarkistuspaneeli valinnaisella OCSP/CRL-sulkulistahaulla ja EU:n luottamusluettelon tuella.
+• Pysyvä peittäminen: merkitsemäsi katoaa itse tiedostosta, ei vain näkymästä.
+• Visuaalinen sivujärjestäjä: yhdistä, jaa tiedostoiksi, poimi, poista, järjestä, kierrä, lomita, halkaise aukeamat, monta sivua arkille ja vihkotaitto.
+• Visuaalinen rajaus tai automaattinen valkoisten marginaalien poisto, sivunumerointi (myös Bates), ylä- ja alatunnisteet, vesileimat, taustat ja muokattavat metatiedot.
+• Kahden PDF-tiedoston rinnakkaisvertailu ja valittujen sivujen tulostus.
+• OCR-tekstitaso skannattujen PDF-tiedostojen hakuun (kun organisaatiosi ottaa Sytue AI:n käyttöön).
+• Salasanalla suojatut asiakirjat ja tarkat käyttöoikeudet.
+• Täysi laitekohtainen tuki salatun Drive-holvisi PDF-tiedostoille: suojaa, peitä, allekirjoita, vertaa ja varmenna poistumatta laitteeltasi.
 
 Salattu siirron aikana (TLS 1.3). Sytuen infrastruktuuri sijaitsee EU:ssa. Ulkoisten palvelujen sijainti riippuu niiden tarjoajasta.

@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -116,5 +118,59 @@ func TestLoQueContestanConfirmarYCancelarEsLoQueLeeLaWeb(t *testing.T) {
 	}
 	if _, nombres := claves(cancelado("")); len(nombres) != 0 {
 		t.Errorf("scheduled.cancel sin borrador contesta las claves %v", nombres)
+	}
+}
+
+// VISTO EN ROJO: salía «luis@obra.example» a secas, y con «Prado» a medio escribir no se
+// guardaba el borrador.
+func TestLoCompuestoEnLaWebLlevaLosNombres(t *testing.T) {
+	in := composeInput{
+		From: "Ada@example.org", FromName: "Ada Lovelace", Subject: "Obra",
+		To: []string{`"Prado, Luis" <luis@obra.example>`, "ana@obra.example"}, Bcc: []string{`"Zoë" <zoe@obra.example>`},
+	}
+	s, err := in.salida("ada@example.org")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.DeNombre != "Ada Lovelace" || s.Nombres["luis@obra.example"] != "Prado, Luis" || s.Nombres["zoe@obra.example"] != "Zoë" ||
+		!slices.Equal(s.Para, []string{"luis@obra.example", "ana@obra.example"}) || !slices.Equal(s.Cco, []string{"zoe@obra.example"}) {
+		t.Errorf("sin los nombres: %+v", s)
+	}
+	// El nombre de la persona no es el del alias.
+	in.From = "ventas@example.org"
+	if s, _ := in.salida("ada@example.org"); s.DeNombre != "" {
+		t.Errorf("el alias sale como %q", s.DeNombre)
+	}
+	in.To = append(in.To, "Prado")
+	if _, err := in.salida("ada@example.org"); err == nil {
+		t.Error("se envía a «Prado», que no es una dirección")
+	}
+	in.Draft = true
+	if s, err := in.salida("ada@example.org"); err != nil || len(s.Para) != 2 {
+		t.Errorf("con una dirección a medias no se guarda el borrador: %v %v", s.Para, err)
+	}
+}
+
+func TestLaVistaDelMensajeLlevaNombresEInvitacion(t *testing.T) {
+	ics := "BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nEND:VCALENDAR\r\n"
+	crudo := func(calendario string) io.ReadCloser {
+		return io.NopCloser(strings.NewReader("From: a@example.org\r\nTo: \"Prado, Luis\" <Luis@obra.example>\r\nMIME-Version: 1.0\r\n" +
+			"Content-Type: multipart/mixed; boundary=X\r\n\r\n--X\r\nContent-Type: text/plain\r\n\r\nHola\r\n" +
+			"--X\r\nContent-Type: text/calendar; method=REQUEST; name=invite.ics\r\n\r\n" + calendario + "\r\n--X--\r\n"))
+	}
+	v, _, err := viewOf(t.Context(), crudo(ics), 1<<20, -1)
+	if err != nil || v.Names["luis@obra.example"] != "Prado, Luis" || strings.TrimSpace(v.Calendar) != strings.TrimSpace(ics) {
+		t.Errorf("%v %+v", err, v)
+	}
+	if n := len(v.Attachments); n != 1 || v.Attachments[0].Size != int64(len(ics)) {
+		t.Errorf("el .ics deja de contarse como adjunto: %+v", v.Attachments)
+	}
+	// Bajarlo como adjunto da sus bytes, y uno enorme no viaja en la vista.
+	if _, cuerpo, err := viewOf(t.Context(), crudo(ics), 1<<20, 0); err != nil || string(cuerpo) != ics {
+		t.Errorf("%v %q", err, cuerpo)
+	}
+	grande := strings.Repeat("X", maxCalendar+1)
+	if v, _, err := viewOf(t.Context(), crudo(grande), 1<<20, -1); err != nil || v.Calendar != "" || v.Attachments[0].Size != int64(len(grande)) {
+		t.Errorf("%v, %d de calendario", err, len(v.Calendar))
 	}
 }

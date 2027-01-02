@@ -9,11 +9,10 @@ if (!import.meta.env.DEV) return new Response(null, { status: 404 });
 
 const q = Astro.url.searchParams;
 const compositor = q.get('modo') === 'compositor';
-const forma = q.get('forma') === 'carril' ? 'carril' : 'marco';
 ---
 
 {compositor ? (
-  <Compositor forma={forma} paneles={q.get('paneles') === '1'} hilo={q.get('hilo') === '1'} />
+  <Compositor paneles={q.get('paneles') === '1'} hilo={q.get('hilo') === '1'} />
 ) : (
   <Banco />
 )}

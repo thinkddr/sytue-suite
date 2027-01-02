@@ -282,7 +282,7 @@ export const en = {
   'error.code.invalidAction': 'That action can’t be applied to several records at once.',
   'error.code.noIds': 'Select at least one record.',
   'error.code.invalidBasesConnection':
-    'That Sytue Bases connection isn’t valid for the ERP: it may have been revoked, have expired, or belong to another product or organisation.',
+    'That Sytue Dashboards connection isn’t valid for the ERP: it may have been revoked, have expired, or belong to another product or organisation.',
   'error.code.attachmentType': 'Upload a PDF, an image (JPEG, PNG or WebP) or an e-invoice XML.',
   'error.code.attachmentTooLarge': 'The file is larger than 10 MB.',
   'error.code.aiUnavailable': 'Sytue AI isn’t available right now. Try again in a moment.',

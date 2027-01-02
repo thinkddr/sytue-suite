@@ -24,6 +24,7 @@ func (c *Client) BootstrapRecovery(ctx context.Context, uia mautrix.UIACallback)
 	if c.closed.Load() {
 		return "", ErrClosed
 	}
+	c.clearSSSSMetadataCache()
 	machine := c.crypto.Machine()
 	pending, err := c.prepareRecoverySetup(ctx)
 	if err != nil {
@@ -68,6 +69,7 @@ func (c *Client) Recover(ctx context.Context, recoveryKey string) error {
 	if c.closed.Load() {
 		return ErrClosed
 	}
+	c.clearSSSSMetadataCache()
 	machine := c.crypto.Machine()
 	key, err := c.recoveryStorageKey(ctx, recoveryKey)
 	if err != nil {
@@ -160,6 +162,7 @@ func (c *Client) resetRecovery(ctx context.Context, uia mautrix.UIACallback, esc
 	if c.closed.Load() {
 		return "", ErrClosed
 	}
+	c.clearSSSSMetadataCache()
 	if c.cfg.Bootstrap.StorageProduct != "" {
 		return "", ErrResetUnsupported
 	}

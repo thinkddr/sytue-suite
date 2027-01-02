@@ -22,9 +22,9 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
-// El diálogo de la TABLA DINÁMICA, como `PivotModal.tsx`: el origen y el destino, y las
+// El diálogo de la TABLA DINÁMICA, como `PivotModal.tsx`: el origen y el destino, las
 // cuatro zonas —Filtros, Columnas, Filas y Valores— con sus campos y las opciones de
-// cada uno. No calcula nada: manda `pivot` con la definición, como la web.
+// cada uno, y su diseño. No calcula nada: manda `pivot` con la definición, como la web.
 
 // zonasDinamica son las cuatro zonas, en el orden de la web.
 var zonasDinamica = []struct{ id, clave string }{
@@ -33,10 +33,25 @@ var zonasDinamica = []struct{ id, clave string }{
 
 // Las opciones de los selectores del diálogo, con su clave.
 var (
-	gruposDinamica  = []string{"none", "years", "quarters", "months", "days", "range"}
+	gruposDinamica  = []string{"none", "years", "quarters", "months", "days", "range", "items"}
 	mostrarDinamica = map[string]string{
 		"normal": "pivot.show.normal", "pctGrand": "pivot.show.pctGrand", "pctCol": "pivot.show.pctCol",
 		"pctRow": "pivot.show.pctRow", "pctParent": "pivot.show.pctParent",
+		"pctParentCol": "pivot.show.pctParentCol", "pctParentOf": "pivot.show.pctParentOf", "pctOf": "pivot.show.pctOf",
+		"diff": "pivot.show.diff", "pctDiff": "pivot.show.pctDiff", "running": "pivot.show.running",
+		"pctRunning": "pivot.show.pctRunning", "rankAsc": "pivot.show.rankAsc", "rankDesc": "pivot.show.rankDesc",
+		"index": "pivot.show.index",
+	}
+	filtrosDinamica = map[string]string{
+		"top": "sheet.cond.topN", "bottom": "sheet.cond.bottomN",
+		"topPct": "pivot.where.topPct", "bottomPct": "pivot.where.bottomPct",
+		"topSum": "pivot.where.topSum", "bottomSum": "pivot.where.bottomSum",
+		"gt": "filtro.op.gt", "ge": "filtro.op.ge", "lt": "filtro.op.lt", "le": "filtro.op.le",
+		"eq": "filtro.op.eq", "ne": "filtro.op.ne", "between": "filtro.op.between", "notBetween": "filtro.op.notBetween",
+	}
+	rotulosPorTexto = map[string]string{
+		"is": "filtro.op.eq", "isNot": "filtro.op.ne", "begins": "filtro.op.begins", "notBegins": "pivot.text.notBegins",
+		"ends": "filtro.op.ends", "notEnds": "pivot.text.notEnds", "contains": "filtro.op.contains", "notContains": "filtro.op.notContains",
 	}
 	fnDinamica = map[string]string{
 		"sum": "query.agg.sum", "count": "pivot.agg.count", "avg": "query.agg.avg", "max": "query.agg.max",
@@ -67,24 +82,6 @@ func (lz *Lienzo) botonDinamica(c *editor.Contexto) *editor.BotonCinta {
 	b := editor.NuevoBotonCinta(iconos.EdTabla, c.Traducir("data.pivot"), func() { lz.abrirDinamica(c) })
 	b.Inerte = c.SoloLectura
 	return b
-}
-
-// botonesActualizar son «Actualizar» y «Actualizar todo» del grupo de datos externos.
-// Aquí solo actualizan tablas dinámicas: el ancla dentro de una, esa; todas, todas.
-//
-// ponytail: los datos externos todavía no llegan a este lienzo; cuando lleguen, estos
-// dos botones los actualizan también, como en la web.
-func (lz *Lienzo) botonesActualizar(c *editor.Contexto) [2]*editor.BotonCinta {
-	hay := len(lz.Libro.Dinamicas()) > 0
-	uno := editor.NuevoBotonCinta(iconos.EdActualizar, c.Traducir("data.refreshCurrent"), func() {
-		s := lz.Rejilla.sel
-		if d := lz.Libro.DinamicaEn(s.C, s.F); d != nil {
-			c.Mandar(CmdDinamicaAct, d.Name)
-		}
-	})
-	todos := editor.NuevoBotonCinta(iconos.EdActualizarTodo, c.Traducir("data.refreshAll"), func() { c.Mandar(CmdDinamicaAct, "") })
-	uno.Inerte, todos.Inerte = !hay || c.SoloLectura, !hay || c.SoloLectura
-	return [2]*editor.BotonCinta{uno, todos}
 }
 
 // borradorDinamica es `newPivotDraft`: una definición nueva con el destino dos columnas
@@ -129,11 +126,14 @@ func (lz *Lienzo) abrirDinamica(c *editor.Contexto) {
 	rehacer = func() {
 		zonas.Objects = lz.zonasDinamica(c, f, cv.Size().Width, rehacer)
 		zonas.Refresh()
-		pie.Objects = lz.pieDinamica(c, f, func() { dlg.Cerrar() })
-		pie.Refresh()
+		f.alValidar()
 		if dlg != nil {
 			dlg.Recolocar()
 		}
+	}
+	f.alValidar = func() {
+		pie.Objects = lz.pieDinamica(c, f, func() { dlg.Cerrar() })
+		pie.Refresh()
 	}
 	origen.AlCambiar(func(t string) { f.d.Source = t; rehacer() })
 	destino.AlCambiar(func(t string) { f.d.Anchor = t; rehacer() })
@@ -161,6 +161,8 @@ type formDinamica struct {
 	d        analisis.Dinamica
 	abierto  string
 	editando bool
+	// alValidar repinta solo el pie: lo llama lo que se escribe, para no perder el cursor.
+	alValidar func()
 }
 
 // copiaDinamica es una copia sin compartir listas: el borrador se edita sin tocar el
@@ -182,11 +184,15 @@ func copiaDinamica(d analisis.Dinamica) analisis.Dinamica {
 }
 
 // valido es el `valid` de la web: rangos que se leen, un origen con encabezados y
-// algún campo puesto.
-func (f *formDinamica) valido(cabeceras []string) bool {
+// algún campo puesto, y los calculados que se entienden.
+func (f *formDinamica) valido(cabeceras []string, rejilla [][]formula.Value) bool {
 	_, ok1 := formula.ParseRangeRef(f.d.Source)
 	_, ok2 := formula.ParseRangeRef(f.d.Anchor)
-	return ok1 && ok2 && len(cabeceras) > 0 && len(f.d.Rows)+len(f.d.Cols)+len(f.d.Values) > 0
+	mal := func(v analisis.ValorDinamica) bool {
+		return v.Formula != "" && !analisis.CalculoVale(v.Formula, nombresPropios(rejilla))
+	}
+	return ok1 && ok2 && len(cabeceras) > 0 && len(f.d.Rows)+len(f.d.Cols)+len(f.d.Values) > 0 &&
+		!slices.ContainsFunc(f.d.Values, mal) && !f.sinPromedio() && f.elementosValen(rejilla)
 }
 
 // cabecerasDinamica son los nombres de los campos del origen (la primera fila) y lo leído.
@@ -208,7 +214,7 @@ func (lz *Lienzo) cabecerasDinamica(c *editor.Contexto, f *formDinamica) ([]stri
 // pieDinamica son las acciones: actualizar y quitar (al editar) a la izquierda, y
 // cancelar y crear o aplicar a la derecha.
 func (lz *Lienzo) pieDinamica(c *editor.Contexto, f *formDinamica, cerrar func()) []fyne.CanvasObject {
-	cab, _ := lz.cabecerasDinamica(c, f)
+	cab, rejilla := lz.cabecerasDinamica(c, f)
 	var izq []fyne.CanvasObject
 	if f.editando {
 		nombre := f.d.Name
@@ -222,7 +228,7 @@ func (lz *Lienzo) pieDinamica(c *editor.Contexto, f *formDinamica, cerrar func()
 		rotulo = c.Traducir("action.apply")
 	}
 	crear := ui.NuevoBoton(rotulo, func() {
-		if !f.valido(cab) {
+		if !f.valido(cab, rejilla) {
 			return
 		}
 		d := copiaDinamica(f.d)
@@ -237,12 +243,11 @@ func (lz *Lienzo) pieDinamica(c *editor.Contexto, f *formDinamica, cerrar func()
 		c.Mandar(CmdDinamica, string(b))
 		cerrar()
 	}).Con(ui.Primario, ui.TallaSM)
-	crear.Inerte = !f.valido(cab)
+	crear.Inerte = !f.valido(cab, rejilla)
 	return append(izq, ui.NuevoBoton(c.Traducir("action.cancel"), cerrar).Con(ui.Secundario, ui.TallaSM), crear)
 }
 
-// zonasDinamica es lo que depende del origen: las cuatro zonas (o el aviso) y las tres
-// casillas de los totales.
+// zonasDinamica es lo que depende del origen: las cuatro zonas (o el aviso) y el diseño.
 func (lz *Lienzo) zonasDinamica(c *editor.Contexto, f *formDinamica, ventana float32, rehacer func()) []fyne.CanvasObject {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	cab, rejilla := lz.cabecerasDinamica(c, f)
@@ -259,26 +264,10 @@ func (lz *Lienzo) zonasDinamica(c *editor.Contexto, f *formDinamica, ventana flo
 	if len(f.d.Rows)+len(f.d.Cols)+len(f.d.Values) == 0 {
 		out = append(out, ui.NuevoParrafo(c.Traducir("pivot.empty"), tema.TextoSM, ui.Normal, "text-subtle", v))
 	}
-	casilla := func(clave string, puesto *bool, poner func(*bool)) fyne.CanvasObject {
-		ca := ui.NuevaCasilla(c.Traducir(clave), func(si bool) {
-			if si {
-				poner(nil)
-			} else {
-				no := false
-				poner(&no)
-			}
-			rehacer()
-		})
-		ca.Marcada = puesto == nil || *puesto
-		return ca
+	if f.sinPromedio() {
+		out = append(out, ui.NuevoParrafo(c.Traducir("pivot.calcItem.fn"), tema.TextoXS, ui.Normal, "danger-text", v))
 	}
-	// `flex flex-wrap gap-x-4 gap-y-1.5`: en un teléfono no caben en una fila.
-	envoltura := ui.RejillaTarjetas(ventana, tema.Espacio(1.5), ui.Cortes{1, 3})
-	out = append(out, container.New(&envoltura,
-		casilla("pivot.grandRows", f.d.GrandRows, func(b *bool) { f.d.GrandRows = b }),
-		casilla("pivot.grandCols", f.d.GrandCols, func(b *bool) { f.d.GrandCols = b }),
-		casilla("pivot.subtotals", f.d.Subtotals, func(b *bool) { f.d.Subtotals = b }),
-	))
+	out = append(out, f.diseno(c, ventana, rehacer)...)
 	return []fyne.CanvasObject{container.New(ui.Columna{Hueco: huecoDialogoDinamica}, out...)}
 }
 
@@ -312,12 +301,6 @@ func (lz *Lienzo) zonaDinamica(c *editor.Contexto, f *formDinamica, z, clave str
 	rejilla [][]formula.Value, rehacer func(), v tema.Variante,
 ) fyne.CanvasObject {
 	filas := []fyne.CanvasObject{ui.NuevoParrafo(c.Traducir(clave), tema.TextoXS, ui.Medio, "text", v)}
-	nombreCampo := func(campo int) string {
-		if campo < len(cab) {
-			return cab[campo]
-		}
-		return c.Traducir("common.columnN", i18n.Vars{"n": campo + 1})
-	}
 	n := len(f.d.Values)
 	if z != "values" {
 		n = len(f.camposDe(z))
@@ -329,23 +312,23 @@ func (lz *Lienzo) zonaDinamica(c *editor.Contexto, f *formDinamica, z, clave str
 		var quitar func()
 		var opciones fyne.CanvasObject
 		if z == "values" {
-			vr := f.d.Values[i]
-			nombre = vr.Name
-			if nombre == "" {
-				nombre = c.Traducir("pivot.valueOf", i18n.Vars{"fn": c.Traducir(fnDinamica[vr.Fn]), "field": nombreCampo(vr.Field)})
+			nombre = f.nombresValores(c, cab)[i]
+			sitios := make([]int, n)
+			for k := range sitios {
+				sitios[k] = k
 			}
-			mover = func(dir int) { f.d.Values = moverEn(f.d.Values, i, dir) }
-			quitar = func() { f.d.Values = slices.Delete(slices.Clone(f.d.Values), i, i+1) }
+			mover = func(dir int) { f.d.DefDinamica = f.d.ConValores(moverEn(sitios, i, dir)) }
+			quitar = func() { f.d.DefDinamica = f.d.ConValores(slices.Delete(sitios, i, i+1)) }
 			if f.abierto == id {
-				opciones = lz.opcionesValor(c, f, i, rehacer)
+				opciones = lz.opcionesValor(c, f, i, cab, rejilla, rehacer)
 			}
 		} else {
 			campos := f.camposDe(z)
-			nombre = nombreCampo(campos[i].Field)
+			nombre = nombreCampoDinamica(c, cab, campos[i].Field)
 			mover = func(dir int) { f.ponerCampos(z, moverEn(f.camposDe(z), i, dir)) }
 			quitar = func() { f.ponerCampos(z, slices.Delete(slices.Clone(f.camposDe(z)), i, i+1)) }
 			if f.abierto == id {
-				opciones = lz.opcionesCampo(c, f, z, i, rejilla, rehacer)
+				opciones = lz.opcionesCampo(c, f, z, i, cab, rejilla, rehacer)
 			}
 		}
 		filas = append(filas, filaCampo(c, nombre, i, n, func() {
@@ -357,13 +340,19 @@ func (lz *Lienzo) zonaDinamica(c *editor.Contexto, f *formDinamica, z, clave str
 			rehacer()
 		}, func(dir int) { mover(dir); f.abierto = ""; rehacer() }, func() { quitar(); f.abierto = ""; rehacer() }, opciones, v))
 	}
-	anadir := ui.NuevoSelector(append([]string{c.Traducir("pivot.addField")}, cab...), func(k int) {
-		if k <= 0 {
+	campos := append([]string{c.Traducir("pivot.addField")}, cab...)
+	if z == "values" {
+		campos = append(campos, c.Traducir("pivot.calc.add"))
+	}
+	anadir := ui.NuevoSelector(campos, func(k int) {
+		switch {
+		case k <= 0:
 			return
-		}
-		if z == "values" {
+		case k > len(cab):
+			f.anadirCalculo(c, cab)
+		case z == "values":
 			f.d.Values = append(slices.Clone(f.d.Values), analisis.ValorDinamica{Field: k - 1, Fn: "sum"})
-		} else {
+		default:
 			f.ponerCampos(z, append(slices.Clone(f.camposDe(z)), analisis.CampoDinamica{Field: k - 1}))
 		}
 		rehacer()
@@ -438,7 +427,9 @@ func selectorDe(c *editor.Contexto, valores, claves []string, actual string, ele
 
 // opcionesCampo son las de un campo de filas, columnas o filtros: agrupar, el orden
 // (salvo en filtros), el intervalo si se agrupan números, y los elementos que se ven.
-func (lz *Lienzo) opcionesCampo(c *editor.Contexto, f *formDinamica, z string, i int, rejilla [][]formula.Value, rehacer func()) fyne.CanvasObject {
+func (lz *Lienzo) opcionesCampo(c *editor.Contexto, f *formDinamica, z string, i int, cab []string,
+	rejilla [][]formula.Value, rehacer func(),
+) fyne.CanvasObject {
 	campo := f.camposDe(z)[i]
 	poner := func(nuevo analisis.CampoDinamica) {
 		l := slices.Clone(f.camposDe(z))
@@ -447,6 +438,8 @@ func (lz *Lienzo) opcionesCampo(c *editor.Contexto, f *formDinamica, z string, i
 	}
 	grupo := "none"
 	switch {
+	case campo.Groups != nil:
+		grupo = "items"
 	case campo.Bin != nil:
 		grupo = "range"
 	case campo.Date != "":
@@ -457,8 +450,11 @@ func (lz *Lienzo) opcionesCampo(c *editor.Contexto, f *formDinamica, z string, i
 		claves[k] = "pivot.group." + g
 	}
 	arriba := []fyne.CanvasObject{etiquetado(c.Traducir("pivot.group"), selectorDe(c, gruposDinamica, claves, grupo, func(g string) {
-		campo.Date, campo.Bin = "", nil
+		// Los ocultos eran de la otra agrupación.
+		campo.Date, campo.Bin, campo.Groups, campo.Hidden, campo.Calc = "", nil, nil, nil, nil
 		switch {
+		case g == "items":
+			campo.Groups = []analisis.GrupoDinamica{}
 		case g == "range":
 			campo.Bin = &analisis.Intervalo{Start: 0, End: 100, Step: 10}
 		case g != "none":
@@ -481,58 +477,283 @@ func (lz *Lienzo) opcionesCampo(c *editor.Contexto, f *formDinamica, z string, i
 	}
 	filas := []fyne.CanvasObject{container.New(&ui.Rejilla{Fijas: 2, Hueco: huecoZona}, arriba...)}
 	if campo.Bin != nil {
-		trio := make([]fyne.CanvasObject, 0, 3)
-		for k, clave := range []string{"pivot.bin.start", "pivot.bin.end", "pivot.bin.step"} {
-			e := ui.NuevaEntrada("").ConPropia(campoPanel)
-			e.PonerTexto(formula.FormatNumber([]float64{campo.Bin.Start, campo.Bin.End, campo.Bin.Step}[k]))
-			e.AlCambiar(func(t string) {
-				x, err := strconv.ParseFloat(strings.TrimSpace(t), 64)
-				if err != nil || (k == 2 && x <= 0) {
-					return
-				}
-				b := *f.camposDe(z)[i].Bin
-				switch k {
-				case 0:
-					b.Start = x
-				case 1:
-					b.End = x
-				default:
-					b.Step = x
-				}
-				actual := f.camposDe(z)[i]
-				actual.Bin = &b
-				poner(actual)
-			})
-			trio = append(trio, etiquetado(c.Traducir(clave), e))
-		}
-		filas = append(filas, container.New(&ui.Rejilla{Fijas: 3, Hueco: huecoZona}, trio...))
-	}
-	claves2, rotulos := analisis.ElementosDinamica(rejilla, campo, rotulosDinamica(func(k string, x i18n.Vars) string { return c.Traducir(k, x) }))
-	casillas := make([]fyne.CanvasObject, 0, len(claves2))
-	for k, clave := range claves2 {
-		ca := ui.NuevaCasilla(rotulos[k], func(si bool) {
+		filas = append(filas, porTramos(c, *campo.Bin, func(b analisis.Intervalo) {
 			actual := f.camposDe(z)[i]
-			oculto := slices.DeleteFunc(slices.Clone(actual.Hidden), func(x string) bool { return x == clave })
-			if !si {
-				oculto = append(oculto, clave)
-			}
-			if len(oculto) == 0 {
-				oculto = nil
-			}
-			actual.Hidden = oculto
+			actual.Bin = &b
 			poner(actual)
+		}))
+	}
+	if campo.Groups != nil {
+		filas = append(filas, porMano(c, campo, rejilla, func(l []analisis.GrupoDinamica) {
+			campo.Groups, campo.Hidden = l, nil
+			poner(campo)
+			rehacer()
+		}))
+	}
+	if z != "filters" {
+		filas = append(filas, porRotulo(c, campo, poner, rehacer), porFecha(c, campo, poner, rehacer))
+	}
+	if z != "filters" && len(f.d.Values) > 0 {
+		filas = append(filas, porValor(c, campo, f.nombresValores(c, cab), poner, rehacer)...)
+	}
+	if z != "filters" && grupo == "none" {
+		filas = append(filas, f.elementosCalculados(c, campo, rejilla, poner, rehacer)...)
+	}
+	filas = append(filas, queSeVen(c, rejilla, campo, func(oculto []string) {
+		actual := f.camposDe(z)[i]
+		actual.Hidden = oculto
+		poner(actual)
+	}))
+	return container.New(ui.Columna{Hueco: huecoZona}, filas...)
+}
+
+// porTramos son las tres casillas de un campo agrupado por intervalos: de dónde, hasta dónde
+// y de cuánto en cuánto.
+func porTramos(c *editor.Contexto, b analisis.Intervalo, poner func(analisis.Intervalo)) fyne.CanvasObject {
+	trio := make([]fyne.CanvasObject, 0, 3)
+	for k, clave := range []string{"pivot.bin.start", "pivot.bin.end", "pivot.bin.step"} {
+		trio = append(trio, entradaNumero(c, clave, []float64{b.Start, b.End, b.Step}[k], func(x float64) {
+			switch {
+			case k == 0:
+				b.Start = x
+			case k == 1:
+				b.End = x
+			case x <= 0:
+				return
+			default:
+				b.Step = x
+			}
+			poner(b)
+		}))
+	}
+	return container.New(&ui.Rejilla{Fijas: 3, Hueco: huecoZona}, trio...)
+}
+
+// queSeVen son los elementos de un campo, con una casilla cada uno.
+func queSeVen(c *editor.Contexto, rejilla [][]formula.Value, campo analisis.CampoDinamica, poner func(ocultos []string)) fyne.CanvasObject {
+	claves, rotulos := elementosDeCampo(c, rejilla, campo)
+	ocultos := campo.Hidden
+	casillas := make([]fyne.CanvasObject, 0, len(claves))
+	for k, clave := range claves {
+		ca := ui.NuevaCasilla(rotulos[k], func(si bool) {
+			ocultos = slices.DeleteFunc(slices.Clone(ocultos), func(x string) bool { return x == clave })
+			if !si {
+				ocultos = append(ocultos, clave)
+			}
+			if len(ocultos) == 0 {
+				ocultos = nil
+			}
+			poner(ocultos)
 		})
 		ca.Marcada = !slices.Contains(campo.Hidden, clave)
 		casillas = append(casillas, ca)
 	}
 	lista := topeAlto(tema.Espacio(28)-2*(tema.Borde+tema.Espacio(1.5)), container.New(ui.Columna{}, casillas...))
-	filas = append(filas, etiquetado(c.Traducir("pivot.items"), recuadroCon("surface", lista)))
-	return container.New(ui.Columna{Hueco: huecoZona}, filas...)
+	return etiquetado(c.Traducir("pivot.items"), recuadroCon("surface", lista))
 }
 
-// opcionesValor son las de un campo de valores: cómo se resume, cómo se muestra, su
-// formato y su nombre.
-func (lz *Lienzo) opcionesValor(c *editor.Contexto, f *formDinamica, i int, rehacer func()) fyne.CanvasObject {
+// nombreCampoDinamica es el nombre de un campo del origen.
+func nombreCampoDinamica(c *editor.Contexto, cab []string, campo int) string {
+	if campo < len(cab) {
+		return cab[campo]
+	}
+	return c.Traducir("common.columnN", i18n.Vars{"n": campo + 1})
+}
+
+// nombresValores son los de los campos de valores: el suyo o «Suma de Importe».
+func (f *formDinamica) nombresValores(c *editor.Contexto, cab []string) []string {
+	out := make([]string, len(f.d.Values))
+	for i, v := range f.d.Values {
+		out[i] = v.Nombre(rotulosDinamica(traductor(c)),
+			func(campo int) string { return nombreCampoDinamica(c, cab, campo) })
+	}
+	return out
+}
+
+// elementosDeCampo son los elementos de un campo: sus claves y sus textos.
+func elementosDeCampo(c *editor.Contexto, rejilla [][]formula.Value, campo analisis.CampoDinamica) (claves, rotulos []string) {
+	return analisis.ElementosDinamica(rejilla, campo, rotulosDinamica(traductor(c)))
+}
+
+// entradaNumero es el `<Input type="number">` del diálogo: solo avisa de lo que es un número.
+func entradaNumero(c *editor.Contexto, clave string, valor float64, poner func(float64)) fyne.CanvasObject {
+	e := ui.NuevaEntrada("").ConPropia(campoPanel)
+	e.PonerTexto(numeroEditable(&valor))
+	e.AlCambiar(func(t string) {
+		if x, ok := numeroEstricto(t); ok {
+			poner(x)
+		}
+	})
+	return etiquetado(c.Traducir(clave), e)
+}
+
+// selectorTextos es un `<Select size="sm">` de textos ya escritos, con el elegido.
+func selectorTextos(textos []string, elegido int, elegir func(int)) *ui.Selector {
+	s := ui.NuevoSelector(textos, elegir).Con(ui.CampoSM)
+	s.Elegida = max(0, elegido)
+	return s
+}
+
+// porValor es `ByValue`: el orden y el filtro de un campo por lo que da uno de los valores.
+func porValor(c *editor.Contexto, campo analisis.CampoDinamica, valores []string,
+	poner func(analisis.CampoDinamica), rehacer func(),
+) []fyne.CanvasObject {
+	orden, op := 0, 0
+	claves := append(make([]string, 0, 1+len(analisis.FiltrosPorValor)), "pivot.where.none")
+	if campo.By != nil {
+		orden = *campo.By + 1
+	}
+	for i, x := range analisis.FiltrosPorValor {
+		claves = append(claves, filtrosDinamica[x])
+		if campo.Where != nil && campo.Where.Op == x {
+			op = i + 1
+		}
+	}
+	for i, k := range claves {
+		claves[i] = c.Traducir(k)
+	}
+	cambiar := func(w *analisis.FiltroPorValor) {
+		campo.Where = w
+		poner(campo)
+	}
+	primera := container.New(&ui.Rejilla{Fijas: 2, Hueco: huecoZona},
+		etiquetado(c.Traducir("sheet.sort.by"), selectorTextos(append([]string{c.Traducir("pivot.sortBy.item")}, valores...), orden, func(k int) {
+			campo.By = nil
+			if k > 0 {
+				k--
+				campo.By = &k
+			}
+			poner(campo)
+			rehacer()
+		})),
+		etiquetado(c.Traducir("pivot.where"), selectorTextos(claves, op, func(k int) {
+			if k == 0 {
+				cambiar(nil)
+			} else {
+				cambiar(filtroPorDefecto(campo.Where, analisis.FiltrosPorValor[k-1]))
+			}
+			rehacer()
+		})))
+	w := campo.Where
+	if w == nil {
+		return []fyne.CanvasObject{primera}
+	}
+	con := func(cambio func(*analisis.FiltroPorValor)) {
+		x := *campo.Where
+		cambio(&x)
+		cambiar(&x)
+	}
+	clave, entre := "common.value", w.M != nil
+	switch {
+	case entre:
+		clave = "pivot.bin.start"
+	case w.Op == "top" || w.Op == "bottom":
+		clave = "filtro.count"
+	case strings.HasSuffix(w.Op, "Pct"):
+		clave = "filtro.percent"
+	}
+	fila := []fyne.CanvasObject{
+		etiquetado(c.Traducir("common.values"), selectorTextos(valores, w.By, func(k int) {
+			con(func(x *analisis.FiltroPorValor) { x.By = k })
+		})),
+		entradaNumero(c, clave, w.N, func(n float64) { con(func(x *analisis.FiltroPorValor) { x.N = n }) }),
+	}
+	if entre {
+		fila = append(fila, entradaNumero(c, "pivot.bin.end", *w.M, func(n float64) { con(func(x *analisis.FiltroPorValor) { x.M = &n }) }))
+	}
+	return []fyne.CanvasObject{primera, container.New(&ui.Rejilla{Fijas: len(fila), Hueco: huecoZona}, fila...)}
+}
+
+// filtroPorDefecto es el filtro con esa condición, con las cifras que ya tenía o las de Excel.
+func filtroPorDefecto(antes *analisis.FiltroPorValor, op string) *analisis.FiltroPorValor {
+	w := analisis.FiltroPorValor{Op: op, N: 100}
+	if op == "top" || op == "bottom" {
+		w.N = 10
+	}
+	if antes != nil {
+		w.By, w.N = antes.By, antes.N
+	}
+	if op == "between" || op == "notBetween" {
+		m := w.N
+		if antes != nil && antes.M != nil {
+			m = *antes.M
+		}
+		w.M = &m
+	}
+	return &w
+}
+
+// basesDinamica son los campos de filas y de columnas, contra los que se calcula un valor.
+func (f *formDinamica) basesDinamica() []analisis.CampoDinamica {
+	return append(slices.Clone(f.d.Rows), f.d.Cols...)
+}
+
+// opcionesBase es `BaseOptions`: el campo base y, si se compara, su elemento.
+func (f *formDinamica) opcionesBase(c *editor.Contexto, i int, cab []string, rejilla [][]formula.Value, rehacer func()) []fyne.CanvasObject {
+	vr, bases := f.d.Values[i], f.basesDinamica()
+	poner := func(b analisis.BaseDinamica) {
+		l := slices.Clone(f.d.Values)
+		l[i].Base = &b
+		f.d.Values = l
+		rehacer()
+	}
+	puesta := -1
+	nombres := make([]string, len(bases))
+	for k, x := range bases {
+		nombres[k] = nombreCampoDinamica(c, cab, x.Field)
+		switch {
+		case x.Groups != nil:
+			nombres[k] += " (" + c.Traducir("pivot.group.items") + ")"
+		case x.Date != "":
+			nombres[k] += " (" + c.Traducir("pivot.group."+x.Date) + ")"
+		}
+		if puesta < 0 && vr.Base != nil && vr.Base.Es(x) {
+			puesta = k
+		}
+	}
+	quita := 0
+	if puesta < 0 { // la base ya no está en la tabla: se dice y no se elige otra sola
+		nombres, quita = append([]string{"—"}, nombres...), 1
+	}
+	deCampo := etiquetado(c.Traducir("pivot.base.field"), selectorTextos(nombres, puesta, func(k int) {
+		if k -= quita; k >= 0 {
+			poner(bases[k].Base())
+		}
+	}))
+	if !slices.Contains(analisis.MostrarConElemento, vr.Show) {
+		return []fyne.CanvasObject{deCampo}
+	}
+	textos, elegido := []string{c.Traducir("pivot.base.prev"), c.Traducir("pivot.base.next")}, 0
+	var claves []string
+	if puesta >= 0 {
+		var rotulos []string
+		claves, rotulos = elementosDeCampo(c, rejilla, bases[puesta])
+		textos = append(textos, rotulos...)
+		switch {
+		case vr.Base.Item != nil:
+			elegido = slices.Index(claves, *vr.Base.Item) + 2
+		case vr.Base.To == "next":
+			elegido = 1
+		}
+	}
+	s := selectorTextos(textos, elegido, func(k int) {
+		b := bases[puesta].Base()
+		if k == 1 {
+			b.To = "next"
+		} else if k > 1 {
+			b.Item = &claves[k-2]
+		}
+		poner(b)
+	})
+	s.Inerte(puesta < 0)
+	return []fyne.CanvasObject{deCampo, etiquetado(c.Traducir("pivot.base.item"), s)}
+}
+
+// opcionesValor son las de un campo de valores: cómo se resume, cómo se muestra y contra
+// qué, su formato y su nombre.
+func (lz *Lienzo) opcionesValor(c *editor.Contexto, f *formDinamica, i int, cab []string,
+	rejilla [][]formula.Value, rehacer func(),
+) fyne.CanvasObject {
 	vr := f.d.Values[i]
 	poner := func(x analisis.ValorDinamica) {
 		l := slices.Clone(f.d.Values)
@@ -566,19 +787,39 @@ func (lz *Lienzo) opcionesValor(c *editor.Contexto, f *formDinamica, i int, reha
 		x.Name = map[bool]string{false: t}[strings.TrimSpace(t) == ""]
 		poner(x)
 	})
-	return container.New(&ui.Rejilla{Fijas: 2, Hueco: huecoZona},
-		etiquetado(c.Traducir("pivot.fn"), selectorDe(c, analisis.FuncionesDinamica, claves, vr.Fn, func(fn string) {
+	var controles []fyne.CanvasObject
+	if vr.Formula != "" {
+		controles = f.campoFormula(c, f.d.Values[i].Formula, nombresPropios(rejilla), "pivot.calc.bad", func(t string) {
+			l := slices.Clone(f.d.Values)
+			l[i].Formula = t
+			f.d.Values = l
+		})
+	} else {
+		controles = append(controles, etiquetado(c.Traducir("pivot.fn"), selectorDe(c, analisis.FuncionesDinamica, claves, vr.Fn, func(fn string) {
 			x := f.d.Values[i]
 			x.Fn = fn
 			poner(x)
 			rehacer()
-		})),
+		})))
+	}
+	controles = append(controles,
 		etiquetado(c.Traducir("pivot.show"), selectorDe(c, analisis.MostrarDinamica, mostrar, show, func(s string) {
 			x := f.d.Values[i]
 			x.Show = map[bool]string{false: s}[s == "normal"]
+			if !slices.Contains(analisis.MostrarConBase, s) {
+				x.Base = nil
+			} else if b := f.basesDinamica(); x.Base == nil && len(b) > 0 {
+				base := b[0].Base()
+				x.Base = &base
+			}
 			poner(x)
 			rehacer()
 		})),
+	)
+	if slices.Contains(analisis.MostrarConBase, vr.Show) {
+		controles = append(controles, f.opcionesBase(c, i, cab, rejilla, rehacer)...)
+	}
+	controles = append(controles,
 		etiquetado(c.Traducir("pivot.format"), selectorDe(c, ids, cls, fmtID, func(id string) {
 			x := f.d.Values[i]
 			x.Fmt = nil
@@ -590,6 +831,7 @@ func (lz *Lienzo) opcionesValor(c *editor.Contexto, f *formDinamica, i int, reha
 		})),
 		etiquetado(c.Traducir("common.name"), nombre),
 	)
+	return container.New(&ui.Rejilla{Fijas: 2, Hueco: huecoZona}, controles...)
 }
 
 // anchoCero deja que su hijo encoja hasta nada: es el `min-w-0` que permite a un

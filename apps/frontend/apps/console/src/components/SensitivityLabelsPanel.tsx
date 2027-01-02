@@ -26,6 +26,7 @@ import {
 } from '@sytue/ui';
 import type { Locale } from '@sytue/i18n';
 import { colorDeUsuario } from '@sytue/config';
+import { useSesionCaida } from '@sytue/shell';
 import SensitivityLabelWizard from './SensitivityLabelWizard.js';
 import { useT } from '../i18n/index.js';
 import type { SensitivityLabel } from '../lib/types.js';
@@ -41,6 +42,7 @@ interface SensitivityLabelsPanelProps {
 function Inner({ locale, labels, live }: SensitivityLabelsPanelProps) {
   const t = useT(locale);
   const toast = useToast();
+  const sesion = useSesionCaida({ locale, enOtraPestana: false });
   const [items, setItems] = useState<SensitivityLabel[]>(
     [...labels].sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name)),
   );
@@ -61,9 +63,10 @@ function Inner({ locale, labels, live }: SensitivityLabelsPanelProps) {
   async function remove(l: SensitivityLabel) {
     setBusyId(l.id);
     try {
-      const res = await fetch(`/api/admin/sensitivity-labels/${encodeURIComponent(l.id)}`, {
+      const res = await sesion.mandar(`/api/admin/sensitivity-labels/${encodeURIComponent(l.id)}`, {
         method: 'DELETE',
       });
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       setItems((prev) => prev.filter((x) => x.id !== l.id));
       setConfirmDel(null);
@@ -204,7 +207,10 @@ function Inner({ locale, labels, live }: SensitivityLabelsPanelProps) {
 
       <ConfirmDialog
         open={Boolean(confirmDel)}
-        onClose={() => setConfirmDel(null)}
+        onClose={() => {
+          sesion.olvidar();
+          setConfirmDel(null);
+        }}
         onConfirm={() => {
           if (confirmDel) void remove(confirmDel);
         }}
@@ -225,6 +231,7 @@ function Inner({ locale, labels, live }: SensitivityLabelsPanelProps) {
             </p>
           </>
         ) : null}
+        {sesion.aviso}
       </ConfirmDialog>
     </SettingsShell>
   );

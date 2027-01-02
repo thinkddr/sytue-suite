@@ -6,6 +6,10 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const el: AppCatalog<typeof en> = {
+  'notebook.review': 'Επισκόπηση σημειωματαρίου',
+  'notebook.titles': 'Διπλοί τίτλοι',
+  'notebook.bodies': 'Διπλό κείμενο',
+  'notebook.untagged': 'Χωρίς ετικέτες',
   'tasks.title': 'Εργασίες',
   'tasks.cancelled': 'Ακυρωμένες',
   'tasks.empty.open': 'Δεν υπάρχουν εκκρεμείς εργασίες',
@@ -143,7 +147,7 @@ export const el: AppCatalog<typeof en> = {
   'notebook.title': 'Όνομα',
   'layout.label': 'Διάταξη',
   'layout.tree': 'Δέντρο',
-  'layout.tree.hint': 'Σημειώσεις σε δέντρο αριστερά, η σημείωση δεξιά. Η προεπιλογή.',
+  'layout.tree.hint': 'Σημειώσεις σε δέντρο αριστερά, η σημείωση δεξιά.',
   'tree.rename': 'Μετονομασία',
   'tree.newInside': 'Νέα σημείωση μέσα',
   'tree.unnest': 'Έξοδος από τη γονική',

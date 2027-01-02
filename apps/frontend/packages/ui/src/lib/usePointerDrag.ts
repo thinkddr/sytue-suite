@@ -40,6 +40,8 @@ export interface UsePointerDragOptions<TData = unknown> {
   onCancel?: (data: TData, e: PointerEvent) => void;
   /** Desplazador de la lista o lienzo: se recorre al acercar el arrastre a sus bordes. */
   scrollContainer?: () => HTMLElement | null;
+  /** Los botones del ratón con los que se arrastra; si no se dice, solo el principal. */
+  botones?: readonly number[];
   /** Lista virtualizada: el gesto sobrevive al desmontaje del asa que lo inició. */
   documentEvents?: boolean;
 }
@@ -201,7 +203,9 @@ export function usePointerDrag<TData = unknown>(opciones: UsePointerDragOptions<
 
   const iniciarArrastre = useCallback(
     (e: PointerEvent, data: TData) => {
-      if (e.button !== 0 || (e.pointerType && !e.isPrimary) || dragRef.current) return false;
+      const { botones = [0] } = opcionesRef.current;
+      if (!botones.includes(e.button) || (e.pointerType && !e.isPrimary) || dragRef.current)
+        return false;
       e.preventDefault();
       e.stopPropagation();
       const target = e.currentTarget as HTMLElement | null;

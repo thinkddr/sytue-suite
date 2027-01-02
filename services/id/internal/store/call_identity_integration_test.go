@@ -36,6 +36,7 @@ func (f *identityCallRevoker) MinimumSubjectVersion(_ context.Context, actor, te
 }
 
 func TestCallIdentityRevokesBeforeGroupCommitAndRecoversRollback(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	user := seedUser(ctx, t, st, "current-group@acme.example")
 	org, err := st.CreateOrg(ctx, nil, domain.Organization{Slug: "current-groups", Name: "Acme"})
@@ -96,6 +97,7 @@ func TestCallIdentityRevokesBeforeGroupCommitAndRecoversRollback(t *testing.T) {
 }
 
 func TestCallIdentityCoversSCIMDynamicGroupsAndRoleWriters(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	user := seedUser(ctx, t, st, "dynamic-current@acme.example")
 	org, err := st.CreateOrg(ctx, nil, domain.Organization{Slug: "dynamic-calls", Name: "Acme"})
@@ -181,6 +183,7 @@ func TestCallIdentityCoversSCIMDynamicGroupsAndRoleWriters(t *testing.T) {
 }
 
 func TestCallIdentitySQLImporterCannotBypassRevocation(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	user := seedUser(ctx, t, st, "import-current@acme.example")
 	org, err := st.CreateOrg(ctx, nil, domain.Organization{Slug: "import-calls", Name: "Acme"})
@@ -204,6 +207,7 @@ func TestCallIdentitySQLImporterCannotBypassRevocation(t *testing.T) {
 }
 
 func TestCallIdentityOrganizationMergePreservesBothScopeFences(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	user := seedUser(ctx, t, st, "merge-call-identity@acme.example")
 	source, err := st.CreateOrg(ctx, nil, domain.Organization{Slug: "identity-source", Name: "Source"})

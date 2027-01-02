@@ -11,6 +11,7 @@ import (
 )
 
 func TestAtomicBatchJournalRetainsAllOriginalIntentsBeforeAnyPublication(t *testing.T) {
+	t.Parallel()
 	plan, _, _, _ := inputReadbackFixture(t)
 	root, err := captureBatchPublication(t.Context(), plan)
 	if err != nil || root.State != StateStaging || !root.Captured || root.Root != nil || root.Target != plan.data.root.Target {
@@ -30,6 +31,7 @@ func TestAtomicBatchJournalRetainsAllOriginalIntentsBeforeAnyPublication(t *test
 }
 
 func TestAtomicBatchJournalCapturedMissingIntentNeverRepairsOrErasesRoot(t *testing.T) {
+	t.Parallel()
 	plan, _, _, _ := inputReadbackFixture(t)
 	root, err := captureBatchPublication(t.Context(), plan)
 	if err != nil {
@@ -50,6 +52,7 @@ func TestAtomicBatchJournalCapturedMissingIntentNeverRepairsOrErasesRoot(t *test
 }
 
 func TestAtomicBatchJournalInterruptedIntentCaptureRetainsBatchID(t *testing.T) {
+	t.Parallel()
 	plan, _, _, _ := inputReadbackFixture(t)
 	root, err := captureBatchPublication(t.Context(), plan)
 	if err != nil {
@@ -70,6 +73,7 @@ func TestAtomicBatchJournalInterruptedIntentCaptureRetainsBatchID(t *testing.T) 
 }
 
 func TestAtomicBatchJournalUsesExistingVerifiedCaptureAndRejectsForeignBatch(t *testing.T) {
+	t.Parallel()
 	plan, reader, files, pointers := inputReadbackFixture(t)
 	proofs := make([]VerifiedInputContent, len(pointers))
 	for i, pointer := range pointers {

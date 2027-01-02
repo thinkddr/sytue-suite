@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/sistema/escritorio"
@@ -68,7 +69,12 @@ func TestLosBotonesLlevanTexto(t *testing.T) {
 	}
 	ponerBotones(t, true, true)
 	for _, tipo := range []string{tipoCorreo, "rooms.message", tipoRecordatorio} {
-		for _, x := range a.accionesDe(api.HubNotification{Type: tipo}, true) {
+		n := api.HubNotification{Type: tipo}
+		if tipo == "rooms.message" {
+			n.Source = "rooms"
+			n.URL = "https://rooms.example/rooms/acme/channels/c1"
+		}
+		for _, x := range a.accionesDe(n, true) {
 			if x.Titulo == "" || strings.Contains(x.Titulo, "shell.") {
 				t.Errorf("%s: el botón %q dice %q", tipo, x.ID, x.Titulo)
 			}
@@ -166,5 +172,57 @@ func TestPosponerDesdeElAviso(t *testing.T) {
 	n.Params["start"] = "2027-01-01T10:00:00Z"
 	if err := a.posponer(n); err == nil {
 		t.Error("un recordatorio que ya no está pendiente se da por pospuesto")
+	}
+}
+
+func TestSoloSeRespondeEnUnAvisoDeRoomsConCanal(t *testing.T) {
+	a := nuevoAvisosBarra(traductorPrueba(t), nil)
+	a.alActuar = map[string]func(api.HubNotification, string, string) bool{
+		"rooms.message": func(api.HubNotification, string, string) bool { return true },
+	}
+	ponerBotones(t, true, true)
+	for _, caso := range []struct {
+		ruta      string
+		respuesta bool
+	}{
+		{"/rooms/acme/?connect-external=1&service=slack", false},
+		{"/rooms/acme/?connect-external=1&service=microsoft-teams", false},
+		{"/rooms/acme/?connect-external=1&service=google-chat", false},
+		{"/rooms/acme/?connect-external=1&service=zoom", false},
+		{"/rooms/?connect-external=1&service=slack&channel=otro", false},
+		{"/rooms/acme/", false},
+		{"/rooms/acme/channels/c1?message=m1", true},
+		{"/rooms/?channel=d1", true},
+	} {
+		n := api.HubNotification{Source: "rooms", Type: "rooms.message", URL: "https://rooms.example" + caso.ruta}
+		botones := a.accionesDe(n, false)
+		if len(botones) == 0 || botones[len(botones)-1].ID != AccionLeer {
+			t.Fatal("se debe poder marcar el aviso como leído")
+		}
+		if tiene := botones[0].ID == AccionResponder && botones[0].Texto; tiene != caso.respuesta {
+			t.Errorf("%s: respuesta=%t", caso.ruta, tiene)
+		}
+	}
+}
+
+func TestNoRepetirAvisoExternoDeLaMismaConsulta(t *testing.T) {
+	desde := time.Unix(100, 0)
+	b := &BarraSuite{avisos: nuevoAvisosBarra(traductorPrueba(t), nil)}
+	n := api.HubNotification{Source: "rooms", Type: "rooms.message", Read: true, URL: "https://rooms.example/rooms/acme/?connect-external=1&service=zoom", CreatedAt: desde.Add(time.Second)}
+	b.avisos.items = []api.HubNotification{n}
+	if b.RecibioAvisoExterno("zoom", desde) || b.avisos.recibioAvisoExterno("otra", "zoom", desde) {
+		t.Fatal("el enlace de acme silenció avisos fuera de su sesión")
+	}
+	if !b.avisos.recibioAvisoExterno("acme", "zoom", desde) || b.avisos.recibioAvisoExterno("acme", "slack", desde) || b.avisos.recibioAvisoExterno("acme", "zoom", desde.Add(2*time.Second)) {
+		t.Fatal("el respaldo no distingue proveedor o ventana de actividad")
+	}
+	b.avisos.items[0].Organization = "otra"
+	if b.avisos.recibioAvisoExterno("acme", "zoom", desde) {
+		t.Fatal("otra organización silenció el aviso")
+	}
+	b.avisos.items[0].Organization = ""
+	b.avisos.items[0].URL = "https://rooms.example/rooms/acme/channels/c1"
+	if b.avisos.recibioAvisoExterno("acme", "zoom", desde) {
+		t.Fatal("un directo interno silenció el externo")
 	}
 }

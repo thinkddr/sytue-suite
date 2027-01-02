@@ -60,3 +60,15 @@ export function cabecerasDeEnlace(ctx: Ctx, token: string): Record<string, strin
     ...(xff ? { 'x-forwarded-for': xff } : {}),
   };
 }
+
+/**
+ * Prepara el HTML exportado para el `<iframe sandbox>` de `/s/{token}`: los enlaces externos
+ * salen en otra pestaña (`<base target="_blank">`), mientras que las anclas internas (`#…`,
+ * como los enlaces de la tabla de contenidos) llevan `target="_self"` para desplazarse dentro
+ * del propio documento en vez de abrir una pestaña en blanco.
+ */
+export function htmlDeVistaCompartida(html: string): string {
+  return html
+    .replace('<head>', '<head><base target="_blank">')
+    .replace(/<a\b(?=[^>]*\bhref\s*=\s*["']\s*#)/gi, '<a target="_self"');
+}

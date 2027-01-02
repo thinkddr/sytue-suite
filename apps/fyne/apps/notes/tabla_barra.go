@@ -112,7 +112,7 @@ func (e *EditorNota) menuFondoCelda(disparador fyne.CanvasObject) {
 		}
 		elementos = append(elementos, el)
 	}
-	opcion(e.tr.T("editor.colorDefault", nil), "")
+	opcion(e.tr.T("editor.noBackground", nil), "")
 	elementos = append(elementos, ui.NuevoSeparadorMenu())
 	for _, c := range FondosPermitidos {
 		opcion(e.tr.T(ClavesColorEstado[c], nil), c)

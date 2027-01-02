@@ -306,6 +306,7 @@ func (b *traspaso) saltados(t *testing.T) map[string]api.MailEnvioSaltado {
 // {… Motivo:cancelando}»; sin el resolver y sin saltarla en el descubrimiento,
 // ««Programados» no abre: mail: concurrent private revisions require resolution».
 func TestUnEnvioDeOtroCatalogoSeCancelaYNoCierraProgramados(t *testing.T) {
+	t.Parallel()
 	b := nuevoTraspaso(t)
 	op := b.deOtroCatalogo(t, "Programado en Matrix", nil, nil)
 	fila, _ := b.fila(t, op)
@@ -351,6 +352,7 @@ func TestUnEnvioDeOtroCatalogoSeCancelaYNoCierraProgramados(t *testing.T) {
 // cuando no hay propio: «se canceló sin destino propio: 1 llamadas» y «se retiró
 // la fila sin destino propio».
 func TestSinDestinoPropioNoSeCancelaNada(t *testing.T) {
+	t.Parallel()
 	b := nuevoTraspaso(t)
 	op := b.deOtroCatalogo(t, "Programado en Matrix", nil, nil)
 	b.f.repo.cfg.DestinoPropio = nil
@@ -371,6 +373,7 @@ func TestSinDestinoPropioNoSeCancelaNada(t *testing.T) {
 // ««Programados» no abre sin relevo: [{… Programado en Matrix …}] <nil>» (salía
 // como programado de la bóveda).
 func TestSinTransporteNoSeCancelaNada(t *testing.T) {
+	t.Parallel()
 	b := nuevoTraspaso(t)
 	op := b.deOtroCatalogo(t, "Programado en Matrix", nil, nil)
 	b.f.repo.cfg.Submission = nil
@@ -399,6 +402,7 @@ func TestSinTransporteNoSeCancelaNada(t *testing.T) {
 // catálogo»; sin la de ensureSharedOutbound, el mismo panic en «de otro catálogo,
 // sin destino propio».
 func TestSinTransporteNingunEnvioTumbaProgramados(t *testing.T) {
+	t.Parallel()
 	for _, caso := range []struct {
 		nombre       string
 		sinFila      bool
@@ -433,6 +437,7 @@ func TestSinTransporteNingunEnvioTumbaProgramados(t *testing.T) {
 // sin mirar si se publicó, en «sin publicar»; y sin mirar las ingestas, en «con su
 // mensaje a medio publicar».
 func TestUnEnvioPropioDeLaBovedaNoSeCancelaNunca(t *testing.T) {
+	t.Parallel()
 	sinDestino := func(t *testing.T, b *traspaso, op string) { b.reescribirSin(t, op, "destino") }
 	casos := map[string]func(t *testing.T, b *traspaso) string{
 		"sin publicar": func(t *testing.T, b *traspaso) string {
@@ -494,6 +499,7 @@ func TestUnEnvioPropioDeLaBovedaNoSeCancelaNunca(t *testing.T) {
 // VISTO EN ROJO (2026-12-07), con deOtroCatalogo sin mirar las cabezas: «una fila
 // propia reescrita sin destino se canceló: 1 llamadas».
 func TestUnaFilaPropiaReescritaSinDestinoNoSeCancela(t *testing.T) {
+	t.Parallel()
 	b := nuevoTraspaso(t)
 	op := b.propio(t, "Programado en la bóveda")
 	if work, _ := b.fila(t, op); work.Destino == nil || *work.Destino != b.f.crypto.binding.Target {
@@ -516,6 +522,7 @@ func TestUnaFilaPropiaReescritaSinDestinoNoSeCancela(t *testing.T) {
 // VISTO EN ROJO (2026-12-07), con deOtroCatalogo sin mirar las escrituras: «con una
 // escritura pendiente de outbound se tomó por ajeno» y lo mismo con la de message.
 func TestUnaEscrituraPendienteNoDejaCancelar(t *testing.T) {
+	t.Parallel()
 	b := nuevoTraspaso(t)
 	op := b.deOtroCatalogo(t, "Programado en Matrix", nil, nil)
 	work, _ := b.fila(t, op)
@@ -557,6 +564,7 @@ func TestUnaEscrituraPendienteNoDejaCancelar(t *testing.T) {
 // preparado: offline: staged file is missing, changed or incomplete»; y al quitar el
 // «cancelando», «se fue de la lista sin decir que salió: {…} false».
 func TestUnEnvioDeOtroCatalogoYaSalidoDejaRastro(t *testing.T) {
+	t.Parallel()
 	for _, caso := range []string{"ya salió", "salió mientras se cancelaba", "lo canceló otro"} {
 		t.Run(caso, func(t *testing.T) {
 			b := nuevoTraspaso(t)
@@ -636,6 +644,7 @@ func TestUnEnvioDeOtroCatalogoYaSalidoDejaRastro(t *testing.T) {
 // queda como «dudoso»: {… Motivo:cancelando}» en los tres casos; tratando
 // delivery_started como reintentable, lo mismo en «empezó al cancelar».
 func TestUnEnvioEnVueloQuedaComoDudoso(t *testing.T) {
+	t.Parallel()
 	for _, caso := range []string{"sending", "uncertain", "empezó al cancelar"} {
 		t.Run(caso, func(t *testing.T) {
 			b := nuevoTraspaso(t)
@@ -666,6 +675,7 @@ func TestUnEnvioEnVueloQuedaComoDudoso(t *testing.T) {
 // canceló en el relevo: {… Generation:0 …} registros=0» y «no queda como cancelado
 // al traspasar: {… Motivo:dudoso}».
 func TestUnEnvioNoRegistradoSeRegistraYSeCancela(t *testing.T) {
+	t.Parallel()
 	b := nuevoTraspaso(t)
 	op := b.deOtroCatalogo(t, "Preparado y sin registrar", nil, func(work *outboundIntent) {
 		work.Shared, work.Receipt, work.Proposal, work.Nonce = false, nil, nil, nil
@@ -694,6 +704,7 @@ func TestUnEnvioNoRegistradoSeRegistraYSeCancela(t *testing.T) {
 // saltarla en discoverLocalOutbound, «una fila de otro catálogo cierra el
 // descubrimiento: HTTP 503 Service Unavailable en …» y lo mismo en «Programados».
 func TestSinRelevoElEnvioEsperaYSeLista(t *testing.T) {
+	t.Parallel()
 	b := nuevoTraspaso(t)
 	op := b.deOtroCatalogo(t, "Programado en Matrix", nil, nil)
 	b.relevo.caido = true
@@ -732,6 +743,7 @@ func TestSinRelevoElEnvioEsperaYSeLista(t *testing.T) {
 // VISTO EN ROJO (2026-12-07), sin guardar la propuesta antes del Control: «tras
 // perder la respuesta no queda como cancelado al traspasar: {… Motivo:}».
 func TestCancelarTrasPerderLaRespuestaNoDuplica(t *testing.T) {
+	t.Parallel()
 	b := nuevoTraspaso(t)
 	op := b.deOtroCatalogo(t, "Programado en Matrix", nil, nil)
 	b.relevo.perderRespuesta = true
@@ -761,6 +773,7 @@ func TestCancelarTrasPerderLaRespuestaNoDuplica(t *testing.T) {
 // VISTO EN ROJO (2026-12-07), sin mirar la propuesta propia en motivoCancelado:
 // «no queda el registro: {…} false».
 func TestCancelarYCaerAntesDelRegistroDejaElRegistro(t *testing.T) {
+	t.Parallel()
 	b := nuevoTraspaso(t)
 	op := b.deOtroCatalogo(t, "Programado en Matrix", nil, nil)
 	work, _ := b.fila(t, op)
@@ -793,6 +806,7 @@ func TestCancelarYCaerAntesDelRegistroDejaElRegistro(t *testing.T) {
 // canceló con el recibo actual: {… Generation:3 …} canceled=false» y «no queda como
 // cancelado al traspasar: {… Motivo:cancelando}».
 func TestUnControlMovidoSeCancelaConElReciboActual(t *testing.T) {
+	t.Parallel()
 	b := nuevoTraspaso(t)
 	op := b.deOtroCatalogo(t, "Programado en Matrix", nil, nil)
 	receipt := b.relevo.recibos[op]
@@ -820,6 +834,7 @@ func TestUnControlMovidoSeCancelaConElReciboActual(t *testing.T) {
 // VISTO EN ROJO (2026-12-07), tratando todo error como reintentable: «la fila se
 // queda para siempre» en los cuatro casos.
 func TestUnErrorPermanenteDelRelevoNoDejaLaFilaParaSiempre(t *testing.T) {
+	t.Parallel()
 	casos := map[string]func(*relevoFalso){
 		"400 en el Control":       func(r *relevoFalso) { r.errorControl = errorDelRelevo(400, "bad_request") },
 		"otro envío en el relevo": func(r *relevoFalso) { r.errorRecibo = errorDelRelevo(409, "private_mail_submission_changed") },
@@ -851,6 +866,7 @@ func TestUnErrorPermanenteDelRelevoNoDejaLaFilaParaSiempre(t *testing.T) {
 // «Programados»; sin el resolver, «lo programado de la bóveda vaciada no se
 // canceló».
 func TestUnaBovedaVaciadaCancelaSusProgramados(t *testing.T) {
+	t.Parallel()
 	b := nuevoTraspaso(t)
 	vaciada := storage.PublicationTarget{RoomID: "!boveda-vaciada:test", DeviceID: "pq-vaciada"}
 	op := b.deOtroCatalogo(t, "Programado antes de vaciar", &vaciada, nil)
@@ -875,6 +891,7 @@ func TestUnaBovedaVaciadaCancelaSusProgramados(t *testing.T) {
 // VISTO EN ROJO (2026-12-07), con DescartarEnvioSaltado borrando la fila como antes:
 // «sin relevo, se quitó: <nil>» y «sin relevo, se borró la fila».
 func TestDescartarUnaHuerfanaSinRelevoNoLaBorra(t *testing.T) {
+	t.Parallel()
 	b := nuevoTraspaso(t)
 	op := b.deOtroCatalogo(t, "Programado en Matrix", nil, nil)
 	b.relevo.caido = true
@@ -926,6 +943,7 @@ func (b *traspaso) sinRegistrar(op string, work *outboundIntent) {
 // con private_mail_delivery_in_flight, private_storage_migration_required y
 // storage_identity_changed.
 func TestUnConflictoPasajeroDelRelevoNoQuitaLaValla(t *testing.T) {
+	t.Parallel()
 	for _, code := range conflictosPasajeros {
 		t.Run(code, func(t *testing.T) {
 			b := nuevoTraspaso(t)
@@ -961,6 +979,7 @@ func TestUnConflictoPasajeroDelRelevoNoQuitaLaValla(t *testing.T) {
 // fallo pasajero más, «quitarla de la lista no la quita: HTTP 403 Forbidden en …»; con
 // el 404 como cualquier otro, «no queda como que no salió: {… Motivo:dudoso}».
 func TestElRelevoQueNoDejaRegistrarloLoDaPorNoSalido(t *testing.T) {
+	t.Parallel()
 	for _, status := range []int{403, 404} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
 			b := nuevoTraspaso(t)
@@ -1004,6 +1023,7 @@ func TestElRelevoQueNoDejaRegistrarloLoDaPorNoSalido(t *testing.T) {
 // compartiera: «la bóveda nueva lo da como pendiente de enviar: [{…}]» y «no se
 // canceló en el relevo».
 func TestUnaBovedaVaciadaCancelaLoQueNoLlegoAPublicar(t *testing.T) {
+	t.Parallel()
 	b := nuevoTraspaso(t)
 	vaciada := storage.PublicationTarget{RoomID: "!boveda-vaciada:test", DeviceID: "pq-vaciada"}
 	op := b.deOtroCatalogo(t, "Preparado antes de vaciar", &vaciada, func(work *outboundIntent) {

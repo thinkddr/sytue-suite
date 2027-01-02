@@ -10,7 +10,6 @@ import (
 	"image/color"
 	"io"
 	"path"
-	"regexp"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -21,6 +20,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/eml"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
@@ -48,8 +48,8 @@ type Guardador interface {
 var _ Guardador = (*api.Drive)(nil)
 
 var (
-	tipoFirma   = regexp.MustCompile(`^application/(pgp-signature|(x-)?pkcs7-signature)$`)
-	nombreFirma = regexp.MustCompile(`(?i)^(signature\.asc|smime\.p7s)$`)
+	tipoFirma   = expresion.Perezosa(`^application/(pgp-signature|(x-)?pkcs7-signature)$`)
+	nombreFirma = expresion.Perezosa(`(?i)^(signature\.asc|smime\.p7s)$`)
 )
 
 // EsFirmaDeSobre es `esFirmaDeSobre`: la firma criptográfica del mensaje (PGP o
@@ -60,28 +60,53 @@ func EsFirmaDeSobre(a eml.Adjunto) bool {
 	return tipoFirma.MatchString(tipo) || nombreFirma.MatchString(a.Nombre)
 }
 
+// EsAvisoDeEntrega reconoce la cabecera Content-Type de un informe de entrega
+// (RFC 3464: `multipart/report; report-type=delivery-status`), sin mirar el texto
+// del mensaje, que llega en cualquiera de los 26 idiomas de la cuenta.
+func EsAvisoDeEntrega(contentType string) bool {
+	tipo, params := eml.ParseContentType(contentType)
+	return tipo == "multipart/report" && strings.EqualFold(params["report-type"], "delivery-status")
+}
+
+// EsInformeDeEntrega reconoce la parte técnica de un aviso de entrega que leen los
+// programas (RFC 3464 y RFC 6533): lleva el «failed» o «delayed» de cada destinatario
+// —en un aviso de retraso agrupado, un bloque por dirección—, no un fichero que abrir.
+// El texto para la persona va en la parte anterior, en cualquiera de los 26 idiomas.
+func EsInformeDeEntrega(a eml.Adjunto) bool {
+	tipo, params := eml.ParseContentType(a.Tipo)
+	switch tipo {
+	case "message/delivery-status", "message/global-delivery-status":
+		return true
+	case "multipart/report":
+		return strings.EqualFold(params["report-type"], "delivery-status")
+	default:
+		return false
+	}
+}
+
 // AdjuntoVisible es un adjunto que se ENSEÑA, con su posición en el mensaje: la
-// descarga va por posición, y renumerar tras quitar las firmas bajaría otro.
+// descarga va por posición, y renumerar tras quitar las firmas o informes bajaría otro.
 type AdjuntoVisible struct {
 	Indice int
 	eml.Adjunto
 }
 
-// Visibles son los adjuntos menos las firmas de sobre.
+// Visibles son los adjuntos menos las firmas de sobre y los informes de entrega.
 func Visibles(as []eml.Adjunto) []AdjuntoVisible {
 	return VisiblesEnHTML(as, "")
 }
 
-// VisiblesEnHTML son los adjuntos menos las firmas de sobre y las imágenes `cid:`
-// incrustadas que ya se pintan dentro del cuerpo HTML, conservando el índice original.
+// VisiblesEnHTML son los adjuntos menos las firmas de sobre, los informes de entrega
+// (`message/delivery-status`) y las imágenes `cid:` incrustadas que ya se pintan
+// dentro del cuerpo HTML, conservando el índice original.
 func VisiblesEnHTML(as []eml.Adjunto, htmlCuerpo string) []AdjuntoVisible {
 	htmlMin := strings.ToLower(htmlCuerpo)
 	var out []AdjuntoVisible
 	for i, a := range as {
-		if EsFirmaDeSobre(a) {
+		if EsFirmaDeSobre(a) || EsInformeDeEntrega(a) {
 			continue
 		}
-		if htmlMin != "" && a.Inline && a.CID != "" {
+		if htmlMin != "" && a.CID != "" {
 			cid := strings.ToLower(strings.Trim(strings.TrimSpace(a.CID), "<>"))
 			if cid != "" && strings.Contains(htmlMin, "cid:"+cid) {
 				continue
@@ -197,8 +222,13 @@ func (b *Buzon) guardarEnDrive(m Mensaje, a AdjuntoVisible) {
 			desc := t.T("reader.saveToDriveFailedDescription", i18n.Vars{"name": nombre})
 			// Si el Drive de la bóveda no abrió por algo que reintentar no arregla (sin la
 			// clave en el dispositivo, el Drive aún sin pasar a la bóveda), se dice eso.
-			if m := b.motivoDrive(err); m != "" {
+			m := b.motivoDrive(err)
+			if m != "" {
 				desc = t.T(m, nil)
+			}
+			if m == claveDriveSinClave && b.Entrar != nil {
+				b.pedirEntrar(t.T("reader.saveToDriveFailed", nil), desc)
+				return
 			}
 			b.P.Avisar(ui.AvisoPeligro, t.T("reader.saveToDriveFailed", nil), desc)
 			return
@@ -208,42 +238,69 @@ func (b *Buzon) guardarEnDrive(m Mensaje, a AdjuntoVisible) {
 	})
 }
 
+// claveDriveSinClave es el texto de cuando lo que falta es la clave de la bóveda: se arregla
+// entrando otra vez en Sytue ID.
+const claveDriveSinClave = "drive.vaultSignIn"
+
+// pedirEntrar avisa de un fallo con el botón que va a por la clave. Si al final no se entra, el
+// aviso vuelve: lo que faltaba sigue faltando.
+func (b *Buzon) pedirEntrar(titulo, desc string) {
+	b.avisarConAccion(ui.AvisoPeligro, titulo, desc, "drive.signInAgain", func() {
+		pedir(b, func(ctx context.Context) (struct{}, error) { return struct{}{}, b.Entrar(ctx) },
+			func(_ struct{}, err error) {
+				if err != nil {
+					b.pedirEntrar(titulo, desc)
+				}
+			})
+	})
+}
+
 func claveAdjunto(id string, i int) string { return id + "#" + numero(i+1) }
 
 // ---- Las piezas ----
 
 // Medidas de la hoja del bloque de adjuntos y del pie:
 //
-//	bloque   `mt-6 border-t pt-4`, el rótulo en `sytue-overline mb-2`, la lista
-//	         `flex-col gap-2` y cada fila `flex items-center gap-2`
-//	enlace   `border rounded-md bg-bg-subtle px-3 py-2 text-sm gap-3`: nombre, tamaño
-//	         en `text-subtle` y la flecha de 16
-//	pie      `mt-4 flex flex-wrap gap-2`: Responder y Reenviar fantasma `sm`, y el
-//	         enlace del original `px-3 py-1.5 text-sm gap-2 text-muted`
+//	bloque   `mt-6 border-t pt-4`, el rótulo en `sytue-overline mb-2.5` y la lista, `grid
+//	         grid-cols-1 gap-2 sm:grid-cols-2`
+//	adjunto  `rounded-lg border bg-surface-sunken/50 p-2.5`, `flex flex-wrap gap-2`: el enlace
+//	         (`flex-1 basis-48 gap-2.5`: la insignia de 36, el nombre sobre el tamaño y la
+//	         flecha de 16) y sus acciones, juntas a la derecha
+//	pie      `mt-4 flex flex-wrap gap-2 border-t pt-3`: Responder y Reenviar fantasma
+//	         `sm`, y el enlace del original `px-2.5 py-1 text-xs gap-1.5 text-subtle`
 const (
 	aireAdjuntos    float32 = 6 * 0.25 * tema.Rem
 	rellenoAdjuntos float32 = 4 * 0.25 * tema.Rem
-	bajoRotuloAdj   float32 = 2 * 0.25 * tema.Rem
+	bajoRotuloAdj   float32 = 2.5 * 0.25 * tema.Rem
 	huecoAdjuntos   float32 = 2 * 0.25 * tema.Rem
-	// bajoEnlaceAdjunto es el `gap-y-1` de la fila de un adjunto cuando envuelve.
-	bajoEnlaceAdjunto float32 = 1 * 0.25 * tema.Rem
-	margenXEnlace     float32 = 3 * 0.25 * tema.Rem
-	margenYEnlace     float32 = 2 * 0.25 * tema.Rem
-	huecoEnlace       float32 = 3 * 0.25 * tema.Rem
-	aireAcciones      float32 = 4 * 0.25 * tema.Rem
-	margenYOriginal   float32 = 1.5 * 0.25 * tema.Rem
-	huecoOriginal     float32 = 2 * 0.25 * tema.Rem
-	tallaFlecha       float32 = 16
+	rellenoAdjunto  float32 = 2.5 * 0.25 * tema.Rem
+	// baseEnlace es el `basis-48`: con menos, las acciones bajan de renglón.
+	baseEnlace    float32 = 48 * 0.25 * tema.Rem
+	huecoEnlace   float32 = 2.5 * 0.25 * tema.Rem
+	entreAcciones float32 = 1 * 0.25 * tema.Rem
+	// La caja de «trae adjuntos», `px-3 py-2`.
+	margenXEnlace   float32 = 3 * 0.25 * tema.Rem
+	margenYEnlace   float32 = 2 * 0.25 * tema.Rem
+	aireAcciones    float32 = 4 * 0.25 * tema.Rem
+	rellenoAcciones float32 = 3 * 0.25 * tema.Rem
+	huecoAcciones   float32 = 2 * 0.25 * tema.Rem
+	huecoOriginal   float32 = 2 * 0.25 * tema.Rem
+	tallaFlecha     float32 = 16
 )
 
-// AltoEnlaceAdjunto es el enlace de un adjunto: `py-2` y la línea de `text-sm`, con
-// su borde (en pantalla táctil sube al suelo de 44 dp por WCAG 2.5.5).
-var AltoEnlaceAdjunto = 2*tema.Borde + 2*margenYEnlace + tema.TextoSM.Linea
+// altoInfoAdjuntos es la caja de «trae adjuntos» mientras no hay lista.
+const altoInfoAdjuntos = 2*tema.Borde + 2*margenYEnlace + 1.25*tema.Rem
 
-func altoEnlaceAdjunto() float32 { return ui.SueloTactil(AltoEnlaceAdjunto) }
+// ladoInsigniaAdjunto es la caja con la extensión del fichero (PDF, XLSX…): `h-9 w-9`.
+const ladoInsigniaAdjunto float32 = 9 * 0.25 * tema.Rem
 
-// ladoInsigniaAdjunto es la caja compacta con la extensión del fichero (PDF, XLSX…).
-const ladoInsigniaAdjunto float32 = 24
+// letraInsignia es `text-[11px]`.
+var letraInsignia = tema.Escalon{Tam: 11, Linea: 16.5}
+
+// altoEnlaceAdjunto es el de la insignia o el del nombre con el tamaño debajo.
+func altoEnlaceAdjunto() float32 {
+	return ui.SueloTactil(max(ladoInsigniaAdjunto, tema.TextoSM.Linea+tema.TextoXS.Linea))
+}
 
 // extensionAdjunto devuelve el código corto (máx. 4 letras) y los tokens AA de fondo/tinta.
 func extensionAdjunto(nombre string) (ext, fondo, texto string) {
@@ -269,15 +326,11 @@ func extensionAdjunto(nombre string) (ext, fondo, texto string) {
 	}
 }
 
-// AltoOriginal es el enlace «Original (.eml)»: `py-1.5` y la línea de `text-sm`.
-var AltoOriginal = 2*margenYOriginal + tema.TextoSM.Linea
-
-// enlaceAdjunto es el `<a download>` de un adjunto: la píldora con el nombre, el
-// tamaño y la flecha. Encima, `hover:border-border-strong hover:bg-bg`.
+// enlaceAdjunto es el `<a download>` de un adjunto: la insignia, el nombre sobre el tamaño y la
+// flecha. La caja es de la celda, que también lleva sus acciones.
 type enlaceAdjunto struct {
 	ui.Pulsable
 	nombre, tamano string
-	ancho          float32 // el que le deja la fila; el nombre se trunca con el resto
 }
 
 func nuevoEnlaceAdjunto(nombre, tamano, rotulo string, alPulsar func()) *enlaceAdjunto {
@@ -287,25 +340,15 @@ func nuevoEnlaceAdjunto(nombre, tamano, rotulo string, alPulsar func()) *enlaceA
 	return e
 }
 
-// anchoNatural es el enlace sin truncar.
-func (e *enlaceAdjunto) anchoNatural() float32 { return anchoNaturalAdjunto(e.nombre, e.tamano) }
-
-// anchoNaturalAdjunto es la píldora de un adjunto con su insignia de extensión y nombre
-// entero: es la única cuenta, la del enlace y la de quien mide el bloque antes de montarlo.
-func anchoNaturalAdjunto(nombre, tamano string) float32 {
-	return 2*tema.Borde + 2*margenXEnlace + ladoInsigniaAdjunto + huecoOriginal +
-		ui.Medir(nombre, tema.TextoSM, ui.Normal).Width + huecoEnlace +
-		ui.Medir(tamano, tema.TextoSM, ui.Normal).Width + huecoEnlace + tallaFlecha
-}
-
-// repartoAdjunto es el `flex-wrap` de la fila de un adjunto: con qué ancho se queda el
-// enlace y si sus acciones («Ver», «Guardar en Drive») bajan de renglón. Van al lado
-// mientras quepan con el nombre ENTERO; si no, bajan y el enlace se queda con la fila (y
-// ahí sí trunca lo que no quepa). En línea siempre, en el teléfono el nombre se quedaba en
-// seis letras.
-func repartoAdjunto(natural, acciones, util float32) (enlace float32, baja bool) {
-	if natural+huecoAdjuntos+acciones <= util {
-		return natural, false
+// repartoAdjunto es el `flex-wrap` de un adjunto: con qué ancho se queda el enlace y si sus
+// acciones («Ver», «Guardar en Drive») bajan de renglón, que es cuando a su lado el nombre se
+// quedaría en unas pocas letras.
+func repartoAdjunto(acciones, util float32) (enlace float32, baja bool) {
+	switch {
+	case acciones == 0:
+		return util, false
+	case baseEnlace+huecoAdjuntos+acciones <= util:
+		return util - huecoAdjuntos - acciones, false
 	}
 	return util, true
 }
@@ -315,16 +358,14 @@ func (e *enlaceAdjunto) CreateRenderer() fyne.WidgetRenderer {
 	ext, fondoExt, textoExt := extensionAdjunto(e.nombre)
 	r := &enlaceAdjuntoRenderer{
 		e:        e,
-		aro:      ui.NuevoAroCon("focus-ring", tema.RadioMD, ui.SinHueco, v),
-		caja:     ui.NuevaCaja(tema.Color("bg-subtle", v), tema.Color("border", v), tema.RadioMD),
-		extCaja:  ui.NuevaCaja(tema.Color(fondoExt, v), tema.Color("border-subtle", v), tema.RadioSM),
-		extTexto: ui.Texto(ext, tema.Escalon{Tam: 9, Linea: 11}, ui.Negrita, tema.Color(textoExt, v)),
-		nombre:   ui.Texto("", tema.TextoSM, ui.Normal, tema.Color("text", v)),
-		tamano:   ui.Texto(e.tamano, tema.TextoSM, ui.Normal, tema.Color("text-subtle", v)),
+		aro:      ui.NuevoAroCon("focus-ring", tema.RadioMD, ui.SinHueco, v).Abierto(),
+		extCaja:  ui.NuevaCaja(tema.Color(fondoExt, v), tema.Color("border", v), tema.Forma("radius-control")),
+		extTexto: ui.Texto(ext, letraInsignia, ui.SemiNegrita, tema.Color(textoExt, v)),
+		nombre:   ui.Texto("", tema.TextoSM, ui.Medio, tema.Color("text", v)),
+		tamano:   ui.Texto(e.tamano, tema.TextoXS, ui.Normal, tema.Color("text-subtle", v)),
 		flecha:   Glifo(DescargaD, tallaFlecha, "text-subtle", v),
 	}
-	r.objetos = append(r.aro.Objetos(), r.caja.Objetos()...)
-	r.objetos = append(r.objetos, r.extCaja.Objetos()...)
+	r.objetos = append(r.aro.Objetos(), r.extCaja.Objetos()...)
 	r.objetos = append(r.objetos, r.extTexto, r.nombre, r.tamano, r.flecha.Objeto())
 	r.Refresh()
 	return r
@@ -333,7 +374,6 @@ func (e *enlaceAdjunto) CreateRenderer() fyne.WidgetRenderer {
 type enlaceAdjuntoRenderer struct {
 	e              *enlaceAdjunto
 	aro            *ui.Aro
-	caja           *ui.Caja
 	extCaja        *ui.Caja
 	extTexto       *canvas.Text
 	nombre, tamano *canvas.Text
@@ -342,40 +382,33 @@ type enlaceAdjuntoRenderer struct {
 }
 
 func (r *enlaceAdjuntoRenderer) MinSize() fyne.Size {
-	return fyne.NewSize(min(r.e.anchoNatural(), max(r.e.ancho, 0)), altoEnlaceAdjunto())
+	return fyne.NewSize(ladoInsigniaAdjunto+2*huecoEnlace+tallaFlecha, altoEnlaceAdjunto())
 }
 func (r *enlaceAdjuntoRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *enlaceAdjuntoRenderer) Destroy()                     {}
 
 func (r *enlaceAdjuntoRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
-	r.caja.Redimensionar(t)
-	y := (t.Height - tema.TextoSM.Linea) / 2
-	fin := t.Width - tema.Borde - margenXEnlace
-	r.flecha.Colocar(fin-tallaFlecha, (t.Height-tallaFlecha)/2, tallaFlecha)
-	fin -= tallaFlecha + huecoEnlace
-	wt := ui.Medir(r.e.tamano, tema.TextoSM, ui.Normal).Width
-	ui.ColocarTexto(r.tamano, tema.TextoSM, fin-wt, y)
-	fin -= wt + huecoEnlace
-	x := tema.Borde + margenXEnlace
+	r.flecha.Colocar(t.Width-tallaFlecha, (t.Height-tallaFlecha)/2, tallaFlecha)
 	ey := (t.Height - ladoInsigniaAdjunto) / 2
-	ui.MoverCaja(r.extCaja, fyne.NewPos(x, ey), fyne.NewSize(ladoInsigniaAdjunto, ladoInsigniaAdjunto))
-	ew := ui.Medir(r.extTexto.Text, tema.Escalon{Tam: 9, Linea: 11}, ui.Negrita).Width
-	ui.ColocarTexto(r.extTexto, tema.Escalon{Tam: 9, Linea: 11}, x+(ladoInsigniaAdjunto-ew)/2, ey+(ladoInsigniaAdjunto-11)/2)
-	x += ladoInsigniaAdjunto + huecoOriginal
-	ui.Truncar(r.nombre, r.e.nombre, tema.TextoSM, ui.Normal, max(fin-x, 0))
+	ui.MoverCaja(r.extCaja, fyne.NewPos(0, ey), fyne.NewSize(ladoInsigniaAdjunto, ladoInsigniaAdjunto))
+	ew := ui.Medir(r.extTexto.Text, letraInsignia, ui.SemiNegrita).Width
+	ui.ColocarTexto(r.extTexto, letraInsignia, (ladoInsigniaAdjunto-ew)/2, ey+(ladoInsigniaAdjunto-letraInsignia.Linea)/2)
+	x := ladoInsigniaAdjunto + huecoEnlace
+	y := (t.Height - tema.TextoSM.Linea - tema.TextoXS.Linea) / 2
+	ui.Truncar(r.nombre, r.e.nombre, tema.TextoSM, ui.Medio, max(t.Width-tallaFlecha-huecoEnlace-x, 0))
 	ui.ColocarTexto(r.nombre, tema.TextoSM, x, y)
+	ui.ColocarTexto(r.tamano, tema.TextoXS, x, y+tema.TextoSM.Linea)
 }
 
 func (r *enlaceAdjuntoRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	fondo, borde := tema.Color("bg-subtle", v), tema.Color("border", v)
-	if r.e.Encima() {
-		fondo, borde = tema.Color("bg", v), tema.Color("border-strong", v)
-	}
-	r.caja.Pintar(fondo, borde)
 	ext, fondoExt, textoExt := extensionAdjunto(r.e.nombre)
-	r.extCaja.Pintar(tema.Color(fondoExt, v), tema.Color("border-subtle", v))
+	fondo, borde := tema.Color(fondoExt, v), tema.Color("border", v)
+	if textoExt != "text-muted" {
+		borde = ui.BordeConOpacidad(textoExt, 0.2, fondo, v) // `border-danger-text/20`
+	}
+	r.extCaja.Pintar(fondo, borde)
 	r.extTexto.Text, r.extTexto.Color = ext, tema.Color(textoExt, v)
 	r.aro.Pintar(v)
 	r.aro.Ver(r.e.Enfocado())
@@ -390,74 +423,122 @@ func (r *enlaceAdjuntoRenderer) Refresh() {
 	}
 }
 
-// enlaceOriginal es «Original (.eml)»: un `<a download>` con pinta de botón fantasma
-// pero en `text-muted`, sin negrita y con `py-1.5` (26,25 de alto y no 28).
-type enlaceOriginal struct {
+// enlaceSuave es lo que en la tarjeta se pulsa sin parecer un botón —«Original (.eml)», el
+// detalle de «Verificado»—: un glifo, el rótulo en `text-xs` y `text-subtle` y, si despliega
+// algo, su galón, a `gap-1.5`.
+type enlaceSuave struct {
 	ui.Pulsable
 	texto string
+	glifo *iconos.Dibujo
+	// tinta es la del glifo; vacía, la del rótulo.
+	tinta          string
+	tamano, margen float32
+	alto           float32
+	galon          iconos.Icono
 }
 
-func nuevoEnlaceOriginal(texto, pista string, alPulsar func()) *enlaceOriginal {
-	e := &enlaceOriginal{texto: texto}
-	e.Nombre, e.AlPulsar = texto+" — "+pista, alPulsar
+// huecoSuave es el `gap-1.5` de sus piezas.
+const huecoSuave float32 = 1.5 * 0.25 * tema.Rem
+
+func nuevoEnlaceSuave(e *enlaceSuave, nombre string, alPulsar func()) *enlaceSuave {
+	e.Nombre, e.AlPulsar = nombre, alPulsar
 	e.ExtendBaseWidget(e)
 	return e
 }
 
-// MedidaEnlaceOriginal es `px-3`, la flecha, el `gap-2` y el rótulo; con el dedo, 44 de
-// alto, como los botones que lleva al lado.
-func MedidaEnlaceOriginal(texto string) fyne.Size {
-	return fyne.NewSize(2*margenXEnlace+tallaFlecha+huecoOriginal+ui.Medir(texto, tema.TextoSM, ui.Normal).Width,
-		ui.SueloTactil(AltoOriginal))
+// nuevoEnlaceOriginal es «Original (.eml)», el `<a download>` del pie: `px-2.5 py-1` y la
+// flecha de 14.
+func nuevoEnlaceOriginal(texto, pista string, alPulsar func()) *enlaceSuave {
+	return nuevoEnlaceSuave(&enlaceSuave{
+		texto: texto, glifo: Glifo(DescargaD, tamanoOriginal, "text-subtle", tema.De(fyne.CurrentApp().Settings().ThemeVariant())),
+		tamano: tamanoOriginal, margen: margenOriginal, alto: ui.SueloTactil(altoOriginal),
+	}, texto+" — "+pista, alPulsar)
 }
 
-func (e *enlaceOriginal) CreateRenderer() fyne.WidgetRenderer {
+const (
+	tamanoOriginal float32 = 14
+	margenOriginal float32 = 2.5 * 0.25 * tema.Rem
+)
+
+var altoOriginal = tema.TextoXS.Linea + tema.Espacio(2)
+
+// MedidaEnlaceOriginal es la de «Original (.eml)»; con el dedo, 44 de alto, como los botones
+// que lleva al lado.
+func MedidaEnlaceOriginal(texto string) fyne.Size {
+	return fyne.NewSize(2*margenOriginal+tamanoOriginal+huecoSuave+ui.Medir(texto, tema.TextoXS, ui.Normal).Width, ui.SueloTactil(altoOriginal))
+}
+
+func (e *enlaceSuave) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r := &enlaceOriginalRenderer{
-		e:      e,
-		aro:    ui.NuevoAroCon("focus-ring", tema.RadioMD, ui.SinHueco, v),
-		caja:   ui.NuevaCaja(tema.Color("bg-subtle", v), tema.Color("bg-subtle", v), tema.RadioMD),
-		texto:  ui.Texto(e.texto, tema.TextoSM, ui.Normal, tema.Color("text-muted", v)),
-		flecha: Glifo(DescargaD, tallaFlecha, "text-muted", v),
+	r := &enlaceSuaveRenderer{
+		e:     e,
+		aro:   ui.NuevoAroCon("focus-ring", tema.RadioMD, ui.SinHueco, v).Abierto(),
+		caja:  ui.NuevaCaja(color.NRGBA{}, color.NRGBA{}, tema.RadioMD),
+		texto: ui.Texto(e.texto, tema.TextoXS, ui.Normal, tema.Color("text-subtle", v)),
 	}
 	r.objetos = append(r.aro.Objetos(), r.caja.Objetos()...)
-	r.objetos = append(r.objetos, r.flecha.Objeto(), r.texto)
+	r.objetos = append(r.objetos, e.glifo.Objeto(), r.texto)
+	if e.galon != iconos.Ninguno {
+		r.galon = iconos.Trazo(e.galon, e.tamano, "text-subtle", v)
+		r.objetos = append(r.objetos, r.galon.Objeto())
+	}
 	r.Refresh()
 	return r
 }
 
-type enlaceOriginalRenderer struct {
-	e       *enlaceOriginal
+type enlaceSuaveRenderer struct {
+	e       *enlaceSuave
 	aro     *ui.Aro
 	caja    *ui.Caja
 	texto   *canvas.Text
-	flecha  *iconos.Dibujo
+	galon   *iconos.Dibujo
 	objetos []fyne.CanvasObject
 }
 
-func (r *enlaceOriginalRenderer) MinSize() fyne.Size           { return MedidaEnlaceOriginal(r.e.texto) }
-func (r *enlaceOriginalRenderer) Objects() []fyne.CanvasObject { return r.objetos }
-func (r *enlaceOriginalRenderer) Destroy()                     {}
-func (r *enlaceOriginalRenderer) Layout(t fyne.Size) {
-	r.aro.Colocar(t)
-	r.caja.Redimensionar(t)
-	r.flecha.Colocar(margenXEnlace, (t.Height-tallaFlecha)/2, tallaFlecha)
-	ui.ColocarTexto(r.texto, tema.TextoSM, margenXEnlace+tallaFlecha+huecoOriginal, (t.Height-tema.TextoSM.Linea)/2)
+func (r *enlaceSuaveRenderer) MinSize() fyne.Size {
+	e := r.e
+	w := 2*e.margen + e.tamano + huecoSuave + ui.Medir(e.texto, tema.TextoXS, ui.Normal).Width
+	if r.galon != nil {
+		w += huecoSuave + e.tamano
+	}
+	return fyne.NewSize(w, e.alto)
 }
 
-func (r *enlaceOriginalRenderer) Refresh() {
+func (r *enlaceSuaveRenderer) Objects() []fyne.CanvasObject { return r.objetos }
+func (r *enlaceSuaveRenderer) Destroy()                     {}
+
+func (r *enlaceSuaveRenderer) Layout(t fyne.Size) {
+	r.aro.Colocar(t)
+	r.caja.Redimensionar(t)
+	x, y := r.e.margen, (t.Height-r.e.tamano)/2
+	r.e.glifo.Colocar(x, y, r.e.tamano)
+	x += r.e.tamano + huecoSuave
+	ui.ColocarTexto(r.texto, tema.TextoXS, x, (t.Height-tema.TextoXS.Linea)/2)
+	if r.galon != nil {
+		r.galon.Colocar(x+ui.Medir(r.e.texto, tema.TextoXS, ui.Normal).Width+huecoSuave, y, r.e.tamano)
+	}
+}
+
+func (r *enlaceSuaveRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	tinta := "text-muted"
+	tinta := "text-subtle"
+	r.caja.Pintar(color.NRGBA{}, color.NRGBA{})
 	if r.e.Encima() {
 		tinta = "text"
-		r.caja.Pintar(tema.Color("bg-subtle", v), tema.Color("bg-subtle", v))
-	} else {
-		r.caja.Pintar(color.NRGBA{}, color.NRGBA{})
+		if r.e.margen > 0 { // el que lleva relleno lo tiñe: `hover:bg-bg-subtle`
+			r.caja.Pintar(tema.Color("bg-subtle", v), tema.Color("bg-subtle", v))
+		}
 	}
 	r.aro.Pintar(v)
 	r.aro.Ver(r.e.Enfocado())
 	r.texto.Color = tema.Color(tinta, v)
-	r.flecha.Tenir(tinta, v)
+	if r.galon != nil {
+		r.galon.Tenir(tinta, v)
+	}
+	if r.e.tinta != "" {
+		tinta = r.e.tinta
+	}
+	r.e.glifo.Tenir(tinta, v)
 	for _, o := range r.objetos {
 		o.Refresh()
 	}

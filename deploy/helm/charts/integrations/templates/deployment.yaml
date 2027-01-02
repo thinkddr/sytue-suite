@@ -154,6 +154,18 @@ spec:
                   name: {{ .Values.platformOAuth.existingSecret | quote }}
                   key: slack-oauth-client-secret
                   optional: true
+            - name: ZOOM_OAUTH_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.platformOAuth.existingSecret | quote }}
+                  key: zoom-oauth-client-id
+                  optional: true
+            - name: ZOOM_OAUTH_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.platformOAuth.existingSecret | quote }}
+                  key: zoom-oauth-client-secret
+                  optional: true
             {{- end }}
             # ----- Sytue ID (OIDC; validacion JWT via JWKS) -----
             - name: OIDC_ISSUER

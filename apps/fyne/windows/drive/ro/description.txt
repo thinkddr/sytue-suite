@@ -1,0 +1,20 @@
+Fișiere și colaborare, sub propria marcă.
+
+• Încărcați, organizați și partajați cu linkuri controlate (permisiuni și expirare).
+• Seif criptat post-cuantic pe dispozitiv, deblocat cu Sytue ID.
+• Conectați stocare externă: Google Drive, OneDrive, S3, WebDAV sau NAS-ul dvs.
+• Stocare S3 în regiuni europene, cu vizualizatoare integrate și instrumente PDF.
+• Unitatea mea, unități de echipă, partajate cu mine, dosare fixate, recente, favorite și coș cu căutare și restaurare în lot.
+• Linkuri de partajare cu două niveluri (vizualizare sau editare), parolă și expirare, plus etichete de sensibilitate care blochează linkurile publice unde nu își au locul.
+• Istoric al versiunilor cu restaurare și comparare alăturată a versiunilor.
+• Vizualizatoare integrate fără descărcare: imagini cu zoom, rotire și prezentare, Markdown formatat, tabele CSV, PDF-uri și previzualizare/extragere ZIP.
+• Crearea și editarea fișierelor text simplu direct în pagină sau deschiderea documentelor de birou în Docus, Calcus, Diapos și CertiPDF.
+• Organizați paginile PDF direct din Drive: selectare, reordonare, ștergere, rotire, numerotare, filigran, anteturi și subsoluri.
+• Seif criptat post-cuantic pe dispozitiv (age-MLKEM768-X25519), deblocat o singură dată cu Sytue ID și partajat în toată suita.
+• Conectați propria stocare: Google Drive, Microsoft OneDrive, bucketuri S3, WebDAV sau un NAS local prin tunelul Sytue.
+• Instrumente de stocare: filtrare după tip de fișier, dimensiuni de dosare, căutare duplicate, cele mai mari elemente și exportul listei dosarului în CSV.
+• Partajați într-un canal Rooms, atașați în Mail fără duplicarea fișierului sau copiați un videoclip direct în Sytue Cast.
+• Stocare S3 în regiuni europene, cu cota dumneavoastră mereu vizibilă.
+• Coadă offline în aplicația nativă și căutare din toată suita.
+
+Criptare în tranzit (TLS 1.3). Infrastructura Sytue se află în UE. Locația serviciilor externe depinde de furnizorul lor.

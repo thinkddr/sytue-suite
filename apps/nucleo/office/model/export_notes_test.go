@@ -9,6 +9,7 @@ import (
 )
 
 func TestOfficeNotesSemanticRoundTrip(t *testing.T) {
+	t.Parallel()
 	h := `<p>Antes` + footnoteMarker(7) + `Después</p><table><tr><td>Celda` + footnoteMarkerClass(9, "endnote") + `</td></tr></table>` +
 		`<section data-footnotes><ol><li id="fn-7">Nota <strong>importante</strong> &amp; segura<br>Segundo párrafo</li><li id="fn-9">Final <a href="https://sytue.eu">enlace</a></li></ol></section>`
 	for _, format := range []BlobFormat{FormatOOXML, FormatODF} {
@@ -61,6 +62,7 @@ func TestOfficeNotesSemanticRoundTrip(t *testing.T) {
 }
 
 func TestOfficeNotesBrokenReferencesKeepText(t *testing.T) {
+	t.Parallel()
 	h := `<p>Texto` + footnoteMarker(3) + `</p><section data-footnotes><ol><li id="fn-2">Nota huérfana</li></ol></section>`
 	for _, format := range []BlobFormat{FormatOOXML, FormatODF} {
 		data, _, _, err := Export(KindDocument, "", stateWithContent(t, "doc:html", h), format)

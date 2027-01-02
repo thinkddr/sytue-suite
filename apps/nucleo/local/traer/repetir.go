@@ -22,6 +22,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/contacts/card"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/almanaque"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/libreta"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/traidos"
 )
 
 // # Traer otra vez sin repetir
@@ -106,7 +107,7 @@ func (r *repartidor) casar(p *Parte, col *coleccion, el elementos, copia []deLaC
 		return true, err
 	}
 	apuntar := func(uid, huella string, quedo crudo) {
-		col.Elementos[uid] = traido{S: huella, A: huellaCorta([]byte(quedo.datos)), C: r.copia}
+		col.Elementos[uid] = traido{S: huella, A: traidos.HuellaCorta([]byte(quedo.datos)), C: r.copia}
 	}
 	for _, c := range copia {
 		if err := r.ctx.Err(); err != nil {
@@ -134,7 +135,7 @@ func (r *repartidor) casar(p *Parte, col *coleccion, el elementos, copia []deLaC
 			}
 		case c.huella == m.S || masVieja(r.copia, m.C):
 			p.Repetidos++
-		case huellaCorta([]byte(l.datos)) == m.A: // cambió en Sytue y aquí no se ha tocado
+		case traidos.HuellaCorta([]byte(l.datos)) == m.A: // cambió en Sytue y aquí no se ha tocado
 			nuevo, err := el.poner(l.id, l.datos, c.datos)
 			switch {
 			case el.cambioLocal(err):
@@ -257,7 +258,7 @@ func (r *repartidor) calendarioDe(k *calendar.Repository, e entrada) (*coleccion
 		}
 	}
 	nombre := strings.TrimSuffix(path.Base(e.ruta), path.Ext(e.ruta))
-	interno := "sytue-" + huellaCorta([]byte(e.ruta))[:16]
+	interno := "sytue-" + traidos.HuellaCorta([]byte(e.ruta))[:16]
 	cals, err := k.List(r.ctx)
 	if err != nil {
 		return nil, err
@@ -502,8 +503,8 @@ func fuenteDeContactos(es []entrada) (*entrada, []entrada) {
 // memoria, si sigue; si no, la de su nombre interno; y si no hay ninguna (o la persona
 // la borró), una nueva.
 func (r *repartidor) libretaDe(c contacts.LibretasExternas) (*coleccion, error) {
-	const origen = "contacts"
-	if col := r.mem.Libretas[origen]; col != nil {
+	const deContactos = "contacts"
+	if col := r.mem.Libretas[deContactos]; col != nil {
 		if sigue, err := c.ExisteLibreta(r.ctx, col.ID); err != nil || sigue {
 			return col, err
 		}
@@ -527,6 +528,6 @@ func (r *repartidor) libretaDe(c contacts.LibretasExternas) (*coleccion, error) 
 		id = l.ID
 	}
 	col := &coleccion{ID: id, Elementos: map[string]traido{}}
-	r.mem.Libretas[origen] = col
+	r.mem.Libretas[deContactos] = col
 	return col, nil
 }

@@ -116,12 +116,17 @@ describe('idioma de la raíz', () => {
     expect(fr.headers.get('location')).toBe('/fr');
   });
 
-  test('a los rastreadores no se les redirige por cabecera', async () => {
-    const res = await get('/', {
-      'accept-language': 'de',
-      'user-agent': 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
-    });
-    expect(res.status).toBe(200);
+  test('a los rastreadores e inspectores no se les redirige por cabecera', async () => {
+    for (const ua of [
+      'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
+      'Mozilla/5.0 (compatible; Google-InspectionTool/1.0;)',
+      'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GoogleOther)',
+      'WhatsApp/2.24.0 A',
+      'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; OAI-SearchBot/1.0)',
+    ]) {
+      const res = await get('/', { 'accept-language': 'de', 'user-agent': ua });
+      expect(res.status).toBe(200);
+    }
   });
 
   test('solo negocia la raíz: una URL con idioma se sirve tal cual', async () => {

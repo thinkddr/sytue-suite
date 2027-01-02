@@ -44,7 +44,7 @@ func (s *Store) GetBlob(ctx context.Context, docID, blobID string) (*domain.Blob
 	err := s.tenantTx(ctx, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `
 			SELECT id, document_id, format, blob_key, seq, size_bytes, content_type, created_by, created_at
-			FROM doc_blobs WHERE id = $1 AND document_id = $2`, blobID, docID).
+			FROM doc_blobs WHERE id = $1 AND document_id = $2 AND format <> 'media'`, blobID, docID).
 			Scan(&b.ID, &b.DocumentID, &b.Format, &b.BlobKey, &b.Seq,
 				&b.SizeBytes, &b.ContentType, &b.CreatedBy, &b.CreatedAt)
 	})
@@ -57,13 +57,14 @@ func (s *Store) GetBlob(ctx context.Context, docID, blobID string) (*domain.Blob
 	return &b, nil
 }
 
-// ListBlobs lista los exports de un documento (más reciente primero).
+// ListBlobs lista los exports de un documento (más reciente primero). Los medios (medios.go)
+// comparten tabla y no son exports.
 func (s *Store) ListBlobs(ctx context.Context, docID string) ([]domain.Blob, error) {
 	out := make([]domain.Blob, 0, 8)
 	err := s.tenantTx(ctx, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
 			SELECT id, document_id, format, blob_key, seq, size_bytes, content_type, created_by, created_at
-			FROM doc_blobs WHERE document_id = $1 ORDER BY created_at DESC`, docID)
+			FROM doc_blobs WHERE document_id = $1 AND format <> 'media' ORDER BY created_at DESC`, docID)
 		if err != nil {
 			return err
 		}

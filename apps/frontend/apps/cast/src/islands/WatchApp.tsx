@@ -489,6 +489,7 @@ function Denunciar({
   const nombre = v.owner.name || t('card.untitledOwner');
   return (
     <Dropdown
+      cierraAlElegir
       align="end"
       label={t('report.action')}
       trigger={(props) => (
@@ -497,37 +498,21 @@ function Denunciar({
         </Button>
       )}
     >
-      {(cerrar) => (
-        <>
-          <MenuItem
-            onClick={() => {
-              cerrar();
-              moderacion.denunciar({ kind: 'video', videoId: v.id });
-            }}
-          >
-            {t('report.title.video')}
-          </MenuItem>
-          <MenuItem
-            onClick={() => {
-              cerrar();
-              moderacion.denunciar({ kind: 'person', videoId: v.id, target: v.owner.sub, nombre });
-            }}
-          >
-            {t('report.title.person', { name: nombre })}
-          </MenuItem>
-          {conSesion ? (
-            <MenuItem
-              danger
-              onClick={() => {
-                cerrar();
-                void moderacion.bloquear(v.id, v.owner.sub, nombre);
-              }}
-            >
-              {t('block.action', { name: nombre })}
-            </MenuItem>
-          ) : null}
-        </>
-      )}
+      <MenuItem onClick={() => moderacion.denunciar({ kind: 'video', videoId: v.id })}>
+        {t('report.title.video')}
+      </MenuItem>
+      <MenuItem
+        onClick={() =>
+          moderacion.denunciar({ kind: 'person', videoId: v.id, target: v.owner.sub, nombre })
+        }
+      >
+        {t('report.title.person', { name: nombre })}
+      </MenuItem>
+      {conSesion ? (
+        <MenuItem danger onClick={() => void moderacion.bloquear(v.id, v.owner.sub, nombre)}>
+          {t('block.action', { name: nombre })}
+        </MenuItem>
+      ) : null}
     </Dropdown>
   );
 }

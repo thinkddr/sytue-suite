@@ -13,10 +13,15 @@ import (
 	"strings"
 	"testing"
 
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/test"
+
+	"git.sytue.eu/sytue/one/apps/fyne/local"
 	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	almacen "git.sytue.eu/sytue/one/apps/nucleo/local/correo"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
 )
 
 type abridorDoble struct{ urls []string }
@@ -193,5 +198,52 @@ func TestCrearEventoAbreCalendarLocal(t *testing.T) {
 	if err := AbrirEnCalendar(a, t.TempDir(), "e.ics", []byte("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n")); err != nil ||
 		!strings.HasPrefix(a.urls[len(a.urls)-1], "sytueoffice-calendar:/abrir?local=file") {
 		t.Fatalf("ics: %v %v", err, a.urls)
+	}
+	// «Abrir Sytue Contacts» desde la libreta local usa el esquema de Sytue Office.
+	a.urls = nil
+	if err := api.AbrirURL(Abridor{A: a}, "contacts", espacio.Esquema("contacts")+":/"); err != nil {
+		t.Fatal(err)
+	}
+	if len(a.urls) != 1 || a.urls[0] != "sytueoffice-contacts:/" {
+		t.Fatalf("contactos local abrió %v", a.urls)
+	}
+}
+
+type appNotifLocal struct {
+	fyne.App
+	avisado []*fyne.Notification
+}
+
+func (a *appNotifLocal) SendNotification(n *fyne.Notification) { a.avisado = append(a.avisado, n) }
+
+// TestAvisarLlegadasLocalCaeEnRespaldoYAgrupa verifica que en la edición local el aviso
+// de correo nuevo pasa por `ui.NotificarSistema` (cayendo en el respaldo de Fyne cuando
+// no hay demonio nativo de escritorio, como en tests headless) y agrupa ráfagas de >3.
+func TestAvisarLlegadasLocalCaeEnRespaldoYAgrupa(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("en Windows el respaldo de Fyne se omite a propósito (NAT-12)")
+	}
+	a := &appNotifLocal{App: test.NewApp()}
+	defer a.Quit()
+	g := &Gestor{L: &local.App{A: a, Espacio: &espacio.Espacio{Perfil: espacio.Perfil{Idioma: "es"}}}}
+	cuenta := almacen.Cuenta{Direccion: "ana@empresa.eu"}
+	g.AvisarLlegadas([]almacen.Llegada{
+		{Cuenta: cuenta, Mensaje: api.MailMessage{ID: "m1", ThreadID: "h1", FromName: "Ana", Subject: "Factura"}},
+	}, nil)
+	if len(a.avisado) != 1 || a.avisado[0].Title != "Ana" || a.avisado[0].Content != "Factura" {
+		t.Fatalf("aviso individual inesperado: %+v", a.avisado)
+	}
+
+	a.avisado = nil
+	rafaga := make([]almacen.Llegada, 0, 5)
+	for i := range 5 {
+		rafaga = append(rafaga, almacen.Llegada{
+			Cuenta:  cuenta,
+			Mensaje: api.MailMessage{ID: string(rune('a' + i)), From: "x@empresa.eu", Subject: "S"},
+		})
+	}
+	g.AvisarLlegadas(rafaga, nil)
+	if len(a.avisado) != 1 || a.avisado[0].Content != "ana@empresa.eu" {
+		t.Fatalf("ráfaga no agrupada: %+v", a.avisado)
 	}
 }

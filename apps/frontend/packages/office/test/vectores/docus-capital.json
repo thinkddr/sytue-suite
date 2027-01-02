@@ -1,0 +1,120 @@
+{
+  "medidas": [
+    {
+      "cuerpo": 16,
+      "renglon": 24,
+      "renglones": 3,
+      "letra": 63.5,
+      "caja": 53.25
+    },
+    {
+      "cuerpo": 16,
+      "renglon": 24,
+      "renglones": 2,
+      "letra": 37.5,
+      "caja": 35.25
+    },
+    {
+      "cuerpo": 14.67,
+      "renglon": 17.6,
+      "renglones": 5,
+      "letra": 86.5,
+      "caja": 65.25
+    }
+  ],
+  "ordenes": [
+    {
+      "que": "la primera letra pasa a su marco",
+      "html": "<p style=\"font-size:16px;line-height:24px\">Había una vez</p>",
+      "en": 0,
+      "valor": "drop 3",
+      "queda": "<div data-marco=\"\" style=\"float:left;margin-right:6px;--sytue-capital:drop 3;\"><p style=\"font-size:63.5pt;line-height:53.25pt;\">H</p></div><p style=\"font-size:16px;line-height:24px\">abía una vez</p>"
+    },
+    {
+      "que": "en el margen, con la letra y el color del párrafo",
+      "html": "<p style=\"font-size:16px;line-height:24px;color:#ff0000;font-family:Georgia\">Había</p>",
+      "en": 0,
+      "valor": "margin 2",
+      "queda": "<div data-marco=\"\" style=\"float:left;width:50px;margin-left:-56px;margin-right:6px;--sytue-capital:margin 2;\"><p style=\"color:#ff0000;font-family:Georgia;text-align:right;font-size:37.5pt;line-height:35.25pt;\">H</p></div><p style=\"font-size:16px;line-height:24px;color:#ff0000;font-family:Georgia\">abía</p>"
+    },
+    {
+      "que": "con la comilla que la abre y el formato de su tramo, menos el tamaño",
+      "html": "<p style=\"font-size:16px;line-height:24px\"><b><span style=\"color:#ff0000;font-size:20px\">«Ya</span></b> es hora»</p>",
+      "en": 0,
+      "valor": "drop 3",
+      "queda": "<div data-marco=\"\" style=\"float:left;margin-right:6px;--sytue-capital:drop 3;\"><p style=\"font-size:63.5pt;line-height:53.25pt;\"><b><span style=\"color:#ff0000;\">«Y</span></b></p></div><p style=\"font-size:16px;line-height:24px\"><b><span style=\"color:#ff0000;font-size:20px\">a</span></b> es hora»</p>"
+    },
+    {
+      "que": "en el margen, la comilla y la letra caben en su renglón",
+      "html": "<p style=\"font-size:16px;line-height:24px\">«En</p>",
+      "en": 0,
+      "valor": "margin 2",
+      "queda": "<div data-marco=\"\" style=\"float:left;width:100px;margin-left:-106px;margin-right:6px;--sytue-capital:margin 2;\"><p style=\"text-align:right;font-size:37.5pt;line-height:35.25pt;\">«E</p></div><p style=\"font-size:16px;line-height:24px\">n</p>"
+    },
+    {
+      "que": "el tramo que se queda sin texto se va",
+      "html": "<p style=\"font-size:16px;line-height:24px\"><b>H</b>abía</p>",
+      "en": 0,
+      "valor": "drop 3",
+      "queda": "<div data-marco=\"\" style=\"float:left;margin-right:6px;--sytue-capital:drop 3;\"><p style=\"font-size:63.5pt;line-height:53.25pt;\"><b>H</b></p></div><p style=\"font-size:16px;line-height:24px\">abía</p>"
+    },
+    {
+      "que": "la que ya había cambia de alto",
+      "html": "<div data-marco=\"\" style=\"float:left;margin-right:6px;--sytue-capital:drop 3;\"><p style=\"font-size:63.5pt;line-height:53.25pt;\">H</p></div><p style=\"font-size:16px;line-height:24px\">abía</p>",
+      "en": 1,
+      "valor": "drop 2",
+      "queda": "<div data-marco=\"\" style=\"float:left;margin-right:6px;--sytue-capital:drop 2;\"><p style=\"font-size:37.5pt;line-height:35.25pt;\">H</p></div><p style=\"font-size:16px;line-height:24px\">abía</p>"
+    },
+    {
+      "que": "se quita, también desde la propia letra",
+      "html": "<div data-marco=\"\" style=\"float:left;margin-right:6px;--sytue-capital:drop 3;\"><p style=\"font-size:63.5pt;line-height:53.25pt;\"><b>H</b></p></div><p><b>abía</b> una vez</p>",
+      "en": 0,
+      "valor": "none",
+      "queda": "<p><b>Había</b> una vez</p>"
+    },
+    {
+      "que": "y vuelve con su formato si no es el de lo que sigue",
+      "html": "<div data-marco=\"\" style=\"float:left;margin-right:6px;--sytue-capital:drop 3;\"><p style=\"font-size:63.5pt;line-height:53.25pt;\"><b>H</b></p></div><p>abía</p>",
+      "en": 1,
+      "valor": "none",
+      "queda": "<p><b>H</b>abía</p>"
+    },
+    {
+      "que": "de un párrafo de una sola letra",
+      "html": "<div data-marco=\"\" style=\"float:left;margin-right:6px;--sytue-capital:drop 3;\"><p style=\"font-size:63.5pt;line-height:53.25pt;\">H</p></div><p><br></p>",
+      "en": 1,
+      "valor": "none",
+      "queda": "<p>H</p>"
+    },
+    {
+      "que": "un título no la lleva",
+      "html": "<h2>Había</h2>",
+      "en": 0,
+      "valor": "drop 3",
+      "queda": "<h2>Había</h2>"
+    },
+    {
+      "que": "ni un párrafo vacío",
+      "html": "<p><br></p>",
+      "en": 0,
+      "valor": "drop 3",
+      "queda": "<p><br></p>"
+    },
+    {
+      "que": "ni de más renglones de los que caben",
+      "html": "<p>Había</p>",
+      "en": 0,
+      "valor": "drop 11",
+      "queda": "<p>Había</p>"
+    }
+  ],
+  "teclas": [
+    {
+      "que": "Retroceso delante del párrafo devuelve la letra",
+      "html": "<p>1</p><div data-marco=\"\" style=\"float:left;margin-right:6px;--sytue-capital:drop 3;\"><p style=\"font-size:63.5pt;line-height:53.25pt;\">H</p></div><p>abía</p>",
+      "en": 2,
+      "tecla": "Backspace",
+      "queda": "<p>1</p><p>Había</p>"
+    }
+  ]
+}

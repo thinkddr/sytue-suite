@@ -356,3 +356,68 @@ func TestLasCapturasDelFormulario(t *testing.T) {
 	f.pag.Refresh()
 	guardar("docus-formulario-rellenar.png")
 }
+
+// TestLosTresCamposSeInsertanDesdeLaCinta: cada botón abre su formulario, que no deja insertar
+// sin nombre ni un desplegable sin opciones; Intro manda, el campo va al cursor y se deshace de
+// una vez. Rellenando no se insertan.
+func TestLosTresCamposSeInsertanDesdeLaCinta(t *testing.T) {
+	test.NewTempApp(t)
+	f := folioCon(t, `<p>Talla</p>`)
+	f.ctx.T = traductorDeParidad(t)
+	g := grupoFormulario(f.ctx, f)
+	w := test.NewTempWindow(t, container.NewBorder(g, nil, nil, nil, f))
+	w.Resize(fyne.NewSize(900, 600))
+	m := &mesaDibujo{camara: camara{t: t, w: w}, f: f}
+	entrada := func(rotulo, texto string) *ui.Entrada {
+		t.Helper()
+		e := m.mando(rotulo).(*ui.Entrada)
+		test.Type(e, texto)
+		return e
+	}
+	f.mover(punto{0, 5}, false)
+
+	m.tocar("Campo desplegable")
+	insertar := m.mando("Insertar campo").(*ui.Boton)
+	entrada("Nombre del campo", " Talla ")
+	if !insertar.Inerte {
+		t.Error("un desplegable sin opciones se puede insertar")
+	}
+	entrada("Opciones (separadas por «|»)", "S | M | S")
+	if insertar.Inerte {
+		t.Fatal("con nombre y opciones no se puede insertar")
+	}
+	insertar.Tapped(nil)
+	const talla = `<span data-formfield="select" contenteditable="false" data-name="Talla" data-options="S|M" data-value="" data-placeholder="Elegir…"></span>`
+	if got := f.Serializar(); got != `<p>Talla`+talla+`</p>` {
+		t.Fatalf("queda %s", got)
+	}
+	f.escribir("!") // el cursor está detrás
+
+	m.tocar("Casilla de verificación")
+	entrada("Nombre del campo", "Acepto")
+	m.tocar("Marcada por defecto")
+	m.tocar("Insertar campo")
+	m.tocar("Campo de texto")
+	e := entrada("Nombre del campo", "Nombre")
+	e.TypedKey(&fyne.KeyEvent{Name: fyne.KeyReturn})
+	quiero := `<p>Talla` + talla + `!<span data-formfield="checkbox" contenteditable="false" data-name="Acepto" data-checked="1"></span>` +
+		`<span data-formfield="text" data-name="Nombre" data-placeholder="Texto"></span></p>`
+	if got := f.Serializar(); got != quiero {
+		t.Errorf("queda  %s\nquiero %s", got, quiero)
+	}
+	if rs := f.doc.Respuestas(); len(rs) != 3 || rs[1].Valor != "Sí" {
+		t.Errorf("las respuestas son %+v", rs)
+	}
+	f.deshacer()
+	f.deshacer()
+	if got := f.Serializar(); got != `<p>Talla`+talla+`!</p>` {
+		t.Errorf("deshacer dos veces deja %s", got)
+	}
+
+	f.AlternarRellenar()
+	for _, p := range piezasDe(grupoFormulario(f.ctx, f)) {
+		if b, ok := p.(*editor.BotonCinta); ok && b.Rotulo == "Campo de texto" && !b.Inerte {
+			t.Error("rellenando se pueden insertar campos")
+		}
+	}
+}

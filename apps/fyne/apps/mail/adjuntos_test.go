@@ -145,3 +145,112 @@ func TestLaDescargaQueFallaSeDice(t *testing.T) {
 		t.Errorf("el original que no llega: %+v", av[n:])
 	}
 }
+
+// avisoDeRetrasoAgrupado compone un informe RFC 3464 (`multipart/report; report-type=delivery-status`)
+// en el idioma dado, con un bloque por destinatario dentro de `message/delivery-status` y,
+// opcionalmente, el mensaje original adjunto (`message/rfc822`).
+func avisoDeRetrasoAgrupado(asunto, texto, tipoParte string, destinatarios []string, conOriginal bool) string {
+	var b strings.Builder
+	b.WriteString("From: Sytue Mail <mailer-daemon@sytue.eu>\r\n")
+	b.WriteString("To: ada@sytue.eu\r\n")
+	b.WriteString("Subject: " + asunto + "\r\n")
+	b.WriteString("MIME-Version: 1.0\r\n")
+	b.WriteString("Content-Type: multipart/report; report-type=delivery-status; boundary=\"dsn\"\r\n\r\n")
+	b.WriteString("--dsn\r\n")
+	b.WriteString("Content-Type: text/plain; charset=utf-8\r\n")
+	b.WriteString("Content-Transfer-Encoding: 8bit\r\n\r\n")
+	b.WriteString(texto + "\r\n")
+	b.WriteString("--dsn\r\n")
+	b.WriteString("Content-Type: " + tipoParte + "\r\n\r\n")
+	b.WriteString("Reporting-MTA: dns; mx.sytue.eu\r\n")
+	b.WriteString("Arrival-Date: Tue, 22 Dec 2026 09:00:00 +0000\r\n")
+	for _, d := range destinatarios {
+		b.WriteString("\r\nFinal-Recipient: rfc822; " + d + "\r\n")
+		b.WriteString("Action: delayed\r\n")
+		b.WriteString("Status: 4.4.1\r\n")
+		b.WriteString("Will-Retry-Until: Fri, 25 Dec 2026 09:00:00 +0000\r\n")
+	}
+	if conOriginal {
+		b.WriteString("--dsn\r\n")
+		b.WriteString("Content-Type: message/rfc822\r\n")
+		b.WriteString("Content-Disposition: attachment; filename=\"original.eml\"\r\n\r\n")
+		b.WriteString("From: ada@sytue.eu\r\nSubject: Original\r\n\r\nBody\r\n")
+	}
+	b.WriteString("--dsn--\r\n")
+	return b.String()
+}
+
+// TestElInformeDeEntregaNoEsUnAdjunto vigila D22 (R4): los avisos de entrega y de retraso
+// agrupados se filtran por su tipo MIME (`multipart/report; report-type=delivery-status`,
+// `message/delivery-status`, `message/global-delivery-status`), nunca por frases en
+// castellano, y funcionan en cualquiera de los 26 idiomas. El original adjunto de un
+// servidor externo (`message/rfc822`) sigue visible con su índice original.
+func TestElInformeDeEntregaNoEsUnAdjunto(t *testing.T) {
+	// 1. Aviso de retraso agrupado con 4 destinatarios en varios idiomas no castellanos.
+	casos := []struct {
+		idioma, asunto, texto, tipo string
+	}{
+		{"de", "Verzögerte Zustellung: Angebot", "Ihre Nachricht konnte noch nicht zugestellt werden.", "message/delivery-status"},
+		{"fr", "Livraison retardée : Devis", "Votre message n’a pas encore pu être remis.", "MESSAGE/DELIVERY-STATUS; charset=us-ascii"},
+		{"el", "Καθυστέρηση παράδοσης", "Το μήνυμά σας δεν έχει παραδοθεί ακόμη.", "message/global-delivery-status"},
+		{"pl", "Opóźnienie doręczenia", "Twoja wiadomość nadal oczekuje na doręczenie.", "message/delivery-status"},
+	}
+	destinos := []string{"uno@example.de", "dos@example.fr", "tres@example.gr", "cuatro@example.pl"}
+	for _, c := range casos {
+		crudo := avisoDeRetrasoAgrupado(c.asunto, c.texto, c.tipo, destinos, false)
+		m, err := eml.Leer(strings.NewReader(crudo))
+		if err != nil {
+			t.Fatalf("%s: eml.Leer: %v", c.idioma, err)
+		}
+		if !strings.Contains(m.Texto, c.texto) {
+			t.Errorf("%s: se perdió el texto del aviso: %q", c.idioma, m.Texto)
+		}
+		if len(m.Adjuntos) != 1 {
+			t.Fatalf("%s: esperaba 1 parte técnica, tengo %d", c.idioma, len(m.Adjuntos))
+		}
+		if vis := Visibles(m.Adjuntos); len(vis) != 0 {
+			t.Errorf("%s: message/delivery-status salió como adjunto visible: %+v", c.idioma, vis)
+		}
+	}
+
+	// 2. Con original adjunto (`message/rfc822`): oculta `message/delivery-status` (índice 0)
+	// y conserva el original en su índice original (1).
+	conOrig := avisoDeRetrasoAgrupado("Undelivered Mail", "Could not be delivered.", "message/delivery-status", []string{"bob@example.com"}, true)
+	m, err := eml.Leer(strings.NewReader(conOrig))
+	if err != nil {
+		t.Fatal(err)
+	}
+	vis := Visibles(m.Adjuntos)
+	if len(m.Adjuntos) != 2 || len(vis) != 1 || vis[0].Indice != 1 || vis[0].Nombre != "original.eml" {
+		t.Fatalf("con original: partes=%d, visibles=%+v", len(m.Adjuntos), vis)
+	}
+
+	// 3. Reconocimiento por Content-Type MIME (`multipart/report; report-type=delivery-status`),
+	// nunca por frases en castellano ni confundiendo otros tipos.
+	if !EsAvisoDeEntrega(`multipart/report; report-type=delivery-status; boundary="dsn"`) ||
+		!EsAvisoDeEntrega(`MULTIPART/REPORT; REPORT-TYPE="DELIVERY-STATUS"; boundary=x`) ||
+		EsAvisoDeEntrega(`multipart/report; report-type=disposition-notification; boundary="x"`) ||
+		EsAvisoDeEntrega(`multipart/mixed; boundary="x"`) {
+		t.Error("EsAvisoDeEntrega no clasifica bien Content-Type")
+	}
+	if !EsInformeDeEntrega(eml.Adjunto{Tipo: `multipart/report; report-type=delivery-status`}) ||
+		!EsInformeDeEntrega(eml.Adjunto{Tipo: `message/delivery-status`}) ||
+		!EsInformeDeEntrega(eml.Adjunto{Tipo: `message/global-delivery-status; charset=utf-8`}) ||
+		EsInformeDeEntrega(eml.Adjunto{Tipo: `message/rfc822`}) ||
+		EsInformeDeEntrega(eml.Adjunto{Nombre: "aviso-no-entregado.pdf", Tipo: "application/pdf"}) {
+		t.Error("EsInformeDeEntrega clasifica mal el tipo MIME")
+	}
+
+	// 4. En el lector (TarjetaMensaje), un aviso de entrega en alemán con ConAdjunto=true
+	// (p. ej. sobre de bóveda) no enseña bloque de adjuntos.
+	s := servicioConTodas()
+	s.paginas[""][0].HasAttachment = true
+	s.crudo["m1"] = avisoDeRetrasoAgrupado("Verzögerte Zustellung", "Wird später erneut versucht.", "message/delivery-status", destinos, false)
+	b := buzonConAvisos(t, s)
+	b.Arrancar(context.Background())
+	b.Abrir(b.P.Bandeja.Conversaciones[0])
+	tarjeta := &TarjetaMensaje{L: b.P.Lector, Mensaje: b.P.Lector.Conversacion.Mensajes[0], Expandida: true}
+	if vis, bloque := tarjeta.adjuntos(); len(vis) != 0 || bloque {
+		t.Fatalf("el lector enseña adjunto en un aviso de entrega: vis=%+v bloque=%v", vis, bloque)
+	}
+}

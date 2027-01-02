@@ -61,7 +61,7 @@ func TestEscribirALosInvitadosDesdeLaVistaRapida(t *testing.T) {
 	if b == nil {
 		t.Fatal("la vista rápida no ofrece escribir a los invitados")
 	}
-	guardar(t, w.Canvas().Capture(), "vista-rapida-escribir")
+	capturarCanvas(t, w, "vista-rapida-escribir")
 	b.Tapped(nil)
 	if len(rutas) != 1 {
 		t.Fatalf("se abrió Mail %d veces", len(rutas))
@@ -89,7 +89,7 @@ func TestEscribirALosInvitadosDesdeLaVistaRapida(t *testing.T) {
 	if h == nil {
 		t.Fatal("la hoja no ofrece escribir a los invitados")
 	}
-	guardar(t, w.Canvas().Capture(), "hoja-rapida-escribir")
+	capturarCanvas(t, w, "hoja-rapida-escribir")
 	h.Tapped(nil)
 	if len(rutas) != 2 || rutas[1] != rutas[0] {
 		t.Errorf("la hoja abrió %v", rutas)

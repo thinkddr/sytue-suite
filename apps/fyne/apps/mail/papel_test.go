@@ -33,72 +33,43 @@ func contrasteWCAG(a, b color.NRGBA) float64 {
 	return (l1 + 0.05) / (l2 + 0.05)
 }
 
-// sobrePapel pone el cromo «papel» en Marco y lo deshace al acabar.
+// sobrePapel pone el cromo «papel» y lo deshace al acabar.
 func sobrePapel(t *testing.T) {
 	t.Helper()
-	forma := "carril"
-	if tema.EsMarco() {
-		forma = "marco"
-	}
-	tema.ElegirForma("marco")
 	tema.ElegirCromo(tema.CromoPapel)
-	t.Cleanup(func() {
-		tema.ElegirCromo("")
-		tema.ElegirForma(forma)
-	})
+	t.Cleanup(func() { tema.ElegirCromo("") })
 }
 
-// TestElLectorPintaSuFondoEnLaHoja: el lector, vacío o con el hilo abierto, va en la hoja
-// (`bg-[var(--sytue-sheet-bg)]` en MessageReader.tsx, sobre un `main` sin fondo en
-// AppShell), y no en otro de los fondos que la rodean.
-//
-// Qué fondo lo delataría depende del cromo. Sobre papel la hoja ES el lienzo (`bg`), la
-// zona de trabajo, y lo que no es son el papel (`surface`) —el blanco de la banda del
-// asunto y de cada mensaje, que con el lector también blanco dejan de leerse como
-// tarjetas— y el marco (`frame-bg`). En el Marco de color del traslúcido la hoja es la
-// superficie elevada, y ahí lo que se cuela es un `bg` a secas, que sobre papel no se nota.
-//
-// VISTO EN ROJO (2026-11-06): el fondo era `bg`, entonces el gris del marco, dentro de
-// una hoja que era blanca: el hilo y «Selecciona una conversación» salían sobre una
-// mancha gris. Es lo que hoy caza el caso traslúcido, y solo él.
+// TestElLectorPintaSuFondoEnLaHoja: el lector, vacío o con el hilo abierto, va en la zona
+// de trabajo (`bg-bg` en MessageReader.tsx), y no en otro de los fondos que la rodean: ni
+// el papel (`surface`) —el blanco de la banda del asunto y de cada mensaje, que con el
+// lector también blanco dejan de leerse como tarjetas— ni el cromo (`frame-bg`).
 //
 // VISTO EN ROJO (2026-12-06): con el fondo en `surface` o en `frame-bg` fallan los dos
 // casos, vacío y abierto.
 func TestElLectorPintaSuFondoEnLaHoja(t *testing.T) {
 	sobrePapel(t)
-	t.Cleanup(func() { tema.Elegir("") })
-	for _, c := range []struct {
-		modo, cromo string
-		v           tema.Variante
-		noEs        []string
-	}{
-		{"claro", tema.CromoPapel, tema.Claro, []string{"surface", "frame-bg"}},
-		{"traslucido", "", tema.Translucido, []string{"bg"}},
-	} {
-		tema.Elegir(c.modo)
-		tema.ElegirCromo(c.cromo)
-		hoja := tema.Color("sheet-bg", c.v)
-		for _, otro := range c.noEs {
-			if hoja == tema.Color(otro, c.v) {
-				t.Fatalf("%s, cromo %q: la hoja y `%s` son del mismo color: la prueba no distingue nada", c.modo, c.cromo, otro)
-			}
+	hoja := tema.Color(ui.FondoHoja, tema.Claro)
+	for _, otro := range []string{"surface", "frame-bg"} {
+		if hoja == tema.Color(otro, tema.Claro) {
+			t.Fatalf("la hoja y `%s` son del mismo color: la prueba no distingue nada", otro)
 		}
-		for _, abierto := range []bool{false, true} {
-			x := NuevoLector(traductor(t), "es")
-			x.Ahora = reloj()
-			if abierto {
-				x.Estado, x.Conversacion = Listo, ejemplo()[0]
-			}
-			w := test.NewWindow(x)
-			w.SetPadded(false)
-			w.Resize(fyne.NewSize(900, 600))
-			w.Canvas().Capture()
-			r := test.WidgetRenderer(x).(*lectorRenderer)
-			if got := r.fondo.FillColor; got != hoja {
-				t.Errorf("%s, cromo %q, abierto=%v: el fondo del lector es %v y la hoja %v", c.modo, c.cromo, abierto, got, hoja)
-			}
-			w.Close()
+	}
+	for _, abierto := range []bool{false, true} {
+		x := NuevoLector(traductor(t), "es")
+		x.Ahora = reloj()
+		if abierto {
+			x.Estado, x.Conversacion = Listo, ejemplo()[0]
 		}
+		w := test.NewWindow(x)
+		w.SetPadded(false)
+		w.Resize(fyne.NewSize(900, 600))
+		w.Canvas().Capture()
+		r := test.WidgetRenderer(x).(*lectorRenderer)
+		if got := r.fondo.FillColor; got != hoja {
+			t.Errorf("abierto=%v: el fondo del lector es %v y la hoja %v", abierto, got, hoja)
+		}
+		w.Close()
 	}
 }
 
@@ -183,7 +154,11 @@ func TestLosGlifosDeLosFantasmasVanEnLaTintaDelRotulo(t *testing.T) {
 	s := servicioConTodas()
 	bz, w, _ := buzonConVentana(t, s, fyne.NewSize(1280, 744))
 	bz.abrirRedactor(Borrador{Asunto: "Hola"})
-	glifoFantasma(t, "redactor", bz.redaccion.descartar)
+	// La papelera del pie es la del catálogo: esa la tiñe el botón con la tinta de su rótulo,
+	// también apagado (un `Glifo` a mano se quedaba encendido durante el envío).
+	if x := bz.redaccion.descartar; x.Glifo != nil || x.Icono != iconos.Papelera || x.Variante != ui.Fantasma || x.Atenuado || x.Destructivo {
+		t.Errorf("redactor: «%s» no lleva el glifo en la tinta de un fantasma", x.Rotulo)
+	}
 	// Formato y programar son `BotonIcono`, que tiñe el glifo con su `Trazo`.
 	vistos := 0
 	var visitar func(fyne.CanvasObject)

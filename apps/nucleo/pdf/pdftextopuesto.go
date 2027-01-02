@@ -70,9 +70,11 @@ type TextoDePagina struct {
 	Tachado   bool   `json:"tachado,omitempty"`
 	Lista     string `json:"lista,omitempty"`
 	// Cadena es, en uno enlazado con otros, el ID del primero de ellos, y Lugar, cuál es,
-	// desde 1: lo que no cabe en uno sigue en el siguiente (pdftextounir.go).
-	Cadena string `json:"cadena,omitempty"`
-	Lugar  int    `json:"lugar,omitempty"`
+	// desde 1: lo que no cabe en uno sigue en el siguiente (pdftextounir.go). PaginaCadena se
+	// indica solo cuando el primero de la cadena está en otra página.
+	Cadena       string `json:"cadena,omitempty"`
+	PaginaCadena *int   `json:"pagina_cadena,omitempty"`
+	Lugar        int    `json:"lugar,omitempty"`
 }
 
 // TramoDeTexto es la letra de un trozo de un texto: desde donde acaba el anterior hasta
@@ -113,6 +115,7 @@ const (
 
 // textoMostrado es un operador de texto de un nivel, con lo que tenía puesto.
 type textoMostrado struct {
+	pagina int
 	nivel  *nivelDeContenido
 	camino []int // el suyo entero; el último es k
 	k      int
@@ -144,8 +147,10 @@ type textoMostrado struct {
 
 // estiloDeTexto es con qué se escribe una letra.
 type estiloDeTexto struct {
+	pagina int
 	fuente *fuentePDF
 	nombre pdfName
+	origen pdfObj // el recurso /Font de su página, para copiarlo a otra si hace falta
 	// reserva es la Liberation con que se escribe en vez de con la suya, o -1 (estilo).
 	reserva                int
 	tam, tc, th, ts        float64
@@ -192,6 +197,7 @@ const (
 type renglonDeTexto struct {
 	ops         []*textoMostrado
 	repintados  []*textoMostrado // los mismos otra vez, debajo: una negrita fingida, una sombra
+	signos      []*textoMostrado // signos sin avance (diacríticos o marcas sueltas) ligados al renglón
 	rayas       []*rayaSuelta    // las que lo subrayan o lo tachan
 	tramos      [][2]int         // las letras de cada operador, mientras se junta
 	letras      []letraPuesta
@@ -201,21 +207,26 @@ type renglonDeTexto struct {
 	dominante   *estiloDeTexto
 }
 
+func (r *renglonDeTexto) todosOps() []*textoMostrado {
+	return slices.Concat(r.ops, r.repintados, r.signos)
+}
+
 type bloqueDeTexto struct {
-	renglones             []*renglonDeTexto
-	cx, sy                float64
-	izquierda, derecha    float64
-	em, interlineado      float64
-	alinear               string
-	soloMover             string
-	dominante             *estiloDeTexto
-	entreRenglones        []float64
-	bloque                int64            // el que dice la marca de sus renglones, o cero
-	enlace                *cadenaDeBloques // la de los enlazados con él
-	reparte, huecoNatural bool
-	hueco                 float64
-	espaciado             espaciadoDeBloque
-	ajustes               map[*estiloDeTexto]float64
+	pagina                          int
+	renglones                       []*renglonDeTexto
+	cx, sy                          float64
+	izquierda, derecha              float64
+	em, interlineado                float64
+	alinear                         string
+	soloMover                       string
+	dominante                       *estiloDeTexto
+	entreRenglones                  []float64
+	bloque                          int64            // el que dice la marca de sus renglones, o cero
+	enlace                          *cadenaDeBloques // la de los enlazados con él
+	reparte, huecoNatural, conAncho bool
+	hueco                           float64
+	espaciado                       espaciadoDeBloque
+	ajustes                         map[*estiloDeTexto]float64
 }
 
 func (b *bloqueDeTexto) primero() *textoMostrado { return b.renglones[0].ops[0] }
@@ -223,6 +234,7 @@ func (b *bloqueDeTexto) primero() *textoMostrado { return b.renglones[0].ops[0] 
 // --- Leer los operadores ----------------------------------------------------------
 
 type lectorDeTexto struct {
+	pagina    int
 	n         *nivelDeContenido
 	e         *ejecucion
 	fuente    seguidorDeFuente
@@ -411,7 +423,7 @@ func (t *lectorDeTexto) mostrar(k int, r *lecturaDeNivel) {
 		return
 	}
 	x := &textoMostrado{
-		nivel: t.n, camino: append(slices.Clip(t.camino), k), k: k, fin: -1,
+		pagina: t.pagina, nivel: t.n, camino: append(slices.Clip(t.camino), k), k: k, fin: -1,
 		antes: antes, despues: t.e.tm, linea: t.e.tlm, st: t.e.estado, nombre: t.fuente.nombre,
 		recorte: r.estado().recorte, marcas: slices.Clone(r.marcas),
 	}
@@ -432,7 +444,7 @@ func (t *lectorDeTexto) mostrar(k int, r *lecturaDeNivel) {
 	glifos, pasos, prefijo := t.e.glifosDelOperador(x.st.fuente, operandos, op)
 	if x.colocar(prefijo) && x.leerLetras(t, glifos, pasos) {
 		x.entero, x.orden = x, len(*t.out)
-		if x.bloque == 0 { // de qué bloque es ya está dicho
+		if x.bloque == 0 && !x.st.fuente.vertical { // de qué bloque es ya está dicho
 			x.partir()
 		}
 		if x.partes == nil {
@@ -537,12 +549,16 @@ func (r *lecturaDeNivel) estadosNombrados() string {
 // colocar mide su renglón: el rumbo y dónde empieza. Falso si no tiene ninguno.
 func (x *textoMostrado) colocar(prefijo float64) bool {
 	m := x.antes.por(x.st.ctm)
-	largo := math.Hypot(m[0], m[1])
-	if x.st.tamano == 0 || x.st.escalaH <= 0 || !(largo > 1e-9 && largo < 1e9) || !(math.Hypot(m[2], m[3]) > 1e-9) {
+	largoX, largoY := math.Hypot(m[0], m[1]), math.Hypot(m[2], m[3])
+	if x.st.tamano == 0 || x.st.escalaH <= 0 || !(largoX > 1e-9 && largoX < 1e9) || !(largoY > 1e-9 && largoY < 1e9) {
 		return false
 	}
 	signo := math.Copysign(1, x.st.tamano)
-	x.cx, x.sy = signo*m[0]/largo, signo*m[1]/largo
+	if x.st.fuente.vertical {
+		x.cx, x.sy = -signo*m[2]/largoY, -signo*m[3]/largoY
+	} else {
+		x.cx, x.sy = signo*m[0]/largoX, signo*m[1]/largoX
+	}
 	// Un rumbo que solo se aparta por el redondeo es el derecho.
 	for _, v := range []*float64{&x.cx, &x.sy} {
 		if math.Abs(*v) < 1e-5 {
@@ -552,7 +568,11 @@ func (x *textoMostrado) colocar(prefijo float64) bool {
 		}
 	}
 	x.a, x.b = alRenglon(x.cx, x.sy, m[4], m[5])
-	x.a -= prefijo / 1000 * x.st.tamano * x.st.escalaH * signo * largo
+	if x.st.fuente.vertical {
+		x.a += prefijo / 1000 * x.st.tamano * signo * largoY
+	} else {
+		x.a -= prefijo / 1000 * x.st.tamano * x.st.escalaH * signo * largoX
+	}
 	x.hasta = x.a
 	return true
 }
@@ -566,6 +586,9 @@ func aLaPagina(cx, sy, a, b float64) (x, y float64) { return a*cx - b*sy, a*sy +
 // lineal es la matriz del texto vista desde su renglón, sin su sitio.
 func (x *textoMostrado) lineal() matriz {
 	m := x.antes.por(x.st.ctm)
+	if x.st.fuente.vertical {
+		m = matriz{0, -1, 1, 0, 0, 0}.por(m)
+	}
 	l := m.por(matriz{x.cx, -x.sy, x.sy, x.cx, 0, 0})
 	l[1], l[4], l[5] = 0, 0, 0
 	return l
@@ -608,15 +631,28 @@ func tallaDeTipo3(f *fuentePDF) float64 {
 }
 
 // porMil es cuánto avanza en la página una milésima de su em.
-func (e *estiloDeTexto) porMil() float64 { return e.tam * e.th * e.lin[0] / 1000 }
+func (e *estiloDeTexto) porMil() float64 {
+	if e.fuente != nil && e.fuente.vertical {
+		return e.tam * e.lin[0] / 1000
+	}
+	return e.tam * e.th * e.lin[0] / 1000
+}
 
 // avance de un glifo de esa anchura, con su espaciado entre letras.
 func (e *estiloDeTexto) avance(mil float64) float64 {
+	if e.fuente != nil && e.fuente.vertical {
+		return (mil/1000*e.tam - e.tc) * e.lin[0]
+	}
 	return (mil/1000*e.tam + e.tc) * e.th * e.lin[0]
 }
 
 // separacion es lo que deja el espaciado entre letras detrás de cada una.
-func (e *estiloDeTexto) separacion() float64 { return e.tc * e.th * e.lin[0] }
+func (e *estiloDeTexto) separacion() float64 {
+	if e.fuente != nil && e.fuente.vertical {
+		return -e.tc * e.lin[0]
+	}
+	return e.tc * e.th * e.lin[0]
+}
 
 func (t *lectorDeTexto) estiloDe(x *textoMostrado) *estiloDeTexto {
 	st := x.st
@@ -626,8 +662,12 @@ func (t *lectorDeTexto) estiloDe(x *textoMostrado) *estiloDeTexto {
 	if e := t.estilos[clave]; e != nil {
 		return e
 	}
+	var origen pdfObj
+	if cat, ok := t.n.d.resolver(t.n.recursos["Font"]).(pdfDict); ok {
+		origen = cat[x.nombre]
+	}
 	e := &estiloDeTexto{
-		fuente: st.fuente, nombre: x.nombre, reserva: -1, tam: st.tamano, tc: st.espCar, th: st.escalaH, ts: st.subida,
+		pagina: t.pagina, fuente: st.fuente, nombre: x.nombre, origen: origen, reserva: -1, tam: st.tamano, tc: st.espCar, th: st.escalaH, ts: st.subida,
 		modo: st.modoRender, lin: lin, color: x.color, trazo: x.trazo,
 	}
 	liso, patron := st.relleno, st.patRelleno
@@ -645,14 +685,27 @@ func (t *lectorDeTexto) estiloDe(x *textoMostrado) *estiloDeTexto {
 func (x *textoMostrado) leerLetras(t *lectorDeTexto, glifos []glifo, pasos []pasoTJ) bool {
 	estilo := t.estiloDe(x)
 	em := estilo.emDeAncho()
+	vertical := x.st.fuente.vertical
 	x.letras = slices.Grow(x.letras, len(glifos))
 	for i, g := range glifos {
-		l := letraPuesta{texto: letraLegible(textoDeGlifo(g.texto, true)), codigo: g.bruto, mil: g.ancho, ancho: estilo.avance(g.ancho), estilo: estilo}
+		mil := g.ancho
+		if vertical {
+			mil = -g.alto
+		}
+		l := letraPuesta{texto: letraLegible(textoDeGlifo(g.texto, true)), codigo: g.bruto, mil: mil, ancho: estilo.avance(mil), estilo: estilo}
 		if g.esEspacioSimple {
-			l.ancho += x.st.espPal * x.st.escalaH * estilo.lin[0]
+			if vertical {
+				l.ancho -= x.st.espPal * estilo.lin[0]
+			} else {
+				l.ancho += x.st.espPal * x.st.escalaH * estilo.lin[0]
+			}
 		}
 		if i < len(pasos) {
-			l.tras = -pasos[i].tras * estilo.porMil()
+			if vertical {
+				l.tras = pasos[i].tras * estilo.porMil()
+			} else {
+				l.tras = -pasos[i].tras * estilo.porMil()
+			}
 		}
 		x.hasta += l.ancho + l.tras
 		// Un espaciado negativo entre letras deshace parte del hueco, o todo.
@@ -738,6 +791,13 @@ func textoDeLetras(ls []letraPuesta) string {
 	return b.String()
 }
 
+// sinAvance dice si el operador pinta signos sin desplazamiento horizontal (marcas combinantes,
+// acentos o diacríticos sin avance).
+func (x *textoMostrado) sinAvance() bool {
+	a, hasta := x.extremos()
+	return a == hasta && strings.TrimSpace(textoDeLetras(x.letras)) != ""
+}
+
 // seVe: ni invisible, ni fuera de la hoja, ni tapado del todo por su recorte. El que recorta
 // lo que viene detrás se queda fuera: cambiarlo cambiaría otra cosa.
 func (x *textoMostrado) seVe(p PDFPagina) bool {
@@ -746,8 +806,9 @@ func (x *textoMostrado) seVe(p PDFPagina) bool {
 	}
 	abajo, arriba := x.letras[0].estilo.alto()
 	a, hasta := x.extremos()
-	if a == hasta && x.letras[0].combina() { // solo marcas que no avanzan: van sobre la letra de antes
-		a -= 0.5 * x.letras[0].estilo.emDeAncho()
+	if a == hasta && strings.TrimSpace(textoDeLetras(x.letras)) != "" { // signos que no avanzan: van sobre su letra
+		em := x.letras[0].estilo.emDeAncho()
+		a, hasta = a-0.5*em, hasta+0.5*em
 	}
 	caja := cajaDePuntos(esquinasDelRenglon(x.cx, x.sy, a, x.b+abajo, hasta, x.b+arriba))
 	return !cajaVacia(cajaComun(cajaComun(caja, x.recorte.caja), p.Caja))
@@ -773,7 +834,11 @@ const (
 
 // alto es hasta dónde llega por debajo y por encima de su línea base.
 func (e *estiloDeTexto) alto() (abajo, arriba float64) {
-	em, sube := e.em(), e.ts*e.lin[3]
+	em := e.em()
+	if e.fuente != nil && e.fuente.vertical {
+		return -0.5 * em, 0.5 * em
+	}
+	sube := e.ts * e.lin[3]
 	return sube - emBajoLaBase*em, sube + emSobreLaBase*em
 }
 
@@ -814,7 +879,45 @@ func renglonesQueSeVen(ts []*textoMostrado) []*renglonDeTexto {
 			r.letras = slices.Clone(r.letras)
 		}
 	}
-	return conSusPuntos(out)
+	return conSusPuntos(conSusSignosSinAvance(out))
+}
+
+func (r *renglonDeTexto) esSinAvance() bool {
+	return len(r.ops) > 0 && !slices.ContainsFunc(r.ops, func(x *textoMostrado) bool { return !x.sinAvance() })
+}
+
+// conSusSignosSinAvance cuelga de su renglón los operadores sueltos sin avance (acentos, marcas
+// combinantes o diacríticos pintados aparte sobre el texto) para que se muevan y borren con él.
+func conSusSignosSinAvance(rs []*renglonDeTexto) []*renglonDeTexto {
+	sobra := map[*renglonDeTexto]bool{}
+	for _, s := range rs {
+		if !s.esSinAvance() {
+			continue
+		}
+		var mejor *renglonDeTexto
+		dist := math.Inf(1)
+		for _, r := range rs {
+			if r == s || r.esSinAvance() || r.ops[0].nivel != s.ops[0].nivel || !mismoRumbo(r.ops[0], s.ops[0]) {
+				continue
+			}
+			em := max(r.em, s.em)
+			if s.a < r.a-0.5*em || s.a > r.hasta+0.5*em {
+				continue
+			}
+			d := math.Abs(s.b - r.b)
+			if d <= 0.85*em && d < dist {
+				mejor, dist = r, d
+			}
+		}
+		if mejor != nil {
+			mejor.signos = append(mejor.signos, s.todosOps()...)
+			sobra[s] = true
+		}
+	}
+	if len(sobra) == 0 {
+		return rs
+	}
+	return slices.DeleteFunc(rs, func(r *renglonDeTexto) bool { return sobra[r] })
 }
 
 // conSusPuntos junta el punto o el número de cada elemento de una lista con el renglón que
@@ -823,30 +926,38 @@ func conSusPuntos(rs []*renglonDeTexto) []*renglonDeTexto {
 	porSitio := slices.Clone(rs)
 	slices.SortStableFunc(porSitio, func(p, q *renglonDeTexto) int { return cmp.Compare(q.b, p.b) })
 	sobra := map[*renglonDeTexto]bool{}
+	unido := map[*renglonDeTexto]bool{}
 	for i, r := range porSitio {
-		if !r.ops[0].punto && !esPunto(textoDeLetras(r.letras)) {
+		if sobra[r] || unido[r] || !r.ops[0].punto && !esPunto(textoDeLetras(r.letras)) {
 			continue
 		}
-		var texto *renglonDeTexto
-		mirar := func(q *renglonDeTexto) bool {
-			if math.Abs(q.b-r.b) > 0.35*q.em && math.Abs(q.b-r.b) > 0.35*r.em {
-				return false
-			}
-			if hueco := q.a - r.hasta; q != r && !sobra[q] && hueco > 0 && hueco <= emTrasPunto*q.em && (texto == nil || q.a < texto.a) {
-				texto = q
-			}
-			return true
-		}
-		for j := i - 1; j >= 0 && mirar(porSitio[j]); j-- {
-		}
-		for j := i + 1; j < len(porSitio) && mirar(porSitio[j]); j++ {
-		}
-		if texto != nil && r.esElPuntoDe(texto) {
+		if texto := buscarTextoTrasPunto(porSitio, i, sobra, unido); texto != nil && r.esElPuntoDe(texto) {
 			texto.conPunto(r)
 			sobra[r] = true
+			unido[texto] = true
 		}
 	}
 	return slices.DeleteFunc(rs, func(r *renglonDeTexto) bool { return sobra[r] })
+}
+
+func buscarTextoTrasPunto(porSitio []*renglonDeTexto, i int, sobra, unido map[*renglonDeTexto]bool) *renglonDeTexto {
+	r := porSitio[i]
+	var texto *renglonDeTexto
+	mirar := func(q *renglonDeTexto) bool {
+		if math.Abs(q.b-r.b) > 0.35*q.em && math.Abs(q.b-r.b) > 0.35*r.em {
+			return false
+		}
+		hueco := q.a - r.hasta
+		if q != r && !sobra[q] && !unido[q] && hueco > 0 && hueco <= emTrasPunto*q.em && (texto == nil || q.a < texto.a) {
+			texto = q
+		}
+		return true
+	}
+	for j := i - 1; j >= 0 && mirar(porSitio[j]); j-- {
+	}
+	for j := i + 1; j < len(porSitio) && mirar(porSitio[j]); j++ {
+	}
+	return texto
 }
 
 // emTrasPunto es lo más que hay entre el punto de una lista y su texto.
@@ -858,7 +969,7 @@ func esPunto(s string) bool {
 	s = strings.Trim(s, anchoCero) // Google Docs pone uno detrás de cada signo
 	r, n := utf8.DecodeRuneInString(s)
 	if n == len(s) {
-		if r >= '\uf020' && r <= '\uf040' { // en la letra Symbol, las cifras, el «=» y el «+»
+		if r >= '\uf020' && r <= '\uf040' || esMarca(r) { // en Symbol, cifras/= /+; una marca combinante nunca es viñeta
 			return false
 		}
 		return n > 0 && !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune(".,;:'\"()[]$€%=+/_|", r) || r == 'o' || unicode.Is(unicode.Co, r)
@@ -891,6 +1002,11 @@ func (r *renglonDeTexto) esElPuntoDe(texto *renglonDeTexto) bool {
 	despues = strings.TrimLeft(despues, "\"'(“‘«¿¡")
 	primera, _ := utf8.DecodeRuneInString(despues)
 	if x.punto {
+		if k, _ := x.apuntado(); k >= 0 {
+			if j, _ := y.apuntado(); j != k || x.nivel != y.nivel {
+				return false
+			}
+		}
 		return mismoRumbo(x, y)
 	}
 	if x.grupo != y.grupo || !mismoRumbo(x, y) || esPunto(textoDeLetras(texto.letras)) {
@@ -910,7 +1026,7 @@ func (r *renglonDeTexto) conPunto(punto *renglonDeTexto) {
 	}
 	hueco := letraPuesta{texto: "\t", clase: letraHueco, ancho: r.a - punto.hasta, parada: r.a - punto.a, estilo: r.letras[0].estilo}
 	r.letras = slices.Concat(letras, []letraPuesta{hueco}, r.letras)
-	r.ops, r.repintados = slices.Concat(punto.ops, r.ops), slices.Concat(punto.repintados, r.repintados)
+	r.ops, r.repintados, r.signos = slices.Concat(punto.ops, r.ops), slices.Concat(punto.repintados, r.repintados), slices.Concat(punto.signos, r.signos)
 	r.a = punto.a
 }
 
@@ -944,7 +1060,14 @@ func enElOrdenEnQueSeVen(ts []*textoMostrado) []*textoMostrado {
 	out := make([]*textoMostrado, 0, len(ts))
 	for i := 0; i < len(ts); {
 		n := i + 1
-		for n < len(ts) && mismoRumbo(ts[i], ts[n]) && math.Abs(ts[n].b-ts[i].b) <= emLetraSubida*ts[i].letras[0].estilo.em() {
+		for n < len(ts) && mismoRumbo(ts[i], ts[n]) {
+			margen := emLetraSubida * ts[i].letras[0].estilo.em()
+			if ts[n].sinAvance() {
+				margen = 0.85 * max(ts[i].letras[0].estilo.em(), ts[n].letras[0].estilo.em())
+			}
+			if math.Abs(ts[n].b-ts[i].b) > margen {
+				break
+			}
 			n++
 		}
 		if n > i+1 && slices.ContainsFunc(ts[i:n], (*textoMostrado).deDerechaAIzquierda) {
@@ -1110,8 +1233,10 @@ func (r *renglonDeTexto) admite(x *textoMostrado) bool {
 	}
 	e, f := ult.letras[0].estilo, x.letras[0].estilo
 	em := e.emDeAncho()
-	// Un acento escrito aparte va encima de su letra, y quizá más alto.
-	acento := acentos[ult.letras[len(ult.letras)-1].texto] != 0 || len(x.letras) == 1 && acentos[x.letras[0].texto] != 0
+	// Un acento o marca combinante escrita aparte va encima de su letra, y quizá más alto.
+	ultLetra := ult.letras[len(ult.letras)-1]
+	cero := x.sinAvance()
+	acento := cero || acentos[ultLetra.texto] != 0 || ultLetra.combina() || len(x.letras) == 1 && (acentos[x.letras[0].texto] != 0 || x.letras[0].combina())
 	sola := min(len(x.letras), len(ult.letras)) == 1 // encajada entre las otras, como la E de TeX
 	solape := emSolapeLinea * em
 	switch {
@@ -1132,6 +1257,8 @@ func (r *renglonDeTexto) admite(x *textoMostrado) bool {
 	margen := emBaseLinea * em
 	if menor, mayor := min(e.em(), f.em()), max(e.em(), f.em()); menor < 0.85*mayor {
 		margen = 0.6 * mayor
+	} else if cero {
+		margen = 0.85 * mayor
 	} else if acento || sola && math.Abs(hueco) < 0.2*em {
 		margen = emLetraSubida * mayor
 	}
@@ -1147,7 +1274,20 @@ func (r *renglonDeTexto) anadir(x *textoMostrado) {
 		hueco += letras[0].ancho + letras[0].tras
 		letras = letras[1:]
 	}
-	if len(letras) > 0 && hueco+min(0, ult.estilo.separacion()) > emEspacioFragmento*ult.estilo.emDeAncho() && hayEspacioEntre(ult.texto, letras[0].texto) {
+	// Si las últimas letras eran marcas combinantes retrocedidas sobre su letra base,
+	// el hueco real hasta la siguiente empieza desde el borde derecho de esa base.
+	huecoReal := hueco
+	if ult.combina() {
+		for k := len(r.letras) - 2; k >= 0; k-- {
+			if r.letras[k].tras < 0 {
+				huecoReal += r.letras[k].tras
+			}
+			if !r.letras[k].combina() {
+				break
+			}
+		}
+	}
+	if len(letras) > 0 && huecoReal+min(0, ult.estilo.separacion()) > emEspacioFragmento*ult.estilo.emDeAncho() && hayEspacioEntre(ult.texto, letras[0].texto) {
 		r.letras = append(r.letras, letraPuesta{texto: " ", clase: letraHueco, ancho: hueco, base: ult.base, estilo: ult.estilo})
 	} else {
 		ult.tras += hueco
@@ -1158,7 +1298,11 @@ func (r *renglonDeTexto) anadir(x *textoMostrado) {
 		r.letras[i].base = x.b - r.b
 	}
 	r.ops, r.tramos = append(r.ops, x), append(r.tramos, [2]int{desde, len(r.letras)})
-	r.hasta = x.hasta
+	if x.sinAvance() {
+		r.hasta = max(r.hasta, x.hasta)
+	} else {
+		r.hasta = x.hasta
+	}
 }
 
 // palabrasPorEspaciado mira si el espaciado entre letras del último operador es en realidad
@@ -1240,7 +1384,7 @@ func (r *renglonDeTexto) conSusAcentos() {
 
 // combina dice si es una marca que va encima o debajo de la letra que tiene delante.
 func (l letraPuesta) combina() bool {
-	return l.texto != "" && !strings.ContainsFunc(l.texto, func(r rune) bool { return !unicode.Is(unicode.Mn, r) })
+	return l.texto != "" && !strings.ContainsFunc(l.texto, func(r rune) bool { return !esMarca(r) })
 }
 
 // primeroLaLetra cambia de orden la marca que se pinta antes que su letra, que vuelve atrás.
@@ -1356,7 +1500,7 @@ func enBloques(rs []*renglonDeTexto) []*bloqueDeTexto {
 		}
 		if mejor == nil {
 			x := r.ops[0]
-			mejor = &bloqueDeTexto{cx: x.cx, sy: x.sy, bloque: clave.n}
+			mejor = &bloqueDeTexto{pagina: x.pagina, cx: x.cx, sy: x.sy, bloque: clave.n}
 			if out = append(out, mejor); clave.n != 0 {
 				apuntados[clave] = mejor
 			}
@@ -1391,14 +1535,26 @@ func hayEntreMedias(rs []*renglonDeTexto, arriba, abajo *renglonDeTexto) bool {
 	return false
 }
 
+// esOculto dice si el renglón es de la capa de texto invisible de un escaneo (3 Tr).
+func (r *renglonDeTexto) esOculto() bool {
+	return len(r.ops) > 0 && r.ops[0].st.modoRender == 3
+}
+
 // admite dice si el renglón es el siguiente del bloque.
 func (b *bloqueDeTexto) admite(r *renglonDeTexto) bool {
 	p := b.ultimo()
 	if p.ops[0].grupo != r.ops[0].grupo || !mismoRumbo(p.ops[0], r.ops[0]) || !p.conLaLetraDe(r) {
 		return false
 	}
+	// En un escaneo reconocido (3 Tr) la altura de cada renglón sale de los píxeles
+	// de sus letras y baila más que en un PDF nacido digital.
+	oculto := p.esOculto() && r.esOculto()
 	em := max(p.em, r.em)
-	if min(p.em, r.em) < 0.9*em {
+	minRatio, holguraPaso := 0.9, 0.12
+	if oculto {
+		minRatio, holguraPaso = 0.7, 0.35
+	}
+	if min(p.em, r.em) < minRatio*em {
 		return false
 	}
 	entre := p.b - r.b
@@ -1409,7 +1565,7 @@ func (b *bloqueDeTexto) admite(r *renglonDeTexto) bool {
 	for _, q := range b.renglones {
 		izquierda, derecha = min(izquierda, q.a), max(derecha, q.hasta)
 	}
-	if len(b.renglones) > 1 && math.Abs(entre-(b.renglones[0].b-p.b)/float64(len(b.renglones)-1)) > 0.12*em {
+	if len(b.renglones) > 1 && math.Abs(entre-(b.renglones[0].b-p.b)/float64(len(b.renglones)-1)) > holguraPaso*em {
 		return false
 	}
 	if entre > emInterlineadoSuelto*em {
@@ -1418,7 +1574,7 @@ func (b *bloqueDeTexto) admite(r *renglonDeTexto) bool {
 			return false
 		}
 	}
-	return b.alineado(r, izquierda, derecha, em)
+	return b.alineado(r, izquierda, derecha, em, oculto)
 }
 
 // continua dice si el texto del renglón sigue el del bloque. Entre renglones muy separados,
@@ -1442,8 +1598,12 @@ func (r *renglonDeTexto) conLaLetraDe(otro *renglonDeTexto) bool {
 }
 
 // alineado: comparte un borde o el centro con el bloque, o empieza un párrafo sangrado.
-func (b *bloqueDeTexto) alineado(r *renglonDeTexto, izquierda, derecha, em float64) bool {
-	cerca := func(x, y float64) bool { return math.Abs(x-y) <= emMismoBorde*em }
+func (b *bloqueDeTexto) alineado(r *renglonDeTexto, izquierda, derecha, em float64, oculto bool) bool {
+	borde := emMismoBorde
+	if oculto {
+		borde = 0.45
+	}
+	cerca := func(x, y float64) bool { return math.Abs(x-y) <= borde*em }
 	p := b.ultimo()
 	if d := trasElPunto(p); d > 0 && cerca(p.a+d, r.a) || trasElPunto(r) > 0 && b.esOtroPunto(r, cerca) {
 		return true
@@ -1519,6 +1679,16 @@ func (b *bloqueDeTexto) acabar() {
 	}
 	b.dominante = estiloDominante(todas)
 	b.em = b.dominante.em()
+	_, props := b.renglones[0].apuntado()
+	if c := comoReal(props["Cuerpo"]); acotados(10, c) && c > 1 {
+		b.em *= c
+	}
+	if a := comoReal(props["Ancho"]) * b.renglones[0].em; acotados(1e6, a) && a > 0 {
+		if b.izquierda+a > b.derecha+0.01*b.em {
+			b.derecha = b.izquierda + a
+			b.reparte, b.conAncho = true, true
+		}
+	}
 	b.interlineado = 1.2 * b.em
 	if n := len(b.renglones); n > 1 {
 		b.interlineado = (b.renglones[0].b - b.renglones[n-1].b) / float64(n-1)
@@ -1530,14 +1700,27 @@ func (b *bloqueDeTexto) acabar() {
 	b.soloMover = loQueNoSeReescribe(b, textoDeLetras(todas))
 }
 
-// saltos dice cómo sigue cada renglón en el siguiente.
-func (b *bloqueDeTexto) saltos() {
+func (b *bloqueDeTexto) bordeDeSalto() float64 {
+	if len(b.renglones) > 0 && b.renglones[0].esOculto() {
+		return 0.45
+	}
+	return emMismoBorde
+}
+
+func (b *bloqueDeTexto) contarARas(borde float64) int {
 	aRas := 0
 	for _, r := range b.renglones {
-		if b.derecha-r.hasta <= emMismoBorde*b.em {
+		if b.derecha-r.hasta <= borde*b.em {
 			aRas++
 		}
 	}
+	return aRas
+}
+
+// saltos dice cómo sigue cada renglón en el siguiente.
+func (b *bloqueDeTexto) saltos() {
+	borde := b.bordeDeSalto()
+	aRas := b.contarARas(borde)
 	centrado := enBandera(b.renglones, b.izquierda, b.derecha, b.em) != ""
 	cabe := func(i int) bool { return b.cabeElSiguiente(i, centrado) }
 	llenos := len(b.renglones) > 2
@@ -1562,7 +1745,7 @@ func (b *bloqueDeTexto) saltos() {
 				r.sigue = saltoSuave
 			}
 		case s.a-b.izquierda > 0.5*b.em && s.a-r.a-trasElPunto(r) > 0.5*b.em:
-		case aRas >= 2 && b.derecha-r.hasta <= emMismoBorde*b.em, ancho && !acabaFrase(antes, despues):
+		case aRas >= 2 && b.derecha-r.hasta <= borde*b.em, ancho && !acabaFrase(antes, despues):
 			r.sigue = saltoSuave
 		}
 		if r.sigue != saltoDuro {

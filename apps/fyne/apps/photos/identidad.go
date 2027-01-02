@@ -48,18 +48,18 @@ func (a *App) CambiarSesion(identidad string) {
 	a.vaciarFototecas()
 	a.albumes = nil
 	a.huellas.Clear()
-	a.ajustes, a.tomas = nil, nil
+	a.ajustes, a.tomas, a.pinceles = nil, nil, nil
 	a.g, a.alb, a.uno = estadoGaleria{}, estadoAlbumes{}, estadoAlbum{}
 	a.pap, a.rep, a.enc = estadoPapelera{}, estadoRepetidas{}, estadoEncontradas{}
 	a.rec, a.pub, a.cmp = estadoRecuerdos{}, estadoPublico{}, estadoCompartidos{}
 	a.cif, a.sub = estadoCifradas{}, nil // la subida de la otra cuenta se corta con su vida
+	a.vaciarCola()
 	a.minisCif.poner(nil, galeriacifrada.Indice{})
 	a.aj = api.PhotosSettings{}
 	// La ronda de la cuenta anterior se corta con su vida; la de esta empieza al acabar
 	// aquella (finRondaCopia).
-	a.cop.progreso, a.cop.fallo = nil, nil
+	a.cop.progreso, a.cop.fallo, a.cop.subidas = nil, nil, 0
 	a.arrastrando = false
-	a.campoAlbum.PonerTexto("")
 	if a.w != nil {
 		c := a.w.Canvas()
 		for _, capa := range c.Overlays().List() {
@@ -92,7 +92,19 @@ func (a *App) Cerrar() {
 	}
 	a.cerrada = true
 	a.gen++
+	a.identidad = ""
+	appEnFondo.CompareAndSwap(a, nil)
 	a.cancelarVida()
+	a.soltarFondo()
+	if a.cop.pararCopia != nil {
+		close(a.cop.pararCopia)
+		a.cop.pararCopia = nil
+	}
+	if a.cop.reloj != nil {
+		a.cop.reloj.Stop()
+		a.cop.reloj = nil
+	}
+	a.vaciarCola()
 	if a.temporizado != nil {
 		a.temporizado.Stop()
 		a.temporizado = nil

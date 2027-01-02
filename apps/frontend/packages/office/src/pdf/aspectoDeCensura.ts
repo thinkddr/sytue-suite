@@ -7,8 +7,9 @@
  * pinta de verdad es el motor (`pdfredactencima.go`); esto lo imita para enseñarlo antes.
  */
 import { guardar, leer } from '../editor/recuerdos';
-import type { EncimaDeCensura } from './api';
+import type { EncimaDeCensura, Pagina } from './api';
 import type { MarcaCensura } from './censurarBusqueda';
+import { paginasPedidas } from './visor';
 
 /** `relleno` de una zona sin recuadro. */
 export const SIN_RECUADRO = 'no';
@@ -144,6 +145,100 @@ export function alDia(
     return [cambiada ? conAspecto(m, normal(mia.encima)) : m];
   });
   return [...suyas, ...zonas.filter((z) => !buscar(ahora, z) && !buscar(antes, z))];
+}
+
+/**
+ * Remapea el número de página de cada marca de censura según `orden`, donde `orden[nueva]` es el
+ * índice 0-based de la página original (o `-1` para una página recién insertada). Las páginas
+ * borradas descartan sus zonas; las duplicadas copian la zona sin `indice`.
+ */
+export function reordenarMarcas(
+  zonas: readonly MarcaCensura[],
+  orden: readonly number[],
+): MarcaCensura[] {
+  const usadas = new Set<number>();
+  const out: MarcaCensura[] = [];
+  for (let nueva = 0; nueva < orden.length; nueva++) {
+    const vieja = orden[nueva]!;
+    if (vieja < 0) continue;
+    const duplicada = usadas.has(vieja);
+    usadas.add(vieja);
+    for (const z of zonas) {
+      if (z.pagina !== vieja) continue;
+      if (duplicada) {
+        const { indice: _, ...copia } = z;
+        out.push({ ...copia, pagina: nueva });
+      } else {
+        out.push({ ...z, pagina: nueva });
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Deduce la permutación `orden[nueva] = vieja` (0-based, `-1` si es nueva) de una operación
+ * `op: 'paginas'`; `null` si las páginas no cambian de número.
+ */
+export function ordenDePaginas(
+  campos: Record<string, unknown> | undefined,
+  totalAntes: number,
+  hojasAntes: readonly Pick<Pagina, 'ancho' | 'alto'>[],
+  totalDespues?: number,
+): number[] | null {
+  if (!campos || totalAntes <= 0) return null;
+  const op = typeof campos.op === 'string' ? campos.op : '';
+  const texto = typeof campos.paginas === 'string' ? campos.paginas : '';
+  switch (op) {
+    case 'extraer': {
+      const pedidas = paginasPedidas(texto, totalAntes, hojasAntes);
+      return pedidas && pedidas.length > 0 ? pedidas.map((n) => n - 1) : null;
+    }
+    case 'borrar': {
+      const pedidas = paginasPedidas(texto, totalAntes, hojasAntes);
+      if (!pedidas) return null;
+      const quitadas = new Set(pedidas);
+      return Array.from({ length: totalAntes }, (_, i) => i).filter((i) => !quitadas.has(i + 1));
+    }
+    case 'invertir': {
+      const todas = Array.from({ length: totalAntes }, (_, i) => i);
+      if (texto.trim() === '') return todas.reverse();
+      const pedidas = paginasPedidas(texto, totalAntes, hojasAntes);
+      if (!pedidas || pedidas.length < 2) return null;
+      const pos = pedidas.map((n) => n - 1);
+      for (let i = 0; i < pos.length; i++) todas[pos[i]!] = pos[pos.length - 1 - i]!;
+      return todas;
+    }
+    case 'insertar':
+    case 'indice': {
+      const anadidas = Math.max(0, (totalDespues ?? totalAntes) - totalAntes);
+      if (anadidas === 0) return null;
+      const raw = Number(campos.tras ?? campos.despues_de);
+      const despuesDe = Number.isFinite(raw)
+        ? Math.max(0, Math.min(totalAntes, Math.trunc(raw)))
+        : totalAntes;
+      return [
+        ...Array.from({ length: despuesDe }, (_, i) => i),
+        ...Array.from({ length: anadidas }, () => -1),
+        ...Array.from({ length: totalAntes - despuesDe }, (_, i) => despuesDe + i),
+      ];
+    }
+    case 'reemplazar': {
+      const pedidas = paginasPedidas(texto, totalAntes, hojasAntes);
+      if (!pedidas || pedidas.length === 0) return null;
+      const quitadas = new Set(pedidas.map((n) => n - 1));
+      const primera = Math.min(...quitadas);
+      const quedan = Array.from({ length: totalAntes }, (_, i) => i).filter(
+        (i) => !quitadas.has(i),
+      );
+      const anadidas = Math.max(0, (totalDespues ?? totalAntes) - quedan.length);
+      const antes = quedan.filter((i) => i < primera);
+      const despues = quedan.filter((i) => i > primera);
+      return [...antes, ...Array.from({ length: anadidas }, () => -1), ...despues];
+    }
+    default:
+      return null;
+  }
 }
 
 /* --- Cómo quedará ------------------------------------------------------------ */

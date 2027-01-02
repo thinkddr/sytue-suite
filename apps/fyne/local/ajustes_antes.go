@@ -96,7 +96,7 @@ func (l *App) filaDeAntes(w fyne.Window, d datosDeAntes, dir string, a almacen.A
 	cuanto := ayuda(fmt.Sprintf(l.T("datos.antes.ocupa"), nombre, i18n.FormatBytes(l.Idioma(), float64(a.Bytes))))
 	borrar := widget.NewButton(l.T("datos.antes.borrar"), nil)
 	borrar.Importance = widget.DangerImportance
-	fila := container.NewVBox(cuanto, container.NewHBox(borrar))
+	fila := columnaAjustes(cuanto, accionesAjustes(borrar))
 	borrar.OnTapped = func() { l.borrarDeAntes(w, d, dir, a, cuanto, borrar) }
 	return fila
 }

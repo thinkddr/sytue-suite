@@ -15,6 +15,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/bases/copiatabla"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -30,27 +31,6 @@ import (
 // con los campos de la original. Las plantillas de base usan lo mismo con tablas escritas a
 // mano (plantillas.go).
 
-// mapaDeIDs va de los ids viejos (tablas, campos, registros) a los nuevos.
-type mapaDeIDs map[string]string
-
-func (m mapaDeIDs) nuevo(id string) string {
-	if n, ok := m[id]; ok {
-		return n
-	}
-	return id
-}
-
-func (m mapaDeIDs) nuevos(ids []string) []string {
-	if len(ids) == 0 {
-		return nil // «todos» viaja como una lista que falta
-	}
-	out := make([]string, len(ids))
-	for i, id := range ids {
-		out[i] = m.nuevo(id)
-	}
-	return out
-}
-
 // errCopiaAMedias: `tabla` existe y le falta algo.
 type errCopiaAMedias struct {
 	tabla api.BasesTable
@@ -60,76 +40,10 @@ type errCopiaAMedias struct {
 func (e *errCopiaAMedias) Error() string { return "copia a medias: " + e.causa.Error() }
 func (e *errCopiaAMedias) Unwrap() error { return e.causa }
 
-// citas son los ids que cita una fórmula, sin mirar lo que va entre comillas.
-func citas(formula string) []string {
-	var out []string
-	_, _ = sustituir(formula, func(dentro string) (string, bool) {
-		out = append(out, strings.Split(dentro, ".")...)
-		return dentro, true
-	})
-	return out
-}
-
-// reasignarFormula es una fórmula con los ids nuevos. Lo que no está en el mapa (el campo
-// de otra tabla) se queda.
-func reasignarFormula(formula string, ids mapaDeIDs) string {
-	out, ok := sustituir(formula, func(dentro string) (string, bool) {
-		return strings.Join(ids.nuevos(strings.Split(dentro, ".")), "."), true
-	})
-	if !ok {
-		return formula // una llave sin cerrar: el servicio dirá
-	}
-	return out
-}
-
-// reasignarConfig es la configuración de una vista con los ids nuevos.
-func reasignarConfig(cfg api.BasesViewConfig, ids mapaDeIDs) api.BasesViewConfig {
-	cfg.Filters, cfg.Sort = slices.Clone(cfg.Filters), slices.Clone(cfg.Sort)
-	for i := range cfg.Filters {
-		cfg.Filters[i].Field = ids.nuevo(cfg.Filters[i].Field)
-	}
-	for i := range cfg.Sort {
-		cfg.Sort[i].Field = ids.nuevo(cfg.Sort[i].Field)
-	}
-	cfg.GroupBy = ids.nuevo(cfg.GroupBy)
-	cfg.Fields, cfg.Required = ids.nuevos(cfg.Fields), ids.nuevos(cfg.Required)
-	return cfg
-}
-
-// ordenDeCreacion es en qué orden se crean los campos: primero los que se escriben y
-// después cada fórmula tras las que cita, porque el servicio no admite una que nombre un
-// campo que aún no existe.
-func ordenDeCreacion(campos []api.BasesField) []api.BasesField {
-	var out, quedan []api.BasesField
-	for _, c := range campos {
-		if c.Kind == api.BasesKindFormula {
-			quedan = append(quedan, c)
-		} else {
-			out = append(out, c)
-		}
-	}
-	for len(quedan) > 0 {
-		var listas, esperan []api.BasesField
-		for _, c := range quedan {
-			if slices.ContainsFunc(citas(c.Formula), func(id string) bool { return existeCampo(quedan, id) }) {
-				esperan = append(esperan, c)
-			} else {
-				listas = append(listas, c)
-			}
-		}
-		if len(listas) == 0 {
-			// Un ciclo no lo admite el servicio; si llegara, se crean como están y él dirá.
-			listas, esperan = esperan, nil
-		}
-		out, quedan = append(out, listas...), esperan
-	}
-	return out
-}
-
 // copiarEsquema crea en la base una tabla `nombre` con los campos y las vistas de `origen`,
 // y apunta en `ids` los ids nuevos. Si falla con la tabla ya creada, el error es
 // errCopiaAMedias. Habla con la red: va dentro de `fondo`.
-func (p *Pantalla) copiarEsquema(base, nombre string, origen api.BasesTable, vistas []api.BasesView, ids mapaDeIDs) (api.BasesTable, error) {
+func (p *Pantalla) copiarEsquema(base, nombre string, origen api.BasesTable, vistas []api.BasesView, ids copiatabla.IDs) (api.BasesTable, error) {
 	var tabla api.BasesTable
 	if err := p.pedir(func(ctx context.Context) (err error) {
 		tabla, err = p.svc.CreateTable(ctx, base, nombre)
@@ -144,12 +58,12 @@ func (p *Pantalla) copiarEsquema(base, nombre string, origen api.BasesTable, vis
 	return tabla, nil
 }
 
-func (p *Pantalla) copiarPiezas(tabla string, campos []api.BasesField, vistas []api.BasesView, ids mapaDeIDs) error {
-	orden := ordenDeCreacion(campos)
+func (p *Pantalla) copiarPiezas(tabla string, campos []api.BasesField, vistas []api.BasesView, ids copiatabla.IDs) error {
+	orden := copiatabla.Orden(campos)
 	for _, c := range orden {
 		pedido := api.BasesNewField{
-			Name: c.Name, Kind: c.Kind, Choices: c.Choices, LinkTableID: ids.nuevo(c.LinkTableID),
-			Formula: reasignarFormula(c.Formula, ids), Result: c.Result, Currency: c.Currency,
+			Name: c.Name, Kind: c.Kind, Choices: c.Choices, LinkTableID: ids.Nuevo(c.LinkTableID),
+			Formula: copiatabla.Formula(c.Formula, ids), Result: c.Result, Currency: c.Currency,
 		}
 		var nuevo api.BasesField
 		if err := p.pedir(func(ctx context.Context) (err error) {
@@ -168,72 +82,20 @@ func (p *Pantalla) copiarPiezas(tabla string, campos []api.BasesField, vistas []
 	}
 	if !slices.Equal(idsDe(orden), idsDe(campos)) {
 		if err := p.pedir(func(ctx context.Context) error {
-			return p.svc.ReorderFields(ctx, tabla, ids.nuevos(idsDe(campos)))
+			return p.svc.ReorderFields(ctx, tabla, ids.Nuevos(idsDe(campos)))
 		}); err != nil {
 			return err
 		}
 	}
 	for _, v := range vistas {
 		if err := p.pedir(func(ctx context.Context) error {
-			_, err := p.svc.CreateView(ctx, tabla, v.Name, v.Kind, reasignarConfig(v.Config, ids))
+			_, err := p.svc.CreateView(ctx, tabla, v.Name, v.Kind, copiatabla.Config(v.Config, ids))
 			return err
 		}); err != nil {
 			return err
 		}
 	}
 	return nil
-}
-
-// copiaRegistro es lo que se escribe para copiar un registro (copiaDeRegistro).
-type copiaRegistro struct {
-	datos            map[string]any
-	enlaces, propios map[string][]string
-	retirados        int
-}
-
-// copiaDeRegistro: las fórmulas se calculan solas y los adjuntos no se copian. Un valor que
-// ya no es opción de su campo no lo admite el servicio en un alta: se deja fuera y se
-// cuenta, en vez de perder el registro entero. Los enlaces a la propia tabla van aparte
-// (`propios`): su destino puede no estar copiado todavía.
-func copiaDeRegistro(campos []api.BasesField, r api.BasesRecord, ids mapaDeIDs) copiaRegistro {
-	out := copiaRegistro{datos: map[string]any{}, enlaces: map[string][]string{}, propios: map[string][]string{}}
-	for _, c := range campos {
-		id, hay := ids[c.ID]
-		if !hay || c.Kind == api.BasesKindFormula || c.Kind == api.BasesKindAttachment {
-			continue
-		}
-		if c.Kind == api.BasesKindLink {
-			switch destinos := r.Links[c.ID]; {
-			case len(destinos) == 0:
-			case c.LinkTableID == c.TableID:
-				out.propios[id] = destinos
-			default:
-				out.enlaces[id] = destinos
-			}
-			continue
-		}
-		v := r.Data[c.ID]
-		switch c.Kind {
-		case api.BasesKindMultiselect:
-			tiene := cadenasDe(v)
-			validos := slices.DeleteFunc(slices.Clone(tiene), func(x string) bool { return !slices.Contains(c.Choices, x) })
-			out.retirados += len(tiene) - len(validos)
-			if v = nil; len(validos) > 0 {
-				v = validos
-			}
-		case api.BasesKindSelect:
-			if s, _ := v.(string); s != "" && !slices.Contains(c.Choices, s) {
-				out.retirados++
-				v = nil
-			}
-		}
-		// Vacío en un campo con valor por defecto viaja como `null`: sin él, el servicio
-		// pondría el defecto y la copia tendría un valor que el original no tiene.
-		if v != nil || c.Default != nil {
-			out.datos[id] = v
-		}
-	}
-	return out
 }
 
 // dialogoDuplicarTabla pide el nombre de la copia y si lleva también los registros.
@@ -302,7 +164,7 @@ func (p *Pantalla) duplicarTabla(origen api.BasesTable, nombre string, conRegist
 		var vistas []api.BasesView
 		var copia api.BasesTable
 		var registros []api.BasesRecord
-		ids := mapaDeIDs{}
+		ids := copiatabla.IDs{}
 		err := p.pedir(func(ctx context.Context) (err error) {
 			vistas, err = p.svc.ListViews(ctx, origen.ID)
 			return err
@@ -342,19 +204,19 @@ type enlacePropio struct {
 
 // copiarRegistros copia los registros en la tabla nueva y, cuando ya están todos, los
 // enlaces entre ellos.
-func (p *Pantalla) copiarRegistros(origen api.BasesTable, copia, nombre string, registros []api.BasesRecord, ids mapaDeIDs) {
+func (p *Pantalla) copiarRegistros(origen api.BasesTable, copia, nombre string, registros []api.BasesRecord, ids copiatabla.IDs) {
 	var propios []enlacePropio
 	retirados := 0
 	conLote(p, p.t("batch.copying"), registros, func(r api.BasesRecord) error {
-		x := copiaDeRegistro(origen.Fields, r, ids)
+		x := copiatabla.DeRegistro(origen.Fields, r, ids)
 		return p.pedir(func(ctx context.Context) error {
-			nuevo, err := p.svc.CreateRecord(ctx, copia, x.datos, x.enlaces)
+			nuevo, err := p.svc.CreateRecord(ctx, copia, x.Datos, x.Enlaces)
 			if err != nil {
 				return err
 			}
 			ids[r.ID] = nuevo.ID
-			retirados += x.retirados
-			for campo, enlaces := range x.propios {
+			retirados += x.Retirados
+			for campo, enlaces := range x.Propios {
 				propios = append(propios, enlacePropio{nuevo.ID, campo, enlaces})
 			}
 			return nil

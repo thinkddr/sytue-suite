@@ -72,10 +72,6 @@ type Ajustes struct {
 	// manda el de su organización y, si no, el de cada app). Es un eje aparte del tema
 	// (ADR 0071).
 	Color string `json:"color,omitempty"`
-	// Forma es la forma de la suite que eligió la persona: "marco", "carril" o "" si no ha
-	// elegido (y entonces manda la de su organización y, si no, Marco, la de la casa). Es
-	// el tercer eje, aparte del tema y del color.
-	Forma string `json:"forma,omitempty"`
 	// Idioma es una etiqueta BCP-47 ("es-ES") o "" (el del sistema).
 	Idioma string `json:"idioma,omitempty"`
 	// Bloqueo pide al dueño que diga quién es (Touch ID, Windows Hello, la contraseña del
@@ -109,6 +105,14 @@ type Ajustes struct {
 	// espacios y no en una lista: `Ajustes` se compara con `==` para saber si otra app
 	// ha cambiado algo (Vigilar), y una lista lo dejaría de poder comparar.
 	PrimerosPasosOcultos string `json:"primeros_pasos_ocultos,omitempty"`
+	// ActualizarAMano apaga la actualización automática de la suite conectada: el Hub avisa de
+	// la versión nueva y la pone cuando la persona lo pide. Sin elección explícita se pone
+	// sola (sesion/actualizar.go). Sin cuenta es al revés y va en otro sitio
+	// (`local/novedades`): ahí nada sale a la red que la persona no haya encendido.
+	ActualizarAMano bool `json:"actualizar_a_mano,omitempty"`
+	// Modo dice cómo trabajan las apps de la suite en este equipo: [ModoEquipo], sin
+	// cuenta; [ModoCuenta], con la de Sytue; "", sin elegir (modo.go, ADR 0116).
+	Modo string `json:"modo,omitempty"`
 }
 
 // Estado es todo lo transversal que otra app de la suite puede haber cambiado.
@@ -121,6 +125,9 @@ type Estado struct {
 	// renovación. EpocaConfirmada es la marca de sesión con la que se escribió: si no
 	// es Sesion, la sesión la cambió una compilación que no conoce la época.
 	Epoca, EpocaConfirmada string
+	// Equipo es la época de este equipo sin cuenta (epoca_equipo.go), "" con cuenta. Si la
+	// hay, para los widgets manda ella y Epoca no cuenta.
+	Equipo string
 }
 
 // Carpeta es dónde vive todo esto, ya creada: `<config del usuario>/sytue`. En la
@@ -171,6 +178,9 @@ func LeerSiLegible() (Estado, bool) {
 	if epoca, err := leerEpoca(dir); err == nil {
 		e.Epoca, e.EpocaConfirmada = epoca.epoca, epoca.confirmada
 	} else if !errors.Is(err, os.ErrNotExist) {
+		return Estado{}, false
+	}
+	if e.Equipo, err = leerEquipo(dir); err != nil {
 		return Estado{}, false
 	}
 	return estadoPlataforma(e), true

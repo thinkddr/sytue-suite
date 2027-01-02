@@ -41,6 +41,7 @@ func abrirDataURL(t *testing.T, url string) (image.Image, string) {
 // Lo que no cabe baja de tamaño y de calidad hasta caber; lo opaco sale en JPEG, y con
 // transparencia sigue en PNG.
 func TestDataURLCabeEnLoQueSePide(t *testing.T) {
+	t.Parallel()
 	ruido := image.NewNRGBA(image.Rect(0, 0, 900, 300))
 	r := rand.New(rand.NewPCG(1, 2))
 	for i := range ruido.Pix {
@@ -76,6 +77,7 @@ func TestDataURLCabeEnLoQueSePide(t *testing.T) {
 
 // La foto que la cámara guardó de lado sale derecha, y sin decir que estaba de lado.
 func TestDataURLEnderezaLaFoto(t *testing.T) {
+	t.Parallel()
 	foto := image.NewGray(image.Rect(0, 0, 80, 40))
 	for i := range foto.Pix {
 		if i%80 < 40 {

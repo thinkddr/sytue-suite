@@ -29,9 +29,13 @@ import { cx } from '@sytue/ui';
 import type { DocsKey } from '../../i18n';
 import type { EditorContext } from '../types';
 import { useT } from '../context';
-import { getEditorRoot, ponerCapaDelFolio } from '../canvas/exec';
+import { conFormatoRastreado, getEditorRoot } from '../canvas/exec';
+import { estiloDeTabla, ponerEstiloDeTabla, repartirEstiloDeTabla } from '../canvas/estiloDeTabla';
+import { conDeshacer } from '../canvas/historia';
+import { ponerReparto, repartoDe, type Reparto } from '../canvas/reparto';
+import { girada, paginaActual, ponerPagina } from '../canvas/ordenesDeSeccion';
+import { conSangriaPropia, margenDeCitas } from '../canvas/sangria';
 import { EditorIcon } from '../icons';
-import { paginaHtml } from '../pagedecor';
 import { CONTENT_PALETTE, HIGHLIGHT_PALETTE } from '../ribbon/primitives';
 import { BordeDeParrafoCuerpo } from '../ribbon/docus/cuerpos';
 import {
@@ -48,6 +52,7 @@ import {
   subscribeSlidesMeta,
   type SlidesMobileMeta,
 } from '../slides/mando';
+import { TRANSICIONES } from '../slides/transiciones';
 
 /* ---------- Utilidades internas ---------- */
 
@@ -136,6 +141,7 @@ const PARRAFO_VACIO: ValoresParrafo = {
 
 function leerParrafo(bloque: HTMLElement | null): ValoresParrafo {
   if (!bloque) return PARRAFO_VACIO;
+  const root = getEditorRoot();
   const estilo = getComputedStyle(bloque);
   const px = (v: string): number => Number.parseFloat(v) || 0;
   const fuente = px(estilo.fontSize) || 16;
@@ -143,10 +149,24 @@ function leerParrafo(bloque: HTMLElement | null): ValoresParrafo {
     antes: px(estilo.marginTop) / PX_POR_PT,
     despues: px(estilo.marginBottom) / PX_POR_PT,
     interlineado: estilo.lineHeight === 'normal' ? 1.2 : px(estilo.lineHeight) / fuente,
-    izquierda: px(estilo.marginLeft) / PX_POR_CM,
+    izquierda: (px(estilo.marginLeft) + (root ? margenDeCitas(bloque, root) : 0)) / PX_POR_CM,
     derecha: px(estilo.marginRight) / PX_POR_CM,
     primera: px(estilo.textIndent) / PX_POR_CM,
   };
+}
+
+/** Enciende o apaga una opción de su paso de página en los bloques de la selección. */
+function aplicarReparto(cual: keyof Reparto, quiere: boolean): boolean {
+  const root = getEditorRoot();
+  const bloques = resolverObjetivos();
+  if (!root || bloques.length === 0) return false;
+  conFormatoRastreado(() =>
+    conDeshacer(root, () => {
+      for (const bloque of bloques) ponerReparto(bloque, cual, quiere);
+      emitirInput(root);
+    }),
+  );
+  return true;
 }
 
 type PropParrafo =
@@ -157,8 +177,13 @@ function aplicarParrafo(prop: PropParrafo, css: string): boolean {
   const root = getEditorRoot();
   const bloques = resolverObjetivos();
   if (!root || bloques.length === 0) return false;
-  for (const bloque of bloques) bloque.style[prop] = css;
-  emitirInput(root);
+  conFormatoRastreado(() =>
+    conDeshacer(root, () => {
+      for (const bloque of bloques)
+        (prop === 'marginLeft' ? conSangriaPropia(bloque, root) : bloque).style[prop] = css;
+      emitirInput(root);
+    }),
+  );
   return true;
 }
 
@@ -180,9 +205,12 @@ function tablaActual(): HTMLTableElement | null {
 function leerTabla(tabla: HTMLTableElement | null): EstadoTabla {
   if (!tabla) return { bordes: true, cabecera: false, anchoAuto: false };
   const celda = tabla.querySelector('td,th');
+  const estilo = estiloDeTabla(tabla);
   return {
     bordes: celda === null || getComputedStyle(celda).borderTopStyle !== 'none',
-    cabecera: tabla.hasAttribute('data-cabecera-alternada'),
+    cabecera: estilo
+      ? DE_CABECERA.every((p) => estilo.partes.includes(p))
+      : tabla.hasAttribute('data-cabecera-alternada'),
     anchoAuto: tabla.style.tableLayout === 'auto',
   };
 }
@@ -192,10 +220,20 @@ function aplicarBordes(tabla: HTMLTableElement, visibles: boolean): void {
   for (const celda of Array.from(tabla.querySelectorAll<HTMLElement>('td,th'))) {
     celda.style.border = visibles ? '' : 'none';
   }
+  if (visibles) repartirEstiloDeTabla(tabla);
 }
+
+/** Lo que en una tabla con estilo es la cabecera alternada. */
+const DE_CABECERA = ['encabezado', 'filas'] as const;
 
 /** Cabecera alternada: primera fila destacada + bandas alternas en el cuerpo. */
 function aplicarCabecera(tabla: HTMLTableElement, activa: boolean): void {
+  const estilo = estiloDeTabla(tabla);
+  if (estilo) {
+    for (const p of DE_CABECERA)
+      if (estilo.partes.includes(p) !== activa) ponerEstiloDeTabla(tabla, `parte:${p}`);
+    return;
+  }
   // ponytail: estilos inline fila a fila, así que las filas insertadas después
   // no heredan la banda hasta re-alternar el conmutador; regla CSS de contenido
   // propia cuando el editor tenga su hoja de estilos exportable.
@@ -363,6 +401,15 @@ function TituloSeccion({ children }: { children: string }): JSX.Element {
 
 /* ---------- Secciones contextuales ---------- */
 
+/** Las opciones de su paso de página. Las sueltas se enseñan al revés: encendida, no las hay. */
+const PASO_DE_PAGINA: readonly { cual: keyof Reparto; texto: DocsKey; alReves: boolean }[] = [
+  { cual: 'siguiente', texto: 'settings.flow.keepNext', alReves: false },
+  { cual: 'juntas', texto: 'settings.flow.keepLines', alReves: false },
+  { cual: 'antes', texto: 'settings.flow.pageBreakBefore', alReves: false },
+  { cual: 'sueltas', texto: 'settings.flow.widowControl', alReves: true },
+  { cual: 'enteras', texto: 'settings.flow.noHyphens', alReves: false },
+];
+
 function SeccionParrafo({ alAplicar }: { alAplicar: () => void }): JSX.Element {
   const t = useT();
   // Lectura en render: el panel se re-renderiza con cada cambio de ctx (la
@@ -370,6 +417,7 @@ function SeccionParrafo({ alAplicar }: { alAplicar: () => void }): JSX.Element {
   const bloque = resolverObjetivos()[0] ?? null;
   const v = leerParrafo(bloque);
   const sinBloque = bloque === null;
+  const reparto = bloque && repartoDe(bloque);
   const fijar = (prop: PropParrafo, css: string): void => {
     if (aplicarParrafo(prop, css)) alAplicar();
   };
@@ -437,6 +485,23 @@ function SeccionParrafo({ alAplicar }: { alAplicar: () => void }): JSX.Element {
         disabled={sinBloque}
         onCommit={(n) => fijar('textIndent', `${n}cm`)}
       />
+      <TituloSeccion>{t('settings.flow')}</TituloSeccion>
+      <div class="flex flex-col px-1">
+        {PASO_DE_PAGINA.map(({ cual, texto, alReves }) => {
+          const activo = reparto !== null && reparto[cual] !== alReves;
+          return (
+            <Conmutador
+              key={cual}
+              etiqueta={t(texto)}
+              activo={activo}
+              disabled={sinBloque}
+              onToggle={() => {
+                if (aplicarReparto(cual, activo === alReves)) alAplicar();
+              }}
+            />
+          );
+        })}
+      </div>
       {sinBloque && <p class="sytue-meta px-3 pt-2">{t('settings.paragraph.hint')}</p>}
     </>
   );
@@ -503,13 +568,6 @@ const SLIDE_THEMES_PANEL: readonly { id: string; key: DocsKey }[] = [
   { id: 'cielo', key: 'slides.theme.sky' },
 ];
 
-const SLIDE_TRANSITIONS_PANEL: readonly { id: string; key: DocsKey }[] = [
-  { id: 'none', key: 'slides.trans.none' },
-  { id: 'fade', key: 'slides.trans.fade' },
-  { id: 'slide', key: 'slides.trans.slide' },
-  { id: 'morph', key: 'slides.trans.morph' },
-];
-
 const SLIDE_BG_PANEL = [
   'transparent',
   CONTENT_PALETTE[1],
@@ -531,11 +589,8 @@ const NUMFMT_PANEL: readonly { id: string; key: DocsKey }[] = [
 function SeccionPaginaDocus({ ctx }: { ctx: EditorContext }): JSX.Element {
   const t = ctx.t;
   const ro = ctx.soloLectura;
-  const apply = (patch: Partial<typeof ctx.pageSetup>): void => {
-    const next = { ...ctx.pageSetup, ...patch };
-    ctx.setPageSetup(patch);
-    ponerCapaDelFolio('[data-sytue-page]', paginaHtml(next));
-  };
+  const pagina = paginaActual(ctx);
+  const apply = (patch: Partial<typeof pagina>): void => ponerPagina(ctx, patch);
   return (
     <>
       <TituloSeccion>{t('layout.margins')}</TituloSeccion>
@@ -552,12 +607,12 @@ function SeccionPaginaDocus({ ctx }: { ctx: EditorContext }): JSX.Element {
               key={m.value}
               type="button"
               disabled={ro}
-              aria-pressed={ctx.pageSetup.margin === m.value}
+              aria-pressed={pagina.margin === m.value}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => apply({ margin: m.value, margins: undefined })}
               class={cx(
                 INSPECTOR_SEG,
-                ctx.pageSetup.margin === m.value
+                pagina.margin === m.value
                   ? 'bg-surface text-text shadow-[var(--shadow-xs)]'
                   : 'text-text-muted hover:text-text',
               )}
@@ -573,12 +628,12 @@ function SeccionPaginaDocus({ ctx }: { ctx: EditorContext }): JSX.Element {
         <button
           type="button"
           disabled={ro}
-          aria-pressed={!ctx.pageSetup.landscape}
+          aria-pressed={!pagina.landscape}
           onMouseDown={(e) => e.preventDefault()}
-          onClick={() => apply({ landscape: false })}
+          onClick={() => apply(girada(pagina, false))}
           class={cx(
             INSPECTOR_CHIP,
-            !ctx.pageSetup.landscape
+            !pagina.landscape
               ? 'border-primary bg-selected text-text'
               : 'border-border bg-surface text-text-muted hover:bg-bg-subtle',
           )}
@@ -589,12 +644,12 @@ function SeccionPaginaDocus({ ctx }: { ctx: EditorContext }): JSX.Element {
         <button
           type="button"
           disabled={ro}
-          aria-pressed={ctx.pageSetup.landscape}
+          aria-pressed={pagina.landscape}
           onMouseDown={(e) => e.preventDefault()}
-          onClick={() => apply({ landscape: true })}
+          onClick={() => apply(girada(pagina, true))}
           class={cx(
             INSPECTOR_CHIP,
-            ctx.pageSetup.landscape
+            pagina.landscape
               ? 'border-primary bg-selected text-text'
               : 'border-border bg-surface text-text-muted hover:bg-bg-subtle',
           )}
@@ -909,7 +964,7 @@ function SeccionDiapositiva({ ctx }: { ctx: EditorContext }): JSX.Element {
       <TituloSeccion>{t('slides.transition')}</TituloSeccion>
       <div class="px-3">
         <div class="bg-bg-subtle grid grid-cols-2 gap-0.5 rounded-md p-0.5">
-          {SLIDE_TRANSITIONS_PANEL.map((tr) => {
+          {TRANSICIONES.map((tr) => {
             const active = meta.transition === tr.id;
             return (
               <button

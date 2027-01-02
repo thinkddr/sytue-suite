@@ -619,4 +619,108 @@ test('con la bóveda no se ofrece lo que necesita un servicio', async () => {
   const pasos = [...campo('select').querySelectorAll('option')].map((o) => o.textContent);
   expect(pasos).toContain(t('pdf.tools.scans'));
   expect(pasos).not.toContain(t('pdf.tools.ocr.run'));
+  expect(pasos).toContain(t('pdf.batch.exportForm'));
+  expect(pasos).toContain(t('pdf.batch.protectCert'));
+});
+
+test('exportar datos del formulario va al final, elige formato, se guarda y se ejecuta por lotes', async () => {
+  hay.rutas = ['/Casos/alta.pdf', '/Casos/baja.pdf'];
+  contesta = (e) => ({
+    path: e.ruta.replace('.pdf', ` (${e.sufijo}).csv`),
+    convertido: { extension: 'csv', tipo: 'text/csv; charset=utf-8' },
+  });
+  montar();
+  await pulsar(t('pdf.actions.new'));
+  await poner('input', 'Datos CSV');
+  await poner('select', cual('pdf.batch.exportForm'));
+  await pulsar(t('action.add'));
+  await poner('select:has(option[value=csv])', 'csv');
+  await pulsar(t('pdf.apply'));
+
+  const pasoForm = `${t('pdf.batch.exportForm')}: CSV`;
+  expect(document.body.textContent).toContain(`1. ${pasoForm}`);
+  // Es paso final: ya no se ofrece otro final, y los pasos normales entran delante.
+  expect(campo('select').textContent).not.toContain(t('pdf.batch.exportForm'));
+  expect(campo('select').textContent).not.toContain(t('pdf.batch.protectCert'));
+  await poner('select', cual('pdf.tools.gray.run'));
+  await pulsar(t('action.add'));
+  expect([...document.querySelectorAll('ol li span.flex-1')].map((x) => x.textContent)).toEqual([
+    `1. ${t('pdf.tools.gray.run')}`,
+    `2. ${pasoForm}`,
+  ]);
+
+  // Al editarlo recuerda el formato CSV.
+  await pulsar(`${t('action.edit')}: ${pasoForm}`);
+  expect(campo<HTMLSelectElement>('select:has(option[value=csv])').value).toBe('csv');
+  await pulsar(t('pdf.apply'));
+  await pulsar(t('action.save'));
+
+  // Se guarda y se vuelve a leer en la lista de acciones.
+  const leidas = leerAcciones(t);
+  expect(leidas.at(-1)).toEqual({
+    nombre: 'Datos CSV',
+    pasos: [
+      { op: 'grises' },
+      { op: 'exportar-formulario', campos: { formato: 'csv', idioma: 'es' }, preguntar: false },
+    ],
+  });
+
+  await pulsar(t('scripts.run'));
+  expect(encargos).toHaveLength(2);
+  expect(encargos[0]!.pasos).toMatchObject([
+    { op: 'grises' },
+    { op: 'exportar-formulario', campos: { formato: 'csv', idioma: 'es' } },
+  ]);
+});
+
+test('proteger con certificado carga .pem, configura permisos, va al final y se ejecuta sin pedir clave', async () => {
+  const pem = '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----';
+  montar();
+  await pulsar(t('pdf.actions.new'));
+  await poner('input', 'Confidencial');
+  await poner('select', cual('pdf.batch.protectCert'));
+  await pulsar(t('action.add'));
+
+  // Sin certificado no deja aplicar.
+  expect(boton(t('pdf.apply'))!.disabled).toBe(true);
+  expect(document.body.textContent).toContain(t('pdf.batch.protectCertHint'));
+  expect(document.body.textContent).toContain(t('pdf.batch.protectCertLast'));
+
+  // Cargar un .pem válido desde el selector de ficheros.
+  const fileInput = campo<HTMLInputElement>('input[type=file][accept*=".pem"]');
+  const certFile = new File([`${pem}\n`], 'destinatario.pem', { type: 'application/x-pem-file' });
+  Object.defineProperty(fileInput, 'files', { value: [certFile], configurable: true });
+  act(() => void fileInput.dispatchEvent(new Event('change', { bubbles: true })));
+  await quieto();
+  expect(campo<HTMLTextAreaElement>('textarea').value.trim()).toBe(pem);
+  expect(boton(t('pdf.apply'))!.disabled).toBe(false);
+
+  // Desmarcar el permiso «Modificar».
+  const labelModificar = [...document.querySelectorAll('fieldset label')].find(
+    (l) => l.textContent?.trim() === t('pdf.permission.modificar'),
+  )!;
+  act(() => labelModificar.querySelector<HTMLInputElement>('input')!.click());
+  await quieto();
+
+  await pulsar(t('pdf.apply'));
+  // Es paso final: no se puede añadir otro paso final.
+  expect(campo('select').textContent).not.toContain(t('pdf.batch.protectCert'));
+  await pulsar(t('action.save'));
+
+  const guardada = leerAcciones(t).at(-1)!;
+  expect(guardada.nombre).toBe('Confidencial');
+  expect(guardada.pasos).toEqual([
+    {
+      op: 'proteger-certificado',
+      campos: {
+        certificados: pem,
+        permisos: 'imprimir,imprimir-alta,copiar,anotar,rellenar,ensamblar',
+      },
+    },
+  ]);
+
+  // Ejecutar usa los certificados y permisos guardados directamente sin abrir otro diálogo.
+  await pulsar(t('scripts.run'));
+  expect(encargos).toHaveLength(1);
+  expect(encargos[0]!.pasos).toEqual(guardada.pasos);
 });

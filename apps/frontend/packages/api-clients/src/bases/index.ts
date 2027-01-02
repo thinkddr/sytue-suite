@@ -78,6 +78,212 @@ export interface BasesTable {
   position: number;
   role?: BasesRole;
   fields: BasesField[];
+  /** Si viene, la tabla se llena de un origen externo y no se escribe a mano. */
+  feed?: BasesFeed;
+}
+
+// --- Datos externos (ADR 0103) ---
+
+/** Los orígenes que admite una base; `gateway` es una aplicación conectada de la suite. */
+export const BASES_SOURCE_KINDS = ['rest', 'postgres', 'mysql', 'sqlserver', 'gateway'] as const;
+export type BasesSourceKind = (typeof BASES_SOURCE_KINDS)[number];
+
+/** Un origen de datos. La credencial no vuelve nunca: solo se dice si la hay. */
+export interface BasesSource {
+  id: string;
+  base_id: string;
+  name: string;
+  kind: BasesSourceKind;
+  config: Record<string, unknown>;
+  has_credentials: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BasesNewSource {
+  name: string;
+  kind: BasesSourceKind;
+  config: Record<string, unknown>;
+  /** Ausente al editar = se queda la que había. */
+  credentials?: { secret: string };
+}
+
+/** Por qué no salió la última actualización de una tabla. */
+export type BasesFeedError =
+  | ''
+  | 'invalid'
+  | 'blocked'
+  | 'credentials'
+  | 'not_allowed'
+  | 'upstream'
+  | 'timeout'
+  | 'limit'
+  | 'frozen'
+  | 'internal';
+
+/** De dónde se llena una tabla y cómo fue la última vez. */
+export interface BasesFeed {
+  table_id: string;
+  source_id: string;
+  source_name: string;
+  source_kind: BasesSourceKind;
+  /** La consulta; solo la ve quien administra la base (`getFeed`). */
+  spec?: Record<string, unknown>;
+  /** La columna por la que se reconoce cada fila; vacía = por la fila entera. */
+  key_column: string;
+  /** Cada cuántos minutos se actualiza sola; null = solo a mano. */
+  refresh_minutes: number | null;
+  last_run_at: string | null;
+  last_ok_at: string | null;
+  last_error: BasesFeedError;
+  /** Valores que no cabían en su campo y han quedado vacíos. */
+  rejected: number;
+  /** El origen tenía más filas de las que se traen. */
+  truncated: boolean;
+  running: boolean;
+}
+
+export interface BasesRefresh {
+  rows: number;
+  added: number;
+  updated: number;
+  removed: number;
+  rejected: number;
+  truncated: boolean;
+}
+
+/** Las primeras filas de una consulta, tal como las contesta el origen. */
+export interface BasesPreview {
+  columns: { name: string; type: string }[];
+  rows: unknown[][];
+}
+
+export interface BasesFeedRequest {
+  spec?: Record<string, unknown>;
+  key_column: string;
+  refresh_minutes: number | null;
+}
+
+// --- Informes (ADR 0103) ---
+
+export const BASES_VISUALS = [
+  'column',
+  'bar',
+  'line',
+  'area',
+  'pie',
+  'donut',
+  'scatter',
+  'card',
+  'table',
+  'matrix',
+  'slicer',
+  'text',
+] as const;
+export type BasesVisualType = (typeof BASES_VISUALS)[number];
+
+/** El campo por el que se agrupa; una fecha, además, por tramos (sin tramo, por días). */
+export interface BasesDimension {
+  field: string;
+  bucket?: 'month' | 'quarter' | 'year';
+}
+
+export type BasesAggregate = 'count' | 'distinct' | 'sum' | 'avg' | 'min' | 'max';
+
+/** Una cifra por grupo. Sin campo, cuenta registros. */
+export interface BasesMeasure {
+  field?: string;
+  agg: BasesAggregate;
+}
+
+/** Un filtro de vista, o `in`: el valor del grupo está en la lista (null = sin valor). */
+export interface BasesReportFilter {
+  field: string;
+  op: string;
+  value?: BasesValue | (string | null)[];
+  bucket?: BasesDimension['bucket'];
+}
+
+export interface BasesReportSort {
+  by: 'category' | 'value';
+  dir: 'asc' | 'desc';
+}
+
+export interface BasesVisualOptions {
+  stack?: 'stacked' | 'percent';
+  labels?: boolean;
+  no_legend?: boolean;
+  /** Color de la paleta, de 1 a 8. */
+  color?: number;
+  text?: string;
+  size?: 'large' | 'title';
+  align?: 'center' | 'end';
+}
+
+/** Un objeto del lienzo, colocado sobre una rejilla de 64 × 36. */
+export interface BasesVisual {
+  id: string;
+  type: BasesVisualType;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  title?: string;
+  table?: string;
+  category?: BasesDimension;
+  series?: BasesDimension;
+  values?: BasesMeasure[];
+  columns?: string[];
+  filters?: BasesReportFilter[];
+  sort?: BasesReportSort;
+  limit?: number;
+  options: BasesVisualOptions;
+}
+
+export interface BasesReportPage {
+  id: string;
+  name: string;
+  filters?: (BasesReportFilter & { table: string })[];
+  visuals: BasesVisual[];
+}
+
+export interface BasesReportContent {
+  pages: BasesReportPage[];
+}
+
+export interface BasesReportInfo {
+  id: string;
+  base_id: string;
+  name: string;
+  rev: number;
+  updated_by: string;
+  updated_at: string;
+}
+
+export interface BasesReport extends BasesReportInfo {
+  content: BasesReportContent;
+}
+
+/** Lo que un objeto le pide a una tabla: grupos con sus cifras, o registros con columnas. */
+export interface BasesQuery {
+  id: string;
+  table: string;
+  group?: BasesDimension[];
+  values?: BasesMeasure[];
+  columns?: string[];
+  filters?: BasesReportFilter[];
+  sort?: BasesReportSort;
+  limit?: number;
+}
+
+/** La respuesta: en cada fila, primero los grupos y luego las cifras (o las columnas). */
+export interface BasesQueryResult {
+  id: string;
+  rows: (string | number | boolean | null)[][];
+  /** El nombre de los registros enlazados, cuando se agrupa por un enlace. */
+  labels?: Record<string, string>;
+  truncated?: boolean;
+  error?: 'missing' | 'forbidden' | 'invalid';
 }
 
 /** Un valor de celda tal como viaja: texto, número, booleano, lista o null. */
@@ -424,6 +630,79 @@ export class BasesClient {
   }
   deleteTable(tableId: string): Promise<void> {
     return this.sendEmpty('DELETE', `/tables/${tableId}`);
+  }
+
+  // --- Datos externos ---
+
+  async listSources(baseId: string): Promise<BasesSource[]> {
+    return (await this.send<{ sources: BasesSource[] }>('GET', `/bases/${baseId}/sources`)).sources;
+  }
+  createSource(baseId: string, source: BasesNewSource): Promise<BasesSource> {
+    return this.send('POST', `/bases/${baseId}/sources`, source);
+  }
+  /** Cambia un origen (no su tipo). Si pasa a otro servidor sin credencial nueva, la pierde. */
+  updateSource(sourceId: string, source: BasesNewSource): Promise<BasesSource> {
+    return this.send('PATCH', `/sources/${sourceId}`, source);
+  }
+  /** Borra un origen; 409 `referenced` si alguna tabla se llena de él. */
+  deleteSource(sourceId: string): Promise<void> {
+    return this.sendEmpty('DELETE', `/sources/${sourceId}`);
+  }
+  previewSource(sourceId: string, spec: Record<string, unknown>): Promise<BasesPreview> {
+    return this.send('POST', `/sources/${sourceId}/preview`, { spec });
+  }
+  /** Trae los datos y crea con ellos una tabla que se seguirá llenando de ahí. */
+  createFedTable(
+    sourceId: string,
+    name: string,
+    request: BasesFeedRequest,
+  ): Promise<{ table: BasesTable; refresh: BasesRefresh }> {
+    return this.send('POST', `/sources/${sourceId}/tables`, { name, ...request });
+  }
+  getFeed(tableId: string): Promise<BasesFeed> {
+    return this.send('GET', `/tables/${tableId}/feed`);
+  }
+  updateFeed(tableId: string, request: BasesFeedRequest): Promise<BasesFeed> {
+    return this.send('PATCH', `/tables/${tableId}/feed`, { name: '', ...request });
+  }
+  /** Deja de llenar la tabla desde fuera: se queda con lo que tiene y se puede editar. */
+  detachFeed(tableId: string): Promise<void> {
+    return this.sendEmpty('DELETE', `/tables/${tableId}/feed`);
+  }
+  refreshTable(tableId: string): Promise<BasesRefresh> {
+    return this.send('POST', `/tables/${tableId}/refresh`);
+  }
+
+  // --- Informes ---
+
+  async listReports(baseId: string): Promise<BasesReportInfo[]> {
+    return (await this.send<{ reports: BasesReportInfo[] }>('GET', `/bases/${baseId}/reports`))
+      .reports;
+  }
+  getReport(baseId: string, reportId: string): Promise<BasesReport> {
+    return this.send('GET', `/bases/${baseId}/reports/${reportId}`);
+  }
+  createReport(baseId: string, name: string, content: BasesReportContent): Promise<BasesReport> {
+    return this.send('POST', `/bases/${baseId}/reports`, { name, content });
+  }
+  /** Guarda sobre la versión `rev`; 409 `rev_conflict` si alguien guardó antes. */
+  updateReport(
+    baseId: string,
+    reportId: string,
+    change: { rev: number; name?: string; content?: BasesReportContent },
+  ): Promise<BasesReportInfo> {
+    return this.send('PATCH', `/bases/${baseId}/reports/${reportId}`, change);
+  }
+  deleteReport(baseId: string, reportId: string): Promise<void> {
+    return this.sendEmpty('DELETE', `/bases/${baseId}/reports/${reportId}`);
+  }
+  async query(baseId: string, queries: BasesQuery[], today: string): Promise<BasesQueryResult[]> {
+    return (
+      await this.send<{ results: BasesQueryResult[] }>('POST', `/bases/${baseId}/query`, {
+        queries,
+        today,
+      })
+    ).results;
   }
 
   createField(tableId: string, field: BasesNewField): Promise<BasesField> {

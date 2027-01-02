@@ -78,6 +78,7 @@ func waitBlockedCount(ctx context.Context, tx pgx.Tx, blocker int32, count int, 
 }
 
 func TestMoveRechecksEncryptionAfterConcurrentNotebookChange(t *testing.T) {
+	t.Parallel()
 	for _, target := range []string{"origin", "destination"} {
 		t.Run(target, func(t *testing.T) {
 			h := pgtest.New(t, db.Migrations, db.MigrationsDir)
@@ -152,6 +153,7 @@ func TestMoveRechecksEncryptionAfterConcurrentNotebookChange(t *testing.T) {
 // Even a legacy inconsistent tree must not move an encrypted descendant into a
 // different unencrypted notebook, nor move its plaintext parent partially.
 func TestMoveRejectsEncryptedDescendantWithoutMovingFamily(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -206,6 +208,7 @@ func TestMoveRejectsEncryptedDescendantWithoutMovingFamily(t *testing.T) {
 }
 
 func TestMoveRechecksEditorAfterConcurrentRevocation(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx, cancel := context.WithTimeout(tenantCtx("acme"), 30*time.Second)
@@ -271,6 +274,7 @@ func TestMoveRechecksEditorAfterConcurrentRevocation(t *testing.T) {
 }
 
 func TestMoveRejectsLegacyTreeBeyondDepthLimit(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -317,6 +321,7 @@ func TestMoveRejectsLegacyTreeBeyondDepthLimit(t *testing.T) {
 }
 
 func TestMoveAndConcurrentGroupingRemainInOneNotebook(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx, cancel := context.WithTimeout(tenantCtx("acme"), 30*time.Second)
@@ -403,6 +408,7 @@ func TestMoveAndConcurrentGroupingRemainInOneNotebook(t *testing.T) {
 }
 
 func TestMoveAndConcurrentEditFinishWithoutLockInversion(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx, cancel := context.WithTimeout(tenantCtx("acme"), 30*time.Second)
@@ -472,6 +478,7 @@ func TestMoveAndConcurrentEditFinishWithoutLockInversion(t *testing.T) {
 }
 
 func TestMoveAndTrashPurgeSerializePerTenant(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx, cancel := context.WithTimeout(tenantCtx("acme"), 30*time.Second)
@@ -557,6 +564,7 @@ func TestMoveAndTrashPurgeSerializePerTenant(t *testing.T) {
 }
 
 func TestTrashPurgeReportsCommittedTenantsAndRetriesTheRest(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	for _, tenant := range []string{"a", "b"} {
@@ -613,6 +621,7 @@ func TestTrashPurgeReportsCommittedTenantsAndRetriesTheRest(t *testing.T) {
 }
 
 func TestTrashPurgeContinuesPastFailedTenantAndRetries(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	for _, tenant := range []string{"a", "b"} {
@@ -660,6 +669,7 @@ func TestTrashPurgeContinuesPastFailedTenantAndRetries(t *testing.T) {
 }
 
 func TestTrashPurgePreservesCrossTenantLegacyReferences(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	a, b := tenantCtx("a"), tenantCtx("b")

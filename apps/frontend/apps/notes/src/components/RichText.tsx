@@ -2198,15 +2198,21 @@ export function RichText({
     prioridad,
     ancho: 40,
     barra: () => (
-      <Dropdown label={rotulo} trigger={disparador(rotulo, dibujo, { flecha: true })}>
+      <Dropdown
+        cierraAlElegir
+        label={rotulo}
+        trigger={disparador(rotulo, dibujo, { flecha: true })}
+      >
         {acciones.map(({ a, hacer, marcada }) => (
           <MenuItem
             key={a.cmd}
             size="sm"
             icon={dibujoDe(a)}
-            {...(marcada !== undefined || a.conEstado
-              ? { role: 'menuitemcheckbox', 'aria-checked': marcada ?? activos[a.cmd] ?? false }
-              : {})}
+            {...(marcada !== undefined
+              ? { role: 'menuitemradio', 'aria-checked': marcada }
+              : a.conEstado
+                ? { role: 'menuitemcheckbox', 'aria-checked': activos[a.cmd] ?? false }
+                : {})}
             onMouseDown={(e: MouseEvent) => e.preventDefault()}
             onClick={hacer}
           >
@@ -2364,6 +2370,7 @@ export function RichText({
       ancho: 116,
       barra: () => (
         <Dropdown
+          cierraAlElegir
           label={t('editor.block')}
           trigger={disparador(t('editor.block'), <Glyph name="heading" size={16} />, {
             texto: etiquetaBloque,
@@ -2580,6 +2587,7 @@ export function RichText({
       prioridad: 1,
       barra: () => (
         <Dropdown
+          cierraAlElegir
           label={t('editor.ai')}
           align="end"
           trigger={(props) => (
@@ -3438,6 +3446,7 @@ export function RichText({
                     </>
                   )}
                   <Dropdown
+                    cierraAlElegir
                     label={t('editor.moreFormatting')}
                     trigger={disparador(
                       t('editor.moreFormatting'),
@@ -3618,6 +3627,7 @@ export function RichText({
         ) : null}
         {menuBloque ? (
           <Dropdown
+            cierraAlElegir
             label={t('editor.blockMenu')}
             abiertoEn={menuBloque}
             onCerrar={() => setMenuBloque(null)}
@@ -3762,6 +3772,7 @@ export function RichText({
         ))}
         {menuCelda && contexto?.tipo === 'tabla' ? (
           <Dropdown
+            cierraAlElegir
             label={t('editor.tableTools')}
             abiertoEn={menuCelda}
             onCerrar={() => setMenuCelda(null)}

@@ -16,6 +16,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	motor "git.sytue.eu/sytue/one/apps/nucleo/pdf"
 )
 
@@ -485,5 +486,74 @@ func TestLaZonaSeVeComoQuedara(t *testing.T) {
 	}
 	if c := donde(girada); c.Empty() || c.Max.Y > 30 {
 		t.Errorf("girada, en %v", c)
+	}
+}
+
+// Reordenar o borrar páginas mientras hay marcas de censura sin guardar las recoloca en sus nuevas
+// páginas, clona las duplicadas sin índice y descarta las de páginas borradas.
+func TestReordenarMarcasDeCensura(t *testing.T) {
+	idx := 2
+	marcas := []ZonaCensura{
+		{Pagina: 0, Rect: Rect{10, 10, 50, 30}, Indice: &idx},
+		{Pagina: 1, Rect: Rect{20, 20, 60, 40}},
+		{Pagina: 2, Rect: Rect{30, 30, 70, 50}},
+	}
+	// Duplicar pág. 1 (0-based 0), mover pág. 3 al final, borrar pág. 2: orden [0, 0, 2].
+	rem := reordenarMarcas(marcas, []int{0, 0, 2})
+	if len(rem) != 3 || rem[0].Pagina != 0 || rem[1].Pagina != 1 || rem[2].Pagina != 2 {
+		t.Fatalf("reordenarMarcas [0,0,2] = %+v", rem)
+	}
+	if rem[0].Indice == nil || *rem[0].Indice != 2 || rem[1].Indice != nil {
+		t.Errorf("la primera conserva el índice y la copia lo suelta: %v y %v", rem[0].Indice, rem[1].Indice)
+	}
+	if got := ordenDePaginas(map[string]string{"op": "invertir"}, 3, nil, 3); !slices.Equal(got, []int{2, 1, 0}) {
+		t.Errorf("invertir = %v", got)
+	}
+	if got := ordenDePaginas(map[string]string{"op": "borrar", "paginas": "2"}, 3, nil, 2); !slices.Equal(got, []int{0, 2}) {
+		t.Errorf("borrar 2 = %v", got)
+	}
+	if got := ordenDePaginas(map[string]string{"op": "extraer", "paginas": "3,1,1"}, 3, nil, 3); !slices.Equal(got, []int{2, 0, 0}) {
+		t.Errorf("extraer 3,1,1 = %v", got)
+	}
+	if got := ordenDePaginas(map[string]string{"op": "insertar", "tras": "1"}, 2, nil, 3); !slices.Equal(got, []int{0, -1, 1}) {
+		t.Errorf("insertar tras 1 = %v", got)
+	}
+	if got := ordenDePaginas(map[string]string{"op": "reemplazar", "paginas": "2"}, 3, nil, 4); !slices.Equal(got, []int{0, -1, -1, 2}) {
+		t.Errorf("reemplazar 2 = %v", got)
+	}
+
+	// En pantalla: cargarCon + reordenarCensura remapea p.zonas, p.censura.leidas y las marcas de cada hoja.
+	p, d, _ := abrirDeVerdad(t, paginasDeTexto(3, secreto))
+	fyne.DoAndWait(func() {
+		p.ponerZonasCensura([]ZonaCensura{
+			{Pagina: 0, Rect: Rect{10, 10, 80, 30}},
+			{Pagina: 2, Rect: Rect{20, 20, 90, 40}},
+		})
+		orden := ordenDePaginas(map[string]string{"op": "invertir"}, 3, p.Contenido.Paginas, 3)
+		p.cargarCon(p.claveUsada, func(*Contenido) { p.reordenarCensura(orden) })
+	})
+	hasta(t, func() bool {
+		return len(p.zonas) == 2 && p.zonas[0].Pagina == 0 && p.zonas[0].Rect == (Rect{20, 20, 90, 40}) && p.zonas[1].Pagina == 2 && p.zonas[1].Rect == (Rect{10, 10, 80, 30})
+	})
+	if len(p.hojas[0].marcas) != 1 || len(p.hojas[1].marcas) != 0 || len(p.hojas[2].marcas) != 1 {
+		t.Errorf("tras invertir: zonas=%+v marcas=[%d,%d,%d]", p.zonas, len(p.hojas[0].marcas), len(p.hojas[1].marcas), len(p.hojas[2].marcas))
+	}
+	// Borrar la página 1 (0-based 0) descarta su marca y sube la de la 3 (0-based 2) a la 2 (0-based 1),
+	// también en leidas.
+	fyne.DoAndWait(func() {
+		p.censura.leidas = []ZonaCensura{{Pagina: 2, Rect: Rect{10, 10, 80, 30}}}
+		p.reordenarCensura(ordenDePaginas(map[string]string{"op": "borrar", "paginas": "1"}, 3, p.Contenido.Paginas, 2))
+	})
+	if len(p.zonas) != 1 || p.zonas[0].Pagina != 1 || p.zonas[0].Rect != (Rect{10, 10, 80, 30}) || len(p.censura.leidas) != 1 || p.censura.leidas[0].Pagina != 1 {
+		t.Errorf("tras borrar la primera queda zonas=%+v leidas=%+v", p.zonas, p.censura.leidas)
+	}
+	// Si op="paginas" deja una copia (sin tocar el abierto), las zonas del abierto no se alteran.
+	antes := slices.Clone(p.zonas)
+	fyne.DoAndWait(func() {
+		p.Aplicar(api.PDFCambio{Op: "paginas", Campos: map[string]string{"op": "invertir"}}, "", nil)
+	})
+	hasta(t, func() bool { return !p.Trabajando && p.Copia != "" && len(d.nombres()) == 2 })
+	if !slices.Equal(p.zonas, antes) {
+		t.Errorf("una copia tocó las zonas del abierto: %+v vs %+v", p.zonas, antes)
 	}
 }

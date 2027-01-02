@@ -98,7 +98,9 @@ export type Herramienta =
   // La de «Vista», que no toca nada: su botón está con los del zoom.
   | 'ampliar'
   // No va en la cinta: se coge desde la lista de artículos.
-  | 'articulo';
+  | 'articulo'
+  // Traza una línea de longitud conocida para deducir la escala del plano.
+  | 'calibrar';
 
 export interface PropsDeCinta {
   t: ReturnType<typeof docsT>;
@@ -107,6 +109,15 @@ export interface PropsDeCinta {
   /** La del plano que se mide, 1:escala, como se escribe. */
   escala: string;
   onEscala: (e: string) => void;
+  /** Si la página activa ya declara escala `/VP` (formateada para el idioma), se indica. */
+  escalaDelPlano?: string | undefined;
+  /** Si el cambio de escala aplica solo a la página activa o a todas. */
+  alcanceEscala?: 'pagina' | 'todas' | undefined;
+  onAlcanceEscala?: ((a: 'pagina' | 'todas') => void) | undefined;
+  /** Entra o sale del modo de calibración por línea conocida. */
+  onCalibrar?: (() => void) | undefined;
+  /** Guarda la escala actual en el `/VP` de la página (o de todas). */
+  onGuardarEscala?: (() => void) | undefined;
   color: string;
   onColor: (c: string) => void;
   grosor: number;
@@ -306,6 +317,7 @@ const SIN_TRAZO: Herramienta[] = [
   'objetos',
   'bloque',
   'censura',
+  'calibrar',
 ];
 
 /** Las de medir, en su grupo de «Anotar» con la escala del plano, y las de su menú. */
@@ -376,7 +388,7 @@ export function BarraHerramientas(p: PropsDeCinta) {
   const tl = useTablist(IDS_PESTANAS, pestana, setPestana);
 
   return (
-    <div class="sytue-sheet-corners border-border bg-surface flex flex-col border-b [--sytue-sheet-bl:0px] [--sytue-sheet-br:0px]">
+    <div data-cinta class="border-border bg-surface flex flex-col border-b">
       {/* Fila de pestañas. En el teléfono se desliza: seis rótulos no caben en
           320 px, y plegarlos en un menú esconde justo lo que hay que ver. */}
       <div class="flex items-center gap-1 px-1 pt-1">
@@ -524,6 +536,45 @@ export function BarraHerramientas(p: PropsDeCinta) {
                   class="border-border bg-surface text-text sytue-focus-ring w-14 rounded border px-1.5 py-1 text-xs"
                 />
               </label>
+              {p.escalaDelPlano && (
+                <span
+                  data-escala-plano
+                  class="border-border bg-surface text-text-muted shrink-0 rounded border px-1.5 py-0.5 text-[11px] whitespace-nowrap"
+                >
+                  {t('pdf.measure.fromPlan', { n: p.escalaDelPlano })}
+                </span>
+              )}
+              {p.onAlcanceEscala && p.total > 1 && (
+                <select
+                  value={p.alcanceEscala ?? 'pagina'}
+                  onChange={(e) => p.onAlcanceEscala?.(e.currentTarget.value as 'pagina' | 'todas')}
+                  aria-label={`${t('pdf.measure.scale')} (${t('pdf.pages.which')})`}
+                  data-alcance-escala
+                  class="border-border bg-surface text-text sytue-focus-ring h-7 shrink-0 rounded border px-1.5 text-xs"
+                >
+                  <option value="pagina">{t('pdf.measure.perPage')}</option>
+                  <option value="todas">{t('pdf.measure.allPages')}</option>
+                </select>
+              )}
+              {p.onCalibrar && (
+                <BotonTexto
+                  activo={p.herramienta === 'calibrar'}
+                  disabled={!anotable || p.trabajando}
+                  motivo={anotable ? undefined : t('pdf.blocked.annotate')}
+                  onClick={p.onCalibrar}
+                >
+                  {t('pdf.measure.calibrate')}
+                </BotonTexto>
+              )}
+              {p.onGuardarEscala && (
+                <BotonTexto
+                  disabled={!anotable || p.trabajando}
+                  motivo={anotable ? undefined : t('pdf.blocked.annotate')}
+                  onClick={p.onGuardarEscala}
+                >
+                  {t('pdf.measure.saveToPage')}
+                </BotonTexto>
+              )}
             </RibbonGroup>
           )}
 
@@ -825,11 +876,13 @@ const CLASE_BOTON_TEXTO =
 
 export function BotonTexto({
   onClick,
+  activo,
   disabled,
   motivo,
   children,
 }: {
   onClick: () => void;
+  activo?: boolean;
   disabled?: boolean;
   /** Por qué está apagado, cuando es el documento quien lo prohíbe. */
   motivo?: string | undefined;
@@ -841,7 +894,8 @@ export function BotonTexto({
       onClick={onClick}
       disabled={disabled}
       title={motivo}
-      class={CLASE_BOTON_TEXTO}
+      {...(activo === undefined ? {} : { 'aria-pressed': activo })}
+      class={cx(CLASE_BOTON_TEXTO, activo && 'bg-selected')}
     >
       {children}
     </button>

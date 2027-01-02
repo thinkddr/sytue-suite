@@ -38,14 +38,18 @@ func cuerpoColaboracion(c *Contexto) fyne.CanvasObject {
 
 	versiones := []fyne.CanvasObject{guardar, historial}
 	if c.Actividad != nil { // solo el propietario: el servicio da 403 al resto
-		actividad := NuevoChipCinta(c.Traducir("audit.history"), c.Traducir("audit.history"), nil)
-		actividad.AlPulsar = func() { c.abrirActividad(actividad) }
+		// Abre su panel del carril (`ActividadBoton`), y no un menú: sin chevrón.
+		actividad := NuevoChipCinta(c.Traducir("audit.history"), c.Traducir("audit.history"), func() { c.AbrirPanel(PanelActividad) })
+		actividad.SinFlecha, actividad.Abierto = true, c.Panel == PanelActividad
 		actividad.Inerte = c.SinRed
 		versiones = append(versiones, actividad)
 	}
 	grupos := []fyne.CanvasObject{NuevoGrupo(c.Traducir("group.comments"), nuevo, mostrar), SeparadorGrupos()}
 	if c.Tipo == Documento {
 		grupos = append(grupos, c.grupoRevision(), SeparadorGrupos())
+	}
+	if c.Tipo == Presentacion {
+		grupos = append(grupos, NuevoGrupo(c.Traducir("group.review"), c.botonAccesibilidad()), SeparadorGrupos())
 	}
 	grupos = append(grupos, NuevoGrupo(c.Traducir("group.versions"), versiones...))
 	if !c.sinCompartir() {
@@ -74,14 +78,36 @@ func (c *Contexto) grupoRevision() fyne.CanvasObject {
 	}
 	aceptar := c.accion(iconos.EdTic, "review.acceptAll", c.SoloLectura, resolver(true))
 	rechazar := c.accion(iconos.EdCerrar, "review.rejectAll", c.SoloLectura, resolver(false))
-	controles := []fyne.CanvasObject{rastrear, panel, aceptar, rechazar}
+	controles := []fyne.CanvasObject{rastrear}
 	if l, ok := c.Lienzo.(LienzoDeDocumento); ok && c.Tipo == Documento {
+		var markdown *BotonCinta
+		markdown = NuevoBotonCinta(iconos.EdNinguno, c.Traducir("review.markdownAutoformat"), func() {
+			FijarAutoformato(!AutoformatoActivo())
+			markdown.Activo = AutoformatoActivo()
+			markdown.Refresh()
+		}).ConTrazo(TrazoMarkdown)
+		markdown.Activo = AutoformatoActivo()
 		corregir := NuevoBotonEmergente(iconos.EdAutocorreccion, c.Traducir("autocorrect.title"), l.CuerpoAutocorreccion)
-		revisar := NuevoBotonCinta(iconos.EdAccesibilidad, c.Traducir("accessibility.title"), func() { c.AbrirPanel(PanelAccesibilidad) })
-		revisar.Activo = c.Panel == PanelAccesibilidad
-		controles = append(controles, corregir, revisar)
+		proteger := NuevoBotonEmergente(iconos.EdCandado, c.Traducir("section.protect"), l.CuerpoProtegerSeccion)
+		proteger.Inerte = c.SoloLectura
+		leer := NuevoBotonCinta(iconos.EdVolumen, c.Traducir("pdf.speak.start"), l.AlternarVoz)
+		leer.Activo = l.Leyendo()
+		var comparar *BotonCinta
+		comparar = NuevoBotonCinta(iconos.EdComparar, c.Traducir("compare.title"), func() { c.AbrirComparar(comparar) })
+		comparar.Inerte = c.SoloLectura || c.SinRed || c.Comparar == nil
+		controles = append(controles, markdown, corregir, proteger, c.botonAccesibilidad(), leer, panel, comparar)
+	} else {
+		controles = append(controles, panel)
 	}
+	controles = append(controles, aceptar, rechazar)
 	return NuevoGrupo(c.Traducir("group.review"), controles...)
+}
+
+// botonAccesibilidad abre el comprobador en su panel del carril.
+func (c *Contexto) botonAccesibilidad() *BotonCinta {
+	b := NuevoBotonCinta(iconos.EdAccesibilidad, c.Traducir("accessibility.title"), func() { c.AbrirPanel(PanelAccesibilidad) })
+	b.Activo = c.Panel == PanelAccesibilidad
+	return b
 }
 
 // ConfirmarResolver es `resolverCambios`: pregunta, y con el sí acepta (o rechaza) todos
@@ -166,7 +192,7 @@ func (c *Contexto) abrirHistorialEn(disparador fyne.CanvasObject, mostrar func(*
 			if nombre == "" {
 				nombre = c.Traducir("versions.untitled")
 			}
-			e := ui.NuevoElementoMenu(nombre+" — "+i18n.FormatDateTime(c.Loc, v.CreatedAt), iconos.Ninguno,
+			e := ui.NuevoElementoMenu(nombre+" — "+i18n.FormatDateTime(c.Loc, v.CreatedAt.Local()), iconos.Ninguno,
 				func() { c.confirmarRestaurar(disparador, v) })
 			elems = append(elems, e)
 		}
@@ -174,36 +200,6 @@ func (c *Contexto) abrirHistorialEn(disparador fyne.CanvasObject, mostrar func(*
 		m.AlInicio = true
 		m.Rotulo = c.Traducir("versions.history")
 		mostrar(m)
-	})
-}
-
-// abrirActividad es el desplegable «Actividad» (solo el propietario): quién cambió qué y
-// cuándo, una línea por grupo de operaciones y sin el contenido de lo escrito. Pide la
-// lista al abrir; un fallo dice que no se pudo cargar, no «sin actividad».
-func (c *Contexto) abrirActividad(disparador *ChipCinta) {
-	if c.Actividad == nil {
-		return
-	}
-	c.Actividad(func(es []api.DocActividad, err error) {
-		tv := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-		parrafo := func(texto string) fyne.CanvasObject {
-			return ui.NuevoParrafo(texto, tema.TextoSM, ui.Normal, "text-muted", tv)
-		}
-		var elems []fyne.CanvasObject
-		switch {
-		case err != nil:
-			elems = append(elems, parrafo(c.Traducir("audit.error")))
-		case len(es) == 0:
-			elems = append(elems, parrafo(c.Traducir("audit.empty")))
-		}
-		for _, e := range es {
-			elems = append(elems, ui.NuevoParrafo(e.Descripcion()+" · "+i18n.FormatDateTime(c.Loc, e.At),
-				tema.TextoSM, ui.Normal, "text", tv))
-		}
-		m := ui.NuevoMenu(elems...)
-		m.AlInicio = true
-		m.Rotulo = c.Traducir("audit.history")
-		disparador.mostrarMenu(m)
 	})
 }
 
@@ -269,6 +265,8 @@ type ChipCinta struct {
 	activable
 	Texto          string
 	Plano, Abierto bool
+	// SinFlecha es un chip que no despliega nada: no lleva chevrón.
+	SinFlecha bool
 	// menu es el desplegable que abre, si abre uno: mientras está abierto, el chip lo dice
 	// con el relleno `selected` (`aria-expanded:bg-selected` de CHIP_BTN), como «Más».
 	menu *ui.Menu
@@ -297,7 +295,11 @@ func NuevoChipCinta(texto, rotulo string, alPulsar func()) *ChipCinta {
 // MinSize es la medida declarada.
 func (b *ChipCinta) MinSize() fyne.Size {
 	b.ExtendBaseWidget(b)
-	return MedidaChipCinta(b.Texto)
+	m := MedidaChipCinta(b.Texto)
+	if b.SinFlecha {
+		m.Width -= tema.Espacio(1) + IconoChevron
+	}
+	return m
 }
 
 // CreateRenderer compone la caja, el texto, el chevrón y el aro.
@@ -317,7 +319,11 @@ func (b *ChipCinta) CreateRenderer() fyne.WidgetRenderer {
 		r.arriba = iconos.TrazoEd(iconos.EdChevronArriba, IconoChevron, "text-muted", v)
 		objs = append(r.caja.Objetos(), r.texto, r.glifo.Objeto(), r.arriba.Objeto())
 	}
+	if b.SinFlecha {
+		r.glifo.Objeto().Hide()
+	}
 	r.objeto = r.aro.Antes(objs...)
+	r.Refresh() // nace ya con su estado
 	return r
 }
 
@@ -349,7 +355,9 @@ func (r *chipRenderer) Layout(t fyne.Size) {
 
 func (r *chipRenderer) Refresh() {
 	r.texto.Text = r.b.Texto
-	r.Layout(r.b.Size())
+	if s := r.b.Size(); s.Width > 0 { // sin tamaño todavía: la caja con borde saldría negativa
+		r.Layout(s)
+	}
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	if r.b.Plano {
 		r.pintarPlano(v)

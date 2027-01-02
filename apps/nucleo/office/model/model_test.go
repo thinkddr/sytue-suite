@@ -6,6 +6,7 @@ package model
 import "testing"
 
 func TestColumnLettersRoundTrip(t *testing.T) {
+	t.Parallel()
 	cases := map[int]string{1: "A", 2: "B", 26: "Z", 27: "AA", 28: "AB", 52: "AZ", 702: "ZZ", 703: "AAA"}
 	for col, want := range cases {
 		if got := ColumnToLetters(col); got != want {
@@ -18,6 +19,7 @@ func TestColumnLettersRoundTrip(t *testing.T) {
 }
 
 func TestLettersToColumnRejectsBad(t *testing.T) {
+	t.Parallel()
 	for _, bad := range []string{"", "A1", "1", "A-", " A"} {
 		if got := LettersToColumn(bad); got != 0 {
 			t.Errorf("LettersToColumn(%q) = %d, quiero 0", bad, got)
@@ -26,6 +28,7 @@ func TestLettersToColumnRejectsBad(t *testing.T) {
 }
 
 func TestA1RefAndParse(t *testing.T) {
+	t.Parallel()
 	if got := A1Ref(3, 2); got != "B3" {
 		t.Fatalf("A1Ref(3,2) = %q, quiero B3", got)
 	}
@@ -42,6 +45,7 @@ func TestA1RefAndParse(t *testing.T) {
 }
 
 func TestCellKeyRoundTrip(t *testing.T) {
+	t.Parallel()
 	key := CellKey("Presupuesto", 3, 2)
 	if key != "cell:Presupuesto!3:2" {
 		t.Fatalf("CellKey inesperada: %q", key)
@@ -56,6 +60,7 @@ func TestCellKeyRoundTrip(t *testing.T) {
 }
 
 func TestParseCellKeyRejectsNonCell(t *testing.T) {
+	t.Parallel()
 	for _, bad := range []string{"fmt:A:1:bold", "doc:theme", "cell:Hoja", "cell:Hoja!1", "nope"} {
 		if _, _, _, ok := ParseCellKey(bad); ok {
 			t.Errorf("ParseCellKey(%q) debería fallar", bad)
@@ -64,6 +69,7 @@ func TestParseCellKeyRejectsNonCell(t *testing.T) {
 }
 
 func TestCellKeyWithSheetNameContainingBang(t *testing.T) {
+	t.Parallel()
 	// El nombre de hoja puede contener '!'; usamos el ÚLTIMO '!' como separador.
 	key := CellKey("a!b", 1, 1)
 	sheet, row, col, ok := ParseCellKey(key)
@@ -73,6 +79,7 @@ func TestCellKeyWithSheetNameContainingBang(t *testing.T) {
 }
 
 func TestFormatAndSlideKeys(t *testing.T) {
+	t.Parallel()
 	d := Dot{Actor: "A", Counter: 7}
 	if k := FormatMarkKey(d, "bold"); k != "fmt:A:7:bold" {
 		t.Fatalf("FormatMarkKey = %q", k)

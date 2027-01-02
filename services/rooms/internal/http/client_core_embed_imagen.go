@@ -34,4 +34,6 @@ import "embed"
 //go:embed client_core_assets/mail/core.wasm.br client_core_assets/mail/core.wasm.gz client_core_assets/mail/wasm_exec.js.br client_core_assets/mail/wasm_exec.js.gz
 //go:embed client_core_assets/pdf/core.wasm client_core_assets/pdf/wasm_exec.js
 //go:embed client_core_assets/pdf/core.wasm.br client_core_assets/pdf/core.wasm.gz client_core_assets/pdf/wasm_exec.js.br client_core_assets/pdf/wasm_exec.js.gz
+//go:embed client_core_assets/photos/core.wasm client_core_assets/photos/wasm_exec.js
+//go:embed client_core_assets/photos/core.wasm.br client_core_assets/photos/core.wasm.gz client_core_assets/photos/wasm_exec.js.br client_core_assets/photos/wasm_exec.js.gz
 var clientCoreAssets embed.FS

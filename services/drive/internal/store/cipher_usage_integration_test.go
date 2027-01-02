@@ -17,6 +17,7 @@ import (
 )
 
 func TestCipherUsageCountsExactOwnerProductAndRetainsPendingProviderDeletion(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	seed := func(tenant, owner, product, id, key string, size int64) domain.CipherBlob {

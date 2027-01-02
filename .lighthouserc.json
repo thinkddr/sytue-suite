@@ -7,9 +7,10 @@
       "//url": "Páginas PÚBLICAS indexables. Se excluye 404.html: lleva noindex a propósito (y el servidor estático de lhci la sirve con 200), así que reventaría los asserts de SEO/is-crawlable sin que haya nada que arreglar.",
       "url": [
         "http://localhost/index.html",
-        "http://localhost/producto/mail/index.html",
-        "http://localhost/producto/calendar/index.html",
-        "http://localhost/producto/contacts/index.html"
+        "http://localhost/es/index.html",
+        "http://localhost/es/office/index.html",
+        "http://localhost/product/docs/index.html",
+        "http://localhost/product/mail/index.html"
       ],
       "numberOfRuns": 3,
       "settings": {
@@ -21,7 +22,7 @@
       "//matriz": "Dos superficies, dos configuraciones. Aquí, el sitio público (www, estático) con sus Core Web Vitals, SEO y bundle. Las apps con sesión, con `sytue:app-ready` JUNTO AL LCP, van en `.lighthouserc.apps.json`: Lighthouse-CI no puede recoger las dos a la vez (`staticDistDir` sirve solo www) y la de app necesita su servidor de producción, una sesión sellada y sus servicios simulados (`test/e2e/lighthouse-app.mjs`)",
       "assertMatrix": [
         {
-          "matchingUrlPattern": "^http://localhost(:\\d+)?/(index\\.html|producto/)",
+          "matchingUrlPattern": "^http://localhost(:\\d+)?/(index\\.html|es/|product/)",
           "assertions": {
             "categories:performance": ["error", { "minScore": 0.9 }],
             "categories:accessibility": ["error", { "minScore": 0.9 }],

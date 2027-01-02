@@ -119,6 +119,7 @@ func contentStageFixture(t *testing.T) (InputPlan, *contentPublisherWitness) {
 }
 
 func TestAtomicContentStageCapturesAllBeforeIOAndRecoversAcceptedACKWithoutNewIndex(t *testing.T) {
+	t.Parallel()
 	plan, publisher := contentStageFixture(t)
 	publisher.loseACK = true
 	if _, err := PublishInputContents(t.Context(), plan, publisher, nil); err == nil {
@@ -150,6 +151,7 @@ func TestAtomicContentStageCapturesAllBeforeIOAndRecoversAcceptedACKWithoutNewIn
 }
 
 func TestAtomicContentStageForeignWriterCannotPrepareOrResendOriginalIntent(t *testing.T) {
+	t.Parallel()
 	plan, publisher := contentStageFixture(t)
 	publisher.binding.Target.DeviceID = "CURRENT_B"
 	if _, err := PublishInputContents(t.Context(), plan, publisher, nil); err == nil {

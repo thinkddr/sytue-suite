@@ -781,6 +781,31 @@ func TestVersions(t *testing.T) {
 	}
 }
 
+// Comparar no escribe y solo vale en un documento de texto.
+func TestCompararDocumento(t *testing.T) {
+	fs := &fakeStore{doc: ownedDoc(), loaded: &domain.LoadedState{State: domain.NewState()}}
+	h := newHandler(fs)
+	comparar := func(cuerpo string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		h.compararDocumento(rec, req(t, "POST", "/v1/documents/d1/compare", ownerClaims(), map[string]string{"id": "d1"}, cuerpo))
+		return rec
+	}
+	rec := comparar(`{"html":"<p>Hola a todos</p>","other":"<p>Hola a todas</p>","open_is_original":true,"author":"Ana"}`)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"changes":2`) || !strings.Contains(rec.Body.String(), `data-author=\"Ana\"`) {
+		t.Fatalf("comparar: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if rec = comparar(`{"html":"<p>Hola</p>","version_id":"v1"}`); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"changes":1`) {
+		t.Fatalf("con la versión vacía, el párrafo es nuevo: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if fs.appended != 0 {
+		t.Fatalf("comparar ha escrito %d operaciones", fs.appended)
+	}
+	fs.doc.Kind = domain.KindSpreadsheet
+	if rec = comparar(`{"html":"","other":""}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("una hoja no se compara así: code=%d", rec.Code)
+	}
+}
+
 // TestWSOriginPatternsCerrada fija la frontera de confianza del handshake del
 // WebSocket de colaboración. Bajo la zona sytue.eu viven *.apps.sytue.eu y
 // *.preview.sytue.eu, donde Cloud ejecuta código de sus clientes: un comodín de

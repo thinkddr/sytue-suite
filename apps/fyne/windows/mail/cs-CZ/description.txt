@@ -1,0 +1,23 @@
+Soukromá evropská pošta přes JMAP — bez sledování a bez reklam.
+
+• Rychlá schránka s vlákny, štítky, filtry, odložením a uloženým vyhledáváním.
+• Připojte externí účty (Gmail, Outlook, Yahoo, iCloud, IMAP a POP3).
+• Volitelný postkvantový trezor, přílohy z Drive a propojení s Calendar.
+• Šifrování při přenosu (TLS 1.3). Infrastruktura Sytue je v EU. Umístění externích služeb závisí na jejich poskytovateli.
+• Konverzace ve vláknech se čtením, odpovědí, přeposláním jako přílohy, vyhledáváním ve vláknu a tiskem celého vlákna.
+• Složky, barevné štítky, důležité adresy, uložená i nedávná hledání a operátory (from:, has:attachment, is:unread…).
+• Automatická pravidla při doručení nebo nad stávající poštou, odložení, ztlumení vláken, připnutí konverzací a připomenutí bez odpovědi.
+• Plánované odeslání (včetně odeslat hned), „Vrátit odeslání“, odeslat a archivovat a offline fronta konceptů.
+• Více podpisů, uložené šablony odpovědí, aliasy adres a automatická odpověď v nepřítomnosti.
+• Sdílené a delegované schránky s oprávněním ke čtení a odesílání.
+• Editor formátovaného textu s přílohami z Drive bez duplikování souborů, zmenšováním fotek, přetažením a upozorněním na externí adresy.
+• Vzdálený obsah ve výchozím stavu blokován, počítadlo sledovačů, varování před klamavými odkazy a odhlášení ze seznamů jedním kliknutím.
+• Ověření původu zpráv (SPF, DKIM, DMARC) a podepsané pošty (PGP a S/MIME) s vyznačením; zobrazení hlaviček a originálu (.eml).
+• Volitelná schránka v postkvantovém šifrovaném trezoru s vyhledávacími operátory, pravidly a integrací s Drive.
+• Externí účty uvnitř Mail: připojte Gmail, Outlook, Yahoo, iCloud, IMAP a POP3 vedle své schránky Sytue.
+• Přístup i z Thunderbirdu, Outlooku, Apple Mail nebo telefonu, s hesly pro aplikace.
+• Náhled příloh bez stahování, stažení všech příloh jako ZIP a kopírování ověřovacích kódů jedním kliknutím.
+• Adresy jako štítky s Contacts na jedno kliknutí, automatická skrytá kopie pro více osob a varování, když napíšete „v příloze“ bez přílohy.
+• Úklid schránky: vyčistěte všechnu poštu z jedné adresy, podívejte se, co zabírá nejvíc místa, a hromadně přesouvejte nebo stahujte.
+
+Šifrování při přenosu (TLS 1.3). Infrastruktura Sytue je v EU. Umístění externích služeb závisí na jejich poskytovateli.

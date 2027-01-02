@@ -997,13 +997,16 @@ func (a *Almacen) Anotar(ctx context.Context, modelo, id, texto string) error {
 // nombre o su referencia, sin distinguir mayúsculas ni tildes); el más antiguo si hay
 // varios. Es lo que resuelve una relación escrita por su nombre al importar.
 func (a *Almacen) BuscarPorEtiqueta(ctx context.Context, modelo, texto string) (string, error) {
+	q := plegar(strings.TrimSpace(texto))
+	if q == "" {
+		return "", ErrNoEncontrado
+	}
 	regs, err := a.listarTx(ctx, a.db, modelo, false, "")
 	if err != nil {
 		return "", err
 	}
-	q := plegar(strings.TrimSpace(texto))
 	for _, reg := range slices.Backward(regs) {
-		if plegar(reg.Etiqueta) == q || plegar(reg.Ref) == q {
+		if plegar(reg.Etiqueta) == q || (reg.Ref != "" && plegar(reg.Ref) == q) {
 			return reg.ID, nil
 		}
 	}

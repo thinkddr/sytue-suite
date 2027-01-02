@@ -21,12 +21,13 @@ import (
 
 // Errores de dominio. La capa HTTP los traduce a estados.
 var (
-	ErrNoExiste     = errors.New("bases: no existe")                   // 404, también cuando no hay acceso: no se revela la existencia
-	ErrSinPermiso   = errors.New("bases: permiso insuficiente")        // 403
-	ErrInvalido     = errors.New("bases: entrada no válida")           // 422
-	ErrReferenciado = errors.New("bases: lo referencia otro registro") // 409
-	ErrLimite       = errors.New("bases: límite alcanzado")            // 409
-	ErrConflicto    = errors.New("bases: conflicto de versión")        // 409
+	ErrNoExiste     = errors.New("bases: no existe")                                                        // 404, también cuando no hay acceso: no se revela la existencia
+	ErrSinPermiso   = errors.New("bases: permiso insuficiente")                                             // 403
+	ErrInvalido     = errors.New("bases: entrada no válida")                                                // 422
+	ErrReferenciado = errors.New("bases: lo referencia otro registro")                                      // 409
+	ErrLimite       = errors.New("bases: límite alcanzado")                                                 // 409
+	ErrConflicto    = errors.New("bases: conflicto de versión")                                             // 409
+	ErrAlimentada   = errors.New("bases: la tabla se alimenta de un origen externo y no se escribe a mano") // 409
 )
 
 // Límites. Cada uno protege una consulta o un cuerpo de tamaño no acotado.

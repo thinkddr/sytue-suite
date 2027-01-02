@@ -7,19 +7,12 @@ package drive
 // carpeta superior y Mi unidad. En su raíz deja volver al sistema.
 func (p *Pantalla) atras() bool {
 	e := p.explor
-	if p.seccion == MiUnidad {
-		switch {
-		case e.Marcados() > 0:
-			p.marcar("")
-		case e.EnBusqueda:
-			p.salirDeLaBusqueda()
-			p.navegar(len(e.Ruta) - 1)
-		case len(e.Ruta) > 0:
-			p.navegar(len(e.Ruta) - 2)
-		default:
-			return false
-		}
+	if e.esPlana() && p.enExplorador() && e.Marcados() > 0 {
+		p.marcar("")
 		return true
+	}
+	if p.seccion == MiUnidad {
+		return p.atrasEnMiUnidad()
 	}
 	if c := p.sec.compartido; p.seccion == CompartidoConmigo && c.Raiz != nil {
 		switch {
@@ -30,6 +23,10 @@ func (p *Pantalla) atras() bool {
 		default:
 			return false
 		}
+		return true
+	}
+	if sv := p.sec.servidor; p.seccion == CompartidoConmigo && len(sv.Abiertas) > 0 && sv.AlVolver != nil {
+		sv.AlVolver()
 		return true
 	}
 	if q := p.sec.equipos; p.seccion == UnidadesDeEquipo && q.Abierta != nil {
@@ -48,5 +45,21 @@ func (p *Pantalla) atras() bool {
 		return true
 	}
 	p.irA(MiUnidad)
+	return true
+}
+
+func (p *Pantalla) atrasEnMiUnidad() bool {
+	e := p.explor
+	switch {
+	case e.Marcados() > 0:
+		p.marcar("")
+	case e.EnBusqueda:
+		p.salirDeLaBusqueda()
+		p.navegar(len(e.Ruta) - 1)
+	case len(e.Ruta) > 0:
+		p.navegar(len(e.Ruta) - 2)
+	default:
+		return false
+	}
 	return true
 }

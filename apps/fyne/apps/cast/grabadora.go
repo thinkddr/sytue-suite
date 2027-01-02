@@ -111,8 +111,10 @@ func (a *App) montarGrabadora(paso pasoGrabar) *grabadora {
 	g.dlg.NoDescartable, g.dlg.RotuloCerrar, g.dlg.AlCerrar = true, a.v.Traduce("ui.close"), g.salir
 	g.pintar()
 	g.dlg.Mostrar(a.w.Canvas())
-	a.pedirAparatos(func() {
-		if a.grabadora == g {
+	gen := a.gen // cerrar la ventana no pasa por `salir`
+	a.pedirAparatos(func() bool { return a.grabadora == g && a.gen == gen }, func() {
+		// Grabando o revisando no se ve la lista: se repintará al volver a la antesala.
+		if g.paso == pasoAntesala {
 			g.pintar()
 		}
 	})
@@ -123,8 +125,8 @@ func (a *App) montarGrabadora(paso pasoGrabar) *grabadora {
 
 func (g *grabadora) pintar() {
 	v := g.a.v
-	v.Ventana = g.a.w.Canvas().Size().Width
-	ancho := ui.AnchoCuerpoTalla(ui.DialogoLG, g.a.w.Canvas().Size())
+	v.Ventana = ui.AreaUtil(g.a.w.Canvas()).Width
+	ancho := ui.AnchoCuerpoTalla(ui.DialogoLG, ui.AreaUtil(g.a.w.Canvas()))
 	var cuerpo fyne.CanvasObject
 	var pie *fyne.Container
 	switch g.paso {

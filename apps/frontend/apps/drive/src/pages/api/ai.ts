@@ -3,6 +3,7 @@
  * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  *
  * POST /api/ai  {"path": "/ruta/fichero.md", "accion": "resumir"|"puntos"}  →  { text }
+ *               {"texto": "…", "accion": …}  con un fichero de la bóveda
  *
  * Resume un fichero de Drive sin descargarlo al navegador.
  *
@@ -10,6 +11,11 @@
  * sale el resumen. Pedirle al navegador que descargue el fichero para volver a
  * subirlo al asistente haría viajar el mismo contenido dos veces por la red del
  * usuario para devolver un párrafo.
+ *
+ * MENOS CON LA BÓVEDA (ADR 0098). Un fichero cifrado de extremo a extremo aquí son
+ * bloques opacos: quien lo tiene en claro es el dispositivo, y manda él su texto cuando la
+ * persona pide el resumen. Aquí solo pasa de largo hacia Sytue AI: ni se guarda ni se
+ * apunta.
  *
  * ponytail: SOLO FICHEROS DE TEXTO. Un PDF o un .docx necesitan un extractor
  * —el OCR de la casa es de imágenes y no lee PDF— y montarlo aquí sería un
@@ -19,14 +25,14 @@
 import type { APIRoute } from 'astro';
 import { serverEnv, respuestaSinSesion } from '@sytue/auth/server';
 import { bff, driveClientFor, toBffContext } from '../../lib/auth';
-import { esTexto } from '../../lib/nodes.js';
+import { esTexto, textoParaResumir } from '../../lib/nodes.js';
 
 export const prerender = false;
 
 const env = serverEnv(import.meta.env);
 
-/** Lo que se lee del fichero, en bytes. Un resumen no mejora con más. */
-const MAX_BYTES = 200 * 1024;
+/** Tope del cuerpo: el texto de la bóveda (`MAX_RESUMEN`) con holgura para el JSON. */
+const MAX_CUERPO = 1024 * 1024;
 
 const TIMEOUT_MS = 130_000;
 
@@ -58,6 +64,9 @@ export const POST: APIRoute = async (ctx) => {
   const url = env.SYTUE_AI_URL;
   if (!url) return json({ error: 'ai_not_configured' }, 503);
 
+  const largo = Number(ctx.request.headers.get('content-length') ?? '0');
+  if (Number.isFinite(largo) && largo > MAX_CUERPO) return json({ error: 'bad_request' }, 413);
+
   let payload: unknown;
   try {
     payload = await ctx.request.json();
@@ -67,28 +76,32 @@ export const POST: APIRoute = async (ctx) => {
   const p = (payload ?? {}) as Record<string, unknown>;
   const path = typeof p.path === 'string' ? p.path : '';
   const accion = p.accion === 'puntos' ? 'puntos' : 'resumir';
-  if (path === '' || !path.startsWith('/')) return json({ error: 'bad_request' }, 400);
 
-  let res: Response;
-  try {
-    res = await client.openDownload(path);
-  } catch {
-    return json({ error: 'upstream_unreachable' }, 502);
+  let texto: string;
+  if (typeof p.texto === 'string') {
+    if (p.path !== undefined) return json({ error: 'bad_request' }, 400);
+    // Se corta y no se niega: un texto partido a media letra ya mide algo más que el tope.
+    texto = textoParaResumir(new TextEncoder().encode(p.texto));
+  } else {
+    if (path === '' || !path.startsWith('/')) return json({ error: 'bad_request' }, 400);
+
+    let res: Response;
+    try {
+      res = await client.openDownload(path);
+    } catch {
+      return json({ error: 'upstream_unreachable' }, 502);
+    }
+    if (!res.ok) return json({ error: res.status === 404 ? 'not_found' : 'ai_failed' }, 502);
+
+    const tipo = res.headers.get('content-type') ?? '';
+    if (!esTexto(tipo)) {
+      // Se CIERRA el cuerpo: dejarlo colgando mantiene abierta la conexión con el
+      // servicio de Drive hasta que el recolector se acuerde.
+      await res.body?.cancel();
+      return json({ error: 'unsupported_type' }, 415);
+    }
+    texto = textoParaResumir(new Uint8Array(await res.arrayBuffer()));
   }
-  if (!res.ok) return json({ error: res.status === 404 ? 'not_found' : 'ai_failed' }, 502);
-
-  const tipo = res.headers.get('content-type') ?? '';
-  if (!esTexto(tipo)) {
-    // Se CIERRA el cuerpo: dejarlo colgando mantiene abierta la conexión con el
-    // servicio de Drive hasta que el recolector se acuerde.
-    await res.body?.cancel();
-    return json({ error: 'unsupported_type' }, 415);
-  }
-
-  const bytes = new Uint8Array(await res.arrayBuffer()).slice(0, MAX_BYTES);
-  // `fatal: false`: un fichero con bytes sueltos se lee con los rombos de
-  // sustitución en vez de tumbar la petición entera por un byte.
-  const texto = new TextDecoder('utf-8', { fatal: false }).decode(bytes).trim();
   if (texto === '') return json({ error: 'empty_file' }, 422);
 
   const sesion = await bff.getSession(toBffContext(ctx));

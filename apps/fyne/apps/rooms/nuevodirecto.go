@@ -106,6 +106,9 @@ type NuevoDirecto struct {
 	// dentro de un formulario, quien lo contiene se vuelve a medir.
 	AlCambiar func()
 
+	// AlInvitar lleva a dar de alta gente cuando no hay nadie; nil, quien mira no puede.
+	AlInvitar func()
+
 	// AlBuscarPersona pide a Sytue ID a quien se escribió; AlAbrir abre el directo.
 	AlBuscarPersona func(q string)
 	AlAbrir         func([]Persona)
@@ -304,9 +307,10 @@ func (d *NuevoDirecto) vacio(q string, v tema.Variante) fyne.CanvasObject {
 	if d.VacioEnTexto {
 		return ui.NuevoRotulo(titulo, tema.TextoSM, ui.Normal, "text-muted")
 	}
-	// ponytail: sin el «Invitar personas» que la web enseña a quien administra:
-	// abre la consola, y la sesión nativa todavía no sabe los roles de quien mira.
 	vac := ui.NuevoVacio(titulo, "")
+	if q == "" && d.AlInvitar != nil {
+		vac.Accion = ui.NuevoBoton(t.T("dm.invite", nil), d.AlInvitar).Con(ui.Secundario, ui.TallaSM)
+	}
 	vac.Ilustracion = iconos.Pintar(ilus, v).A(LadoIlustracionBusqueda).Objeto()
 	return vac
 }

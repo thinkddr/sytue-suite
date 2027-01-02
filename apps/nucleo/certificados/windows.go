@@ -11,6 +11,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"runtime"
 	"sync"
 	"unsafe"
 
@@ -69,6 +70,9 @@ func (w *AlmacenWindows) Certificados(ctx context.Context) ([]Certificado, error
 	var c *windows.CertContext
 	for {
 		if ctx.Err() != nil {
+			if c != nil {
+				_ = windows.CertFreeCertificateContext(c)
+			}
 			return out, ctx.Err()
 		}
 		c, err = windows.CertEnumCertificatesInStore(store, c)
@@ -122,11 +126,14 @@ func (w *AlmacenWindows) Firmar(ctx context.Context, c Certificado, prep api.PDF
 	if err := windows.CryptAcquireCertificatePrivateKey(cert, cryptAcquireOnlyNCryptKey, nil, &clave, &spec, &soltar); err != nil {
 		return nil, "", fmt.Errorf("certificados: la clave de Windows no está disponible: %w", err)
 	}
+	if spec != certNCryptKeySpec {
+		if soltar {
+			_ = windows.CryptReleaseContext(clave, 0)
+		}
+		return nil, "", errors.New("certificados: la clave está en un proveedor antiguo (CAPI) que CNG no firma")
+	}
 	if soltar {
 		defer procNCryptFreeObject.Call(uintptr(clave)) //nolint:errcheck // soltar no tiene vuelta atrás
-	}
-	if spec != certNCryptKeySpec {
-		return nil, "", errors.New("certificados: la clave está en un proveedor antiguo (CAPI) que CNG no firma")
 	}
 
 	var relleno unsafe.Pointer
@@ -141,6 +148,7 @@ func (w *AlmacenWindows) Firmar(ctx context.Context, c Certificado, prep api.PDF
 	r, _, _ := procNCryptSignHash.Call(uintptr(clave), uintptr(relleno),
 		uintptr(unsafe.Pointer(&prep.Resumen[0])), uintptr(len(prep.Resumen)),
 		uintptr(unsafe.Pointer(&firma[0])), uintptr(len(firma)), uintptr(unsafe.Pointer(&n)), banderas)
+	runtime.KeepAlive(&pkcs1)
 	codigo := uint32(r & 0xFFFFFFFF) // un HRESULT/SECURITY_STATUS son 32 bits
 	switch codigo {
 	case 0:
@@ -179,7 +187,9 @@ func buscarPorHuella(store windows.Handle, ref refWindows) *windows.CertContext 
 			return nil
 		}
 		if sha256.Sum256(unsafe.Slice(c.EncodedCert, c.Length)) == ref {
-			return windows.CertDuplicateCertificateContext(c)
+			dup := windows.CertDuplicateCertificateContext(c)
+			_ = windows.CertFreeCertificateContext(c)
+			return dup
 		}
 	}
 }

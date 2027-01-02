@@ -42,6 +42,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 	"net/url"
 	"os"
 	"slices"
@@ -76,7 +77,12 @@ const cadaVistazo = 2 * time.Second
 // escritorio un token emitido al móvil sale 401 cuando ya nadie está mirando. También lo
 // usa el refresco sin ventana de Android (fondo_sinventana.go), que solo renueva.
 func oidcDe(apex string, movil bool) *auth.OIDC {
-	o := &auth.OIDC{Issuer: api.ServiceURL(apex, "id")}
+	// Comparte api.Transporte (HTTP/2 ping + api.CerrarOciosas tras suspensión en iOS)
+	// con un plazo realista para red móvil en vez de http.DefaultTransport + 10 s.
+	o := &auth.OIDC{
+		Issuer: api.ServiceURL(apex, "id"),
+		HTTP:   &http.Client{Transport: api.Transporte, Timeout: 30 * time.Second},
+	}
 	if movil {
 		o.Cliente = auth.ClientIDMovil
 	}
@@ -124,11 +130,15 @@ type compartida struct {
 	mu               sync.Mutex
 	visto            ajustes.Estado
 	generacionSesion string
+	marcaPropia      atomic.Pointer[marcasSesion]
 	// epocaSesion es la época de identidad adoptada con generacionSesion
 	// (ajustes.MarcarIdentidad): solo cambia cuando cambia quién, no al renovar.
 	epocaSesion string
 	// widgets es lo de los widgets nativos de esta app (widgets.go).
 	widgets widgetsSuite
+	// recordatorios son los que esta app deja puestos en el sistema (recordatorios.go); nil en
+	// la que no tiene.
+	recordatorios atomic.Pointer[recordatorios]
 	// fallos es el informe que dejó la última caída de esta app (fallos.go).
 	fallos fallos
 	// despertar es el registro de esta app en el Hub para el aviso silencioso de iOS
@@ -146,6 +156,8 @@ type compartida struct {
 	alCambiar   []func(Estado)
 	// alVolver y alFondo son los apuntados a la vida de la app (primerplano.go).
 	alVolver, alFondo []func()
+	// alDatos son las pantallas apuntadas a los cambios de su producto (datos.go).
+	alDatos []*oyenteDatos
 	// alDormir y alDespertar, los de la vida del equipo (suspension.go).
 	alDormir, alDespertar []func()
 	// principal son los receptores del producto del binario, y secciones los de cada
@@ -219,10 +231,11 @@ type compartida struct {
 	// de la barra— se para al dejar el primer plano (iOS: la app suspendida puede volver
 	// a correr para su widget). enFondo lo lleva repartir, y vuelta despierta a latir al
 	// volver (primerplano.go).
-	pausaEnFondo  bool
-	enFondo       atomic.Bool
-	vuelta        chan struct{}
-	vueltaVigilar chan struct{}
+	pausaEnFondo     bool
+	vueltaAnticipada bool
+	enFondo          atomic.Bool
+	vuelta           chan struct{}
+	vueltaVigilar    chan struct{}
 	// arranque son las goroutines que lanza Arrancar y que mueren con su ctx: el
 	// vigilante, el latido y el enchufe de enlaces. Solo las pruebas esperan a que acaben
 	// (esperarArranque), para que nada escriba en su carpeta temporal cuando ya se borra.
@@ -244,13 +257,11 @@ type Estado struct {
 	// Color es el color de la suite EN VIGOR: el que eligió la persona o, si no ha
 	// elegido, el de su organización; sin ambos, el de cada app.
 	Color string
-	// Forma es la forma en vigor, igual: "carril", o "" y "marco" para la de la casa.
-	Forma string
-	// ColorPropio y FormaPropia son lo que eligió LA PERSONA; "" es que no ha elegido y
+	// ColorPropio es el que eligió LA PERSONA; "" es que no ha elegido y
 	// sigue a su organización. ConOrganizacion dice si hay organización a la que seguir:
 	// una cuenta personal no tiene quien fije nada, y sin sesión tampoco.
-	ColorPropio, FormaPropia string
-	ConOrganizacion          bool
+	ColorPropio     string
+	ConOrganizacion bool
 	// ColorOrg es el color que fija la organización; sin elegir, el de cada app. Es el de la
 	// muestra de «Organización» en el selector.
 	ColorOrg string
@@ -275,6 +286,8 @@ func Abrir(a fyne.App, apex string) *Suite {
 		apex = api.ApexProd
 	}
 	prepararCasa() // en Android, antes de leer nada de disco
+	quitarAvisosEIrse(a.Metadata().ID)
+	sistema.PonerHoraLocal() // en un teléfono, antes de enseñar ninguna hora
 	// Lo primero después: si algo de lo que sigue se cae, que quede escrito (fallos.go).
 	caidas := prepararFallosDe(a)
 	ponerSoloLectura()
@@ -349,13 +362,12 @@ func Abrir(a fyne.App, apex string) *Suite {
 		}
 	}
 	s.almacen = s.oidc.Almacen()
-	// El formato anterior no guardaba emisor/cliente. Sólo producción y el
-	// cliente histórico de esta plataforma pueden importar esa entrada.
-	if err := s.almacen.Migrar(context.Background(), apex == api.ApexProd); err != nil {
-		slog.Warn("sesion: no se pudo migrar la sesión guardada", "error", err)
-	}
-	guardados, marcas, err := s.leerSesion(context.Background())
+	// El formato anterior no guardaba emisor/cliente. Sólo producción y el cliente
+	// histórico de esta plataforma pueden importar esa entrada. Migración + lectura
+	// inicial van en un solo CerrojoSesion y una sola lectura del almacén seguro.
+	guardados, marcas, err := s.migrarYLeerSesion(context.Background(), apex == api.ApexProd)
 	s.generacionSesion, s.epocaSesion = marcas.generacion, marcas.epoca
+	s.visto.Sesion, s.visto.Epoca = marcas.generacion, marcas.epoca
 	s.ilegibleAlAbrir = err != nil
 	if err != nil {
 		// Sin llavero se puede trabajar: lo que no se puede es recordar la sesión.
@@ -366,7 +378,7 @@ func Abrir(a fyne.App, apex string) *Suite {
 		guardados = auth.Tokens{}
 		s.prepararReidentificacion(estado)
 	}
-	s.Sesion = auth.NewSession(guardados, auth.Compartida(s.oidc.Renew, s.cargarSesion, s.almacen.Guardar), s.almacen.Guardar)
+	s.Sesion = auth.NewSession(guardados, auth.Compartida(s.oidc.Renew, s.cargarSesion, s.guardarSesion), s.guardarSesion)
 	// El color y la forma, ya con la sesión: lo que no eligió la persona lo dice su
 	// organización, y eso viene guardado con ella. Antes de que se pinte nada.
 	s.elegirApariencia(estado.Ajustes)
@@ -466,19 +478,17 @@ func (s *Suite) Estado() Estado {
 }
 
 func (s *Suite) estado() Estado {
-	color, forma := s.apariencia(s.visto.Ajustes)
-	colorOrg, _ := s.Sesion.Apariencia()
+	sujeto := s.Sesion.Subject()
+	s.aplicarMarcaPropia()
 	return Estado{
-		Sujeto:           s.Sesion.Subject(),
+		Sujeto:           sujeto,
 		GeneracionSesion: s.generacionSesion,
 		EpocaSesion:      s.epocaSesion,
 		Tema:             s.visto.Tema,
-		Color:            color,
-		Forma:            forma,
+		Color:            s.color(s.visto.Ajustes),
 		ColorPropio:      s.visto.Color,
-		FormaPropia:      s.visto.Forma,
-		ConOrganizacion:  s.Sesion.Subject() != "" && !s.Sesion.EsCuentaPersonal(),
-		ColorOrg:         cmp.Or(colorOrg, tokens.ColorDeCadaApp),
+		ConOrganizacion:  sujeto != "" && !s.Sesion.EsCuentaPersonal(),
+		ColorOrg:         cmp.Or(s.Sesion.ColorDeOrg(), tokens.ColorDeCadaApp),
 		Idioma:           s.visto.Idioma,
 		Presencia:        s.presencia,
 		Mensaje:          s.mensaje,
@@ -660,22 +670,32 @@ func (s *Suite) finArranque() bool {
 	return false
 }
 
+func (s *Suite) fueIlegibleAlAbrir() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.ilegibleAlAbrir
+}
+
 func (s *Suite) recibirURL(u *url.URL) { s.recibirURLPara(u, false) }
 
 // recibirURLPara es recibirURL. Con `aqui`, lo que llega es de ESTA suite (lo soltado
 // sobre su ventana: AceptarFicheros) y no se reparte por producto.
 func (s *Suite) recibirURLPara(u *url.URL, aqui bool) {
 	u = comoFichero(u)
-	// Mientras se pide Face ID al conectar la escena, nada llega a nadie (fondo.go).
+	// Mientras no haya escena o se pida Face ID al conectarla, nada llega a nadie (fondo.go).
 	s.mu.Lock()
-	if s.verificando {
+	if s.verificando || s.sinEscena || s.bloqueoPendiente {
 		s.urlsRetenidas = append(s.urlsRetenidas, u)
 		s.mu.Unlock()
 		return
 	}
 	s.mu.Unlock()
 	// Ni la vuelta del login ni el clic de un aviso (Windows lo devuelve por enlace) son
-	// de ninguna pantalla.
+	// de ninguna pantalla. En iOS la vuelta llega antes de sceneDidBecomeActive:, así que
+	// cerramos conexiones ociosas y reanudamos primer plano antes de despertar el canje.
+	if !aqui {
+		s.volverAlRecibirURL()
+	}
 	if s.recibirMatrix(u) || s.recibirConsentimiento(u) || s.oidc.Vuelta(u) || escritorio.Pulsado(u) {
 		return
 	}
@@ -795,10 +815,23 @@ func (s *Suite) entrar(ctx context.Context, transition *privateTransition) error
 	return s.entrarCon(ctx, transition, auth.PeticionLogin{})
 }
 
+// terminarEntrada se difiere antes de preparar la transición. Así los receptores
+// de AlCambiar pueden registrar el trabajo de la bóveda desde el primer aviso:
+// el cierre de la transición y la reserva del navegador ya han terminado.
+func (s *Suite) terminarEntrada(confirmada bool) {
+	s.mu.Lock()
+	s.entrando, s.autorizando = false, ""
+	s.mu.Unlock()
+	if confirmada {
+		s.avisar()
+	}
+}
+
 func (s *Suite) entrarCon(ctx context.Context, transition *privateTransition, peticion auth.PeticionLogin) error {
 	var (
-		nuevos auth.Tokens
-		err    error
+		nuevos                     auth.Tokens
+		err                        error
+		committed, remoteConfirmed bool
 	)
 	if transition == nil {
 		s.mu.Lock()
@@ -815,18 +848,10 @@ func (s *Suite) entrarCon(ctx context.Context, transition *privateTransition, pe
 		}
 		s.entrando = true
 		s.mu.Unlock()
-		defer func() {
-			s.mu.Lock()
-			s.entrando, s.autorizando = false, ""
-			s.mu.Unlock()
-		}()
-	}
-	var committed, remoteConfirmed bool
-	if transition == nil {
+		defer func() { s.terminarEntrada(committed) }()
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, auth.EsperaDe(peticion))
 		defer cancel()
-		var err error
 		transition, err = s.prepararTransicionPrivada(ctx, cancel, nil)
 		if err != nil {
 			return err
@@ -884,6 +909,7 @@ func (s *Suite) entrarCon(ctx context.Context, transition *privateTransition, pe
 	s.prepararAvisos()
 	guardados, marcas, errLectura := s.leerSesion(ctx)
 	s.mu.Lock()
+	s.aplicarMarcaPropia()
 	if errLectura == nil {
 		s.Sesion.Sincronizar(guardados)
 		s.generacionSesion, s.epocaSesion = marcas.generacion, marcas.epoca
@@ -894,7 +920,6 @@ func (s *Suite) entrarCon(ctx context.Context, transition *privateTransition, pe
 	visto := s.visto.Ajustes
 	s.mu.Unlock()
 	s.repintar(visto) // la organización de quien entra trae su color y su forma
-	s.avisar()
 	return nil
 }
 
@@ -952,6 +977,61 @@ func leerSesionGuardada(
 		e = ajustes.Leer()
 	}
 	return guardados, marcasSesion{generacion: e.Sesion, epoca: e.Epoca}, nil
+}
+
+// migrarYLeerSesion migra (si hace falta) y lee la sesión en una sola toma del
+// almacén seguro, confirmando la época de los widgets como leerSesion.
+//
+//nolint:contextcheck // El llavero usa callbacks sin contexto y un plazo propio para D-Bus.
+func (s *Suite) migrarYLeerSesion(ctx context.Context, permitirSinEmisor bool) (auth.Tokens, marcasSesion, error) {
+	if s.almacen == nil {
+		return s.leerSesion(ctx)
+	}
+	// La misma toma del cerrojo debe cubrir los tokens y su marca. Si otra
+	// app cambia de cuenta entre ambos, el vigilante cree haber visto ya la
+	// nueva generación y la ventana se queda con los tokens anteriores.
+	retenida := s.sinSesionPropia()
+	cargar := func() (auth.Tokens, error) {
+		tokens, err := s.almacen.MigrarYCargarBajoCerrojo(permitirSinEmisor, cargarAlmacen)
+		if retenida {
+			// Antes de pasar el bloqueo de la escena, migrar la entrada legada
+			// sin adoptar la cuenta ni confirmar la época en su nombre.
+			return auth.Tokens{}, err
+		}
+		return tokens, err
+	}
+	guardados, marcas, err := leerSesionGuardada(ctx, cargar, s.almacen, !retenida)
+	if err != nil {
+		slog.Warn("sesion: no se pudo migrar la sesión guardada", "error", err)
+		return s.leerSesion(ctx)
+	}
+	return guardados, marcas, nil
+}
+
+// guardarSesion guarda los tokens en el almacén seguro y apunta en memoria la marca
+// recién escrita para que vigilarAjustes no vuelva a cargar y sincronizar nuestra
+// propia renovación (lo que invalidaba en vuelo la intención de PuertaBoveda).
+func (s *Suite) guardarSesion(t auth.Tokens) error {
+	if s.almacen == nil {
+		return nil
+	}
+	if err := s.almacen.Guardar(t); err != nil {
+		return err
+	}
+	// auth.Session aún tiene su mutex y el cerrojo del llavero. Estado toma
+	// primero Suite.mu y luego Session.mu. Esperar aquí a Suite.mu atascaría
+	// ambos hilos al renovar durante el arranque o al volver del navegador.
+	e := ajustes.Leer()
+	s.marcaPropia.Store(&marcasSesion{generacion: e.Sesion, epoca: e.Epoca})
+	return nil
+}
+
+// Con Suite.mu tomado. La marca y la época siempre se publican juntas.
+func (s *Suite) aplicarMarcaPropia() {
+	if m := s.marcaPropia.Swap(nil); m != nil {
+		s.generacionSesion, s.epocaSesion = m.generacion, m.epoca
+		s.visto.Sesion, s.visto.Epoca = m.generacion, m.epoca
+	}
 }
 
 func (s *Suite) cargarSesion() (auth.Tokens, error) {
@@ -1186,19 +1266,27 @@ func (s *Suite) Arrancar(ctx context.Context) {
 // sondear mientras la app está en segundo plano o el teléfono bloqueado: evita abrir
 // ficheros protegidos (EPERM) y tomar el cerrojo del App Group justo al suspenderse
 // (0xdead10cc). Al volver al primer plano comprueba enseguida.
-func (s *Suite) vigilarAjustes(ctx context.Context, cada time.Duration, desde ajustes.Estado) {
+func (s *Suite) vigilarAjustes(ctx context.Context, cada time.Duration, _ ajustes.Estado) {
 	if !s.PausaEnFondo() {
-		ajustes.Vigilar(ctx, cada, desde, s.aplicar)
-		return
+		reloj := time.NewTicker(cada)
+		defer reloj.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-reloj.C:
+				if ahora, ok := ajustes.LeerSiLegible(); ok && s.vistoDistinto(ahora) {
+					s.aplicar(ahora) //nolint:contextcheck // el del vigilante: el llavero lleva su propio plazo
+				}
+			}
+		}
 	}
 	vuelta := s.senalVueltaVigilar()
-	anterior := desde
 	comprobar := func() { //nolint:contextcheck // el del vigilante: el llavero lleva su propio plazo
 		if s.enFondo.Load() || !s.conductor().ProtectedDataAvailable() {
 			return
 		}
-		if ahora, ok := ajustes.LeerSiLegible(); ok && ahora != anterior {
-			anterior = ahora
+		if ahora, ok := ajustes.LeerSiLegible(); ok && s.vistoDistinto(ahora) {
 			s.aplicar(ahora)
 		}
 	}
@@ -1268,6 +1356,7 @@ var trasLeerAlAplicar = func() {}
 // aplicarYa es aplicar con `aplicando` ya tomado.
 func (s *Suite) aplicarYa(e ajustes.Estado) {
 	s.mu.Lock()
+	s.aplicarMarcaPropia()
 	// También cuando solo cambia la época: es otra app confirmando o rotando la
 	// identidad de una sesión que escribió una compilación anterior.
 	cambioSesion := e.Sesion != s.visto.Sesion || e.Epoca != s.visto.Epoca
@@ -1287,6 +1376,7 @@ func (s *Suite) aplicarYa(e ajustes.Estado) {
 	}
 	s.mu.Lock()
 	anterior := s.generacionSesion
+	vistoAnterior := s.visto
 	s.visto = e
 	if cambioSesion && err == nil {
 		s.Sesion.Sincronizar(guardados)
@@ -1298,6 +1388,13 @@ func (s *Suite) aplicarYa(e ajustes.Estado) {
 		s.generacionSesion, s.epocaSesion = "", ""
 		s.visto.Sesion, s.visto.Epoca = "", ""
 	}
+	falloPasajero := cambioSesion && err != nil && !errors.Is(err, auth.ErrSesionNoDisponible)
+	if falloPasajero {
+		// Un fallo pasajero del llavero (p. ej. dispositivo bloqueado) no puede dar por
+		// aplicado un cambio de sesión de otra app: se conservan las marcas anteriores para
+		// reintentar en el siguiente vistazo.
+		s.visto.Sesion, s.visto.Epoca = vistoAnterior.Sesion, vistoAnterior.Epoca
+	}
 	cambioGeneracion := cambioSesion && s.generacionSesion != anterior
 	s.mu.Unlock()
 	if cambioGeneracion {
@@ -1308,31 +1405,28 @@ func (s *Suite) aplicarYa(e ajustes.Estado) {
 	}
 
 	s.repintar(e.Ajustes)
-	s.avisar()
-}
-
-// apariencia son el color y la forma EN VIGOR: lo que eligió la persona y, si no ha
-// elegido, lo de su organización, que llega con la sesión (reclamos `org_color` y
-// `org_forma` del ID token). Sin ambos, el color de cada app y la forma de la casa.
-// Es la misma cuenta que hace la web con sus dos cookies de organización.
-func (s *Suite) apariencia(a ajustes.Ajustes) (colorSuite, forma string) {
-	colorSuite, forma = a.Color, a.Forma
-	if s.Sesion != nil {
-		orgColor, orgForma := s.Sesion.Apariencia()
-		colorSuite, forma = cmp.Or(colorSuite, orgColor), cmp.Or(forma, orgForma)
+	if !falloPasajero || e.Ajustes != vistoAnterior.Ajustes {
+		s.avisar()
 	}
-	return cmp.Or(colorSuite, tokens.ColorDeCadaApp), forma
 }
 
-// elegirApariencia pone el tema, el color y la forma en vigor —y el «más contraste» que
-// pida el sistema, como hace el navegador con `prefers-contrast`— y dice si ha cambiado
-// algo.
+// color es el color EN VIGOR: el que eligió la persona y, si no ha elegido, el de su
+// organización, que llega con la sesión (reclamo `org_color` del ID token). Sin ambos, el
+// de cada app. Es la misma cuenta que hace la web con su cookie de organización.
+func (s *Suite) color(a ajustes.Ajustes) string {
+	if s.Sesion == nil {
+		return cmp.Or(a.Color, tokens.ColorDeCadaApp)
+	}
+	return cmp.Or(a.Color, s.Sesion.ColorDeOrg(), tokens.ColorDeCadaApp)
+}
+
+// elegirApariencia pone el tema y el color en vigor —y el «más contraste» que pida el
+// sistema, como hace el navegador con `prefers-contrast`— y dice si ha cambiado algo.
 func (s *Suite) elegirApariencia(a ajustes.Ajustes) bool {
-	colorSuite, forma := s.apariencia(a)
 	// Todos, siempre: con `||` un cambio de tema se saltaría los demás.
-	cambiaTema, cambiaColor, cambiaForma := tema.Elegir(a.Tema), tema.ElegirColor(colorSuite), tema.ElegirForma(forma)
+	cambiaTema, cambiaColor := tema.Elegir(a.Tema), tema.ElegirColor(s.color(a))
 	cambiaContraste := tema.ElegirMasContraste(sistema.MasContraste())
-	return cambiaTema || cambiaColor || cambiaForma || cambiaContraste
+	return cambiaTema || cambiaColor || cambiaContraste
 }
 
 // repintar aplica la apariencia y, si ha cambiado, refresca todos los lienzos.
@@ -1433,7 +1527,7 @@ func (s *Suite) latido(ctx context.Context) {
 	if s.latidoEnPausa() {
 		return // pasó al fondo mientras se preguntaba: no se publica
 	}
-	if nueva, err := s.Hub.PonerPresencia(ctx, estado, m.Texto); err == nil {
+	if nueva, err := s.Hub.PonerPresencia(ctx, estado, m.Texto, zonaPropia()); err == nil {
 		s.mu.Lock()
 		s.haciaDonde = nueva
 		s.mu.Unlock()
@@ -1493,6 +1587,7 @@ func sinGraficos(a fyne.App, e ajustes.Estado) {
 func (s *Suite) aplicarSesionCerrada(ctx context.Context) {
 	guardados, marcas, errLectura := s.leerSesion(ctx)
 	s.mu.Lock()
+	s.aplicarMarcaPropia()
 	if errLectura == nil {
 		s.Sesion.Sincronizar(guardados)
 		s.generacionSesion, s.epocaSesion = marcas.generacion, marcas.epoca
@@ -1504,4 +1599,5 @@ func (s *Suite) aplicarSesionCerrada(ctx context.Context) {
 	s.mu.Unlock()
 	s.repintar(visto) // sin sesión no hay organización que diga color ni forma
 	s.avisar()
+	s.quitarRecordatoriosDeOtras()
 }

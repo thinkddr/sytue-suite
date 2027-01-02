@@ -104,6 +104,9 @@ type BotonIcono struct {
 	// AlEnfocar permite que una tira desplazable revele el control al tabular.
 	AlEnfocar   func()
 	mostrarFoco func()
+	// SubeTeclas deja que las teclas y letras que el botón no usa lleguen a la ventana, como
+	// en Eleccion. Ver [DejarSubirTeclas].
+	SubeTeclas bool
 	// TokenAro es el color del anillo de foco. Vacío es `focus-ring`, el azul de la
 	// hoja; sobre la banda de tinta lo pone `SobreBanda` en `chrome-focus`.
 	TokenAro string
@@ -398,8 +401,11 @@ func (b *BotonIcono) FocusLost() {
 
 // TypedRune pulsa con la barra espaciadora, como un `<button>`.
 func (b *BotonIcono) TypedRune(r rune) {
-	if r == ' ' {
+	switch {
+	case r == ' ':
 		b.Tapped(nil)
+	case b.SubeTeclas:
+		SubirRuna(lienzoDe(b), r)
 	}
 }
 
@@ -412,7 +418,9 @@ func (b *BotonIcono) TypedKey(e *fyne.KeyEvent) {
 	if EsCierre(e) {
 		b.ayudaAbierta().alEscape()
 	}
-	SubirEscape(b, e)
+	if !SubirEscape(b, e) && b.SubeTeclas {
+		SubirTecla(lienzoDe(b), e)
+	}
 }
 
 type botonIconoRenderer struct {

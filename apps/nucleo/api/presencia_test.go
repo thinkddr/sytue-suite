@@ -22,7 +22,7 @@ func TestPresencia(t *testing.T) {
 			if q := r.URL.Query().Get("subjects"); q != "ada,grace" {
 				t.Errorf("subjects: %q", q)
 			}
-			_, _ = io.WriteString(w, `{"presence":[{"subject":"ada","state":"busy","status":"en una reunión","last_seen":"2026-09-22T10:00:00Z"}]}`)
+			_, _ = io.WriteString(w, `{"presence":[{"subject":"ada","state":"busy","status":"en una reunión","last_seen":"2026-09-22T10:00:00Z","tz":"Atlantic/Canary"}]}`)
 		case "PUT /api/v1/presence":
 			cuerpo, _ := io.ReadAll(r.Body)
 			puesto = string(cuerpo)
@@ -38,17 +38,17 @@ func TestPresencia(t *testing.T) {
 	h, ctx := NewHub(srv.URL, nil, nil), context.Background()
 
 	quien, err := h.Presencias(ctx, "ada", "grace")
-	if err != nil || len(quien) != 1 || quien[0].Estado != NoMolestar || quien[0].Mensaje != "en una reunión" {
+	if err != nil || len(quien) != 1 || quien[0].Estado != NoMolestar || quien[0].Mensaje != "en una reunión" || quien[0].Zona != "Atlantic/Canary" {
 		t.Fatalf("presencias: %+v, %v", quien, err)
 	}
 
 	// El latido tiene que ir por PUT (el servicio no tiene POST /presence) y devolver
 	// cada cuánto repetirlo, que es lo que evita caducar a los 45 s.
-	cada, err := h.PonerPresencia(ctx, NoMolestar, "en una reunión")
+	cada, err := h.PonerPresencia(ctx, NoMolestar, "en una reunión", "Europe/Madrid")
 	if err != nil || cada != 22*time.Second {
 		t.Fatalf("poner: %v, %v", cada, err)
 	}
-	if puesto != `{"state":"busy","status":"en una reunión"}` {
+	if puesto != `{"state":"busy","status":"en una reunión","tz":"Europe/Madrid"}` {
 		t.Errorf("mandó %s", puesto)
 	}
 	if err := h.Desconectar(ctx); err != nil {

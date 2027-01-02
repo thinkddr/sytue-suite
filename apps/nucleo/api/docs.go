@@ -12,7 +12,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/coedicion"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	officemodel "git.sytue.eu/sytue/one/apps/nucleo/office/model"
 )
 
@@ -258,12 +258,28 @@ type Importado struct {
 	Template  bool     `json:"template,omitempty"`
 	Truncated bool     `json:"truncated,omitempty"`
 	Lost      []string `json:"lost,omitempty"`
+	// Media son los audios de la narración, que el contenido cita: se guardan en el documento
+	// antes que él ([Docs.SubirMedios]).
+	Media []officemodel.Medio `json:"media,omitempty"`
+	// Macros: lo único que falta son las macros de un .xlsm, y al guardar en ese mismo fichero se
+	// le devuelven (model.ConMacrosDe).
+	Macros bool `json:"macros,omitempty"`
 }
 
 // CopiaAparte dice si el documento va por su cuenta, sin anclarse al fichero del que sale:
 // guardar encima de una plantilla, o de un original que no se ha traído entero, lo estropea.
 func (i Importado) CopiaAparte() bool {
-	return i.Template || i.Truncated || len(i.Lost) > 0
+	return i.Template || i.Truncated || len(i.Lost) > 0 && !i.Macros
+}
+
+// Anclado es lo importado para quien lo ancla a su fichero: las macros que se le devolverán al
+// guardar dejan de contar como perdidas. Dentro de un texto JSON las comillas van escapadas, así
+// que esa clave solo puede ser la del libro, y detrás va siempre `macros`.
+func (i Importado) Anclado() Importado {
+	if i.Macros && !i.CopiaAparte() {
+		i.Content, i.Lost = strings.Replace(i.Content, `"lost":["macros"],`, "", 1), nil
+	}
+	return i
 }
 
 // ImportadoComentario es un comentario de un fichero importado (domain.ImportedComment).
@@ -277,6 +293,9 @@ type ImportadoComentario struct {
 	Resolved bool   `json:"resolved,omitempty"`
 	// Cell es la celda de un comentario de una hoja (.xlsx/.ods): su ancla.
 	Cell *ImportadoCelda `json:"cell,omitempty"`
+	// Slide es la diapositiva de un comentario traído de otra presentación: su ancla, con Quote
+	// de rótulo.
+	Slide string `json:"slide,omitempty"`
 }
 
 // ImportadoCelda es el ancla de un comentario importado de una celda: la hoja (su id) y la
@@ -349,7 +368,7 @@ func (d *Docs) ImportComments(ctx context.Context, id string, comentarios []Impo
 }
 
 // reMark es un `<mark data-comment-id>` del folio; los ids los genera el servicio en hex.
-var reMark = regexp.MustCompile(`<mark data-comment-id="([^"]*)">([\s\S]*?)</mark>`)
+var reMark = expresion.Perezosa(`<mark data-comment-id="([^"]*)">([\s\S]*?)</mark>`)
 
 // ContenidoConMarks es el contenido para sembrar tras guardar los comentarios: solo con los
 // marks de los `guardados` (los ids que dijo [Docs.ImportComments]) y sin los demás, que
@@ -758,6 +777,28 @@ func (d *Docs) RestoreVersion(ctx context.Context, id, version string) error {
 	return d.sinCuerpo(ctx, http.MethodPost, "/documents/"+url.PathEscape(id)+"/versions/"+url.PathEscape(version)+"/restore", struct{}{})
 }
 
+// Comparar devuelve el documento con lo que lo separa de una versión suya, o de otro contenido,
+// marcado como cambios pendientes. Un documento privado se compara en el equipo: el servicio no lo lee.
+func (d *Docs) Comparar(ctx context.Context, id string, p officemodel.PeticionComparar) (officemodel.Comparacion, error) {
+	if d == nil {
+		return officemodel.Comparacion{}, ErrPrivateDataOnly
+	}
+	if d.private != nil {
+		otro := p.Otro
+		if p.VersionID != "" {
+			var err error
+			if otro, err = d.private.DocumentVersionContent(ctx, id, p.VersionID); err != nil {
+				return officemodel.Comparacion{}, err
+			}
+		}
+		return p.Comparar(otro, true, officemodel.Subject{}), nil
+	}
+	if d.privateMode || d.c == nil {
+		return officemodel.Comparacion{}, ErrPrivateDataOnly
+	}
+	return PostJSON[officemodel.Comparacion](ctx, d.c, "/documents/"+url.PathEscape(id)+"/compare", p)
+}
+
 // CreateVersion guarda una versión con nombre del estado de ahora (`label` puede ir
 // vacío: el servicio la guarda sin nombre, como la web cuando no se escribe ninguno).
 func (d *Docs) CreateVersion(ctx context.Context, id, label string) (DocVersion, error) {
@@ -808,6 +849,26 @@ func (d *Docs) ExportPDFSimple(ctx context.Context, id string) ([]byte, error) {
 	return d.exportCon(ctx, id, "pdf", false, &no)
 }
 
+// DocsRepartos es lo que cumple además el almacén privado que sabe repartir las diapositivas de una
+// presentación en las páginas de un PDF. Va aparte de [DocsData] para que quien no sepa siga
+// cumpliéndola.
+type DocsRepartos interface {
+	ExportarReparto(ctx context.Context, id string, que officemodel.ImpresionDiapos) ([]byte, error)
+}
+
+// ExportPDFReparto pide el PDF de una presentación con varias diapositivas por página («2», «3», «4»,
+// «6», «9») o con sus notas debajo («notas»), que es lo que se reparte en papel, y con las ocultas si
+// se piden.
+func (d *Docs) ExportPDFReparto(ctx context.Context, id string, que officemodel.ImpresionDiapos) ([]byte, error) {
+	if d == nil {
+		return nil, ErrPrivateDataOnly
+	}
+	if privada, es := d.private.(DocsRepartos); es {
+		return privada.ExportarReparto(ctx, id, que)
+	}
+	return d.pedirExport(ctx, id, cuerpoExport{Format: "pdf", Layout: string(que.Reparto), Hidden: que.Ocultas})
+}
+
 func (d *Docs) export(ctx context.Context, id, formato string, plantilla bool) ([]byte, error) {
 	return d.exportCon(ctx, id, formato, plantilla, nil)
 }
@@ -819,19 +880,39 @@ func (d *Docs) exportCon(ctx context.Context, id, formato string, plantilla bool
 	if d.private != nil {
 		return d.private.ExportDocument(ctx, id, formato, plantilla, accesible)
 	}
-	if d.privateMode || d.c == nil {
+	return d.pedirExport(ctx, id, cuerpoExport{Format: formato, Template: plantilla, Accessible: accesible})
+}
+
+// cuerpoExport es lo que lee el servicio al exportar (`createExportReq`).
+type cuerpoExport struct {
+	Format     string `json:"format"`
+	Template   bool   `json:"template,omitempty"`
+	Accessible *bool  `json:"accessible,omitempty"`
+	Layout     string `json:"layout,omitempty"`
+	Hidden     bool   `json:"hidden,omitempty"`
+}
+
+// pedirExport pide una exportación al servicio y se la trae.
+func (d *Docs) pedirExport(ctx context.Context, id string, que cuerpoExport) ([]byte, error) {
+	if d.private != nil || d.privateMode || d.c == nil {
 		return nil, ErrPrivateDataOnly
 	}
+	cuerpo, err := json.Marshal(que)
+	if err != nil {
+		return nil, err
+	}
+	// La hora que sale en el encabezado de una hoja es la de aquí, no la del servidor.
+	_, desfase := time.Now().Zone()
 	// Pedir una exportación es una consulta, aunque vaya por POST: no avisa al widget.
-	blob, err := PostJSONLectura[struct {
+	blob, err := JSON[struct {
 		Export struct {
 			ID string `json:"id"`
 		} `json:"export"`
-	}](ctx, d.c, "/documents/"+url.PathEscape(id)+"/exports", struct {
-		Format     string `json:"format"`
-		Template   bool   `json:"template,omitempty"`
-		Accessible *bool  `json:"accessible,omitempty"`
-	}{Format: formato, Template: plantilla, Accessible: accesible})
+	}](ctx, d.c, Request{
+		Method: http.MethodPost, Path: "/documents/" + url.PathEscape(id) + "/exports", Body: cuerpo, Lectura: true,
+		Query:  url.Values{"utc_offset": {strconv.Itoa(desfase / 60)}},
+		Header: http.Header{"Content-Type": {"application/json"}},
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -912,7 +993,7 @@ func NombreDescarga(titulo string) string {
 	return base
 }
 
-var reNombreProhibido = regexp.MustCompile(`[\\/:*?"<>|]+`)
+var reNombreProhibido = expresion.Perezosa(`[\\/:*?"<>|]+`)
 
 // DocPermission es quién tiene acceso (domain.Permission). PrincipalKind es «user»,
 // «group», «tenant» (toda la organización) o «public».
@@ -929,6 +1010,19 @@ type DocShare struct {
 	Role      string     `json:"role"`
 	Token     string     `json:"token,omitempty"`
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	RevokedAt *time.Time `json:"revoked_at,omitempty"`
+	// AdjustedAt: cuándo el techo de la organización acortó su caducidad.
+	AdjustedAt *time.Time `json:"policy_adjusted_at,omitempty"`
+	// HasPassword: pide contraseña. Ni ella ni su hash salen nunca del servicio.
+	HasPassword bool `json:"has_password"`
+}
+
+// DocLinkPolicy es el techo de caducidad de los enlaces de la organización: MaxDays 0 es
+// sin techo. Adjusted solo viene al guardarlo: cuántos enlaces vivos caducan antes.
+type DocLinkPolicy struct {
+	MaxDays   int  `json:"max_days"`
+	CanManage bool `json:"can_manage"`
+	Adjusted  int  `json:"adjusted"`
 }
 
 // Sharing es lo que enseña «Gestionar acceso»: los permisos y los enlaces, como el GET
@@ -996,21 +1090,61 @@ func (d *Docs) Revoke(ctx context.Context, id, kind, principal string) error {
 }
 
 // CreateShare crea un enlace público con ese papel y lo devuelve CON su token, que es la
-// única vez que se ve.
-func (d *Docs) CreateShare(ctx context.Context, id, role string) (DocShare, error) {
+// única vez que se ve. `caduca` cero es el máximo de la organización y `clave` vacía, sin
+// contraseña.
+func (d *Docs) CreateShare(ctx context.Context, id, role string, caduca time.Time, clave string) (DocShare, error) {
 	if d == nil {
 		return DocShare{}, ErrPrivateDataOnly
 	}
 	if d.private != nil {
+		if !caduca.IsZero() || clave != "" { // esa vía no los lleva: antes no crearlo que crearlo abierto
+			return DocShare{}, ErrPrivateDataOnly
+		}
 		return d.private.CreateDocumentShare(ctx, id, role)
 	}
 	if d.privateMode || d.c == nil {
 		return DocShare{}, ErrPrivateDataOnly
 	}
+	cuerpo := map[string]string{"role": role}
+	if !caduca.IsZero() {
+		cuerpo["expires_at"] = caduca.UTC().Format(time.RFC3339)
+	}
+	if clave != "" {
+		cuerpo["password"] = clave
+	}
 	out, err := PostJSON[struct {
 		Share DocShare `json:"share"`
-	}](ctx, d.c, "/documents/"+url.PathEscape(id)+"/shares", map[string]string{"role": role})
+	}](ctx, d.c, "/documents/"+url.PathEscape(id)+"/shares", cuerpo)
 	return out.Share, err
+}
+
+// SetSharePassword pone o cambia la contraseña de un enlace; vacía, la quita.
+func (d *Docs) SetSharePassword(ctx context.Context, id, enlace, clave string) error {
+	return d.sinCuerpo(ctx, http.MethodPut, "/documents/"+url.PathEscape(id)+"/shares/"+url.PathEscape(enlace)+"/password",
+		map[string]string{"password": clave})
+}
+
+// LinkPolicy es el techo de caducidad de los enlaces de la organización.
+func (d *Docs) LinkPolicy(ctx context.Context) (DocLinkPolicy, error) {
+	if d == nil || d.privateMode || d.c == nil {
+		return DocLinkPolicy{}, ErrPrivateDataOnly
+	}
+	return JSON[DocLinkPolicy](ctx, d.c, Request{Path: "/link-policy"})
+}
+
+// SetLinkPolicy lo cambia, que solo puede quien administra la organización.
+func (d *Docs) SetLinkPolicy(ctx context.Context, dias int) (DocLinkPolicy, error) {
+	if d == nil || d.privateMode || d.c == nil {
+		return DocLinkPolicy{}, ErrPrivateDataOnly
+	}
+	datos, err := json.Marshal(map[string]int{"max_days": dias})
+	if err != nil {
+		return DocLinkPolicy{}, err
+	}
+	return JSON[DocLinkPolicy](ctx, d.c, Request{
+		Method: http.MethodPut, Path: "/link-policy", Body: datos,
+		Header: http.Header{"Content-Type": {"application/json"}},
+	})
 }
 
 // RevokeShare anula un enlace público.
@@ -1025,6 +1159,27 @@ func (d *Docs) RevokeShare(ctx context.Context, id, enlace string) error {
 		return ErrPrivateDataOnly
 	}
 	return d.sinCuerpo(ctx, http.MethodDelete, "/documents/"+url.PathEscape(id)+"/shares/"+url.PathEscape(enlace), nil)
+}
+
+// FilterViews son las vistas de filtro personales de quien pregunta en una hoja de cálculo
+// (`{views, active}`), o nil si no ha guardado ninguna. Van en crudo: el servicio las guarda
+// opacas y quien sabe leer sus criterios es Calcus.
+func (d *Docs) FilterViews(ctx context.Context, id string) (json.RawMessage, error) {
+	if d == nil || d.private != nil || d.privateMode || d.c == nil {
+		return nil, ErrPrivateDataOnly
+	}
+	out, err := JSON[struct {
+		State json.RawMessage `json:"state"`
+	}](ctx, d.c, Request{Path: "/documents/" + url.PathEscape(id) + "/filter-views"})
+	return out.State, err
+}
+
+// SaveFilterViews sustituye las vistas de filtro de quien llama (último gana).
+func (d *Docs) SaveFilterViews(ctx context.Context, id string, estado any) error {
+	if d == nil || d.private != nil {
+		return ErrPrivateDataOnly
+	}
+	return d.sinCuerpo(ctx, http.MethodPut, "/documents/"+url.PathEscape(id)+"/filter-views", map[string]any{"state": estado})
 }
 
 // DocComment es un comentario (domain.Comment). ParentID no vacío: es una respuesta.
@@ -1159,7 +1314,7 @@ type AnclaCelda struct {
 }
 
 // reIDEje es lo que admite el servicio en el id de una fila o una columna (`reIDAncla`).
-var reIDEje = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+var reIDEje = expresion.Perezosa(`^[A-Za-z0-9_-]{1,64}$`)
 
 // maxTextoAncla es el tope del id de hoja y de la referencia citada (`validarAncla`).
 const maxTextoAncla = 300
@@ -1201,6 +1356,49 @@ func (d *Docs) CreateCellComment(ctx context.Context, id, cuerpo string, a Ancla
 	}
 	if d.private != nil {
 		return d.private.CreateCellDocumentComment(ctx, id, cuerpo, a)
+	}
+	if d.privateMode || d.c == nil {
+		return DocComment{}, ErrPrivateDataOnly
+	}
+	out, err := PostJSON[struct {
+		Comment DocComment `json:"comment"`
+	}](ctx, d.c, "/documents/"+url.PathEscape(id)+"/comments", map[string]any{"body": cuerpo, "anchor": a})
+	return out.Comment, err
+}
+
+// AnclaDiapo es el ancla de un comentario de una diapositiva (`slides/anclaDiapo.ts`): su id, que
+// la sigue aunque cambie de sitio, y el rótulo con que se citó («Diapositiva 3»).
+type AnclaDiapo struct {
+	Diapo string `json:"slide"`
+	Text  string `json:"text"`
+}
+
+// AnclaDiapo es el ancla de diapositiva del comentario (`leerAnclaDiapo` de la web), o false si no
+// lo es o está mal formada.
+func (c DocComment) AnclaDiapo() (AnclaDiapo, bool) {
+	var o struct {
+		Slide *string `json:"slide"`
+		Text  any     `json:"text"`
+	}
+	if len(c.Anchor) == 0 || json.Unmarshal(c.Anchor, &o) != nil || o.Slide == nil ||
+		*o.Slide == "" || utf8.RuneCountInString(*o.Slide) > maxTextoAncla {
+		return AnclaDiapo{}, false
+	}
+	t, _ := o.Text.(string)
+	return AnclaDiapo{Diapo: *o.Slide, Text: t}, true
+}
+
+// CreateSlideComment abre un hilo anclado a una diapositiva (AnclaDiapo).
+func (d *Docs) CreateSlideComment(ctx context.Context, id, cuerpo string, a AnclaDiapo) (DocComment, error) {
+	cuerpo = strings.TrimSpace(cuerpo)
+	if cuerpo == "" {
+		return DocComment{}, ErrComentarioVacio
+	}
+	if d == nil {
+		return DocComment{}, ErrPrivateDataOnly
+	}
+	if d.private != nil {
+		return d.private.CreateSlideDocumentComment(ctx, id, cuerpo, a)
 	}
 	if d.privateMode || d.c == nil {
 		return DocComment{}, ErrPrivateDataOnly

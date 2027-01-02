@@ -1,16 +1,22 @@
-Kopīga rediģēšana reāllaikā
+Dokumenti ar kopīgu rediģēšanu reāllaikā, pilnu maketēšanu un atvērtiem formātiem.
 
-• Viss saglabāts jūsu Eiropas Drive.
-• Kopīga rediģēšana reāllaikā ar klātbūtni un bez savstarpējas traucēšanas.
-• Lente ar cilnēm: Sākums, Ievietošana, Atsauces, Sūtījumi un Pārskatīšana.
-• Tabulas, attēli, formas, SmartArt, diagrammas, simboli un ūdenszīmes.
-• Atsauces: satura rādītājs, vēres, citāti un bibliogrāfija.
-• Sūtījumi: datu sapludināšana vēstulēm un uzlīmēm.
-• Komentāru pavedieni, izmaiņu pārskatīšana un versijas.
-• Neobligāts MI palīgs pārrakstīšanai, tulkošanai vai kopsavilkumam, tikai ja jūsu organizācija to iespējo.
-• Eksports uz ODT, DOCX un PDF; Word failu atvēršana no Drive.
-• Galvenes, kājenes, lappušu numerācija un atkārtoti izmantojami bloki.
-• Automātiska saglabāšana jūsu Eiropas Drive ar vēsturi.
-• Lejupielāde no sākumlapas PDF, HTML, Markdown, OpenDocument vai Microsoft Office formātā.
+• Rakstiet kopā ar klātbūtni reāllaikā, komentāru pavedieniem un izmaiņu izsekošanu.
+• Pielāgoti stili, lappušu sadaļas, vienādojumi, zīmējumi un atsauces.
+• Organizācijas veidnes, zīmola motīvi un pieejams PDF/UA-1 eksports.
+• Atveriet Word un OpenDocument failus; viss glabājas jūsu Eiropas Drive.
+• Kopīga rediģēšana reāllaikā ar klātbūtni, Aktivitāšu paneli un balss vai videozvaniem tieši no dokumenta.
+• Cilņu lente: Sākums, Ievietot, Izkārtojums, Atsauces, Pasta sūtījumi un Pārskatīšana.
+• Pielāgoti rindkopu un rakstzīmju stili, kapiteļraksts, burtu atstarpes, apmales un ēnojums, pasvītrojuma stili, dubultā pārsvītrošana un teksta efekti.
+• Pilns lappuses makets: vairāku sadaļu lappuses ar pielāgotiem izmēriem un malām, pirmās/pāra lappuses galvenes un kājenes, titullapas, iniciāļi, rindu numuri, automātiska pārnešana un neredzamās zīmes (¶).
+• Vektorzīmējumu redaktors, 62 Office formas (28 ar dzeltenajiem pielāgošanas punktiem un gradientiem), SmartArt, diagrammas, tekstlodziņi ar apliekšanu un attēlu spilgtums/kontrasts/pārkrāsošana.
+• Tabulas ar 24 stilu galeriju, kārtošanu, teksta pārveidi par tabulu un otrādi, kā arī iegultiem Power BI pārskatiem.
+• Vienādojumu redaktors, grāmatzīmes, iekšējās saites, sakļaujama struktūra, satura, attēlu un tabulu rādītāji, vēres un atsauces MLA, Chicago, ISO 690 un IEEE stilā.
+• Pasta sūtījumi: datu sapludināšana vēstulēm, aploksnēm un uzlīmēm.
+• Komentāru pavedieni, izmaiņu izsekošana, versiju salīdzināšana blakus un pa personām aizsargātas sadaļas.
+• Organizācijas veidnes ar versijām, atkārtoti lietojami bloki, viena klikšķa zīmola motīvu atsvaidzināšana un publiskas saites ar paroli un termiņu.
+• Izvēles MI asistents pārrakstīšanai, tulkošanai vai kopsavilkumam — tikai tad, ja jūsu organizācija to iespējo.
+• Eksports uz ODT, DOCX, pieejamu PDF/UA-1, HTML un Markdown; Word un OpenDocument failu atvēršana no Drive.
+• Galvenes, kājenes, pielāgota lappušu numurēšana, simboli un ūdenszīmes.
+• Automātiska saglabāšana jūsu Eiropas Drive ar pilnu versiju vēsturi.
 
 Šifrēts pārsūtīšanas laikā (TLS 1.3). Sytue infrastruktūra atrodas ES. Ārējo pakalpojumu atrašanās vieta ir atkarīga no to sniedzēja.

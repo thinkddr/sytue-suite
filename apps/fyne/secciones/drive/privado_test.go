@@ -19,13 +19,11 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/apps/drive"
 	"git.sytue.eu/sytue/one/apps/fyne/catalogos"
-	"git.sytue.eu/sytue/one/apps/fyne/cifrado"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
 	privateDrive "git.sytue.eu/sytue/one/apps/nucleo/drive"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
-	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
@@ -83,11 +81,10 @@ func controladorEn(t *testing.T) (*drivePrivado, *repoPantalla, chan func(), con
 	queue := make(chan func(), 128)
 	ctx, cancel := context.WithCancel(t.Context())
 	repo := &repoPantalla{}
-	d := &drivePrivado{panel: &cifrado.Panel{}, cuenta: vista.identidad, dentro: true, identidad: func() (auth.IdentitySnapshot, bool) { return vista.identidad, true }, despachar: func(fn func()) { queue <- fn }, avisar: func(error) {}, montar: func(context.Context, repositorioPrivado) (*drive.Pantalla, error) {
+	d := &drivePrivado{cuenta: vista.identidad, dentro: true, identidad: func() (auth.IdentitySnapshot, bool) { return vista.identidad, true }, despachar: func(fn func()) { queue <- fn }, avisar: func(error) {}, montar: func(context.Context, repositorioPrivado) (*drive.Pantalla, error) {
 		vista.montajes++
 		return drive.NuevaPantalla(tr, nil, nil, nil), nil
 	}}
-	d.instalar()
 	d.ciclo = &cicloDrive{ctx: ctx, repo: repo}
 	t.Cleanup(func() {
 		cancel()
@@ -240,8 +237,10 @@ type repoQueAvisa struct {
 	movido func()
 }
 
-func (r *repoQueAvisa) OnDisplaced(f func())                  { r.movido = f }
-func (r *repoQueAvisa) SetAside(context.Context) (int, error) { return 2, nil }
+func (r *repoQueAvisa) OnDisplaced(f func()) { r.movido = f }
+func (r *repoQueAvisa) SetAside(context.Context) ([]string, error) {
+	return []string{"", "acta.txt", "b.txt", "c.txt", "d.txt"}, nil
+}
 
 // Las dos cosas que la bóveda dice sin que nadie se las pregunte salen en la pantalla.
 func TestDriveAvisaDeLoMovidoYDeLoQueNoSePuedeLeer(t *testing.T) {
@@ -270,6 +269,7 @@ func TestDriveAvisaDeLoMovidoYDeLoQueNoSePuedeLeer(t *testing.T) {
 		t.Fatalf("no sale en pantalla «%s»", texto)
 	}
 	quiero("Algo de tu Drive no se puede leer")
+	quiero("acta.txt, b.txt, c.txt…")
 	avisa.movido()
 	quiero("Otro dispositivo eliminó esa carpeta")
 }
@@ -299,65 +299,12 @@ func TestDrivePrivadoAgrupaRefrescosSinReproducirCallbacksViejos(t *testing.T) {
 	}
 }
 
-func TestDriveConsentimientoNoBloqueaUIYSeDrenaAntesDeRetirarSDK(t *testing.T) {
-	d, repo, queue, cancel, _ := controladorEn(t)
-	entered, release := make(chan struct{}), make(chan struct{})
-	var once sync.Once
-	unblock := func() { once.Do(func() { close(release) }) }
-	t.Cleanup(unblock)
-	activated := 0
-	d.autorizarAlmacen(d.ciclo.ctx, func(context.Context) error { close(entered); <-release; return nil }, func() { activated++ })
-	<-entered
-	if !d.ciclo.ocupado || activated != 0 {
-		t.Fatal("Drive created its repository before storage consent")
-	}
-	d.autorizarAlmacen(d.ciclo.ctx, func(context.Context) error { t.Error("duplicate storage consent started"); return nil }, func() { activated++ })
-	cancel()
-	drain := d.retirar()
-	drained := make(chan struct{})
-	go func() { drain(); close(drained) }()
-	select {
-	case <-drained:
-		t.Fatal("SDK teardown overtook pending storage consent")
-	case <-time.After(100 * time.Millisecond):
-	}
-	unblock()
-	<-drained
-	uiPaso(t, queue)
-	if activated != 0 || repo.cerrados.Load() != 1 {
-		t.Fatal("retired storage consent activated a repository")
-	}
-}
-
-func TestDriveConsentimientoRechazadoPermiteReintentarSinMontarRepositorio(t *testing.T) {
-	d, _, queue, _, _ := controladorEn(t)
-	denied := errors.New("consent denied")
-	failures, activated := 0, 0
-	d.avisar = func(err error) {
-		if !errors.Is(err, denied) {
-			t.Error("storage consent failure changed", err)
-		}
-		failures++
-	}
-	d.autorizarAlmacen(d.ciclo.ctx, func(context.Context) error { return denied }, func() { activated++ })
-	uiPaso(t, queue)
-	if d.ciclo.ocupado || failures != 1 || activated != 0 {
-		t.Fatal("denied storage consent opened repository or blocked retry")
-	}
-	d.autorizarAlmacen(d.ciclo.ctx, func(context.Context) error { return nil }, func() { activated++ })
-	uiPaso(t, queue)
-	if d.ciclo.ocupado || activated != 1 {
-		t.Fatal("accepted retry failed to open original storage lifetime")
-	}
-}
-
-// controladorDeBoveda es el controlador como lo deja main con el Drive en la bóveda:
-// sin panel de Matrix, sin instalar y sin despachar propio, así que lo que vuelve al
-// hilo de la interfaz va por el de Fyne. pasos lo hace correr desde la prueba.
+// controladorDeBoveda es el controlador como lo deja la sección con el Drive en la bóveda:
+// sin despachar propio, así que lo que vuelve al hilo de la interfaz va por el de Fyne.
 func controladorDeBoveda(t *testing.T) (*drivePrivado, *repoPantalla, *vistaDePrueba, func(func() bool)) {
 	t.Helper()
 	d, repo, _, _, vista := controladorEn(t)
-	d.panel, d.despachar = nil, nil
+	d.despachar = nil
 	pasos := func(listo func() bool) {
 		t.Helper()
 		limite := time.Now().Add(5 * time.Second)
@@ -372,9 +319,9 @@ func controladorDeBoveda(t *testing.T) (*drivePrivado, *repoPantalla, *vistaDePr
 	return d, repo, vista, pasos
 }
 
-// v4.0.17 en iOS: con el Drive en la bóveda nadie ponía despachar (solo instalar, que
-// es del panel de Matrix) y la app se cerraba al terminar de abrir el repositorio.
-func TestDriveDeLaBovedaSeAbreSinPanelNiDespachador(t *testing.T) {
+// v4.0.17 en iOS: con el Drive en la bóveda sin despachador propio lo que vuelve al hilo
+// de la interfaz va por fyne.Do sin cerrarse.
+func TestDriveDeLaBovedaSeAbreSinDespachador(t *testing.T) {
 	d, repo, vista, pasos := controladorDeBoveda(t)
 	d.preparar(d.ciclo.ctx)
 	pasos(func() bool { return d.pantalla != nil && repo.reanudados.Load() == 1 })
@@ -387,15 +334,16 @@ func TestDriveDeLaBovedaSeAbreSinPanelNiDespachador(t *testing.T) {
 	pasos(func() bool { return repo.refrescados.Load() > 0 && !d.ciclo.ocupado })
 }
 
-// Sin panel no hay recuperación de Matrix que abrir: se avisa, sin cerrarse.
-func TestDriveDeLaBovedaAvisaSiPideRecuperarSinPanel(t *testing.T) {
+// Un fallo al iniciar el repositorio de la bóveda avisa sin cerrarse ni dejar el ciclo ocupado.
+func TestDriveDeLaBovedaAvisaSiFallaAlIniciar(t *testing.T) {
 	d, repo, vista, pasos := controladorDeBoveda(t)
-	repo.iniciar = func(context.Context) error { return mx.ErrRecoveryRequired }
+	fallo := errors.New("clave no abre")
+	repo.iniciar = func(context.Context) error { return fallo }
 	var avisos []error
 	d.avisar = func(err error) { avisos = append(avisos, err) }
 	d.preparar(d.ciclo.ctx)
 	pasos(func() bool { return len(avisos) > 0 })
-	if !errors.Is(avisos[0], mx.ErrRecoveryRequired) || vista.montajes != 0 || d.ciclo.ocupado {
+	if !errors.Is(avisos[0], fallo) || vista.montajes != 0 || d.ciclo.ocupado {
 		t.Fatalf("avisos = %v, montajes = %d, ocupado = %v", avisos, vista.montajes, d.ciclo.ocupado)
 	}
 }

@@ -44,7 +44,7 @@ produccion_actual() {
   pin-*:*)
     base='{"track":"production","releases":[{"name":"v3.12.24","versionCodes":["3012024"],"status":"draft","releaseNotes":[{"language":"es-ES","text":"Notas revisadas"},{"language":"en-US","text":"Reviewed notes"}],"inAppUpdatePriority":3}]}'
     case "${PLAY_ESCENARIO:-}:$paquete" in
-    pin-parcial:eu.sytue.bases|pin-parcial:eu.sytue.calcus|pin-parcial:eu.sytue.calendar|pin-parcial:eu.sytue.cast|pin-parcial:eu.sytue.certipdf|pin-parcial:eu.sytue.contacts|pin-ya-completed-*:*)
+    pin-parcial:eu.sytue.calendar|pin-parcial:eu.sytue.drive|pin-parcial:eu.sytue.one|pin-ya-completed-*:*)
       jq '.releases[0] |= (.name="v3.14.0" | .versionCodes=["3014000"] | .status="completed")' <<<"$base"
       return
       ;;

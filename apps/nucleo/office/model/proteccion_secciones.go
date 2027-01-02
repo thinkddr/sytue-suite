@@ -7,12 +7,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"regexp"
 	"slices"
 	"strings"
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Secciones protegidas de un documento de texto (ROADMAP-OFFICE permisos-3): regiones
@@ -54,7 +55,7 @@ const (
 	claveHTML  = "doc:html"
 )
 
-var reIDSeccion = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+var reIDSeccion = expresion.Perezosa(`^[A-Za-z0-9_-]{1,64}$`)
 
 // TocaHTML indica si el lote puede cambiar el contenido del documento de texto.
 func TocaHTML(ops []Op) bool {

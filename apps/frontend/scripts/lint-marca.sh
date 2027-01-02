@@ -20,6 +20,11 @@
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../../.." || exit 1
 
+# shellcheck source=scripts/lib-portabilidad.sh
+source scripts/lib-portabilidad.sh
+con_rsvg=1
+magick_con_rsvg || con_rsvg=""
+
 # El CI prepara el ImageMagick 7 fijado con RSVG mediante el instalador común.
 # Si falta, «no se pudo mirar» no equivale a verde. Fuera del CI se deja el aviso.
 command -v magick >/dev/null 2>&1 || {
@@ -36,11 +41,21 @@ command -v magick >/dev/null 2>&1 || {
   exit 0
 }
 
+# Sin librsvg los iconos salen distintos aunque nadie los haya tocado: acusar aquí sería
+# mentir. En el CI se compara siempre.
+if [ -z "$con_rsvg" ] && [ -z "${GITHUB_ACTIONS:-}" ]; then
+  echo "· sin un ImageMagick con librsvg: la marca NO se comprueba aquí (se comprueba en el CI)"
+  exit 0
+fi
+
 tmp_img="$(mktemp)"
 trap 'rm -f "$tmp_img" "$tmp_img".*' EXIT
 
 imagenes_sistema=(
   'apps/fyne/cmd/*/Icon.png'
+  # Los regenera también `sync-branding.sh`: sin ellos aquí el gate salía en verde con el
+  # generador roto, y dejaba los quince modificados en el árbol.
+  'apps/fyne/cmd-local/*/Icon.png'
   services/id/internal/http/marca.svg
   services/id/internal/http/marca.ico
   services/id/internal/http/marca-apple.png

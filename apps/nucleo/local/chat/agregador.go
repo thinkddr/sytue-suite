@@ -136,6 +136,12 @@ func IDCanal(cuenta, canal string) string { return cuenta + sep + canal }
 // IDMensaje es el del mensaje.
 func IDMensaje(cuenta, canal, mensaje string) string { return cuenta + sep + canal + sep + mensaje }
 
+// EsNota dice si el canal es de las notas de este equipo, y no de una cuenta de mensajería.
+func (a *Agregador) EsNota(canal string) bool {
+	cuenta, _, ok := partirCanal(canal)
+	return ok && cuenta == CuentaNotas
+}
+
 func partirCanal(id string) (cuenta, canal string, ok bool) {
 	return strings.Cut(id, sep)
 }

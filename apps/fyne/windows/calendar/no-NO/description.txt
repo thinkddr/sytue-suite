@@ -1,0 +1,22 @@
+En CalDAV-kalender koblet til resten av pakken.
+
+• Dags-, flerdagers-, uke-, måneds- og agendavisning med en ekstra tidssone.
+• Gjentakende hendelser, konfliktadvarsler, delt tilgjengelighet og innebygde påminnelser.
+• Opprett hendelser direkte fra en e-post i Mail eller fra et notat.
+• Fungerer med alle CalDAV-klienter.
+• Måneds-, uke-, valgfri 2-til-6-dagers-, dags- og agendavisning med prikker i minikalenderen, «I dag», 12/24-timersformat, valgfri første ukedag og automatisk oppdatering.
+• Ekstra tidssone vist ved siden av hovedkalenderen din.
+• Fleksibel gjentakelse (daglig, ukentlig, månedlig hver N eller etter plass i måneden); rediger bare denne, denne og de neste, eller alle.
+• Påminnelser per hendelse med utsettelse, direkte knapp «Bli med i møte» og innebygde systemvarsler som utløses selv med appen lukket (også i delte kalendere).
+• Invitasjoner med svar (kommer, kanskje, nei), lim inn flere deltakere med autofullføring fra Contacts og skjul avviste hendelser.
+• «Finn et tidspunkt» som er ledig for deltakerne, ledig/opptatt-status, konfliktadvarsler og delbar tilgjengelighet.
+• Rom og ressurser som kan bookes, med tilgjengelighet i sanntid.
+• Delte kalendere med tillatelser, kalendersett, standardkalender og kalendere som andre deler med deg.
+• Abonner på eksterne kalendere (ICS), importer .ics-filer, hold flere fargekodede kalendere og fargelegg enkelte hendelser.
+• Hendelsesmaler, hurtigoppretting, hurtigvalg for varighet, klikkbare lenker og oppretting av hendelser rett fra Mail eller Notepads.
+• Dupliser en hendelse eller kopier den til en annen dag eller kalender, og eksporter den som .ics eller til systemkalenderen din.
+• Skriv ut kalenderen din eller lagre den som PDF.
+• Fungerer med alle CalDAV-klienter: Apple Calendar, Thunderbird med flere.
+• Frakoblet kø og innebygde kalenderwidgeter på datamaskin og mobil.
+
+Kryptert under overføring (TLS 1.3). Sytues infrastruktur er i EU. Plasseringen av eksterne tjenester avhenger av leverandøren deres.

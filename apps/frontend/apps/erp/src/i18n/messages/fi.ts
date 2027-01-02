@@ -251,7 +251,7 @@ export const fi: AppCatalog<typeof en> = {
   'error.code.invalidAction': 'Toimintoa ei voi käyttää useaan tietueeseen kerralla.',
   'error.code.noIds': 'Valitse vähintään yksi tietue.',
   'error.code.invalidBasesConnection':
-    'Tämä Sytue Bases -yhteys ei kelpaa ERP:lle: se on ehkä peruttu, vanhentunut tai kuuluu toiselle tuotteelle tai organisaatiolle.',
+    'Tämä Sytue Dashboards -yhteys ei kelpaa ERP:lle: se on ehkä peruttu, vanhentunut tai kuuluu toiselle tuotteelle tai organisaatiolle.',
   'error.code.attachmentType': 'Lataa PDF, kuva (JPEG, PNG tai WebP) tai sähköisen laskun XML.',
   'error.code.attachmentTooLarge': 'Tiedosto on yli 10 Mt.',
   'error.code.aiUnavailable':

@@ -11,6 +11,7 @@ import (
 // Constantes matriciales ({1,2;3,4}), espejo de arrayliteral.test.ts.
 
 func TestConstantesMatriciales(t *testing.T) {
+	t.Parallel()
 	val := func(f string) Value {
 		e := New(Options{})
 		if err := e.SetCell("Hoja1", "A1", f); err != nil {
@@ -60,6 +61,7 @@ func TestConstantesMatriciales(t *testing.T) {
 
 // Al copiar una fórmula, su constante queda como se escribió.
 func TestConstanteMatricialNoSeTocaAlDesplazar(t *testing.T) {
+	t.Parallel()
 	const f = `=SUM(A2,{1, "a ""b""";TRUE,#N/A})`
 	if got, want := ShiftRefs(f, 0, -1), `=SUM(A1,{1, "a ""b""";TRUE,#N/A})`; got != want {
 		t.Errorf("ShiftRefs = %s", got)
@@ -69,6 +71,7 @@ func TestConstanteMatricialNoSeTocaAlDesplazar(t *testing.T) {
 // Aritmética y comparación como Excel (comparacion.test.ts): igualdad a 15 cifras y
 // desbordamiento = #NUM!.
 func TestComparacionYDesbordamiento(t *testing.T) {
+	t.Parallel()
 	val := func(f string) Value {
 		e := New(Options{})
 		_ = e.SetCell("Hoja1", "A1", f)

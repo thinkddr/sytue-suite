@@ -23,6 +23,7 @@ import (
 // la papelera de un .odt/.ods/.odp por CUALQUIER camino —uno a uno, con su carpeta,
 // la auto-purga—, y la cola entrega el estado de AHORA, una fila por fichero.
 func TestColaHaciaDocs(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := store.WithOwner(tenantCtx("acme"), "ana")

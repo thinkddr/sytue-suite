@@ -115,10 +115,12 @@ type barraFormato struct {
 	alEnlazar, alImagen func()
 	// ia es el botón del asistente, en su hueco; mientras contesta, el hueco lleva uno
 	// apagado con la rueda (`rueda`) en el sitio del icono.
-	ia    *editor.BotonCinta
-	hueco *fyne.Container
-	rueda *ui.Rueda
-	t     *i18n.Translator
+	ia        *editor.BotonCinta
+	hueco     *fyne.Container
+	rueda     *ui.Rueda
+	selects   []*editor.SelectorCinta
+	bloqueada bool
+	t         *i18n.Translator
 }
 
 // botonOrden es un botón de la barra con la orden del editor que manda.
@@ -155,6 +157,7 @@ func nuevaBarraFormato(t *i18n.Translator, ed *notes.EditorNota, ventana float32
 					b.aplicar(orden, valor)
 				}
 			})
+		b.selects = append(b.selects, s)
 		return s
 	}
 	paleta := func(ps []struct{ valor, clave string }) []editor.Opcion {
@@ -179,7 +182,7 @@ func nuevaBarraFormato(t *i18n.Translator, ed *notes.EditorNota, ventana float32
 		boton(DesangrarD, "editor.outdent", "desangrar", "", false), boton(SangrarD, "editor.indent", "sangrar", "", false),
 		boton(CitaD, "editor.quote", "bloque", "blockquote", false), separadorDeBarra(v),
 		// Objetos: la tabla de 3×3 de partida, que crece con la barra de tabla.
-		boton(TablaD, "editor.table", "tabla", "", false), boton(ImagenD, "editor.image", "imagen", "", false),
+		boton(TablaD, "editor.table", "tabla", notes.TablaDeCorreo, false), boton(ImagenD, "editor.image", "imagen", "", false),
 		boton(ReglaD, "editor.rule", "regla", "", false), boton(EnlaceD, "editor.link", "enlace", "", false),
 		boton(QuitarFormatoD, "editor.clearFormat", "limpiar", "", false),
 	}
@@ -251,6 +254,9 @@ func (f filaDeBarra) alto(ancho float32) float32 {
 // `onMouseDown={preventDefault}` de la web: pulsar la barra no saca el cursor del cuerpo.
 // Enlace e imagen abren su panel.
 func (b *barraFormato) aplicar(orden, valor string) {
+	if b.bloqueada {
+		return
+	}
 	switch abrir := map[string]func(){"enlace": b.alEnlazar, "imagen": b.alImagen}[orden]; {
 	case abrir != nil:
 		abrir()
@@ -266,6 +272,26 @@ func (b *barraFormato) aplicar(orden, valor string) {
 	}
 	if c := fyne.CurrentApp().Driver().CanvasForObject(zona); c != nil {
 		c.Focus(b.ed.Zona())
+	}
+}
+
+// bloquear apaga la barra de formato mientras lo preparado no se pueda tocar.
+func (b *barraFormato) bloquear(si bool) {
+	if b == nil || b.bloqueada == si {
+		return
+	}
+	b.bloqueada = si
+	for _, bt := range b.botones {
+		bt.Inerte = si
+		bt.Refresh()
+	}
+	for _, s := range b.selects {
+		s.Inerte = si
+		s.Refresh()
+	}
+	if b.ia != nil {
+		b.ia.Inerte = si
+		b.ia.Refresh()
 	}
 }
 
@@ -504,6 +530,7 @@ func nuevoPanelEnlace(t *i18n.Translator, rotulo string, ventana float32, aplica
 	p := &panelEnlace{texto: entradaPanel("", anchoTextoEnlace, ventana), url: entradaPanel("https://", anchoURLEnlace, ventana)}
 	p.texto.PonerTexto(rotulo)
 	ir := func() { aplicar(strings.TrimSpace(p.url.Texto()), strings.TrimSpace(p.texto.Texto())) }
+	conTeclas(p.texto, ir, cerrar)
 	conTeclas(p.url, ir, cerrar)
 	aplicarBt := ui.NuevoBoton(t.T("editor.linkApply", nil), ir).Con(ui.Primario, ui.TallaSM)
 	cancelar := ui.NuevoBoton(t.T("editor.linkCancel", nil), cerrar).Con(ui.Fantasma, ui.TallaSM)
@@ -513,22 +540,26 @@ func nuevoPanelEnlace(t *i18n.Translator, rotulo string, ventana float32, aplica
 
 // nuevoPanelImagen es el panel de imagen: PRIMERO el fichero —lo normal, una sola
 // acción— y la dirección detrás de «URL», que al pulsarlo se cambia por el campo y
-// «Insertar imagen» (`alCambiar` recoloca y lleva el foco a él). Sin `delEquipo` solo se
-// ofrece la dirección.
+// «Insertar imagen» (`alCambiar` recoloca y lleva el foco a él). Sin `delEquipo` abre
+// directamente el campo de dirección.
 func nuevoPanelImagen(t *i18n.Translator, ventana float32, delEquipo func(), aplicar func(url string), cerrar, alCambiar func()) *panelEnlace {
 	p := &panelEnlace{}
 	cancelar := ui.NuevoBoton(t.T("editor.linkCancel", nil), cerrar).Con(ui.Fantasma, ui.TallaSM)
-	var fichero []fyne.CanvasObject
-	if delEquipo != nil {
-		elegir := ui.NuevoBoton(t.T("smime.chooseFile", nil), func() { cerrar(); delEquipo() }).Con(ui.Secundario, ui.TallaSM)
-		fichero = append(fichero, campoPanel(t, "editor.imageFile", elegir))
-	}
-	porURL := ui.NuevoBoton(t.T("editor.imageByUrl", nil), func() {
+	campoURL := func() []fyne.CanvasObject {
 		p.url = entradaPanel("https://", anchoURLEnlace, ventana)
 		ir := func() { aplicar(strings.TrimSpace(p.url.Texto())) }
 		conTeclas(p.url, ir, cerrar)
 		insertar := ui.NuevoBoton(t.T("editor.imageApply", nil), ir).Con(ui.Primario, ui.TallaSM)
-		p.caja.Objects = slices.Concat(fichero, []fyne.CanvasObject{campoPanel(t, "editor.imageUrl", p.url), insertar, cancelar})
+		return []fyne.CanvasObject{campoPanel(t, "editor.imageUrl", p.url), insertar, cancelar}
+	}
+	if delEquipo == nil {
+		p.caja = container.New(&filaPanelEnlace{}, campoURL()...)
+		return p
+	}
+	elegir := ui.NuevoBoton(t.T("smime.chooseFile", nil), func() { cerrar(); delEquipo() }).Con(ui.Secundario, ui.TallaSM)
+	fichero := []fyne.CanvasObject{campoPanel(t, "editor.imageFile", elegir)}
+	porURL := ui.NuevoBoton(t.T("editor.imageByUrl", nil), func() {
+		p.caja.Objects = slices.Concat(fichero, campoURL())
 		alCambiar()
 	}).Con(ui.Secundario, ui.TallaSM)
 	p.caja = container.New(&filaPanelEnlace{}, slices.Concat(fichero, []fyne.CanvasObject{porURL, cancelar})...)

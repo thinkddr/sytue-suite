@@ -12,6 +12,7 @@ import (
 // Un bloque de la organización es el documento de OTRA persona: lo que salga va al
 // documento de quien lo inserta, así que el HTML pasa por el saneado del importador.
 func TestExtraerBloqueSaneaElHTML(t *testing.T) {
+	t.Parallel()
 	hostil := `<h2 onclick="alert(1)">Pie</h2><script>alert(2)</script>` +
 		`<p>Texto <img src=x onerror="alert(3)"><a href="javascript:alert(4)">enlace</a></p><iframe src="https://example.invalid"></iframe>`
 	out, err := ExtraerBloque(KindDocument, hostil)
@@ -29,6 +30,7 @@ func TestExtraerBloqueSaneaElHTML(t *testing.T) {
 }
 
 func TestExtraerBloqueDeHojaYPresentacion(t *testing.T) {
+	t.Parallel()
 	hoja, err := ExtraerBloque(KindSpreadsheet, hojaConTema)
 	if err != nil || !strings.Contains(hoja, `"cells"`) || strings.Contains(hoja, `"sheets"`) || strings.Contains(hoja, `"name"`) {
 		t.Errorf("bloque de hoja: %v %s", err, hoja)
@@ -47,6 +49,7 @@ func TestExtraerBloqueDeHojaYPresentacion(t *testing.T) {
 // Las celdas que un bloque marcó como de marca se actualizan con la hoja, estén donde
 // estén, y «papel» las deja limpias: así «Actualizar a la marca vigente» llega a los bloques.
 func TestTemaAlcanzaLasCeldasDeUnBloque(t *testing.T) {
+	t.Parallel()
 	const hoja = `{"sheets":[{"name":"H","cells":{"A1":"Título","A5":"Total","C5":"=C3+C4"},"styles":{"A5":{"tema":"marca","fill":"#111111","color":"#FFFFFF"}}}]}`
 	v2 := marcaDePrueba()
 	out, err := AplicarTema(KindSpreadsheet, hoja, v2.Tema())
@@ -69,6 +72,7 @@ func TestTemaAlcanzaLasCeldasDeUnBloque(t *testing.T) {
 // El bloque de una hoja o de una presentación también es de otra persona: el HTML de sus
 // celdas y de sus cajas sale saneado, y un origen de imagen que no sea una imagen, fuera.
 func TestExtraerBloqueSaneaCeldasYCajas(t *testing.T) {
+	t.Parallel()
 	hoja, err := ExtraerBloque(KindSpreadsheet, `{"sheets":[{"name":"H","cells":{`+
 		`"A1":"<b onclick=\"alert(1)\">Total</b><script>alert(2)</script>",`+
 		`"A2":"<img src=x onerror=alert(3)>dos <a href=\"javascript:alert(4)\">enlace</a>",`+

@@ -223,7 +223,7 @@
     "other": "Siirtoa ei voitu viedä loppuun; {count} kohdetta oli jo siirretty."
   },
   "files.new": "Uusi",
-  "files.new.bases": "Sytue Bases -näkymä",
+  "files.new.bases": "Sytue Dashboards -näkymä",
   "files.new.document": "Asiakirja",
   "files.new.folder": "Kansio",
   "files.new.presentation": "Esitys",
@@ -824,6 +824,7 @@
   "trash.purgeBodyFolder": "Kohteen ”{name}” ja kaiken sen sisällön tiedot pyyhitään Sytuen palvelimilta versiohistorioineen. Niitä ei voi palauttaa jälkikäteen, ei täältä eikä tuen kautta. Vastineeksi vapautat niiden viemän tilan.",
   "trash.purgeDenied": "Kohdetta ”{name}” ei voi poistaa",
   "trash.purgeFailed": "Poistaminen ei onnistunut.",
+  "trash.purgeSourceRetained": "Palvelin säilyttää yhä osan vanhasta kopiosta (esimerkiksi jos se on jaettu tai muuttui salaamisen jälkeen).",
   "trash.purgeTitle": "Poistetaanko pysyvästi?",
   "trash.purged": "”{name}” poistettiin pysyvästi.",
   "trash.restore": "Palauta",

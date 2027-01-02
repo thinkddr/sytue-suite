@@ -48,7 +48,10 @@ func GrupoCampo(rotulo string, obligatorio bool, control fyne.CanvasObject, ayud
 	hijos := []fyne.CanvasObject{cabeza, control}
 	switch {
 	case err != "":
-		hijos = append(hijos, LineaError(err))
+		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+		hijos = append(hijos, container.New(&errorCampo{},
+			iconos.Trazo(iconos.Peligro, LadoIconoError, "danger-text", v).Objeto(),
+			NuevoParrafo(err, tema.TextoXS, Normal, "danger-text", v)))
 	case ayuda != "":
 		// El `<p class="text-xs">` de FieldGroup: parte en el ancho del campo y no lo
 		// ensancha. Un rótulo de una línea empujaba la columna fuera de su diálogo.
@@ -82,6 +85,37 @@ func (a *ayudaCampo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	}
 	objs[0].Move(fyne.NewPos(0, 0))
 	objs[0].Resize(fyne.NewSize(t.Width, AltoA(objs[0], t.Width)))
+}
+
+// errorCampo es el sitio del error, con las mismas reglas que ayudaCampo: parte en el ancho
+// del campo y no lo ensancha. El icono se queda con la primera línea (`items-start`). Era un
+// rótulo de una línea, y en un teléfono el final del error quedaba fuera del diálogo.
+type errorCampo struct{ ancho float32 }
+
+// sangriaError es donde empieza el texto: tras el icono y su hueco.
+var sangriaError = LadoIconoError + HuecoLineaError
+
+func (e *errorCampo) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	ancho := e.ancho
+	if ancho <= 0 {
+		ancho = math.MaxFloat32
+	}
+	return fyne.NewSize(0, e.AltoCon(objs, ancho))
+}
+
+func (e *errorCampo) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
+	return AltoA(objs[1], max(ancho-sangriaError, 1))
+}
+
+func (e *errorCampo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	if t.Width > 0 {
+		e.ancho = t.Width
+	}
+	m := objs[0].MinSize()
+	objs[0].Move(fyne.NewPos(0, max((tema.TextoXS.Linea-m.Height)/2, 0)))
+	objs[0].Resize(m)
+	objs[1].Move(fyne.NewPos(sangriaError, 0))
+	objs[1].Resize(fyne.NewSize(max(t.Width-sangriaError, 0), e.AltoCon(objs, t.Width)))
 }
 
 // LineaError es el `<p role="alert">` de un campo con error: el icono de peligro de 14

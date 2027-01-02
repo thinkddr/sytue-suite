@@ -422,33 +422,34 @@ func etiquetasDeEnlaces(ctx context.Context, tx pgx.Tx, a domain.Actor, campos [
 		for _, r := range regs {
 			ids = append(ids, r.Links[c.ID]...)
 		}
-		if len(ids) == 0 {
-			continue
-		}
-		destino, err := camposDe(ctx, tx, a, c.LinkTableID)
-		if err != nil {
-			return nil, err
-		}
-		rows, err := tx.Query(ctx, `SELECT id::text, data FROM base_records WHERE tenant = $1 AND table_id = $2 AND id = ANY($3::uuid[]) LIMIT $4`,
-			a.Tenant, c.LinkTableID, ids, domain.MaxRegistrosPorTabla)
-		if err != nil {
-			return nil, err
-		}
-		for rows.Next() {
-			var id string
-			var raw []byte
-			if err := rows.Scan(&id, &raw); err != nil {
-				rows.Close()
-				return nil, err
-			}
-			data := map[string]json.RawMessage{}
-			_ = json.Unmarshal(raw, &data)
-			out[id] = domain.EtiquetaDe(destino, data, id)
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
+		if err := nombrarRegistros(ctx, tx, a, c.LinkTableID, ids, out); err != nil {
 			return nil, err
 		}
 	}
 	return out, nil
+}
+
+// nombrarRegistros apunta en `out` el nombre de esos registros de una tabla.
+func nombrarRegistros(ctx context.Context, tx pgx.Tx, a domain.Actor, tabla string, ids []string, out map[string]string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	destino, err := camposDe(ctx, tx, a, tabla)
+	if err != nil {
+		return err
+	}
+	rows, err := tx.Query(ctx, `SELECT id::text, data FROM base_records WHERE tenant = $1 AND table_id = $2 AND id = ANY($3::uuid[]) LIMIT $4`,
+		a.Tenant, tabla, ids, domain.MaxRegistrosPorTabla)
+	if err != nil {
+		return err
+	}
+	var id string
+	var raw []byte
+	_, err = pgx.ForEachRow(rows, []any{&id, &raw}, func() error {
+		data := map[string]json.RawMessage{}
+		_ = json.Unmarshal(raw, &data)
+		out[id] = domain.EtiquetaDe(destino, data, id)
+		return nil
+	})
+	return err
 }

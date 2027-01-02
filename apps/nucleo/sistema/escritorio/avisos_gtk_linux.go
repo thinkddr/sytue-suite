@@ -6,6 +6,7 @@
 package escritorio
 
 import (
+	"cmp"
 	"errors"
 	"net/url"
 	"os"
@@ -77,7 +78,10 @@ func servirEn(conn *dbus.Conn, id string) error {
 	if sirviendo[conn] {
 		return nil
 	}
-	if err := conn.Export(aplicacion{}, rutaDeApp(id), appInterfaz); err != nil {
+	var a aplicacion
+	if err := conn.ExportMethodTable(map[string]any{
+		"Activate": a.Activate, "Open": a.Open, "ActivateAction": a.ActivateAction,
+	}, rutaDeApp(id), appInterfaz); err != nil {
 		return err
 	}
 	if _, err := conn.RequestName(id, dbus.NameFlagDoNotQueue); err != nil {
@@ -96,7 +100,7 @@ func avisarGtk(conn *dbus.Conn, a Aviso) error {
 		return err
 	}
 	clave := apuntar(a)
-	return llamar(conn.Object(gtkNombre, gtkRuta), gtkNombre+".AddNotification", a.ID, clave, avisoGtk(a, clave)).Err
+	return llamar(conn.Object(gtkNombre, gtkRuta), gtkNombre+".AddNotification", a.ID, cmp.Or(a.Clave, clave), avisoGtk(a, clave)).Err
 }
 
 // recibirAvisos deja la app lista para que un aviso pulsado con ella cerrada la

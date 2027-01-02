@@ -20,29 +20,18 @@ import (
 // oscuro, con el cromo «papel» de las apps. Con `success` se quedaba a ~2,8:1 en oscuro.
 func TestElPuntoDeLlamadaSeVeEnLosDosTemas(t *testing.T) {
 	tema.ElegirCromo(tema.CromoPapel)
-	t.Cleanup(func() { tema.ElegirCromo(""); tema.Elegir(""); tema.FormaDeLosGuardianes() })
-	for _, forma := range []string{"marco", "carril"} {
-		for _, variante := range []string{"claro", "oscuro"} {
-			tema.ElegirForma(forma)
-			tema.Elegir(variante)
-			v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-			f := NuevaFilaCanal(traductor(t), Canal{ID: "c1", Nombre: "equipo", EnLlamada: true}, nil, true, func() {}, func() {})
-			w := test.NewTempWindow(t, f)
-			w.Resize(MedidaFilaCanal().Max(fyne.NewSize(260, 0)))
-			fondo := tokens.SobreSRGB(tema.Color("sidebar-active-bg", v), tema.Color(tokenFondoMenu(), v))
-			if c := contrasteDe(f.vivo.FillColor.(color.NRGBA), fondo); c < 3 {
-				t.Errorf("%s/%s: el punto de llamada queda a %.2f:1 sobre la fila elegida", forma, variante, c)
-			}
+	t.Cleanup(func() { tema.ElegirCromo(""); tema.Elegir("") })
+	for _, variante := range []string{"claro", "oscuro"} {
+		tema.Elegir(variante)
+		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+		f := NuevaFilaCanal(traductor(t), Canal{ID: "c1", Nombre: "equipo", EnLlamada: true}, nil, true, func() {}, func() {})
+		w := test.NewTempWindow(t, f)
+		w.Resize(MedidaFilaCanal().Max(fyne.NewSize(260, 0)))
+		fondo := tokens.SobreSRGB(tema.Color("sidebar-active-bg", v), tema.Color("sidebar-bg", v))
+		if c := contrasteDe(f.vivo.FillColor.(color.NRGBA), fondo); c < 3 {
+			t.Errorf("%s: el punto de llamada queda a %.2f:1 sobre la fila elegida", variante, c)
 		}
 	}
-}
-
-// tokenFondoMenu es lo que hay detrás del menú lateral en la forma en vigor.
-func tokenFondoMenu() string {
-	if tema.EsMarco() {
-		return "frame-from"
-	}
-	return "sidebar-bg"
 }
 
 func contrasteDe(a, b color.NRGBA) float64 {

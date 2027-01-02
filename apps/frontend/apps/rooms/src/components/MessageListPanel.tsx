@@ -85,7 +85,7 @@ export function MessageListPanel({
 
   return (
     <aside
-      class="sytue-sheet-corners border-border bg-surface marco:overflow-clip flex h-full w-full shrink-0 flex-col border-l md:w-[var(--rooms-rhs-width)] md:[--sytue-sheet-bl:0px] md:[--sytue-sheet-tl:0px]"
+      class="border-border bg-surface flex h-full w-full shrink-0 flex-col border-l md:w-[var(--rooms-rhs-width)]"
       aria-label={title}
     >
       <header class="bg-header text-header-fg flex h-14 shrink-0 items-center justify-between gap-2 px-4">

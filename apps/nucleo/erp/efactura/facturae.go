@@ -13,6 +13,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/erp/dominio"
 	"git.sytue.eu/sytue/one/apps/nucleo/validation"
@@ -104,8 +105,53 @@ type FacturaeDoc struct {
 	Factura    FacturaeFactura `xml:"Invoices>Invoice"`
 }
 
+type FacturaeVencimiento struct {
+	Fecha     string `xml:"InstallmentDueDate"`
+	Importe   string `xml:"InstallmentAmount"`
+	MedioPago string `xml:"PaymentMeans"`
+}
+
+type FacturaeEventoEspecial struct {
+	Codigo string `xml:"SpecialTaxableEventCode"`
+	Motivo string `xml:"SpecialTaxableEventReason"`
+}
+
+type FacturaeVencimientos []FacturaeVencimiento
+
+func (v FacturaeVencimientos) MarshalXML(e *xml.Encoder, start xml.StartElement) error {
+	if len(v) == 0 {
+		return nil
+	}
+	return e.EncodeElement(struct {
+		Cuotas []FacturaeVencimiento `xml:"Installment"`
+	}{Cuotas: v}, start)
+}
+
+type FacturaeLeyendas []string
+
+func (l FacturaeLeyendas) MarshalXML(e *xml.Encoder, start xml.StartElement) error {
+	if len(l) == 0 {
+		return nil
+	}
+	return e.EncodeElement(struct {
+		Referencias []string `xml:"LegalReference"`
+	}{Referencias: l}, start)
+}
+
+type FacturaeAdicional string
+
+func (a FacturaeAdicional) MarshalXML(e *xml.Encoder, start xml.StartElement) error {
+	if a == "" {
+		return nil
+	}
+	return e.EncodeElement(struct {
+		Info string `xml:"InvoiceAdditionalInformation"`
+	}{Info: string(a)}, start)
+}
+
 type FacturaeFactura struct {
 	Numero   string `xml:"InvoiceHeader>InvoiceNumber"`
+	Serie    string `xml:"InvoiceHeader>InvoiceSeriesCode,omitempty"`
 	TipoDoc  string `xml:"InvoiceHeader>InvoiceDocumentType"`
 	Clase    string `xml:"InvoiceHeader>InvoiceClass"`
 	Fecha    string `xml:"InvoiceIssueData>IssueDate"`
@@ -115,27 +161,30 @@ type FacturaeFactura struct {
 
 	Impuestos []FacturaeImpuesto `xml:"TaxesOutputs>Tax"`
 
-	Bruto     string          `xml:"InvoiceTotals>TotalGrossAmount"`
-	AntesImp  string          `xml:"InvoiceTotals>TotalGrossAmountBeforeTaxes"`
-	TotalImp  string          `xml:"InvoiceTotals>TotalTaxOutputs"`
-	Retenido  string          `xml:"InvoiceTotals>TotalTaxesWithheld"`
-	Total     string          `xml:"InvoiceTotals>InvoiceTotal"`
-	Pendiente string          `xml:"InvoiceTotals>TotalOutstandingAmount"`
-	Exigible  string          `xml:"InvoiceTotals>TotalExecutableAmount"`
-	Lineas    []FacturaeLinea `xml:"Items>InvoiceLine"`
+	Bruto        string               `xml:"InvoiceTotals>TotalGrossAmount"`
+	AntesImp     string               `xml:"InvoiceTotals>TotalGrossAmountBeforeTaxes"`
+	TotalImp     string               `xml:"InvoiceTotals>TotalTaxOutputs"`
+	Retenido     string               `xml:"InvoiceTotals>TotalTaxesWithheld"`
+	Total        string               `xml:"InvoiceTotals>InvoiceTotal"`
+	Pendiente    string               `xml:"InvoiceTotals>TotalOutstandingAmount"`
+	Exigible     string               `xml:"InvoiceTotals>TotalExecutableAmount"`
+	Lineas       []FacturaeLinea      `xml:"Items>InvoiceLine"`
+	Vencimientos FacturaeVencimientos `xml:"PaymentDetails,omitempty"`
+	Leyendas     FacturaeLeyendas     `xml:"LegalLiterals,omitempty"`
 	// Adicional lleva la URL del QR tributario: en una factura electrónica va en
 	// la información estructurada (Orden HAC/1177/2024, art. 20.2).
-	Adicional string `xml:"AdditionalData>InvoiceAdditionalInformation,omitempty"`
+	Adicional FacturaeAdicional `xml:"AdditionalData,omitempty"`
 }
 
 type FacturaeLinea struct {
-	Descripcion string             `xml:"ItemDescription"`
-	Cantidad    string             `xml:"Quantity"`
-	Unidad      string             `xml:"UnitOfMeasure"`
-	Precio      string             `xml:"UnitPriceWithoutTax"`
-	Coste       string             `xml:"TotalCost"`
-	Bruto       string             `xml:"GrossAmount"`
-	Impuestos   []FacturaeImpuesto `xml:"TaxesOutputs>Tax"`
+	Descripcion    string                  `xml:"ItemDescription"`
+	Cantidad       string                  `xml:"Quantity"`
+	Unidad         string                  `xml:"UnitOfMeasure"`
+	Precio         string                  `xml:"UnitPriceWithoutTax"`
+	Coste          string                  `xml:"TotalCost"`
+	Bruto          string                  `xml:"GrossAmount"`
+	Impuestos      []FacturaeImpuesto      `xml:"TaxesOutputs>Tax"`
+	EventoEspecial *FacturaeEventoEspecial `xml:"SpecialTaxableEvent,omitempty"`
 }
 
 // Facturae arma el documento de la factura. Devuelve un error legible con lo que
@@ -152,7 +201,15 @@ func Facturae(emisor Parte, receptor *Parte, f Factura) (FacturaeDoc, error) {
 	if fecha == "" {
 		return FacturaeDoc{}, errors.New("la factura no tiene fecha")
 	}
-	numero := f.numero()
+	numero := strings.TrimSpace(f.numero())
+	serie, numFactura, err := dividirNumeroFacturae(numero)
+	if err != nil {
+		return FacturaeDoc{}, err
+	}
+	vencimiento, err := fechaFacturae(f.Vencimiento)
+	if err != nil {
+		return FacturaeDoc{}, err
+	}
 
 	vendedor, err := parteFacturae("el emisor", emisor.Nombre, emisor.NIF, emisor.Direccion, emisor.CP, emisor.Ciudad, emisor.Pais, "", emisor.Fisica)
 	if err != nil {
@@ -168,6 +225,69 @@ func Facturae(emisor Parte, receptor *Parte, f Factura) (FacturaeDoc, error) {
 		return FacturaeDoc{}, err
 	}
 
+	if err := centrosFacturae(&comprador, r); err != nil {
+		return FacturaeDoc{}, err
+	}
+	detalle, impuestos, err := lineasFacturae(f, numero, base, iva)
+	if err != nil {
+		return FacturaeDoc{}, err
+	}
+	pendiente := total
+	if f.Estado == "pagado" {
+		pendiente = 0
+	}
+	var vencimientos []FacturaeVencimiento
+	if vencimiento != "" {
+		vencimientos = []FacturaeVencimiento{{
+			Fecha:     vencimiento,
+			Importe:   importe(pendiente),
+			MedioPago: medioPagoFacturae(f.MedioPago),
+		}}
+	}
+	var leyendas []string
+	if leyenda := LeyendasIVA[f.RegimenIVA]; leyenda != "" {
+		leyendas = []string{leyenda}
+	}
+	doc := FacturaeDoc{
+		NS: facturaeNS, Version: "3.2.2", Modalidad: "I", TipoEmisor: "EM",
+		Lote: validation.TruncateRunes(vendedor.NIF+numero, 70), Cuantas: 1,
+		LoteTotal: FacturaeImporte{importe(total)}, LotePend: FacturaeImporte{importe(pendiente)},
+		LoteExig: FacturaeImporte{importe(pendiente)}, LoteMoneda: "EUR",
+		Vendedor: vendedor, Comprador: comprador,
+		Factura: FacturaeFactura{
+			Numero: numFactura, Serie: serie, TipoDoc: "FC", Clase: "OO",
+			Fecha: fecha, Moneda: "EUR", MonedaTx: "EUR", Idioma: "es",
+			Impuestos: impuestos,
+			Bruto:     importe(base), AntesImp: importe(base), TotalImp: importe(iva), Retenido: "0.00",
+			Total: importe(total), Pendiente: importe(pendiente), Exigible: importe(pendiente),
+			Lineas:       detalle,
+			Vencimientos: vencimientos,
+			Leyendas:     leyendas,
+		},
+	}
+	if f.QR != "" {
+		doc.Factura.Adicional = FacturaeAdicional("VERI*FACTU. QR tributario: " + f.QR)
+	}
+	return doc, nil
+}
+
+func lineasFacturae(f Factura, numero string, base, iva int64) ([]FacturaeLinea, []FacturaeImpuesto, error) {
+	evento := eventoEspecialFacturae(f.RegimenIVA)
+	if len(f.Lineas) > 0 {
+		detalle, impuestos, err := detalleFacturae(f.Lineas, base, iva)
+		if err != nil {
+			return nil, nil, err
+		}
+		if evento != nil {
+			for i, l := range f.Lineas {
+				if l.Tipo == 0 {
+					e := *evento
+					detalle[i].EventoEspecial = &e
+				}
+			}
+		}
+		return detalle, impuestos, nil
+	}
 	pct := "0.00"
 	if base != 0 {
 		// Dos decimales con redondeo entero: 210 de IVA sobre 1000 de base es 21.00.
@@ -179,40 +299,16 @@ func Facturae(emisor Parte, receptor *Parte, f Factura) (FacturaeDoc, error) {
 	if strings.TrimSpace(concepto) == "" {
 		concepto = numero
 	}
-	if err := centrosFacturae(&comprador, r); err != nil {
-		return FacturaeDoc{}, err
+	var eventoLinea *FacturaeEventoEspecial
+	if iva == 0 {
+		eventoLinea = evento
 	}
-	detalle := []FacturaeLinea{{Descripcion: validation.TruncateRunes(concepto, 2500), Cantidad: "1.0", Unidad: "01", Precio: importe(base), Coste: importe(base), Bruto: importe(base), Impuestos: impuestos}}
-	if len(f.Lineas) > 0 {
-		var err error
-		detalle, impuestos, err = detalleFacturae(f.Lineas, base, iva)
-		if err != nil {
-			return FacturaeDoc{}, err
-		}
-	}
-	pendiente := total
-	if f.Estado == "pagado" {
-		pendiente = 0
-	}
-	doc := FacturaeDoc{
-		NS: facturaeNS, Version: "3.2.2", Modalidad: "I", TipoEmisor: "EM",
-		Lote: validation.TruncateRunes(vendedor.NIF+numero, 70), Cuantas: 1,
-		LoteTotal: FacturaeImporte{importe(total)}, LotePend: FacturaeImporte{importe(pendiente)},
-		LoteExig: FacturaeImporte{importe(pendiente)}, LoteMoneda: "EUR",
-		Vendedor: vendedor, Comprador: comprador,
-		Factura: FacturaeFactura{
-			Numero: validation.TruncateRunes(numero, 20), TipoDoc: "FC", Clase: "OO",
-			Fecha: fecha, Moneda: "EUR", MonedaTx: "EUR", Idioma: "es",
-			Impuestos: impuestos,
-			Bruto:     importe(base), AntesImp: importe(base), TotalImp: importe(iva), Retenido: "0.00",
-			Total: importe(total), Pendiente: importe(pendiente), Exigible: importe(pendiente),
-			Lineas: detalle,
-		},
-	}
-	if f.QR != "" {
-		doc.Factura.Adicional = "VERI*FACTU. QR tributario: " + f.QR
-	}
-	return doc, nil
+	detalle := []FacturaeLinea{{
+		Descripcion: validation.TruncateRunes(concepto, 2500), Cantidad: "1.0", Unidad: "01",
+		Precio: importe(base), Coste: importe(base), Bruto: importe(base),
+		Impuestos: impuestos, EventoEspecial: eventoLinea,
+	}}
+	return detalle, impuestos, nil
 }
 
 // Bytes es el fichero: la cabecera XML y el documento sangrado.
@@ -226,7 +322,11 @@ func (d FacturaeDoc) Bytes() ([]byte, error) {
 
 // Nombre es el nombre del fichero: `facturae-<número>.xml`.
 func (d FacturaeDoc) Nombre() string {
-	return "facturae-" + strings.ReplaceAll(d.Factura.Numero, "/", "-") + ".xml"
+	num := d.Factura.Numero
+	if d.Factura.Serie != "" {
+		num = d.Factura.Serie + "-" + num
+	}
+	return "facturae-" + strings.ReplaceAll(num, "/", "-") + ".xml"
 }
 
 // ErrSimplificada es el rechazo de Facturae para una factura simplificada (F2).
@@ -464,4 +564,88 @@ func basesLineasFacturae(lineas []dominio.LineaFactura, grupos []dominio.GrupoIV
 		}
 	}
 	return bases
+}
+
+// dividirNumeroFacturae reparte la referencia entre InvoiceSeriesCode (máx. 20)
+// e InvoiceNumber (máx. 20) sin truncar en silencio. Hasta 20 runas va entera en
+// InvoiceNumber; por encima busca el último '/' (ida y vuelta exacta con Leer) o
+// '-' que deje ambas mitades entre 1 y 20 runas, y si no hay corte válido parte
+// los últimos 20 caracteres como número (hasta 40 runas en total).
+func dividirNumeroFacturae(numero string) (serie, num string, err error) {
+	numero = strings.TrimSpace(numero)
+	if numero == "" {
+		return "", "", errors.New("la factura no tiene número")
+	}
+	runes := []rune(numero)
+	if len(runes) <= 20 {
+		return "", numero, nil
+	}
+	for _, sep := range []rune{'/', '-'} {
+		for i := len(runes) - 1; i >= 1; i-- {
+			if runes[i] != sep {
+				continue
+			}
+			izq := strings.TrimSpace(string(runes[:i]))
+			der := strings.TrimSpace(string(runes[i+1:]))
+			nIzq, nDer := len([]rune(izq)), len([]rune(der))
+			if nIzq >= 1 && nIzq <= 20 && nDer >= 1 && nDer <= 20 {
+				return izq, der, nil
+			}
+		}
+	}
+	if len(runes) <= 40 {
+		corte := len(runes) - 20
+		return string(runes[:corte]), string(runes[corte:]), nil
+	}
+	return "", "", fmt.Errorf("el número de factura (%q) supera el máximo de Facturae (20 caracteres de serie y 20 de número)", numero)
+}
+
+// fechaFacturae normaliza una fecha opcional de Facturae a AAAA-MM-DD (xs:date).
+func fechaFacturae(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return "", nil
+	}
+	if t, err := time.Parse(time.DateOnly, s); err == nil {
+		return t.Format(time.DateOnly), nil
+	}
+	if t, err := time.Parse(time.RFC3339, s); err == nil {
+		return t.Format(time.DateOnly), nil
+	}
+	return "", fmt.Errorf("la fecha de vencimiento (%q) no es válida (AAAA-MM-DD)", s)
+}
+
+// medioPagoFacturae traduce el medio de pago del ERP al código PaymentMeans de
+// Facturae 3.2.2. Sin cuenta bancaria (IBAN) en el perfil, 04 (transferencia)
+// incumpliría la validación de FACe (exige AccountToBeCredited); 13 (Especial)
+// es válido sin IBAN.
+func medioPagoFacturae(medio string) string {
+	switch strings.TrimSpace(medio) {
+	case "efectivo":
+		return "01"
+	case "tarjeta":
+		return "19"
+	default:
+		return "13"
+	}
+}
+
+// eventoEspecialFacturae da el bloque SpecialTaxableEvent (Facturae 3.2.2) de una
+// línea sin IVA según el régimen de la factura: "01" para operaciones sujetas y
+// exentas (arts. 20, 21 y 25 LIVA) y "02" para no sujetas (arts. 69 y 70 LIVA).
+// La inversión del sujeto pasivo (art. 84.Uno.2.º) es sujeta y no exenta (S2):
+// lleva su mención obligatoria en LegalLiterals, sin SpecialTaxableEvent.
+func eventoEspecialFacturae(regimen string) *FacturaeEventoEspecial {
+	leyenda := LeyendasIVA[regimen]
+	if leyenda == "" {
+		return nil
+	}
+	switch regimen {
+	case "iva_exenta", "iva_exportacion", "iva_entrega_ue":
+		return &FacturaeEventoEspecial{Codigo: "01", Motivo: leyenda}
+	case "iva_no_sujeta":
+		return &FacturaeEventoEspecial{Codigo: "02", Motivo: leyenda}
+	default:
+		return nil
+	}
 }

@@ -34,6 +34,7 @@ func comprobarMimetypeODF(t *testing.T, data []byte, tipo string) {
 }
 
 func TestElMimetypeODFVaSinDescriptor(t *testing.T) {
+	t.Parallel()
 	const tipo = "application/vnd.oasis.opendocument.spreadsheet"
 	data, err := buildODFPackage(tipo, "<c/>", "<s/>", nil)
 	if err != nil {

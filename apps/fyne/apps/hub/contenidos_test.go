@@ -23,7 +23,7 @@ func clavesDeLaRejilla(t *testing.T, v *Vista) []string {
 
 // dentroDeSytueOne son los productos que Sytue One lleva dentro en las tiendas de Apple
 // (`cmd/hub/conjunto.go`), en otro orden que el del catálogo: la rejilla va en el suyo.
-var dentroDeSytueOne = []string{"docs", "sheets", "slides", "pdf", "drive", "photos", "cast", "bases", "erp"}
+var dentroDeSytueOne = []string{"docs", "sheets", "slides", "pdf", "cast", "bases", "erp"}
 
 // TestLaRejillaSueltaEsTodaLaSuite: el Hub suelto (sin ConContenidos, o con nil) enseña
 // el catálogo entero menos el propio Hub y Sytue Admin, que es solo para quien puede
@@ -47,27 +47,27 @@ func TestLaRejillaSueltaEsTodaLaSuite(t *testing.T) {
 }
 
 // TestEnElConjuntoLaRejillaEsLoDeDentro: dentro de Sytue One, Inicio solo tiene tesela
-// para lo que el binario lleva dentro, en el orden del catálogo; Mail, Calendar,
-// Contacts, Cast y Rooms son apps aparte de la tienda y no salen (App Review 4.2). Y lo
+// para lo que el binario lleva dentro, en el orden del catálogo; Mail, Calendar, Contacts,
+// Notepads, Drive, Photos y Rooms son apps aparte de la tienda y no salen (App Review 4.2). Y lo
 // que llega después de `/api/v1/apps` no los devuelve: dentro Y desplegado.
 //
 // VISTO EN ROJO quitando el SoloDentro de cargarDesplegadas: tras la lista del Hub
-// vuelven Mail, Calendar y Rooms.
+// vuelven Mail, Drive, Calendar y Rooms.
 func TestEnElConjuntoLaRejillaEsLoDeDentro(t *testing.T) {
 	d := &hubDoble{}
 	v := NuevaVista(traductor(t), nil, time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)).Con(d).ConContenidos(dentroDeSytueOne)
-	quiero := []string{"drive", "docs", "sheets", "slides", "pdf", "photos", "cast", "erp", "bases"}
+	quiero := []string{"docs", "sheets", "slides", "pdf", "cast", "erp", "bases"}
 	if got := clavesDeLaRejilla(t, v); !slices.Equal(got, quiero) {
 		t.Errorf("la rejilla de Sytue One es %v; quiero %v", got, quiero)
 	}
 
 	d.apps = []string{"mail", "rooms", "drive", "docs", "calendar"}
 	v.cargarDesplegadas()
-	quiero = []string{"drive", "docs", "sheets", "slides", "pdf"}
+	quiero = []string{"docs", "sheets", "slides", "pdf"}
 	if got := clavesDeLaRejilla(t, v); !slices.Equal(got, quiero) {
 		t.Errorf("con mail, rooms, drive, docs y calendar levantados, Sytue One ofrece %v; quiero %v", got, quiero)
 	}
-	for _, fuera := range []string{"mail", "calendar", "contacts", "notes", "rooms"} {
+	for _, fuera := range []string{"mail", "calendar", "contacts", "notes", "drive", "photos", "rooms"} {
 		for _, p := range v.lanzador.Apps {
 			if p.Marca.Clave() == fuera {
 				t.Errorf("%s sigue en la rejilla de Sytue One", fuera)

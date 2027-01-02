@@ -353,7 +353,7 @@ func FraseCaducidad(tr *i18n.Translator, l i18n.Locale, cuando, ahora time.Time)
 	case dias == 1:
 		return tr.T("expiry.tomorrow", nil)
 	}
-	return tr.T("expiry.days", i18n.Vars{"count": dias, "date": Fecha(l, cuando)})
+	return tr.T("expiry.days", i18n.Vars{"count": dias, "date": Fecha(l, cuando.Local())})
 }
 
 // pintarBotones pone los estados de los tres botones sin rehacer el diálogo.

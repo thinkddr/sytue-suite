@@ -131,15 +131,23 @@ func (e *panelEditar) cuerpo() fyne.CanvasObject {
 	a := e.analisis
 	var partes []fyne.CanvasObject
 	for _, aviso := range a.Avisos {
-		if clave := avisosDeEdicion[aviso]; clave != "" {
+		clave := avisosDeEdicion[aviso]
+		if aviso == "avisoSinTexto" && a.Imagenes == 0 {
+			clave = "pdf.edit.noText" // sin imágenes no es una escaneada: está en blanco, o es un dibujo
+		}
+		if clave != "" {
 			partes = append(partes, avisoAmbar(e.t(clave), ancho))
 		}
 	}
 	if len(a.Capas) > 0 {
 		partes = append(partes, e.capas(ancho))
 	}
+	pistaBloque := "pdf.block.hint"
+	if ui.EsTactil() {
+		pistaBloque = "pdf.block.hint.touch"
+	}
 	partes = append(partes,
-		e.enLaPagina(e.t("pdf.block.hint"), "pdf.tool.block", EditarTexto, ancho),
+		e.enLaPagina(e.t(pistaBloque), "pdf.tool.block", EditarTexto, ancho),
 		e.enLaPagina(e.t("pdf.edit.images")+": "+strconv.Itoa(a.Imagenes), "pdf.tool.image", EditarImagenes, ancho),
 		e.enLaPagina(e.t("pdf.objects.hint"), "pdf.tool.objects", EditarObjetos, ancho))
 	return container.New(ui.Columna{Hueco: tema.Espacio(3)}, partes...)

@@ -320,7 +320,7 @@ export const cs: AppCatalog<typeof en> = {
   'files.doc.created': 'Dokument byl vytvořen.',
   'files.doc.createdWhere': 'Najdete ho v postranním panelu v části „Dokumenty“.',
   'files.doc.failed': 'Dokument se nepodařilo vytvořit.',
-  'files.new.bases': 'Pohled Sytue Bases',
+  'files.new.bases': 'Pohled Sytue Dashboards',
   'files.bases.prompt':
     'Vložte token připojení jen pro čtení uděleného pro Sytue Drive. Pohled se uloží do této složky jako CSV.',
   'files.bases.confirm': 'Exportovat sem',
@@ -607,6 +607,8 @@ export const cs: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'V její složce už existuje položka s názvem „{name}“.',
   'trash.restoreFailed': 'Obnovení se nezdařilo.',
   'trash.purged': '„{name}“ bylo trvale smazáno.',
+  'trash.purgeSourceRetained':
+    'Server stále uchovává část starší kopie (například pokud je sdílena nebo byla po zašifrování změněna).',
   'trash.purgeDenied': '„{name}“ nelze smazat',
   'trash.purgeFailed': 'Smazání se nezdařilo.',
   'trash.emptyAll': 'Vysypat koš',

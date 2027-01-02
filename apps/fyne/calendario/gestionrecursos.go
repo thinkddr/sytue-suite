@@ -158,7 +158,7 @@ func (g *gestorRecursos) rehacer() {
 // ventana es la de la app, que es lo que miran los cortes `sm:`.
 func (g *gestorRecursos) ventana() float32 {
 	if c := g.a.lienzo(); c != nil {
-		return c.Size().Width
+		return ui.AreaUtil(c).Width
 	}
 	return 1280
 }

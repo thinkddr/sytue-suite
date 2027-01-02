@@ -57,6 +57,21 @@ func TestCapturasDelReproductorAmpliado(t *testing.T) {
 		a.verAtajos()
 		montaje.Capturar(t, w, "teclas", iconos.Cast)
 	})
+	t.Run("ampliado", func(t *testing.T) {
+		a, w, vaciar, _, _ := verConMemoria(t)
+		a.ElegirSubtitulos = func() (string, error) { return "", nil }
+		largas(844, 800)
+		montaje.MedidasAuditoria = montaje.MedidasAuditoria[1:]
+		a.reproductor.Buscar(time.Second)
+		asentar(vaciar)
+		a.pantallaCompleta()
+		montaje.Capturar(t, w, "ampliado", iconos.Cast)
+		a.menuMas(a.visor.barra.Objects[len(a.visor.barra.Objects)-1])
+		montaje.Capturar(t, w, "ampliado-menu", iconos.Cast)
+		w.Canvas().Overlays().Remove(w.Canvas().Overlays().Top())
+		a.visor.Error(a.v.Traduce("player.error"))
+		montaje.Capturar(t, w, "ampliado-error", iconos.Cast)
+	})
 	t.Run("compartir", func(t *testing.T) {
 		a, w, _, _, _ := verConMemoria(t)
 		a.ver.video.Visibility = api.CastPublic

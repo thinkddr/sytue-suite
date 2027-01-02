@@ -5,6 +5,7 @@ package cast
 
 import (
 	"fmt"
+	"os"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -97,13 +98,15 @@ func TestLasPantallasEnElMovil(t *testing.T) {
 				w := test.NewWindow(enMarco(v, sec, o))
 				w.SetPadded(false)
 				w.Resize(fyne.NewSize(pos.ancho, pos.alto))
-				if v.Estado == Lista {
-					_ = w.Canvas().Capture()
-					v.Teca.Esperar()
-					o.Refresh()
+				if os.Getenv("SYTUE_CAPTURA") != "" {
+					if v.Estado == Lista {
+						_ = w.Canvas().Capture()
+						v.Teca.Esperar()
+						o.Refresh()
+					}
+					img := w.Canvas().Capture()
+					guardar(t, fmt.Sprintf("movil-%s-%s-%s", pos.nombre, p, e.nombre), img)
 				}
-				img := w.Canvas().Capture()
-				guardar(t, fmt.Sprintf("movil-%s-%s-%s", pos.nombre, p, e.nombre), img)
 				if fuera := desbordado(w.Content(), pos.ancho); fuera != "" {
 					t.Errorf("%s/%s/%s: se sale por la derecha de una pantalla de %v: %s", pos.nombre, p, e.nombre, pos.ancho, fuera)
 				}

@@ -150,6 +150,17 @@ config:
   # Requiere ademas la clave `wopi-key` (32 bytes en base64) en existingSecret:
   # sin ella no se acunan tokens y la capa WOPI queda apagada igualmente.
   wopiDiscoveryUrl: ""
+  # Cuanto permanece en la papelera lo borrado antes de destruirse. Mismo valor
+  # que Notes y Photos: 30 dias (720h). A cero se apaga la auto-purga.
+  trashRetention: 720h
+  # Fase 2 de D7 (ADR 0091): la captura de la boveda deja fuera lo compartido,
+  # que sigue vivo en el servidor («Lo que sigue en el servidor»). Apagado por
+  # defecto hasta que todas las apps en uso tengan esa vista.
+  privateStorageSkipShared: false
+
+# Variables de entorno adicionales inyectadas al final de `env:` en el pod de Drive.
+extraEnv: []
+
 # Postgres EXTERNO (Scaleway RDB). DSN por secret (nunca en git).
 postgresql:
   existingSecret: sytue-drive-db

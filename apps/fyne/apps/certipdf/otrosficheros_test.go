@@ -16,6 +16,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
 
+	"git.sytue.eu/sytue/one/apps/fyne/portapapeles"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
@@ -74,8 +75,8 @@ func TestCombinarMandaElMarcadorDeCadaFichero(t *testing.T) {
 
 // Lo del portapapeles es un fichero más de la lista, y llega en su sitio.
 func TestLoPegadoEsUnFicheroMas(t *testing.T) {
-	texto, imagen := textoCopiado, imagenCopiada
-	t.Cleanup(func() { textoCopiado, imagenCopiada = texto, imagen })
+	texto, imagen, docCopiado := textoCopiado, imagenCopiada, pdfCopiado
+	t.Cleanup(func() { textoCopiado, imagenCopiada, pdfCopiado = texto, imagen, docCopiado })
 	d := &driveDePrueba{contenido: map[string][][]byte{}}
 	pdf, err := api.NewPDF("http://localhost.invalid", "http://localhost.invalid", nil, nil).WithPrivateDrive(d)
 	if err != nil {
@@ -100,6 +101,7 @@ func TestLoPegadoEsUnFicheroMas(t *testing.T) {
 		fyne.CurrentApp().Clipboard().SetContent(escrito)
 		textoCopiado = func() string { return escrito }
 		imagenCopiada = func(context.Context) ([]byte, error) { return datos, fallo }
+		pdfCopiado = func(context.Context) (string, []byte, error) { return "", nil, portapapeles.ErrSinPDF }
 	}
 	// Espera a que acabe, y dice lo que hay escrito.
 	pega := func(como func()) string {

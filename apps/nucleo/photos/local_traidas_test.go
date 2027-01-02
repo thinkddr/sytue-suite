@@ -21,6 +21,7 @@ import (
 // una foto copiada (una HEIC pasada a JPEG), después, con PonerFechas, que no pisa la
 // de captura que ya tenga.
 func TestLoTraidoSinFechaDeCapturaTomaLaDeSubida(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	fuera := t.TempDir()
 	repo, _, cerrar := abrirLocal(t, t.TempDir())
@@ -80,6 +81,7 @@ func TestLoTraidoSinFechaDeCapturaTomaLaDeSubida(t *testing.T) {
 // HU-07: un álbum traído guarda su origen, que sobrevive a renombrarlo y a reabrir la
 // fototeca; dos con el mismo título son dos; uno borrado se sabe borrado.
 func TestUnAlbumTraidoSeReconocePorSuOrigen(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	dir := t.TempDir()
 	repo, _, cerrar := abrirLocal(t, dir)

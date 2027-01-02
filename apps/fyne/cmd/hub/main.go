@@ -35,18 +35,21 @@ import (
 	"os"
 	"slices"
 
-	"fyne.io/fyne/v2/app"
-
 	"git.sytue.eu/sytue/one/apps/fyne/conjunto"
+	"git.sytue.eu/sytue/one/apps/fyne/local"
 	"git.sytue.eu/sytue/one/apps/fyne/secciones/hub"
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
+	"git.sytue.eu/sytue/one/apps/fyne/sincuenta"
+	"git.sytue.eu/sytue/one/apps/nucleo/sistema/escritorio"
 )
 
 func main() {
-	a := app.New()
+	escritorio.EsperarRelevo() // si se acaba de cerrar para volver a abrirse, no es otra copia
+	a := local.NuevaApp("")
 	// El Hub vive en la bandeja: abrirlo otra vez trae la ventana de la copia viva, en
-	// vez de poner una segunda (`sesion.Traer`). Los enlaces los reenvía `sesion.Abrir`.
-	if !slices.ContainsFunc(os.Args[1:], sesion.EsEnlaceDeLaSuite) && sesion.Traer(a) {
+	// vez de poner una segunda (`sesion.Traer`). Los enlaces los reenvía `sesion.Abrir`. Sin
+	// cuenta no hay sesión que traer: ese Hub tiene su propia copia única (ADR 0116).
+	if !sincuenta.Toca() && !slices.ContainsFunc(os.Args[1:], sesion.EsEnlaceDeLaSuite) && sesion.Traer(a) {
 		return
 	}
 	// Sin secciones (sin la etiqueta `conjunto`, o con su lista aún vacía) es el Hub

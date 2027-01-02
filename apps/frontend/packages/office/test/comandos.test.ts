@@ -74,7 +74,8 @@ describe('cada fila del registro', () => {
       for (const k of def.kinds) expect(KINDS).toContain(k);
       expect(typeof def.edits).toBe('boolean');
       expect(typeof def.telemetry).toBe('boolean');
-      if (def.selection !== undefined) expect(['table', 'image']).toContain(def.selection);
+      if (def.selection !== undefined)
+        expect(['table', 'image', 'textBox']).toContain(def.selection);
       for (const a of def.shortcuts ?? []) {
         expect(a.keys).toMatch(/^Ctrl\+(Shift\+)?(Alt\+)?[A-Z0-9[\].,\\]$/);
       }
@@ -214,12 +215,13 @@ describe('disponibilidad', () => {
   });
 
   test('las herramientas de tabla y de imagen piden su selección', () => {
-    const fuera = { inTable: false, imageSelected: false };
+    const fuera = { inTable: false, imageSelected: false, textBox: '' };
     expect(bloqueo('tableMergeCells', { soloLectura: false, fmt: fuera })).toBe('seleccion');
     expect(
       bloqueo('tableMergeCells', { soloLectura: false, fmt: { ...fuera, inTable: true } }),
     ).toBeNull();
     expect(bloqueo('imageAlt', { soloLectura: false, fmt: fuera })).toBe('seleccion');
+    expect(bloqueo('textBoxFill', { soloLectura: false, fmt: fuera })).toBe('seleccion');
     // Solo lectura va primero: seleccionar otra cosa no lo arregla.
     expect(bloqueo('imageAlt', { soloLectura: true, fmt: fuera })).toBe('soloLectura');
   });

@@ -51,6 +51,7 @@ CREATE POLICY external_storage_isolation ON external_storage
 // daba «column "kind" does not exist»—, que repetirla no rompe nada y que en una
 // base nueva, que ya la aplicó `pgtest.New` sobre la 0023 completa, no estorba.
 func TestExternalStorageReparaLa0023Original(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := context.Background()
 

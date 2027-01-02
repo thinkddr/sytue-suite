@@ -1,0 +1,23 @@
+E-mail privat și european prin JMAP — fără trackere și fără reclame.
+
+• O căsuță rapidă cu fire, etichete, filtre, amânare și căutări salvate.
+• Conectați conturi externe (Gmail, Outlook, Yahoo, iCloud, IMAP și POP3).
+• Seif criptat post-cuantic opțional, atașamente din Drive și legături cu Calendar.
+• Criptare în tranzit (TLS 1.3). Infrastructura Sytue se află în UE. Locația serviciilor externe depinde de furnizorul lor.
+• Conversații în fir cu citire, răspuns, redirecționare ca atașament, căutare în fir și imprimarea întregului fir.
+• Dosare, etichete colorate, expeditori importanți, căutări salvate și recente și operatori (from:, has:attachment, is:unread…).
+• Reguli automate la sosire sau pe e-mailurile existente, amânare, dezactivarea sunetului pe fire, fixarea conversațiilor și mementouri de urmărire.
+• Trimitere programată (inclusiv trimitere imediată), „Anulați trimiterea”, trimitere cu arhivare și coadă de redactare offline.
+• Semnături multiple, șabloane de răspuns salvate, aliasuri de expeditor și răspuns automat de concediu.
+• Căsuțe partajate și delegate cu permisiuni de citire și trimitere.
+• Editor de text formatat cu atașamente din Drive fără duplicarea fișierelor, redimensionare foto, tragere și avertizare pentru adrese externe.
+• Conținut extern blocat implicit, contor de trackere, avertizări de linkuri înșelătoare și dezabonare dintr-un clic de la liste.
+• Autentificarea expeditorului (SPF, DKIM, DMARC) și e-mailurile semnate (PGP și S/MIME) verificate și semnalate; antete brute și vizualizare .eml original.
+• Căsuță opțională în seiful criptat post-cuantic, cu operatori de căutare, reguli și integrare cu Drive.
+• Conturi externe în Mail: conectați Gmail, Outlook, Yahoo, iCloud, IMAP și POP3 alături de căsuța dvs. Sytue.
+• Acces și din Thunderbird, Outlook, Apple Mail sau telefon, cu parole de aplicație.
+• Previzualizare inline a atașamentelor, descărcarea tuturor atașamentelor ca ZIP și copierea codurilor de verificare dintr-un clic.
+• Adrese ca etichete cu Contacts la un clic, trecere automată în BCC la multe persoane și avertizare dacă scrieți „atașat” fără atașament.
+• Ordine în căsuță: curățați toate e-mailurile de la un expeditor, vedeți ce ocupă cel mai mult spațiu și mutați sau descărcați în lot.
+
+Criptare în tranzit (TLS 1.3). Infrastructura Sytue se află în UE. Locația serviciilor externe depinde de furnizorul lor.

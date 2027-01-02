@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Daniel Delgado Ramos
+name: sytue-mail
+base: core24
+adopt-info: sytue-mail
+grade: stable
+confinement: strict
+website: https://sytue.eu
+source-code: https://github.com/thinkddr/sytue-suite
+issues: https://github.com/thinkddr/sytue-suite/issues
+contact: https://sytue.eu
+
+platforms:
+  amd64:
+  arm64:
+
+apps:
+  sytue-mail:
+    command: bin/sytue-mail
+    desktop: usr/share/applications/eu.sytue.mail.desktop
+    extensions: [gnome]
+    plugs:
+      - network
+      - network-bind
+      - opengl
+      - password-manager-service
+      - home
+
+parts:
+  sytue-mail:
+    plugin: dump
+    source:
+      - on amd64: https://github.com/thinkddr/sytue-suite/releases/download/v__SYTUE_VERSION__/sytue-mail-linux-tienda-amd64.tar.xz
+      - on arm64: https://github.com/thinkddr/sytue-suite/releases/download/v__SYTUE_VERSION__/sytue-mail-linux-tienda-arm64.tar.xz
+    source-checksum:
+      - on amd64: sha256/__SYTUE_SHA256_AMD64__
+      - on arm64: sha256/__SYTUE_SHA256_ARM64__
+    parse-info:
+      - usr/share/metainfo/eu.sytue.mail.metainfo.xml
+    override-build: |
+      src=sytue-mail; [ -d "$src" ] || src=.
+      install -Dm755 "$src"/bin/sytue-mail "$CRAFT_PART_INSTALL/bin/sytue-mail"
+      install -Dm644 "$src"/share/applications/eu.sytue.mail.desktop "$CRAFT_PART_INSTALL/usr/share/applications/eu.sytue.mail.desktop"
+      install -Dm644 "$src"/share/icons/hicolor/512x512/apps/eu.sytue.mail.png "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/512x512/apps/eu.sytue.mail.png"
+      install -Dm644 "$src"/share/metainfo/eu.sytue.mail.metainfo.xml "$CRAFT_PART_INSTALL/usr/share/metainfo/eu.sytue.mail.metainfo.xml"
+      craftctl set version="__SYTUE_VERSION__"

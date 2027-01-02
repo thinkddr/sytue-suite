@@ -850,3 +850,101 @@ func TestLoQueNoSePuedeUnirNiPartir(t *testing.T) {
 		t.Error("parte por demasiados sitios")
 	}
 }
+
+// Enlazar textos de páginas distintas los encadena, refluye el texto que sobra a la página
+// siguiente copiando la fuente si hace falta, y permite soltarlos después.
+func TestEnlazarTextosDePaginasDistintas(t *testing.T) {
+	t.Parallel()
+	p0 := hojaDeTexto(t, lineas("F1", 12, 50, 700, 14, "Primera linea", "segunda linea"), "", "")
+	p1 := hojaDeTexto(t, lineas("F5", 12, 50, 700, 14, "tercera linea", "cuarta linea"), "", "",
+		"<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>")
+	e := NuevoEnsambladorPDF()
+	if err := e.AnadirPagina(p0, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.AnadirPagina(p1, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := e.Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := reabrir(t, raw)
+	t0, err := d.TextosDeLaPagina(0)
+	if err != nil || len(t0) != 1 {
+		t.Fatalf("pág 0: %+v, err=%v", t0, err)
+	}
+	t1, err := d.TextosDeLaPagina(1)
+	if err != nil || len(t1) != 1 {
+		t.Fatalf("pág 1: %+v, err=%v", t1, err)
+	}
+
+	// Enlazar el bloque de la página 0 con el de la página 1.
+	enlazadoRaw, err := CambiarTextoPuestoPDF(d, CambioDeTextoPuesto{
+		Pagina:  0,
+		Paginas: []int{0, 1},
+		IDs:     []string{t0[0].ID, t1[0].ID},
+		Hacer:   hacerEnlazar,
+	})
+	if err != nil {
+		t.Fatalf("enlazar entre páginas: %v", err)
+	}
+	d = reabrir(t, enlazadoRaw)
+	t0, _ = d.TextosDeLaPagina(0)
+	t1, _ = d.TextosDeLaPagina(1)
+	if t0[0].Cadena != t0[0].ID || t0[0].Lugar != 1 || t0[0].PaginaCadena != nil {
+		t.Fatalf("pág 0 enlazada: %+v", t0[0])
+	}
+	if t1[0].Cadena != t0[0].ID || t1[0].Lugar != 2 || t1[0].PaginaCadena == nil || *t1[0].PaginaCadena != 0 {
+		t.Fatalf("pág 1 enlazada: %+v", t1[0])
+	}
+
+	// Escribir más texto en la página 0 hace que el sobrante pase a la página 1 (copiando Helvetica).
+	masTexto := "Primera linea ampliada con muchas palabras adicionales para desbordar hacia la pagina siguiente"
+	masRaw, err := CambiarTextoPuestoPDF(d, CambioDeTextoPuesto{
+		Pagina: 0,
+		IDs:    []string{t0[0].ID},
+		Texto:  &masTexto,
+	})
+	if err != nil {
+		t.Fatalf("editar texto enlazado entre páginas: %v", err)
+	}
+	dMas := reabrir(t, masRaw)
+	m0, _ := dMas.TextosDeLaPagina(0)
+	m1, _ := dMas.TextosDeLaPagina(1)
+	if len(m0) != 1 || len(m1) != 1 {
+		t.Fatalf("esperaba 1 bloque en cada página, hay %d y %d", len(m0), len(m1))
+	}
+	if !strings.Contains(m1[0].Texto, "desbordar") && !strings.Contains(m1[0].Texto, "siguiente") {
+		t.Errorf("el texto no refluyó a la página 1: pág0=%q pág1=%q", m0[0].Texto, m1[0].Texto)
+	}
+	if m1[0].Cadena != m0[0].ID || m1[0].PaginaCadena == nil || *m1[0].PaginaCadena != 0 {
+		t.Errorf("se perdió la cadena entre páginas tras refluir: pág0=%+v pág1=%+v", m0[0], m1[0])
+	}
+
+	// Soltar el enlace desde la página 1 desliga los dos bloques.
+	sueltoRaw, err := CambiarTextoPuestoPDF(d, CambioDeTextoPuesto{
+		Pagina: 1,
+		IDs:    []string{t1[0].ID},
+		Hacer:  hacerSoltar,
+	})
+	if err != nil {
+		t.Fatalf("soltar entre páginas: %v", err)
+	}
+	dSuelto := reabrir(t, sueltoRaw)
+	s0, _ := dSuelto.TextosDeLaPagina(0)
+	s1, _ := dSuelto.TextosDeLaPagina(1)
+	if s0[0].Cadena != "" || s1[0].Cadena != "" || s1[0].PaginaCadena != nil {
+		t.Errorf("tras soltar siguen enlazados: pág0=%+v pág1=%+v", s0[0], s1[0])
+	}
+
+	// Unir textos de páginas distintas sigue rechazándose con errTextosAparte.
+	if _, err := CambiarTextoPuestoPDF(dSuelto, CambioDeTextoPuesto{
+		Pagina:  0,
+		Paginas: []int{0, 1},
+		IDs:     []string{s0[0].ID, s1[0].ID},
+		Hacer:   hacerUnir,
+	}); !errors.Is(err, errTextosAparte) {
+		t.Errorf("unir entre páginas dio %v, esperaba errTextosAparte", err)
+	}
+}

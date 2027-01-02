@@ -10,6 +10,8 @@ import (
 	"image/color"
 	"image/png"
 	"testing"
+
+	"git.sytue.eu/sytue/one/apps/fyne/editor/dibujo"
 )
 
 // pngGrande es un PNG de verdad de 7000×7000 (49 MP, por encima de MaxPixeles) que
@@ -28,7 +30,7 @@ func pngGrande(t *testing.T) string {
 // barrera de tamaño común antes de reservar los píxeles (Docus, en su paquete).
 func TestUnaImagenIncrustadaEnormeNoSeDescodifica(t *testing.T) {
 	bomba := pngGrande(t)
-	if _, ok := imagenDe(bomba); ok {
+	if _, ok := dibujo.Imagen(bomba); ok {
 		t.Error("Diapos descodificó una imagen de 49 MP")
 	}
 }

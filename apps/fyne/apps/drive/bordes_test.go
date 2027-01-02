@@ -109,19 +109,15 @@ func TestLosBotonesDeTextoConBordeLoEnseñan(t *testing.T) {
 	}
 }
 
-// TestElPieDeCargaVaSobreLaHoja: el «Cargando más…» de debajo de la lista es la hoja,
-// como en la web (`bg-[var(--sytue-sheet-bg)]`).
-//
-// VISTO EN ROJO (2026-11-06): con `bg`, sobre papel salía una franja gris dentro de la
-// hoja blanca.
+// TestElPieDeCargaVaSobreLaHoja: el «Cargando más…» de debajo de la lista lleva el
+// fondo de la página, como en la web (`bg-bg`).
 func TestElPieDeCargaVaSobreLaHoja(t *testing.T) {
-	tema.ElegirForma("marco")
 	tema.ElegirCromo(tema.CromoPapel)
-	t.Cleanup(func() { tema.ElegirCromo(""); tema.FormaDeLosGuardianes() })
+	t.Cleanup(func() { tema.ElegirCromo("") })
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	e := NuevoExplorador(traductor(t))
 	pie := e.pieCargando(v).(*fyne.Container)
-	if got, quiero := pie.Objects[0].(*canvas.Rectangle).FillColor, color.Color(tema.Color("sheet-bg", v)); got != quiero {
+	if got, quiero := pie.Objects[0].(*canvas.Rectangle).FillColor, color.Color(tema.Color(ui.FondoHoja, v)); got != quiero {
 		t.Errorf("el pie va sobre %v y no sobre la hoja %v", got, quiero)
 	}
 }

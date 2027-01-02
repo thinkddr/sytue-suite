@@ -4,12 +4,17 @@
 package sesion
 
 import (
+	"bytes"
 	"context"
 	"net/http"
 	"testing"
 	"time"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/auth"
+	"git.sytue.eu/sytue/one/apps/nucleo/recoverywrap"
+	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
 // conTarea registra una tarea de mentira para «fotos» y la quita al acabar.
@@ -70,5 +75,73 @@ func TestTareaSinVentanaSinSesion(t *testing.T) {
 	conTarea(t, func(context.Context, EnFondo) Resultado { corrio = true; return Nuevos })
 	if r := TareaSinVentana(t.Context(), fotosSinVentana); r != SinCambios || corrio {
 		t.Fatalf("sin sesión: %v, corrió %v", r, corrio)
+	}
+}
+
+// TestEnFondoAbrirTrabajoPrivado: una tarea sin ventana captura el testigo de trabajo,
+// abre el diario cifrado de la bóveda de Photos con la clave de desbloqueo intacta en Auth,
+// y su HTTP vinculado deja de entregar tokens en cuanto se pausa el testigo (cierre de sesión).
+func TestEnFondoAbrirTrabajoPrivado(t *testing.T) {
+	nuevoBancoSinVentana(t)
+	clave := bytes.Repeat([]byte{9}, recoverywrap.UnlockKeyLen)
+	soltar, err := ajustes.CerrojoSesion(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok := auth.Tokens{
+		Refresh: "r-ana", Subject: "ana", Organizacion: "acme",
+		Expiry:     time.Now().Add(time.Hour),
+		Desbloqueo: &auth.Desbloqueo{Clave: clave},
+	}
+	if err := oidcDe(apexSinVentana, true).Almacen().Guardar(tok); err != nil {
+		soltar()
+		t.Fatal(err)
+	}
+	soltar()
+
+	var comprobado bool
+	tareasMu.Lock()
+	anterior, teniaAnterior := tareas["photos"]
+	tareasMu.Unlock()
+	t.Cleanup(func() {
+		tareasMu.Lock()
+		if teniaAnterior {
+			tareas["photos"] = anterior
+		} else {
+			delete(tareas, "photos")
+		}
+		tareasMu.Unlock()
+	})
+	RegistrarTareaEnFondo("photos", func(ctx context.Context, f EnFondo) Resultado {
+		if f.Auth == nil || f.Almacen == nil {
+			t.Fatal("EnFondo sin Auth o sin Almacen")
+		}
+		gotClave, _ := f.Auth.Desbloqueo()
+		if !bytes.Equal(gotClave, clave) {
+			t.Fatal("la sesión sin ventana no conserva la clave de desbloqueo")
+		}
+		trabajo, err := f.AbrirTrabajoPrivado(ctx, "drive")
+		if err != nil {
+			t.Fatalf("AbrirTrabajoPrivado falló: %v", err)
+		}
+		wantScope := storage.Scope{Tenant: "acme", Subject: "ana", Product: "drive"}
+		if trabajo.Scope != wantScope || trabajo.Journal == nil || !trabajo.Journal.Encrypted() {
+			t.Fatalf("trabajo privado incompleto: scope=%+v journal=%v", trabajo.Scope, trabajo.Journal)
+		}
+		if tok, err := trabajo.HTTP.AccessToken(ctx); err != nil || tok != "acceso-ana" {
+			t.Fatalf("HTTP vinculado falló con testigo activo: %q %v", tok, err)
+		}
+		if err := trabajo.Witness.Pausar(ctx, true); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := trabajo.HTTP.AccessToken(ctx); err == nil {
+			t.Fatal("HTTP vinculado siguió dando token con el testigo pausado")
+		}
+		comprobado = true
+		return Nuevos
+	})
+
+	if r := TareaSinVentana(t.Context(), SinVentana{Bundle: "eu.sytue.photos", Producto: "photos", Zona: time.UTC}); r != Nuevos || !comprobado {
+		t.Fatalf("resultado=%v comprobado=%v", r, comprobado)
 	}
 }

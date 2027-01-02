@@ -97,7 +97,7 @@ func TestSinSieveLaFilaNoAparece(t *testing.T) {
 	}
 }
 
-// La conectada no cambia: con *api.Mail (aquí, el servicio falso sin la interfaz) la
+// La conectada no cambia: con *api.Mail (aquí, el servicio falso sin MailRespuestas) la
 // fila sale siempre y se lee del servicio.
 func TestSinLaInterfazTodoComoSiempre(t *testing.T) {
 	s := servicioConTodas()

@@ -116,7 +116,7 @@ func TestElResumenSeEligeEnSuMenuYSeRecuerda(t *testing.T) {
 	if e := elementoMenu(t, p.MenuResumen(), "Suma: 3"); e.Inerte {
 		t.Error("con tres elegidas, la suma ya se puede quitar")
 	}
-	guarda(t, w.Canvas().Capture()) // con `SYTUE_CAPTURA`, el menú abierto
+	guardaLienzo(t, w.Canvas()) // con `SYTUE_CAPTURA`, el menú abierto
 	p.MenuResumen().Cerrar()
 
 	otro := lienzoTraducido(t)
@@ -149,9 +149,9 @@ func TestLaBarraFxSeDespliegaYSeRecuerda(t *testing.T) {
 	if !b.Desplegada() || b.ed != b.eds[1] || !b.ed.MultiLine {
 		t.Fatal("el ▾ no despliega la barra en el campo de varias líneas")
 	}
-	if b.Size().Height != AltoBarraDesplegada || c.Rejilla.Position().Y != AltoBarraDesplegada {
+	if b.Size().Height != AltoBarraDesplegada || c.ventana.marco.Position().Y != AltoBarraDesplegada {
 		t.Errorf("desplegada mide %v y la rejilla empieza en %v; las dos tienen que ser %v",
-			b.Size().Height, c.Rejilla.Position().Y, AltoBarraDesplegada)
+			b.Size().Height, c.ventana.marco.Position().Y, AltoBarraDesplegada)
 	}
 	if b.ed.Texto() != strings.Replace(largo, "SUM", "SUMA", 1) || b.boton.Rotulo != "Recoger la barra de fórmulas" {
 		t.Errorf("desplegada lleva %q y su ▴ dice %q", b.ed.Texto(), b.boton.Rotulo)
@@ -163,7 +163,7 @@ func TestLaBarraFxSeDespliegaYSeRecuerda(t *testing.T) {
 	if got := b.ed.CursorTextOffset(); got != n || b.ed.CursorRow == 0 {
 		t.Errorf("el cursor pedido en %d cae en %d (fila visual %d)", n, got, b.ed.CursorRow)
 	}
-	guarda(t, w.Canvas().Capture()) // con `SYTUE_CAPTURA`, la barra desplegada
+	guardaLienzo(t, w.Canvas()) // con `SYTUE_CAPTURA`, la barra desplegada
 
 	// Se recuerda: otro libro la abre desplegada.
 	if otro := lienzoTraducido(t); !otro.Barra.Desplegada() {
@@ -197,7 +197,7 @@ func TestLaBarraFxSeDespliegaYSeRecuerda(t *testing.T) {
 	}
 
 	test.Tap(b.boton)
-	if b.Desplegada() || b.ed != b.eds[0] || c.Rejilla.Position().Y != AltoBarra {
+	if b.Desplegada() || b.ed != b.eds[0] || c.ventana.marco.Position().Y != AltoBarra {
 		t.Error("el ▴ no recoge la barra")
 	}
 	if fxDesplegadaRecordada() {

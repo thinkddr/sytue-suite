@@ -123,14 +123,14 @@ func TestLaCintaFormateaLaCaja(t *testing.T) {
 
 // TestLosBloquesDeTextoSonLosDeLaHoja fija los tamaños, pesos y márgenes de `BOX_CSS`
 // sobre el modelo de texto enriquecido: un titular sin margen, un párrafo con su 0,3 em,
-// la lista con el suyo al final, el `text-align` y el `line-height` que deja la cinta, y
-// ni viñeta ni número (el reset de Tailwind).
+// la lista con el suyo al final y sus viñetas o números, y el `text-align` y el `line-height`
+// que deja la cinta.
 //
 // VISTO EN ROJO (2026-09-24, en el frontal): con la hoja del folio en vez de la de la
-// caja, el h1 salía a 32 px con 11,2 de margen, el cuerpo a 16 y la lista con su «•».
+// caja, el h1 salía a 32 px con 11,2 de margen y el cuerpo a 16.
 func TestLosBloquesDeTextoSonLosDeLaHoja(t *testing.T) {
 	bs := rico.ParseCon(`<h1 style="text-align: center;">T&iacute;tulo</h1><p>uno<p style="line-height: 1.5">dos`+
-		`<ul><li>a</li><li>b</li></ul><h3>tres</h3>`, hojaCaja(tinta, "", "")).Bloques()
+		`<ul><li>a</li><li>b</li></ul><h3>tres</h3><ol><li>c</li></ol>`, hojaCaja(tinta, "", "")).Bloques()
 	m := tamCuerpo * margenBloque
 	quiero := []struct {
 		texto        string
@@ -139,13 +139,15 @@ func TestLosBloquesDeTextoSonLosDeLaHoja(t *testing.T) {
 		abajo        float32
 		al           rico.Alineacion
 		interlineado float32
+		marca        string
 	}{
-		{"Título", 44, 700, 0, rico.Centro, interlineado},
-		{"uno", 20, 400, m, rico.Izquierda, interlineado},
-		{"dos", 20, 400, m, rico.Izquierda, 1.5},
-		{"a", 20, 400, 0, rico.Izquierda, interlineado},
-		{"b", 20, 400, m, rico.Izquierda, interlineado},
-		{"tres", 24, 600, 0, rico.Izquierda, interlineado},
+		{"Título", 44, 700, 0, rico.Centro, interlineado, ""},
+		{"uno", 20, 400, m, rico.Izquierda, interlineado, ""},
+		{"dos", 20, 400, m, rico.Izquierda, 1.5, ""},
+		{"a", 20, 400, 0, rico.Izquierda, interlineado, "•"},
+		{"b", 20, 400, m, rico.Izquierda, interlineado, "•"},
+		{"tres", 24, 600, 0, rico.Izquierda, interlineado, ""},
+		{"c", 20, 400, m, rico.Izquierda, interlineado, "1."},
 	}
 	if len(bs) != len(quiero) {
 		t.Fatalf("salen %d bloques y son %d", len(bs), len(quiero))
@@ -153,7 +155,7 @@ func TestLosBloquesDeTextoSonLosDeLaHoja(t *testing.T) {
 	for i, q := range quiero {
 		b := bs[i]
 		if b.Texto() != q.texto || b.Base.Tamano != q.tam || b.Base.Peso != q.peso || b.Abajo != q.abajo || b.Arriba != 0 ||
-			b.Base.Alineacion != q.al || b.Base.Interlineado != q.interlineado || b.Marca != "" || b.Base.Color != tinta {
+			b.Base.Alineacion != q.al || b.Base.Interlineado != q.interlineado || b.Marca != q.marca || b.Base.Color != tinta {
 			t.Errorf("bloque %d: %q a %v/%v, margen %v, alineación %v, interlineado %v, marca %q\n  quiero %+v",
 				i, b.Texto(), b.Base.Tamano, b.Base.Peso, b.Abajo, b.Base.Alineacion, b.Base.Interlineado, b.Marca, q)
 		}

@@ -56,6 +56,7 @@ func unreadOf(ctx context.Context, t *testing.T, st *store.Store, teamID, channe
 }
 
 func TestPinsFlowAndAuthorization(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -115,6 +116,7 @@ func TestPinsFlowAndAuthorization(t *testing.T) {
 }
 
 func TestSavesFlowAndAccessFilter(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -200,6 +202,7 @@ func TestSavesFlowAndAccessFilter(t *testing.T) {
 }
 
 func TestMarkUnreadRecomputesBadge(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")

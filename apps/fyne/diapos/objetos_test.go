@@ -18,7 +18,9 @@ import (
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
+	"git.sytue.eu/sytue/one/apps/fyne/editor/dibujo"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/figuras"
 )
 
 // pngDe es un PNG de w×h de un color, como dataURL.
@@ -244,7 +246,7 @@ func conImagen(t *testing.T) string {
 func TestReemplazarUnaImagenConservaLoDemas(t *testing.T) {
 	e, _, _ := montar(t, conImagen(t))
 	e.SeleccionarSolo("i")
-	e.recortarImagen(0, "i", RecorteImagen{L: .25})
+	e.recortarImagen(0, "i", dibujo.Recorte{L: .25})
 	antes := *e.m.caja(0, "i")
 	otra := pngDe(t, 50, 50, color.NRGBA{B: 200, A: 255})
 	e.reemplazarImagen("i", otra)
@@ -275,11 +277,11 @@ func TestRecortarNoTocaElOriginal(t *testing.T) {
 	if v := campo(t, e, "image.crop.top").Texto(); v != "12,5" {
 		t.Errorf("el campo enseña %q", v)
 	}
-	i := slices.IndexFunc(buscar[*botonPanel](e.panel), func(b *botonPanel) bool { return b.AccessibilityLabel() == e.t("image.crop.reset") })
+	i := slices.IndexFunc(buscar[*editor.BotonPanel](e.panel), func(b *editor.BotonPanel) bool { return b.AccessibilityLabel() == e.t("image.crop.reset") })
 	if i < 0 {
 		t.Fatal("no hay «Quitar recorte»")
 	}
-	test.Tap(buscar[*botonPanel](e.panel)[i])
+	test.Tap(buscar[*editor.BotonPanel](e.panel)[i])
 	if e.m.caja(0, "i").Recorte != nil {
 		t.Error("quitar el recorte lo deja")
 	}
@@ -337,11 +339,11 @@ func TestElAspectoDelGraficoDesdeSuPanel(t *testing.T) {
 	if !cierto(g().Etiquetas) {
 		t.Error("la casilla no pone las etiquetas")
 	}
-	ponerColorDeSerie(g(), 1, "#123456")
-	if !slices.Equal(g().Colores, []string{"", "#123456"}) || ColorDeSerie(g(), 0) != seriesGrafico[0] {
+	g().PonerColor(1, "#123456")
+	if !slices.Equal(g().Colores, []string{"", "#123456"}) || figuras.ColorDeSerie(g(), 0) != figuras.Series[0] {
 		t.Errorf("los colores quedan en %q", g().Colores)
 	}
-	ponerColorDeSerie(g(), 1, seriesGrafico[1]) // el suyo: no se escribe
+	g().PonerColor(1, figuras.Series[1]) // el suyo: no se escribe
 	if g().Colores != nil {
 		t.Errorf("el color de serie se ha escrito: %q", g().Colores)
 	}
@@ -406,7 +408,7 @@ func TestBuscarYReemplazarEnTodaLaPresentacion(t *testing.T) {
 	if len(b.resaltes(0)) != 1 || len(b.resaltes(1)) != 1 {
 		t.Error("no se marcan las cajas con coincidencias")
 	}
-	guarda(t, "buscar.png", w.Canvas().Capture())
+	guardaLienzo(t, "buscar.png", w.Canvas())
 	b.IrACoincidencia(2)
 	if e.activa != 1 {
 		t.Errorf("la tercera está en la segunda diapositiva, y enseña la %d", e.activa+1)

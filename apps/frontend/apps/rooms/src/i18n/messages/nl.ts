@@ -7,10 +7,26 @@ import type { en } from './en.js';
 
 export const nl: AppCatalog<typeof en> = {
   'matrix.notYetEncrypted': 'Nog niet beschikbaar in end-to-end versleutelde gesprekken.',
-  'external.title': 'Externe kanalen',
+  'external.title': 'Gekoppelde apps',
   'external.body':
-    'Lees en antwoord in Slack, Teams en Google Chat. De aanbieder verwerkt deze berichten; ze gebruiken geen end-to-end-versleuteling van Rooms.',
+    'Lees en antwoord in Slack, Zoom, Teams en Google Chat. De aanbieder verwerkt deze berichten; ze gebruiken geen end-to-end-versleuteling van Rooms.',
+  'external.linked': 'Account gekoppeld',
+  'external.chatUnavailable':
+    'Gesprekken laden is mislukt. Controleer of je account toegang heeft tot {provider} of voeg een ander account toe.',
   'external.addAccount': 'Account toevoegen',
+  'external.readChannels': 'Kanalen lezen toestaan',
+  'external.allChannels': 'Alle kanalen',
+  'external.zoom.assistance': 'Hulp en ondersteuning',
+  'external.zoom.help': 'Zoom in Rooms',
+  'external.zoom.start':
+    'Je hebt een Zoom-account nodig. Kies bij de gekoppelde apps Zoom voor directe berichten of videogesprekken. Meld je aan en geef Sytue One toegang.',
+  'external.zoom.use':
+    'Open een contact of kanaal om een bericht te sturen of bestanden bij te voegen. Rooms toont chats van de afgelopen 28 dagen. Zoom verwerkt berichten en bestanden.',
+  'external.zoom.support':
+    'Vertel ons bij welke stap het misging en welk apparaat je gebruikt. Laat wachtwoorden en privéberichten weg.',
+  'external.zoom.body': 'Maak met je eigen Zoom-account een Zoom-link en deel die waar je wilt.',
+  'external.zoom.unknown':
+    'De vergadering is mogelijk aangemaakt. Controleer Zoom voordat je een nieuwe maakt.',
   'external.unavailable': 'De verbinding met {provider} is nog niet ingesteld.',
   'external.open': 'Gesprek openen',
   'external.protection': '{provider} · geen end-to-end-versleuteling van Rooms',

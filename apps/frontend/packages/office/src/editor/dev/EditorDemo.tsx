@@ -15,6 +15,7 @@
 import type { JSX } from 'preact';
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import { DialogosDelEditor, ToastProvider } from '@sytue/ui';
+import { EcuacionDialog } from '../dialogs/EcuacionDialog';
 import type { DocKind, DocumentMeta } from '@sytue/api-clients';
 import type { Locale } from '@sytue/i18n';
 import { docsT } from '../../i18n';
@@ -231,6 +232,7 @@ export function EditorDemo(props: {
     sendCursor: nada,
     comments: COMENTARIOS,
     addComment: nadaAsync,
+    importComments: nadaAsync,
     resolveComment: nadaAsync,
     removeComment: nadaAsync,
     versions: [],
@@ -238,6 +240,7 @@ export function EditorDemo(props: {
     createVersion: nadaAsync,
     restoreVersion: nadaAsync,
     exportAs: nadaAsync,
+    print: nadaAsync,
     saveNow: nada,
     sourceRef: '',
     soloLectura: props.soloLectura,
@@ -273,6 +276,7 @@ export function EditorDemo(props: {
           </div>
         </EditorCtx.Provider>
       </EditorI18nCtx.Provider>
+      {ui.ecuacion && <EcuacionDialog ctx={ctx} onClose={() => setUi({ ecuacion: false })} />}
       <DialogosDelEditor />
     </ToastProvider>
   );

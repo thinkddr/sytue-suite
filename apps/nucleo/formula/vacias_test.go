@@ -12,6 +12,7 @@ import (
 // de largo es #CIRC!. Bajando por recursión, una hoja de un millón de filas se comía la pila,
 // y en Go eso no se puede capturar: cierra la app.
 func TestUnaCadenaLargaDeFormulasNoSeComeLaPila(t *testing.T) {
+	t.Parallel()
 	const n = 60_000
 	e := New(Options{})
 	e.SetCellAt("Hoja1", 0, 0, "1")
@@ -34,6 +35,7 @@ func TestUnaCadenaLargaDeFormulasNoSeComeLaPila(t *testing.T) {
 // devuelve da 0. El resto de lo que cambia con ella lo comprueban las trazas de
 // packages/formula/src/vacias-matrices.test.ts.
 func TestLaCeldaVaciaNoSaleDelMotor(t *testing.T) {
+	t.Parallel()
 	e := New(Options{})
 	for a1, raw := range map[string]string{
 		"B1": "=A1", "B2": "=IF(TRUE,A1,1)", "C1": "=SORT(A1:A3)", "D1": "=A1&\"\"", "E1": "=LET(x,A1,x)",

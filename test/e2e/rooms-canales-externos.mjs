@@ -8,6 +8,7 @@ import {
   assertWizardLayout,
   assertWizardAccessibility,
   describeWizardState,
+  connectedApp,
   openWizardFixture,
 } from "./lib/wizard-checks.mjs";
 
@@ -253,24 +254,13 @@ async function mount(provider, options = {}) {
     },
   );
   await openWizardFixture(page, `${BASE}?lang=en`);
-  const botonExternos = page.getByRole("button", {
-    name: "External channels",
-    exact: true,
-  });
-  await botonExternos.waitFor({ timeout: 60000 });
-  await botonExternos.click();
-  const dialog = page.getByRole("dialog", {
-    name: "External channels",
-    exact: true,
-  });
-  await expect(dialog).toBeVisible();
-  await dialog
-    .getByText(options.meetings?.length ? "Google Meet meeting" : info.name, {
-      exact: true,
-    })
-    .click();
-  await dialog.getByRole("button", { name: "Continue", exact: true }).click();
-  return { context, page, dialog, state, errors, provider, info };
+  const { dialog, button } = await connectedApp(
+    page,
+    options.meetings?.length ? "Video meetings" : "Direct messages",
+    options.meetings?.length ? "Google Meet" : info.name,
+  );
+  if (options.available !== false) await button.click();
+  return { context, page, dialog, button, state, errors, provider, info };
 }
 async function waitForConsentReturn(ui) {
   await ui.page.waitForURL(
@@ -280,14 +270,7 @@ async function waitForConsentReturn(ui) {
   );
 }
 async function open(ui) {
-  if (ui.state.connected) {
-    await ui.dialog
-      .getByText(`${ui.info.name} · Sytue`, { exact: true })
-      .click();
-    await ui.dialog
-      .getByRole("button", { name: "Continue", exact: true })
-      .click();
-  } else {
+  if (!ui.state.connected) {
     await ui.dialog
       .getByRole("button", { name: `Continue in ${ui.info.name}`, exact: true })
       .click();
@@ -295,23 +278,15 @@ async function open(ui) {
     expect(ui.state.visits).toEqual([ui.provider]);
     expect(new URL(ui.page.url()).searchParams.has("instance")).toBe(false);
   }
+  // Una sola cuenta vinculada abre sus canales directamente, también tras el consentimiento.
   await expect(
-    ui.dialog.getByRole("heading", {
-      name: "Choose the channels",
-      exact: true,
-    }),
+    ui.dialog.getByText(`${ui.info.name} · Sytue`, { exact: true }),
   ).toBeVisible();
-  await ui.dialog
-    .getByLabel(`${ui.info.name} channel`, { exact: true })
-    .selectOption(ui.info.remote);
-  await ui.dialog
-    .getByRole("button", { name: "Continue", exact: true })
-    .click();
+  const channel = ui.dialog.getByRole("button", { name: /\bgeneral$/ });
+  await expect(channel).toBeEnabled();
   await assertWizardLayout(ui);
   await assertWizardAccessibility(ui);
-  await ui.dialog
-    .getByRole("button", { name: "Open conversation", exact: true })
-    .click();
+  await channel.click();
   ui.dialog = ui.page.getByRole("dialog", { name: "general", exact: true });
   await expect(
     ui.dialog.getByText("An external message", { exact: true }),
@@ -585,12 +560,10 @@ try {
           { exact: true },
         ),
       ).toBeVisible();
+      await expect(ui.button).toBeDisabled();
       await expect(
-        ui.dialog.getByRole("button", {
-          name: "Continue in Slack",
-          exact: true,
-        }),
-      ).toBeDisabled();
+        ui.dialog.getByRole("button", { name: "Continue in Slack", exact: true }),
+      ).toHaveCount(0);
       expect(ui.state.visits).toEqual([]);
     },
     { available: false },

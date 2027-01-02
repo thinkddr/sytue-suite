@@ -1,11 +1,11 @@
-Des tables liées pour suivre clients, commandes ou stocks, avec droits d’accès et historique de chaque modification.
+Données externes, tables liées et rapports interactifs, avec droits d’accès et historique complet.
 
-• Clients, commandes ou stocks dans des tables liées, sans rien connaître aux bases de données.
-• Partagez avec votre organisation, avec le rôle de votre choix.
-• Chaque modification est enregistrée : qui l’a faite et quelle était la valeur précédente.
-• Vos données restent dans l’UE et vous les exportez quand vous voulez.
-• Tables avec champs texte, nombre, date, case à cocher, choix unique et choix multiple.
+• Droits par rôle, historique complet des modifications et export ouvert — vos données restent dans l’UE.
+• Tables avec champs typés (texte, nombre, date, case à cocher, choix unique/multiple, pièce jointe, note) et champs calculés par formule.
 • Relations entre tables : liez une commande à son client et la base de données refuse de rompre le lien.
+• Vues enregistrées en grille, tableau, galerie et graphique, avec tri multicolonne, filtres de date relatifs, groupes pliables, couleurs de ligne et totaux par colonne.
+• Connexions en lecture seule à jetons révocables pour interroger tables et vues directement depuis Sytue Calcus et Sytue Webs.
 • Droits par base et par table : propriétaire, éditeur, commentateur et lecteur.
+• Journal d’audit de chaque modification : qui, quel enregistrement et quel champ, avant et après.
 
 Chiffrement en transit (TLS 1.3). L’infrastructure de Sytue se trouve dans l’UE. La localisation des services externes dépend de leur fournisseur.

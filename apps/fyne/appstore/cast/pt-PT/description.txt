@@ -1,17 +1,20 @@
 Vídeo a pedido e em direto: carregar, emitir e partilhar, na UE.
 
-• Carregue um vídeo e é transcodificado em várias qualidades para qualquer ecrã.
-• Entre em direto a partir de um programa de emissão, do navegador ou da aplicação.
+• Carregue um vídeo, escolha as qualidades e converta para 8 formatos.
+• Emita em direto a partir de software de transmissão, browser ou aplicação — ou grave e corte sem emitir.
 • Quatro níveis de visibilidade: público, não listado, organização ou pessoas específicas.
-• Chat em direto e comentários, com moderação básica por quem publica.
-• Carregue vídeos até 8 GiB; o original é conservado.
-• Direto a partir de um programa de emissão por RTMP, com uma chave de emissão por pessoa.
-• Direto a partir do navegador ou da aplicação: câmara e microfone. Partilha de ecrã em navegadores, sistemas de computador e Android compatíveis; indisponível na aplicação iOS/iPadOS.
-• As gravações dos diretos tornam-se vídeos a pedido automaticamente.
-• Uma página inicial pública e um canal por organização, indexáveis.
-• Ligações não listadas, vídeos só para a organização ou acesso a pessoas específicas por @utilizador.
-• Chat em direto e comentários em fio, moderados por quem publica e pela administração da organização.
+• Capítulos, legendas, notas com marca de tempo, chat em direto e comentários moderados.
+• Carregue vídeos até 8 GiB com fila e progresso, escolhendo as qualidades de transcodificação e a estimativa de espaço mantendo sempre o original.
+• Transfira o original ou converta vídeos para MP4, WebM, MOV, MKV, GIF, MP3, M4A ou Opus.
+• Capítulos na barra, marcas de tempo clicáveis, avanço fotograma a fotograma, repetição de segmento, guardar ou copiar um fotograma e partilhar a partir de um momento.
+• Emissão em direto a partir de software de transmissão via RTMP, com chave pessoal renovável a qualquer momento.
+• Emita em direto a partir do browser ou da aplicação com seletor de câmara/microfone e medidor de nível, ou grave sem emitir e corte antes de publicar.
+• Partilha de ecrã em browsers, computadores e Android compatíveis; as gravações de diretos tornam-se automaticamente vídeos a pedido.
+• Página inicial pública e canal indexável por organização.
+• Ligações não listadas, vídeos exclusivos da organização ou acesso para pessoas específicas por @utilizador.
+• Chat em direto e comentários em fio com marca de tempo (pesquisáveis e ordenáveis), moderados por quem publica e pela administração da organização.
+• Biblioteca pessoal: continuar a ver, lista «Ver mais tarde», notas privadas com marca de tempo, editor de capítulos e gestão de vídeos em lote.
 • O armazenamento conta na sua quota do Sytue Drive; tudo na União Europeia.
-• «Carregar no Cast» a partir do Sytue Drive: uma cópia do vídeo passa para o Cast e o ficheiro fica no Drive.
+• «Carregar para o Cast» a partir do Sytue Drive: uma cópia do vídeo vai para o Cast e o ficheiro permanece no Drive.
 
 Cifrado em trânsito (TLS 1.3). A infraestrutura da Sytue está na UE. A localização dos serviços externos depende do respetivo fornecedor.

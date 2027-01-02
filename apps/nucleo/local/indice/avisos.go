@@ -10,6 +10,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/calendar/event"
 	calendarical "git.sytue.eu/sytue/one/apps/nucleo/calendar/ical"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/avisos"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
 )
 
 // # Los recordatorios con las apps cerradas (HU-06)
@@ -22,7 +23,7 @@ import (
 //
 // Son los mismos que programa cada app, con la misma clave, el mismo texto y el mismo
 // enlace: los de Calendar salen de los VALARM de cada evento, en cada repetición de los
-// próximos 30 días; los de Notepads, el próximo de cada nota.
+// próximos 30 días; los de Notepads, de cada nota y sus repeticiones.
 //
 // Cada aviso se forma con `avisos.DeEvento` y `avisos.DeNota`, las mismas que usan las
 // apps; lo que cambia es de dónde salen las ocurrencias (aquí, de leer el almacén).
@@ -40,13 +41,13 @@ func Avisos(datos string, ahora time.Time) (map[string][]avisos.Aviso, map[strin
 	if filas, err := filasDeNotas(filepath.Join(datos, "Datos", "notes")); err != nil {
 		fallos["notes"] = err
 	} else {
-		out["notes"] = avisosDeNotas(leerNotas(filas))
+		out["notes"] = avisosDeNotas(leerNotas(filas), ahora)
 	}
 	return out, fallos
 }
 
 // avisosDeCalendario son los recordatorios de todas las ocurrencias de la ventana (con
-// una semana más por delante, para el que avisa días antes), como `cmd-local/calendar`.
+// una semana más por delante, para el que avisa días antes), como `local/apps/calendar`.
 func avisosDeCalendario(c calendarioLeido, ahora time.Time) []avisos.Aviso {
 	hasta := ahora.Add(avisos.Ventana)
 	minutos := map[string][]int{} // por objeto: leer el VCALENDAR cuesta, una vez
@@ -66,14 +67,14 @@ func avisosDeCalendario(c calendarioLeido, ahora time.Time) []avisos.Aviso {
 }
 
 func avisoDeOcurrencia(i event.Instance, minutos int) avisos.Aviso {
-	return avisos.DeEvento(i.Event.ID.String(), i.Event.Summary, i.Event.Location, i.Start, i.Event.AllDay, minutos)
+	return avisos.DeEvento(espacio.Esquema("calendar"), i.Event.ID.String(), i.Event.Summary, i.Event.Location, i.Start, i.Event.AllDay, minutos)
 }
 
-// avisosDeNotas es el próximo de cada nota, como `cmd-local/notes`.
-func avisosDeNotas(n notasLeidas) []avisos.Aviso {
+// avisosDeNotas son los de cada nota en la ventana, como `local/apps/notes`.
+func avisosDeNotas(n notasLeidas, ahora time.Time) []avisos.Aviso {
 	out := make([]avisos.Aviso, 0, len(n.recordatorios))
 	for _, r := range n.recordatorios {
-		out = append(out, avisos.DeNota(r.NoteID, n.notas[r.NoteID].Title, r.DueAt, r.AllDay))
+		out = append(out, avisos.DeNotaRepetida(espacio.Esquema("notes"), r.NoteReminder, n.notas[r.NoteID].Title, ahora)...)
 	}
 	return out
 }

@@ -17,11 +17,25 @@ import (
 // errSinEquipos: ni equipo ni conversaciones de fuera; no hay nada que enseñar.
 var errSinEquipos = errors.New("fuentes: rooms sin equipos")
 
+// Salas es de dónde lee Rooms: el servicio (api.Rooms) o, sin cuenta, las notas de este equipo
+// y las cuentas de mensajería que la persona haya puesto (local/chat).
+type Salas interface {
+	Teams(ctx context.Context) ([]api.RoomsTeam, error)
+	Channels(ctx context.Context, equipo string) ([]api.RoomsChannel, error)
+	ExternalChannels(ctx context.Context) ([]api.RoomsChannel, []api.RoomsUnread, error)
+	Unread(ctx context.Context, equipo string) ([]api.RoomsUnread, error)
+}
+
 // Rooms cuenta los canales y lo pendiente con la regla de la lista (api.PendientesRooms:
 // un canal silenciado o con «nada» no suma; con «menciones», solo las menciones) y enseña los
-// canales públicos de la casa. Nunca descifra ni enseña con quién es un directo.
+// canales públicos de la casa; sin cuenta, también las notas de la persona, que son privadas
+// porque son solo suyas (EsNota). Nunca descifra ni enseña con quién es un directo.
 // Peticiones: 2-4.
-func Rooms(_ Comunes, r *api.Rooms) widgets.Fuente {
+func Rooms(_ Comunes, r Salas) widgets.Fuente {
+	propio := sinNotas
+	if n, ok := r.(interface{ EsNota(canal string) bool }); ok {
+		propio = n.EsNota
+	}
 	return func(ctx context.Context) (widgets.Detail, error) {
 		equipos, err := r.Teams(ctx)
 		if err != nil {
@@ -46,14 +60,17 @@ func Rooms(_ Comunes, r *api.Rooms) widgets.Fuente {
 			// Sin las de fuera, el número de conversaciones mentiría.
 			return widgets.Detail{}, errFuera
 		}
-		return detalleRooms(append(canales, fuera...), append(pend, pendFuera...), pendientesCompletos), nil
+		return detalleRooms(append(canales, fuera...), append(pend, pendFuera...), pendientesCompletos, propio), nil
 	}
 }
 
-// detalleRooms: los canales públicos de la casa, delante los que te mencionan y los que
+// sinNotas: con cuenta, un canal privado tiene más gente dentro.
+func sinNotas(string) bool { return false }
+
+// detalleRooms: los canales públicos de la casa y las notas propias, delante los que te mencionan y los que
 // tienen algo pendiente. En el orden del servicio, lo pendiente se quedaba fuera de las
 // filas en cuanto había más canales que sitio.
-func detalleRooms(canales []api.RoomsChannel, pend []api.RoomsUnread, pendientesCompletos bool) widgets.Detail {
+func detalleRooms(canales []api.RoomsChannel, pend []api.RoomsUnread, pendientesCompletos bool, propio func(canal string) bool) widgets.Detail {
 	porCanal := make(map[string]api.RoomsUnread, len(pend))
 	for _, p := range pend {
 		porCanal[p.ChannelID] = p
@@ -70,7 +87,7 @@ func detalleRooms(canales []api.RoomsChannel, pend []api.RoomsUnread, pendientes
 		p := porCanal[c.ID]
 		n := api.PendientesRooms(c.Muted, c.NotifyLevel, p.Unread, p.Mentions)
 		sinLeer += int64(n)
-		if c.Kind == "public" && !c.External && c.Name != "" {
+		if (c.Kind == "public" || propio(c.ID)) && !c.External && c.Name != "" {
 			insignia := ""
 			if pendientesCompletos && n > 0 {
 				insignia = strconv.Itoa(n)

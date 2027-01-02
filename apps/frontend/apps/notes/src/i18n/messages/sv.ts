@@ -6,6 +6,10 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const sv: AppCatalog<typeof en> = {
+  'notebook.review': 'Översikt över anteckningsboken',
+  'notebook.titles': 'Dubbla rubriker',
+  'notebook.bodies': 'Duplicerad text',
+  'notebook.untagged': 'Utan etiketter',
   'tasks.title': 'Uppgifter',
   'tasks.cancelled': 'Avbrutna',
   'tasks.empty.open': 'Inga väntande uppgifter',
@@ -146,7 +150,7 @@ export const sv: AppCatalog<typeof en> = {
   'notebook.title': 'Namn',
   'layout.label': 'Layout',
   'layout.tree': 'Träd',
-  'layout.tree.hint': 'Anteckningar som ett träd till vänster, anteckningen till höger. Standard.',
+  'layout.tree.hint': 'Anteckningar som ett träd till vänster, anteckningen till höger.',
   'tree.rename': 'Byt namn',
   'tree.newInside': 'Ny anteckning inuti',
   'tree.unnest': 'Flytta ut ur sin förälder',

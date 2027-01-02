@@ -301,6 +301,50 @@ func TestPublicadorLateYCambiaDeDiaAMedianoche(t *testing.T) {
 	}
 }
 
+// TestPublicadorReintentaTrasUnFalloDeRed: ninguna app avisaba al volver la red salvo Notes
+// y Drive, así que un fallo dejaba el widget viejo hasta el latido, diez minutos después.
+// Se reintenta solo, cada vez más espaciado y nunca más allá del latido; al primer acierto,
+// vuelve el latido de siempre.
+func TestPublicadorReintentaTrasUnFalloDeRed(t *testing.T) {
+	b := nuevoBanco(t, time.Date(2026, 11, 6, 10, 0, 0, 0, time.UTC))
+	b.err = &net.OpError{Op: "dial", Err: errors.New("sin red")}
+	b.pub.Avisar()
+	b.reloj.Avanzar(2 * time.Second)
+	if b.lecturas != 1 {
+		t.Fatalf("el aviso hace %d lecturas", b.lecturas)
+	}
+	b.reloj.Avanzar(ReintentoWidget + 2*time.Second)
+	if b.lecturas != 2 {
+		t.Fatalf("a los %s del fallo no se reintenta: %d lecturas", ReintentoWidget, b.lecturas)
+	}
+	// Dos horas sin red: espaciado hasta el latido, no una lectura cada 30 s.
+	b.lecturas = 0
+	b.reloj.Avanzar(2 * time.Hour)
+	if b.lecturas < 10 || b.lecturas > 18 {
+		t.Fatalf("dos horas sin red hacen %d lecturas", b.lecturas)
+	}
+	// Vuelve la red: publica sola y el siguiente fallo empieza otra vez por el principio.
+	b.err, b.valor = nil, 7
+	b.reloj.Avanzar(LatidoWidget + 2*time.Second)
+	if b.publicado() != 7 {
+		t.Fatalf("al volver la red no publica: %d", b.publicado())
+	}
+	b.lecturas = 0
+	b.reloj.Avanzar(ReintentoWidget + 2*time.Second)
+	if b.lecturas != 0 {
+		t.Fatal("tras acertar sigue reintentando en vez de esperar al latido")
+	}
+	// Una sesión rechazada no es un fallo de red: insistir no la arregla.
+	b.err = &api.Error{Status: 401}
+	b.pub.Avisar()
+	b.reloj.Avanzar(2 * time.Second)
+	b.lecturas = 0
+	b.reloj.Avanzar(ReintentoWidget + 2*time.Second)
+	if b.lecturas != 0 {
+		t.Fatal("una sesión rechazada se reintenta como un fallo de red")
+	}
+}
+
 func TestRefrescarYaEsperaYDevuelveElResultado(t *testing.T) {
 	b := nuevoBanco(t, time.Date(2026, 11, 6, 10, 0, 0, 0, time.UTC))
 	b.valor = 4

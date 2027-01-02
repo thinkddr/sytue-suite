@@ -20,7 +20,7 @@ import (
 // reemplazo y con `activationType` en «foreground».
 func TestElToastLlevaSuEnlaceYNoRompeLasComillas(t *testing.T) {
 	titulo, cuerpo := "Correo de O’Brien", "«Hola» <b>y</b> 'adiós'; & ‘fin’\nsegunda línea"
-	guion := guionToast("eu.sytue.mail", "sytue-mail:/_aviso?clave=ab&x=1", titulo, cuerpo)
+	guion := guionToast("eu.sytue.mail", "", "sytue-mail:/_aviso?clave=ab&x=1", titulo, cuerpo)
 
 	const abre = "$xml.LoadXml('"
 	_, after, ok := strings.Cut(guion, abre)
@@ -62,7 +62,7 @@ func TestElToastLlevaSuEnlaceYNoRompeLasComillas(t *testing.T) {
 
 	// NAT-12: tampoco un appID con comilla tipográfica (p. ej. el nombre de la app cuando
 	// no hay AUMID) puede cerrar la cadena de CreateToastNotifier('…').
-	guionApp := guionToast("Sytue d’essai", "sytue-mail:/_aviso?clave=ab", "Hola", "Mundo")
+	guionApp := guionToast("Sytue d’essai", "", "sytue-mail:/_aviso?clave=ab", "Hola", "Mundo")
 	const abreNotif = "CreateToastNotifier('"
 	_, after0, ok0 := strings.Cut(guionApp, abreNotif)
 	if !ok0 {

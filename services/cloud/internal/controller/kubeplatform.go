@@ -24,6 +24,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
@@ -48,6 +49,11 @@ var certManagerGVR = schema.GroupVersionResource{
 const appContainerPort = 8080
 
 const tenantRegistrySecretName = "sytue-registry" // #nosec G101 -- nombre de objeto Kubernetes, no una credencial.
+
+// restartedAtAnnotation dispara un reinicio rodante al escribirse en el pod
+// template del Deployment. Lleva nuestro prefijo, no el de kubectl, para no
+// atribuirle un reinicio que pidió Sytue.
+const restartedAtAnnotation = "sytue.eu/restarted-at"
 
 // platformNamespaceSelector selecciona el namespace de PLATAFORMA, que es donde
 // corren Traefik y cloud-api. Lo etiqueta el chart con `sytue.eu/role: ingress`
@@ -721,6 +727,33 @@ func (p *KubePlatform) AppServing(ctx context.Context, namespace, deploymentID s
 	return dep.Status.AvailableReplicas > 0, nil
 }
 
+// RestartApp reinicia en rodaje el Deployment de un deployment tocando una
+// anotación del pod template (como `kubectl rollout restart`): crea un
+// ReplicaSet nuevo y sustituye los pods de uno en uno sin cambiar de imagen ni
+// recompilar. Implementa Platform.
+//
+// Si el Deployment ya no existe (se retiró mientras la orden viajaba), no es un
+// error: reintentar no lo va a devolver.
+func (p *KubePlatform) RestartApp(ctx context.Context, namespace, deploymentID string) error {
+	id := shortID(deploymentID)
+	if id == "" {
+		return fmt.Errorf("%w: deployment_id vacío", domain.ErrInvalidInput)
+	}
+	name := "app-" + id
+	patch := fmt.Sprintf(`{"spec":{"template":{"metadata":{"annotations":{%q:%q}}}}}`,
+		restartedAtAnnotation, time.Now().UTC().Format(time.RFC3339Nano))
+	_, err := p.cs.AppsV1().Deployments(namespace).Patch(
+		ctx, name, types.StrategicMergePatchType, []byte(patch), metav1.PatchOptions{},
+	)
+	if apierrors.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("controller: reiniciar Deployment %s: %w", name, err)
+	}
+	return nil
+}
+
 // applyWebPolicy abre a Traefik el puerto en el que escucha ESTA app. La política del
 // namespace solo abre el 8080; con cualquier otro la app arrancaba, salía «lista» y su
 // dirección no contestaba nunca. Va por deployment, y no por proyecto, para que cambiar el
@@ -946,6 +979,12 @@ func (p *KubePlatform) applyDeployment(ctx context.Context, spec AppSpec, name s
 	// diez, justo cuando más tráfico tenía.
 	if !spec.Paused && spec.Target == domain.TargetProduction && existing.Spec.Replicas != nil {
 		replicas = min(max(replicas, *existing.Spec.Replicas), autoscaleMax(spec))
+	}
+	// Conservar la marca del último reinicio rodante: sin esto, una reconciliación
+	// posterior (cambio de dominio o variable) borraría la anotación y dispararía
+	// un segundo reinicio de la app.
+	if ts := existing.Spec.Template.Annotations[restartedAtAnnotation]; ts != "" {
+		dep.Spec.Template.Annotations = map[string]string{restartedAtAnnotation: ts}
 	}
 	dep.ResourceVersion = existing.ResourceVersion
 	if _, uerr := api.Update(ctx, dep, metav1.UpdateOptions{}); uerr != nil {

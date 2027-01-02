@@ -14,19 +14,19 @@ export const editor = {
   'editor.conflict.cancel': 'Annuler',
   'editor.conflict.overwrite': 'Écraser',
   'editor.conflict.reload': 'Recharger le brouillon',
-  'editor.bases.insert': 'Tableau de Sytue Bases',
+  'editor.bases.insert': 'Tableau de Sytue Dashboards',
   'editor.bases.desc': 'Les enregistrements d’une vue, tels qu’ils sont maintenant',
-  'editor.bases.title': 'Tableau de Sytue Bases',
+  'editor.bases.title': 'Tableau de Sytue Dashboards',
   'editor.bases.prompt':
     'Collez le jeton d’une connexion en lecture seule accordée à Sytue Webs. Les données de cette vue deviendront du contenu du site et seront publiques une fois celui-ci publié.',
   'editor.bases.confirm': 'Importer la vue',
   'editor.bases.invalid':
     'Cette connexion n’est pas valable pour Sytue Webs : elle a peut-être été révoquée, a expiré ou a été accordée à un autre produit ou à une autre organisation.',
   'editor.bases.large':
-    'La vue ne tient pas dans un tableau de site (50 lignes et 8 colonnes au maximum). Réduisez-la dans Sytue Bases.',
+    'La vue ne tient pas dans un tableau de site (50 lignes et 8 colonnes au maximum). Réduisez-la dans Sytue Dashboards.',
   'editor.bases.forbidden':
-    'L’import de données de Sytue Bases dans un site est réservé à l’administration.',
-  'editor.bases.generic': 'Impossible de lire Sytue Bases. Réessayez.',
+    'L’import de données de Sytue Dashboards dans un site est réservé à l’administration.',
+  'editor.bases.generic': 'Impossible de lire Sytue Dashboards. Réessayez.',
   'editor.pages.title': 'Pages du site ({count})',
   'editor.pages.add': 'Ajouter',
   'editor.pages.new_title': 'Titre de la nouvelle page',

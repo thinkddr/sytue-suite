@@ -108,13 +108,17 @@ func (d *Documento) LlevarBloque(b, destino int) Pos {
 	if destino >= i && destino <= j || enTabla(destino) {
 		return Pos{b, inicioEditable(d.Bloques[b])}
 	}
-	var caja *Caja
-	if destino > 0 && destino < len(d.Bloques) && d.Bloques[destino-1].Caja == d.Bloques[destino].Caja &&
-		!d.Bloques[destino].Celda.EnTabla() {
-		caja = d.Bloques[destino].Caja
+	caja := d.cajaFuera(destino)
+	if d.cajaFuera(destino-1) != caja {
+		caja = nil
 	}
 	llevados := slices.Clone(d.Bloques[i:j])
-	if !llevados[0].Celda.EnTabla() {
+	if llevados[0].Celda.Tabla.EsColumnas() {
+		// Unas columnas no van dentro de un panel: caen detrás de él.
+		for caja != nil && d.cajaFuera(destino) == caja {
+			destino++
+		}
+	} else {
 		for k := range llevados {
 			llevados[k].Caja = caja
 		}

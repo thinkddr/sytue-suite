@@ -23,6 +23,7 @@ import (
 // does not establish that a real Hub persisted a tombstone, that iat follows it,
 // or that any notice is visible or inaccessible after reassignment.
 func TestRemovedMembershipCanLeaveMailboxAsLoginEmail(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	// Delay mailbox allocation until the two memberships exist so that the
 	// collision is created with the ordinary mailbox allocator, not raw SQL.
@@ -127,6 +128,7 @@ func TestRemovedMembershipCanLeaveMailboxAsLoginEmail(t *testing.T) {
 // directly to model the successful reconciler step; this test does not run Mail,
 // the reconciler or a real Hub, and says nothing about Hub's tombstone or access.
 func TestReassignedAliasCanRemainInPreviousOwnersSignedEmail(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	l.st.SetSuiteDomain("")
 	org, admin := l.seedOrgAdmin(t, "retired")

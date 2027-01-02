@@ -90,6 +90,8 @@ describe('la hoja sale del registro', () => {
     expect(teclas('spreadsheet')).not.toContain('Ctrl+Mayús+C');
     expect(teclas('presentation')).not.toContain('Ctrl+Mayús+C');
     expect(ATAJOS_DE_DOCUS.map((f) => f.keys)).toEqual(['Ctrl+Shift+C']);
+    // Ctrl+P, solo en la de Diapos: en los demás es del navegador.
+    expect(KINDS.filter((k) => teclas(k).includes('Ctrl+P'))).toEqual(['presentation']);
   });
 });
 

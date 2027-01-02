@@ -85,6 +85,7 @@ func (r *imagenesRemotasPrivadas) ConfiarRemitente(_ context.Context, direccion 
 		return nil
 	}
 	lista = append(lista, d)
+	slices.Sort(lista)
 	if datos, err := json.Marshal(lista); err == nil {
 		r.prefs.Poner(claveRemitentesConfiados, string(datos))
 	}
@@ -98,7 +99,9 @@ func (r *imagenesRemotasPrivadas) Confiados() []string {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return append([]string{}, r.leerConfiados()...)
+	lista := append([]string{}, r.leerConfiados()...)
+	slices.Sort(lista)
+	return lista
 }
 
 func (r *imagenesRemotasPrivadas) DejarDeConfiar(direccion string) error {

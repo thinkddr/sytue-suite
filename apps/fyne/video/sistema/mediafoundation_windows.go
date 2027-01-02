@@ -6,6 +6,7 @@
 package sistema
 
 import (
+	"errors"
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/fyne/video"
@@ -21,14 +22,20 @@ func Registrar() bool {
 	if !mediafoundation.Disponible() {
 		return false
 	}
-	video.RegistrarSistema(func(ruta string) (video.Sistema, error) {
-		l, err := mediafoundation.Abrir(ruta)
-		if err != nil {
-			return nil, err
-		}
-		return lectorMF{l}, nil
-	})
+	video.RegistrarSistema(Abrir)
 	return true
+}
+
+// Abrir abre ruta con el descodificador del sistema, sin registrarlo.
+func Abrir(ruta string) (video.Sistema, error) {
+	if !mediafoundation.Disponible() {
+		return nil, errors.New("sistema: este Windows no tiene Media Foundation")
+	}
+	l, err := mediafoundation.Abrir(ruta)
+	if err != nil {
+		return nil, err
+	}
+	return lectorMF{l}, nil
 }
 
 // lectorMF es el lector de Media Foundation como video.Sistema.

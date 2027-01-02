@@ -11,7 +11,7 @@
  * docs/CONVENTIONS.md §5.
  */
 import type { JSX } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   Button,
   ChoiceCard,
@@ -148,6 +148,7 @@ export function SharedMailboxesModal({
 
   // Buzón compartido cuyo ACL se está editando (de los que gestiono).
   const [editing, setEditing] = useState<SharedMailbox | null>(null);
+  const cambiadoRef = useRef(false); // algún acceso, en el editor abierto
   const managed = shared.filter((m) => m.kind === 'shared' && m.permission === 'manage');
 
   useEffect(() => {
@@ -206,7 +207,20 @@ export function SharedMailboxesModal({
           </Button>
         </div>
       ) : editing ? (
-        <AclEditor t={t} mailbox={editing} onBack={() => setEditing(null)} onChanged={refreshAll} />
+        <AclEditor
+          t={t}
+          mailbox={editing}
+          onBack={() => {
+            setEditing(null);
+            if (cambiadoRef.current) setReload((n) => n + 1);
+            cambiadoRef.current = false;
+          }}
+          // Recargar aquí cerraba el editor, y dar acceso a dos personas era entrar dos veces.
+          onChanged={() => {
+            cambiadoRef.current = true;
+            onChanged?.();
+          }}
+        />
       ) : (
         <div class="flex flex-col gap-8">
           <DelegationSection

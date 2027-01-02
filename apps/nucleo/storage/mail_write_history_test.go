@@ -7,6 +7,7 @@ import (
 )
 
 func TestMailWriteHistoryIsRetainedStagingNotPending(t *testing.T) {
+	t.Parallel()
 	if !slices.Contains(PrivateStagingNamespaces("mail"), MailWriteHistoryNamespace) || slices.Contains(AllPrivateJournalNamespaces(), MailWriteHistoryNamespace) {
 		t.Fatal("accepted Mail history became unsent work or lost staging routing")
 	}

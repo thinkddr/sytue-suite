@@ -59,7 +59,7 @@ type Comando struct {
 	// Script: un script de usuario puede despacharlo (ADR 0069). Ausente = no: lo que no se
 	// marca no se abre por olvido.
 	Script bool `json:"script"`
-	// Selection es la selección que pide: «table» o «image»; vacío, ninguna.
+	// Selection es la selección que pide: «table», «image» o «textBox»; vacío, ninguna.
 	Selection string  `json:"selection"`
 	Shortcuts []Atajo `json:"shortcuts"`
 	// Telemetry: se puede contar su uso (el id y el tipo; NUNCA el valor, que es contenido).

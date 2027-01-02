@@ -83,13 +83,50 @@ func Entrar(url, token string, o Opciones) (*Llamada, error) {
 	l := &Llamada{o: o, claves: keys, remotos: map[string]*remoto{}, colas: map[string]*cola{}, manos: map[string]bool{}}
 	l.camara = videoPropio{fuenteLK: livekit.TrackSource_CAMERA, talla: TallaCamara}
 	l.pantalla = videoPropio{fuenteLK: livekit.TrackSource_SCREEN_SHARE, talla: TallaPantalla}
+	l.room = lksdk.NewRoom(l.callbacks())
+	options := []lksdk.ConnectOption{lksdk.WithAutoSubscribe(true)}
+	if keys != nil {
+		options = append(options, lksdk.WithDataEncryption(&lksdk.EncryptionOptions{KeyProvider: keys}))
+	}
+	if err := l.room.JoinWithToken(url, token, options...); err != nil {
+		return nil, err
+	}
+	if o.Cifrado != nil {
+		l.mu.Lock()
+		if !l.colgada {
+			l.caducar = time.AfterFunc(time.Until(o.Cifrado.Caduca), func() {
+				l.Colgar()
+				if l.o.AlSalir != nil {
+					l.o.AlSalir("encryption_expired")
+				}
+			})
+		}
+		l.mu.Unlock()
+	}
+	// Sin tarjeta se sigue dentro, sin oír ni hablar: el `PreJoin` de la web tampoco
+	// deja a nadie fuera por no tener permiso de micrófono.
+	_ = l.CambiarAudio(o.Audio)
+	if o.Micro {
+		_ = l.Micro(true)
+	}
+	return l, nil
+}
+
+func (l *Llamada) callbacks() *lksdk.RoomCallback {
 	cb := lksdk.NewRoomCallback()
 	cb.OnTrackSubscribed = l.alSuscribir
-	cb.OnTrackUnsubscribed = func(t *webrtc.TrackRemote, _ *lksdk.RemoteTrackPublication, rp *lksdk.RemoteParticipant) {
+	cb.OnTrackUnsubscribed = func(t *webrtc.TrackRemote, pub *lksdk.RemoteTrackPublication, rp *lksdk.RemoteParticipant) {
 		l.mu.Lock()
 		delete(l.colas, t.ID())
 		if r := l.remotos[rp.Identity()]; r != nil && t.Kind() == webrtc.RTPCodecTypeVideo {
-			r.video, r.compartida = nil, nil
+			switch {
+			case pub != nil && pub.Source() == livekit.TrackSource_SCREEN_SHARE:
+				r.compartida = nil
+			case pub != nil && pub.Source() == livekit.TrackSource_CAMERA:
+				r.video = nil
+			default:
+				r.video, r.compartida = nil, nil
+			}
 		}
 		l.mu.Unlock()
 		l.cambio()
@@ -131,33 +168,7 @@ func Entrar(url, token string, o Opciones) (*Llamada, error) {
 		}
 		l.Colgar()
 	}
-	l.room = lksdk.NewRoom(cb)
-	options := []lksdk.ConnectOption{lksdk.WithAutoSubscribe(true)}
-	if keys != nil {
-		options = append(options, lksdk.WithDataEncryption(&lksdk.EncryptionOptions{KeyProvider: keys}))
-	}
-	if err := l.room.JoinWithToken(url, token, options...); err != nil {
-		return nil, err
-	}
-	if o.Cifrado != nil {
-		l.mu.Lock()
-		if !l.colgada {
-			l.caducar = time.AfterFunc(time.Until(o.Cifrado.Caduca), func() {
-				l.Colgar()
-				if l.o.AlSalir != nil {
-					l.o.AlSalir("encryption_expired")
-				}
-			})
-		}
-		l.mu.Unlock()
-	}
-	// Sin tarjeta se sigue dentro, sin oír ni hablar: el `PreJoin` de la web tampoco
-	// deja a nadie fuera por no tener permiso de micrófono.
-	_ = l.CambiarAudio(o.Audio)
-	if o.Micro {
-		_ = l.Micro(true)
-	}
-	return l, nil
+	return cb
 }
 
 // Micro abre o cierra el micrófono. La primera vez que se abre se publica la pista; al

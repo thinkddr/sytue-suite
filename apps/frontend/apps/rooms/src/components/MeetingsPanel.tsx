@@ -40,11 +40,11 @@ import type { Persona } from '../client/chatApi.js';
 import { DIANA_DE_ENLACE } from '../lib/dianas.js';
 import type { Meeting, MeetingParticipant, MeetingRecording } from '../lib/meetingTypes.js';
 import { BuscarPersona } from './BuscarPersona.js';
+import { MeetingLinkCard } from './LinkPreview.js';
 import { RemovableChip } from './RemovableChip.js';
 import {
   enlaceParaCompartir,
-  nombreDeProveedor,
-  proveedorDeReunion,
+  invitaciones,
   type DestinoCompartir,
 } from '../lib/enlacesExternos.js';
 
@@ -158,9 +158,9 @@ export function MeetingsPanel({
     if (busy) return;
     // Un enlace de Zoom, Meet, Teams o Webex se abre tal cual, en otra pestaña:
     // Rooms es desde donde se entra a cualquier reunión, no solo a las suyas.
-    const externo = proveedorDeReunion(link);
-    if (externo) {
-      window.open(link.trim(), '_blank', 'noopener');
+    if (enlaces.length > 1) return;
+    if (enlaces[0]) {
+      window.open(enlaces[0], '_blank', 'noopener,noreferrer');
       setLink('');
       return;
     }
@@ -197,11 +197,11 @@ export function MeetingsPanel({
     window.open(href, '_blank', 'noopener');
   }
 
-  const proveedorPegado = proveedorDeReunion(link);
+  const enlaces = invitaciones(link);
 
   return (
     <aside
-      class="sytue-sheet-corners border-border bg-surface marco:overflow-clip flex h-full w-full shrink-0 flex-col border-l md:w-[var(--rooms-rhs-width)] md:[--sytue-sheet-bl:0px] md:[--sytue-sheet-tl:0px]"
+      class="border-border bg-surface flex h-full w-full shrink-0 flex-col border-l md:w-[var(--rooms-rhs-width)]"
       aria-label={t('meetings.title')}
     >
       <header class="bg-header text-header-fg flex h-14 shrink-0 items-center justify-between gap-2 px-4">
@@ -301,6 +301,15 @@ export function MeetingsPanel({
             <input
               id="meeting-link"
               type="text"
+              autocomplete="off"
+              spellcheck={false}
+              onPaste={(event) => {
+                const text = event.clipboardData?.getData('text/plain');
+                if (!text || !invitaciones(text).length) return;
+                event.preventDefault();
+                setLink(text.replace(/[\r\n]+/g, ' '));
+                setLinkError(false);
+              }}
               value={link}
               placeholder={t('meetings.linkPlaceholder')}
               aria-invalid={linkError ? 'true' : undefined}
@@ -314,24 +323,24 @@ export function MeetingsPanel({
               }}
               class="border-border bg-surface text-text placeholder:text-text-subtle sytue-focus-ring min-w-0 flex-1 rounded-md border px-2.5 py-1.5 text-sm"
             />
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => void entrarPorEnlace()}
-              disabled={busy !== null}
-            >
-              {busy === 'join' ? t('meetings.joining') : t('meetings.join')}
-            </Button>
+            {!enlaces.length ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => void entrarPorEnlace()}
+                disabled={busy !== null}
+              >
+                {busy === 'join' ? t('meetings.joining') : t('meetings.join')}
+              </Button>
+            ) : null}
           </div>
           {linkError ? (
             <p id="meeting-link-error" role="alert" class="text-danger-text mt-2 text-xs">
               {t('meetings.linkInvalid')}
             </p>
-          ) : proveedorPegado ? (
-            <p class="sytue-meta mt-2" role="status">
-              {t('meetings.external', { provider: nombreDeProveedor(proveedorPegado) })}
-            </p>
-          ) : null}
+          ) : (
+            enlaces.map((url) => <MeetingLinkCard key={url} url={url} t={t} />)
+          )}
         </section>
 
         {/* --- Lo que está pasando ahora --- */}
@@ -404,6 +413,7 @@ export function MeetingsPanel({
                       {copied === m.id ? t('meetings.linkCopied') : t('meetings.copyLink')}
                     </button>
                     <Dropdown
+                      cierraAlElegir
                       label={t('meetings.share')}
                       align="start"
                       trigger={(props) => (
@@ -416,21 +426,11 @@ export function MeetingsPanel({
                         </button>
                       )}
                     >
-                      {(close) => (
-                        <>
-                          {(['whatsapp', 'email', 'teams'] as const).map((destino) => (
-                            <MenuItem
-                              key={destino}
-                              onClick={() => {
-                                close();
-                                compartir(destino, m);
-                              }}
-                            >
-                              {t(`meetings.share.${destino}`)}
-                            </MenuItem>
-                          ))}
-                        </>
-                      )}
+                      {(['whatsapp', 'email', 'teams'] as const).map((destino) => (
+                        <MenuItem key={destino} onClick={() => compartir(destino, m)}>
+                          {t(`meetings.share.${destino}`)}
+                        </MenuItem>
+                      ))}
                     </Dropdown>
                     <button
                       type="button"

@@ -120,6 +120,19 @@ func Reintentable(err error) bool {
 	return !errors.Is(err, api.ErrDocConflicto) && (!errors.As(err, &e) || e.Status >= http.StatusInternalServerError)
 }
 
+// RechazoProteccion es el código del 403 con el que el servidor rechaza un cambio por la
+// protección del documento («protected» o «protection_password»), o "" si no es eso.
+func RechazoProteccion(err error) string {
+	var e *api.Error
+	if !errors.As(err, &e) || e.Status != http.StatusForbidden {
+		return ""
+	}
+	if c := e.Code(); c == "protected" || c == "protection_password" {
+		return c
+	}
+	return ""
+}
+
 // PausaTitulo es el RENAME_MS de `useDocument.ts`: el título se manda 800 ms después de la última
 // tecla, no en cada una.
 const PausaTitulo = 800 * time.Millisecond

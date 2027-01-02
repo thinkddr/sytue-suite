@@ -42,6 +42,7 @@ func (l *liveServer) scimCreateUser(t *testing.T, email string) string {
 }
 
 func TestSCIMGroups_ProvisioningLifecycle(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: itSCIMOrg, Name: "SCIM Org"})
 	if err != nil {
@@ -214,6 +215,7 @@ func TestSCIMGroups_ProvisioningLifecycle(t *testing.T) {
 // TestSCIMGroups_AuthRequired comprueba que el recurso Group exige el bearer del
 // provisioner (mismo guard que Users): sin token ⇒ 401.
 func TestSCIMGroups_AuthRequired(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	rr, _ := l.do(t, http.MethodGet, "/scim/v2/Groups", "", nil)
 	if rr.Code != http.StatusUnauthorized {

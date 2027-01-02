@@ -98,6 +98,9 @@ type Vista struct {
 	// Desplaza es el desplazamiento de la página: las flechas lo mueven para que se vea
 	// la tesela enfocada (el `scrollIntoView` de la web). nil, no se mueve nada.
 	Desplaza *container.Scroll
+	// AlCabecera recibe la cabecera de la vista, para dejarla quieta encima del
+	// desplazamiento. nil, la página la lleva dentro.
+	AlCabecera func(*ui.CabeceraApp)
 	// SinServidor es la edición local (Sytue Office): no hay servicio que comparta, así
 	// que la nav no ofrece «Compartido conmigo» y un álbum no ofrece enlace público. Las
 	// repetidas las calcula el repositorio local (por la huella del original). Falso,
@@ -126,39 +129,47 @@ func (v Vista) Traduce(clave string, vars ...i18n.Vars) string {
 	return v.T.T(clave, nil)
 }
 
-// Las medidas del marco de contenido de esta app, de sus diez páginas.
-//
-// La galería usa `max-w-screen-2xl px-4 py-6 lg:px-8` y las demás `max-w-7xl px-4
-// py-6`. Medido en producción a 1280: la galería deja la caja en 1224 empezando en 28
-// (el `lg:px-8`), y «Álbumes» en 1092 empezando en 94 (`max-w-7xl` son 1120 con el rem
-// de 14, centrados, más el `px-4`).
+// Las medidas de la caja de contenido (`PAGINA` en Marco.tsx): `w-full px-4 pt-3 pb-6`, sin
+// tope de ancho. Son filas de fotos: en una pantalla grande caben más, y un tope solo
+// dejaba dos bandas vacías a los lados.
 const (
-	AnchoMaximoGaleria = 1536                // `max-w-screen-2xl`, en px literales
 	MargenPagina       = 4 * 0.25 * tema.Rem // px-4
-	MargenPaginaLG     = 8 * 0.25 * tema.Rem // lg:px-8
-	MargenPaginaY      = 6 * 0.25 * tema.Rem // py-6
+	MargenGaleriaMovil = 2 * 0.25 * tema.Rem // max-sm:px-2, solo en la galería
+	MargenPaginaArriba = 3 * 0.25 * tema.Rem // pt-3
+	MargenPaginaAbajo  = 6 * 0.25 * tema.Rem // pb-6
 	SeparacionBloque   = 4 * 0.25 * tema.Rem // mb-4
 	SeparacionSeccion  = 6 * 0.25 * tema.Rem // mb-6
 	SeparacionMes      = 8 * 0.25 * tema.Rem // mb-8
-	CorteLGPagina      = ui.CorteLG
+	// AnchoMaximoPublica es el `max-w-7xl` de la página de un enlace.
+	AnchoMaximoPublica = 80 * tema.Rem
 )
 
-// CajaGaleria es la caja de contenido de la galería a esa anchura de ventana: dónde
-// empieza y cuánto mide. Devuelve los mismos 28 y 1224 que mide producción a 1280.
-func CajaGaleria(ventana float32) (x, ancho float32) {
-	margen := float32(MargenPagina)
-	if ventana >= CorteLGPagina {
-		margen = MargenPaginaLG
+// margenDePagina es el de los lados a esa anchura de VENTANA: en el teléfono, la galería
+// gana 8 por lado para las fotos.
+func margenDePagina(ventana float32, galeria bool) float32 {
+	if galeria && ventana > 0 && ventana < ui.CorteSM {
+		return MargenGaleriaMovil
 	}
-	util := min(ventana, AnchoMaximoGaleria)
-	return (ventana-util)/2 + margen, max(util-2*margen, 0)
+	return MargenPagina
 }
 
-// CajaPagina es la de las otras nueve, y es la MISMA que la de la galería (`PAGINA` en
-// `Marco.tsx`). Iban a `max-w-7xl px-4` y la tira de pestañas —que es la misma en
-// todas— saltaba 16 de lado al pasar de «Fotos» a «Álbumes» a 1280, y más en una
-// pantalla ancha, donde cada tope centra en un sitio distinto.
-func CajaPagina(ventana float32) (x, ancho float32) { return CajaGaleria(ventana) }
+// CajaGaleria es la caja de contenido de la galería a esa anchura de ventana: dónde
+// empieza dentro de la hoja —lo que deja el carril— y cuánto mide.
+func CajaGaleria(ventana float32) (x, ancho float32) { return cajaEnHoja(ventana, true) }
+
+// CajaPagina es la de las demás páginas.
+func CajaPagina(ventana float32) (x, ancho float32) { return cajaEnHoja(ventana, false) }
+
+func cajaEnHoja(ventana float32, galeria bool) (x, ancho float32) {
+	margen := margenDePagina(ventana, galeria)
+	return margen, max(ui.AnchoHoja(ventana, ui.AnchoMenu(false), 0)-2*margen, 0)
+}
+
+// CajaPublica es la de `/p/{token}`: `mx-auto w-full max-w-7xl px-4 py-6`, sin carril.
+func CajaPublica(ventana float32) (x, ancho float32) {
+	util := min(ventana, AnchoMaximoPublica)
+	return (ventana-util)/2 + MargenPagina, max(util-2*MargenPagina, 0)
+}
 
 // ---- Los seis estados ----
 
@@ -215,6 +226,7 @@ func CuerpoDeEstado(v Vista, vacio *ui.Vacio) fyne.CanvasObject {
 		e := ui.NuevoVacio(v.Traduce("app.title"), "")
 		e.Ilustracion = iconos.Pintar(iconos.VacioFotos, v.Variante).A(AnchoIlustracion).Objeto()
 		e.Accion = entrar
+		e.AccionSecundaria = ui.BotonSinCuenta(ui.TallaSM)
 		return e
 	}
 	return nil

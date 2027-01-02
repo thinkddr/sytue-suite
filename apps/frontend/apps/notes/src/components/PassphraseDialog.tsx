@@ -6,7 +6,8 @@
  * (modo `abrir`) o para CIFRARLO por primera vez (modo `crear`, con repetición).
  *
  * La contraseña no sale de este componente: se convierte en una clave de
- * WebCrypto no exportable y lo que sube al servidor es el criptograma. Aquí no
+ * WebCrypto no exportable y lo que sube al servidor es el criptograma. Los bytes de la
+ * clave se entregan aparte, solo para el llavero de la persona (client/llaves.ts). Aquí no
  * hay «recuperar contraseña» y el texto lo dice, porque es verdad: sin ella las
  * notas no se pueden leer, ni siquiera desde dentro.
  */
@@ -14,7 +15,14 @@ import type { JSX } from 'preact';
 import { useId, useState } from 'preact/hooks';
 import { Button, FieldGroup, Input, Modal } from '@sytue/ui';
 import type { T } from '../i18n/index.js';
-import { abrir, cifradoDisponible, nuevosParametros, type NotesCrypto } from '../client/crypto.js';
+import { useI18n } from '@sytue/i18n/preact';
+import {
+  abrirConBytes,
+  cifradoDisponible,
+  nuevosParametros,
+  type ClaveConBytes,
+  type NotesCrypto,
+} from '../client/crypto.js';
 
 type Modo = 'abrir' | 'crear';
 
@@ -23,14 +31,34 @@ interface Props {
   modo: Modo;
   /** Parámetros del cuaderno (solo en modo `abrir`). */
   params?: NotesCrypto;
+  /** En modo `abrir`, deriva además sal y clave nuevas para resellar una copia al importarla. */
+  rekey?: boolean;
   onClose: () => void;
-  /** Entrega la clave derivada y, al crear, los parámetros que hay que guardar. */
-  onKey: (key: CryptoKey, params?: NotesCrypto) => void;
+  /**
+   * Entrega la clave derivada y, al crear o con `rekey`, los parámetros (y clave destino)
+   * nuevos. `bytes` es lo que se recuerda: los de la clave destino si la hay y, si no, los
+   * de la única. Quien los recibe los borra.
+   */
+  onKey: (
+    key: CryptoKey,
+    params: NotesCrypto | undefined,
+    destinoKey: CryptoKey | undefined,
+    bytes: ClaveConBytes['bytes'],
+  ) => void;
 }
 
 const MINIMO = 10;
 
-export function PassphraseDialog({ t, modo, params, onClose, onKey }: Props): JSX.Element {
+export function PassphraseDialog({
+  t,
+  modo,
+  params,
+  rekey = false,
+  onClose,
+  onKey,
+}: Props): JSX.Element {
+  // «Se cifran y se abren en tus dispositivos» lo dicen igual todas las apps.
+  const tc = useI18n().t;
   const [pass, setPass] = useState('');
   const [repite, setRepite] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -50,16 +78,22 @@ export function PassphraseDialog({ t, modo, params, onClose, onKey }: Props): JS
     setOcupado(true);
     try {
       if (modo === 'crear') {
-        const { key, params: nuevos } = await nuevosParametros(pass);
-        onKey(key, nuevos);
+        const { key, params: nuevos, bytes } = await nuevosParametros(pass);
+        onKey(key, nuevos, undefined, bytes);
         return;
       }
-      const key = params ? await abrir(params, pass) : null;
-      if (!key) {
+      const abierta = params ? await abrirConBytes(params, pass) : null;
+      if (!abierta) {
         setError(t('crypto.wrong'));
         return;
       }
-      onKey(key);
+      if (rekey) {
+        abierta.bytes.fill(0);
+        const destino = await nuevosParametros(pass);
+        onKey(abierta.key, destino.params, destino.key, destino.bytes);
+        return;
+      }
+      onKey(abierta.key, undefined, undefined, abierta.bytes);
     } finally {
       setOcupado(false);
     }
@@ -121,6 +155,7 @@ export function PassphraseDialog({ t, modo, params, onClose, onKey }: Props): JS
             />
           </FieldGroup>
         ) : null}
+        <p class="sytue-meta">{tc('vault.gateNote')}</p>
       </form>
     </Modal>
   );

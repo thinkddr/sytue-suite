@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -676,6 +677,16 @@ func (m *modoDePrueba) poner(modo string) {
 func suiteConCuenta(t *testing.T) *sesion.Suite {
 	t.Helper()
 	home := t.TempDir()
+	// La bóveda puede estar acabando de guardar su espejo cuando la prueba ya la ha cerrado, y
+	// t.TempDir borra una sola vez: «directory not empty», de vez en cuando.
+	t.Cleanup(func() {
+		for range 100 {
+			if os.RemoveAll(home) == nil {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	})
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
@@ -833,5 +844,99 @@ func TestCuentaDeAhoraEsDeQuienEstaDentro(t *testing.T) {
 	}
 	if _, err := CuentaDeAhora(t.Context(), nil); !errors.Is(err, ErrPrivateResources) {
 		t.Errorf("sin sesión da %v", err)
+	}
+}
+
+// D5: el modo local de AplicacionRegistros sirve en tres escenarios:
+//  1. Sin sesión con LocalSinSesion=true (Docus, Calcus, Diapos, Cast): enseña Local en
+//     lugar de «Iniciar sesión» y la suelta al iniciar sesión.
+//  2. Con la fuente retenida: enseña el botón EtiquetaLocal; al entrar en modo local
+//     (o llamar a AbrirLocal), monta Local debajo de la franja de fuente retenida, y al
+//     soltar la fuente desmonta Local y pasa a la vista de la API.
+//  3. Sin LocalSinSesion (Photos): sin sesión se queda «Iniciar sesión», y con la fuente
+//     retenida AbrirLocal abre la vista pública bajo la franja sin bloquear el soltar.
+func TestRegistrosModoLocalSinSesionYConFuenteRetenida(t *testing.T) {
+	b := nuevoBancoRegistros(t)
+	localVista := widget.NewLabel("local")
+	var montajesLocal, soltadasLocal int
+	b.host.local = func() (ApplicationView, error) {
+		montajesLocal++
+		return ApplicationView{Object: localVista, Detach: func() { soltadasLocal++ }}, nil
+	}
+	b.host.localSinSesion = true
+	b.host.etiquetaLocal = "Abrir un archivo"
+	b.host.devolver = func(context.Context, api.Session, storage.Scope) error {
+		b.modos["persona-a"] = FuenteLegacy
+		return nil
+	}
+
+	// 1. Sin sesión con LocalSinSesion=true: monta Local directamente.
+	b.inside = false
+	b.owner = auth.IdentitySnapshot{}
+	b.host.adoptar()
+	if montajesLocal != 1 || b.enseña() != localVista {
+		t.Fatalf("sin sesión con LocalSinSesion: montajesLocal=%d enseña=%v", montajesLocal, b.enseña())
+	}
+
+	// 2. Al entrar con fuente retenida, suelta Local y enseña la fuente retenida con el atajo.
+	b.inside = true
+	b.owner = personaA
+	b.modos["persona-a"] = "frozen"
+	b.host.adoptar()
+	b.esperar()
+	if soltadasLocal != 1 {
+		t.Fatalf("al pasar a cuenta con sesión no soltó la vista local: %d", soltadasLocal)
+	}
+	pila, ok := b.enseña().(*fyne.Container)
+	if !ok || len(pila.Objects) != 1 {
+		t.Fatalf("esperaba la fuente retenida, vi %T", b.enseña())
+	}
+	desbloqueo, ok := pila.Objects[0].(*ui.Desbloqueo)
+	if !ok {
+		t.Fatalf("esperaba Desbloqueo de fuente retenida, vi %T", pila.Objects[0])
+	}
+	var btnLocal *ui.Boton
+	for _, a := range desbloqueo.Acciones {
+		if bt, ok := a.(*ui.Boton); ok && bt.Texto == "Abrir un archivo" {
+			btnLocal = bt
+		}
+	}
+	if btnLocal == nil {
+		t.Fatal("la fuente retenida no incluye el botón EtiquetaLocal")
+	}
+	// Pulsar el botón monta Local debajo de la franja de fuente retenida.
+	btnLocal.AlPulsar()
+	if montajesLocal != 2 || !b.host.enLocal {
+		t.Fatalf("pulsar EtiquetaLocal no montó Local: montajes=%d enLocal=%v", montajesLocal, b.host.enLocal)
+	}
+	borde, ok := b.enseña().(*fyne.Container)
+	if !ok || len(borde.Objects) != 2 {
+		t.Fatalf("esperaba Local con franja de fuente retenida encima, vi %T (%d)", b.enseña(), len(borde.Objects))
+	}
+	// Soltar la fuente desde modo local sigue funcionando y cambia a la API soltando Local.
+	if err := b.host.soltarFuente(t.Context()); err != nil {
+		t.Fatalf("soltarFuente en modo local: %v", err)
+	}
+	b.esperar() // soltada -> decidir
+	b.esperar() // decidido -> API
+	if b.host.enLocal || soltadasLocal != 2 || len(b.montajes) != 1 || b.enseña() != b.apiVista {
+		t.Fatalf("tras soltar desde local: enLocal=%v soltadasLocal=%d montajesAPI=%d enseña=%v", b.host.enLocal, soltadasLocal, len(b.montajes), b.enseña())
+	}
+
+	// 3. Con LocalSinSesion=false (Photos): sin sesión enseña sinSesion; AbrirLocal abre Local.
+	b2 := nuevoBancoRegistros(t)
+	pubVista := widget.NewLabel("publico")
+	b2.host.local = func() (ApplicationView, error) {
+		return ApplicationView{Object: pubVista}, nil
+	}
+	b2.host.localSinSesion = false
+	b2.inside = false
+	b2.owner = auth.IdentitySnapshot{}
+	b2.host.adoptar()
+	if b2.enseña() != b2.sinSesion {
+		t.Fatalf("con LocalSinSesion=false debía enseñar sinSesion, vi %v", b2.enseña())
+	}
+	if !b2.host.abrirLocal() || b2.enseña() != pubVista {
+		t.Fatalf("AbrirLocal no abrió la vista pública: %v", b2.enseña())
 	}
 }

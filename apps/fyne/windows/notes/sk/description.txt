@@ -1,0 +1,24 @@
+Zošity, denník, úlohy a kreslenie perom — šifrované a pripravené offline.
+
+• Vnorené zošity, denník, zjednotené úlohy a zobrazenia voľného plátna, stĺpcov či zoznamu.
+• Blokový editor, kreslenie perom a odkazy na Drive, Docus, Calendar, Rooms aj ďalšie poznámky.
+• Koncové šifrovanie: váš kľúč nikdy neopustí vaše zariadenie.
+• Zapisovanie offline a plná kontrola nad tým, čo vstupuje do vyhľadávania v balíku.
+• Vnorené zošity s ikonou, farbou, obľúbenými a archívom; štyri zobrazenia: voľné plátno, stĺpce, zoznam a tabuľa štítkov.
+• Denník so zobrazením dňa, týždňa a mesiaca, „V tento deň“ z minulých rokov, vložený program z Calendar a syntax rýchleho zápisu.
+• Zjednotené zobrazenie Úloh zo všetkých zošitov (čakajúce, hotové, zrušené, odloženie, prenos s podúlohami) a opakované pripomienky aj pri zatvorenej aplikácii.
+• Blokový editor s ponukami „/“ a „+“: panely, zbaliteľné sekcie, stavové štítky, rozhodnutia, dátumy, stĺpce, zvýraznený kód, obrázky a súbory.
+• Kreslenie voľnou rukou v akejkoľvek poznámke pomocou Apple Pencil, S Pen a ďalších pier (tlak, guma, dvojklepnutie), uložené ako PNG s upraviteľnými ťahmi.
+• Dvanásť typov poznámok: text, úlohy, odkazy, farba, obrázok a živé odkazy na Drive, Docus, Calendar, Rooms a ďalšie poznámky.
+• Wiki odkazy „[[“, zmienky „@“, spätné odkazy, priebežný Markdown, rýchle výpočty „=“, výber emoji („:“) a úchyty na presun alebo prevod blokov.
+• Triediteľné tabuľky s hlavičkou, súčtami, zlučovaním buniek a kopírovaním/vkladaním CSV, plus začiarkavacie políčka ovládateľné bez otvorenia editora.
+• Sústredené písanie: šírka čítania, režim sústredenia, cieľ slov, obsah, čas čítania, hľadanie a nahrádzanie v poznámke či zošite a vlastné šablóny.
+• Nástroje poznámok: zlučovanie poznámok, delenie podľa nadpisov, prevod začiarkavacích políčok na úlohy, porovnanie verzií, ochrana poznámok a kopírovanie ako Markdown.
+• Viditeľnosť pre každý zošit: súkromný, osobný, organizácia alebo verejný odkaz.
+• Koncové šifrovanie pre citlivé zošity odomykané hladko cez Sytue ID, plus zámok pri nečinnosti: Sytue ich nemôže čítať.
+• Sami rozhodujete, ktoré zošity sa dostanú do vyhľadávania v balíku, s filtrami a nedávnym hľadaním.
+• Exportujte celý zošit alebo jednu poznámku do HTML, PDF, Markdown a ďalších formátov; importujte zálohy.
+• Zdieľajte poznámku do kanála Rooms, presunutím alebo vložením vytvárajte poznámky a presúvajte či duplikujte zošity.
+• Úplný offline front zápisu a čítanie otvorených zošitov.
+
+Šifrovanie pri prenose (TLS 1.3). Infraštruktúra Sytue je v EÚ. Umiestnenie externých služieb závisí od ich poskytovateľa.

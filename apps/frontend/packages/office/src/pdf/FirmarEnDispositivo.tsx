@@ -40,13 +40,14 @@ import {
   SegmentedControl,
   Spinner,
   confirmarEnEditor,
+  cuandoAppLista,
   cx,
 } from '@sytue/ui';
 import { formatDate, type Locale } from '@sytue/i18n';
 import type { ConsumerPrivateDrive } from '@sytue/offline/vault/drive';
 import { FranjaDelDiarioDeDrive, textosDelDiario } from '@sytue/shell/vault';
 import type { DocsKey, docsT } from '../i18n';
-import { abrirRepositorioCifrado, urlDeDesbloqueo } from '../editor/state/driveCifrado';
+import { abrirRepositorioCifrado, urlDeDesbloqueo } from '@sytue/shell/drive-boveda';
 import { r } from '../lib/rutas';
 import { motorDelNavegador } from './dispositivo/motorPdf';
 import { cabeEnWinAnsi, type DibujarRecuadro } from './dispositivo/pades';
@@ -549,7 +550,8 @@ export function FirmarEnDispositivo({
     setLista(await pdfsDeBoveda(d.repository, d.signal));
   };
 
-  const abrir = async () => {
+  /** `sola`: al cargar la portada; si no puede, queda el botón y no se dice nada. */
+  const abrir = async (sola = false) => {
     if (abriendo) return;
     setAbriendo(true);
     setError(null);
@@ -562,11 +564,18 @@ export function FirmarEnDispositivo({
       setDrive(d);
       await cargar(d);
     } catch (e) {
-      if (!vida.signal.aborted) setError(avisoDeFirma(t, e));
+      if (!sola && !vida.signal.aborted) setError(avisoDeFirma(t, e));
     } finally {
       setAbriendo(false);
     }
   };
+  // Se abre sola cuando la portada ya está en pantalla, sin competir con ella (ADR 0105).
+  useEffect(() => {
+    void cuandoAppLista(vida.signal).then(() => {
+      if (!vida.signal.aborted) void abrir(true);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- una vez, al cargar.
+  }, []);
 
   return (
     <section aria-labelledby="pdf-device-heading" class="mb-10 flex shrink-0 flex-col gap-3">

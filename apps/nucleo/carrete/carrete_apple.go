@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 Daniel Delgado Ramos
 
-//go:build darwin && cgo
+// SIN la etiqueta `conjunto` (Sytue One y Sytue Mail en las tiendas de Apple): ninguno lleva
+// Photos dentro, pero Cast usa la caché de imágenes de apps/photos y arrastraría PhotoKit, y
+// App Store Connect rechaza un binario que lo enlaza sin NSPhotoLibraryUsageDescription.
+// Lo vigila TestEmpaquetarPhotoKitVaConSuPermiso (tools/pruebasfyne).
+
+//go:build darwin && cgo && !conjunto
 
 // gocritic lee este fichero ya pasado por cgo y da avisos de otro código, como en
 // auth/llavero_apple.go: se silencia en el fichero, y el resto de linters sí lo miran.
@@ -11,12 +16,12 @@ package carrete
 
 /*
 #cgo CFLAGS: -x objective-c -fobjc-arc
-#cgo LDFLAGS: -framework Foundation -framework Photos -framework ImageIO -framework CoreGraphics -framework Network
+#cgo LDFLAGS: -framework Foundation -framework Photos -framework Network
 #import <Foundation/Foundation.h>
 #import <Photos/Photos.h>
-#import <ImageIO/ImageIO.h>
 #import <Network/Network.h>
 #include <stdatomic.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -154,7 +159,11 @@ static char *sytue_carrete_listar(const char *propio) {
 // Escribe el original de `id` en `destino`, que NO debe existir. Lo baja de iCloud si
 // hace falta (la «optimización de almacenamiento» deja en el teléfono solo una copia
 // reducida). Devuelve NULL si ha ido bien, o el motivo (que libera quien llama).
-static char *sytue_carrete_copiar(const char *id, const char *destino) {
+static void sytue_carrete_marcar_cancelado(int *cancelado) {
+	if (cancelado) __atomic_store_n(cancelado, 1, __ATOMIC_RELEASE);
+}
+
+static char *sytue_carrete_copiar(const char *id, const char *destino, int *cancelado) {
 	@autoreleasepool {
 		// stringWithUTF8String: da nil con UTF-8 inválido, y un nil en @[...] o en
 		// fileURLWithPath: lanza una excepción que tira la app.
@@ -169,44 +178,30 @@ static char *sytue_carrete_copiar(const char *id, const char *destino) {
 		o.networkAccessAllowed = YES;
 		dispatch_semaphore_t listo = dispatch_semaphore_create(0);
 		__block NSString *motivo = nil;
-		NSURL *url = [NSURL fileURLWithPath:ruta];
-		[[PHAssetResourceManager defaultManager] writeDataForAssetResource:r toFile:url options:o
-		                                                completionHandler:^(NSError *e) {
-			if (e) motivo = e.localizedDescription ?: @"error de PhotoKit";
-			dispatch_semaphore_signal(listo);
-		}];
-		dispatch_semaphore_wait(listo, DISPATCH_TIME_FOREVER);
+		// writeDataForAssetResource devuelve void. La variante por bloques permite
+		// cancelar la descarga sin cargar el vídeo entero en memoria.
+		const char *nombre = ruta.fileSystemRepresentation;
+		FILE *archivo = nombre ? fopen(nombre, "wx") : NULL;
+		if (!archivo) return strdup("no se pudo crear el fichero de destino");
+		PHAssetResourceManager *manager = [PHAssetResourceManager defaultManager];
+		PHAssetResourceDataRequestID req = [manager requestDataForAssetResource:r options:o
+			dataReceivedHandler:^(NSData *datos) {
+				if (!motivo && fwrite(datos.bytes, 1, datos.length, archivo) != datos.length)
+					motivo = @"no se pudo escribir el original";
+			} completionHandler:^(NSError *e) {
+				if (fclose(archivo) && !motivo) motivo = @"no se pudo cerrar el original";
+				if (e && !motivo) motivo = e.localizedDescription ?: @"error de PhotoKit";
+				dispatch_semaphore_signal(listo);
+			}];
+		while (dispatch_semaphore_wait(listo, dispatch_time(DISPATCH_TIME_NOW, 200 * (int64_t)NSEC_PER_MSEC))) {
+			if (cancelado && __atomic_load_n(cancelado, __ATOMIC_ACQUIRE)) {
+				[manager cancelDataRequest:req];
+				// El descriptor pertenece al callback. Se puede retirar el
+				// temporal aunque PhotoKit aún esté terminando la escritura.
+				return strdup("cancelado");
+			}
+		}
 		return motivo ? sytue_carrete_copia(motivo) : NULL;
-	}
-}
-
-// Pasa la foto de `origen` (HEIC, WebP, AVIF, RAW) a JPEG en `destino` con ImageIO, que
-// lleva con ella sus propiedades: EXIF, GPS y la orientación (los píxeles no se giran).
-// Es lo que hace el iPhone al pasar fotos a un ordenador. NULL si ha ido bien.
-static char *sytue_carrete_convertir(const char *origen, const char *destino) {
-	@autoreleasepool {
-		NSString *rutaDe = origen ? [NSString stringWithUTF8String:origen] : nil;
-		NSString *rutaA = destino ? [NSString stringWithUTF8String:destino] : nil;
-		if (!rutaDe || !rutaA) return strdup("ruta no válida");
-		NSURL *de = [NSURL fileURLWithPath:rutaDe];
-		NSURL *a = [NSURL fileURLWithPath:rutaA];
-		CGImageSourceRef src = CGImageSourceCreateWithURL((__bridge CFURLRef)de, NULL);
-		if (!src) return strdup("no se puede abrir la foto");
-		if (CGImageSourceGetCount(src) == 0) {
-			CFRelease(src);
-			return strdup("la foto no tiene imagen");
-		}
-		CGImageDestinationRef dst = CGImageDestinationCreateWithURL((__bridge CFURLRef)a, CFSTR("public.jpeg"), 1, NULL);
-		if (!dst) {
-			CFRelease(src);
-			return strdup("no se puede escribir el JPEG");
-		}
-		NSDictionary *opciones = @{(__bridge NSString *)kCGImageDestinationLossyCompressionQuality: @0.92};
-		CGImageDestinationAddImageFromSource(dst, src, 0, (__bridge CFDictionaryRef)opciones);
-		bool ok = CGImageDestinationFinalize(dst);
-		CFRelease(dst);
-		CFRelease(src);
-		return ok ? NULL : strdup("no se ha podido escribir el JPEG");
 	}
 }
 
@@ -236,7 +231,7 @@ static int sytue_carrete_medida(void) {
 
 // Añade el fichero `ruta` a la fototeca con el nombre `nombre` y, si se puede, al álbum
 // de Sytue. Devuelve el localIdentifier nuevo, o "" (y el motivo en *error).
-static char *sytue_carrete_guardar(const char *ruta, const char *nombre, const char *propio, char **error) {
+static char *sytue_carrete_guardar(const char *ruta, const char *nombre, const char *propio, int esVideo, char **error) {
 	@autoreleasepool {
 		*error = NULL;
 		if (sytue_carrete_estado() == 0 && sytue_carrete_pedir_anadir() == 3) {
@@ -252,11 +247,12 @@ static char *sytue_carrete_guardar(const char *ruta, const char *nombre, const c
 		NSString *n = nombre ? [NSString stringWithUTF8String:nombre] : nil;
 		__block NSString *nuevo = nil;
 		NSError *e = nil;
+		PHAssetResourceType tipo = esVideo ? PHAssetResourceTypeVideo : PHAssetResourceTypePhoto;
 		BOOL ok = [[PHPhotoLibrary sharedPhotoLibrary] performChangesAndWait:^{
 			PHAssetCreationRequest *p = [PHAssetCreationRequest creationRequestForAsset];
 			PHAssetResourceCreationOptions *o = [PHAssetResourceCreationOptions new];
 			o.originalFilename = n;
-			[p addResourceWithType:PHAssetResourceTypePhoto fileURL:url options:o];
+			[p addResourceWithType:tipo fileURL:url options:o];
 			nuevo = p.placeholderForCreatedAsset.localIdentifier;
 		} error:&e];
 		if (!ok || !nuevo) {
@@ -289,14 +285,17 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"unsafe"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/ajpeg"
 )
 
 // # iOS y macOS: PhotoKit
 //
-// La fototeca de la app Fotos, la misma API en los dos; ImageIO para pasar a JPEG y el
-// monitor de rutas de Network para saber si la red es de pago. El texto con que se pide permiso
+// La fototeca de la app Fotos, la misma API en los dos, y el monitor de rutas de
+// Network para saber si la red es de pago. El texto con que se pide permiso
 // (NSPhotoLibraryUsageDescription y NSPhotoLibraryAddUsageDescription) y, en macOS, el
 // derecho `personal-information.photos-library` los pone `empaquetar.sh` SOLO en las
 // apps con `fototeca = "si"`: sin la clave del Info.plist, el sistema mata la app al
@@ -337,7 +336,7 @@ func listar(ctx context.Context) ([]Elemento, error) {
 	return deLineas(ctx, C.GoString(s))
 }
 
-func abrir(_ context.Context, e Elemento) (string, func(), error) {
+func abrir(ctx context.Context, e Elemento) (string, func(), error) {
 	// PhotoKit no escribe encima de un fichero que ya existe: una carpeta temporal propia
 	// y el nombre original dentro, que conserva la extensión (HEIC, JPG, DNG).
 	dir, err := os.MkdirTemp("", "sytue-carrete-*")
@@ -349,28 +348,39 @@ func abrir(_ context.Context, e Elemento) (string, func(), error) {
 	id, destino := C.CString(e.ID), C.CString(ruta)
 	defer C.free(unsafe.Pointer(id))
 	defer C.free(unsafe.Pointer(destino))
-	if motivo := C.sytue_carrete_copiar(id, destino); motivo != nil {
+	cancelado := (*C.int)(C.calloc(1, C.sizeof_int))
+	defer C.free(unsafe.Pointer(cancelado))
+	hecho := make(chan struct{})
+	fin := make(chan struct{})
+	defer func() {
+		close(hecho)
+		<-fin
+	}()
+	go func() {
+		defer close(fin)
+		select {
+		case <-ctx.Done():
+			C.sytue_carrete_marcar_cancelado(cancelado)
+		case <-hecho:
+		}
+	}()
+	if motivo := C.sytue_carrete_copiar(id, destino, cancelado); motivo != nil {
 		defer C.free(unsafe.Pointer(motivo))
+		if ctx.Err() != nil {
+			return "", limpiar, ctx.Err()
+		}
 		return "", limpiar, errors.New("carrete: " + C.GoString(motivo))
+	}
+	if err := ctx.Err(); err != nil {
+		return "", limpiar, err
 	}
 	return ruta, limpiar, nil
 }
 
-func convertir(_ context.Context, ruta string) (string, func(), error) {
-	dir, err := os.MkdirTemp("", "sytue-convertida-*")
-	if err != nil {
-		return "", func() {}, err
-	}
-	limpiar := func() { _ = os.RemoveAll(dir) }
-	destino := filepath.Join(dir, "foto.jpg")
-	o, d := C.CString(ruta), C.CString(destino)
-	defer C.free(unsafe.Pointer(o))
-	defer C.free(unsafe.Pointer(d))
-	if motivo := C.sytue_carrete_convertir(o, d); motivo != nil {
-		defer C.free(unsafe.Pointer(motivo))
-		return "", limpiar, errors.New("carrete: " + C.GoString(motivo))
-	}
-	return destino, limpiar, nil
+// convertir es de su propio paquete: no necesita PhotoKit, y quien solo quiere convertir una
+// foto no tiene por qué enlazarlo.
+func convertir(ctx context.Context, ruta string) (string, func(), error) {
+	return ajpeg.Convertir(ctx, ruta)
 }
 
 func redMedida() bool { return C.sytue_carrete_medida() != 0 }
@@ -380,8 +390,12 @@ func guardar(_ context.Context, ruta, nombre string) (string, error) {
 	defer C.free(unsafe.Pointer(r))
 	defer C.free(unsafe.Pointer(n))
 	defer C.free(unsafe.Pointer(propio))
+	esVideo := C.int(0)
+	if strings.HasPrefix(TipoDe(nombre), "video/") || strings.HasPrefix(TipoDe(ruta), "video/") {
+		esVideo = 1
+	}
 	var motivo *C.char
-	id := C.sytue_carrete_guardar(r, n, propio, &motivo)
+	id := C.sytue_carrete_guardar(r, n, propio, esVideo, &motivo)
 	defer C.free(unsafe.Pointer(id))
 	if motivo != nil {
 		defer C.free(unsafe.Pointer(motivo))

@@ -23,6 +23,7 @@ import (
 // nombre daba 503. Suspender una activa sigue esperando a Rooms y, si no confirma,
 // no cambia nada (ni el nombre, que va en la misma transacción).
 func TestRenombrarUnaOrganizacionSuspendidaNoEsperaARooms(t *testing.T) {
+	t.Parallel()
 	// Con el outbox: reactivar encola ahí las activaciones, y un fallo de Rooms
 	// encola la que compensa la revocación que pudo aplicar.
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)

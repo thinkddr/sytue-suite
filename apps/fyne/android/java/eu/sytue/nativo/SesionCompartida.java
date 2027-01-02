@@ -30,58 +30,93 @@ public final class SesionCompartida {
     private static final Map<String, String> REVISIONES_TRABAJO = new HashMap<>();
     private static final Map<String, String> PERMISOS_TRABAJO = new HashMap<>();
     private static boolean trabajoConocido;
+    private static String identidadAdoptada;
+    private static boolean guardiaMigrada;
+    private static boolean testigoBloqueo;
     private static long ultimaDrive = -1;
+
+    private static final class Destino {
+        final SesionConfianza.Instalada broker;
+        final Uri uri;
+        Destino(SesionConfianza.Instalada broker, Uri uri) {
+            this.broker = broker;
+            this.uri = uri;
+        }
+    }
 
     private SesionCompartida() {}
 
     public static boolean habilitada() { return SesionFirmas.HABILITADO; }
 
-    private static Uri destino(Context ctx) throws IOException {
+    private static Destino destino(Context ctx) throws IOException {
         SesionConfianza.Instalada primero = SesionAndroid.elegido(ctx);
         SesionAndroid.verificarDestino(ctx, primero);
-        AtomicFile testigo = new AtomicFile(new File(ctx.getNoBackupFilesDir(), "sytue-sesion-adoptada"));
         String identidad = primero.identidad();
         synchronized (SesionCompartida.class) {
-            if (testigo.getBaseFile().exists()) {
-                String anterior = new String(testigo.readFully(), StandardCharsets.UTF_8);
-                if (!identidad.equals(anterior)) {
+            if (identidadAdoptada != null) {
+                if (!identidad.equals(identidadAdoptada)) {
                     throw new SecurityException("The original session broker was removed; sign in through recovery");
                 }
             } else {
-                FileOutputStream salida = null;
-                try {
-                    salida = testigo.startWrite();
-                    salida.write(identidad.getBytes(StandardCharsets.UTF_8));
-                    testigo.finishWrite(salida);
-                } catch (IOException fallo) {
-                    if (salida != null) {
-                        testigo.failWrite(salida);
+                AtomicFile testigo = new AtomicFile(new File(ctx.getNoBackupFilesDir(), "sytue-sesion-adoptada"));
+                if (testigo.getBaseFile().exists()) {
+                    String anterior = new String(testigo.readFully(), StandardCharsets.UTF_8);
+                    if (!identidad.equals(anterior)) {
+                        throw new SecurityException("The original session broker was removed; sign in through recovery");
                     }
-                    throw fallo;
+                    identidadAdoptada = anterior;
+                } else {
+                    FileOutputStream salida = null;
+                    try {
+                        salida = testigo.startWrite();
+                        salida.write(identidad.getBytes(StandardCharsets.UTF_8));
+                        testigo.finishWrite(salida);
+                        identidadAdoptada = identidad;
+                    } catch (IOException fallo) {
+                        if (salida != null) {
+                            testigo.failWrite(salida);
+                        }
+                        throw fallo;
+                    }
                 }
             }
         }
-        return Uri.parse("content://" + primero.paquete + SesionAndroid.SUFIJO);
+        return new Destino(primero, Uri.parse("content://" + primero.paquete + SesionAndroid.SUFIJO));
     }
 
     private static Bundle llamar(Context ctx, String metodo, String argumento, Bundle datos) throws IOException {
         if (!habilitada()) {
             throw new IllegalStateException("The Android cross-app session is not enabled");
         }
-        Uri uri = destino(ctx);
+        Destino antes = destino(ctx);
         datos.putBinder("proceso", PROCESO);
-        try {
-            datos.putBoolean("testigo_bloqueo", SesionPrivada.leer(ctx, "secreto-bloqueo-sesion.bin").length != 0);
-        } catch (Exception fallo) {
-            throw new SecurityException("The private session lock cannot be verified", fallo);
+        boolean comprobarGuardia;
+        boolean testigo;
+        synchronized (SesionCompartida.class) {
+            comprobarGuardia = !guardiaMigrada;
+            testigo = testigoBloqueo;
         }
-        Bundle salida = ctx.getContentResolver().call(uri, metodo, argumento, datos);
+        if (comprobarGuardia) {
+            try {
+                testigo = SesionPrivada.leer(ctx, "secreto-bloqueo-sesion.bin").length != 0;
+            } catch (Exception fallo) {
+                throw new SecurityException("The private session lock cannot be verified", fallo);
+            }
+        }
+        datos.putBoolean("testigo_bloqueo", testigo);
+        Bundle salida = ctx.getContentResolver().call(antes.uri, metodo, argumento, datos);
         // Recheck after Binder returns: a package replacement cannot silently move
         // the authority between verification and accepting a reply.
-        Uri posterior = destino(ctx);
-        if (salida == null || !uri.equals(posterior)
-                || !SesionAndroid.elegido(ctx).identidad().equals(salida.getString("broker"))) {
+        Destino despues = destino(ctx);
+        if (salida == null || !antes.uri.equals(despues.uri)
+                || !despues.broker.identidad().equals(salida.getString("broker"))) {
             throw new SecurityException("The session broker reply identity changed");
+        }
+        if (comprobarGuardia) {
+            synchronized (SesionCompartida.class) {
+                testigoBloqueo = testigo;
+                guardiaMigrada = true;
+            }
         }
         return salida;
     }
@@ -118,9 +153,10 @@ public final class SesionCompartida {
             return new JSONObject().put("generacion", estado.getString("generacion", ""))
                     .put("marca_widgets", estado.getString("marca_widgets", ""))
                     .put("bloqueo", estado.getBoolean("bloqueo", true))
+                    .put("con_cuenta", estado.getBoolean("con_cuenta", true))
                     .put(DrivePreferencia.CLAVE, preferenciaDrive(ctx, estado)).toString();
         } catch (Exception fallo) {
-            return "{\"generacion\":\"\",\"marca_widgets\":\"\",\"bloqueo\":true,\"drive_sistema_desactivado\":true}";
+            return "{\"generacion\":\"\",\"marca_widgets\":\"\",\"bloqueo\":true,\"con_cuenta\":true,\"drive_sistema_desactivado\":true}";
         }
     }
 
@@ -182,7 +218,7 @@ public final class SesionCompartida {
     }
 
     public static int cerrojo(Context ctx) throws IOException {
-        return descriptor(ctx, destino(ctx).buildUpon().appendPath("cerrojo").build());
+        return descriptor(ctx, destino(ctx).uri.buildUpon().appendPath("cerrojo").build());
     }
 
     private static int descriptor(Context ctx, Uri uri) throws IOException {
@@ -230,12 +266,15 @@ public final class SesionCompartida {
     /** Zero is only an explicitly known old broker or an unenabled build. */
     public static int capacidadTrabajo(Context ctx) throws IOException {
         if (!habilitada()) { return 0; }
+        synchronized (SesionCompartida.class) {
+            if (trabajoConocido) { return 1; }
+        }
         return protocoloTrabajo(llamar(ctx, "estado", null, new Bundle())) ? 1 : 0;
     }
 
     public static int cerrojoTrabajo(Context ctx, String json) throws IOException {
         if (capacidadTrabajo(ctx) != 1) { throw new SecurityException("The broker has no private work protocol"); }
-        return descriptor(ctx, destino(ctx).buildUpon().appendPath("trabajo").appendQueryParameter("json", json).build());
+        return descriptor(ctx, destino(ctx).uri.buildUpon().appendPath("trabajo").appendQueryParameter("json", json).build());
     }
 
     public static String trabajo(Context ctx, String accion, String json) throws IOException {

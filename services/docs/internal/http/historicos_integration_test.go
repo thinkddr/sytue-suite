@@ -27,6 +27,7 @@ import (
 // quien la dirección es HOY suya y HOY puede abrir el documento, también de fuera. Y
 // todo solo a quien sigue en la organización o tiene un permiso de los de fuera.
 func TestAvisosHistoricosDeDocs(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, docsdb.Migrations, docsdb.MigrationsDir)
 	ctx := tenancy.Into(context.Background(), tenancy.Tenant{Slug: "acme"})
 	// Dentro de la ventana de 90 días pase lo que pase con el reloj, a las 08:00 UTC.

@@ -65,6 +65,7 @@ func setGUC(key, val string) func(pgx.Tx) error {
 // rol del pool NO es superusuario y NO tiene BYPASSRLS. Sin esto, PostgreSQL no
 // evalúa ninguna política y los tests de aislamiento de la suite son vacíos.
 func TestRLSEnforcedByHarness(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := context.Background()
 
@@ -95,6 +96,7 @@ func TestRLSEnforcedByHarness(t *testing.T) {
 // por `team_drive_id` —es el diseño declarado en teamdrive.go: «el ámbito lo pone la
 // política, no la consulta»—, así que este aislamiento SOLO lo garantiza la RLS.
 func TestRLSTeamDriveScopeIsEnforcedByThePolicy(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := context.Background()
 	drive := uuid.New()
@@ -152,6 +154,7 @@ func TestRLSTeamDriveScopeIsEnforcedByThePolicy(t *testing.T) {
 // privado o de un DM sea visible en «Mi unidad» —que es un espacio compartido del
 // tenant— y por tanto descargable por cualquier miembro de la organización.
 func TestRLSChannelScopeIsEnforcedByThePolicy(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := context.Background()
 	channel, otro := uuid.New(), uuid.New()
@@ -196,6 +199,7 @@ func TestRLSChannelScopeIsEnforcedByThePolicy(t *testing.T) {
 // migración 0032 aísla «Mi unidad» (team_drive_id IS NULL AND channel_id IS NULL)
 // por persona (`app.owner_sub`) dentro de la misma organización.
 func TestRLSOwnerScopeIsEnforcedByThePolicy(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := context.Background()
 

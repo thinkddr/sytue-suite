@@ -90,6 +90,8 @@ const (
 	MarcarArticulo
 	// Ampliar no toca nada: su botón está con los del zoom.
 	Ampliar
+	// Calibrar traza una línea de referencia para calcular la escala del plano.
+	Calibrar
 )
 
 // herramienta es la fila de la tabla `HERRAMIENTAS` de la web: su clave y su glifo.
@@ -156,6 +158,8 @@ func glifoPropio(h Herramienta) *iconos.Dibujo {
 	switch h {
 	case Goma:
 		return iconos.TrazoEdConTinta(iconos.EdEraser, iconos.TallaSM, tinta)
+	case Calibrar:
+		return iconos.TrazoEdConTinta(iconos.EdRegla, iconos.TallaSM, tinta)
 	case PonerPunto:
 		return iconos.TrazoDeRutaRelleno("M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z", iconos.TallaSM, tinta)
 	case PonerAro:
@@ -255,7 +259,9 @@ type Barra struct {
 	trazos trazos
 	suelta bool
 	// Escala es la del plano que se mide, 1:Escala, como se escribe.
-	Escala string
+	Escala            string
+	AlCambiarEscala   func(string)
+	AlConfirmarEscala func()
 	// PuedeAnotar sale de los permisos del documento.
 	PuedeAnotar bool
 	// PuedeImprimir también: con él a false «Imprimir» sale apagado y con el motivo.
@@ -692,9 +698,11 @@ func (b *Barra) bandaDeGrupos() fyne.CanvasObject {
 	if hs := enPestana[b.activa]; len(hs) > 0 {
 		grupos = append(grupos, editor.NuevoGrupo(b.t("pdf.tools"), b.botonesDeHerramienta(hs)...))
 		if b.activa == PestAnotar {
-			grupos = append(grupos, editor.NuevoGrupo(b.t("pdf.ribbon.group.measure"), append(b.botonesDeHerramienta(medir), b.menuDeMedidas(),
+			medidas := append(b.botonesDeHerramienta(medir), b.menuDeMedidas(),
 				b.pista(container.New(filaCentrada{hueco: tema.Espacio(1)},
-					ui.NuevoRotulo("1 :", tema.TextoXS, ui.Normal, "text-muted"), b.campoDeEscala()), b.t("pdf.measure.scale")))...))
+					ui.NuevoRotulo("1 :", tema.TextoXS, ui.Normal, "text-muted"), b.campoDeEscala()), b.t("pdf.measure.scale")))
+			medidas = append(medidas, b.controlesDeMedida()...)
+			grupos = append(grupos, editor.NuevoGrupo(b.t("pdf.ribbon.group.measure"), medidas...))
 		}
 		if b.activa == PestFormulario {
 			grupos = append(grupos, editor.NuevoGrupo(b.t("pdf.ribbon.group.marks"), b.botonesDeHerramienta(marcasDeRellenar)...))

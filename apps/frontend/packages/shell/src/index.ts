@@ -17,11 +17,13 @@ export { NotificationCenter } from './NotificationCenter.js';
 // Los avisos del Hub sin Preact: la campana y la bandeja de One los comparten.
 export {
   abrirAviso,
+  alCambiarDatos,
   alLlegarAviso,
   conectarAvisos,
   cuerpoAviso,
   destinoAviso,
   EVENTO_AVISO,
+  EVENTO_DATOS,
   EVENTO_LEIDOS,
   nombreDeOrganizacion,
   ORIGENES_DE_AVISOS,

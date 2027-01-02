@@ -56,7 +56,7 @@ func TestElEditorEnseñaLaPresentacionEntera(t *testing.T) {
 	if !e.Modelo().Fiel([]byte(e.Serializar())) {
 		t.Error("lo que se guardaría no reproduce lo que se enseña")
 	}
-	guarda(t, "editor.png", w.Canvas().Capture())
+	guardaLienzo(t, "editor.png", w.Canvas())
 }
 
 // TestLaMiniaturaDejaPasarLosAtajosDelEditor: con el foco en el carril, Ctrl/Cmd +, − y
@@ -226,7 +226,7 @@ func TestLaPresentacionRevelaPorPasos(t *testing.T) {
 	if !salido {
 		t.Error("Escape tiene que salir de la presentación")
 	}
-	guarda(t, "presentacion.png", w.Canvas().Capture())
+	guardaLienzo(t, "presentacion.png", w.Canvas())
 }
 
 // TestLasTransicionesSonLasDeLaWeb: «deslizar» entra en 300 ms desde un 4 % a la
@@ -285,7 +285,7 @@ func TestLasTransicionesSonLasDeLaWeb(t *testing.T) {
 		t.Errorf("al volver a «deslizar», entra desde la izquierda: x = %v", x)
 	}
 	p.anim.Tick(0.5)
-	guarda(t, "transicion.png", w.Canvas().Capture())
+	guardaLienzo(t, "transicion.png", w.Canvas())
 }
 
 // TestLosMandosDelVisorSonLosDeLaWeb: `h-11 w-11`, 44 × 44, en la esquina inferior
@@ -332,11 +332,11 @@ func TestLaReferenciaSeVeComoLaWeb(t *testing.T) {
 	}
 	for i := range e.Modelo().Diapos {
 		e.Elegir(i)
-		guarda(t, fmt.Sprintf("ref-%d.png", i+1), w.Canvas().Capture())
+		guardaLienzo(t, fmt.Sprintf("ref-%d.png", i+1), w.Canvas())
 	}
 	w.Resize(fyne.NewSize(360, 740))
 	e.Elegir(0)
-	guarda(t, "ref-movil.png", w.Canvas().Capture())
+	guardaLienzo(t, "ref-movil.png", w.Canvas())
 }
 
 // TestEnUnTelefonoElCarrilEsUnaTiraArriba: con la ventana por debajo de `CorteMD` (768 px,
@@ -376,7 +376,7 @@ func TestEnUnTelefonoElCarrilEsUnaTiraArriba(t *testing.T) {
 			t.Errorf("en la tira móvil el botón %d del pie debería ocultarse (`hidden md:contents`)", i+1)
 		}
 	}
-	guarda(t, "telefono.png", w.Canvas().Capture())
+	guardaLienzo(t, "telefono.png", w.Canvas())
 
 	w.Resize(fyne.NewSize(700, 900))
 	if !e.carril.tira || e.zona.Objects[0].Visible() {
@@ -408,7 +408,7 @@ func TestLaSeleccionSeVeComoLaWeb(t *testing.T) {
 	e, _, w := montar(t, string(crudo))
 	e.Elegir(1)
 	e.SeleccionarSolo("f2")
-	guarda(t, "ref-seleccion.png", w.Canvas().Capture())
+	guardaLienzo(t, "ref-seleccion.png", w.Canvas())
 }
 
 // TestLosPanelesSeVenComoLaWeb deja las capturas de los paneles del gráfico, del
@@ -422,14 +422,14 @@ func TestLosPanelesSeVenComoLaWeb(t *testing.T) {
 	e.Elegir(1)
 	e.SeleccionarSolo("g1")
 	e.alternarAbajo(abajoGrafico)
-	guarda(t, "ref-panel-grafico.png", w.Canvas().Capture())
+	guardaLienzo(t, "ref-panel-grafico.png", w.Canvas())
 	e.SeleccionarSolo("s1")
 	e.alternarAbajo(abajoSmart)
-	guarda(t, "ref-panel-smart.png", w.Canvas().Capture())
+	guardaLienzo(t, "ref-panel-smart.png", w.Canvas())
 	e.cambiar(func() { e.m.AñadirAnim(1, "f2", "fade"); e.m.AñadirAnim(1, "s1", "zoom") }, true)
 	e.SeleccionarSolo("f2")
 	e.alternarAbajo(abajoAnim)
-	guarda(t, "ref-panel-anim.png", w.Canvas().Capture())
+	guardaLienzo(t, "ref-panel-anim.png", w.Canvas())
 }
 
 // TestInsertarSeVeComoLaWeb deja la captura de la pestaña «Insertar» y la del menú
@@ -446,7 +446,7 @@ func TestInsertarSeVeComoLaWeb(t *testing.T) {
 			test.Tap(p)
 		}
 	}
-	guarda(t, "ref-insertar.png", w.Canvas().Capture())
+	guardaLienzo(t, "ref-insertar.png", w.Canvas())
 	for _, p := range buscar[*editor.PestanaCinta](w.Canvas().Content()) {
 		if p.Rotulo == "Inicio" {
 			test.Tap(p)
@@ -459,7 +459,7 @@ func TestInsertarSeVeComoLaWeb(t *testing.T) {
 			test.Tap(b)
 		}
 	}
-	guarda(t, "ref-organizar.png", w.Canvas().Capture())
+	guardaLienzo(t, "ref-organizar.png", w.Canvas())
 }
 
 // TestEscribirSeVeComoLaWeb deja la captura de la caja del cuerpo de la primera
@@ -471,7 +471,7 @@ func TestEscribirSeVeComoLaWeb(t *testing.T) {
 	}
 	e, _, w := montar(t, string(crudo))
 	e.EmpezarEscritura("t2")
-	guarda(t, "ref-escribir.png", w.Canvas().Capture())
+	guardaLienzo(t, "ref-escribir.png", w.Canvas())
 }
 
 func TestLaRotacionDeDiaposConservaElEscenarioYLasNotasConPocoAlto(t *testing.T) {
@@ -516,7 +516,7 @@ func TestConRatonLaPistaDeLaTiraNoPisaLasMiniaturas(t *testing.T) {
 	if abajoAnillo+tema.Espacio(2)-2 > pista {
 		t.Errorf("el anillo de la activa acaba en %v y la pista empieza en %v: entre los dos va el `py-2`", abajoAnillo, pista)
 	}
-	guarda(t, "telefono-raton.png", w.Canvas().Capture())
+	guardaLienzo(t, "telefono-raton.png", w.Canvas())
 
 	// Con una que cabe no hay pista, y la tira no la reserva.
 	e2, _, w2 := montar(t, `{"slides":[{"id":"a","boxes":[]}]}`)

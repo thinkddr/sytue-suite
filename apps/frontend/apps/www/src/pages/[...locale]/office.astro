@@ -1,0 +1,364 @@
+---
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
+ *
+ * Página pilar de la suite ofimática europea (`/office`, `/es/office`… en los
+ * 26 idiomas). Concentra la propuesta ofimática real de Sytue One —Docus,
+ * Calcus, Diapos y CertiPDF con motor propio + Mail, Drive, Calendar, Contacts,
+ * Notepads y Rooms—, la tabla de compatibilidad con formatos ODF/OOXML/PDF y
+ * las preguntas frecuentes con datos estructurados (`OfficeSuite`, `FAQPage`,
+ * `BreadcrumbList`, `Organization`).
+ */
+import { LOCALES } from '@sytue/i18n';
+import { appForKey, Button, Glifo, ProductIcon } from '@sytue/ui';
+import { appDomains } from '@sytue/config';
+import MarketingLayout from '../../layouts/MarketingLayout.astro';
+import PricingPlans from '../../components/PricingPlans.astro';
+import { localeFromParam, localeParams, localePath, useT } from '../../i18n';
+import { nombreEnWeb, rutaDeFicha, type MarketingKey } from '../../lib/product-content';
+import {
+  breadcrumbJsonLd,
+  faqPageJsonLd,
+  officeApplicationJsonLd,
+  organizationJsonLd,
+} from '../../lib/seo';
+
+export const getStaticPaths = localeParams;
+
+const locale = localeFromParam(Astro.params.locale);
+const t = useT(locale);
+
+const officeApps: readonly {
+  key: MarketingKey;
+  formats: string;
+  summary: string;
+}[] = [
+  { key: 'docs', formats: 'DOCX · ODT · PDF', summary: t('office.apps.docs.summary') },
+  { key: 'sheets', formats: 'XLSX · ODS · PDF', summary: t('office.apps.sheets.summary') },
+  { key: 'slides', formats: 'PPTX · ODP · PDF', summary: t('office.apps.slides.summary') },
+  { key: 'pdf', formats: 'PDF · ISO 32000', summary: t('office.apps.pdf.summary') },
+];
+
+const connectedKeys: readonly MarketingKey[] = [
+  'mail',
+  'drive',
+  'calendar',
+  'contacts',
+  'notes',
+  'rooms',
+  'id',
+];
+
+const connectedApps = connectedKeys.flatMap((key) => {
+  const app = appForKey(key);
+  if (!app) return [];
+  return [{ key, name: nombreEnWeb(app), href: localePath(locale, rutaDeFicha(key)) }];
+});
+
+const compatRows = [
+  {
+    key: 'docs' as const,
+    name: nombreEnWeb(appForKey('docs')!),
+    role: t('office.compat.docsRole'),
+    formats: t('office.compat.docsFormats'),
+  },
+  {
+    key: 'sheets' as const,
+    name: nombreEnWeb(appForKey('sheets')!),
+    role: t('office.compat.sheetsRole'),
+    formats: t('office.compat.sheetsFormats'),
+  },
+  {
+    key: 'slides' as const,
+    name: nombreEnWeb(appForKey('slides')!),
+    role: t('office.compat.slidesRole'),
+    formats: t('office.compat.slidesFormats'),
+  },
+  {
+    key: 'pdf' as const,
+    name: nombreEnWeb(appForKey('pdf')!),
+    role: t('office.compat.pdfRole'),
+    formats: t('office.compat.pdfFormats'),
+  },
+  {
+    key: 'one' as const,
+    name: 'Sytue One',
+    role: t('office.compat.suiteRole'),
+    formats: t('office.compat.suiteFormats'),
+  },
+];
+
+const GLIFOS = {
+  motor: 'M4 7h16M4 12h16M4 17h10M17 15l3 2-3 2',
+  europa: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM3.5 12h17M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18Z',
+  equipo: 'M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1ZM8 20h8M12 17v3',
+  cruce: 'M4 8h11l-3-3M20 16H9l3 3',
+} as const;
+
+const pillars = [
+  {
+    title: t('office.pillars.engine.title'),
+    body: t('office.pillars.engine.body'),
+    d: GLIFOS.motor,
+  },
+  {
+    title: t('office.pillars.eu.title'),
+    body: t('office.pillars.eu.body'),
+    d: GLIFOS.europa,
+  },
+  {
+    title: t('office.pillars.native.title'),
+    body: t('office.pillars.native.body'),
+    d: GLIFOS.equipo,
+  },
+  {
+    title: t('office.pillars.migration.title'),
+    body: t('office.pillars.migration.body'),
+    d: GLIFOS.cruce,
+  },
+];
+
+const faqs = [
+  { question: t('office.faq.q1'), answer: t('office.faq.a1') },
+  { question: t('office.faq.q2'), answer: t('office.faq.a2') },
+  { question: t('office.faq.q3'), answer: t('office.faq.a3') },
+  { question: t('office.faq.q4'), answer: t('office.faq.a4') },
+  { question: t('office.faq.q5'), answer: t('office.faq.a5') },
+  { question: t('office.faq.q6'), answer: t('office.faq.a6') },
+  { question: t('office.faq.q7'), answer: t('office.faq.a7') },
+];
+
+const homeHref = localePath(locale, '/');
+const officeHref = localePath(locale, '/office');
+
+const jsonLd = [
+  organizationJsonLd(t),
+  officeApplicationJsonLd(locale, t),
+  breadcrumbJsonLd([
+    { name: 'Sytue One', url: homeHref },
+    { name: t('office.overline'), url: officeHref },
+  ]),
+  faqPageJsonLd(faqs),
+];
+---
+
+<MarketingLayout
+  locale={locale}
+  path="/office"
+  title={t('meta.office.title')}
+  description={t('meta.office.description')}
+  alternates={LOCALES}
+  jsonLd={jsonLd}
+>
+  <!-- Hero ofimática europea -->
+  <section class="border-border border-b">
+    <div class="mx-auto max-w-4xl px-6 py-16 text-center md:py-24">
+      <nav aria-label={t('nav.breadcrumb')} class="mb-6 flex justify-center">
+        <ol class="text-text-muted flex flex-wrap items-center justify-center gap-2 text-sm">
+          <li>
+            <a
+              href={homeHref}
+              class="hover:text-text sytue-focus-ring rounded-sm transition-colors"
+            >
+              Sytue One
+            </a>
+          </li>
+          <li aria-hidden="true">/</li>
+          <li aria-current="page" class="text-text font-medium">
+            {t('office.overline')}
+          </li>
+        </ol>
+      </nav>
+      <span class="sytue-overline text-primary-text">{t('office.overline')}</span>
+      <h1 class="sytue-display text-text mt-3 text-balance max-sm:text-3xl">{t('office.h1')}</h1>
+      <p class="text-text-muted mx-auto mt-5 max-w-2xl text-lg text-pretty">{t('office.intro')}</p>
+      <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
+        <Button href={`${appDomains.id}/signup`} size="lg">
+          {t('cta.start')}
+        </Button>
+        <Button href={localePath(locale, '/downloads')} variant="secondary" size="lg">
+          {t('footer.downloads')}
+        </Button>
+      </div>
+      <p class="text-text-subtle mt-4 text-sm">{t('office.note')}</p>
+    </div>
+  </section>
+
+  <!-- Cuatro editores ofimáticos + resto de la suite -->
+  <section class="mx-auto max-w-6xl px-6 py-16 md:py-20">
+    <div class="mb-10 max-w-2xl">
+      <h2 class="sytue-h2 text-text text-balance">{t('office.apps.title')}</h2>
+      <p class="text-text-muted mt-3 text-base text-pretty">{t('office.apps.subtitle')}</p>
+    </div>
+    <div class="grid gap-6 sm:grid-cols-2">
+      {officeApps.map((item) => {
+        const app = appForKey(item.key);
+        if (!app) return null;
+        const nombre = nombreEnWeb(app);
+        return (
+          <a
+            href={localePath(locale, rutaDeFicha(item.key))}
+            class="group border-border bg-surface hover:border-border-strong sytue-focus-ring flex flex-col gap-4 rounded-lg border p-6 shadow-[var(--shadow-xs)] transition-[border-color,box-shadow,transform] duration-150 hover:-translate-y-0.5 hover:shadow-[var(--shadow-md)] motion-reduce:transform-none"
+          >
+            <div class="flex min-w-0 items-center gap-3">
+              <span
+                class="grid h-12 w-12 shrink-0 place-items-center rounded-xl"
+                style={`background:color-mix(in srgb, ${app.color} 10%, transparent)`}
+              >
+                <ProductIcon appKey={item.key} size={26} />
+              </span>
+              <div class="min-w-0">
+                <h3 class="sytue-h4 text-text">{nombre}</h3>
+                <p class="text-text-subtle font-mono text-xs">{item.formats}</p>
+              </div>
+            </div>
+            <p class="text-text-muted text-base text-pretty">{item.summary}</p>
+            <span class="text-primary-text mt-auto inline-flex items-center gap-1 text-sm font-semibold">
+              {t('grid.discover')} {nombre}
+              <span aria-hidden="true" class="transition-transform group-hover:translate-x-0.5">
+                →
+              </span>
+            </span>
+          </a>
+        );
+      })}
+    </div>
+
+    <div class="border-border bg-surface-sunken mt-10 rounded-lg border p-6">
+      <h3 class="sytue-h4 text-text text-balance">{t('office.connected.title')}</h3>
+      <ul class="mt-4 flex flex-wrap gap-2.5">
+        {connectedApps.map((app) => (
+          <li>
+            <a
+              href={app.href}
+              class="border-border bg-surface text-text hover:border-border-strong sytue-focus-ring inline-flex min-h-9 items-center gap-2 rounded-control border px-3 py-1.5 text-sm font-medium transition-colors pointer-coarse:min-h-[max(44px,2.75rem)]"
+            >
+              <ProductIcon appKey={app.key} size={18} />
+              <span>{app.name}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+
+  <!-- Tabla de compatibilidad de formatos y estándares abiertos -->
+  <section class="border-border bg-surface-sunken border-y">
+    <div class="mx-auto max-w-6xl px-6 py-16 md:py-20">
+      <div class="mb-8 max-w-2xl">
+        <h2 class="sytue-h2 text-text text-balance">{t('office.compat.title')}</h2>
+        <p class="text-text-muted mt-3 text-base text-pretty">{t('office.compat.subtitle')}</p>
+      </div>
+      <div class="border-border bg-surface overflow-x-auto rounded-lg border">
+        <table class="w-full border-collapse text-left text-sm">
+          <thead>
+            <tr class="border-border bg-surface-sunken border-b">
+              <th scope="col" class="text-text px-4 py-3 font-semibold">
+                {t('office.compat.colApp')}
+              </th>
+              <th scope="col" class="text-text px-4 py-3 font-semibold">
+                {t('office.compat.colRole')}
+              </th>
+              <th scope="col" class="text-text px-4 py-3 font-semibold">
+                {t('office.compat.colFormats')}
+              </th>
+            </tr>
+          </thead>
+          <tbody class="divide-border divide-y">
+            {compatRows.map((row) => (
+              <tr>
+                <td class="text-text px-4 py-3.5 font-semibold whitespace-nowrap">
+                  <a
+                    href={localePath(locale, rutaDeFicha(row.key))}
+                    class="text-primary-text sytue-focus-ring rounded-sm hover:underline"
+                  >
+                    {row.name}
+                  </a>
+                </td>
+                <td class="text-text px-4 py-3.5">{row.role}</td>
+                <td class="text-text-muted px-4 py-3.5">{row.formats}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Pilares diferenciadores: motor propio, 100 % UE, nativas, migración -->
+  <section class="mx-auto max-w-6xl px-6 py-16 md:py-20">
+    <div class="mb-10 max-w-2xl">
+      <h2 class="sytue-h2 text-text text-balance">{t('office.pillars.title')}</h2>
+    </div>
+    <div class="grid gap-6 md:grid-cols-2">
+      {pillars.map((p) => (
+        <div class="border-border bg-surface rounded-lg border p-6 shadow-[var(--shadow-xs)]">
+          <span
+            class="sytue-badge-ring bg-info-bg text-info-text grid h-9 w-9 place-items-center rounded-md"
+            aria-hidden="true"
+          >
+            <Glifo d={p.d} size={18} />
+          </span>
+          <h3 class="sytue-h4 text-text mt-4 text-balance">{p.title}</h3>
+          <p class="text-text-muted mt-2 text-base text-pretty">{p.body}</p>
+        </div>
+      ))}
+    </div>
+  </section>
+
+  <!-- Precios (componente canónico compartido, sin duplicar cifras) -->
+  <section id="pricing" class="border-border bg-surface-sunken scroll-mt-16 border-t">
+    <div class="mx-auto max-w-6xl px-6 py-16 md:py-20">
+      <h2 class="sytue-h2 text-text text-balance">{t('home.pricing.title')}</h2>
+      <p class="text-text-muted mt-3 max-w-2xl text-base text-pretty">{t('home.pricing.body')}</p>
+      <div class="mt-8">
+        <PricingPlans locale={locale} />
+      </div>
+      <p class="mt-8">
+        <a
+          href={localePath(locale, '/pricing')}
+          class="text-primary-text sytue-focus-ring inline-flex items-center gap-1.5 rounded-control font-semibold hover:underline pointer-coarse:min-h-[max(44px,2.75rem)]"
+        >
+          {t('home.pricing.more')}
+          <span aria-hidden="true">→</span>
+        </a>
+      </p>
+    </div>
+  </section>
+
+  <!-- Preguntas frecuentes (visibles + FAQPage JSON-LD) -->
+  <section id="faq" class="border-border border-t">
+    <div class="mx-auto max-w-4xl px-6 py-16 md:py-20">
+      <h2 class="sytue-h2 text-text text-balance">{t('office.faq.title')}</h2>
+      <dl class="divide-border mt-8 divide-y">
+        {faqs.map((item) => (
+          <div class="py-6 first:pt-0">
+            <dt class="sytue-h4 text-text text-balance">{item.question}</dt>
+            <dd class="text-text-muted mt-2 text-base leading-relaxed text-pretty">
+              {item.answer}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  </section>
+
+  <!-- CTA final -->
+  <section class="border-border bg-surface-sunken border-t">
+    <div class="mx-auto max-w-3xl px-6 py-16 text-center md:py-20">
+      <h2 class="sytue-h2 text-text text-balance">{t('home.cta.title')}</h2>
+      <p class="text-text-muted mx-auto mt-3 max-w-xl text-base text-pretty">
+        {t('home.cta.body')}
+      </p>
+      <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
+        <Button href={`${appDomains.id}/signup`} size="lg">
+          {t('home.cta.primary')}
+        </Button>
+        <Button href={localePath(locale, '/downloads')} variant="secondary" size="lg">
+          {t('footer.downloads')}
+        </Button>
+      </div>
+    </div>
+  </section>
+</MarketingLayout>

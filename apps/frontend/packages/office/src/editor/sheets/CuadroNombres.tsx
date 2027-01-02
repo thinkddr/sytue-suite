@@ -83,6 +83,7 @@ export function CuadroNombres({ campoRef, ...p }: CuadroNombresProps): JSX.Eleme
       />
       {p.nombres.length > 0 ? (
         <Dropdown
+          cierraAlElegir
           label={t('sheet.nameBox.names')}
           align="start"
           class="flex h-full shrink-0"
@@ -98,20 +99,11 @@ export function CuadroNombres({ campoRef, ...p }: CuadroNombresProps): JSX.Eleme
             </button>
           )}
         >
-          {(cerrar) =>
-            p.nombres.map((n) => (
-              <MenuItem
-                key={n}
-                size="sm"
-                onClick={() => {
-                  cerrar();
-                  ir(n, null);
-                }}
-              >
-                {n}
-              </MenuItem>
-            ))
-          }
+          {p.nombres.map((n) => (
+            <MenuItem key={n} size="sm" onClick={() => ir(n, null)}>
+              {n}
+            </MenuItem>
+          ))}
         </Dropdown>
       ) : null}
     </div>

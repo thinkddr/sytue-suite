@@ -27,7 +27,10 @@ type cipherBlobStore interface {
 	DeleteCipherBlob(context.Context, string, string) (domain.CipherBlob, error)
 	CompleteCipherBlobDelete(context.Context, domain.CipherBlob) error
 	CompleteCipherBlobsDelete(context.Context, string, []domain.CipherBlob) (int, error)
+	CiteCipherBlobs(context.Context, string, []string) (int, error)
+	TouchUncitedCipherBlob(context.Context, string, string) error
 	BarrerCifradosBorrados(context.Context, time.Time, int, func(context.Context, string, store.CifradoBorrado) error) (store.ResultadoDeCifrados, error)
+	BarrerCifradosSinCitar(context.Context, time.Time, int, func(context.Context, store.CifradoBorrado) error, func(context.Context, string, store.CifradoBorrado) error) (store.ResultadoDeCifrados, error)
 }
 
 var (
@@ -50,16 +53,11 @@ func (s *Service) PutCipherBlob(ctx context.Context, product, id string, size in
 	if err != nil {
 		return domain.CipherBlob{}, err
 	}
+	uncited := store.CipherUncitedFrom(ctx)
 	limited := io.LimitReader(body, size+1)
 	prior, err := s.cipher.CipherBlob(ctx, product, id)
 	if err == nil {
-		if _, err := verifyCipherRetry(prior, size, limited); err != nil {
-			return domain.CipherBlob{}, err
-		}
-		if err := s.verifyStoredCipher(ctx, t, prior); err != nil {
-			return domain.CipherBlob{}, err
-		}
-		return prior, nil
+		return s.retryCipherBlob(ctx, t, product, prior, size, limited, uncited)
 	}
 	if !errors.Is(err, domain.ErrNotFound) {
 		return domain.CipherBlob{}, err
@@ -88,8 +86,31 @@ func (s *Service) PutCipherBlob(ctx context.Context, product, id string, size in
 		s.soltarBlob(ctx, t, key)
 		return domain.CipherBlob{}, ErrUploadSizeMismatch
 	}
-	blob := domain.CipherBlob{ID: id, Product: product, SizeBytes: actual, SHA256: digest, StorageKey: key, OwnerSub: store.OwnerFrom(ctx)}
+	blob := domain.CipherBlob{ID: id, Product: product, SizeBytes: actual, SHA256: digest, StorageKey: key, OwnerSub: store.OwnerFrom(ctx), Uncited: uncited}
 	return s.commitCipherBlob(ctx, t, blob)
+}
+
+func (s *Service) retryCipherBlob(ctx context.Context, t tenancy.Tenant, product string, prior domain.CipherBlob, size int64, body io.Reader, uncited bool) (domain.CipherBlob, error) {
+	if _, err := verifyCipherRetry(prior, size, body); err != nil {
+		return domain.CipherBlob{}, err
+	}
+	if err := s.verifyStoredCipher(ctx, t, prior); err != nil {
+		return domain.CipherBlob{}, err
+	}
+	if !prior.Uncited {
+		return prior, nil
+	}
+	if !uncited {
+		if _, err := s.cipher.CiteCipherBlobs(ctx, product, []string{prior.ID}); err != nil {
+			return domain.CipherBlob{}, err
+		}
+		prior.Uncited = false
+		return prior, nil
+	}
+	if err := s.cipher.TouchUncitedCipherBlob(ctx, product, prior.ID); err != nil {
+		return domain.CipherBlob{}, err
+	}
+	return prior, nil
 }
 
 func (s *Service) commitCipherBlob(ctx context.Context, t tenancy.Tenant, blob domain.CipherBlob) (domain.CipherBlob, error) {

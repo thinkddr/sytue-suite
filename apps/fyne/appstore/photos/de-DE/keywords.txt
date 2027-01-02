@@ -1,1 +1,1 @@
-EXIF,album,Fotos,Alben,Bearbeitung
+EXIF,album,editor,LUT,Fotos,Alben,Bearbeitung

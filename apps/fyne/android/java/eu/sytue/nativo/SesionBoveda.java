@@ -38,6 +38,7 @@ final class SesionBoveda {
     private static final byte[] AAD = "sytue-session-broker-v1".getBytes(StandardCharsets.UTF_8);
     private final AtomicFile fichero;
     private JSONObject estado;
+    private Key claveCifrado;
 
     SesionBoveda(Context contexto) throws IOException, GeneralSecurityException, JSONException {
         File carpeta = new File(contexto.getNoBackupFilesDir(), "sytue-sesion");
@@ -62,6 +63,11 @@ final class SesionBoveda {
     }
 
     synchronized String generacion() { return estado.optString("generacion"); }
+    /** Si alguna vez se guardó una sesión, también cerrada: sin ninguna, las apps abren sin cuenta (ADR 0116). */
+    synchronized boolean conCuenta() {
+        JSONObject cuentas = estado.optJSONObject("cuentas");
+        return cuentas == null || cuentas.length() > 0;
+    }
     synchronized String epoca() { return estado.optString("epoca"); }
     synchronized boolean bloqueo() { return estado.optBoolean("bloqueo", true); }
     synchronized boolean driveDesactivado() throws JSONException {
@@ -290,6 +296,12 @@ final class SesionBoveda {
 
     synchronized SesionTrabajo.Marca trabajoPublicar(String cuenta, String identidad,
             boolean activa, boolean verificada) throws IOException, GeneralSecurityException, JSONException {
+        JSONObject existente = registroTrabajo(estado, cuenta);
+        if (existente != null) {
+            SesionTrabajo.Marca actual = marcaTrabajo(existente);
+            SesionTrabajo.Marca nueva = SesionTrabajo.publicar(actual, identidad, activa, verificada, nuevaRevisionTrabajo());
+            if (nueva == actual) { return actual; }
+        }
         CambioTrabajo cambio = new CambioTrabajo(cuenta);
         SesionTrabajo.Marca actual = marcaTrabajo(cambio.registro);
         SesionTrabajo.Marca nueva = SesionTrabajo.publicar(actual, identidad, activa, verificada, nuevaRevisionTrabajo());
@@ -320,6 +332,12 @@ final class SesionBoveda {
     /** Levanta la pausa si es huérfana (SesionTrabajo.levantarHuerfana); si no, no escribe nada. */
     synchronized SesionTrabajo.Marca trabajoLevantar(String cuenta, SesionTrabajo.Marca esperado,
             SesionTrabajo.Arriendos arriendos, long ahora) throws IOException, GeneralSecurityException, JSONException {
+        JSONObject existente = registroTrabajo(estado, cuenta);
+        if (existente != null) {
+            SesionTrabajo.Marca actual = marcaTrabajo(existente);
+            SesionTrabajo.Marca nueva = SesionTrabajo.levantarHuerfana(arriendos, cuenta, actual, esperado, ahora);
+            if (nueva == actual) { return actual; }
+        }
         CambioTrabajo cambio = new CambioTrabajo(cuenta);
         SesionTrabajo.Marca actual = marcaTrabajo(cambio.registro);
         SesionTrabajo.Marca nueva = SesionTrabajo.levantarHuerfana(arriendos, cuenta, actual, esperado, ahora);
@@ -329,6 +347,12 @@ final class SesionBoveda {
 
     synchronized SesionTrabajo.Marca trabajoProteger(String cuenta, SesionTrabajo.Marca esperado, boolean exclusiva)
             throws IOException, GeneralSecurityException, JSONException {
+        JSONObject existente = registroTrabajo(estado, cuenta);
+        if (existente != null) {
+            SesionTrabajo.Marca actual = marcaTrabajo(existente);
+            SesionTrabajo.Marca nueva = SesionTrabajo.proteger(actual, esperado, exclusiva);
+            if (actual.protegida) { return nueva; }
+        }
         CambioTrabajo cambio = new CambioTrabajo(cuenta);
         SesionTrabajo.Marca actual = marcaTrabajo(cambio.registro);
         SesionTrabajo.Marca nueva = SesionTrabajo.proteger(actual, esperado, exclusiva);
@@ -475,9 +499,13 @@ final class SesionBoveda {
         return ks;
     }
 
-    private static Key clave(boolean crear) throws GeneralSecurityException, IOException {
+    private Key clave(boolean crear) throws GeneralSecurityException, IOException {
+        if (claveCifrado != null) {
+            return claveCifrado;
+        }
         Key clave = almacen().getKey(ALIAS, null);
         if (clave != null) {
+            claveCifrado = clave;
             return clave;
         }
         if (!crear) {
@@ -488,7 +516,8 @@ final class SesionBoveda {
                 KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setKeySize(256).build());
-        return generador.generateKey();
+        claveCifrado = generador.generateKey();
+        return claveCifrado;
     }
 
     static Signature firmaDueno() throws GeneralSecurityException, IOException {

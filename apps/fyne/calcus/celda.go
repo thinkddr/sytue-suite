@@ -61,36 +61,21 @@ func (p partes) html() string {
 }
 
 // conTexto es el HTML de la celda con OTRO texto crudo y el mismo formato: lo que hace
-// la web al confirmar la barra de fórmulas (`p.inner = escapeHtml(fx)`).
+// la web al confirmar la barra de fórmulas (`conTexto` en `sheets/format.ts`).
 func conTexto(anterior, texto string) string {
-	p := leerCelda(anterior)
-	p.dentro = escaparHTML(texto)
-	return p.html()
+	return formula.ConTexto(anterior, texto)
 }
 
 // celdaEntendida dice si este lienzo sabe PINTAR y REESCRIBIR esa celda sin cambiarla.
 //
-// Lo que entiende es el envoltorio canónico —alineación, negrita, cursiva— alrededor
-// de texto escapado con las cinco entidades de `stripHtml`. Cualquier otra etiqueta
-// (`<span>`, `<br>`, `<u>`…) o entidad (`&eacute;`, `&#39;`) es algo que la web pinta
-// de una manera y `rawText` lee de otra, y reescribirlo sería adivinar.
+// Lo que entiende es el envoltorio canónico —alineación, negrita, cursiva—, los trozos con su propia
+// letra (formula.LeerTramos) y el texto escapado con las cinco entidades de `stripHtml`. Cualquier
+// otra etiqueta (`<img>`, un `<div>` de dentro…) o entidad (`&eacute;`, `&#39;`) es algo que la web
+// pinta de una manera y `rawText` lee de otra, y reescribirlo sería adivinar.
 func celdaEntendida(html string) bool {
-	dentro := leerCelda(html).dentro
-	if strings.Contains(dentro, "<") {
-		return false
+	if !strings.ContainsAny(html, "<&") {
+		return true
 	}
-	for i := strings.IndexByte(dentro, '&'); i >= 0; i = strings.IndexByte(dentro, '&') {
-		resto := dentro[i:]
-		ok := false
-		for _, e := range []string{"&amp;", "&lt;", "&gt;", "&quot;", "&nbsp;"} {
-			if strings.HasPrefix(resto, e) {
-				ok, dentro = true, resto[len(e):]
-				break
-			}
-		}
-		if !ok {
-			return false
-		}
-	}
-	return true
+	_, ok := formula.LeerTramos(html)
+	return ok
 }

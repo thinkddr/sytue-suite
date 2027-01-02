@@ -21,6 +21,7 @@ import (
 // Sin ver en rojo aquí: necesita Postgres, que en este entorno no hay. La decisión
 // tiene su prueba unitaria vista en rojo (TestElAltaDeOtraCuentaNoDejaAnadirla).
 func TestElAltaDeOtraCuentaNoSeDaDeAlta(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	ana := l.cuentaSSO(t, "ana-alta@id.test", "corp-alta")
 	otra := l.mkUser(t, "otra-alta@id.test", "una-contraseña-123")

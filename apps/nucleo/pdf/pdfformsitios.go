@@ -31,6 +31,13 @@ type SitioDeCampo struct {
 	Marca string `json:"marca,omitempty"`
 	// Tamano es el de su letra en puntos; 0, el que quepa.
 	Tamano float64 `json:"tamano,omitempty"`
+	// Fuente y estilo de la letra pedida por /DA (o /DR), para rellenar en la página con la
+	// letra del campo.
+	Fuente    string `json:"fuente,omitempty"`
+	Negrita   bool   `json:"negrita,omitempty"`
+	Cursiva   bool   `json:"cursiva,omitempty"`
+	Remate    bool   `json:"remate,omitempty"`
+	AnchoFijo bool   `json:"ancho_fijo,omitempty"`
 	// Color, el de la letra, Fondo y Borde van como «#rrggbb»; sin Fondo, el del papel.
 	Color string `json:"color,omitempty"`
 	Fondo string `json:"fondo,omitempty"`
@@ -241,6 +248,10 @@ func (d *PDFDoc) sitiosDeCampo(c CampoFormulario, ref pdfObj, dict, efectivo pdf
 		s := SitioDeCampo{
 			Rect: rect, Tamano: math.Max(0, tam), Giro: ((giro%360 + 360) % 360) / 90 * 90,
 			widget: numDeRef(h),
+		}
+		if f := l.fuenteParecidaDelDA(string(da), w, efectivo); f != nil {
+			s.Fuente = sinPrefijo(f.nombreBase)
+			s.Negrita, s.Cursiva, s.Remate, s.AnchoFijo = f.negrita, f.italica, f.conRemate, f.deAnchoFijo
 		}
 		if color != [3]float64{} {
 			s.Color = colorHex(color)

@@ -43,6 +43,7 @@ func sinComentarios(ns []definedName) []definedName {
 // TestLosNombresVanYVuelvenDeXlsx: exportar a .xlsx e importar de vuelta da los MISMOS
 // nombres, con su ámbito (localSheetId) y su comentario.
 func TestLosNombresVanYVuelvenDeXlsx(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:sheet", libroConNombres)
 	xlsx, err := buildXlsx(s)
 	if err != nil {
@@ -69,6 +70,7 @@ func TestLosNombresVanYVuelvenDeXlsx(t *testing.T) {
 // TestLosNombresVanYVuelvenDeOds: lo mismo con .ods, donde los de hoja van dentro de su
 // tabla y un rango es un named-range.
 func TestLosNombresVanYVuelvenDeOds(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:sheet", libroConNombres)
 	ods, _, _, err := exportODF(KindSpreadsheet, "Nombres", s, nil)
 	if err != nil {
@@ -104,6 +106,7 @@ func TestLosNombresVanYVuelvenDeOds(t *testing.T) {
 // .ods (testdata/calcus/nombres-*, generados con LibreOffice 7.4 en el contenedor de agentes)
 // se lee con los mismos nombres. Es la prueba de que el formato no es solo nuestro.
 func TestLosNombresQueEscribeCalc(t *testing.T) {
+	t.Parallel()
 	want := sinComentarios(nombresDe(t, libroConNombres))
 	for _, f := range []string{"nombres-lo-de-xlsx.xlsx", "nombres-lo-de-xlsx.ods", "nombres-lo-de-ods.xlsx", "nombres-lo-de-ods.ods"} {
 		datos, err := os.ReadFile("testdata/calcus/" + f)
@@ -138,6 +141,7 @@ func TestLosNombresQueEscribeCalc(t *testing.T) {
 // TestNombresDeExcel: los que Excel se reserva (`_xlnm.*`) no son de la persona y no se
 // importan, y un localSheetId que no apunta a ninguna hoja tampoco.
 func TestNombresDeExcel(t *testing.T) {
+	t.Parallel()
 	uno, nueve := 1, 9
 	got := nombresDeXlsx([]xlsxDefinedName{
 		{Name: "_xlnm._FilterDatabase", Local: &uno, Ref: "Datos!$A$1:$C$9"},
@@ -155,6 +159,7 @@ func TestNombresDeExcel(t *testing.T) {
 // TestLasDescargasCalculanConNombres: Markdown, HTML y PDF salen del motor; sin los
 // nombres, toda fórmula que los usa saldría como #NAME?.
 func TestLasDescargasCalculanConNombres(t *testing.T) {
+	t.Parallel()
 	var m sheetModel
 	if err := json.Unmarshal([]byte(libroConNombres), &m); err != nil {
 		t.Fatal(err)
@@ -175,6 +180,7 @@ func TestLasDescargasCalculanConNombres(t *testing.T) {
 
 // TestRefOdfAA1: la hoja absoluta y la citada de ODF llegan como las escribe el editor.
 func TestRefOdfAA1(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		".A1":                 "A1",
 		"Hoja1.B2":            "Hoja1!B2",

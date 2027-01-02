@@ -157,7 +157,7 @@ test('en la búsqueda se vacía la consulta, se va a la carpeta y se marca al ll
   ).toHaveLength(2);
   // Marcar va DETRÁS del efecto que vacía la selección al salir de la búsqueda.
   const vacia = explorador.indexOf('}, [query, runSearch]);');
-  const marca = explorador.indexOf('const r = aMarcar(partes.enOrden, want, path);');
+  const marca = explorador.indexOf('const r = aMarcar(visibles, want, path);');
   expect(vacia).toBeGreaterThan(0);
   expect(marca).toBeGreaterThan(vacia);
   // Si no está en lo cargado, se piden más páginas en vez de marcarlo de golpe luego.

@@ -148,7 +148,7 @@ func restaurarReflejosAndroid() {
 		return
 	}
 	for i := 0; i < 60; i++ {
-		if sistema.EnAndroid != nil && sistema.Java(func(jni.Env, jni.Object) error { return nil }) == nil {
+		if sistema.HayAndroid() && sistema.Java(func(jni.Env, jni.Object) error { return nil }) == nil {
 			break
 		}
 		time.Sleep(time.Second)

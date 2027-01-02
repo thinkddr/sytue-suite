@@ -190,7 +190,7 @@ func TestVerLaOtraLaPoneEnLaNotaSinVolverAGuardar(t *testing.T) {
 
 func TestGuardarLasDosCreaUnaNotaConLaMia(t *testing.T) {
 	p, falso := conflictoConPan(t)
-	p.guardarLasDos(p.conflicto)
+	p.guardarLasDos(p.conflicto, func() {})
 	esperar(t, func() bool {
 		falso.mu.Lock()
 		defer falso.mu.Unlock()

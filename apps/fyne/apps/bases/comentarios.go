@@ -12,6 +12,7 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 
+	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -75,7 +76,7 @@ type panelComentarios struct {
 
 // abrirComentarios abre el panel del registro `r`. `nombre` es cómo se llama (su primer
 // campo con valor) y `alContar` recibe el número cada vez que se carga.
-func (p *Pantalla) abrirComentarios(r api.BasesRecord, nombre string, alContar func(int)) *panelComentarios {
+func (p *Pantalla) abrirComentarios(r api.BasesRecord, nombre string, alContar func(int)) {
 	b := p.abierta
 	c := &panelComentarios{p: p, registro: r.ID, alContar: alContar}
 	p.comentando = c
@@ -99,7 +100,18 @@ func (p *Pantalla) abrirComentarios(r api.BasesRecord, nombre string, alContar f
 	c.rehacer()
 	c.d.Mostrar(p.ventana.Canvas())
 	c.cargar()
-	return c
+}
+
+// comentarRegistro abre los comentarios de un registro desde su fila o su tarjeta.
+func (p *Pantalla) comentarRegistro(r api.BasesRecord) {
+	p.abrirComentarios(r, etiquetaDeRegistro(p.abierta.Campos, r), nil)
+}
+
+// botonComentar es el botón de los comentarios en la tarjeta del registro `nombre`.
+func (p *Pantalla) botonComentar(r api.BasesRecord, nombre string) *ui.Boton {
+	b := botonSM(p.t("comments.open", i18n.Vars{"name": nombre}), ui.Fantasma, func() { p.comentarRegistro(r) }).ConIcono(iconos.Comentario, 14)
+	b.SoloIcono = true
+	return b
 }
 
 // cargar pide la lista de nuevo.
@@ -212,7 +224,7 @@ func (c *panelComentarios) comentario(x api.BasesComment, esRaiz bool, v tema.Va
 	}
 	cabecera := container.New(ui.Fila{Hueco: tema.Espacio(2)},
 		ui.NuevoRotulo(c.autor(x), tema.TextoSM, ui.SemiNegrita, "text"),
-		ui.NuevoRotulo(i18n.FormatDateTime(p.tr.Locale(), x.CreatedAt), tema.TextoXS, ui.Normal, "text-muted"),
+		ui.NuevoRotulo(i18n.FormatDateTime(p.tr.Locale(), x.CreatedAt.Local()), tema.TextoXS, ui.Normal, "text-muted"),
 	)
 	hijos := []fyne.CanvasObject{cabecera, ui.NuevoParrafo(x.Body, tema.TextoSM, ui.Normal, "text", v).A(ancho)}
 	var acciones []fyne.CanvasObject

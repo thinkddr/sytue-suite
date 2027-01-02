@@ -9,7 +9,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"image/png"
 	"slices"
 	"testing"
 
@@ -153,13 +152,12 @@ func checkRecoveredPrivatePDFStorage(ctx context.Context, t *testing.T, reposito
 	if content.Huella.Titulo != "Private recovered title" || content.Huella.Autor != "Private recovered author" {
 		t.Fatal("recovered private PDF metadata lost", content.Huella)
 	}
-	raster, err := pdf.RenderPNG(ctx, api.PDFFichero{Nombre: proof.survivor.Name, Datos: proof.survivorBytes}, "1", 1, "")
+	raster, err := pdf.Dibujar(ctx, api.PDFFichero{Nombre: proof.survivor.Name, Datos: proof.survivorBytes}, "1", 1, "")
 	if err != nil || len(raster) != 1 {
 		t.Fatal("fresh private PDF local raster", err)
 	}
-	image, err := png.Decode(bytes.NewReader(raster[1]))
-	if err != nil || image.Bounds().Dx() <= image.Bounds().Dy() {
-		t.Fatal("fresh PDF rotation was not rendered locally", err)
+	if b := raster[1].Bounds(); b.Dx() <= b.Dy() {
+		t.Fatal("fresh PDF rotation was not rendered locally", b)
 	}
 	files, err := pdf.Lista(ctx)
 	if err != nil || len(files) != 2 || !slices.ContainsFunc(files, func(f api.File) bool { return f.ID == proof.original.ID }) || !slices.ContainsFunc(files, func(f api.File) bool { return f.ID == proof.survivor.ID }) {

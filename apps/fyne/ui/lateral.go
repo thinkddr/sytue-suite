@@ -67,32 +67,15 @@ func enTinta(c color.NRGBA, inerte bool) color.NRGBA {
 	return atenuar(c, inerte, FondoCarril(tema.De(fyne.CurrentApp().Settings().ThemeVariant())))
 }
 
-// TokenCarril es el token del color que hay DETRÁS de lo que va en el menú lateral:
-// `sidebar-bg` en Carril y, en Marco —donde el menú deja ver el marco—, el del marco
-// (`frame-from`; en claro y en oscuro es el mismo color, y en el traslúcido el arranque
-// de su degradado, que es lo que queda bajo el menú). Es para quien compone sobre el
-// carril o necesita una caja de su color: nunca para pintar el fondo del menú.
-func TokenCarril() string {
-	if tema.EsMarco() {
-		return "frame-from"
-	}
-	return "sidebar-bg"
-}
+// TokenCarril es el token del color que hay DETRÁS de lo que va en el menú lateral. Es para
+// quien compone sobre él o necesita una caja de su color.
+const TokenCarril = "sidebar-bg"
 
 // FondoCarril es el color de TokenCarril en ese tema.
-func FondoCarril(v tema.Variante) color.NRGBA { return tema.Color(TokenCarril(), v) }
+func FondoCarril(v tema.Variante) color.NRGBA { return tema.Color(TokenCarril, v) }
 
-// ColorFondoLateral adapta los menús con reparto propio, como el ERP, que se montan
-// siempre dentro de Armazon. Lateral conserva su fondo hasta recibir SinFondo.
-func ColorFondoLateral(v tema.Variante) color.NRGBA {
-	if tema.EsMarco() {
-		return color.NRGBA{}
-	}
-	return tema.Color("sidebar-bg", v)
-}
-
-// RellenoNav es el relleno horizontal de un ítem del menú, `px-[var(--sytue-nav-pad)]`:
-// de la forma (14 en Marco, 10 en Carril). Lo comparte el rótulo de la sección, que cae
+// RellenoNav es el relleno horizontal de un ítem del menú, `px-[var(--sytue-nav-pad)]`.
+// Lo comparte el rótulo de la sección, que cae
 // en la misma vertical.
 func RellenoNav() float32 { return tema.Forma("nav-pad") }
 
@@ -142,6 +125,8 @@ const (
 	// PuntoEtiqueta es `h-2.5 w-2.5`: el punto de color de una etiqueta de correo,
 	// centrado en la caja del icono.
 	PuntoEtiqueta float32 = 0.625 * tema.Rem
+	// AroPuntoEtiqueta es su `ring-[1.5px]`.
+	AroPuntoEtiqueta float32 = 1.5
 	// AltoContador es el `h-[18px] min-w-[18px]` de `<Badge count>`.
 	AltoContador float32 = 18
 )
@@ -179,9 +164,6 @@ type Lateral struct {
 	Pie fyne.CanvasObject
 	// Plegado es el carril estrecho de 64 (`data-collapsed`).
 	Plegado bool
-	// SinFondo deja ver lo que hay detrás: en la forma Marco el menú va sobre el marco,
-	// que ya es de su color. Lo pone el armazón también en el cajón del teléfono.
-	SinFondo bool
 }
 
 var _ fyne.Widget = (*Lateral)(nil)
@@ -308,7 +290,6 @@ func (l *Lateral) CreateRenderer() fyne.WidgetRenderer {
 		l:     l,
 		fondo: canvas.NewRectangle(tema.Color("sidebar-bg", v)),
 	}
-	r.fondo.Hidden = l.SinFondo
 	r.objetos = []fyne.CanvasObject{r.fondo}
 	for _, o := range []fyne.CanvasObject{l.Cabecera, r.cuerpo(), l.Pie} {
 		if o != nil {
@@ -482,12 +463,8 @@ func (r *lateralRenderer) Layout(t fyne.Size) {
 		}
 		pieObj = r.pie(desbordaPie)
 		abajo -= altoPie + 2*rellenoMenu
-		xFilete, anchoFilete := float32(0), t.Width
-		if tema.EsMarco() {
-			xFilete, anchoFilete = canalonMenu, ancho
-		}
-		r.filetePie.Move(fyne.NewPos(xFilete, abajo-tema.Borde))
-		r.filetePie.Resize(fyne.NewSize(anchoFilete, tema.Borde))
+		r.filetePie.Move(fyne.NewPos(0, abajo-tema.Borde))
+		r.filetePie.Resize(fyne.NewSize(t.Width, tema.Borde))
 		pieObj.Move(fyne.NewPos(canalonMenu, abajo+rellenoMenu))
 		pieObj.Resize(fyne.NewSize(anchoPie, altoPie))
 		abajo -= tema.Borde
@@ -516,7 +493,6 @@ func (r *lateralRenderer) Refresh() {
 	azulSobreTinta(r.l)
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r.fondo.FillColor = tema.Color("sidebar-bg", v)
-	r.fondo.Hidden = r.l.SinFondo
 	r.fondo.Refresh()
 	if r.filetePie != nil {
 		r.filetePie.FillColor = colorFileteLateral(v)
@@ -526,10 +502,7 @@ func (r *lateralRenderer) Refresh() {
 }
 
 func colorFileteLateral(v tema.Variante) color.NRGBA {
-	if tema.EsMarco() {
-		return tokens.Crudo("sidebar-border", v)
-	}
-	return BordeSobre("sidebar-border", TokenCarril(), v)
+	return BordeSobre("sidebar-border", TokenCarril, v)
 }
 
 // SeccionLateral es SidebarSection: un rótulo en versalitas, sus filas separadas por
@@ -789,6 +762,11 @@ func (r *seccionRenderer) Layout(t fyne.Size) {
 			v.Resize(m)
 			x -= tema.Espacio(0.5) // gap-0.5 entre acciones
 		}
+		// El título fijo y el plegable de escritorio comparten la separación
+		// hasta la primera acción.
+		if len(s.Acciones) > 0 && (r.plegador == nil || !EsTactil()) {
+			x += tema.Espacio(0.5) - tema.Espacio(2)
+		}
 		switch {
 		case r.plegador != nil:
 			m := r.plegador.MinSize()
@@ -814,11 +792,7 @@ func (r *seccionRenderer) Layout(t fyne.Size) {
 			r.rotulo.Colocar(inicio, tema.Espacio(1)+(linea-tema.TextoXS.Linea)/2)
 			// `min-w-0 truncate`, con el `gap-2` hasta las acciones: en el cajón del
 			// teléfono «CUENTAS DE CORREO EXTERNAS» llegaba al borde y se salía.
-			cabe := x - inicio
-			if len(s.Acciones) > 0 {
-				cabe += tema.Espacio(0.5) - tema.Espacio(2)
-			}
-			r.rotulo.Recortar(cabe)
+			r.rotulo.Recortar(x - inicio)
 		}
 	}
 	if s.AlPlegar != nil && !s.Abierta {
@@ -932,7 +906,7 @@ type FilaLateral struct {
 	// Icono es el glifo de la izquierda, que se pinta en una caja de 17,5. nil: sin
 	// icono. Lo trae quien monta la pantalla: el juego de iconos no es de esta pieza.
 	Icono fyne.CanvasObject
-	// Punto sustituye al icono por un círculo de 8,75 centrado en la misma caja: es
+	// Punto sustituye al icono por un círculo de 10 con aro centrado en la misma caja: es
 	// como la web marca una etiqueta de correo, cuyo color es un DATO y no un token.
 	// Alfa cero: no hay punto.
 	Punto color.NRGBA
@@ -1128,6 +1102,16 @@ func (f *FilaLateral) metrica() metricaFila {
 	if f.CajaIcono > 0 {
 		m.cajaIcono = f.CajaIcono
 	}
+	if f.Compacta && !f.Plegada && !EsTactil() {
+		// El pie comparte ejes con los destinos. Centrar el glifo pequeño en su
+		// columna sin estirarlo ni aumentar la altura de la fila compacta.
+		m.px, m.pxDer = RellenoNav(), RellenoNav()
+		if f.Icono != nil || f.Punto.A > 0 {
+			ajuste := (CajaIcono - m.cajaIcono) / 2
+			m.px += ajuste
+			m.hueco += ajuste
+		}
+	}
 	if f.conAccion() {
 		m.pxDer = tema.Espacio(9) // `action && !collapsed && 'pr-9'`
 		if EsTactil() {
@@ -1228,9 +1212,8 @@ func MedidaFilaLateral(f *FilaLateral) fyne.Size {
 // veintiséis idiomas cortaba rótulos fijos de la suite —«Buzones compartidos y
 // delegación» en alemán, «Ver estos archivos en tu ordenador» en neerlandés— (web, PR
 // #844). Las ramas de un árbol (Notepads) siguen en una línea, como en la web.
-//
-// ponytail: una palabra más larga que la fila entera se sale en vez de partirse
-// (`break-words`); ningún rótulo de los veintiséis catálogos llega a eso a 231.
+// En escritorio también se parten los nombres de carpetas sin espacios para
+// que nunca se pinten sobre el contador o la acción.
 func (f *FilaLateral) lineasRotulo(m metricaFila, cabe float32) []string {
 	if f.Rama != nil {
 		return []string{recorta(f.Rotulo, m.texto, m.peso, cabe)}
@@ -1238,7 +1221,10 @@ func (f *FilaLateral) lineasRotulo(m metricaFila, cabe float32) []string {
 	if f.RecorteEnMedio {
 		return []string{recortaEnMedio(f.Rotulo, m.texto, m.peso, cabe)}
 	}
-	if l := LineasDe(&Parrafo{Texto: f.Rotulo, Escalon: m.texto, Peso: m.peso, Lineas: 2}, cabe); len(l) > 0 {
+	if !EsTactil() && cabe <= 0 {
+		return []string{""}
+	}
+	if l := LineasDe(&Parrafo{Texto: f.Rotulo, Escalon: m.texto, Peso: m.peso, Lineas: 2, PartirPalabras: !EsTactil()}, cabe); len(l) > 0 {
 		return l
 	}
 	return []string{""}
@@ -1281,12 +1267,10 @@ func (f *FilaLateral) colores(v tema.Variante) (fondo, texto color.NRGBA) {
 }
 
 // AnchoSenal es el `before:w-[var(--sytue-nav-indicator)]` de la barra ámbar de «estás
-// aquí»: de la forma. En Carril son 3 px; en Marco no la hay, porque el ítem activo ya
-// es una píldora.
+// aquí»: 3 px.
 func AnchoSenal() float32 { return tema.Forma("nav-indicator") }
 
-// radio es el de la caja de la fila: `rounded-nav` en un destino del menú —de la forma:
-// píldora en Marco, `md` en Carril—; la fila compacta del pie y las ramas de un árbol
+// radio es el de la caja de la fila: `rounded-nav` (6) en un destino del menú; la fila compacta del pie y las ramas de un árbol
 // siguen en `rounded-sm`.
 func (f *FilaLateral) radio() float32 {
 	if f.Rama == nil && !f.Compacta {
@@ -1314,26 +1298,22 @@ func (f *FilaLateral) CreateRenderer() fyne.WidgetRenderer {
 	m := f.metrica()
 	fondo, texto := f.colores(v)
 	r := &filaRenderer{
-		f:        f,
-		aro:      NuevoAroCon("sidebar-focus", f.radio(), SinHueco, v).Abierto(), // transparente en reposo
-		caja:     NuevaCaja(enTinta(fondo, f.Inerte), f.borde(v), f.radio()),
-		rotulo:   Texto(f.Rotulo, m.texto, m.peso, enTinta(texto, f.Inerte)),
-		rotulo2:  Texto("", m.texto, m.peso, enTinta(texto, f.Inerte)),
-		contorno: canvas.NewRectangle(color.NRGBA{}),
+		f:       f,
+		aro:     NuevoAroCon("sidebar-focus", f.radio(), SinHueco, v).Abierto(), // transparente en reposo
+		caja:    NuevaCaja(enTinta(fondo, f.Inerte), f.borde(v), f.radio()),
+		rotulo:  Texto(f.Rotulo, m.texto, m.peso, enTinta(texto, f.Inerte)),
+		rotulo2: Texto("", m.texto, m.peso, enTinta(texto, f.Inerte)),
 	}
-	r.objetos = append(r.aro.Objetos(), r.caja.Objetos()...)
-	r.objetos = append(r.objetos, r.contorno)
-	r.pintarContorno(f.Size(), v)
-	if f.Activa && f.Rama == nil {
-		r.barra = canvas.NewRectangle(tema.Color("sidebar-indicator", v))
-		r.objetos = append(r.objetos, r.barra)
-	}
+	r.objetos = append(r.objetos, r.aro.Objetos()...)
+	r.objetos = append(r.objetos, r.caja.Objetos()...)
+	r.prepararSeleccion(v)
+	r.pintarContacto(v)
 	switch {
 	case f.Icono != nil:
 		r.objetos = append(r.objetos, f.Icono)
 	case f.Punto.A > 0:
-		r.punto = canvas.NewCircle(f.Punto)
-		r.objetos = append(r.objetos, r.punto)
+		r.aroPunto, r.punto = canvas.NewCircle(tema.Color("sidebar-fg", v)), canvas.NewCircle(f.Punto)
+		r.objetos = append(r.objetos, r.aroPunto, r.punto)
 	}
 	if f.Rama != nil && f.Rama.Pliegue != nil {
 		if a, es := f.Rama.Pliegue.(avisaEncima); es {
@@ -1367,16 +1347,21 @@ func (f *FilaLateral) CreateRenderer() fyne.WidgetRenderer {
 		r.objetos = append(r.objetos, r.titulo)
 	}
 	r.fondo.hacia(enTinta(fondo, f.Inerte), r.pintarFondo)
+	r.tenirIcono(texto)
 	return r
 }
 
 type filaRenderer struct {
-	f        *FilaLateral
-	aro      *Aro
-	caja     *Caja
-	contorno *canvas.Rectangle
-	barra    *canvas.Rectangle
+	f     *FilaLateral
+	aro   *Aro
+	caja  *Caja
+	barra *canvas.Rectangle
+	// contacto y filete asientan la fila activa en cromo «papel» (`.sytue-nav-current` de
+	// appearance.css): `0 0 0 1px border-subtle` y `shadow-xs`, por fuera de su caja.
+	contacto *Sombra
+	filete   *canvas.Rectangle
 	punto    *canvas.Circle
+	aroPunto *canvas.Circle // `ring-[1.5px] ring-sidebar-fg`: un punto del tono del carril se perdía
 	rotulo   *canvas.Text
 	rotulo2  *canvas.Text // la segunda línea del rótulo, cuando no cabe en una
 	// tacha y tacha2 son el `line-through` de cada línea del rótulo.
@@ -1389,25 +1374,48 @@ type filaRenderer struct {
 	titulo *Pista
 }
 
+// tenirIcono: el icono de un destino sigue a la tinta del rótulo —atenuado en reposo, claro
+// al pasar y en el activo—, que es lo que hace `currentColor` en la web. Solo si es un icono
+// del menú: uno con color propio (el de un calendario, una estrella) no se toca. También al
+// nacer: el carril recién hecho salía con todos los iconos encendidos hasta que algo lo
+// repintaba.
+func (r *filaRenderer) tenirIcono(texto color.NRGBA) {
+	f := r.f
+	if d := iconos.De(f.Icono); d != nil && d.DelCarril() && f.Rama == nil && !f.Compacta {
+		d.TenirCon(enTinta(texto, f.Inerte))
+	}
+}
+
+// prepararSeleccion conserva el orden de las capas incluso si la fila se
+// selecciona después de su primer dibujo. Solo las filas que se han seleccionado
+// llegan a necesitar sombra, filete e indicador.
+func (r *filaRenderer) prepararSeleccion(v tema.Variante) {
+	if !r.f.Activa || r.f.Rama != nil || r.barra != nil {
+		return
+	}
+	r.barra = canvas.NewRectangle(tema.Color("sidebar-indicator", v))
+	r.contacto = NuevaSombra(tema.SombraXS, r.f.radio())
+	r.filete = canvas.NewRectangle(nil)
+	i := len(r.aro.Objetos()) + len(r.caja.Objetos())
+	r.objetos = slices.Insert(r.objetos, i, fyne.CanvasObject(r.barra))
+	r.objetos = slices.Insert(r.objetos, 0, r.contacto.Objeto(), fyne.CanvasObject(r.filete))
+}
+
+// pintarContacto enseña el filete y la sombra de la fila activa: solo en «papel», y no con
+// el foco (`:not(:focus-visible)`), que ahí va el aro.
+func (r *filaRenderer) pintarContacto(v tema.Variante) {
+	if r.filete == nil {
+		return
+	}
+	no := !tema.EsPapel() || r.f.enfocado || (!EsTactil() && !r.f.Activa)
+	r.filete.FillColor, r.filete.Hidden = BordeSobre("border-subtle", "sidebar-bg", v), no
+	r.filete.CornerRadius = r.f.radio() + tema.Borde
+	r.contacto.CambiarRadio(r.f.radio())
+	esconder(r.contacto.Objeto(), no)
+}
+
 func (r *filaRenderer) pintarFondo(c color.NRGBA) {
 	r.caja.Pintar(c, r.f.borde(tema.De(fyne.CurrentApp().Settings().ThemeVariant())))
-}
-
-// PintarContornoLateral comparte el trazo interior de selección con los menús que
-// mantienen su propia densidad. No añade relleno ni modifica el área pulsable.
-func PintarContornoLateral(contorno *canvas.Rectangle, tam fyne.Size, radio float32, activa, inerte bool, v tema.Variante) {
-	contorno.StrokeColor = enTinta(tokens.Crudo("sidebar-border", v), inerte)
-	contorno.StrokeWidth = tema.Borde
-	contorno.CornerRadius = max(radio-tema.Borde/2, 0)
-	medioBorde := tema.Borde / 2
-	contorno.Move(fyne.NewPos(medioBorde, medioBorde))
-	contorno.Resize(fyne.NewSize(max(tam.Width-tema.Borde, 0), max(tam.Height-tema.Borde, 0)))
-	esconder(contorno, !tema.EsMarco() || !activa)
-	contorno.Refresh()
-}
-
-func (r *filaRenderer) pintarContorno(tam fyne.Size, v tema.Variante) {
-	PintarContornoLateral(r.contorno, tam, r.f.radio(), r.f.Activa && !r.f.enfocado && r.f.Borde == "", r.f.Inerte, v)
 }
 
 func (r *filaRenderer) MinSize() fyne.Size           { return MedidaFilaLateral(r.f) }
@@ -1420,15 +1428,7 @@ func (r *filaRenderer) Layout(t fyne.Size) {
 	f, m := r.f, r.f.metrica()
 	r.aro.Colocar(t)
 	r.caja.Redimensionar(t)
-	r.pintarContorno(t, tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
-	if r.barra != nil {
-		// «Estás aquí»: `before:top-2 before:bottom-2 before:left-0 before:w-[3px]`.
-		margen := tema.Espacio(2)
-		r.barra.Move(fyne.NewPos(0, margen))
-		r.barra.Resize(fyne.NewSize(AnchoSenal(), max(t.Height-2*margen, 0)))
-		r.barra.CornerRadius = AnchoSenal() / 2 // `rounded-full`
-		r.barra.Hidden = AnchoSenal() <= 0
-	}
+	r.colocarSeleccion(t)
 	centrado := func(o fyne.CanvasObject, x, lado float32) {
 		o.Move(fyne.NewPos(x, (t.Height-lado)/2))
 		o.Resize(fyne.NewSize(lado, lado))
@@ -1450,6 +1450,7 @@ func (r *filaRenderer) Layout(t fyne.Size) {
 		centrado(f.Icono, x, m.cajaIcono)
 		x += m.cajaIcono + m.hueco
 	case f.Punto.A > 0:
+		centrado(r.aroPunto, x+(m.cajaIcono-PuntoEtiqueta)/2-AroPuntoEtiqueta, PuntoEtiqueta+2*AroPuntoEtiqueta)
 		centrado(r.punto, x+(m.cajaIcono-PuntoEtiqueta)/2, PuntoEtiqueta)
 		x += m.cajaIcono + m.hueco
 	}
@@ -1481,6 +1482,11 @@ func (r *filaRenderer) Layout(t fyne.Size) {
 		der -= m.hueco
 	}
 	lineas := f.lineasRotulo(m, der-x)
+	// Los hijos con sangría reciben menos ancho que el menú al medirlos.
+	// Si solo queda una línea de alto, la segunda invadiría las filas vecinas.
+	if !EsTactil() && len(lineas) > 1 && t.Height < 2*m.texto.Linea {
+		lineas = []string{recorta(f.Rotulo, m.texto, m.peso, der-x)}
+	}
 	f.recortado = len(lineas) == 1 && lineas[0] != f.Rotulo
 	y := (t.Height - float32(len(lineas))*m.texto.Linea) / 2
 	r.rotulo.Text = lineas[0]
@@ -1492,6 +1498,22 @@ func (r *filaRenderer) Layout(t fyne.Size) {
 	}
 	tachar(r.tacha, f.Tachada, lineas[0], m, x, y)
 	tachar(r.tacha2, f.Tachada && len(lineas) > 1, ultima(lineas), m, x, y+m.texto.Linea)
+}
+
+func (r *filaRenderer) colocarSeleccion(t fyne.Size) {
+	if r.barra != nil {
+		// «Estás aquí»: `before:top-2 before:bottom-2 before:left-0 before:w-[3px]`.
+		margen := tema.Espacio(2)
+		r.barra.Move(fyne.NewPos(0, margen))
+		r.barra.Resize(fyne.NewSize(AnchoSenal(), max(t.Height-2*margen, 0)))
+		r.barra.CornerRadius = AnchoSenal() / 2 // `rounded-full`
+		r.barra.Hidden = AnchoSenal() <= 0 || (!EsTactil() && !r.f.Activa)
+		r.filete.Move(fyne.NewPos(-tema.Borde, -tema.Borde))
+		r.filete.Resize(fyne.NewSize(t.Width+2*tema.Borde, t.Height+2*tema.Borde))
+		if !r.filete.Hidden {
+			r.contacto.Ajustar(fyne.NewPos(0, 0), t, tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
+		}
+	}
 }
 
 func ultima(l []string) string { return l[len(l)-1] }
@@ -1518,27 +1540,30 @@ func (r *filaRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	f := r.f
 	fondo, texto := f.colores(v)
-	// El radio es de la forma, que puede cambiar con la app abierta.
 	r.caja.CambiarRadio(f.radio())
 	r.aro.CambiarRadio(f.radio())
 	r.aro.Ver(f.enfocado)
 	r.aro.Pintar(v)
-	r.pintarContorno(f.Size(), v)
 	r.fondo.hacia(enTinta(fondo, f.Inerte), r.pintarFondo)
+	if !EsTactil() {
+		r.prepararSeleccion(v)
+	}
 	if r.barra != nil {
 		r.barra.FillColor = tema.Color("sidebar-indicator", v)
 		r.barra.Refresh()
+		r.pintarContacto(v)
+		r.Layout(f.Size())
+		r.filete.Refresh()
+	}
+	if r.aroPunto != nil {
+		r.aroPunto.FillColor = tema.Color("sidebar-fg", v)
+		r.aroPunto.Refresh()
 	}
 	r.rotulo.Color = enTinta(texto, f.Inerte)
 	// La cara sigue al estado: el activo cambia de peso con la forma.
 	cara := f.metrica().peso.cara()
 	r.rotulo.FontSource, r.rotulo2.FontSource = cara, cara
-	// El icono de un destino sigue a la tinta del rótulo —atenuado en reposo, claro al
-	// pasar y en el activo—, que es lo que hace `currentColor` en la web. Solo si es un
-	// icono del menú: uno con color propio (el de un calendario, una estrella) no se toca.
-	if d := iconos.De(f.Icono); d != nil && d.DelCarril() && f.Rama == nil && !f.Compacta {
-		d.TenirCon(enTinta(texto, f.Inerte))
-	}
+	r.tenirIcono(texto)
 	r.rotulo.Refresh()
 	r.rotulo2.Color = r.rotulo.Color
 	r.rotulo2.Refresh()
@@ -1746,7 +1771,7 @@ var _ fyne.Widget = (*Plegador)(nil)
 
 func nuevoPlegador(s *SeccionLateral) *Plegador {
 	p := &Plegador{s: s}
-	p.Nombre, p.AlPulsar = s.Titulo, s.AlPlegar
+	p.Nombre, p.AlPulsar, p.SubeTeclas = s.Titulo, s.AlPlegar, s.SubeTeclas
 	p.ExtendBaseWidget(p)
 	return p
 }
@@ -1798,9 +1823,20 @@ func galonDe(abierta bool) iconos.Icono {
 	return iconos.ChevronDerecha
 }
 
-// MedidaPlegador es el `pl-1`, el galón, el `gap-1` y el rótulo.
+// columnasPlegador mantiene la distribución compacta del cajón táctil. En
+// escritorio el galón y el título caen sobre el icono y el texto de los destinos.
+func columnasPlegador() (galon, titulo float32) {
+	inicio := tema.Espacio(1)
+	if EsTactil() {
+		return inicio, inicio + LadoGalon + tema.Espacio(1)
+	}
+	return inicio + (CajaIcono-LadoGalon)/2, inicio + CajaIcono + huecoFila
+}
+
+// MedidaPlegador incluye el galón y el rótulo.
 func MedidaPlegador(titulo string) fyne.Size {
-	ancho := tema.Espacio(1) + LadoGalon + tema.Espacio(1) + MedirVersal(titulo, tema.TextoXS, SemiNegrita)
+	_, x := columnasPlegador()
+	ancho := x + MedirVersal(titulo, tema.TextoXS, SemiNegrita)
 	return fyne.NewSize(ancho, max(tema.TextoXS.Linea, LadoGalon))
 }
 
@@ -1830,13 +1866,19 @@ func (r *plegadorRenderer) MinSize() fyne.Size           { return MedidaPlegador
 func (r *plegadorRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *plegadorRenderer) Destroy()                     {}
 
-// Layout pone el galón, el `gap-1` y el rótulo. El `pl-1` compensa el `-ml-1` que le
-// puso la sección.
+// Layout pone el galón y el rótulo dentro del espacio que dejan las acciones.
 func (r *plegadorRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
-	x := tema.Espacio(1)
-	r.galon.Colocar(x, (t.Height-LadoGalon)/2, LadoGalon)
-	x += LadoGalon + tema.Espacio(1)
+	galon, x := columnasPlegador()
+	r.galon.Colocar(galon, (t.Height-LadoGalon)/2, LadoGalon)
+	if !EsTactil() {
+		r.rotulo.Recortar(max(t.Width-x, 0))
+		if t.Width-x < Medir("…", tema.TextoXS, SemiNegrita).Width {
+			for _, letra := range r.rotulo.letras {
+				letra.Hide()
+			}
+		}
+	}
 	r.rotulo.Colocar(x, (t.Height-tema.TextoXS.Linea)/2)
 }
 

@@ -15,20 +15,41 @@ import (
 )
 
 func (r *Repository) load(ctx context.Context) (storage.AtomicCatalogSnapshot, map[string][]storage.ObjectVersion, error) {
-	snapshot, err := storage.LoadAtomicCatalog(ctx, r.cfg.Crypto, r.cfg.Scope)
+	_, snapshot, objects, err := r.loadCatalog(ctx)
+	return snapshot, objects, err
+}
+
+func (r *Repository) loadCatalog(ctx context.Context) (storage.AtomicCatalogSnapshot, storage.AtomicCatalogSnapshot, map[string][]storage.ObjectVersion, error) {
+	r.mu.Lock()
+	var prev storage.AtomicCatalogSnapshot
+	hasPrev := !r.closed && r.observation != nil && r.rawCatalog.Binding.Scope == r.cfg.Scope
+	if hasPrev {
+		prev = r.rawCatalog
+	}
+	r.mu.Unlock()
+	var (
+		raw storage.AtomicCatalogSnapshot
+		err error
+	)
+	if hasPrev {
+		raw, err = storage.LoadAtomicCatalogFrom(ctx, r.cfg.Crypto, r.cfg.Scope, prev)
+	} else {
+		raw, err = storage.LoadAtomicCatalog(ctx, r.cfg.Crypto, r.cfg.Scope)
+	}
 	if err != nil {
 		if errors.Is(err, storage.ErrCatalogSource) {
 			err = ErrSource
 		}
-		return storage.AtomicCatalogSnapshot{}, nil, err
+		return storage.AtomicCatalogSnapshot{}, storage.AtomicCatalogSnapshot{}, nil, err
 	}
-	snapshot.Heads = storage.DeletedWins(snapshot.Heads)
+	snapshot := raw
+	snapshot.Heads = storage.DeletedWins(raw.Heads)
 	objects := map[string][]storage.ObjectVersion{}
 	for _, version := range snapshot.Heads {
 		objects[version.ObjectID] = append(objects[version.ObjectID], version)
 	}
 	snapshot.Heads = oneHeadEach(slices.DeleteFunc(slices.Clone(snapshot.Heads), strangeHead))
-	return snapshot, objects, nil
+	return raw, snapshot, objects, nil
 }
 
 // strangeHead es una versión de Drive que no se entiende: estropeada, o de una versión más

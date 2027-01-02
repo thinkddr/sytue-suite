@@ -24,8 +24,8 @@ func TestLosGlifosDeLaCabeceraVanEnUnaTintaYUnTamano(t *testing.T) {
 	test.NewTempApp(t)
 	p := pantallaDeMuestra(t)
 	p.EtiquetaActiva = "g1"
-	etiqueta, ok := p.accionesEtiqueta().(*ui.Boton)
-	libreta, ok2 := p.accionesLibreta().(*ui.Boton)
+	etiqueta, ok := p.accionesEtiqueta().(*ui.Pista).Hijo.(*ui.Boton)
+	libreta, ok2 := p.accionesLibreta().(*ui.Pista).Hijo.(*ui.Boton)
 	if !ok || !ok2 || etiqueta.Glifo == nil {
 		t.Fatal("faltan los dos disparadores de la cabecera")
 	}
@@ -63,6 +63,10 @@ func botonesDe(o fyne.CanvasObject) []*ui.Boton {
 		for _, h := range x.Objects {
 			fuera = append(fuera, botonesDe(h)...)
 		}
+	case *ui.Pista:
+		return botonesDe(x.Hijo)
+	case *ui.Vacio:
+		return botonesDe(x.Accion)
 	}
 	return fuera
 }

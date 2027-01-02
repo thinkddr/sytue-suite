@@ -63,6 +63,54 @@ func TestLaVentanaQueSePuedeCogerSeQuedaDondeEstaba(t *testing.T) {
 	}
 }
 
+// VISTO EN ROJO (26-12-2026) sin `conVuelta`. En un Mac con la pantalla de 1024×768, la
+// ventana de 1280×800 salía recortada a toda la pantalla y macOS la daba por maximizada: el
+// doble clic en la barra de título la encogía 20 puntos en vez de maximizarla.
+func TestLaQueLlenaLaPantallaTieneTamanoAlQueVolver(t *testing.T) {
+	pequena := Rect{X: 0, Y: 30, Ancho: 1024, Alto: 677, Escala: 1}
+	fabrica := fyne.NewSize(1280, 800)
+	guardada := func(m Marco, r Rect) Marco {
+		m, ok := colocar(m, []Rect{r})
+		if !ok {
+			t.Fatalf("no vale lo guardado: %+v", m)
+		}
+		return conVuelta(m, []Rect{r})
+	}
+	for nombre, c := range map[string]struct {
+		m  Marco
+		en Rect
+	}{
+		"la primera vez, y no cabe":           {deFabrica(fabrica, []Rect{pequena}), pequena},
+		"guardada ya con los 20 puntos menos": {guardada(Marco{X: 0, Y: 63, Situada: true, Ancho: 1004, Alto: 625}, pequena), pequena},
+		"guardada en un monitor más grande":   {guardada(Marco{X: 100, Y: 100, Situada: true, Ancho: 2200, Alto: 1200}, principal), principal},
+		"maximizada, y debajo igual de grande": {
+			guardada(Marco{X: 0, Y: 65, Situada: true, Ancho: 1440, Alto: 835, Maximizada: true}, principal), principal,
+		},
+	} {
+		if !c.m.Maximizada {
+			t.Errorf("%s: llena la pantalla y no se abre maximizada: %+v", nombre, c.m)
+		}
+		if ancho, alto := c.en.unidades(); c.m.Ancho > ancho*0.9 || c.m.Alto > alto*0.9 {
+			t.Errorf("%s: al restaurarla se queda casi igual: %+v en %+v", nombre, c.m, c.en)
+		}
+		if c.m.Situada && !entera(c.m, c.en) {
+			t.Errorf("%s: al restaurarla se sale de la pantalla: %+v en %+v", nombre, c.m, c.en)
+		}
+	}
+
+	// La que deja sitio se abre como siempre, y la que la persona hizo solo ancha también.
+	if m := deFabrica(fabrica, []Rect{aLaDcha}); m != (Marco{Ancho: 1280, Alto: 800}) {
+		t.Errorf("cabe de sobra y se abre en %+v", m)
+	}
+	ancha := Marco{X: 0, Y: 100, Situada: true, Ancho: 1440, Alto: 500}
+	if m := guardada(ancha, principal); m != ancha {
+		t.Errorf("la dejó en %+v y se abre en %+v", ancha, m)
+	}
+	if m := deFabrica(fabrica, nil); m != (Marco{Ancho: 1280, Alto: 800}) {
+		t.Errorf("sin saber qué monitores hay se abre en %+v", m)
+	}
+}
+
 func TestLoQueNoSeSabeDeUnaVentana(t *testing.T) {
 	if m, ok := colocar(Marco{}, []Rect{principal}); ok {
 		t.Errorf("sin nada guardado se coloca en %+v en vez de salir como siempre", m)
@@ -82,12 +130,29 @@ func TestLoQueNoSeSabeDeUnaVentana(t *testing.T) {
 
 func TestDeUnaVentanaMaximizadaSeGuardaElTamanoDeAntes(t *testing.T) {
 	antes := Marco{X: 10, Y: 60, Situada: true, Ancho: 900, Alto: 600}
-	queda := quedaAsi(antes, Marco{X: 0, Y: 25, Situada: true, Ancho: 1440, Alto: 850, Maximizada: true})
+	queda := quedaAsi(antes, Marco{X: 0, Y: 25, Situada: true, Ancho: 1440, Alto: 850, Maximizada: true}, nil)
 	if queda.Ancho != 900 || queda.X != 10 || !queda.Maximizada {
 		t.Errorf("al restaurarla se quedaría en %+v; quería la de antes, maximizada", queda)
 	}
-	if queda = quedaAsi(queda, antes); queda.Maximizada {
+	if queda = quedaAsi(queda, antes, []Rect{principal}); queda.Maximizada {
 		t.Error("ya no está maximizada y se guarda que sí")
+	}
+}
+
+// VISTO EN ROJO (27-12-2026) mirando solo `Maximizada`. Medido en un Mac de 1920×1080 con el
+// doble clic en «Rellenar»: la ventana quedaba a 1904×966 sin estar maximizada, se guardaba
+// ese tamaño como el suyo y, al volver a abrirla, el doble clic ya no hacía nada.
+func TestLaVentanaRellenadaNoSeGuardaComoSuTamano(t *testing.T) {
+	pantalla := []Rect{{X: 0, Y: 25, Ancho: 1920, Alto: 982, Escala: 1}}
+	antes := Marco{X: 320, Y: 92, Situada: true, Ancho: 1280, Alto: 800}
+	quiero := antes
+	quiero.Maximizada = true
+	if queda := quedaAsi(antes, Marco{X: 8, Y: 61, Situada: true, Ancho: 1904, Alto: 938}, pantalla); queda != quiero {
+		t.Errorf("rellenada se guarda %+v; quería %+v", queda, quiero)
+	}
+	mitad := Marco{X: 8, Y: 61, Situada: true, Ancho: 948, Alto: 938}
+	if queda := quedaAsi(antes, mitad, pantalla); queda != mitad {
+		t.Errorf("a media pantalla se guarda %+v; quería %+v", queda, mitad)
 	}
 }
 

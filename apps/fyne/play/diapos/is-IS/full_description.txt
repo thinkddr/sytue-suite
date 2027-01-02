@@ -1,16 +1,20 @@
 Segðu söguna; glæran fylgir með.
 
-• Kynningarþemu með auðkenni fyrirtækisins.
-• Kynnisyfirlit með glósum og næstu glæru.
-• Myndir, form, gröf og SmartArt.
+• Eigin þemu, uppsetningar og glærugrunnar með vörumerki fyrirtækisins.
+• Kynnisyfirlit með glósum, leysibendi, beinum penna og útsendingu í Cast.
+• 62 form, samruni vektora, áhrif, gröf, SmartArt og jöfnur.
 • Útflutningur í ODP, PPTX og PDF; opnaðu PowerPoint-skrár.
-• Þemu og litaspjöld í samræmi við vörumerki fyrirtækisins.
-• Strigi með formum, myndum, gröfum, SmartArt og tengilínum.
-• Kynntu á öllum skjánum með kynnisyfirliti og glósum.
-• Samvinna í rauntíma með viðveru og athugasemdum.
-• Glærur með bakgrunnum, veggspjöldum og útlitum.
-• Útflutningur í ODP, PPTX og PDF.
-• Opnaðu PowerPoint-skrár úr Drive.
-• Sjálfvirk vistun með útgáfum.
+• Eigin þemu og litapallettur með vörumerki fyrirtækisins, sérsniðnar glæruuppsetningar, breyting á glærugrunni og birtuskilaviðvaranir.
+• 62 Office-form með gulum handföngum, samruni forma og fríhendisteikning, litbrigði, SmartArt, gröf, tengilínur og jöfnur.
+• Sjónræn áhrif á form, myndir og texta: ytri og innri skuggar, ljómi, mjúkar brúnir, speglun, skábrún, textaáhrif, skurður/skipti á myndum og birtustig/birtuskil/endurlitun.
+• 24 stíla töflugallerí, nefndir kaflar á glæruborða, efnisyfirlitsýn og endurnýting glærna úr öðrum kynningum með köflum og athugasemdum.
+• Innfelld myndbönd og hljóð með klippingu í forritinu, fjöltyngdum WebVTT-textum og raddlestri á hverja glæru.
+• Sérsniðnar skyggnusýningar, æfing tímasetninga, hreyfingar og skiptingar (þurrka, hylja, afhjúpa, kljúfa, kassi) með lengd og töf.
+• Kynntu í beinni yfir Sytue Cast, tímasettu útsendinguna og samstilltu virku glæruna.
+• Samvinna í rauntíma með viðveru, athugasemdum festum við glærur, afturköllun/endurgerð fyrir alla kynninguna og símtölum beint úr kynningunni.
+• Verndaðu glærur, hluti eða glærugrunninn gegn breytingum, með eða án lykilorðs.
+• Aðgengiskönnun fyrir glærur og grunn, leita og skipta í kynnisglósum og prentun glærublaða eða glósusíðna.
+• Útflutningur í ODP, PPTX og PDF; opnaðu PowerPoint- og Impress-skrár úr Drive.
+• Sjálfvirk vistun með fullum útgáfuferli.
 
 Dulkóðað í flutningi (TLS 1.3). Innviðir Sytue eru innan ESB. Staðsetning ytri þjónustu fer eftir þjónustuveitanda hennar.

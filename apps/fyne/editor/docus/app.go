@@ -8,6 +8,7 @@ package docus
 // Declararlo portado sería fingir cobertura.
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -52,6 +53,11 @@ type App struct {
 	// el de la bóveda, ADR 0086); lo pone el binario al montar la cuenta del servicio.
 	// nil: la entrada no sale.
 	Drive *guardardrive.Destinos
+	// Integraciones son las de la organización, de donde salen las conexiones de Power BI; nil, sin
+	// «Insertar informe».
+	Integraciones *api.Integraciones
+	// Llamadas es «Llamar desde el documento»; nil, sin él.
+	Llamadas *editor.Llamadas
 	// Asistir es Sytue AI (`api.IA.Asistir`), con el token de la persona; nil, sin panel
 	// «Asistente». Idioma es la lengua de la sesión, en la que contesta.
 	Asistir func(context.Context, api.PeticionIA) (string, error)
@@ -120,14 +126,15 @@ type abierto struct {
 	comentarios *comentarios // el panel, una vez abierto
 
 	// La coedición (`coedicion.go`): la secuencia, el reloj y la seq que se han visto, las
-	// ops por carácter aún sin confirmar, cuántas personas más hay y el sondeo. forzar
+	// ops por carácter aún sin confirmar, quién más hay y el sondeo. forzar
 	// pide guardar aunque el folio no haya cambiado: tras una fusión, el registro del
 	// servidor aún tiene la vista del otro.
 	co          *coedicion.CoEdicion
 	lamport     uint64
 	seq         int64
 	pendientes  []coedicion.Op
-	presentes   int
+	otros       []string
+	nombres     map[string]string // los que se conocen, por identificador
 	rondas      int
 	sondeando   bool
 	forzar      bool
@@ -209,21 +216,56 @@ func (a *App) mostrar(o fyne.CanvasObject) {
 // Volver cierra el documento y enseña la portada, con la lista al día: el título o la
 // fecha pueden haber cambiado mientras estaba abierto.
 func (a *App) Volver() {
+	ab := a.abierto
 	a.soltar()
-	if ab := a.abierto; ab != nil && ab.cerrarCanal != nil {
+	if ab != nil && ab.cerrarCanal != nil {
 		// Ya, y no en la siguiente ronda del sondeo: los demás dejan de ver el cursor al salir.
 		ab.cerrarCanal()
 	}
 	a.abierto = nil
-	editor.DejarDeEscucharRol()
+	if ab != nil {
+		editor.DejarDeEscucharRolDe(ab.ctx)
+	}
 	a.titulo("")
 	a.mostrar(a.portada.Objeto())
 	a.portada.Cargar()
 }
 
+// Desconectar corta el canal de coedición, la voz y el temporizador de guardado al
+// desmontar la cuenta o cerrar la vista.
+func (a *App) Desconectar() {
+	CallarVoz()
+	if ab := a.abierto; ab != nil {
+		if ab.cancelar != nil {
+			ab.cancelar()
+			ab.cancelar = nil
+		}
+		if ab.cerrarCanal != nil {
+			ab.cerrarCanal()
+		}
+		editor.DejarDeEscucharRolDe(ab.ctx)
+	}
+}
+
+// DocumentoAbierto devuelve el id, el título y el volcado pendiente del documento abierto.
+func (a *App) DocumentoAbierto() (id, titulo string, guardar func() error) {
+	var ab *abierto
+	fyne.DoAndWait(func() {
+		ab = a.abierto
+		if ab != nil {
+			id, titulo = ab.id, ab.ctx.Titulo
+		}
+	})
+	if ab == nil || id == "" {
+		return "", "", nil
+	}
+	return id, titulo, a.guardarAntes(ab)
+}
+
 // soltar deja el documento abierto con lo que quede por guardar, su título incluido, guardándose:
 // salir no es perderlo.
 func (a *App) soltar() {
+	CallarVoz()
 	if a.abierto != nil {
 		a.cierre.Soltar(a.abierto)
 	}
@@ -231,7 +273,10 @@ func (a *App) soltar() {
 
 // AntesDeCerrar guarda lo que falte antes de cerrar la ventana y dice si ya se puede
 // ([editor.Cierre.Antes]).
-func (a *App) AntesDeCerrar(seguir func()) bool { return a.cierre.Antes(seguir) }
+func (a *App) AntesDeCerrar(seguir func()) bool {
+	CallarVoz()
+	return a.cierre.Antes(seguir)
+}
 
 // titulo pasa el título a la ventana, si alguien escucha.
 func (a *App) titulo(s string) {
@@ -255,6 +300,9 @@ func (a *App) Abrir(d api.Document) { a.AbrirID(d.ID, d.Title) }
 // con el documento).
 func (a *App) AbrirID(id, titulo string) {
 	a.soltar() // lo que hubiera abierto se guarda antes de cambiarlo por otro
+	if a.AbrirArchivo.PerdioComentarios(id) {
+		a.avisos.Notificar(ui.NuevoAviso(ui.AvisoAdvertencia, a.t("import.comments.title"), a.t("import.comments.description")))
+	}
 	a.titulo(titulo)
 	ctx := &editor.Contexto{
 		Tipo: editor.Documento, Documento: id, Titulo: titulo, Estado: editor.Cargando,
@@ -267,6 +315,9 @@ func (a *App) AbrirID(id, titulo string) {
 	if w := a.Ventana; w != nil {
 		ctx.PantallaCompleta = func() { w.SetFullScreen(!w.FullScreen()) }
 		ctx.EnPantallaCompleta = w.FullScreen
+	}
+	if a.Integraciones != nil {
+		ctx.ConexionesPowerBI = a.conexionesPowerBI
 	}
 	marco := editor.NuevoMarco(ctx, registroDocus(a.loc), a.Volver)
 	ab := &abierto{id: id, ctx: ctx, folio: folio, marco: marco, app: a}
@@ -324,6 +375,18 @@ func (a *App) AbrirConvertido(titulo, html string) {
 	a.mostrar(o)
 }
 
+// soltarCanal deja de escuchar los cambios de los demás.
+func (a *App) soltarCanal(ab *abierto) {
+	if ab.pararSondeo != nil {
+		ab.pararSondeo()
+	}
+	if ab.cerrarCanal != nil {
+		ab.cerrarCanal()
+		ab.genCanal++      // lo que aún llegue de ese canal ya no es de este documento
+		a.canalCerrado(ab) // y los cursores ajenos eran del texto de antes
+	}
+}
+
 // cargar pide la ficha (título y papel) y el contenido. Corre en su propia rutina.
 func (a *App) cargar(ab *abierto) {
 	c, cancelar := context.WithTimeout(context.Background(), a.Plazo)
@@ -350,22 +413,24 @@ func (a *App) cargar(ab *abierto) {
 			return
 		}
 		ab.base = cont
+		ab.base.Elementos = nil // la secuencia la lleva `co`: su JSON ocupa cien veces el texto
 		ctx.Titulo = doc.Title
 		a.titulo(doc.Title)
-		ab.folio.Autor = autor
+		ab.folio.Autor, ab.folio.Ajeno = autor, rol != "owner"
+		ab.folio.AvisarAjena = func() {
+			a.avisos.Notificar(ui.NuevoAviso(ui.AvisoAdvertencia, a.t("doc.msg.sectionProtected"), a.t("section.protect.blocked")))
+		}
+		if rol == "owner" {
+			ab.folio.Editores = func(listo func([]Permitido)) { a.editores(ab.id, listo) }
+			ab.folio.PorCorreo = a.personaPorCorreo
+		}
 		// Se escribe con permiso Y si el folio entiende el documento entero; si no, se
 		// lee, y la franja dice por qué. El título se deja cambiar con permiso: no toca
 		// el contenido.
 		entendido := ab.folio.Cargar(cont.Value)
 		ab.guardado, ab.conflicto, ab.forzar = 0, false, false // lo que hay en pantalla es lo del servidor
-		if ab.pararSondeo != nil {
-			ab.pararSondeo() // se vuelve a leer (restaurar una versión): la secuencia es otra
-		}
-		if ab.cerrarCanal != nil {
-			ab.cerrarCanal()
-			ab.genCanal++      // lo que aún llegue de ese canal ya no es de este documento
-			a.canalCerrado(ab) // y los cursores ajenos eran del texto de antes
-		}
+		ctx.Guardado = editor.Limpio
+		a.soltarCanal(ab) // se vuelve a leer (restaurar una versión): la secuencia es otra
 		if entendido && ctx.Tipo == editor.Documento {
 			a.iniciarCoedicion(ab, cont)
 		}
@@ -397,6 +462,7 @@ func (a *App) cargar(ab *abierto) {
 				ab.marco.Recomponer()
 			}
 			ctx.ResolverCambios = ab.folio.ResolverCambios
+			ctx.Comparar = a.comparador(ab)
 		}
 		// Descargar y guardar versión: con cualquier papel se descarga (la web lo deja al
 		// lector); una versión la guarda quien escribe (el servicio pide editor).
@@ -406,6 +472,7 @@ func (a *App) cargar(ab *abierto) {
 		ctx.DescargarTexto = func() {
 			a.servicio().GuardarLocal(api.NombreDescarga(ctx.Titulo)+".txt", []byte(ab.folio.TextoPlano()))
 		}
+		ab.folio.GuardarFichero = a.servicio().GuardarLocal // el .svg y el .pdf de un dibujo
 		ctx.Imprimir = func() { a.exportar(ab, editor.FormatoImprimir) }
 		if api.CanWrite(rol) {
 			ctx.Bloques = &editor.BloquesDoc{
@@ -421,9 +488,15 @@ func (a *App) cargar(ab *abierto) {
 			a.servicio().HacerCopia(api.Document{ID: ab.id, Kind: ctx.Tipo.Kind(), Title: ctx.Titulo}, a.guardarAntesDeCopiar(ab),
 				func(d api.Document) { a.AbrirID(d.ID, d.Title) }, listo)
 		}
+		ctx.PlantillaOrg = &editor.PlantillaOrg{
+			Servicio: a.servicio(), ID: ab.id, Idioma: string(a.portada.Loc),
+			Antes: func() func() error { return a.guardarAntesDeCopiar(ab) },
+		}
 		a.Fichero.Enganchar(ctx, ab.id, func() func() error { return a.guardarAntesDeCopiar(ab) })
 		if rol == "owner" {
-			ctx.Actividad = func(listo func([]api.DocActividad, error)) { a.servicio().Actividad(ab.id, listo) }
+			ctx.Actividad = func(antesDe int64, listo func(api.PaginaActividad, error)) {
+				a.servicio().Actividad(ab.id, antesDe, listo)
+			}
 		}
 		if a.EnlaceDoc != nil {
 			ctx.Compartir = func(desde fyne.CanvasObject) { a.panelCompartir(ab.id, ab.ctx.Titulo).Mostrar(desde) }
@@ -438,8 +511,57 @@ func (a *App) cargar(ab *abierto) {
 		})
 		a.configurarComentario(ab, rol)
 		ctx.SinRed = !hayRed
+		if ctx.Llamar == nil { // una vez, aunque se vuelva a leer
+			a.Llamadas.Enganchar(ctx, ab.id, func() bool { return a.abierto == ab })
+		}
 		ctx.Estado = editor.Listo
 		ab.marco.Recomponer()
+	})
+}
+
+// editores busca a las personas y los grupos que editan el documento, para «Proteger sección».
+func (a *App) editores(id string, listo func([]Permitido)) {
+	a.lanzar(func() {
+		c, cancelar := context.WithTimeout(context.Background(), a.Plazo)
+		defer cancelar()
+		permisos, _, err := a.Svc.Sharing(c, id)
+		if err != nil {
+			return // quedan quienes ya figuran, y añadir por correo
+		}
+		var ids []string
+		for _, p := range permisos {
+			if p.Role == "editor" && p.PrincipalKind == "user" {
+				ids = append(ids, p.PrincipalID)
+			}
+		}
+		var nombres map[string]string
+		if a.Directorio != nil {
+			nombres = a.Directorio.Nombres(c, ids)
+		}
+		out := make([]Permitido, 0, len(permisos))
+		for _, p := range permisos {
+			switch {
+			case p.Role != "editor":
+			case p.PrincipalKind == "user":
+				out = append(out, Permitido{ID: p.PrincipalID, Nombre: nombres[p.PrincipalID]})
+			case p.PrincipalKind == "group":
+				out = append(out, Permitido{ID: p.PrincipalID, Nombre: p.PrincipalID, Grupo: true})
+			}
+		}
+		fyne.Do(func() { listo(out) })
+	})
+}
+
+func (a *App) personaPorCorreo(correo string, listo func(Permitido, bool)) {
+	if a.Directorio == nil || correo == "" {
+		listo(Permitido{}, false)
+		return
+	}
+	a.lanzar(func() {
+		c, cancelar := context.WithTimeout(context.Background(), a.Plazo)
+		defer cancelar()
+		p, err := a.Directorio.PorCorreo(c, correo)
+		fyne.Do(func() { listo(Permitido{ID: p.ID, Nombre: cmp.Or(p.Nombre, p.Email)}, err == nil && p.ID != "") })
 	})
 }
 
@@ -450,12 +572,12 @@ func (a *App) configurarComentario(ab *abierto, rol string) {
 		// Como la web: el texto se pregunta en un diálogo y, con selección, el
 		// comentario se ancla a ella con un `<mark data-comment-id>`.
 		ctx.NuevoComentario = func() {
-			lienzo := fyne.CurrentApp().Driver().CanvasForObject(ab.marco)
-			if lienzo == nil {
-				return
+			a.nuevoComentario(ab).Preguntar(ab.marco, func(cuerpo string) { a.comentarAnclado(ab, cuerpo) })
+		}
+		if a.Svc.GuardaComentariosDeDibujos() {
+			ab.folio.ComentarDibujo = func(id string, d destinoDibujo, cuerpo string, listo func(error)) {
+				a.comentarDibujo(ab, id, d, cuerpo, listo)
 			}
-			ui.Pregunta(a.t("comments.newPrompt"), "", a.t("ui.cancel"), a.t("ui.save"), a.t("ui.required"),
-				func(cuerpo string) { a.comentarAnclado(ab, cuerpo) }).Mostrar(lienzo)
 		}
 	}
 }
@@ -513,14 +635,8 @@ func (a *App) mandarTitulo(ab *abierto, titulo string) error {
 	return err
 }
 
-// ponerGuardado cambia el chip de la cabecera, y repinta el marco solo si cambia: en cada
-// tecla no hay nada nuevo que anunciar.
-func (a *App) ponerGuardado(ab *abierto, g editor.Guardado) {
-	if ab.ctx.Guardado != g {
-		ab.ctx.Guardado = g
-		ab.marco.Recomponer()
-	}
-}
+// ponerGuardado cambia el chip de la cabecera.
+func (a *App) ponerGuardado(ab *abierto, g editor.Guardado) { ab.marco.PonerGuardado(g) }
 
 // programarGuardado es el autoguardado: tras cada edición el chip dice «Cambios sin
 // guardar» y el contenido sale [PausaGuardado] después de la última.
@@ -591,10 +707,16 @@ func (a *App) preparar(ab *abierto) func() error {
 func (a *App) guardadoHecho(ab *abierto, n int, res api.DocContent, err error) {
 	ab.guardando = false
 	close(ab.fin)
+	var rechazo *api.Error
 	switch {
 	case errors.Is(err, api.ErrDocConflicto):
 		ab.conflicto = true
 		a.ponerGuardado(ab, editor.FalloAlGuardar)
+	case a.abierto == ab && errors.As(err, &rechazo) && rechazo.Code() == "protected":
+		// Lo escrito toca una sección que solo editan otros: el servicio no se queda con nada,
+		// así que se vuelve a lo suyo y se dice (`adoptarServidor`).
+		a.avisos.Notificar(ui.NuevoAviso(ui.AvisoAdvertencia, a.t("doc.msg.sectionProtected"), a.t("doc.msg.sectionProtectedDesc")))
+		a.recargarPorRol(ab)
 	case err != nil:
 		ab.forzar = true // lo fusionado de los demás tampoco ha llegado al registro
 		a.ponerGuardado(ab, editor.FalloAlGuardar)
@@ -706,9 +828,22 @@ func (a *App) exportarCon(ab *abierto, formato string, plantilla bool) {
 // servicio son las acciones comunes de los editores contra el servicio de Docs.
 func (a *App) servicio() editor.Servicio {
 	return editor.Servicio{
-		Svc: a.Svc, Plazo: a.Plazo, T: a.T, Lanzar: a.lanzar, Carpeta: a.carpeta,
+		Svc: a.Svc, Dir: a.Directorio, Plazo: a.Plazo, T: a.T, Lanzar: a.lanzar, Carpeta: a.carpeta,
 		Avisar: func(tono ui.TonoAviso, titulo string) { a.avisos.Notificar(ui.NuevoAviso(tono, titulo, "")) },
 	}
+}
+
+// comparador es lo que «Comparar documentos» necesita de este documento.
+func (a *App) comparador(ab *abierto) *editor.Comparador {
+	c := &editor.Comparador{
+		Servicio: a.servicio(), ID: ab.id,
+		Ahora: func() (string, string) { return ab.folio.doc.HTML(), ab.folio.autor().Nombre },
+		Poner: ab.folio.PonerComparacion,
+	}
+	if a.AbrirArchivo != nil {
+		c.Importar, c.Elegir = a.AbrirArchivo.Importar, a.AbrirArchivo.Elegir
+	}
+	return c
 }
 
 // restaurarVersion devuelve el documento a esa versión y lo vuelve a leer. No destruye
@@ -735,6 +870,6 @@ func (a *App) panelCompartir(id, titulo string) *editor.Compartir {
 	return &editor.Compartir{
 		T: a.T, Svc: a.Svc, ID: id, Titulo: titulo,
 		Enlace: a.EnlaceDoc(id), EnlacePublico: a.EnlacePublico,
-		Avisos: a.avisos, Lanzar: a.lanzar, Plazo: a.Plazo, Dir: a.Directorio,
+		Avisos: a.avisos, Lanzar: a.lanzar, Plazo: a.Plazo, Dir: a.Directorio, Idioma: a.loc,
 	}
 }

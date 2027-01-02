@@ -217,3 +217,42 @@ func TestAbrirArchivosNoOcultaUnFalloDelAlta(t *testing.T) {
 		t.Fatal("un alta fallida abrió una ubicación que no existe")
 	}
 }
+
+// D21: si crear la contraseña de aplicación de File Provider devuelve app_password_reauth,
+// archivos marca pideVolverAEntrar(), no repite el 403 en avisos de la misma generación
+// de sesión, devuelve el error al abrir para que el diálogo ofrezca «Volver a entrar», y
+// reintenta limpiamente cuando llega una generación nueva (tras Suite.Reidentificar).
+func TestArchivosPideVolverAEntrarNoRepiteHastaNuevaSesion(t *testing.T) {
+	d := &doble{sujeto: "ana"}
+	a := d.archivos()
+	gen := "gen-1"
+	a.generacion = func() string { return gen }
+	var peticiones int
+	crear := a.crear
+	a.crear = func(ctx context.Context, etiqueta string) (api.AppPasswordNueva, error) {
+		peticiones++
+		if peticiones == 1 {
+			return api.AppPasswordNueva{}, reauthErr()
+		}
+		return crear(ctx, etiqueta)
+	}
+
+	err := a.seguir(true)
+	if !api.PideVolverAEntrar(err) || !a.pideVolverAEntrar() || peticiones != 1 {
+		t.Fatalf("primer intento: err=%v pide=%v peticiones=%d", err, a.pideVolverAEntrar(), peticiones)
+	}
+	// Otro aviso con la misma generación no repite el 403 y sigue devolviendo el error de reauth.
+	err = a.abrir(func() error { t.Fatal("no debía abrir sin credencial"); return nil })
+	if !api.PideVolverAEntrar(err) || peticiones != 1 {
+		t.Fatalf("misma generación repitió o perdió el error: err=%v peticiones=%d", err, peticiones)
+	}
+	// Tras volver a entrar (generación nueva), reintenta, crea la credencial y limpia el aviso.
+	gen = "gen-2"
+	abierto := false
+	if err := a.abrir(func() error { abierto = true; return nil }); err != nil {
+		t.Fatalf("tras reidentificar: %v", err)
+	}
+	if !abierto || a.pideVolverAEntrar() || peticiones != 2 || d.credencial == nil {
+		t.Fatalf("tras reidentificar: abierto=%v pide=%v peticiones=%d cred=%v", abierto, a.pideVolverAEntrar(), peticiones, d.credencial)
+	}
+}

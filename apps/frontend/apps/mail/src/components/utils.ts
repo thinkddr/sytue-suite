@@ -15,7 +15,9 @@ import { PALETA_DE_USUARIO, appUrl, colorDeUsuario } from '@sytue/config';
 import type { GlyphName } from './glyphs.js';
 import type { MailMessageKey, T } from '../i18n/index.js';
 import type { EmailAddress, EmailChange, EmailSummary } from '../client/mailApi.js';
-import { fichasDe, leerDireccion } from '../lib/direcciones.js';
+import { addressToField, fichasDe, leerDireccion } from '../lib/direcciones.js';
+
+export { addressToField };
 
 /** Fecha relativa compacta para la lista (hoy -> hora; este año -> dia/mes; resto -> con año). */
 export function shortDate(locale: Locale, iso: string): string {
@@ -158,15 +160,6 @@ export function quienDeLaFila(
   return { texto: nombre, avatar: nombre, correo: email.from[0]?.email };
 }
 
-/** Dirección formateada para el campo Para/CC del compositor: "Nombre <a@b>" o "a@b". */
-export function addressToField(a: EmailAddress): string {
-  const nombre = a.name?.trim();
-  if (!nombre) return a.email;
-  // «Pérez, Ana» va entre comillas, o la coma partiría la dirección en dos.
-  const seguro = /[,;]/.test(nombre) ? `"${nombre.replaceAll('"', '')}"` : nombre;
-  return `${seguro} <${a.email}>`;
-}
-
 /** Borrador que rellena el compositor (Responder/Reenviar o redacción nueva). */
 export interface ComposeDraft {
   to?: string;
@@ -177,8 +170,9 @@ export interface ComposeDraft {
   copiaPropia?: string;
   subject?: string;
   body?: string;
-  /** Formato enriquecido del cuerpo, si el borrador reabierto lo traía. Sin él
-   *  se convierte `body` (texto plano) a HTML, como hasta ahora. */
+  /** Formato enriquecido del cuerpo (borrador reabierto, «Usar como nuevo» o envío
+   *  deshecho). Cuando está definido se usa tal cual sin volver a añadir la firma;
+   *  sin él se convierte `body` (texto plano) a HTML. */
   htmlBody?: string;
   /** Ficheros del borrador reabierto, ya en base64 (mismo shape que se manda
    *  al guardar). Ausente = el compositor arranca sin adjuntos, como hasta ahora. */
@@ -393,8 +387,11 @@ export function filtrarConversaciones(
   return convs.filter((c) => c.threadId === abierta || cumple(c));
 }
 
-/** Las páginas que un filtro sin coincidencias pide por su cuenta antes de parar. */
+/** Las páginas que un filtro con pocas coincidencias, o ninguna, pide solo antes de parar. */
 export const TOPE_PAGINAS_FILTRO = 5;
+
+/** Con menos, la lista no se llena y su final está siempre a la vista (`pocosResultados`). */
+export const POCOS_RESULTADOS = 10;
 
 /**
  * Qué hace la lista con un filtro rápido puesto, según lo que deja ver: `reiniciar`

@@ -19,6 +19,7 @@ import (
 // TestEditorEsDeSuOrganizacion: el editor lo elige cada organización, así que dos que
 // conviven en la misma instalación no pueden verse ni pisarse el ajuste.
 func TestEditorEsDeSuOrganizacion(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	acme, otra := tenantCtx("acme"), tenantCtx("otra")
@@ -51,6 +52,7 @@ func TestEditorEsDeSuOrganizacion(t *testing.T) {
 // TestEditorSeReemplazaNoSeDuplica: reconfigurar deja UNA fila. Con dos, cuál gana
 // dependería del orden de la consulta.
 func TestEditorSeReemplazaNoSeDuplica(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -73,6 +75,7 @@ func TestEditorSeReemplazaNoSeDuplica(t *testing.T) {
 // su propio token y en esa petición no hay JWT del que sacar la organización. Si esta
 // lectura no funcionara, abrir un documento fallaría justo en el paso final.
 func TestEditorSeResuelveSinSesion(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	if _, err := st.SaveWopiEditor(tenantCtx("acme"), store.WopiEditor{
@@ -98,6 +101,7 @@ func TestEditorSeResuelveSinSesion(t *testing.T) {
 // TestEditorEnPausaNoSeSirve: apagarlo sin perder la configuración es justo el motivo de
 // tener una columna `enabled` en vez de borrar la fila.
 func TestEditorEnPausaNoSeSirve(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

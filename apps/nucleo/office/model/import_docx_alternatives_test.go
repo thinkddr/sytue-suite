@@ -10,6 +10,7 @@ import (
 )
 
 func TestDOCXAlternateImageSelectsOneRepresentation(t *testing.T) {
+	t.Parallel()
 	for _, first := range []string{"image", "missing"} {
 		t.Run(first, func(t *testing.T) {
 			body := `<r><AlternateContent><Choice><drawing><blip embed="` + first + `"/><extent cx="914400" cy="457200"/></drawing></Choice><Fallback><pict><imagedata id="image"/></pict></Fallback></AlternateContent><t>Después</t></r>`
@@ -32,6 +33,7 @@ func TestDOCXAlternateImageSelectsOneRepresentation(t *testing.T) {
 }
 
 func TestDOCXLibreOfficeCorpusKeepsAlternateImage(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile("testdata/fidelidad/libreoffice/documento.docx")
 	if err != nil {
 		t.Fatal(err)

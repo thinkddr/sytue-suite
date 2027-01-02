@@ -20,6 +20,7 @@ import (
 // Las secciones protegidas se cumplen por la misma puerta que POST /ops y el WebSocket,
 // con la identidad de la sesión y contra el último contenido efectivo del documento.
 func TestSeccionesProtegidasEnElServidor(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	st := store.New(h.Pool)
 	svc := domain.NewService(st)
@@ -87,6 +88,7 @@ func TestSeccionesProtegidasEnElServidor(t *testing.T) {
 // dentro de una sección ajena, partirla o saltarla con un `set` limpio de doc:html no
 // llega a la secuencia que ven los co-editores (ROADMAP-OFFICE permisos-1).
 func TestSeccionesPorCaracterEnElServidor(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	st := store.New(h.Pool)
 	svc := domain.NewService(st)

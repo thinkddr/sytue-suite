@@ -20,6 +20,7 @@ import (
 // (token: el tenant es el slug) o se la cambie un admin (el de la organización llega
 // como id y tiene que salir como slug, o el Hub lo rechaza por tenant inválido).
 func TestCambiarLaContrasenaAvisaEnLaCampana(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	llegan := make(chan hubnotify.Notification, 4)
 	hub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -67,6 +68,7 @@ func TestCambiarLaContrasenaAvisaEnLaCampana(t *testing.T) {
 // Un navegador que la persona no había usado es un «nuevo inicio de sesión» en su
 // campana; el primero de todos (el alta) y volver desde el mismo, no.
 func TestUnDispositivoNuevoAvisaEnLaCampana(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	llegan := make(chan hubnotify.Notification, 4)
 	hub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

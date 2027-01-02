@@ -232,12 +232,12 @@ func (r *Rejilla) Pegar(texto string, soloValores bool) {
 	l, rc := r.L, r.rect()
 	cp := r.loCopiado(texto)
 	if cp != nil && cp.corte && !soloValores {
-		r.copiado = nil
 		de := slices.IndexFunc(l.f.hojas, func(h hojaLibro) bool { return h.id == cp.hoja })
 		a := formula.Rect{C1: rc.C1, R1: rc.R1, C2: rc.C1 + cp.rango.C2 - cp.rango.C1, R2: rc.R1 + cp.rango.R2 - cp.rango.R1}
 		if r.bloqueado(a.C1, a.R1, a.C2, a.R2) {
 			return
 		}
+		r.copiado = nil
 		if !l.MoverRango(de, cp.rango, Celda{C: rc.C1, F: rc.R1}) {
 			if r.AlNoCaber != nil {
 				r.AlNoCaber()

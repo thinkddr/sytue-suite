@@ -13,6 +13,7 @@ import (
 // TestSubtotalYAggregateComoLaWeb recorre los vectores que comparte con el motor de la
 // web (packages/formula/src/functions/aggregate.test.ts): el mismo caso, el mismo valor.
 func TestSubtotalYAggregateComoLaWeb(t *testing.T) {
+	t.Parallel()
 	datos, err := os.ReadFile("testdata/subtotal.json")
 	if err != nil {
 		t.Fatal(err)
@@ -63,6 +64,7 @@ func TestSubtotalYAggregateComoLaWeb(t *testing.T) {
 // TestContraerUnGrupoRecalcula: el motor memoriza, así que cambiar las filas ocultas
 // tiene que vaciar lo calculado o el total se queda con el valor de antes.
 func TestContraerUnGrupoRecalcula(t *testing.T) {
+	t.Parallel()
 	e := New(Options{})
 	for ref, raw := range map[string]string{"A1": "1", "A2": "2", "A3": "3", "B1": "=SUBTOTAL(109,A1:A3)"} {
 		_ = e.SetCell("Hoja1", ref, raw)

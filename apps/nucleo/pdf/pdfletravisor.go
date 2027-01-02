@@ -54,26 +54,32 @@ func nuevaLetraDelVisor(f *pdffuente.Fuente, parecida *fuentePDF) *letraDelVisor
 	return &letraDelVisor{f: f, nombre: nombre, codigos: map[rune]uint16{}, textos: map[uint16]string{}}
 }
 
+func (v *letraDelVisor) codigoDe(r rune) uint16 {
+	if r == '\t' {
+		r = ' '
+	}
+	if noSeEscribe(r) {
+		return 0
+	}
+	c, ok := v.codigos[r]
+	if !ok {
+		if len(v.anchos) == 0xFFFF {
+			return 0
+		}
+		v.anchos = append(v.anchos, v.anchoDe(r))
+		c = uint16(len(v.anchos)) //nolint:gosec // G115: acotado arriba
+		v.codigos[r], v.textos[c] = c, string(r)
+	}
+	return c
+}
+
 func (v *letraDelVisor) tj(texto string) string {
 	var b strings.Builder
 	b.WriteByte('<')
 	for _, r := range comoSeVe(texto) {
-		if r == '\t' {
-			r = ' '
+		if c := v.codigoDe(r); c != 0 {
+			fmt.Fprintf(&b, "%04X", c)
 		}
-		if noSeEscribe(r) {
-			continue
-		}
-		c, ok := v.codigos[r]
-		if !ok {
-			if len(v.anchos) == 0xFFFF {
-				continue
-			}
-			v.anchos = append(v.anchos, v.anchoDe(r))
-			c = uint16(len(v.anchos)) //nolint:gosec // G115: acotado arriba
-			v.codigos[r], v.textos[c] = c, string(r)
-		}
-		fmt.Fprintf(&b, "%04X", c)
 	}
 	b.WriteByte('>')
 	return b.String()
@@ -96,6 +102,10 @@ func (v *letraDelVisor) anchoDe(r rune) float64 {
 	if g := v.f.Glifo(r); g != 0 {
 		return float64(v.f.Avance(g))
 	}
+	return anchoSinGlifo(r)
+}
+
+func anchoSinGlifo(r rune) float64 {
 	if esRunaCJK(r) {
 		if (r >= 0xFF61 && r <= 0xFFDC) || r >= 0xFFE8 && r <= 0xFFEE { // de ancho medio
 			return 500
@@ -110,6 +120,9 @@ func (v *letraDelVisor) anchoDe(r rune) float64 {
 		if a, err := cara.GlyphAdvance(nil, gid, fixed.I(em), font.HintingNone); err == nil {
 			return float64(a) / 64
 		}
+	}
+	if esEmojiReserva(r) {
+		return 1000
 	}
 	if unicode.Is(unicode.So, r) { // ✓, ☎
 		return 800
@@ -177,11 +190,12 @@ func comoSeVe(texto string) string {
 }
 
 // familiasDeReserva son letras del sistema con más escrituras que la de la casa, las de
-// Windows, las de macOS y las de Linux y Android.
+// Windows, las de macOS y las de Linux y Android, incluidas las de árabe y emojis vectoriales.
 var familiasDeReserva = []string{
-	"Segoe UI", "Tahoma", "Nirmala UI", "Leelawadee UI",
-	"Geeza Pro", "Thonburi", "Kohinoor Devanagari", "Arial Unicode MS",
-	"DejaVu Sans", "FreeSans", "Noto Naskh Arabic", "Noto Sans Arabic", "Noto Sans Devanagari", "Noto Sans Thai", "Noto Sans",
+	"Segoe UI", "Tahoma", "Arabic Typesetting", "Nirmala UI", "Leelawadee UI", "Segoe UI Symbol", "Segoe UI Emoji",
+	"Geeza Pro", "Damascus", "Al Nile", "Thonburi", "Kohinoor Devanagari", "Arial Unicode MS",
+	"Noto Naskh Arabic", "Noto Sans Arabic", "Amiri", "Vazirmatn", "KacstOne",
+	"DejaVu Sans", "FreeSans", "Noto Sans Devanagari", "Noto Sans Thai", "Noto Emoji", "Symbola", "Noto Sans",
 }
 
 // caraSistemaConRuna es la primera de ellas que tiene el carácter, y su glifo. Uno de uso

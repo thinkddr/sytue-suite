@@ -12,8 +12,9 @@ package ancla
 import (
 	"encoding/json"
 	"math"
-	"regexp"
 	"unicode/utf8"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Max acota el ancla de un comentario: es JSON libre del cliente y se devuelve a todos los
@@ -23,11 +24,11 @@ const Max = 4096
 // maxTexto acota la hoja y el texto citado de un ancla.
 const maxTexto = 300
 
-var reID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+var reID = expresion.Perezosa(`^[A-Za-z0-9_-]{1,64}$`)
 
 // reMarca es el id de un <mark data-comment-id>: hex, porque el editor lo usa sin escapar en un
 // selector.
-var reMarca = regexp.MustCompile(`^[0-9a-f]{1,64}$`)
+var reMarca = expresion.Perezosa(`^[0-9a-f]{1,64}$`)
 
 // EsID dice si s es un id de ancla válido (de una fila, una columna, un dibujo o un nodo).
 func EsID(s string) bool { return reID.MatchString(s) }
@@ -38,19 +39,32 @@ func EsMarca(s string) bool { return reMarca.MatchString(s) }
 // DeCelda es el ancla de un comentario de una celda importado (la hoja, la identidad de su fila
 // y de su columna y la referencia citada), o nil si no es válida.
 func DeCelda(hoja, fila, col, texto string) map[string]string {
-	if hoja == "" || utf8.RuneCountInString(hoja) > maxTexto || utf8.RuneCountInString(texto) > maxTexto ||
+	if !esTextoCorto(hoja) || utf8.RuneCountInString(texto) > maxTexto ||
 		!EsID(fila) || !EsID(col) {
 		return nil
 	}
 	return map[string]string{"hoja": hoja, "fila": fila, "col": col, "text": texto}
 }
 
+// DeDiapo es el ancla de un comentario de una diapositiva traído de otra presentación (su id y
+// el rótulo citado), o nil si no es válida.
+func DeDiapo(diapo, texto string) map[string]string {
+	if !esTextoCorto(diapo) || utf8.RuneCountInString(texto) > maxTexto {
+		return nil
+	}
+	return map[string]string{"slide": diapo, "text": texto}
+}
+
+// esTextoCorto es un id que no se usa sin escapar en ningún sitio: el de una hoja o una diapositiva.
+func esTextoCorto(s string) bool { return s != "" && utf8.RuneCountInString(s) <= maxTexto }
+
 // Validar comprueba el ancla de un comentario y devuelve el motivo del rechazo, o "" si vale.
 // Vacía o `null` es un comentario sin ancla; el resto ha de ser un objeto pequeño. Si lleva
 // `dibujo` (un comentario sobre un dibujo de Docus) se valida su forma: `{dibujo, nodo | x,y,
 // text}`, con `nodo` el id de una forma de la escena o (x, y) una coordenada del lienzo, nunca las
 // dos cosas. Si lleva `hoja` (un comentario de una celda de Calcus, `sheets/anclaCelda.ts`) es
-// `{hoja, fila, col, text}`: el id de la hoja y la identidad de su fila y su columna. Las demás
+// `{hoja, fila, col, text}`: el id de la hoja y la identidad de su fila y su columna. Si lleva
+// `slide` (el de una diapositiva de Diapos, `slides/anclaDiapo.ts`) es `{slide, text}`. Las demás
 // anclas (`{mark, text}`) no se interpretan aquí.
 func Validar(raw json.RawMessage) string {
 	if len(raw) == 0 || string(raw) == "null" {
@@ -65,6 +79,9 @@ func Validar(raw json.RawMessage) string {
 	}
 	if _, ok := a["hoja"]; ok {
 		return validarCelda(a)
+	}
+	if _, ok := a["slide"]; ok {
+		return validarDiapo(a)
 	}
 	if _, ok := a["dibujo"]; !ok {
 		return ""
@@ -90,7 +107,7 @@ func Validar(raw json.RawMessage) string {
 // eje (`t3`, `n1a2b3c4d`) y `text` la referencia citada. Ni marca ni dibujo a la vez.
 func validarCelda(a map[string]json.RawMessage) string {
 	var hoja string
-	if json.Unmarshal(a["hoja"], &hoja) != nil || hoja == "" || utf8.RuneCountInString(hoja) > maxTexto {
+	if json.Unmarshal(a["hoja"], &hoja) != nil || !esTextoCorto(hoja) {
 		return "The comment anchor has an invalid hoja."
 	}
 	for _, k := range []string{"fila", "col"} {
@@ -102,6 +119,20 @@ func validarCelda(a map[string]json.RawMessage) string {
 	for _, k := range []string{"mark", "dibujo", "nodo", "x", "y"} {
 		if _, ok := a[k]; ok {
 			return "A cell comment anchor cannot have " + k + "."
+		}
+	}
+	return validarCoordenadas(a)
+}
+
+// validarDiapo es la forma del ancla de una diapositiva: su id y el rótulo citado, y nada más.
+func validarDiapo(a map[string]json.RawMessage) string {
+	var id string
+	if json.Unmarshal(a["slide"], &id) != nil || !esTextoCorto(id) {
+		return "The comment anchor has an invalid slide."
+	}
+	for _, k := range []string{"mark", "dibujo", "nodo", "x", "y"} {
+		if _, ok := a[k]; ok {
+			return "A slide comment anchor cannot have " + k + "."
 		}
 	}
 	return validarCoordenadas(a)

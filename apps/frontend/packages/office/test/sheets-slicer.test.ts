@@ -48,10 +48,10 @@ test('sanitizeSlicer: col válida + x/y acotadas; basura → null; id regenerado
   expect(sanitizeSlicer({ col: 16_384 })).toBeNull();
   expect(sanitizeSlicer({ col: -1 })).toBeNull();
   expect(sanitizeSlicer(null)).toBeNull();
-  const gen = sanitizeSlicer({ col: 0, x: -5, y: 9999 });
+  const gen = sanitizeSlicer({ col: 0, x: -5, y: 999_999 });
   expect(gen?.col).toBe(0);
-  expect(gen?.x).toBe(0); // acotado a [0, 2200]
-  expect(gen?.y).toBe(2200);
+  expect(gen?.x).toBe(0); // acotado a [0, 100 000]
+  expect(gen?.y).toBe(100_000);
   expect(typeof gen?.id).toBe('string'); // id ausente → regenerado
 });
 
@@ -100,6 +100,8 @@ test('segmentación de un campo que no está en la tabla dinámica: su filtro oc
   // Y filtra de verdad: sin pintarse, la tabla deja fuera las mesas.
   const L: PivotLabels = {
     blank: '(en blanco)',
+    rowLabels: 'Etiquetas de fila',
+    today: 46099,
     grand: 'Total general',
     totalOf: (x) => `Total ${x}`,
     valueName: (fn, f) => `${fn} de ${f}`,
@@ -152,4 +154,23 @@ test('quitar la segmentación de un campo de fuera de la tabla: se lleva su filt
   expect(pivotOnSlicerRemoval({ id: 's', col: 0, pivot: 'T1' }, [pv], true)).toBeNull();
   expect(pivotOnSlicerRemoval({ id: 's', col: 1 }, [pv], true)).toBeNull();
   expect(pivotOnSlicerRemoval({ ...fuera, pivot: 'T2' }, [pv], true)).toBeNull();
+});
+
+test('una segmentación no toca los ocultos de las otras agrupaciones del campo', () => {
+  const groups = [{ name: 'Costa', items: ['Norte', 'Este'] }];
+  const pv: PivotDef = {
+    rows: [
+      { field: 0, groups },
+      { field: 0, hidden: ['Sur'] },
+    ],
+    cols: [{ field: 0, groups }],
+    values: [{ field: 2, fn: 'sum' }],
+  };
+  const oculto = pivotWithHidden(pv, 0, ['g:Costa']);
+  expect(oculto.rows).toEqual([
+    { field: 0, groups, hidden: ['g:Costa'] },
+    { field: 0, hidden: ['Sur'] },
+  ]);
+  expect(oculto.cols).toEqual([{ field: 0, groups, hidden: ['g:Costa'] }]);
+  expect(oculto.hiddenFilters).toBeUndefined();
 });

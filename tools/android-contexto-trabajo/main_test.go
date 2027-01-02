@@ -273,7 +273,8 @@ func TestDescargaLaReproduccionCompruebaLaHuellaYNuncaTruncaNiReDescargaUnaCache
 // unas de juguete: así se ve, sin red, que compila en el orden de antes, pasa el JSON de
 // apps/nucleo a la prueba y sale con 1 si la prueba falla.
 func TestCruzarCompilaYCorreLaPrueba(t *testing.T) {
-	if _, err := exec.LookPath("javac"); err != nil {
+	// Se ejecuta, no solo se busca: macOS trae un /usr/bin/javac que sin JDK solo dice cómo instalarlo.
+	if err := exec.CommandContext(t.Context(), "javac", "-version").Run(); err != nil {
 		t.Skip("sin JDK")
 	}
 	raiz := t.TempDir()

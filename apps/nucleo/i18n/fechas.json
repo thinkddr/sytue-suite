@@ -187,6 +187,228 @@
       "Saturday",
       "Sunday"
     ],
+    "propios": {
+      "dia2_mes": {
+        "partes": [
+          {
+            "t": "day",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "month",
+            "dos": false
+          }
+        ],
+        "meses": [
+          "Jan",
+          "Feb",
+          "Mar",
+          "Apr",
+          "May",
+          "Jun",
+          "Jul",
+          "Aug",
+          "Sept",
+          "Oct",
+          "Nov",
+          "Dec"
+        ],
+        "dias": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ]
+      },
+      "dia_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ],
+        "dias": [
+          "Mon",
+          "Tue",
+          "Wed",
+          "Thu",
+          "Fri",
+          "Sat",
+          "Sun"
+        ]
+      },
+      "dia_mes_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "Jan",
+          "Feb",
+          "Mar",
+          "Apr",
+          "May",
+          "Jun",
+          "Jul",
+          "Aug",
+          "Sept",
+          "Oct",
+          "Nov",
+          "Dec"
+        ],
+        "dias": [
+          "Mon",
+          "Tue",
+          "Wed",
+          "Thu",
+          "Fri",
+          "Sat",
+          "Sun"
+        ]
+      },
+      "completa_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "year",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " at "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "January",
+          "February",
+          "March",
+          "April",
+          "May",
+          "June",
+          "July",
+          "August",
+          "September",
+          "October",
+          "November",
+          "December"
+        ],
+        "dias": [
+          "Monday",
+          "Tuesday",
+          "Wednesday",
+          "Thursday",
+          "Friday",
+          "Saturday",
+          "Sunday"
+        ]
+      }
+    },
     "fecha_dia2": [
       {
         "t": "day",
@@ -882,6 +1104,232 @@
       "събота",
       "неделя"
     ],
+    "propios": {
+      "dia2_mes": {
+        "partes": [
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "month",
+            "dos": false
+          }
+        ],
+        "meses": [
+          "яну",
+          "фев",
+          "март",
+          "апр",
+          "май",
+          "юни",
+          "юли",
+          "авг",
+          "сеп",
+          "окт",
+          "ное",
+          "дек"
+        ],
+        "dias": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ]
+      },
+      "dia_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": " ч."
+          }
+        ],
+        "meses": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ],
+        "dias": [
+          "пн",
+          "вт",
+          "ср",
+          "чт",
+          "пт",
+          "сб",
+          "нд"
+        ]
+      },
+      "dia_mes_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": "."
+          },
+          {
+            "t": "month",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "01",
+          "02",
+          "03",
+          "04",
+          "05",
+          "06",
+          "07",
+          "08",
+          "09",
+          "10",
+          "11",
+          "12"
+        ],
+        "dias": [
+          "пн",
+          "вт",
+          "ср",
+          "чт",
+          "пт",
+          "сб",
+          "нд"
+        ]
+      },
+      "completa_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "year",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " г. в "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "януари",
+          "февруари",
+          "март",
+          "април",
+          "май",
+          "юни",
+          "юли",
+          "август",
+          "септември",
+          "октомври",
+          "ноември",
+          "декември"
+        ],
+        "dias": [
+          "понеделник",
+          "вторник",
+          "сряда",
+          "четвъртък",
+          "петък",
+          "събота",
+          "неделя"
+        ]
+      }
+    },
     "fecha_dia2": [
       {
         "t": "day",
@@ -1593,6 +2041,232 @@
       "sobota",
       "neděle"
     ],
+    "propios": {
+      "dia2_mes": {
+        "partes": [
+          {
+            "t": "day",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ". "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": "."
+          }
+        ],
+        "meses": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12"
+        ],
+        "dias": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ]
+      },
+      "dia_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ],
+        "dias": [
+          "po",
+          "út",
+          "st",
+          "čt",
+          "pá",
+          "so",
+          "ne"
+        ]
+      },
+      "dia_mes_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ". "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ". "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12"
+        ],
+        "dias": [
+          "po",
+          "út",
+          "st",
+          "čt",
+          "pá",
+          "so",
+          "ne"
+        ]
+      },
+      "completa_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ". "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "year",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " v "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "ledna",
+          "února",
+          "března",
+          "dubna",
+          "května",
+          "června",
+          "července",
+          "srpna",
+          "září",
+          "října",
+          "listopadu",
+          "prosince"
+        ],
+        "dias": [
+          "pondělí",
+          "úterý",
+          "středa",
+          "čtvrtek",
+          "pátek",
+          "sobota",
+          "neděle"
+        ]
+      }
+    },
     "fecha_dia2": [
       {
         "t": "day",
@@ -2285,6 +2959,228 @@
       "lørdag",
       "søndag"
     ],
+    "propios": {
+      "dia2_mes": {
+        "partes": [
+          {
+            "t": "day",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ". "
+          },
+          {
+            "t": "month",
+            "dos": false
+          }
+        ],
+        "meses": [
+          "jan.",
+          "feb.",
+          "mar.",
+          "apr.",
+          "maj",
+          "jun.",
+          "jul.",
+          "aug.",
+          "sep.",
+          "okt.",
+          "nov.",
+          "dec."
+        ],
+        "dias": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ]
+      },
+      "dia_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": "."
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ],
+        "dias": [
+          "man.",
+          "tirs.",
+          "ons.",
+          "tors.",
+          "fre.",
+          "lør.",
+          "søn."
+        ]
+      },
+      "dia_mes_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ". "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": "."
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "jan.",
+          "feb.",
+          "mar.",
+          "apr.",
+          "maj",
+          "jun.",
+          "jul.",
+          "aug.",
+          "sep.",
+          "okt.",
+          "nov.",
+          "dec."
+        ],
+        "dias": [
+          "man.",
+          "tirs.",
+          "ons.",
+          "tors.",
+          "fre.",
+          "lør.",
+          "søn."
+        ]
+      },
+      "completa_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " den "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ". "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "year",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " kl. "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": "."
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "januar",
+          "februar",
+          "marts",
+          "april",
+          "maj",
+          "juni",
+          "juli",
+          "august",
+          "september",
+          "oktober",
+          "november",
+          "december"
+        ],
+        "dias": [
+          "mandag",
+          "tirsdag",
+          "onsdag",
+          "torsdag",
+          "fredag",
+          "lørdag",
+          "søndag"
+        ]
+      }
+    },
     "fecha_dia2": [
       {
         "t": "day",
@@ -2969,6 +3865,228 @@
       "Samstag",
       "Sonntag"
     ],
+    "propios": {
+      "dia2_mes": {
+        "partes": [
+          {
+            "t": "day",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ". "
+          },
+          {
+            "t": "month",
+            "dos": false
+          }
+        ],
+        "meses": [
+          "Jan.",
+          "Feb.",
+          "März",
+          "Apr.",
+          "Mai",
+          "Juni",
+          "Juli",
+          "Aug.",
+          "Sept.",
+          "Okt.",
+          "Nov.",
+          "Dez."
+        ],
+        "dias": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ]
+      },
+      "dia_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ],
+        "dias": [
+          "Mo.",
+          "Di.",
+          "Mi.",
+          "Do.",
+          "Fr.",
+          "Sa.",
+          "So."
+        ]
+      },
+      "dia_mes_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ". "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "Jan.",
+          "Feb.",
+          "März",
+          "Apr.",
+          "Mai",
+          "Juni",
+          "Juli",
+          "Aug.",
+          "Sept.",
+          "Okt.",
+          "Nov.",
+          "Dez."
+        ],
+        "dias": [
+          "Mo.",
+          "Di.",
+          "Mi.",
+          "Do.",
+          "Fr.",
+          "Sa.",
+          "So."
+        ]
+      },
+      "completa_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ". "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "year",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " um "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "Januar",
+          "Februar",
+          "März",
+          "April",
+          "Mai",
+          "Juni",
+          "Juli",
+          "August",
+          "September",
+          "Oktober",
+          "November",
+          "Dezember"
+        ],
+        "dias": [
+          "Montag",
+          "Dienstag",
+          "Mittwoch",
+          "Donnerstag",
+          "Freitag",
+          "Samstag",
+          "Sonntag"
+        ]
+      }
+    },
     "fecha_dia2": [
       {
         "t": "day",
@@ -3669,6 +4787,252 @@
       "Σάββατο",
       "Κυριακή"
     ],
+    "propios": {
+      "dia2_mes": {
+        "partes": [
+          {
+            "t": "day",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "month",
+            "dos": false
+          }
+        ],
+        "meses": [
+          "Ιαν",
+          "Φεβ",
+          "Μαρ",
+          "Απρ",
+          "Μαΐ",
+          "Ιουν",
+          "Ιουλ",
+          "Αυγ",
+          "Σεπ",
+          "Οκτ",
+          "Νοε",
+          "Δεκ"
+        ],
+        "dias": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ]
+      },
+      "dia_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "dayPeriod",
+            "dos": false
+          }
+        ],
+        "meses": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ],
+        "dias": [
+          "Δευ",
+          "Τρί",
+          "Τετ",
+          "Πέμ",
+          "Παρ",
+          "Σάβ",
+          "Κυρ"
+        ]
+      },
+      "dia_mes_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "dayPeriod",
+            "dos": false
+          }
+        ],
+        "meses": [
+          "Ιαν",
+          "Φεβ",
+          "Μαρ",
+          "Απρ",
+          "Μαΐ",
+          "Ιουν",
+          "Ιουλ",
+          "Αυγ",
+          "Σεπ",
+          "Οκτ",
+          "Νοε",
+          "Δεκ"
+        ],
+        "dias": [
+          "Δευ",
+          "Τρί",
+          "Τετ",
+          "Πέμ",
+          "Παρ",
+          "Σάβ",
+          "Κυρ"
+        ]
+      },
+      "completa_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "year",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " στις "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "dayPeriod",
+            "dos": false
+          }
+        ],
+        "meses": [
+          "Ιανουαρίου",
+          "Φεβρουαρίου",
+          "Μαρτίου",
+          "Απριλίου",
+          "Μαΐου",
+          "Ιουνίου",
+          "Ιουλίου",
+          "Αυγούστου",
+          "Σεπτεμβρίου",
+          "Οκτωβρίου",
+          "Νοεμβρίου",
+          "Δεκεμβρίου"
+        ],
+        "dias": [
+          "Δευτέρα",
+          "Τρίτη",
+          "Τετάρτη",
+          "Πέμπτη",
+          "Παρασκευή",
+          "Σάββατο",
+          "Κυριακή"
+        ]
+      }
+    },
     "fecha_dia2": [
       {
         "t": "day",
@@ -4361,6 +5725,228 @@
       "sábado",
       "domingo"
     ],
+    "propios": {
+      "dia2_mes": {
+        "partes": [
+          {
+            "t": "day",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "month",
+            "dos": false
+          }
+        ],
+        "meses": [
+          "ene",
+          "feb",
+          "mar",
+          "abr",
+          "may",
+          "jun",
+          "jul",
+          "ago",
+          "sept",
+          "oct",
+          "nov",
+          "dic"
+        ],
+        "dias": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ]
+      },
+      "dia_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ],
+        "dias": [
+          "lun",
+          "mar",
+          "mié",
+          "jue",
+          "vie",
+          "sáb",
+          "dom"
+        ]
+      },
+      "dia_mes_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "ene",
+          "feb",
+          "mar",
+          "abr",
+          "may",
+          "jun",
+          "jul",
+          "ago",
+          "sept",
+          "oct",
+          "nov",
+          "dic"
+        ],
+        "dias": [
+          "lun",
+          "mar",
+          "mié",
+          "jue",
+          "vie",
+          "sáb",
+          "dom"
+        ]
+      },
+      "completa_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " de "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " de "
+          },
+          {
+            "t": "year",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "enero",
+          "febrero",
+          "marzo",
+          "abril",
+          "mayo",
+          "junio",
+          "julio",
+          "agosto",
+          "septiembre",
+          "octubre",
+          "noviembre",
+          "diciembre"
+        ],
+        "dias": [
+          "lunes",
+          "martes",
+          "miércoles",
+          "jueves",
+          "viernes",
+          "sábado",
+          "domingo"
+        ]
+      }
+    },
     "fecha_dia2": [
       {
         "t": "day",
@@ -5045,6 +6631,228 @@
       "laupäev",
       "pühapäev"
     ],
+    "propios": {
+      "dia2_mes": {
+        "partes": [
+          {
+            "t": "day",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ". "
+          },
+          {
+            "t": "month",
+            "dos": false
+          }
+        ],
+        "meses": [
+          "jaan",
+          "veebr",
+          "märts",
+          "apr",
+          "mai",
+          "juuni",
+          "juuli",
+          "aug",
+          "sept",
+          "okt",
+          "nov",
+          "dets"
+        ],
+        "dias": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ]
+      },
+      "dia_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ],
+        "dias": [
+          "E",
+          "T",
+          "K",
+          "N",
+          "R",
+          "L",
+          "P"
+        ]
+      },
+      "dia_mes_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ". "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "jaan",
+          "veebr",
+          "märts",
+          "apr",
+          "mai",
+          "juuni",
+          "juuli",
+          "aug",
+          "sept",
+          "okt",
+          "nov",
+          "dets"
+        ],
+        "dias": [
+          "E",
+          "T",
+          "K",
+          "N",
+          "R",
+          "L",
+          "P"
+        ]
+      },
+      "completa_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ". "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "year",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", kell "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "jaanuar",
+          "veebruar",
+          "märts",
+          "aprill",
+          "mai",
+          "juuni",
+          "juuli",
+          "august",
+          "september",
+          "oktoober",
+          "november",
+          "detsember"
+        ],
+        "dias": [
+          "esmaspäev",
+          "teisipäev",
+          "kolmapäev",
+          "neljapäev",
+          "reede",
+          "laupäev",
+          "pühapäev"
+        ]
+      }
+    },
     "fecha_dia2": [
       {
         "t": "day",
@@ -5729,6 +7537,232 @@
       "lauantai",
       "sunnuntai"
     ],
+    "propios": {
+      "dia2_mes": {
+        "partes": [
+          {
+            "t": "day",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": "."
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": "."
+          }
+        ],
+        "meses": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12"
+        ],
+        "dias": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ]
+      },
+      "dia_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": "."
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ],
+        "dias": [
+          "ma",
+          "ti",
+          "ke",
+          "to",
+          "pe",
+          "la",
+          "su"
+        ]
+      },
+      "dia_mes_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": "."
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ". klo "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": "."
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12"
+        ],
+        "dias": [
+          "ma",
+          "ti",
+          "ke",
+          "to",
+          "pe",
+          "la",
+          "su"
+        ]
+      },
+      "completa_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ". "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "year",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " klo "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": "."
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "tammikuuta",
+          "helmikuuta",
+          "maaliskuuta",
+          "huhtikuuta",
+          "toukokuuta",
+          "kesäkuuta",
+          "heinäkuuta",
+          "elokuuta",
+          "syyskuuta",
+          "lokakuuta",
+          "marraskuuta",
+          "joulukuuta"
+        ],
+        "dias": [
+          "maanantai",
+          "tiistai",
+          "keskiviikko",
+          "torstai",
+          "perjantai",
+          "lauantai",
+          "sunnuntai"
+        ]
+      }
+    },
     "fecha_dia2": [
       {
         "t": "day",
@@ -6417,6 +8451,228 @@
       "samedi",
       "dimanche"
     ],
+    "propios": {
+      "dia2_mes": {
+        "partes": [
+          {
+            "t": "day",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "month",
+            "dos": false
+          }
+        ],
+        "meses": [
+          "janv.",
+          "févr.",
+          "mars",
+          "avr.",
+          "mai",
+          "juin",
+          "juil.",
+          "août",
+          "sept.",
+          "oct.",
+          "nov.",
+          "déc."
+        ],
+        "dias": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ]
+      },
+      "dia_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ],
+        "dias": [
+          "lun.",
+          "mar.",
+          "mer.",
+          "jeu.",
+          "ven.",
+          "sam.",
+          "dim."
+        ]
+      },
+      "dia_mes_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "janv.",
+          "févr.",
+          "mars",
+          "avr.",
+          "mai",
+          "juin",
+          "juil.",
+          "août",
+          "sept.",
+          "oct.",
+          "nov.",
+          "déc."
+        ],
+        "dias": [
+          "lun.",
+          "mar.",
+          "mer.",
+          "jeu.",
+          "ven.",
+          "sam.",
+          "dim."
+        ]
+      },
+      "completa_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "year",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " à "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "janvier",
+          "février",
+          "mars",
+          "avril",
+          "mai",
+          "juin",
+          "juillet",
+          "août",
+          "septembre",
+          "octobre",
+          "novembre",
+          "décembre"
+        ],
+        "dias": [
+          "lundi",
+          "mardi",
+          "mercredi",
+          "jeudi",
+          "vendredi",
+          "samedi",
+          "dimanche"
+        ]
+      }
+    },
     "fecha_dia2": [
       {
         "t": "day",
@@ -7101,6 +9357,228 @@
       "Dé Sathairn",
       "Dé Domhnaigh"
     ],
+    "propios": {
+      "dia2_mes": {
+        "partes": [
+          {
+            "t": "day",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "month",
+            "dos": false
+          }
+        ],
+        "meses": [
+          "Ean",
+          "Feabh",
+          "Márta",
+          "Aib",
+          "Beal",
+          "Meith",
+          "Iúil",
+          "Lún",
+          "MFómh",
+          "DFómh",
+          "Samh",
+          "Noll"
+        ],
+        "dias": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ]
+      },
+      "dia_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ],
+        "dias": [
+          "Luan",
+          "Máirt",
+          "Céad",
+          "Déar",
+          "Aoine",
+          "Sath",
+          "Domh"
+        ]
+      },
+      "dia_mes_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "Ean",
+          "Feabh",
+          "Márta",
+          "Aib",
+          "Beal",
+          "Meith",
+          "Iúil",
+          "Lún",
+          "MFómh",
+          "DFómh",
+          "Samh",
+          "Noll"
+        ],
+        "dias": [
+          "Luan",
+          "Máirt",
+          "Céad",
+          "Déar",
+          "Aoine",
+          "Sath",
+          "Domh"
+        ]
+      },
+      "completa_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "year",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " ag "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "Eanáir",
+          "Feabhra",
+          "Márta",
+          "Aibreán",
+          "Bealtaine",
+          "Meitheamh",
+          "Iúil",
+          "Lúnasa",
+          "Meán Fómhair",
+          "Deireadh Fómhair",
+          "Samhain",
+          "Nollaig"
+        ],
+        "dias": [
+          "Dé Luain",
+          "Dé Máirt",
+          "Dé Céadaoin",
+          "Déardaoin",
+          "Dé hAoine",
+          "Dé Sathairn",
+          "Dé Domhnaigh"
+        ]
+      }
+    },
     "fecha_dia2": [
       {
         "t": "day",
@@ -7805,6 +10283,228 @@
       "subota",
       "nedjelja"
     ],
+    "propios": {
+      "dia2_mes": {
+        "partes": [
+          {
+            "t": "day",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ". "
+          },
+          {
+            "t": "month",
+            "dos": false
+          }
+        ],
+        "meses": [
+          "sij",
+          "velj",
+          "ožu",
+          "tra",
+          "svi",
+          "lip",
+          "srp",
+          "kol",
+          "ruj",
+          "lis",
+          "stu",
+          "pro"
+        ],
+        "dias": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ]
+      },
+      "dia_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ],
+        "dias": [
+          "pon",
+          "uto",
+          "sri",
+          "čet",
+          "pet",
+          "sub",
+          "ned"
+        ]
+      },
+      "dia_mes_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ". "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "sij",
+          "velj",
+          "ožu",
+          "tra",
+          "svi",
+          "lip",
+          "srp",
+          "kol",
+          "ruj",
+          "lis",
+          "stu",
+          "pro"
+        ],
+        "dias": [
+          "pon",
+          "uto",
+          "sri",
+          "čet",
+          "pet",
+          "sub",
+          "ned"
+        ]
+      },
+      "completa_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ". "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "year",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ". u "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "siječnja",
+          "veljače",
+          "ožujka",
+          "travnja",
+          "svibnja",
+          "lipnja",
+          "srpnja",
+          "kolovoza",
+          "rujna",
+          "listopada",
+          "studenoga",
+          "prosinca"
+        ],
+        "dias": [
+          "ponedjeljak",
+          "utorak",
+          "srijeda",
+          "četvrtak",
+          "petak",
+          "subota",
+          "nedjelja"
+        ]
+      }
+    },
     "fecha_dia2": [
       {
         "t": "day",
@@ -8524,6 +11224,232 @@
       "szombat",
       "vasárnap"
     ],
+    "propios": {
+      "dia2_mes": {
+        "partes": [
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "day",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": "."
+          }
+        ],
+        "meses": [
+          "jan.",
+          "febr.",
+          "márc.",
+          "ápr.",
+          "máj.",
+          "jún.",
+          "júl.",
+          "aug.",
+          "szept.",
+          "okt.",
+          "nov.",
+          "dec."
+        ],
+        "dias": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ]
+      },
+      "dia_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ],
+        "dias": [
+          "H",
+          "K",
+          "Sze",
+          "Cs",
+          "P",
+          "Szo",
+          "V"
+        ]
+      },
+      "dia_mes_hora": {
+        "partes": [
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": "., "
+          },
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "jan.",
+          "febr.",
+          "márc.",
+          "ápr.",
+          "máj.",
+          "jún.",
+          "júl.",
+          "aug.",
+          "szept.",
+          "okt.",
+          "nov.",
+          "dec."
+        ],
+        "dias": [
+          "H",
+          "K",
+          "Sze",
+          "Cs",
+          "P",
+          "Szo",
+          "V"
+        ]
+      },
+      "completa_hora": {
+        "partes": [
+          {
+            "t": "year",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ". "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": "., "
+          },
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "január",
+          "február",
+          "március",
+          "április",
+          "május",
+          "június",
+          "július",
+          "augusztus",
+          "szeptember",
+          "október",
+          "november",
+          "december"
+        ],
+        "dias": [
+          "hétfő",
+          "kedd",
+          "szerda",
+          "csütörtök",
+          "péntek",
+          "szombat",
+          "vasárnap"
+        ]
+      }
+    },
     "fecha_dia2": [
       {
         "t": "year",
@@ -9235,6 +12161,228 @@
       "laugardagur",
       "sunnudagur"
     ],
+    "propios": {
+      "dia2_mes": {
+        "partes": [
+          {
+            "t": "day",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ". "
+          },
+          {
+            "t": "month",
+            "dos": false
+          }
+        ],
+        "meses": [
+          "jan.",
+          "feb.",
+          "mar.",
+          "apr.",
+          "maí",
+          "jún.",
+          "júl.",
+          "ágú.",
+          "sep.",
+          "okt.",
+          "nóv.",
+          "des."
+        ],
+        "dias": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ]
+      },
+      "dia_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ],
+        "dias": [
+          "mán.",
+          "þri.",
+          "mið.",
+          "fim.",
+          "fös.",
+          "lau.",
+          "sun."
+        ]
+      },
+      "dia_mes_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ". "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "jan.",
+          "feb.",
+          "mar.",
+          "apr.",
+          "maí",
+          "jún.",
+          "júl.",
+          "ágú.",
+          "sep.",
+          "okt.",
+          "nóv.",
+          "des."
+        ],
+        "dias": [
+          "mán.",
+          "þri.",
+          "mið.",
+          "fim.",
+          "fös.",
+          "lau.",
+          "sun."
+        ]
+      },
+      "completa_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ". "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "year",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " kl. "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "janúar",
+          "febrúar",
+          "mars",
+          "apríl",
+          "maí",
+          "júní",
+          "júlí",
+          "ágúst",
+          "september",
+          "október",
+          "nóvember",
+          "desember"
+        ],
+        "dias": [
+          "mánudagur",
+          "þriðjudagur",
+          "miðvikudagur",
+          "fimmtudagur",
+          "föstudagur",
+          "laugardagur",
+          "sunnudagur"
+        ]
+      }
+    },
     "fecha_dia2": [
       {
         "t": "day",
@@ -9919,6 +13067,228 @@
       "sabato",
       "domenica"
     ],
+    "propios": {
+      "dia2_mes": {
+        "partes": [
+          {
+            "t": "day",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "month",
+            "dos": false
+          }
+        ],
+        "meses": [
+          "gen",
+          "feb",
+          "mar",
+          "apr",
+          "mag",
+          "giu",
+          "lug",
+          "ago",
+          "set",
+          "ott",
+          "nov",
+          "dic"
+        ],
+        "dias": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ]
+      },
+      "dia_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ],
+        "dias": [
+          "lun",
+          "mar",
+          "mer",
+          "gio",
+          "ven",
+          "sab",
+          "dom"
+        ]
+      },
+      "dia_mes_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "gen",
+          "feb",
+          "mar",
+          "apr",
+          "mag",
+          "giu",
+          "lug",
+          "ago",
+          "set",
+          "ott",
+          "nov",
+          "dic"
+        ],
+        "dias": [
+          "lun",
+          "mar",
+          "mer",
+          "gio",
+          "ven",
+          "sab",
+          "dom"
+        ]
+      },
+      "completa_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "year",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " alle ore "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "gennaio",
+          "febbraio",
+          "marzo",
+          "aprile",
+          "maggio",
+          "giugno",
+          "luglio",
+          "agosto",
+          "settembre",
+          "ottobre",
+          "novembre",
+          "dicembre"
+        ],
+        "dias": [
+          "lunedì",
+          "martedì",
+          "mercoledì",
+          "giovedì",
+          "venerdì",
+          "sabato",
+          "domenica"
+        ]
+      }
+    },
     "fecha_dia2": [
       {
         "t": "day",
@@ -10603,6 +13973,228 @@
       "šeštadienis",
       "sekmadienis"
     ],
+    "propios": {
+      "dia2_mes": {
+        "partes": [
+          {
+            "t": "month",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": "-"
+          },
+          {
+            "t": "day",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "01",
+          "02",
+          "03",
+          "04",
+          "05",
+          "06",
+          "07",
+          "08",
+          "09",
+          "10",
+          "11",
+          "12"
+        ],
+        "dias": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ]
+      },
+      "dia_hora": {
+        "partes": [
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "weekday",
+            "dos": false
+          }
+        ],
+        "meses": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ],
+        "dias": [
+          "pr",
+          "an",
+          "tr",
+          "kt",
+          "pn",
+          "št",
+          "sk"
+        ]
+      },
+      "dia_mes_hora": {
+        "partes": [
+          {
+            "t": "month",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": "-"
+          },
+          {
+            "t": "day",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "01",
+          "02",
+          "03",
+          "04",
+          "05",
+          "06",
+          "07",
+          "08",
+          "09",
+          "10",
+          "11",
+          "12"
+        ],
+        "dias": [
+          "pr",
+          "an",
+          "tr",
+          "kt",
+          "pn",
+          "št",
+          "sk"
+        ]
+      },
+      "completa_hora": {
+        "partes": [
+          {
+            "t": "year",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " m. "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " d., "
+          },
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "sausio",
+          "vasario",
+          "kovo",
+          "balandžio",
+          "gegužės",
+          "birželio",
+          "liepos",
+          "rugpjūčio",
+          "rugsėjo",
+          "spalio",
+          "lapkričio",
+          "gruodžio"
+        ],
+        "dias": [
+          "pirmadienis",
+          "antradienis",
+          "trečiadienis",
+          "ketvirtadienis",
+          "penktadienis",
+          "šeštadienis",
+          "sekmadienis"
+        ]
+      }
+    },
     "fecha_dia2": [
       {
         "t": "year",
@@ -11299,6 +14891,228 @@
       "sestdiena",
       "svētdiena"
     ],
+    "propios": {
+      "dia2_mes": {
+        "partes": [
+          {
+            "t": "day",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ". "
+          },
+          {
+            "t": "month",
+            "dos": false
+          }
+        ],
+        "meses": [
+          "janv.",
+          "febr.",
+          "marts",
+          "apr.",
+          "maijs",
+          "jūn.",
+          "jūl.",
+          "aug.",
+          "sept.",
+          "okt.",
+          "nov.",
+          "dec."
+        ],
+        "dias": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ]
+      },
+      "dia_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ],
+        "dias": [
+          "pirmd.",
+          "otrd.",
+          "trešd.",
+          "ceturtd.",
+          "piektd.",
+          "sestd.",
+          "svētd."
+        ]
+      },
+      "dia_mes_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ". "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "janv.",
+          "febr.",
+          "marts",
+          "apr.",
+          "maijs",
+          "jūn.",
+          "jūl.",
+          "aug.",
+          "sept.",
+          "okt.",
+          "nov.",
+          "dec."
+        ],
+        "dias": [
+          "pirmd.",
+          "otrd.",
+          "trešd.",
+          "ceturtd.",
+          "piektd.",
+          "sestd.",
+          "svētd."
+        ]
+      },
+      "completa_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "year",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ". gada "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ". "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "janvāris",
+          "februāris",
+          "marts",
+          "aprīlis",
+          "maijs",
+          "jūnijs",
+          "jūlijs",
+          "augusts",
+          "septembris",
+          "oktobris",
+          "novembris",
+          "decembris"
+        ],
+        "dias": [
+          "pirmdiena",
+          "otrdiena",
+          "trešdiena",
+          "ceturtdiena",
+          "piektdiena",
+          "sestdiena",
+          "svētdiena"
+        ]
+      }
+    },
     "fecha_dia2": [
       {
         "t": "year",
@@ -11987,6 +15801,228 @@
       "Is-Sibt",
       "Il-Ħadd"
     ],
+    "propios": {
+      "dia2_mes": {
+        "partes": [
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "day",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "Jan",
+          "Fra",
+          "Mar",
+          "Apr",
+          "Mej",
+          "Ġun",
+          "Lul",
+          "Aww",
+          "Set",
+          "Ott",
+          "Nov",
+          "Diċ"
+        ],
+        "dias": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ]
+      },
+      "dia_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ],
+        "dias": [
+          "Tne",
+          "Tli",
+          "Erb",
+          "Ħam",
+          "Ġim",
+          "Sib",
+          "Ħad"
+        ]
+      },
+      "dia_mes_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " ta’ "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "Jan",
+          "Fra",
+          "Mar",
+          "Apr",
+          "Mej",
+          "Ġun",
+          "Lul",
+          "Aww",
+          "Set",
+          "Ott",
+          "Nov",
+          "Diċ"
+        ],
+        "dias": [
+          "Tne",
+          "Tli",
+          "Erb",
+          "Ħam",
+          "Ġim",
+          "Sib",
+          "Ħad"
+        ]
+      },
+      "completa_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " ta’ "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "year",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "Jannar",
+          "Frar",
+          "Marzu",
+          "April",
+          "Mejju",
+          "Ġunju",
+          "Lulju",
+          "Awwissu",
+          "Settembru",
+          "Ottubru",
+          "Novembru",
+          "Diċembru"
+        ],
+        "dias": [
+          "It-Tnejn",
+          "It-Tlieta",
+          "L-Erbgħa",
+          "Il-Ħamis",
+          "Il-Ġimgħa",
+          "Is-Sibt",
+          "Il-Ħadd"
+        ]
+      }
+    },
     "fecha_dia2": [
       {
         "t": "day",
@@ -12687,6 +16723,228 @@
       "lørdag",
       "søndag"
     ],
+    "propios": {
+      "dia2_mes": {
+        "partes": [
+          {
+            "t": "day",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ". "
+          },
+          {
+            "t": "month",
+            "dos": false
+          }
+        ],
+        "meses": [
+          "jan.",
+          "feb.",
+          "mars",
+          "apr.",
+          "mai",
+          "juni",
+          "juli",
+          "aug.",
+          "sep.",
+          "okt.",
+          "nov.",
+          "des."
+        ],
+        "dias": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ]
+      },
+      "dia_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " kl. "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ],
+        "dias": [
+          "man.",
+          "tir.",
+          "ons.",
+          "tor.",
+          "fre.",
+          "lør.",
+          "søn."
+        ]
+      },
+      "dia_mes_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ". "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "jan.",
+          "feb.",
+          "mars",
+          "apr.",
+          "mai",
+          "juni",
+          "juli",
+          "aug.",
+          "sep.",
+          "okt.",
+          "nov.",
+          "des."
+        ],
+        "dias": [
+          "man.",
+          "tir.",
+          "ons.",
+          "tor.",
+          "fre.",
+          "lør.",
+          "søn."
+        ]
+      },
+      "completa_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ". "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "year",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " kl. "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "januar",
+          "februar",
+          "mars",
+          "april",
+          "mai",
+          "juni",
+          "juli",
+          "august",
+          "september",
+          "oktober",
+          "november",
+          "desember"
+        ],
+        "dias": [
+          "mandag",
+          "tirsdag",
+          "onsdag",
+          "torsdag",
+          "fredag",
+          "lørdag",
+          "søndag"
+        ]
+      }
+    },
     "fecha_dia2": [
       {
         "t": "day",
@@ -13371,6 +17629,228 @@
       "zaterdag",
       "zondag"
     ],
+    "propios": {
+      "dia2_mes": {
+        "partes": [
+          {
+            "t": "day",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "month",
+            "dos": false
+          }
+        ],
+        "meses": [
+          "jan",
+          "feb",
+          "mrt",
+          "apr",
+          "mei",
+          "jun",
+          "jul",
+          "aug",
+          "sep",
+          "okt",
+          "nov",
+          "dec"
+        ],
+        "dias": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ]
+      },
+      "dia_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ],
+        "dias": [
+          "ma",
+          "di",
+          "wo",
+          "do",
+          "vr",
+          "za",
+          "zo"
+        ]
+      },
+      "dia_mes_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "jan",
+          "feb",
+          "mrt",
+          "apr",
+          "mei",
+          "jun",
+          "jul",
+          "aug",
+          "sep",
+          "okt",
+          "nov",
+          "dec"
+        ],
+        "dias": [
+          "ma",
+          "di",
+          "wo",
+          "do",
+          "vr",
+          "za",
+          "zo"
+        ]
+      },
+      "completa_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "year",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " om "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "januari",
+          "februari",
+          "maart",
+          "april",
+          "mei",
+          "juni",
+          "juli",
+          "augustus",
+          "september",
+          "oktober",
+          "november",
+          "december"
+        ],
+        "dias": [
+          "maandag",
+          "dinsdag",
+          "woensdag",
+          "donderdag",
+          "vrijdag",
+          "zaterdag",
+          "zondag"
+        ]
+      }
+    },
     "fecha_dia2": [
       {
         "t": "day",
@@ -14055,6 +18535,228 @@
       "sobota",
       "niedziela"
     ],
+    "propios": {
+      "dia2_mes": {
+        "partes": [
+          {
+            "t": "day",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "month",
+            "dos": false
+          }
+        ],
+        "meses": [
+          "sty",
+          "lut",
+          "mar",
+          "kwi",
+          "maj",
+          "cze",
+          "lip",
+          "sie",
+          "wrz",
+          "paź",
+          "lis",
+          "gru"
+        ],
+        "dias": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ]
+      },
+      "dia_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ],
+        "dias": [
+          "pon.",
+          "wt.",
+          "śr.",
+          "czw.",
+          "pt.",
+          "sob.",
+          "niedz."
+        ]
+      },
+      "dia_mes_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "sty",
+          "lut",
+          "mar",
+          "kwi",
+          "maj",
+          "cze",
+          "lip",
+          "sie",
+          "wrz",
+          "paź",
+          "lis",
+          "gru"
+        ],
+        "dias": [
+          "pon.",
+          "wt.",
+          "śr.",
+          "czw.",
+          "pt.",
+          "sob.",
+          "niedz."
+        ]
+      },
+      "completa_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "year",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "stycznia",
+          "lutego",
+          "marca",
+          "kwietnia",
+          "maja",
+          "czerwca",
+          "lipca",
+          "sierpnia",
+          "września",
+          "października",
+          "listopada",
+          "grudnia"
+        ],
+        "dias": [
+          "poniedziałek",
+          "wtorek",
+          "środa",
+          "czwartek",
+          "piątek",
+          "sobota",
+          "niedziela"
+        ]
+      }
+    },
     "fecha_dia2": [
       {
         "t": "day",
@@ -14743,6 +19445,228 @@
       "sábado",
       "domingo"
     ],
+    "propios": {
+      "dia2_mes": {
+        "partes": [
+          {
+            "t": "day",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": "/"
+          },
+          {
+            "t": "month",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "01",
+          "02",
+          "03",
+          "04",
+          "05",
+          "06",
+          "07",
+          "08",
+          "09",
+          "10",
+          "11",
+          "12"
+        ],
+        "dias": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ]
+      },
+      "dia_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ],
+        "dias": [
+          "segunda",
+          "terça",
+          "quarta",
+          "quinta",
+          "sexta",
+          "sábado",
+          "domingo"
+        ]
+      },
+      "dia_mes_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": "/"
+          },
+          {
+            "t": "month",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "01",
+          "02",
+          "03",
+          "04",
+          "05",
+          "06",
+          "07",
+          "08",
+          "09",
+          "10",
+          "11",
+          "12"
+        ],
+        "dias": [
+          "segunda",
+          "terça",
+          "quarta",
+          "quinta",
+          "sexta",
+          "sábado",
+          "domingo"
+        ]
+      },
+      "completa_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " de "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " de "
+          },
+          {
+            "t": "year",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " às "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "janeiro",
+          "fevereiro",
+          "março",
+          "abril",
+          "maio",
+          "junho",
+          "julho",
+          "agosto",
+          "setembro",
+          "outubro",
+          "novembro",
+          "dezembro"
+        ],
+        "dias": [
+          "segunda-feira",
+          "terça-feira",
+          "quarta-feira",
+          "quinta-feira",
+          "sexta-feira",
+          "sábado",
+          "domingo"
+        ]
+      }
+    },
     "fecha_dia2": [
       {
         "t": "day",
@@ -15427,6 +20351,228 @@
       "sâmbătă",
       "duminică"
     ],
+    "propios": {
+      "dia2_mes": {
+        "partes": [
+          {
+            "t": "day",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "month",
+            "dos": false
+          }
+        ],
+        "meses": [
+          "ian.",
+          "feb.",
+          "mar.",
+          "apr.",
+          "mai",
+          "iun.",
+          "iul.",
+          "aug.",
+          "sept.",
+          "oct.",
+          "nov.",
+          "dec."
+        ],
+        "dias": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ]
+      },
+      "dia_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ],
+        "dias": [
+          "lun.",
+          "mar.",
+          "mie.",
+          "joi",
+          "vin.",
+          "sâm.",
+          "dum."
+        ]
+      },
+      "dia_mes_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "ian.",
+          "feb.",
+          "mar.",
+          "apr.",
+          "mai",
+          "iun.",
+          "iul.",
+          "aug.",
+          "sept.",
+          "oct.",
+          "nov.",
+          "dec."
+        ],
+        "dias": [
+          "lun.",
+          "mar.",
+          "mie.",
+          "joi",
+          "vin.",
+          "sâm.",
+          "dum."
+        ]
+      },
+      "completa_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "year",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " la "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "ianuarie",
+          "februarie",
+          "martie",
+          "aprilie",
+          "mai",
+          "iunie",
+          "iulie",
+          "august",
+          "septembrie",
+          "octombrie",
+          "noiembrie",
+          "decembrie"
+        ],
+        "dias": [
+          "luni",
+          "marți",
+          "miercuri",
+          "joi",
+          "vineri",
+          "sâmbătă",
+          "duminică"
+        ]
+      }
+    },
     "fecha_dia2": [
       {
         "t": "day",
@@ -16115,6 +21261,232 @@
       "sobota",
       "nedeľa"
     ],
+    "propios": {
+      "dia2_mes": {
+        "partes": [
+          {
+            "t": "day",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ". "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": "."
+          }
+        ],
+        "meses": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12"
+        ],
+        "dias": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ]
+      },
+      "dia_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ],
+        "dias": [
+          "po",
+          "ut",
+          "st",
+          "št",
+          "pi",
+          "so",
+          "ne"
+        ]
+      },
+      "dia_mes_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ". "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": "., "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12"
+        ],
+        "dias": [
+          "po",
+          "ut",
+          "st",
+          "št",
+          "pi",
+          "so",
+          "ne"
+        ]
+      },
+      "completa_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ". "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "year",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " o "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "januára",
+          "februára",
+          "marca",
+          "apríla",
+          "mája",
+          "júna",
+          "júla",
+          "augusta",
+          "septembra",
+          "októbra",
+          "novembra",
+          "decembra"
+        ],
+        "dias": [
+          "pondelok",
+          "utorok",
+          "streda",
+          "štvrtok",
+          "piatok",
+          "sobota",
+          "nedeľa"
+        ]
+      }
+    },
     "fecha_dia2": [
       {
         "t": "day",
@@ -16807,6 +22179,228 @@
       "sobota",
       "nedelja"
     ],
+    "propios": {
+      "dia2_mes": {
+        "partes": [
+          {
+            "t": "day",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ". "
+          },
+          {
+            "t": "month",
+            "dos": false
+          }
+        ],
+        "meses": [
+          "jan.",
+          "feb.",
+          "mar.",
+          "apr.",
+          "maj",
+          "jun.",
+          "jul.",
+          "avg.",
+          "sep.",
+          "okt.",
+          "nov.",
+          "dec."
+        ],
+        "dias": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ]
+      },
+      "dia_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ],
+        "dias": [
+          "pon.",
+          "tor.",
+          "sre.",
+          "čet.",
+          "pet.",
+          "sob.",
+          "ned."
+        ]
+      },
+      "dia_mes_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ". "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "jan.",
+          "feb.",
+          "mar.",
+          "apr.",
+          "maj",
+          "jun.",
+          "jul.",
+          "avg.",
+          "sep.",
+          "okt.",
+          "nov.",
+          "dec."
+        ],
+        "dias": [
+          "pon.",
+          "tor.",
+          "sre.",
+          "čet.",
+          "pet.",
+          "sob.",
+          "ned."
+        ]
+      },
+      "completa_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ", "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ". "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "year",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " ob "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "januar",
+          "februar",
+          "marec",
+          "april",
+          "maj",
+          "junij",
+          "julij",
+          "avgust",
+          "september",
+          "oktober",
+          "november",
+          "december"
+        ],
+        "dias": [
+          "ponedeljek",
+          "torek",
+          "sreda",
+          "četrtek",
+          "petek",
+          "sobota",
+          "nedelja"
+        ]
+      }
+    },
     "fecha_dia2": [
       {
         "t": "day",
@@ -17499,6 +23093,228 @@
       "lördag",
       "söndag"
     ],
+    "propios": {
+      "dia2_mes": {
+        "partes": [
+          {
+            "t": "day",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "month",
+            "dos": false
+          }
+        ],
+        "meses": [
+          "jan.",
+          "feb.",
+          "mars",
+          "apr.",
+          "maj",
+          "juni",
+          "juli",
+          "aug.",
+          "sep.",
+          "okt.",
+          "nov.",
+          "dec."
+        ],
+        "dias": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ]
+      },
+      "dia_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ],
+        "dias": [
+          "mån",
+          "tis",
+          "ons",
+          "tors",
+          "fre",
+          "lör",
+          "sön"
+        ]
+      },
+      "dia_mes_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "hour",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "jan.",
+          "feb.",
+          "mars",
+          "apr.",
+          "maj",
+          "juni",
+          "juli",
+          "aug.",
+          "sep.",
+          "okt.",
+          "nov.",
+          "dec."
+        ],
+        "dias": [
+          "mån",
+          "tis",
+          "ons",
+          "tors",
+          "fre",
+          "lör",
+          "sön"
+        ]
+      },
+      "completa_hora": {
+        "partes": [
+          {
+            "t": "weekday",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "day",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "month",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " "
+          },
+          {
+            "t": "year",
+            "dos": false
+          },
+          {
+            "t": "literal",
+            "v": " kl. "
+          },
+          {
+            "t": "hour",
+            "dos": true
+          },
+          {
+            "t": "literal",
+            "v": ":"
+          },
+          {
+            "t": "minute",
+            "dos": true
+          }
+        ],
+        "meses": [
+          "januari",
+          "februari",
+          "mars",
+          "april",
+          "maj",
+          "juni",
+          "juli",
+          "augusti",
+          "september",
+          "oktober",
+          "november",
+          "december"
+        ],
+        "dias": [
+          "måndag",
+          "tisdag",
+          "onsdag",
+          "torsdag",
+          "fredag",
+          "lördag",
+          "söndag"
+        ]
+      }
+    },
     "fecha_dia2": [
       {
         "t": "day",

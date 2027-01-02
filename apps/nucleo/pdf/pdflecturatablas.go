@@ -6,12 +6,13 @@ package pdf
 import (
 	"cmp"
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Las tablas de una página. Un PDF no las tiene: tiene rayas y textos alineados. Con rayas en
@@ -35,16 +36,24 @@ const (
 type lectorDeRayas struct {
 	l        *lecturaDePagina
 	hs, vs   []raya
+	rellenos [][4]float64 // rectángulos solo rellenos (sin trazo), para distinguir fondos de diapositiva
+	trazos   [][4]float64 // cajas de rayas o recuadros trazados
 	abiertos []*pdfStream
 	// alRecuadro, si no es nil, se queda con los rectángulos, que entonces no dan rayas.
 	alRecuadro func(a, b [2]float64)
 }
 
-func (l *lecturaDePagina) rayas(d *PDFDoc, contenido []byte) (hs, vs []raya) {
+type rayasDePagina struct {
+	hs, vs   []raya
+	rellenos [][4]float64
+	trazos   [][4]float64
+}
+
+func (l *lecturaDePagina) rayas(d *PDFDoc, contenido []byte) rayasDePagina {
 	lz := &lienzo{d: d, ocgApagados: d.ocgApagados()}
 	r := &lectorDeRayas{l: l}
 	r.leer(lz.nivelDePagina(l.pagina, contenido))
-	return juntarRayas(r.hs), juntarRayas(r.vs)
+	return rayasDePagina{hs: juntarRayas(r.hs), vs: juntarRayas(r.vs), rellenos: r.rellenos, trazos: r.trazos}
 }
 
 func (r *lectorDeRayas) leer(n *nivelDeContenido) {
@@ -70,6 +79,7 @@ func (r *lectorDeRayas) leer(n *nivelDeContenido) {
 
 // trazado apunta los lados rectos del que acaba en el operador k.
 func (r *lectorDeRayas) trazado(n *nivelDeContenido, desde, k int, m matriz) {
+	esTrazo := strings.ContainsAny(n.ops[k].op, "SsBb")
 	punto := func(x, y float64) [2]float64 {
 		x, y = puntoEn(m, x, y)
 		a, b := alRenglon(r.l.cx, r.l.sy, x, y)
@@ -84,42 +94,61 @@ func (r *lectorDeRayas) trazado(n *nivelDeContenido, desde, k int, m matriz) {
 			en = ini
 		case op == "l" && len(v) >= 2:
 			p := punto(v[0], v[1])
-			r.lado(en, p)
+			r.ladoConTrazo(en, p, esTrazo)
 			en = p
 		case op == "h":
-			r.lado(en, ini)
+			r.ladoConTrazo(en, ini, esTrazo)
 			en = ini
 		case op == "c" && len(v) >= 6:
 			en = punto(v[4], v[5])
 		case (op == "v" || op == "y") && len(v) >= 4:
 			en = punto(v[2], v[3])
 		case op == "re" && len(v) >= 4:
-			r.recuadro(punto(v[0], v[1]), punto(v[0]+v[2], v[1]+v[3]))
+			r.recuadroConTrazo(punto(v[0], v[1]), punto(v[0]+v[2], v[1]+v[3]), esTrazo)
 		}
 	}
 }
 
-func (r *lectorDeRayas) recuadro(p, q [2]float64) {
+func (r *lectorDeRayas) recuadro(p, q [2]float64) { r.recuadroConTrazo(p, q, true) }
+
+func (r *lectorDeRayas) recuadroConTrazo(p, q [2]float64, esTrazo bool) {
 	a, b := [2]float64{min(p[0], q[0]), min(p[1], q[1])}, [2]float64{max(p[0], q[0]), max(p[1], q[1])}
+	caja := [4]float64{a[0], a[1], b[0], b[1]}
 	switch {
 	case r.alRecuadro != nil:
 		r.alRecuadro(a, b)
 	case b[1]-a[1] <= grosorDeRaya && b[0]-a[0] > b[1]-a[1]:
 		r.hs = append(r.hs, raya{(a[1] + b[1]) / 2, a[0], b[0]})
+		r.trazos = append(r.trazos, caja)
 	case b[0]-a[0] <= grosorDeRaya:
 		r.vs = append(r.vs, raya{(a[0] + b[0]) / 2, a[1], b[1]})
+		r.trazos = append(r.trazos, caja)
+	case !esTrazo && r.l.casiTodaLaHoja(caja):
+		// El fondo de la página o de una diapositiva nunca es el borde de una tabla.
+		return
 	default:
 		r.hs = append(r.hs, raya{a[1], a[0], b[0]}, raya{b[1], a[0], b[0]})
 		r.vs = append(r.vs, raya{a[0], a[1], b[1]}, raya{b[0], a[1], b[1]})
+		if esTrazo {
+			r.trazos = append(r.trazos, caja)
+		} else {
+			r.rellenos = append(r.rellenos, caja)
+		}
 	}
 }
 
-func (r *lectorDeRayas) lado(p, q [2]float64) {
+func (r *lectorDeRayas) ladoConTrazo(p, q [2]float64, esTrazo bool) {
 	switch dx, dy := math.Abs(p[0]-q[0]), math.Abs(p[1]-q[1]); {
 	case dy <= 1 && dx > dy:
 		r.hs = append(r.hs, raya{(p[1] + q[1]) / 2, min(p[0], q[0]), max(p[0], q[0])})
+		if esTrazo {
+			r.trazos = append(r.trazos, [4]float64{min(p[0], q[0]), min(p[1], q[1]), max(p[0], q[0]), max(p[1], q[1])})
+		}
 	case dx <= 1 && dy > dx:
 		r.vs = append(r.vs, raya{(p[0] + q[0]) / 2, min(p[1], q[1]), max(p[1], q[1])})
+		if esTrazo {
+			r.trazos = append(r.trazos, [4]float64{min(p[0], q[0]), min(p[1], q[1]), max(p[0], q[0]), max(p[1], q[1])})
+		}
 	}
 }
 
@@ -333,8 +362,9 @@ func (g *rejilla) dondeAcaban(c int, arriba, abajo float64) (corte float64, hast
 }
 
 // conRayas saca de los renglones los de las tablas dibujadas con rayas.
-// Las rejillas que llevan un gráfico en una celda son los recuadros de la página.
-func (l *lecturaDePagina) conRayas(rs []*renglonDeTexto, rejillas []rejilla, graficos [][4]float64) (tablas []*piezaDePagina, quedan []*renglonDeTexto) {
+// Las rejillas que llevan un gráfico en una celda o que salen de cajas de fondo de una
+// presentación son los recuadros de la página.
+func (l *lecturaDePagina) conRayas(rs []*renglonDeTexto, rejillas []rejilla, graficos, rellenos, trazos [][4]float64) (tablas []*piezaDePagina, quedan []*renglonDeTexto) {
 	quedan = rs
 	for _, g := range rejillas {
 		l.conSusRotulos(&g, rs)
@@ -367,12 +397,203 @@ func (l *lecturaDePagina) conRayas(rs []*renglonDeTexto, rejillas []rejilla, gra
 			}
 		}
 		celdas, notas := sinNotas(celdas)
+		if l.esFondoDePresentacion(g, celdas, rellenos, trazos) {
+			continue
+		}
+		celdas = l.partirFilasSinRaya(celdas)
 		if t := l.tabla(celdas); t != nil {
 			tablas = append(tablas, t)
 			quedan = slices.Concat(fuera, notas)
 		}
 	}
 	return tablas, quedan
+}
+
+// esFondoDePresentacion dice si la rejilla sale de cajas de fondo de una diapositiva
+// (bandas, barras laterales o tarjetas superpuestas/rellenas) y no de una tabla real.
+func (l *lecturaDePagina) esFondoDePresentacion(g rejilla, celdas []*celdaDeTabla, rellenos, trazos [][4]float64) bool {
+	cajaG := [4]float64{g.xs[0], g.ys[len(g.ys)-1], g.xs[len(g.xs)-1], g.ys[0]}
+	areaHoja := superficie(l.ancho)
+	if areaHoja <= 0 {
+		return false
+	}
+	tieneTrazo := slices.ContainsFunc(trazos, func(t [4]float64) bool { return seTocan(t, cajaG, rayasCerca) })
+	if !tieneTrazo && fondosDePresentacion(rellenos, cajaG, celdas) {
+		return true
+	}
+	if len(g.ys)-1 > 3 || len(g.xs)-1 > 3 {
+		return false
+	}
+	return slices.ContainsFunc(celdas, func(x *celdaDeTabla) bool {
+		return l.celdaDeTarjeta(x, areaHoja, tieneTrazo)
+	})
+}
+
+func fondosDePresentacion(rellenos [][4]float64, cajaG [4]float64, celdas []*celdaDeTabla) bool {
+	var suyas [][4]float64
+	for _, r := range rellenos {
+		if seTocan(r, cajaG, rayasCerca) {
+			suyas = append(suyas, r)
+		}
+	}
+	// Dos cajas de fondo superpuestas (cabecera + barra lateral, o tarjeta sobre panel)
+	// forman cruces falsos que parecen una tabla 2×2.
+	for i, a := range suyas {
+		for _, b := range suyas[i+1:] {
+			comun := superficie(cajaComun(a, b))
+			menor := min(superficie(a), superficie(b))
+			if comun > 0.05*menor && !casiCaja(a, b, rayasCerca) {
+				return true
+			}
+		}
+	}
+	// Una celda fantasma sin caja de fondo propia nacida de prolongar dos cajas distintas.
+	if len(celdas) > 9 {
+		return false
+	}
+	return slices.ContainsFunc(celdas, func(x *celdaDeTabla) bool {
+		return x.llena() && !slices.ContainsFunc(suyas, func(r [4]float64) bool {
+			return superficie(cajaComun(r, x.caja)) >= 0.5*superficie(x.caja)
+		})
+	})
+}
+
+func (l *lecturaDePagina) celdaDeTarjeta(x *celdaDeTabla, areaHoja float64, tieneTrazo bool) bool {
+	if len(x.renglones) == 0 {
+		return false
+	}
+	// Un panel enorme de contenido en una rejilla 2×2 o 3×3 es maquetación.
+	if superficie(x.caja) > 0.35*areaHoja {
+		return true
+	}
+	// Una tarjeta con lista con viñetas o con título grande + cuerpo dentro
+	// (sin contar marcas de agua giradas encima de una tabla).
+	puntos, rectos, minEm, maxEm := 0, 0, math.Inf(1), 0.0
+	for _, r := range x.renglones {
+		if len(r.ops) > 0 && math.Abs(r.ops[0].cx*l.cx+r.ops[0].sy*l.sy) < 0.95 {
+			continue
+		}
+		rectos++
+		if trasElPunto(r) > 0 {
+			puntos++
+		}
+		minEm, maxEm = min(minEm, r.em), max(maxEm, r.em)
+	}
+	return puntos >= 2 || rectos >= 2 && maxEm >= 1.3*minEm && (!tieneTrazo || x.caja[3]-x.caja[1] > 4*maxEm)
+}
+
+// partirFilasSinRaya divide las filas de una tabla con rayas verticales (y sin líneas
+// horizontales entre cada fila de datos) cuando varias columnas comparten al menos dos
+// líneas base alineadas.
+func (l *lecturaDePagina) partirFilasSinRaya(celdas []*celdaDeTabla) []*celdaDeTabla {
+	nf := 0
+	for _, x := range celdas {
+		nf = max(nf, x.f+x.filas)
+	}
+	if nf == 0 {
+		return celdas
+	}
+	porFila := make([][]*celdaDeTabla, nf)
+	cruza := make([]bool, nf)
+	for _, x := range celdas {
+		porFila[x.f] = append(porFila[x.f], x)
+		if x.filas > 1 {
+			for k := x.f; k < x.f+x.filas; k++ {
+				cruza[k] = true
+			}
+		}
+	}
+	var out []*celdaDeTabla
+	fNuevo := 0
+	for f := range nf {
+		fila := porFila[f]
+		partidas := l.partirUnaFila(fila, cruza[f], fNuevo)
+		if partidas == nil {
+			for _, x := range fila {
+				x.f = fNuevo
+				out = append(out, x)
+			}
+			fNuevo++
+			continue
+		}
+		out = append(out, partidas...)
+		fNuevo = partidas[len(partidas)-1].f + 1
+	}
+	return out
+}
+
+func (l *lecturaDePagina) partirUnaFila(fila []*celdaDeTabla, cruzada bool, fBase int) []*celdaDeTabla {
+	if cruzada || len(fila) < 2 {
+		return nil
+	}
+	conVarias := 0
+	var todos []*renglonDeTexto
+	dueno := map[*renglonDeTexto]*celdaDeTabla{}
+	for _, x := range fila {
+		if len(x.renglones) >= 2 {
+			conVarias++
+		}
+		for _, r := range x.renglones {
+			todos = append(todos, r)
+			dueno[r] = x
+		}
+	}
+	if conVarias < 2 {
+		return nil
+	}
+	subFilas := l.enFilas(todos)
+	if len(subFilas) < 2 {
+		return nil
+	}
+	celdasDe := func(sf *filaDeRenglones) int {
+		vistas := map[*celdaDeTabla]bool{}
+		for _, t := range sf.trozos {
+			vistas[dueno[t.renglon]] = true
+		}
+		return len(vistas)
+	}
+	var grupos [][]*filaDeRenglones
+	multi := 0
+	for _, sf := range subFilas {
+		switch {
+		case celdasDe(sf) >= 2:
+			multi++
+			grupos = append(grupos, []*filaDeRenglones{sf})
+		case len(grupos) > 0:
+			grupos[len(grupos)-1] = append(grupos[len(grupos)-1], sf)
+		default:
+			grupos = append(grupos, []*filaDeRenglones{sf})
+		}
+	}
+	if multi < 2 || len(grupos) < 2 {
+		return nil
+	}
+	yTop, yBot := fila[0].caja[3], fila[0].caja[1]
+	bordes := make([]float64, len(grupos)+1)
+	bordes[0], bordes[len(grupos)] = yTop, yBot
+	for k := 0; k < len(grupos)-1; k++ {
+		a, b := grupos[k][len(grupos[k])-1], grupos[k+1][0]
+		y := ((a.b - emBajoLaBase*a.em) + (b.b + emSobreLaBase*b.em)) / 2
+		bordes[k+1] = min(max(y, yBot), bordes[k])
+	}
+	out := make([]*celdaDeTabla, 0, len(grupos)*len(fila))
+	for k, g := range grupos {
+		porCelda := map[*celdaDeTabla][]*renglonDeTexto{}
+		for _, sf := range g {
+			for _, t := range sf.trozos {
+				c := dueno[t.renglon]
+				porCelda[c] = append(porCelda[c], t.renglon)
+			}
+		}
+		for _, x := range fila {
+			out = append(out, &celdaDeTabla{
+				f: fBase + k, c: x.c, filas: 1, columnas: x.columnas,
+				caja:      [4]float64{x.caja[0], bordes[k+1], x.caja[2], bordes[k]},
+				renglones: porCelda[x],
+			})
+		}
+	}
+	return out
 }
 
 // sinNotas aparta las filas de encima o de debajo que son un texto largo a todo lo ancho, dentro
@@ -795,10 +1016,10 @@ func columnaDe(columnas [][2]float64, caja [4]float64) int {
 
 // rePuntosDeIndice son los que llevan del título a su página, y reNumeroDePagina, la página.
 var (
-	rePuntosDeIndice = regexp.MustCompile(`(\.\s?){4,}|…{2,}|_{4,}`)
-	reNumeroDePagina = regexp.MustCompile(`(?i)^(\d{1,4}|[ivxlc]{1,7})$`)
+	rePuntosDeIndice = expresion.Perezosa(`(\.\s?){4,}|…{2,}|_{4,}`)
+	reNumeroDePagina = expresion.Perezosa(`(?i)^(\d{1,4}|[ivxlc]{1,7})$`)
 	// reEntradaDeIndice es una entera: el título, los puntos y la página.
-	reEntradaDeIndice = regexp.MustCompile(`(?i)^[^\n]*\pL[^\n]*?((\.\s?){4,}|…{2,}|_{4,})\s*(\d{1,4}|[ivxlc]{1,7})\s*$`)
+	reEntradaDeIndice = expresion.Perezosa(`(?i)^[^\n]*\pL[^\n]*?((\.\s?){4,}|…{2,}|_{4,})\s*(\d{1,4}|[ivxlc]{1,7})\s*$`)
 )
 
 // lineasDeIndice: con menos, no se sabe si lo es.
@@ -822,8 +1043,77 @@ func (f *filaDeRenglones) entradaDeIndice() (pagina string, conPuntos, ok bool) 
 }
 
 // indices saca los índices: tres entradas seguidas o más, con puntos o con las páginas en
-// orden y en columna.
+// orden y en columna. También reconoce índices a dos columnas comprobando si un corte vertical
+// limpio deja un índice a cada lado.
 func (l *lecturaDePagina) indices(rs []*renglonDeTexto) (indices []*piezaDePagina, quedan []*renglonDeTexto) {
+	if izq, der, ok := l.corteDeIndiceEnDosColumnas(rs); ok {
+		i1, q1 := l.indicesEnUno(izq)
+		i2, q2 := l.indicesEnUno(der)
+		if len(i1) > 0 && len(i2) > 0 {
+			usados := map[*renglonDeTexto]bool{}
+			for _, r := range izq {
+				usados[r] = true
+			}
+			for _, r := range der {
+				usados[r] = true
+			}
+			for _, r := range q1 {
+				delete(usados, r)
+			}
+			for _, r := range q2 {
+				delete(usados, r)
+			}
+			return append(i1, i2...), slices.DeleteFunc(rs, func(r *renglonDeTexto) bool { return usados[r] })
+		}
+	}
+	return l.indicesEnUno(rs)
+}
+
+// corteDeIndiceEnDosColumnas busca un blanco vertical entre dos mitades de la página que no
+// parte ningún renglón estrecho (los títulos de ancho entero se dejan fuera del corte).
+func (l *lecturaDePagina) corteDeIndiceEnDosColumnas(rs []*renglonDeTexto) (izq, der []*renglonDeTexto, ok bool) {
+	if len(rs) < 2*lineasDeIndice {
+		return nil, nil, false
+	}
+	anchoHoja := l.ancho[2] - l.ancho[0]
+	type tramo struct {
+		x0, x1 float64
+		r      *renglonDeTexto
+	}
+	var ts []tramo
+	for _, r := range rs {
+		c := l.enSusEjes(r.esquinas())
+		if c[2]-c[0] > 0.6*anchoHoja {
+			continue // un titular que cruza toda la página no impide partir debajo
+		}
+		ts = append(ts, tramo{c[0], c[2], r})
+	}
+	if len(ts) < 2*lineasDeIndice {
+		return nil, nil, false
+	}
+	slices.SortFunc(ts, func(a, b tramo) int { return cmp.Compare(a.x0, b.x0) })
+	hasta := ts[0].x1
+	mejorHueco, corte := 0.0, 0.0
+	for i := 1; i < len(ts); i++ {
+		if hueco := ts[i].x0 - hasta; hueco > mejorHueco && i >= lineasDeIndice && len(ts)-i >= lineasDeIndice {
+			mejorHueco, corte = hueco, (hasta+ts[i].x0)/2
+		}
+		hasta = max(hasta, ts[i].x1)
+	}
+	if mejorHueco < 1.5*ts[0].r.em {
+		return nil, nil, false
+	}
+	for _, t := range ts {
+		if t.x1 <= corte {
+			izq = append(izq, t.r)
+		} else if t.x0 >= corte {
+			der = append(der, t.r)
+		}
+	}
+	return izq, der, len(izq) >= lineasDeIndice && len(der) >= lineasDeIndice
+}
+
+func (l *lecturaDePagina) indicesEnUno(rs []*renglonDeTexto) (indices []*piezaDePagina, quedan []*renglonDeTexto) {
 	filas := l.enFilas(rs)
 	usados := map[*renglonDeTexto]bool{}
 	for i := 0; i < len(filas); i++ {
@@ -847,7 +1137,7 @@ func (l *lecturaDePagina) indices(rs []*renglonDeTexto) (indices []*piezaDePagin
 		indices = append(indices, z)
 		i += n - 1
 	}
-	return indices, slices.DeleteFunc(rs, func(r *renglonDeTexto) bool { return usados[r] })
+	return indices, slices.DeleteFunc(slices.Clone(rs), func(r *renglonDeTexto) bool { return usados[r] })
 }
 
 func entradasSeguidas(filas []*filaDeRenglones) int {

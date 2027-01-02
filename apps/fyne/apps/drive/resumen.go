@@ -85,6 +85,10 @@ type dialogoResumen struct {
 	fallo   bool
 	ocupado bool
 	copiado bool
+	// cifrado es un fichero de la bóveda: el texto sale del cifrado al resumirlo, así que
+	// abrir el diálogo no manda nada. Se dice qué pasa y se espera a que la persona lo
+	// pida (ADR 0098), que es lo que apunta `pedido`.
+	cifrado, pedido bool
 	// vuelta descarta la respuesta de una petición anterior al cambiar de acción, que
 	// si no puede llegar la segunda y pisarla la primera.
 	vuelta int
@@ -100,13 +104,20 @@ func (p *Pantalla) pedirResumen(el Elemento) *dialogoResumen {
 	dr.ancho = AnchoCuerpoDialogo(ui.DialogoMD, p.explor.Ventana)
 	dr.d = ui.NuevoDialogo(p.tr.T("ai.summaryTitle", nil), dr.cuerpo).Con(ui.DialogoMD, nil)
 	dr.d.RotuloCerrar = p.tr.T("ui.close", nil)
-	dr.pedir()
+	// En Sytue Office los datos también son «privados», pero no hay bóveda ni Sytue AI.
+	dr.cifrado = p.svc.Privado() && !p.enEquipo()
+	if dr.cifrado {
+		dr.pintar()
+	} else {
+		dr.pedir()
+	}
 	dr.d.Mostrar(p.win.Canvas())
 	return dr
 }
 
 // pedir lanza la petición de la acción actual.
 func (dr *dialogoResumen) pedir() {
+	dr.pedido = true
 	dr.vuelta++
 	vuelta, accion := dr.vuelta, dr.accion
 	dr.ocupado, dr.fallo, dr.copiado, dr.bloques = true, false, false, nil
@@ -172,9 +183,14 @@ func (dr *dialogoResumen) pintar() {
 	// obliga a cerrar y volver a abrir.
 	forma := func(clave, accion string) *ui.Boton {
 		b := ui.NuevoBoton(t(clave), func() {
-			if dr.accion != accion {
-				dr.accion = accion
+			if dr.accion == accion {
+				return
+			}
+			dr.accion = accion
+			if dr.pedido {
 				dr.pedir()
+			} else {
+				dr.pintar()
 			}
 		})
 		variante := ui.Secundario
@@ -189,6 +205,7 @@ func (dr *dialogoResumen) pintar() {
 
 	var dentro fyne.CanvasObject
 	switch {
+	case !dr.pedido:
 	case dr.ocupado:
 		texto := lineaTexto(ui.Texto(t("ai.working"), tema.TextoSM, ui.Normal, tema.Color("text-muted", v)), tema.TextoSM)
 		dentro = container.New(ui.AltoFijo(AltoEsperaResumen),
@@ -203,7 +220,9 @@ func (dr *dialogoResumen) pintar() {
 	// ancho en el teléfono y a la vista aunque el resumen sea largo. «Cerrar» primero y
 	// «Copiar», la acción, a la derecha.
 	botones := []fyne.CanvasObject{ui.NuevoBoton(t("preview.close"), func() { dr.d.Cerrar() }).Con(ui.Fantasma, ui.TallaMD)}
-	if !dr.ocupado && !dr.fallo {
+	if !dr.pedido {
+		botones = append(botones, ui.NuevoBoton(t("ai.summarize"), dr.pedir).Con(ui.Primario, ui.TallaMD))
+	} else if !dr.ocupado && !dr.fallo {
 		clave := "ai.copy"
 		if dr.copiado {
 			clave = "ai.copied"
@@ -219,9 +238,14 @@ func (dr *dialogoResumen) pintar() {
 	}
 	dr.d.CambiarPie(container.New(ui.Fila{Hueco: ui.HuecoPieDialogo}, botones...))
 
-	dr.cuerpo.Objects = []fyne.CanvasObject{container.New(&pilaSeparada{
-		separas: []float32{0, tema.Espacio(3), tema.Espacio(3)}, ancho: &dr.ancho,
-	}, lineaTexto(nombre, tema.TextoSM), formas, dentro)}
+	partes, separas := []fyne.CanvasObject{lineaTexto(nombre, tema.TextoSM), formas}, []float32{0, tema.Espacio(3)}
+	if dr.cifrado {
+		partes, separas = append(partes, ui.AvisoIACifrada(t("vault.aiNote"), 0, v)), append(separas, tema.Espacio(3))
+	}
+	if dentro != nil {
+		partes, separas = append(partes, dentro), append(separas, tema.Espacio(3))
+	}
+	dr.cuerpo.Objects = []fyne.CanvasObject{container.New(&pilaSeparada{separas: separas, ancho: &dr.ancho}, partes...)}
 	dr.cuerpo.Refresh()
 	dr.d.Recolocar()
 }

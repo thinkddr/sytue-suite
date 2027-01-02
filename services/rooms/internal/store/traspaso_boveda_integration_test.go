@@ -50,6 +50,7 @@ func firmanteDeBoveda(t *testing.T, semilla byte, generacion int64) (*recoverywr
 }
 
 func TestTraspasoDeMatrixALaBoveda(t *testing.T) {
+	t.Parallel()
 	f := newAuthorityFixture(t)
 	ctx := tenantCtx(f.scope.Tenant)
 	challenge := f.challenge(t)

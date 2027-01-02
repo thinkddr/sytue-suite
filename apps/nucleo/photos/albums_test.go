@@ -9,6 +9,7 @@ import (
 )
 
 func TestAlbumViewExcludesTrashedCoverWithoutChangingRetainedOrder(t *testing.T) {
+	t.Parallel()
 	cover, fallback := "cover", "fallback"
 	now := time.Now().UTC()
 	graph := albumGraph{

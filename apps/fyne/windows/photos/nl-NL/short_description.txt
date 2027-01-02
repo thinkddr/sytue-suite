@@ -1,0 +1,1 @@
+Fotogalerij en niet-destructieve afbeeldingseditor met lagen en vectoren.

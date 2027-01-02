@@ -24,6 +24,7 @@ import {
   sanitizeNumFmt,
   shiftCellHtml,
 } from './format';
+import { conRangos } from './errores';
 import { MAX_COLS, MAX_ROWS } from './rejilla';
 
 /** Tope de celdas de un bloque: es una pieza, no una hoja entera. */
@@ -98,20 +99,23 @@ export function colocarBloque(
     styles[a(k)] = typeof tema === 'string' ? ({ ...s, tema } as CellStyle) : s;
   }
   const charts: ChartSpec[] = [...(hoja.charts ?? [])];
+  const correr = (rango: string): string | null => {
+    const r = parseRangeRef(rango);
+    return r && `${ref(r.c1 + dc, r.r1 + dr)}:${ref(r.c2 + dc, r.r2 + dr)}`;
+  };
   for (const g of Array.isArray(bloque['charts']) ? bloque['charts'] : []) {
     const o = objeto(g);
-    const rango = typeof o['range'] === 'string' ? parseRangeRef(o['range']) : null;
-    if (!rango) continue;
     const n = charts.length;
     const spec = sanitizeChartSpec({
       ...o,
       id: crypto.randomUUID(),
-      range: `${ref(rango.c1 + dc, rango.r1 + dr)}:${ref(rango.c2 + dc, rango.r2 + dr)}`,
+      sheet: undefined, // un bloque trae sus propios datos
       // En cascada, como «Insertar gráfico»: las tarjetas nuevas no se apilan exactas.
       x: 96 + (n % 8) * 28,
       y: 48 + (n % 8) * 28,
     });
-    if (spec) charts.push(spec);
+    const colocado = spec && conRangos(spec, correr);
+    if (colocado) charts.push(colocado);
   }
   return {
     cells,

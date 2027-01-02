@@ -17,7 +17,7 @@ export type FiltroTipo = (typeof FILTROS_TIPO)[number];
 const EXT_IMAGEN = /\.(png|jpe?g|gif|webp|svg|heic|heif|avif|bmp|tiff?)$/i;
 const EXT_MEDIA = /\.(mp4|m4v|mov|mkv|webm|avi|mp3|wav|flac|ogg|oga|m4a|opus|aac)$/i;
 const EXT_DOC =
-  /\.(docx?|odt|rtf|txt|md|pages|xlsx?|ods|csv|numbers|pptx?|odp|key|sytue-doc|sytue-sheet|sytue-slides)$/i;
+  /\.(docx?|odt|rtf|txt|md|pages|xls[xm]?|ods|csv|numbers|pptx?|odp|key|sytue-doc|sytue-sheet|sytue-slides)$/i;
 const MIME_DOC = /(officedocument|opendocument|msword|ms-excel|ms-powerpoint|^text\/|rtf|csv)/i;
 
 /** El tipo de un elemento para el filtro; `otros` no cae en ninguno (un .zip, un .exe). */

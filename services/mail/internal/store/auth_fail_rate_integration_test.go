@@ -24,6 +24,7 @@ import (
 )
 
 func TestAuthFailRate(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	// Sin tenant a propósito: auth_fail_rate no lleva RLS, igual que
 	// inbound_rate. Se consulta ANTES de saber quién dice ser el cliente.

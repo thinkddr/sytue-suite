@@ -155,10 +155,7 @@ type Organization struct {
 	Education bool
 	// Color es el color de la suite que ve quien no ha elegido el suyo. Lo fija
 	// el administrador; uno de OrgColors.
-	Color string
-	// Forma es la forma de la suite («Marco» o «Carril») que ve quien no ha elegido
-	// la suya. La fija el administrador; una de OrgFormas.
-	Forma     string
+	Color     string
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -169,33 +166,17 @@ const OrgColorDefault = "app"
 
 // OrgColors son los colores que la suite ofrece (ADR 0071). La lista vive aquí y
 // no en un CHECK de la base: cada valor es un bloque `[data-color='…']` de
-// branding/tokens/colors.css, y `TestLaAparienciaDeOrganizacionExisteEnLaHoja`
+// branding/tokens/colors.css, y `TestElColorDeOrganizacionExisteEnLaHoja`
 // falla si uno de los dos lados se queda atrás.
 var OrgColors = []string{"petroleo", "cobalto", OrgColorDefault}
 
 // ColorClaim es lo que viaja en el token: nada si es el predeterminado. Petróleo
 // sí viaja: sin él los clientes pintarían el de cada app y perderían esa elección.
-func (o Organization) ColorClaim() string { return claimDeApariencia(o.Color, OrgColorDefault) }
-
-// OrgFormaDefault es la forma de una organización que no ha elegido ninguna, y la
-// que la web pinta sin atributo: por eso NO viaja en el token.
-const OrgFormaDefault = "marco"
-
-// OrgFormas son las formas que la suite ofrece. Como OrgColors, la lista vive aquí
-// y no en un CHECK: cada alternativa es un bloque `[data-forma='…']` de
-// branding/tokens/appearance.css, y `TestLaAparienciaDeOrganizacionExisteEnLaHoja`
-// falla si uno de los dos lados se queda atrás.
-var OrgFormas = []string{OrgFormaDefault, "carril"}
-
-// FormaClaim es lo que viaja en el token: nada si la forma es la de la casa.
-func (o Organization) FormaClaim() string { return claimDeApariencia(o.Forma, OrgFormaDefault) }
-
-// claimDeApariencia calla el predeterminado: un token sin el claim ya lo dice.
-func claimDeApariencia(valor, predeterminado string) string {
-	if valor == predeterminado {
+func (o Organization) ColorClaim() string {
+	if o.Color == OrgColorDefault {
 		return ""
 	}
-	return valor
+	return o.Color
 }
 
 // OrgKind es la clase de una organización.

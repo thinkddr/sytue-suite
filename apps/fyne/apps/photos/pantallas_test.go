@@ -10,6 +10,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -18,13 +19,13 @@ import (
 
 	"fyne.io/fyne/v2"
 	fcanvas "fyne.io/fyne/v2/canvas"
-	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
-	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
+	"git.sytue.eu/sytue/one/apps/nucleo/photos/model"
+	"git.sytue.eu/sytue/one/apps/nucleo/photos/render"
 	"git.sytue.eu/sytue/one/apps/nucleo/webref"
 )
 
@@ -86,6 +87,14 @@ func degradado(w, h int) *image.RGBA {
 func guardar(t *testing.T, nombre string, img image.Image) {
 	t.Helper()
 	guardarEn(t, os.Getenv("SYTUE_CAPTURA"), nombre, img)
+}
+
+func capturarCanvas(t *testing.T, nombre string, w fyne.Window) {
+	t.Helper()
+	if os.Getenv("SYTUE_CAPTURA") == "" {
+		return
+	}
+	guardar(t, nombre, w.Canvas().Capture())
 }
 
 func guardarEn(t *testing.T, dir, nombre string, img image.Image) {
@@ -270,13 +279,13 @@ func pantallasDePrueba(fotos []api.Photo, base Vista) map[string]func(Vista) fyn
 		"editor": func(v Vista) fyne.CanvasObject {
 			r := conValor(api.RecetaVacia(), api.PasoExposicion, 0.5)
 			l := NuevoLienzoEditor()
-			l.Poner(nrgba(bandas(600, 400)), r, FondoCrema)
+			l.Poner(render.NRGBA(bandas(600, 400)), image.Pt(600, 400), r, FondoCrema)
 			return PantallaEditor(v, Editor{Foto: fotos[0], Receta: r, Sucia: true, Lienzo: l, Cargando: v.Estado == Cargando})
 		},
 		"editor-ia": func(v Vista) fyne.CanvasObject {
 			exp, temp := 0.3, 0.4
 			return PantallaEditor(v, Editor{
-				Foto: fotos[0], Receta: api.RecetaVacia(), PestanaIA: true,
+				Foto: fotos[0], Receta: api.RecetaVacia(), Pestana: pestanaDeIA,
 				IAError: v.Traduce("editor.aiFailed"),
 				IAResultado: &api.EdicionIA{
 					Explicacion: "Más luz y un tono algo más cálido.",
@@ -287,60 +296,87 @@ func pantallasDePrueba(fotos []api.Photo, base Vista) map[string]func(Vista) fyn
 	}
 }
 
-// TestLaCuadriculaMideLoQueMideProduccion ata la galería a los números del volcado: la
-// caja de contenido de 1216, con rem de 16, y la MISMA en las otras nueve páginas.
+// TestLaCuadriculaMideLoQueMideProduccion ata la caja de contenido a la de `Marco.tsx`: todo
+// el ancho que deja el carril menos el canalón, sin tope, y en el teléfono la galería gana
+// 8 por lado.
 //
-// Chromium con la hoja real (2026-10-04): grid en x=32, contenido 1216. Las otras
-// páginas iban a `max-w-7xl px-4` (1248 en x=16) hasta el 2026-11-29, y la tira de
-// pestañas saltaba 16 de lado al cambiar de una a otra: ahora todas usan `PAGINA`.
-//
-// VISTO EN ROJO devolviendo a `CajaPagina` su `max-w-7xl px-4`: 1248 en 16.
+// VISTO EN ROJO con la caja de antes (`max-w-screen-2xl lg:px-8`): 1216 en 32.
 func TestLaCuadriculaMideLoQueMideProduccion(t *testing.T) {
-	web := webref.Read(t, "apps/frontend/apps/photos/src/components/Marco.tsx")
-	if trozo := `export const PAGINA = 'mx-auto w-full max-w-screen-2xl px-4 py-6 lg:px-8';`; !strings.Contains(web, trozo) {
-		t.Errorf("la web ya no dice %q: la caja de página de aquí ha dejado de ser la suya", trozo)
+	for fichero, trozo := range map[string]string{
+		"Marco.tsx":     `export const PAGINA = 'w-full px-4 pt-3 pb-6';`,
+		"PhotosApp.tsx": `<div class={cx(PAGINA, 'max-sm:px-2')} {...subida.zona}>`,
+	} {
+		if web := webref.Read(t, "apps/frontend/apps/photos/src/components/"+fichero); !strings.Contains(web, trozo) {
+			t.Errorf("%s ya no dice %q: la caja de página de aquí ha dejado de ser la suya", fichero, trozo)
+		}
 	}
-	x, ancho := CajaGaleria(1280)
-	if x != 32 {
-		t.Errorf("la caja de la galería empieza en %v y Chromium la mide en 32", x)
-	}
-	if ancho != 1216 {
-		t.Errorf("la caja mide %v y Chromium mide 1216", ancho)
-	}
-	// Y la de las otras nueve es la misma, a cualquier ancho: la tira de pestañas no se
-	// mueve al pasar de «Fotos» a «Álbumes».
-	for _, ventana := range []float32{390, 1280, 1920} {
-		gx, ga := CajaGaleria(ventana)
-		if px, pa := CajaPagina(ventana); px != gx || pa != ga {
-			t.Errorf("a %v la caja de página mide %v en x=%v y la de la galería %v en %v", ventana, pa, px, ga, gx)
+	for _, c := range []struct{ ventana, galeriaX, galeria, paginaX, pagina float32 }{
+		{390, 8, 374, 16, 358},
+		{1280, 16, 988, 16, 988}, // 1280 menos los 260 del carril y 2 × 16
+		{2560, 16, 2268, 16, 2268},
+	} {
+		if x, ancho := CajaGaleria(c.ventana); x != c.galeriaX || ancho != c.galeria {
+			t.Errorf("a %v la caja de la galería mide %v en x=%v y son %v en %v", c.ventana, ancho, x, c.galeria, c.galeriaX)
+		}
+		if x, ancho := CajaPagina(c.ventana); x != c.paginaX || ancho != c.pagina {
+			t.Errorf("a %v la caja de página mide %v en x=%v y son %v en %v", c.ventana, ancho, x, c.pagina, c.paginaX)
 		}
 	}
 }
 
-// TestLaNavSonCincoPestanasDe32: Chromium (2026-10-04), con la hoja compartida
-// real, rem de 16 y los cinco rótulos de Nav.tsx anteriores a Compartido conmigo.
-func TestLaNavSonCincoPestanasDe32(t *testing.T) {
-	v := vistaDePrueba(t, nil)
-	n := Nav(v, SecFotos, nil)
-	if len(n.Objects) != 6 {
-		t.Fatalf("la nav tiene %d pestañas y Nav.tsx pinta 6", len(n.Objects))
+// TestElCarrilEsElDeNavTsx: los mismos destinos, en el mismo orden y en los mismos grupos
+// que Nav.tsx, con la sección de ahora marcada y sin la que no hay sin servidor.
+func TestElCarrilEsElDeNavTsx(t *testing.T) {
+	web := webref.Read(t, "apps/frontend/apps/photos/src/components/Nav.tsx")
+	web = web[strings.Index(web, "<Sidebar>"):strings.Index(web, "</Sidebar>")]
+	deLaWeb := map[string]Seccion{
+		"photos": SecFotos, "favorites": SecFavoritas, "albums": SecAlbumes,
+		"shared": SecCompartidos, "duplicates": SecRepetidas, "trash": SecPapelera,
 	}
-	const total = 453.703
-	anchos := []float32{70.797, 91.016, 89.609, 96.578, 89.703}
-	cinco := append(append([]fyne.CanvasObject{}, n.Objects[:SecCompartidos]...), n.Objects[SecCompartidos+1:]...)
-	for i, o := range cinco {
-		m := o.MinSize()
-		if m.Height != 32 || m.Width < anchos[i]-0.25 || m.Width > anchos[i]+0.25 {
-			t.Errorf("la pestaña %d mide %v; Chromium da %.3f × 32", i, m, anchos[i])
+	grupos := strings.Split(web, "<SidebarSection>")[1:]
+	quiero := make([][]Seccion, 0, len(grupos))
+	for _, grupo := range grupos {
+		var secciones []Seccion
+		for _, m := range regexp.MustCompile(`seccion\(\s*'(\w+)'`).FindAllStringSubmatch(grupo, -1) {
+			secciones = append(secciones, deLaWeb[m[1]])
+		}
+		quiero = append(quiero, secciones)
+	}
+	if !reflect.DeepEqual(destinos[:], quiero) {
+		t.Errorf("el carril lleva %v y Nav.tsx %v", destinos, quiero)
+	}
+
+	v := vistaDePrueba(t, nil)
+	ido := Seccion(255)
+	filas := filasDelCarril(Lateral(v, SecAlbumes, func(s Seccion) { ido = s }))
+	if len(filas) != 6 {
+		t.Fatalf("el carril tiene %d filas y son 6", len(filas))
+	}
+	for i, f := range filas {
+		if f.Activa != (i == int(SecAlbumes)) {
+			t.Errorf("en «Álbumes», «%s» activa: %v", f.Rotulo, f.Activa)
 		}
 	}
-	nueva := n.Objects[SecCompartidos].MinSize()
-	if nueva.Height != 32 {
-		t.Errorf("Compartido conmigo mide %v y h-8 son 32", nueva.Height)
+	filas[5].AlPulsar()
+	if ido != SecPapelera {
+		t.Errorf("la última fila lleva a la sección %d y es la papelera", ido)
 	}
-	if got := n.MinSize().Width - nueva.Width - HuecoNav; got < total-0.25 || got > total+0.25 {
-		t.Errorf("las cinco pestañas miden %v; Chromium da %v", got, float32(total))
+	v.SinServidor = true
+	for _, f := range filasDelCarril(Lateral(v, SecFotos, nil)) {
+		if f.Rotulo == v.Traduce("sharedWithMe.title") {
+			t.Errorf("sin servidor se ofrece %q", f.Rotulo)
+		}
 	}
+}
+
+func filasDelCarril(o fyne.CanvasObject) []*ui.FilaLateral {
+	var filas []*ui.FilaLateral
+	recorrer(o, fyne.Position{}, func(x fyne.CanvasObject, _ fyne.Position) {
+		if f, ok := x.(*ui.FilaLateral); ok {
+			filas = append(filas, f)
+		}
+	})
+	return filas
 }
 
 // TestElGlifoDeRepetidasEsElDeNavTsx: «repetidas» es un glifo PROPIO de esta app y no
@@ -361,29 +397,6 @@ func TestElGlifoDeRepetidasEsElDeNavTsx(t *testing.T) {
 	}
 	if m[1] != glifoRepetidas {
 		t.Errorf("el glifo de «repetidas» ha cambiado en Nav.tsx:\n  web:  %s\n  aquí: %s", m[1], glifoRepetidas)
-	}
-}
-
-// TestLaPestanaActivaLlevaFondoYLaOtraNo: `bg-selected` en la activa y nada en las demás.
-func TestLaPestanaActivaLlevaFondoYLaOtraNo(t *testing.T) {
-	v := vistaDePrueba(t, nil)
-	for _, c := range []struct {
-		activa bool
-		quiero color.NRGBA
-		que    string
-	}{
-		{true, tokens.SobreSRGB(tema.Color("selected", tema.Claro), blanco), "bg-selected"},
-		{false, color.NRGBA{R: 255, G: 255, B: 255, A: 255}, "el lienzo, sin fondo propio"},
-	} {
-		p := NuevaPestanaNav(v.Traduce("nav.photos"), iconosNav[SecFotos], c.activa, nil)
-		m := MedidaPestanaNav(p)
-		p.Resize(m)
-		img := pinta(t, m.Width+8, m.Height+8, p)
-		// Una esquina de dentro de la pestaña, lejos del icono y del rótulo.
-		got := px(img, int(m.Width*escala)-4, int(m.Height*escala)/2)
-		if !cerca(got, c.quiero) {
-			t.Errorf("con activa=%v la pestaña pinta %v y toca %s (%v)", c.activa, got, c.que, c.quiero)
-		}
 	}
 }
 
@@ -546,23 +559,38 @@ func TestElDeslizadorSeMueveConLasFlechas(t *testing.T) {
 	}
 }
 
-// TestLosAjustesSonLosCuatroDeEditorTsx: los cuatro deslizadores en el orden de
-// `DESLIZADORES` y con los recorridos de `RANGOS`, leídos de la web.
-func TestLosAjustesSonLosCuatroDeEditorTsx(t *testing.T) {
+// TestLosAjustesSonLosDeLaWeb: los deslizadores de cada grupo, en su orden, y lo que mueve
+// cada uno, leídos de la web; y los extremos de su recorrido, que el servicio admite.
+func TestLosAjustesSonLosDeLaWeb(t *testing.T) {
 	ajustes := webref.Read(t, "apps/frontend/apps/photos/src/editor/ajustes.ts")
+	catalogo := webref.Read(t, "apps/frontend/apps/photos/src/editor/catalogo.ts")
 	receta := webref.Read(t, "apps/frontend/apps/photos/src/editor/receta.ts")
 	orden := "DESLIZADORES: readonly Deslizador[] = [\n  '" + strings.Join(Deslizadores[:], "',\n  '") + "',\n]"
 	if !strings.Contains(ajustes, orden) {
 		t.Errorf("ajustes.ts ya no lleva los deslizadores en el orden %v", Deslizadores)
 	}
+	catalogo = strings.Join(strings.Fields(catalogo), " ")
+	for g, rotulo := range rotulosDeGrupo[:grupoLente] {
+		lista := fmt.Sprintf("rotulo: '%s', ajustes: ['%s']", rotulo, strings.Join(mandosDeGrupo(g), "', '"))
+		if !strings.Contains(catalogo, lista) {
+			t.Errorf("catalogo.ts ya no dice %q", lista)
+		}
+	}
+	for _, a := range Ajustes {
+		if mueve := fmt.Sprintf("\n  %s: { mueve: '%s'", a.Tipo, a.Mueve); !strings.Contains(ajustes, mueve) {
+			t.Errorf("ajustes.ts ya no dice %q", mueve)
+		}
+		if rotulo := fmt.Sprintf(" %s: '%s',", a.Tipo, a.Clave); !strings.Contains(catalogo, rotulo) {
+			t.Errorf("catalogo.ts ya no dice %q", rotulo)
+		}
+		for _, x := range [...]float64{a.Min, a.Max} {
+			if r := conValor(api.RecetaVacia(), a.Tipo, x); model.Receta(r).Valida() != nil {
+				t.Errorf("%s a %v no lo admite el servicio", a.Tipo, x)
+			}
+		}
+	}
 	if lo, hi := rangoAjuste(api.PasoEnderezar); !strings.Contains(receta, fmt.Sprintf("enderezar: { grados: [%g, %g] }", lo, hi)) {
 		t.Errorf("enderezar ya no va de %v a %v grados en la web", lo, hi)
-	}
-	for _, tipo := range Deslizadores {
-		lo, hi := rangoAjuste(tipo)
-		if l := fmt.Sprintf("%s: { valor: [%g, %g] }", tipo, lo, hi); !strings.Contains(receta, l) {
-			t.Errorf("receta.ts ya no dice %q", l)
-		}
 	}
 }
 
@@ -580,58 +608,54 @@ func TestLosMesesSalenDelIdioma(t *testing.T) {
 	}
 }
 
-// TestLaCabeceraDelAlbumEncogeElTituloYParteLosMandos: a 1280 todo en una fila y el
-// título entero; a ancho de teléfono el título se trunca (puede no caber ni la elipsis)
-// y los mandos se parten en su
-// hueco sin salirse, como `truncate` y el `ml-auto flex-wrap` de AlbumView.tsx.
-func TestLaCabeceraDelAlbumEncogeElTituloYParteLosMandos(t *testing.T) {
+// TestLaCabeceraDelAlbumLlevaUnaAccionYElResto: a la vista van buscar, compartir con
+// personas y el «…»; lo demás, dentro de él y con borrar aparte y en peligro. Eran nueve
+// botones seguidos. En un teléfono el buscador llena la fila y nada se sale.
+func TestLaCabeceraDelAlbumLlevaUnaAccionYElResto(t *testing.T) {
 	v := vistaDePrueba(t, nil)
-	al := api.Album{ID: "a", Title: "Verano en Cadaqués con la familia", Shared: true}
-	cabecera := func(ancho float32) (*fyne.Container, *cabeceraAlbum) {
-		p := PantallaAlbum(v, AlbumAbierto{Album: al, Fotos: fotosDePrueba(3)})
-		// La cabecera es el segundo bloque de la pila de dentro del marco.
-		c := p.Objects[1].(*fyne.Container).Objects[1].(*fyne.Container)
-		l := c.Layout.(*cabeceraAlbum)
-		c.Resize(fyne.NewSize(ancho, ui.AltoA(c, ancho)))
-		return c, l
+	nada := func() {}
+	d := AlbumAbierto{
+		Album: api.Album{ID: "a", Title: "Verano en Cadaqués", Shared: true}, Fotos: fotosDePrueba(3),
+		Buscador: nuevoBuscador(v, ""), AlCompartirConPersonas: nada, AlSubir: nada, AlPase: nada, AlRenombrar: nada,
+		AlDescargar: nada, AlOrdenar: func(ordenFotos) {}, Teselas: Galeria{AlSeleccionar: nada},
 	}
-	_, l := cabecera(1092)
-	if l.titulo.Text != al.Title {
-		t.Errorf("a 1092 el título sale como %q y cabe entero", l.titulo.Text)
-	}
-	c, l := cabecera(328)
-	if l.titulo.Text == al.Title || (l.titulo.Text != "" && !strings.HasSuffix(l.titulo.Text, "…")) {
-		t.Errorf("a 328 el título no se trunca (%q) y no cabe", l.titulo.Text)
-	}
-	if d := l.derecha; d.Position().X+d.Size().Width > 328.01 || ui.AltoA(c, 328) <= tema.TextoLG.Linea {
-		t.Errorf("los mandos acaban en %v (el ancho es 328) y la cabecera mide %v: no se partieron",
-			d.Position().X+d.Size().Width, ui.AltoA(c, 328))
-	}
-	// Al lado del título los mandos quedaban en una columna que pisaba el recuento.
-	for _, o := range c.Objects[:len(c.Objects)-1] {
-		if abajo := o.Position().Y + o.Size().Height; l.derecha.Position().Y < abajo {
-			t.Errorf("a 328 los mandos empiezan en %v y pisan la fila del título, que acaba en %v", l.derecha.Position().Y, abajo)
+	for _, ancho := range []float32{390, 1280} {
+		v.Ventana = ancho
+		cab := cabeceraDeLaVista(v, func(v Vista) { PantallaAlbum(v, d) })
+		if cab.Titulo != d.Album.Title || cab.Vuelta == nil || len(cab.Acciones) != 3 {
+			t.Fatalf("a %v la cabecera es %q, con vuelta %v y %d acciones; son 3", ancho, cab.Titulo, cab.Vuelta != nil, len(cab.Acciones))
 		}
+		if w := cab.Acciones[0].MinSize().Width; w > ancho-2*MargenPagina {
+			t.Errorf("a %v el buscador pide %v y se sale", ancho, w)
+		}
+	}
+	var hay []string
+	for _, o := range opcionesDelAlbum(v, d) {
+		if e, ok := o.(*ui.ElementoMenu); ok {
+			hay = append(hay, e.Texto)
+			if e.Peligro != (e.Texto == v.Traduce("albums.delete")) {
+				t.Errorf("«%s» en peligro: %v", e.Texto, e.Peligro)
+			}
+		}
+	}
+	quiero := make([]string, 0, 12)
+	for _, clave := range []string{
+		"gallery.select", "viewer.slideshow", "album.upload", "album.download", "album.newLink", "album.unshare", "album.rename",
+		"album.sort.added", "album.sort.newest", "album.sort.oldest", "albums.sort.title", "albums.delete",
+	} {
+		quiero = append(quiero, v.Traduce(clave))
+	}
+	if !slices.Equal(hay, quiero) {
+		t.Errorf("el «…» lleva\n %v\ny AlbumView.tsx\n %v", hay, quiero)
 	}
 }
 
-// TestLaTiraDeMesesEnsenyaElElegido: la pantalla se rehace al saltar a un mes, y en un
-// teléfono la tira volvía al principio y lo dejaba fuera.
-func TestLaTiraDeMesesEnsenyaElElegido(t *testing.T) {
-	v := vistaDePrueba(t, nil)
-	v.Ventana = 390
-	b := BarraDeAnyos(v, []api.TimelineYear{{Year: 2025, Count: 9}, {Year: 2024, Count: 9}}, "2025-11", nil).(*fyne.Container)
-	b.Resize(fyne.NewSize(358, ui.AltoA(b, 358)))
-	var tira *ui.TiraDeslizable
-	for _, o := range b.Objects {
-		if c, ok := o.(*fyne.Container); ok {
-			tira = c.Objects[0].(*ui.TiraDeslizable) // la última es la de los meses
-		}
-	}
-	nov := tira.Objetos[10]
-	if x := nov.Position().X; x < 0 || x+nov.Size().Width > 358.01 {
-		t.Errorf("noviembre queda de %v a %v en una tira de 358", x, x+nov.Size().Width)
-	}
+// cabeceraDeLaVista es la cabecera que una pantalla entrega a quien monta el marco.
+func cabeceraDeLaVista(v Vista, pintar func(Vista)) *ui.CabeceraApp {
+	var cab *ui.CabeceraApp
+	v.AlCabecera = func(c *ui.CabeceraApp) { cab = c }
+	pintar(v)
+	return cab
 }
 
 // TestElAreaDeLaPeticionMideLoDeLaWeb: el `<textarea rows={3} class="p-2 text-xs">` de
@@ -761,7 +785,7 @@ func TestLaMuestraElegidaCreceUnDiezPorCiento(t *testing.T) {
 func TestLaCabeceraDelMesNoSeParteEnTresEnUnTelefono(t *testing.T) {
 	web := webref.Read(t, "apps/frontend/apps/photos/src/components/PhotosApp.tsx")
 	for _, trozo := range []string{
-		`sticky z-10 flex flex-wrap items-center gap-x-3 gap-y-0.5 bg-[var(--sytue-sheet-bg)] py-2 text-sm font-semibold',`,
+		`text-text bg-bg sticky z-10 flex flex-wrap items-center gap-x-3 gap-y-0.5 py-2 text-sm font-semibold',`,
 		`<span class="whitespace-nowrap">{grupo.titulo}</span>`,
 		`seleccion !== null && 'max-sm:order-last max-sm:basis-full',`,
 		`class="tracking-normal whitespace-nowrap normal-case max-sm:ml-auto pointer-coarse:relative pointer-coarse:-my-2"`,
@@ -854,8 +878,8 @@ func TestLosAlbumesVanDeDosEnDosEnUnTelefono(t *testing.T) {
 		t.Errorf("«Compartido conmigo» a 390: %d columnas a %v; son dos a 12", c.Columnas(ancho), c.Hueco)
 	}
 	_, ancho = CajaPagina(1280)
-	if r := rejillaDeAlbumes(1280, HuecoAlbumes); r.Fijas != 0 || r.Hueco != tema.Espacio(6) || r.Min != 11*tema.Rem || r.Columnas(ancho) != 6 {
-		t.Errorf("a 1280 la rejilla es %+v con %d columnas; es el `auto-fill` de 11rem a 24, seis columnas", r, r.Columnas(ancho))
+	if r := rejillaDeAlbumes(1280, HuecoAlbumes); r.Fijas != 0 || r.Hueco != tema.Espacio(6) || r.Min != 11*tema.Rem || r.Columnas(ancho) != 5 {
+		t.Errorf("a 1280 la rejilla es %+v con %d columnas; es el `auto-fill` de 11rem a 24, cinco columnas al lado del carril", r, r.Columnas(ancho))
 	}
 	// Y en la pantalla: dos tarjetas por fila, la segunda a la derecha de la primera.
 	v := vistaDePrueba(t, nil)
@@ -896,19 +920,19 @@ func TestElVeloDelRecorteNoPasaDeLaFoto(t *testing.T) {
 	v := vistaDePrueba(t, nil)
 	pinta := func(recortando bool) image.Image {
 		l := NuevoLienzoEditor()
-		l.Poner(nrgba(bandas(600, 400)), api.RecetaVacia(), FondoCrema)
+		l.Poner(render.NRGBA(bandas(600, 400)), image.Pt(600, 400), api.RecetaVacia(), FondoCrema)
 		l.Recortando = recortando
 		l.Marco = &Marco{X: 0.25, Y: 0.25, W: 0.5, H: 0.5}
 		return pintaPantalla(t, nil, PantallaEditor(v, Editor{Foto: fotosDePrueba(1)[0], Receta: api.RecetaVacia(), Lienzo: l}))
 	}
 	claro, oscuro := pinta(false), pinta(true)
-	for _, p := range []image.Point{{1250, 780}, {640, 5}, {4, 400}} {
+	for _, p := range []image.Point{{1250, 780}, {640, 5}, {4, 400}, {60, 400}} {
 		if c, o := px(claro, p.X, p.Y), px(oscuro, p.X, p.Y); !cerca(o, c) {
 			t.Errorf("en %v, fuera de la foto, había %v y con el recorte hay %v", p, c, o)
 		}
 	}
-	// La foto, de 600×400, va centrada en los 960×752 del lienzo; el marco, en su mitad.
-	c, o := px(claro, 200, 300), px(oscuro, 200, 300)
+	// La foto, de 600×400, va centrada en los 919×752 que deja la barra; el marco, en su mitad.
+	c, o := px(claro, 250, 300), px(oscuro, 250, 300)
 	want := color.NRGBA{R: uint8(float32(c.R)*0.45 + 0.5), G: uint8(float32(c.G)*0.45 + 0.5), B: uint8(float32(c.B)*0.45 + 0.5), A: 255}
 	if !cerca(o, want) {
 		t.Errorf("en la foto, fuera del marco, hay %v y el velo al 55 %% sobre %v daría %v", o, c, want)
@@ -1049,53 +1073,29 @@ func TestElAvisoYSueltaParaAnyadirMidenLoQueLaWeb(t *testing.T) {
 }
 
 // TestLaCabeceraDelMesTieneElFondoDeLaWeb: el `bg-*` del `<h2>` del mes en PhotosApp.tsx
-// es el que pinta Fyne, en Marco y en Carril. El 2026-09-28 era `bg-surface`, una banda
-// blanca sobre el fondo de la página, y se cambió a `bg-bg` en los dos lados; sobre
-// papel, cuando la hoja era blanca, `bg-bg` salía gris dentro de ella y pasó a la hoja,
-// salvo en Carril, que no pinta hoja y sigue en el lienzo. VISTO EN ROJO con
-// `fondoCabeceraMes = "surface"` y, en Carril, con la web solo en
-// `bg-[var(--sytue-sheet-bg)]` (entonces, blanca sobre gris).
-//
-// Sobre papel la hoja y `bg` son el mismo color, y ahí un `bg-bg` en Marco —en la web o
-// aquí— no se nota: por eso Marco se mira además con el cromo de color en traslúcido,
-// donde la hoja es la superficie elevada. VISTO EN ROJO (2026-12-06): con
-// `fondoCabeceraMes = "bg"`, y con `bg` como token de Marco de la web, falla ese caso y
-// solo ese.
+// es el que pinta Fyne. El 2026-09-28 era `bg-surface`, una banda blanca sobre el fondo de
+// la página, y se cambió a `bg-bg` en los dos lados. VISTO EN ROJO con
+// `fondoCabeceraMes = "surface"`.
 func TestLaCabeceraDelMesTieneElFondoDeLaWeb(t *testing.T) {
 	app := webref.Read(t, "apps/frontend/apps/photos/src/components/PhotosApp.tsx")
 	h2 := regexp.MustCompile(`'text-text [^']*sticky[^']*'`).FindString(app)
 	if h2 == "" {
 		t.Fatal("no encuentro el `<h2>` del mes en PhotosApp.tsx")
 	}
-	token := func(re string) string {
-		m := regexp.MustCompile(re).FindStringSubmatch(h2)
-		if m == nil {
-			t.Fatalf("el `<h2>` del mes (%s) no casa con %s", h2, re)
-		}
-		return m[1]
+	m := regexp.MustCompile(` bg-([a-z-]+) `).FindStringSubmatch(h2)
+	if m == nil {
+		t.Fatalf("el `<h2>` del mes (%s) no lleva fondo", h2)
 	}
-	web := map[string]string{
-		"marco":  token(` bg-(?:\[var\(--sytue-)?([a-z-]+)\)?\]? `),
-		"carril": token(`in-data-\[forma=carril\]:bg-([a-z-]+) `),
-	}
-	t.Cleanup(func() { tema.Elegir(""); tema.ElegirForma(""); tema.ElegirCromo("") })
+	t.Cleanup(func() { tema.Elegir(""); tema.ElegirCromo("") })
 	for _, c := range []struct {
-		forma, modo, cromo string
-		v                  tema.Variante
-		// noEs es el fondo que en ese caso tiene que ser de otro color que la hoja.
-		noEs string
+		modo, cromo string
+		v           tema.Variante
 	}{
-		{"marco", "claro", tema.CromoPapel, tema.Claro, ""},
-		{"carril", "claro", tema.CromoPapel, tema.Claro, ""},
-		{"marco", "traslucido", "", tema.Translucido, "bg"},
+		{"claro", tema.CromoPapel, tema.Claro},
+		{"traslucido", "", tema.Translucido},
 	} {
 		tema.Elegir(c.modo)
 		tema.ElegirCromo(c.cromo)
-		tema.ElegirForma(c.forma)
-		donde := fmt.Sprintf("%s (%s, cromo %q)", c.forma, c.modo, c.cromo)
-		if c.noEs != "" && tema.Color("sheet-bg", c.v) == tema.Color(c.noEs, c.v) {
-			t.Fatalf("en %s la hoja y `%s` son del mismo color: la prueba no distingue nada", donde, c.noEs)
-		}
 		v := vistaDePrueba(t, nil)
 		v.Variante = c.v
 		cab := cabeceraMes(v, GrupoMes{Titulo: "septiembre de 2026", Fotos: fotosDePrueba(1)}, Galeria{})
@@ -1103,31 +1103,21 @@ func TestLaCabeceraDelMesTieneElFondoDeLaWeb(t *testing.T) {
 		if !ok {
 			t.Fatal("la cabecera ya no lleva su fondo delante")
 		}
-		if fondo.FillColor != tema.Color(web[c.forma], v.Variante) {
-			t.Errorf("en %s la web pinta la cabecera con `%s` y Fyne con %v", donde, web[c.forma], fondo.FillColor)
+		if fondo.FillColor != tema.Color(m[1], v.Variante) {
+			t.Errorf("%s, cromo %q: la web pinta la cabecera con `%s` y Fyne con %v", c.modo, c.cromo, m[1], fondo.FillColor)
 		}
 	}
 }
 
-// TestSobrePapelLaPaginaEsLaHoja: la galería, sus recuadros sin fondo y la cabecera del
-// mes son lo que en la web va dentro de la hoja del AppShell, y pintan la hoja; el
-// álbum público no lleva hoja y sigue en `bg`.
+// TestSobrePapelLaPaginaEsLaZonaDeTrabajo: la galería, sus recuadros sin fondo, la
+// cabecera del mes y el álbum público pintan el lienzo (`bg`), la zona de trabajo, y no lo
+// que la rodea: ni el papel (`surface`) —el blanco de las tarjetas— ni el cromo
+// (`frame-bg`).
 //
-// Qué fondo los delataría depende del cromo. Sobre papel la hoja ES el lienzo (`bg`), la
-// zona de trabajo, y lo que no es son el papel (`surface`) —el blanco de las tarjetas,
-// que es lo que la página no debe ser— y el marco (`frame-bg`). En el Marco de color del
-// traslúcido la hoja es la superficie elevada: ahí es donde un `bg` a secas se ve dentro
-// de ella, y donde se ve que el álbum público, que no tiene hoja, no la pinta.
-//
-// VISTO EN ROJO (2026-11-06): con `bg` en Envolver, recuadro y la cabecera del mes, la
-// página entera salía gris donde la web era blanca, como la hoja de entonces. Es lo que
-// hoy caza el caso traslúcido, y solo él.
-//
-// VISTO EN ROJO (2026-12-06): con `surface` o con `frame-bg` en cualquiera de los tres
-// fallan los dos casos; con la hoja en el álbum público, el traslúcido.
-func TestSobrePapelLaPaginaEsLaHoja(t *testing.T) {
-	tema.ElegirForma("marco")
-	t.Cleanup(func() { tema.Elegir(""); tema.ElegirForma(""); tema.ElegirCromo("") })
+// VISTO EN ROJO (2026-12-06): con `surface` o con `frame-bg` en Envolver, recuadro o la
+// cabecera del mes falla.
+func TestSobrePapelLaPaginaEsLaZonaDeTrabajo(t *testing.T) {
+	t.Cleanup(func() { tema.Elegir(""); tema.ElegirCromo("") })
 	fondoDe := func(c *fyne.Container) color.Color {
 		r, ok := c.Objects[0].(*fcanvas.Rectangle)
 		if !ok {
@@ -1135,39 +1125,29 @@ func TestSobrePapelLaPaginaEsLaHoja(t *testing.T) {
 		}
 		return r.FillColor
 	}
-	for _, c := range []struct {
-		modo, cromo string
-		v           tema.Variante
-		noEs        []string
-	}{
-		{"claro", tema.CromoPapel, tema.Claro, []string{"surface", "frame-bg"}},
-		{"traslucido", "", tema.Translucido, []string{"bg"}},
-	} {
-		tema.Elegir(c.modo)
-		tema.ElegirCromo(c.cromo)
-		donde := fmt.Sprintf("%s, cromo %q", c.modo, c.cromo)
-		v := vistaDePrueba(t, nil)
-		v.Variante = c.v
-		hoja, lienzo := tema.Color("sheet-bg", c.v), tema.Color("bg", c.v)
-		for _, otro := range c.noEs {
-			if cerca(hoja, tema.Color(otro, c.v)) {
-				t.Fatalf("%s: la hoja y `%s` deberían ser de dos colores", donde, otro)
-			}
+	tema.Elegir("claro")
+	tema.ElegirCromo(tema.CromoPapel)
+	v := vistaDePrueba(t, nil)
+	v.Variante = tema.Claro
+	hoja := tema.Color(ui.FondoHoja, tema.Claro)
+	for _, otro := range []string{"surface", "frame-bg"} {
+		if cerca(hoja, tema.Color(otro, tema.Claro)) {
+			t.Fatalf("la zona de trabajo y `%s` deberían ser de dos colores", otro)
 		}
-		if got := fondoDe(Envolver(v, true, ui.PilaBloques())); got != hoja {
-			t.Errorf("%s: la página pinta %v y la hoja es %v", donde, got, hoja)
-		}
-		mes := cabeceraMes(v, GrupoMes{Titulo: "septiembre de 2026", Fotos: fotosDePrueba(1)}, Galeria{})
-		if got := fondoDe(mes.(*fyne.Container)); got != hoja {
-			t.Errorf("%s: la cabecera del mes pinta %v y la hoja es %v", donde, got, hoja)
-		}
-		if got := fondoDe(PantallaPublica(v, "Álbum", 0, nil, nil)); got != lienzo {
-			t.Errorf("%s: el álbum público pinta %v y su `<body>` es %v", donde, got, lienzo)
-		}
-		img := pintaPantallaA(t, nil, recuadro(v, "", "border", tema.RadioMD, ui.Margen{}, ui.PilaBloques()), 80, 40)
-		if got := px(img, 40, 20); !cerca(got, hoja) {
-			t.Errorf("%s: un recuadro sin fondo pinta %v por dentro y la hoja es %v", donde, got, hoja)
-		}
+	}
+	if got := fondoDe(Envolver(v, true, ui.PilaBloques())); got != hoja {
+		t.Errorf("la página pinta %v y la zona de trabajo es %v", got, hoja)
+	}
+	mes := cabeceraMes(v, GrupoMes{Titulo: "septiembre de 2026", Fotos: fotosDePrueba(1)}, Galeria{})
+	if got := fondoDe(mes.(*fyne.Container)); got != hoja {
+		t.Errorf("la cabecera del mes pinta %v y la zona de trabajo es %v", got, hoja)
+	}
+	if got := fondoDe(PantallaPublica(v, "Álbum", 0, nil, nil)); got != hoja {
+		t.Errorf("el álbum público pinta %v y su `<body>` es %v", got, hoja)
+	}
+	img := pintaPantallaA(t, nil, recuadro(v, "", "border", tema.RadioMD, ui.Margen{}, ui.PilaBloques()), 80, 40)
+	if got := px(img, 40, 20); !cerca(got, hoja) {
+		t.Errorf("un recuadro sin fondo pinta %v por dentro y la zona de trabajo es %v", got, hoja)
 	}
 }
 
@@ -1282,65 +1262,4 @@ func TestElPlazoSeRecortaEnUnaTeselaEstrecha(t *testing.T) {
 	if !strings.HasSuffix(txt.Text, "…") || txt.Position().X+txt.Size().Width > 60 {
 		t.Errorf("en 60 px quedó %q de %v de ancho en x=%v", txt.Text, txt.Size().Width, txt.Position().X)
 	}
-}
-
-// TestEnElTelefonoSeVeLaPestanaYElAnyoElegidos: por debajo de `sm` la nav es una tira
-// que se desliza, y cada pantalla trae una NUEVA, que empieza en «Fotos». En Papelera,
-// la sexta, la pestaña activa quedaba entera fuera, detrás del difuminado: nada decía
-// dónde se estaba. Lo mismo con el año más antiguo de la barra de años, justo después de
-// pulsarlo. La web lo hace con `revelarEnTira` (lib/scrollX.ts).
-//
-// Visto en ROJO a mano el 2026-12-22: sin `tira.Elegido` en Nav y sin `tiraConElegido`
-// en BarraDeAnyos, las dos tiras se quedan en 0 y lo elegido, a la derecha del ancho.
-func TestEnElTelefonoSeVeLaPestanaYElAnyoElegidos(t *testing.T) {
-	v := vistaDePrueba(t, nil)
-	v.Ventana = 390
-	const ancho = 358
-	visible := func(que string, tira *ui.TiraDeslizable, o fyne.CanvasObject) {
-		t.Helper()
-		if x := o.Position().X; x < 0 || x+o.Size().Width > ancho+0.5 {
-			t.Errorf("%s: queda en x=%.1f (mide %.1f) y la tira mide %d; desplazada %.1f",
-				que, x, o.Size().Width, ancho, tira.Desplazamiento())
-		}
-	}
-
-	n := Nav(v, SecPapelera, nil)
-	tira := n.Objects[0].(*ui.TiraDeslizable)
-	test.WidgetRenderer(tira)
-	n.Resize(fyne.NewSize(ancho, n.MinSize().Height))
-	var activa fyne.CanvasObject
-	for _, o := range tira.Objetos {
-		if p := o.(*PestanaNav); p.Activa {
-			activa = p
-		}
-	}
-	visible("la pestaña Papelera", tira, activa)
-
-	var anyos []api.TimelineYear
-	for y := 2026; y > 2014; y-- {
-		anyos = append(anyos, api.TimelineYear{Year: y, Count: 1})
-	}
-	// Con un año elegido la barra trae debajo sus meses: la de los años es la primera tira.
-	barra := BarraDeAnyos(v, anyos, "2015", nil)
-	var b *ui.TiraDeslizable
-	var buscar func(o fyne.CanvasObject)
-	buscar = func(o fyne.CanvasObject) {
-		switch x := o.(type) {
-		case *ui.TiraDeslizable:
-			if b == nil {
-				b = x
-			}
-		case *fyne.Container:
-			for _, h := range x.Objects {
-				buscar(h)
-			}
-		}
-	}
-	buscar(barra)
-	if b == nil {
-		t.Fatal("la barra de años no lleva su tira en el teléfono")
-	}
-	test.WidgetRenderer(b)
-	barra.Resize(fyne.NewSize(ancho, barra.MinSize().Height))
-	visible("el año 2015", b, b.Objetos[len(anyos)]) // tras «Recientes», el último año
 }

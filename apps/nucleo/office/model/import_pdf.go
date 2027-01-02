@@ -6,12 +6,12 @@ package model
 import (
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 
 	"golang.org/x/net/html"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/pdf"
 	"git.sytue.eu/sytue/one/apps/nucleo/pdfoficina"
 )
@@ -52,7 +52,7 @@ func dicenAlgo(hojas []pdfoficina.Hoja) bool {
 	})
 }
 
-var reImg = regexp.MustCompile(`<img\b[^>]*>`)
+var reImg = expresion.Perezosa(`<img\b[^>]*>`)
 
 // caberElPDF deja lo convertido como está, o con las imágenes reducidas, si así cabe. Si no,
 // lo recorta.

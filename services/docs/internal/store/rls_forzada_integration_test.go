@@ -18,6 +18,7 @@ import (
 )
 
 func TestRLSForzadaEnTodasLasTablas(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	pgtest.ExigirRLSForzada(t, h, map[string]string{
 		// El despachador de eventos la recorre CROSS-TENANT a propósito: un solo worker

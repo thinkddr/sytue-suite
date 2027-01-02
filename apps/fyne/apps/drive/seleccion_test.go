@@ -221,133 +221,22 @@ func TestLaTarjetaSeArrastraAUnaCarpeta(t *testing.T) {
 	}
 }
 
-// TestLaCarpetaEsNeutraYSuTonoVaEnElChip: una carpeta es una tarjeta de recurso (`cardTone`
-// en FileBrowser.tsx) y, como todas desde el ADR 0092, NEUTRA en las dos formas: superficie
-// blanca, el nombre en la tinta del texto y la previsualización y el filete con los grises
-// de siempre. El color de grupo solo lo lleva el chip del icono de la franja (`CardIcon`):
-// el relleno sólido del tono con el glifo en su tinta.
-//
-// Hasta entonces, en Marco, la carpeta se pintaba entera con el relleno de su tono. VISTO
-// EN ROJO devolviendo ese relleno en `tintas` cuando la forma es Marco.
-func TestLaCarpetaEsNeutraYSuTonoVaEnElChip(t *testing.T) {
+// TestLaCarpetaEsNeutra: una carpeta es una tarjeta NEUTRA (ADR 0092): superficie blanca,
+// el nombre en la tinta del texto y la previsualización y el filete con los grises de
+// siempre.
+func TestLaCarpetaEsNeutra(t *testing.T) {
 	blanco, texto := tema.Color("surface", tema.Claro), tema.Color("text", tema.Claro)
-	relleno, tinta := ui.TonoSolido(ui.TarjetaVioleta, tema.Claro)
-	for _, forma := range []string{"carril", "marco"} {
-		tema.ElegirForma(forma)
-		t.Cleanup(tema.FormaDeLosGuardianes)
-		carpeta := NuevaTarjetaDrive("Contratos", "", true)
-		carpeta.Tono = ui.TarjetaVioleta
-		carpeta.Resize(MedidaTarjetaDrive(200))
-		r := test.WidgetRenderer(carpeta).(*tarjetaRenderer)
-		carpeta.Refresh()
-		if c := carpeta.tintas(tema.Claro); c.fondo != blanco || c.texto != texto {
-			t.Fatalf("%s: la carpeta pinta %v con texto %v; quiero la superficie y la tinta del texto", forma, c.fondo, c.texto)
-		}
-		if r.nombre.Color != color.Color(texto) || r.meta.Color != color.Color(tema.Color("text-subtle", tema.Claro)) {
-			t.Errorf("%s: el nombre va en %v y la meta en %v; quiero `text` y `text-subtle`", forma, r.nombre.Color, r.meta.Color)
-		}
-		if r.previa.FillColor != color.Color(tema.Color("surface-sunken", tema.Claro)) || r.filete.FillColor != color.Color(tema.Color("border", tema.Claro)) {
-			t.Errorf("%s: la previsualización y el filete no llevan los colores de la superficie blanca", forma)
-		}
-
-		// En la franja, el tono va en el chip y solo ahí.
-		tesela := NuevaTarjetaDrive("Contratos", "", true)
-		tesela.Franja, tesela.Tono = true, ui.TarjetaVioleta
-		tesela.Resize(MedidaTarjetaDrive(200))
-		rt := test.WidgetRenderer(tesela).(*tarjetaRenderer)
-		tesela.Refresh()
-		if rt.previa.FillColor != color.Color(relleno) || rt.carpeta.Tinta() != tinta {
-			t.Errorf("%s: el chip pinta %v con el glifo en %v; quiero el relleno del tono, %v, y su tinta, %v",
-				forma, rt.previa.FillColor, rt.carpeta.Tinta(), relleno, tinta)
-		}
-		if c := tesela.tintas(tema.Claro); c.fondo != blanco || rt.nombre.Color != color.Color(texto) {
-			t.Errorf("%s: la tesela de la franja pinta %v; quiero la superficie, con el nombre en `text`", forma, c.fondo)
-		}
+	carpeta := NuevaTarjetaDrive("Contratos", "", true)
+	carpeta.Resize(MedidaTarjetaDrive(200))
+	r := test.WidgetRenderer(carpeta).(*tarjetaRenderer)
+	carpeta.Refresh()
+	if c := carpeta.tintas(tema.Claro); c.fondo != blanco || c.texto != texto {
+		t.Fatalf("la carpeta pinta %v con texto %v; quiero la superficie y la tinta del texto", c.fondo, c.texto)
 	}
-}
-
-// TestLaFranjaDeCarpetasEnMarco: en la forma Marco, en la vista de lista y sin búsqueda,
-// las carpetas salen ARRIBA como una franja de teselas con su color de grupo y la lista se queda
-// con lo demás, cada parte en su orden (`partirEnTeselas` de teselas.ts). Son dos piezas
-// y UNA serie de posiciones: el rango de Mayús va de una tesela a una fila sin saltarse
-// nada. En Carril, en la cuadrícula, en una búsqueda o sin carpetas no se parte nada.
-//
-// VISTO EN ROJO con `marcar` contando sobre `Elementos`: con una carpeta DESPUÉS de un
-// fichero en lo que manda el servicio, el rango marca lo que no se ve entre los dos.
-func TestLaFranjaDeCarpetasEnMarco(t *testing.T) {
-	ids := func(els []Elemento) []string {
-		out := make([]string, len(els))
-		for i, el := range els {
-			out[i] = el.ID
-		}
-		return out
+	if r.nombre.Color != color.Color(texto) || r.meta.Color != color.Color(tema.Color("text-subtle", tema.Claro)) {
+		t.Errorf("el nombre va en %v y la meta en %v; quiero `text` y `text-subtle`", r.nombre.Color, r.meta.Color)
 	}
-	e := NuevoExplorador(traductor(t))
-	e.Fase, e.Ventana = Exito, 1280
-	// A propósito con una carpeta detrás de un fichero: la franja no reordena, parte.
-	e.Elementos = []Elemento{
-		{ID: "c1", Nombre: "Contratos", Carpeta: true},
-		{ID: "f1", Nombre: "a.txt"},
-		{ID: "c2", Nombre: "Diseño", Carpeta: true},
-		{ID: "f2", Nombre: "b.txt"},
-		{ID: "f3", Nombre: "c.txt"},
-	}
-	if c, r := e.Partes(); c != nil || len(r) != 5 {
-		t.Fatalf("en Carril la franja parte %v y %v; no tiene que partir nada", ids(c), ids(r))
-	}
-
-	tema.ElegirForma("marco")
-	t.Cleanup(tema.FormaDeLosGuardianes)
-	c, r := e.Partes()
-	if !slices.Equal(ids(c), []string{"c1", "c2"}) || !slices.Equal(ids(r), []string{"f1", "f2", "f3"}) {
-		t.Fatalf("la franja lleva %v y la lista %v", ids(c), ids(r))
-	}
-	if !slices.Equal(ids(e.EnOrden()), []string{"c1", "c2", "f1", "f2", "f3"}) {
-		t.Errorf("lo que se ve va en el orden %v", ids(e.EnOrden()))
-	}
-	// El rango, sobre la serie que se ve: de la segunda tesela a la segunda fila.
-	sel := map[string]bool{}
-	ui.MarcarRango(sel, e.EnOrden(), idDe, 1, 3)
-	if !sel["c2"] || !sel["f1"] || !sel["f2"] || sel["c1"] || sel["f3"] {
-		t.Errorf("el rango de la tesela a la fila marca %v", sel)
-	}
-
-	// Pintada: dos teselas arriba, cada una con su tono, y tres filas en la lista.
-	obj := e.Objeto(tema.Claro)
-	w := test.NewWindow(obj)
-	defer w.Close()
-	w.Resize(fyne.NewSize(1020, 600))
-	var teselas []*TarjetaDrive
-	recorrer(obj, func(o fyne.CanvasObject) {
-		if x, ok := o.(*TarjetaDrive); ok && x.Franja {
-			teselas = append(teselas, x)
-		}
-	})
-	if len(teselas) != 2 || len(e.filasDeLista()) != 3 {
-		t.Fatalf("hay %d teselas en la franja y %d filas en la lista; quiero 2 y 3", len(teselas), len(e.filasDeLista()))
-	}
-	if got := teselas[0].Size().Height; got != AltoTeselaFranja {
-		t.Errorf("la tesela mide %v de alto y la de la web, %v", got, AltoTeselaFranja)
-	}
-	tonos := ui.TonosTarjeta()
-	if teselas[0].Tono != tonos[0] || teselas[1].Tono != tonos[1] {
-		t.Errorf("las teselas llevan los tonos %q y %q; quiero los dos primeros, por turno", teselas[0].Tono, teselas[1].Tono)
-	}
-
-	// Donde no hay franja.
-	carpetas := e.Elementos
-	for _, c := range []struct {
-		que               string
-		rejilla, busqueda bool
-		elementos         []Elemento
-	}{
-		{"en la cuadrícula", true, false, carpetas},
-		{"en una búsqueda", false, true, carpetas},
-		{"sin carpetas", false, false, []Elemento{{ID: "f1"}, {ID: "f2"}}},
-	} {
-		e.Rejilla, e.EnBusqueda, e.Elementos = c.rejilla, c.busqueda, c.elementos
-		if franja, _ := e.Partes(); franja != nil {
-			t.Errorf("%s hay franja: %v", c.que, ids(franja))
-		}
+	if r.previa.FillColor != color.Color(tema.Color("surface-sunken", tema.Claro)) || r.filete.FillColor != color.Color(tema.Color("border", tema.Claro)) {
+		t.Error("la previsualización y el filete no llevan los colores de la superficie blanca")
 	}
 }

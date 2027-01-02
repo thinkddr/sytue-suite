@@ -47,6 +47,7 @@ func testPQWrapper(t *testing.T, tenant, product, subject string) recoverywrap.P
 }
 
 func TestPQVaultRLSIsolationIdempotencyPaginationAndReset(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	alice := store.WithOwner(tenantCtx("acme"), "alice")
@@ -181,6 +182,7 @@ func TestPQVaultRLSIsolationIdempotencyPaginationAndReset(t *testing.T) {
 // termina su importación y publica el recibo. El vaciado con lo que vio se
 // rechaza y el recibo sigue ahí.
 func TestPQVaultResetRefusesWhenAReceiptLandsAfterTheRead(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	alice := store.WithOwner(tenantCtx("acme"), "alice")
@@ -215,6 +217,7 @@ func TestPQVaultResetRefusesWhenAReceiptLandsAfterTheRead(t *testing.T) {
 // Los nativos ya instalados (v3.22 y anteriores) vacían sin expectativa: se les
 // vacía como antes, sin comparar, salvo con la marca de copia activa de otro.
 func TestPQVaultUncheckedResetFromOlderClients(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	alice := store.WithOwner(tenantCtx("acme"), "alice")
@@ -248,6 +251,7 @@ func TestPQVaultUncheckedResetFromOlderClients(t *testing.T) {
 // publica ni vacía; quien copia escribe y vacía con ella; caduca, se renueva y se
 // retira; y quien escribe con una marca que ya no está se para.
 func TestPQVaultCopyMarker(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	alice := store.WithOwner(tenantCtx("acme"), "alice")

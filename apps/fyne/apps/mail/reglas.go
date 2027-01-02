@@ -144,9 +144,7 @@ var rolesConTarjeta = []string{"archive", "junk", "trash"}
 
 // Medidas de la web.
 const (
-	huecoAsistente   float32 = 6 * 0.25 * tema.Rem // `gap-6` del Wizard
-	descAsistenteMax float32 = 42 * tema.Rem       // `max-w-2xl` de la descripción
-	ladoBorrarRegla  float32 = 7 * 0.25 * tema.Rem // `h-7 w-7`
+	ladoBorrarRegla float32 = 7 * 0.25 * tema.Rem // `h-7 w-7`
 )
 
 type gestorReglas struct {
@@ -163,16 +161,18 @@ type gestorReglas struct {
 	borrador  BorradorRegla
 	otra      bool // «Moverlo a otra carpeta»: el destino sale del desplegable
 	guardando bool
-	// borrando es la que espera el «Sí» de su fila; foco, su «No».
+	// borrando es la que espera el «Sí» de su fila.
 	borrando string
-	foco     *ui.Boton
+	foco     focoEnFila
 	// editando es la regla que se cambia; nil, se crea una.
 	editando *api.MailFilter
 
 	de, asunto, nombre *ui.Entrada
 	leido, destacado   *ui.Eleccion
 	selector           *ui.Selector
-	pasos              *ui.Pasos
+	asis               *ui.Asistente
+	// contenido es lo que se rehace en cada repintado, para devolverle el foco.
+	contenido []fyne.CanvasObject
 }
 
 // verReglas abre «Reglas de correo». Con un borrador, directamente el asistente.
@@ -191,10 +191,6 @@ func (b *Buzon) verReglas(inicial *BorradorRegla) *gestorReglas {
 	g.nombre.AlCambiar(func(s string) { g.borrador.Nombre = s })
 	g.leido = ui.NuevaCasilla(t.T("rules.alsoRead", nil), func(si bool) { g.borrador.Leido = si; g.pintar() })
 	g.destacado = ui.NuevaCasilla(t.T("rules.alsoFlag", nil), func(si bool) { g.borrador.Destacado = si; g.pintar() })
-	g.pasos = ui.NuevosPasos(t.T("rules.stepWhichTitle", nil), t.T("rules.stepActionTitle", nil), t.T("rules.stepSummaryTitle", nil))
-	g.pasos.Ventana = g.ventana
-	g.pasos.RotuloIr = func(n int) string { return t.T("ui.wizard.goToStep", i18n.Vars{"n": n}) }
-	g.pasos.AlElegir = g.irA
 	g.caja = container.New(ui.Columna{})
 	g.cargar()
 	if inicial != nil {
@@ -260,7 +256,7 @@ func (g *gestorReglas) editar(f api.MailFilter) {
 
 func (g *gestorReglas) abrirAsistente(d BorradorRegla, editando *api.MailFilter) {
 	_, otras := g.destinos()
-	g.editando, g.paso = editando, 0
+	g.editando = editando
 	g.otra = slices.ContainsFunc(otras, func(m api.Mailbox) bool { return m.ID == d.MoverA })
 	g.borrador = d
 	g.de.PonerTexto(d.De)
@@ -268,15 +264,12 @@ func (g *gestorReglas) abrirAsistente(d BorradorRegla, editando *api.MailFilter)
 	g.nombre.PonerTexto(d.Nombre)
 	g.leido.Marcada, g.destacado.Marcada = d.Leido, d.Destacado
 	g.borrador = d // PonerTexto dispara AlCambiar, pero el borrador ya es el bueno
+	g.asis, g.paso = g.nuevoAsistente(), 0
 	g.abrirDialogo()
 }
 
 // irA cambia de paso dentro del asistente.
-func (g *gestorReglas) irA(n int) {
-	g.paso = n
-	g.d.Foco = nil
-	g.pintar()
-}
+func (g *gestorReglas) irA(n int) { g.asis.IrA(n) }
 
 // volver es «Volver a las reglas»: el asistente se cierra y se ve la lista.
 func (g *gestorReglas) volver() {
@@ -295,6 +288,7 @@ func (g *gestorReglas) carpeta(id string) string {
 }
 
 func (g *gestorReglas) pintar() {
+	marca := ui.RecordarFoco(g.caja, g.contenido)
 	if g.paso >= 0 {
 		g.caja.Objects = []fyne.CanvasObject{g.asistente()}
 	} else {
@@ -304,10 +298,19 @@ func (g *gestorReglas) pintar() {
 	if g.d != nil {
 		g.d.Recolocar()
 	}
-	if c := g.b.P.Lienzo(); c != nil && g.foco != nil {
-		c.Focus(g.foco) // en lo que no borra nada
-		g.foco = nil
+	marca.Devolver(g.contenido)
+	g.foco.dar(g.b)
+}
+
+// preguntar abre o cierra el «¿Borrar?» de una fila. El foco va a lo que no borra nada y,
+// al decir que no, vuelve al aspa.
+func (g *gestorReglas) preguntar(id string, si bool) {
+	g.borrando = ""
+	if si {
+		g.borrando = id
 	}
+	g.foco.pedir(id)
+	g.pintar()
 }
 
 // ---- La lista ----
@@ -344,7 +347,9 @@ func (g *gestorReglas) vistaLista() fyne.CanvasObject {
 		}
 		dentro = enCajaConFiletes(filas)
 	}
-	return seccionCon(t.T("rules.yoursTitle", nil), t.T("rules.yoursDescription", nil), g.ancho, crear(), dentro)
+	nueva := crear()
+	g.contenido = []fyne.CanvasObject{nueva, dentro}
+	return seccionCon(t.T("rules.yoursTitle", nil), t.T("rules.yoursDescription", nil), g.ancho, nueva, dentro)
 }
 
 // fila es una regla: su nombre (o su condición) y «condición → acción», el interruptor
@@ -357,12 +362,13 @@ func (g *gestorReglas) fila(f api.MailFilter, t *i18n.Translator, l i18n.Locale,
 	}
 	sw := ui.NuevoConmutador(t.T("rules.enabled", nil), func(bool) { g.alternar(f) })
 	sw.Escalon, sw.Encendido = tema.TextoSM, f.Enabled
-	borrar := ui.NuevoBotonIcono(iconos.Cerrar, t.T("rules.deleteRule", i18n.Vars{"rule": nombre}), func() { g.borrando = f.ID; g.pintar() })
+	borrar := ui.NuevoBotonIcono(iconos.Cerrar, t.T("rules.deleteRule", i18n.Vars{"rule": nombre}), func() { g.preguntar(f.ID, true) })
 	borrar.Lado, borrar.TamIcono, borrar.Radio = ladoBorrarRegla, 16, tema.RadioSM
 	borrar.Trazo, borrar.TrazoEncima, borrar.FondoEncima = "text-subtle", "danger-text", "bg-subtle"
 	if ui.EsTactil() {
 		borrar.Lado = ui.SueloTactilBarra // `pointer-coarse:min-*-11`, como la web
 	}
+	g.foco.aqui(f.ID, borrar)
 	editar := ui.NuevoBoton(t.T("settings.edit", nil), func() { g.editar(f) }).Con(ui.Fantasma, ui.TallaSM)
 	editar.Rotulo = t.T("rules.editRule", i18n.Vars{"rule": nombre})
 	acciones := container.New(extremos{hueco: tema.Espacio(1), centro: true}, editar, borrar)
@@ -381,9 +387,9 @@ func (g *gestorReglas) fila(f api.MailFilter, t *i18n.Translator, l i18n.Locale,
 		container.New(extremos{centro: true}, sw, acciones))
 	switch {
 	case g.borrando == f.ID:
-		si := ui.NuevoBoton(t.T("common.yes", nil), func() { g.borrando = ""; g.borrar(f) }).Con(ui.Peligro, ui.TallaSM)
-		no := ui.NuevoBoton(t.T("common.no", nil), func() { g.borrando = ""; g.pintar() }).Con(ui.Secundario, ui.TallaSM)
-		g.foco = no
+		si := ui.NuevoBoton(t.T("common.yes", nil), func() { g.b.soltarFoco(); g.borrando = ""; g.borrar(f) }).Con(ui.Peligro, ui.TallaSM)
+		no := ui.NuevoBoton(t.T("common.no", nil), func() { g.preguntar(f.ID, false) }).Con(ui.Secundario, ui.TallaSM)
+		g.foco.aqui(f.ID, no)
 		acciones.Objects = []fyne.CanvasObject{container.New(ui.Fila{Hueco: tema.Espacio(1.5)},
 			preguntaEnFila(t.T("rules.confirmDelete", nil), tema.TextoXS), si, no)}
 	case aplicar == nil:
@@ -406,7 +412,7 @@ func (g *gestorReglas) alternar(f api.MailFilter) {
 		if err != nil {
 			f.Enabled = !f.Enabled
 			g.ponerEnLista(f)
-			g.b.avisar(ui.AvisoPeligro, "rules.toggleFailed", nil)
+			g.b.avisarFallo(err, "rules.toggleFailed", nil)
 			return
 		}
 		g.releer()
@@ -467,7 +473,7 @@ func (g *gestorReglas) confirmarAplicar(f api.MailFilter) {
 				aplicando = false
 				d.Ocupado(false)
 				if err != nil {
-					g.b.avisar(ui.AvisoPeligro, "rules.applyFailed", nil)
+					g.b.avisarFallo(err, "rules.applyFailed", nil)
 				} else {
 					d.Cerrar()
 					g.decirAplicada(r)
@@ -515,7 +521,7 @@ func (g *gestorReglas) borrar(f api.MailFilter) {
 		if err != nil {
 			g.lista = antes
 			g.pintar()
-			g.b.avisar(ui.AvisoPeligro, "rules.deleteFailed", nil)
+			g.b.avisarFallo(err, "rules.deleteFailed", nil)
 		}
 	})
 }
@@ -550,67 +556,46 @@ func (g *gestorReglas) puedeSeguir() bool {
 	return g.borrador.conCondicion() && g.borrador.conAccion()
 }
 
-func (g *gestorReglas) asistente() fyne.CanvasObject {
+// nuevoAsistente es el de la suite con los tres pasos y su botonera en el pie del diálogo:
+// dentro del cuerpo, en el teléfono el paso 2 dejaba «Continuar» fuera de la vista.
+func (g *gestorReglas) nuevoAsistente() *ui.Asistente {
 	t := g.b.P.T
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	titulos := [][2]string{
-		{"rules.stepWhichHeading", "rules.stepWhichDescription"},
-		{"rules.stepActionHeading", "rules.stepActionDescription"},
-		{"rules.stepSummaryHeading", "rules.stepSummaryDescription"},
-	}[g.paso]
-	g.pasos.Actual = g.paso
-	g.pasos.AlElegir = g.irA
-	if g.guardando {
-		g.pasos.AlElegir = nil
-	}
-	g.pasos.Refresh()
-	cabeza := container.New(ui.Columna{Hueco: tema.Espacio(1.5)},
-		ui.NuevoParrafo(t.T(titulos[0], nil), tema.TextoXL, ui.SemiNegrita, "text", v).A(g.ancho),
-		ui.NuevoParrafo(t.T(titulos[1], nil), tema.TextoBase, ui.Normal, "text-muted", v).A(min(g.ancho, descAsistenteMax)))
-
-	var contenido fyne.CanvasObject
-	switch g.paso {
-	case 0:
-		contenido = g.pasoQue()
-	case 1:
-		contenido = g.pasoAccion()
-	default:
-		contenido = g.pasoResumen()
-	}
-
-	// La botonera: `border-t border-border-subtle pt-4`, cancelar a la izquierda y
-	// «Atrás» y el principal empujados a la derecha.
-	cancelar := ui.NuevoBoton(t.T("rules.backToRules", nil), g.volver).Con(ui.Fantasma, ui.TallaMD)
-	cancelar.Inerte = g.guardando
-	derecha := []fyne.CanvasObject{}
-	if g.paso > 0 {
-		atras := ui.NuevoBoton(t.T("ui.wizard.back", nil), func() { g.irA(g.paso - 1) }).Con(ui.Secundario, ui.TallaMD)
-		atras.Icono, atras.TamIcono, atras.Inerte = iconos.ChevronIzquierda, 16, g.guardando
-		derecha = append(derecha, atras)
-	}
-	siguiente := ui.NuevoBoton(t.T("ui.wizard.next", nil), func() { g.irA(g.paso + 1) }).Con(ui.Primario, ui.TallaMD)
-	if g.paso == 2 {
-		siguiente.Texto, siguiente.AlPulsar = t.T("rules.create", nil), g.crear
-		if g.editando != nil {
-			siguiente.Texto = t.T("rules.saveChanges", nil)
+	paso := func(titulo, encabezado, descripcion string) ui.PasoAsistente {
+		return ui.PasoAsistente{
+			Titulo: t.T(titulo, nil), Encabezado: t.T(encabezado, nil),
+			Descripcion: t.T(descripcion, nil), PuedeSeguir: g.puedeSeguir,
 		}
 	}
-	siguiente.Inerte, siguiente.Cargando = !g.puedeSeguir(), g.guardando
-	derecha = append(derecha, siguiente)
-	// Va en el PIE del diálogo, con su filete: dentro del cuerpo, en el teléfono el paso
-	// 2 dejaba «Continuar» fuera de la vista. Es el `sticky bottom-0` de Wizard.tsx
-	// dentro de un diálogo, con su `flex flex-wrap` y el `ml-auto` del grupo: si no cabe,
-	// «Atrás / Continuar» baja a otra fila, a la derecha. El diálogo estira a la fila
-	// entera un pie así. Antes el pie no declaraba ancho, el diálogo lo pegaba a la
-	// derecha con ancho 0 y la botonera se pintaba FUERA, en escritorio y en el teléfono:
-	// solo asomaba la «V» de «Volver a las reglas» y no había forma de avanzar.
-	if g.d != nil {
-		hueco := tema.Espacio(2)
-		g.d.CambiarPie(container.New(ui.FilaAuto{Hueco: hueco, Derecha: 1, Partir: true, SaltoFila: hueco},
-			container.New(ui.Fila{}, cancelar), container.New(ui.Fila{Hueco: hueco}, derecha...)))
+	ultimo := paso("rules.stepSummaryTitle", "rules.stepSummaryHeading", "rules.stepSummaryDescription")
+	ultimo.AlSiguiente, ultimo.RotuloSiguiente = g.crear, t.T("rules.create", nil)
+	if g.editando != nil {
+		ultimo.RotuloSiguiente = t.T("rules.saveChanges", nil)
 	}
+	a := ui.NuevoAsistente(t,
+		paso("rules.stepWhichTitle", "rules.stepWhichHeading", "rules.stepWhichDescription"),
+		paso("rules.stepActionTitle", "rules.stepActionHeading", "rules.stepActionDescription"), ultimo)
+	a.EnPie, a.Ventana = true, g.ventana
+	a.Rotulos.Cancelar, a.AlCancelar = t.T("rules.backToRules", nil), g.volver
+	a.AlCambiar = func(n int) { g.paso = n; g.pintar() }
+	return a
+}
 
-	return container.New(ui.Columna{Hueco: huecoAsistente}, g.pasos, cabeza, contenido)
+// asistente pone lo de dentro del paso en curso, que depende de lo elegido hasta ahora.
+func (g *gestorReglas) asistente() fyne.CanvasObject {
+	var cuerpo fyne.CanvasObject
+	switch g.paso {
+	case 0:
+		cuerpo = g.pasoQue()
+	case 1:
+		cuerpo = g.pasoAccion()
+	default:
+		cuerpo = g.pasoResumen()
+	}
+	g.contenido = []fyne.CanvasObject{cuerpo}
+	g.asis.Pasos[g.paso].Cuerpo, g.asis.Ocupado = cuerpo, g.guardando
+	g.asis.Refresh()
+	g.d.CambiarPie(g.asis.Pie())
+	return g.asis
 }
 
 // campoRegla es un FieldGroup con su pista repartida al ancho del campo.
@@ -744,7 +729,7 @@ func (g *gestorReglas) crear() {
 		g.guardando = false
 		if err != nil {
 			g.pintar()
-			g.b.avisar(ui.AvisoPeligro, fallo, nil)
+			g.b.avisarFallo(err, fallo, nil)
 			return
 		}
 		t := g.b.P.T

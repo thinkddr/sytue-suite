@@ -605,7 +605,7 @@ func (h *Hoja) ponerTintas(dibujo *image.RGBA, m *miraDeTintas) {
 	}
 	h.mu.Lock()
 	igual := h.entintada == img
-	h.entintada, h.hecha, h.girada = img, nil, nil
+	h.entintada, h.pintada, h.girada = img, false, nil
 	h.mu.Unlock()
 	if igual && h.mira == m {
 		return

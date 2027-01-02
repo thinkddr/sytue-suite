@@ -44,6 +44,7 @@ const vueltaSegundoFactorViejo = "/account?sec=mfa_reauth#seguridad"
 // la API tiene prueba unitaria vista en rojo
 // (TestConseguirUnSegundoFactorPideIdentificacionReciente).
 func TestConseguirUnSegundoFactorConSesionViejaMandaAVolverAEntrar(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	u := l.mkUser(t, "segundo-factor-viejo@id.test", "")
 
@@ -136,6 +137,7 @@ func TestConseguirUnSegundoFactorConSesionViejaMandaAVolverAEntrar(t *testing.T)
 //
 // Sin ver en rojo aquí: necesita Postgres.
 func TestActivarElPrimerSegundoFactorRecienEntrado(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	u := l.mkUser(t, "primer-factor@id.test", "")
 	tok := l.tokenDesde(t, u.ID, time.Minute)

@@ -27,57 +27,61 @@ import (
 // (aceptaba una que había pasado a otro alcance) y sin comprobar la revisión pedida
 // (aceptaba otra revisión del mismo objeto).
 func TestElIndiceDaLoMismoQueRecorrerLaHistoria(t *testing.T) {
-	ctx := t.Context()
+	t.Parallel()
 	for seed := range uint64(8) {
-		room := "!private:test"
-		p := &tailPort{binding: Binding{Scope: catalogScope, Target: PublicationTarget{RoomID: room, DeviceID: "DEVICE"}, Rooms: []string{room}}, records: map[Reference]Record{}}
-		h := &tailHistory{t: t, rng: rand.New(rand.NewPCG(seed, 1213)), p: p, versions: map[string][]Reference{}, heads: map[string][]Reference{}, used: map[string]bool{}}
-		previous, err := LoadAtomicCatalogFrom(ctx, p, catalogScope, AtomicCatalogSnapshot{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		for step := range 90 {
-			switch choice := h.rng.IntN(20); {
-			case choice == 0 && len(h.objects) > 0:
-				h.batch(true)
-			case choice == 1 && len(h.objects) > 0:
-				h.batch(false)
-			default:
-				h.plain()
-			}
-			got, err := LoadAtomicCatalogFrom(ctx, p, catalogScope, previous)
+		t.Run(fmt.Sprintf("semilla_%d", seed), func(t *testing.T) {
+			t.Parallel()
+			ctx := t.Context()
+			room := "!private:test"
+			p := &tailPort{binding: Binding{Scope: catalogScope, Target: PublicationTarget{RoomID: room, DeviceID: "DEVICE"}, Rooms: []string{room}}, records: map[Reference]Record{}}
+			h := &tailHistory{t: t, rng: rand.New(rand.NewPCG(seed, 1213)), p: p, versions: map[string][]Reference{}, heads: map[string][]Reference{}, used: map[string]bool{}}
+			previous, err := LoadAtomicCatalogFrom(ctx, p, catalogScope, AtomicCatalogSnapshot{})
 			if err != nil {
 				t.Fatal(err)
 			}
-			previous = got
-			if step%15 != 14 {
-				continue
+			for step := range 90 {
+				switch choice := h.rng.IntN(20); {
+				case choice == 0 && len(h.objects) > 0:
+					h.batch(true)
+				case choice == 1 && len(h.objects) > 0:
+					h.batch(false)
+				default:
+					h.plain()
+				}
+				got, err := LoadAtomicCatalogFrom(ctx, p, catalogScope, previous)
+				if err != nil {
+					t.Fatal(err)
+				}
+				previous = got
+				if step%15 != 14 {
+					continue
+				}
+				que := fmt.Sprintf("semilla %d, paso %d", seed, step)
+				mismasBusquedas(t, que, got, h.rng)
+				// Lo que el índice no guarda: se comprueba en cada búsqueda, con el mismo
+				// índice (la misma History).
+				at := got.History[h.rng.IntN(len(got.History))].Reference
+				otroAlcance := got
+				otroAlcance.Entries = maps.Clone(got.Entries)
+				entry := otroAlcance.Entries[at]
+				entry.Record.Scope.Product = "mail"
+				otroAlcance.Entries[at] = entry
+				mismasBusquedas(t, que+", una entrada en otro alcance", otroAlcance, h.rng)
+				sinEntrada := got
+				sinEntrada.Entries = maps.Clone(got.Entries)
+				delete(sinEntrada.Entries, at)
+				mismasBusquedas(t, que+", una entrada que falta", sinEntrada, h.rng)
+				// Referencias repetidas, exactas o con otra revisión: un resultado falseado,
+				// con su propio índice.
+				repetidas := got
+				repetidas.History = slices.Clone(got.History)
+				otra := got.History[h.rng.IntN(len(got.History))]
+				otra.RevisionID = "otra"
+				repetidas.History = append(repetidas.History, got.History[h.rng.IntN(len(got.History))], otra)
+				repetidas.accepted = newAcceptedIndex(repetidas.History)
+				mismasBusquedas(t, que+", referencias repetidas", repetidas, h.rng)
 			}
-			que := fmt.Sprintf("semilla %d, paso %d", seed, step)
-			mismasBusquedas(t, que, got, h.rng)
-			// Lo que el índice no guarda: se comprueba en cada búsqueda, con el mismo
-			// índice (la misma History).
-			at := got.History[h.rng.IntN(len(got.History))].Reference
-			otroAlcance := got
-			otroAlcance.Entries = maps.Clone(got.Entries)
-			entry := otroAlcance.Entries[at]
-			entry.Record.Scope.Product = "mail"
-			otroAlcance.Entries[at] = entry
-			mismasBusquedas(t, que+", una entrada en otro alcance", otroAlcance, h.rng)
-			sinEntrada := got
-			sinEntrada.Entries = maps.Clone(got.Entries)
-			delete(sinEntrada.Entries, at)
-			mismasBusquedas(t, que+", una entrada que falta", sinEntrada, h.rng)
-			// Referencias repetidas, exactas o con otra revisión: un resultado falseado,
-			// con su propio índice.
-			repetidas := got
-			repetidas.History = slices.Clone(got.History)
-			otra := got.History[h.rng.IntN(len(got.History))]
-			otra.RevisionID = "otra"
-			repetidas.History = append(repetidas.History, got.History[h.rng.IntN(len(got.History))], otra)
-			repetidas.accepted = newAcceptedIndex(repetidas.History)
-			mismasBusquedas(t, que+", referencias repetidas", repetidas, h.rng)
-		}
+		})
 	}
 }
 
@@ -154,6 +158,7 @@ func mismasBusquedas(t *testing.T, que string, s AtomicCatalogSnapshot, rng *ran
 // el del anterior); y sin eso ni la comprobación de que el índice es de esa History, no
 // encontraba la versión nueva.
 func TestUnResultadoNuevoNoReutilizaElIndiceViejo(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	room := "!private:test"
 	p := &tailPort{binding: Binding{Scope: catalogScope, Target: PublicationTarget{RoomID: room, DeviceID: "DEVICE"}, Rooms: []string{room}}, records: map[Reference]Record{}}
@@ -207,6 +212,7 @@ func TestUnResultadoNuevoNoReutilizaElIndiceViejo(t *testing.T) {
 // VISTO EN ROJO (2026-12-14): con acceptedWalksFirst a 0, la primera búsqueda lo
 // construía.
 func TestPocasBusquedasNoConstruyenElIndice(t *testing.T) {
+	t.Parallel()
 	s := catalogoDeVersiones(t, 200)
 	v := s.History[len(s.History)/2]
 	for i := 1; i <= acceptedWalksFirst+1; i++ {
@@ -225,6 +231,7 @@ func TestPocasBusquedasNoConstruyenElIndice(t *testing.T) {
 // VISTO EN ROJO (2026-12-14), con -race: construyéndolo sin sync.Once (si x.at es nil),
 // carrera de datos.
 func TestElIndiceSeComparteEntreGoroutines(t *testing.T) {
+	t.Parallel()
 	s := catalogoDeVersiones(t, 400)
 	var wg sync.WaitGroup
 	fallos := make(chan string, 8)

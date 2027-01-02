@@ -10,6 +10,7 @@ import (
 )
 
 func TestKindValid(t *testing.T) {
+	t.Parallel()
 	for _, k := range []Kind{KindDocument, KindSpreadsheet, KindPresentation} {
 		if !k.Valid() {
 			t.Errorf("Kind %q debería ser válido", k)
@@ -21,6 +22,7 @@ func TestKindValid(t *testing.T) {
 }
 
 func TestRoleHelpers(t *testing.T) {
+	t.Parallel()
 	for _, r := range []Role{RoleViewer, RoleCommenter, RoleEditor, RoleOwner} {
 		if !r.Valid() {
 			t.Errorf("Role %q debería ser válido", r)
@@ -56,6 +58,7 @@ func TestRoleHelpers(t *testing.T) {
 }
 
 func TestPrincipalKindValid(t *testing.T) {
+	t.Parallel()
 	for _, p := range []PrincipalKind{PrincipalUser, PrincipalGroup, PrincipalTenant, PrincipalPublic} {
 		if !p.Valid() {
 			t.Errorf("PrincipalKind %q debería ser válido", p)
@@ -67,6 +70,7 @@ func TestPrincipalKindValid(t *testing.T) {
 }
 
 func TestBlobFormatValid(t *testing.T) {
+	t.Parallel()
 	for _, f := range []BlobFormat{FormatCRDT, FormatOOXML, FormatODF, FormatPDF, FormatHTML, FormatMarkdown} {
 		if !f.Valid() {
 			t.Errorf("BlobFormat %q debería ser válido", f)
@@ -78,6 +82,7 @@ func TestBlobFormatValid(t *testing.T) {
 }
 
 func TestShareLinkActive(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	past := now.Add(-time.Hour)
 	future := now.Add(time.Hour)
@@ -97,6 +102,7 @@ func TestShareLinkActive(t *testing.T) {
 }
 
 func TestResolveShare(t *testing.T) {
+	t.Parallel()
 	link := &ShareLink{Role: RoleEditor}
 	// nowAfter=false (activo) -> concede el rol.
 	if r, ok := ResolveShare(link, func(*ShareLink) bool { return false }); !ok || r != RoleEditor {
@@ -113,6 +119,7 @@ func TestResolveShare(t *testing.T) {
 }
 
 func TestResolveRoleGroupsTenantPublic(t *testing.T) {
+	t.Parallel()
 	doc := &Document{ID: "d1", OwnerSub: "owner"}
 	perms := []Permission{
 		{PrincipalKind: PrincipalUser, PrincipalID: "u1", Role: RoleViewer},
@@ -140,6 +147,7 @@ func TestResolveRoleGroupsTenantPublic(t *testing.T) {
 }
 
 func TestOpValidate(t *testing.T) {
+	t.Parallel()
 	valNull := json.RawMessage("null")
 	tests := []struct {
 		name string
@@ -168,6 +176,7 @@ func TestOpValidate(t *testing.T) {
 }
 
 func TestDotLess(t *testing.T) {
+	t.Parallel()
 	// Mayor counter -> Less es por counter.
 	if !(Dot{Actor: "a", Counter: 1}).Less(Dot{Actor: "a", Counter: 2}) {
 		t.Error("counter menor debe ser Less")
@@ -182,6 +191,7 @@ func TestDotLess(t *testing.T) {
 }
 
 func TestStateFromJSONInvalid(t *testing.T) {
+	t.Parallel()
 	if _, err := StateFromJSON(json.RawMessage("{not json")); err == nil {
 		t.Error("StateFromJSON con basura debe fallar")
 	}
@@ -193,6 +203,7 @@ func TestStateFromJSONInvalid(t *testing.T) {
 }
 
 func TestMaterializeAndPlainText(t *testing.T) {
+	t.Parallel()
 	s := NewState()
 	mustApply := func(op Op) {
 		if _, err := s.Apply(op); err != nil {
@@ -227,6 +238,7 @@ func TestMaterializeAndPlainText(t *testing.T) {
 }
 
 func TestVersionVectorContains(t *testing.T) {
+	t.Parallel()
 	s := NewState()
 	v, _ := json.Marshal("x")
 	_, _ = s.Apply(Op{Kind: OpInsert, Dot: Dot{Actor: "a", Counter: 3}, Value: v, Lamport: 1})

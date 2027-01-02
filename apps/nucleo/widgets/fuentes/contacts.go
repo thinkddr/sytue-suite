@@ -63,7 +63,7 @@ func itemsDeContactos(lista []api.Contact) []widgets.Item {
 			subtitulo = strings.TrimSpace(c.Emails[0].Email)
 		}
 		items = append(items, widgets.Item{
-			Title: nombre, Subtitle: subtitulo, Badge: monograma(nombre), StartAt: unix(c.UpdatedAt),
+			Title: nombre, Subtitle: subtitulo, Badge: monograma(nombre),
 			Route: RutaContacto(c.ID),
 		})
 		if llenos(items) {

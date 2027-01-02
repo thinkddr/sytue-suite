@@ -125,6 +125,52 @@ func (s *Service) borrarTrozos(ctx context.Context, product string, trozos []dom
 	}
 }
 
+// graciaSinCitarPorDefecto es el plazo de cortesía que se da a una subida cifrada
+// antes de barrer trozos que nunca llegaron a citarse en la bóveda (migración 0057).
+const graciaSinCitarPorDefecto = 24 * time.Hour
+
+func (s *Service) graciaSinCitar() time.Duration {
+	if s.cfg.VaultChunkGrace > 0 {
+		return s.cfg.VaultChunkGrace
+	}
+	return graciaSinCitarPorDefecto
+}
+
+// barrerCifradosSinCitar barre los trozos cifrados marcados como pendientes de cita
+// que vencieron su plazo de gracia sin llegar a citarse en ningún registro de la
+// bóveda (store.BarrerCifradosSinCitar). Respeta copias activas, retenciones legales
+// (incluida la de Mail) y fusiones en curso.
+func (s *Service) barrerCifradosSinCitar(ctx context.Context) {
+	if s.cipher == nil {
+		return
+	}
+	correo := map[[2]string]error{}
+	retencionMail := func(ctx context.Context, c store.CifradoBorrado) error {
+		if c.Blob.Product != productoCorreo {
+			return nil
+		}
+		persona := [2]string{c.Organizacion, c.Blob.OwnerSub}
+		libre, preguntado := correo[persona]
+		if !preguntado {
+			libre = s.retencionEnMail(ctx, c.Organizacion, c.Blob.OwnerSub)
+			correo[persona] = libre
+		}
+		return libre
+	}
+	r, err := s.cipher.BarrerCifradosSinCitar(ctx, time.Now().Add(-s.graciaSinCitar()), trashGCBatch, retencionMail, func(ctx context.Context, organizacion string, c store.CifradoBorrado) error {
+		if err := retencionMail(ctx, c); err != nil {
+			return err
+		}
+		return s.borrarObjeto(ctx, tenancy.Tenant{Slug: organizacion}, c.Blob.StorageKey)
+	})
+	if err != nil {
+		log.From(ctx).Warn("drive: barrido de los trozos sin citar", "error", err)
+	}
+	if r != (store.ResultadoDeCifrados{}) {
+		log.From(ctx).Info("drive: trozos sin citar barridos del almacén", "borrados", r.Borrados, "esperando", r.Esperando, "fallidos", r.Fallidos)
+	}
+}
+
 // barrerCifradosBorrados termina la baja de los trozos marcados hace más que el margen
 // (store.BarrerCifradosBorrados). Hasta ahora lo que fallaba al borrar un trozo se
 // quedaba marcado, sin nadie que lo reintentara y contando en la cuota.

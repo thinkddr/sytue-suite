@@ -34,6 +34,7 @@ func libroConCeldas(t *testing.T, cells map[string]string) string {
 // con todos sus espacios y saltos de línea. Se comprueba lo que queda en la celda y, donde se
 // nota, con qué tipo sale en el fichero.
 func TestElTextoDeUnaCeldaVaYVuelve(t *testing.T) {
+	t.Parallel()
 	cells := map[string]string{
 		"A1": "'007", "A2": "'1.5", "A3": "'=nota", "A4": "'TRUE", "A5": "''7",
 		"A6": "'90s", "A7": "  dos  espacios  ", "A8": "una\ndos\n\ncuatro", "A9": "O'Brien &amp; «Co» &lt;x&gt;",
@@ -69,6 +70,7 @@ func TestElTextoDeUnaCeldaVaYVuelve(t *testing.T) {
 // Lo que se ve en un número y él no sabe decir sale en su formato: el «%» de «5%», que como
 // texto no sumaba, y los ceros de «007».
 func TestLosNumerosSalenComoNumeros(t *testing.T) {
+	t.Parallel()
 	data, ext := exportarHoja(t, libroConCeldas(t, map[string]string{"A1": "5%", "A2": "12.5%", "A3": "007", "A4": "+3", "A5": " 7 "}), FormatOOXML)
 	hoja := parteDeZip(t, data, "xl/worksheets/sheet1.xml")
 	for _, quiero := range []string{`<v>0.05</v>`, `<v>0.125</v>`, `<v>7</v>`, `<v>3</v>`} {
@@ -88,6 +90,7 @@ func TestLosNumerosSalenComoNumeros(t *testing.T) {
 // Un carácter de control pegado de otro programa no puede ir en un XML ni escapado: con él,
 // Office da el fichero por dañado.
 func TestUnCaracterDeControlNoRompeElFichero(t *testing.T) {
+	t.Parallel()
 	for _, f := range []BlobFormat{FormatOOXML, FormatODF} {
 		data, ext := exportarHoja(t, libroConCeldas(t, map[string]string{"A1": "a\x0bb\x00c￿"}), f)
 		if s := importarHoja(t, "c."+ext, data).Cells["A1"]; s != "abc" {
@@ -131,6 +134,7 @@ func libroXlsxDe(t *testing.T, hoja, cadenas string, otras map[string]string) []
 // Los tipos de celda de un .xlsx: un código de texto no se vuelve número, un error escrito a
 // mano es un error, una fecha ISO es una fecha y los escapes `_xHHHH_` se deshacen.
 func TestLosTiposDeCeldaDeUnXlsx(t *testing.T) {
+	t.Parallel()
 	data := libroXlsxDe(t, `<sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c>`+
 		`<c r="D1" t="str"><v>1.50</v></c><c r="E1" t="e"><v>#N/A</v></c><c r="F1" t="d"><v>2024-03-15T12:00:00Z</v></c>`+
 		`<c r="G1" t="inlineStr"><is><t>TRUE</t></is></c><c r="H1"><v>7</v></c></row></sheetData>`,
@@ -148,6 +152,7 @@ b_x005F_x0041_ </t></si><si><r><t>=</t></r><r><t>1+1</t></r></si>`, nil)
 
 // Los espacios y los saltos de una celda de ODF van en elementos aparte.
 func TestLosEspaciosDeUnaCeldaDeOds(t *testing.T) {
+	t.Parallel()
 	data, _ := exportarHoja(t, libroConCeldas(t, map[string]string{"A1": "marca"}), FormatODF)
 	files, err := readZip(data)
 	if err != nil {

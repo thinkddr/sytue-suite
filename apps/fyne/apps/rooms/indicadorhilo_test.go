@@ -154,14 +154,22 @@ func TestEnviarTambienAlCanalViajaYSeDesmarca(t *testing.T) {
 		t.Error("sin marcar, la respuesta va también al canal")
 	}
 
-	// Si el envío falla, vuelve el texto y también la casilla: reintentar es pulsar Enviar.
+	// Si el envío falla se queda en el hilo, y reintentarlo va también al canal.
 	s.errReply = errors.New("sin red")
 	h.PonerTambienAlCanal(true)
 	sa.Responder("esta no sale")
-	if !h.TambienAlCanal || !h.casilla.Marcada || h.Compositor.Texto() != "esta no sale" {
-		t.Errorf("tras fallar, casilla=%v texto=%q", h.TambienAlCanal, h.Compositor.Texto())
+	fallida := h.Respuestas[len(h.Respuestas)-1]
+	if !fallida.Fallido || fallida.Cuerpo != "esta no sale" || h.TambienAlCanal {
+		t.Fatalf("tras fallar, el hilo acaba en %+v", fallida)
 	}
 	s.errReply = nil
+	sa.ReintentarEnvio(fallida)
+	if n := len(s.envios); !s.envios[n-1].AlsoInChannel || !s.pidio("Reply(m4,esta no sale)") {
+		t.Errorf("reintentarla pidió %v con %+v", s.llamadas, s.envios[n-1])
+	}
+	if got := h.Respuestas[len(h.Respuestas)-1]; got.Fallido || got.Enviando || len(sa.envios) != 0 {
+		t.Errorf("confirmada, el hilo acaba en %+v con %d sin confirmar", got, len(sa.envios))
+	}
 
 	h.PonerTambienAlCanal(true)
 	sa.AbrirHilo(sa.P.Canal.Historial.Mensajes[3])

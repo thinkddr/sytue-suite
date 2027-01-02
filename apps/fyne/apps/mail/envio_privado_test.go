@@ -35,6 +35,8 @@ type outgoingUIProbe struct {
 	loseACK bool
 	// queued deja el envío en la cola hasta su hora, como con la ventana de deshacer.
 	queued bool
+	// rechazo es con lo que el servidor rechaza lo ya preparado.
+	rechazo error
 }
 
 func (p *outgoingUIProbe) PrepareOutbound(_ context.Context, input api.MailOutgoing) (api.MailOutgoingAttempt, error) {
@@ -48,6 +50,9 @@ func (p *outgoingUIProbe) CommitOutbound(_ context.Context, attempt api.MailOutg
 	if p.loseACK {
 		p.loseACK = false
 		return api.MailOutgoingStatus{}, errors.New("synthetic lost external response")
+	}
+	if p.rechazo != nil {
+		return api.MailOutgoingStatus{}, p.rechazo
 	}
 	input := p.inputs[0]
 	if p.queued {
@@ -72,7 +77,12 @@ func (p *outgoingUIProbe) CancelOutbound(context.Context, string) error         
 
 func tapPrivateConsent(t *testing.T, b *Buzon, window fyne.Window, key string) {
 	t.Helper()
-	top := window.Canvas().Overlays().Top()
+	pulsarEnDialogo(t, b, window.Canvas(), key)
+}
+
+func pulsarEnDialogo(t *testing.T, b *Buzon, c fyne.Canvas, key string) {
+	t.Helper()
+	top := c.Overlays().Top()
 	if top == nil {
 		t.Fatal("SMTP consent was not shown")
 	}

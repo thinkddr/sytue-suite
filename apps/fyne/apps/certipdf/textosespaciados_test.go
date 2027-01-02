@@ -116,13 +116,13 @@ func TestElEspaciadoDeUnTexto(t *testing.T) {
 // De varios se dice lo que comparten, y lo que no se toca no cambia.
 func TestElEspaciadoDeVariosTextos(t *testing.T) {
 	p, w, caja, listo := conHerramientaDeTexto(t)
-	p.elegirTextos(elegidos{0, []string{p.bloques.de[0][laLista].ID}})
+	p.elegirTextos(elegidos{pagina: 0, ids: []string{p.bloques.de[0][laLista].ID}})
 	sola := abrirEspaciado(t, w, p.hojas[0].marco.opciones)
 	if sola.dice() != "1.33|0|0|0|100" { // cada 16, con letra de 12
 		t.Errorf("de la lista dice %q", sola.dice())
 	}
 	test.Tap(botonDeDialogo(t, sola.raiz, "Cancelar"))
-	p.elegirTextos(elegidos{0, []string{p.bloques.de[0][elSuelto].ID, p.bloques.de[0][laLista].ID}})
+	p.elegirTextos(elegidos{pagina: 0, ids: []string{p.bloques.de[0][elSuelto].ID, p.bloques.de[0][laLista].ID}})
 	c := abrirEspaciado(t, w, p.hojas[0].marco.opciones)
 	if c.dice() != "|0|0|0|100" { // cada 14·1,2 y cada 16
 		t.Errorf("dice %q", c.dice())

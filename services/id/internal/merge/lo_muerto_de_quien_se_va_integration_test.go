@@ -32,6 +32,7 @@ import (
 // también; sin él, lo congelado sigue reteniendo la purga como antes, sin
 // cambios, y lo que ya estaba suelto se borra igual. El otro tenant, intacto.
 func TestLaPurgaDelTenantBorraLoMuertoYTermina(t *testing.T) {
+	t.Parallel()
 	const capturas = "notes_private_storage_snapshot"
 	sembrar := func(t *testing.T) (*pgtest.Harness, *pg.Pool) {
 		t.Helper()
@@ -97,6 +98,7 @@ func TestLaPurgaDelTenantBorraLoMuertoYTermina(t *testing.T) {
 // contexto del dueño, no borra ninguna captura. Y la purga de una persona en un
 // tenant no toca la misma persona en otro.
 func TestLaPurgaDeQuienNoVuelveNoTocaLoVigente(t *testing.T) {
+	t.Parallel()
 	const capturas = "notes_private_storage_snapshot"
 	ctx := t.Context()
 	notes, _ := FuentePorProducto("notes")
@@ -141,6 +143,7 @@ func TestLaPurgaDeQuienNoVuelveNoTocaLoVigente(t *testing.T) {
 // app lo toma por una importación a medias. Con la baja ya anonimizada o con la
 // supresión RGPD se borra también; el preflight abandonado, con cualquiera.
 func TestElPlanAceptadoDePhotosSoloCaeConLaSupresion(t *testing.T) {
+	t.Parallel()
 	const preflights = "photos_private_storage_preflights"
 	ctx := t.Context()
 	photos, _ := FuentePorProducto("photos")
@@ -189,6 +192,7 @@ func TestElPlanAceptadoDePhotosSoloCaeConLaSupresion(t *testing.T) {
 // sus holds «en el punto de borrado». La de otra persona, o una ya liberada, no
 // detiene nada.
 func TestLaRetencionLegalDetieneLaPurgaDeQuienNoVuelve(t *testing.T) {
+	t.Parallel()
 	const capturas = "notes_private_storage_snapshot"
 	ctx := t.Context()
 	notes, _ := FuentePorProducto("notes")

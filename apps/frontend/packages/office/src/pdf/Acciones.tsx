@@ -7,9 +7,19 @@
  */
 import type { JSX } from 'preact';
 import { useRef, useState } from 'preact/hooks';
-import { Button, confirmarEnEditor, Icon, IconButton, Modal, ProgressBar } from '@sytue/ui';
+import {
+  Button,
+  Checkbox,
+  confirmarEnEditor,
+  Icon,
+  IconButton,
+  Modal,
+  ProgressBar,
+} from '@sytue/ui';
+import type { Locale } from '@sytue/i18n';
+import { certificadosEnPEM } from '../lib/certificados';
 import { r as enlace } from '../lib/rutas';
-import type { DocsT } from '../i18n';
+import type { DocsKey, DocsT } from '../i18n';
 import {
   esElUltimo,
   guardarAcciones,
@@ -30,7 +40,9 @@ import {
   DialogoDePaginas,
   Etiquetado,
   PasoContext,
+  useAplicarYCerrar,
   useFocoConLaFila,
+  usePaso,
 } from './camposDeDialogo';
 import { nombreDe, turnosDe, useDocumentos } from './documentosDeTanda';
 import type { Numeros, Paso } from './encadenar';
@@ -38,11 +50,12 @@ import { avisosDelCambio, mensajeDeError } from './errores';
 import { falloAlExportar, PasoDeExportar } from './ExportarA';
 import { useFuentePdf } from './fuente';
 import { limpiarSufijo } from './dispositivo/aplicarLocal';
-import { Dialogos } from './Paneles';
+import { Dialogos, type Aplicar } from './Paneles';
 import { CopiaParaImprenta } from './PanelDeImprenta';
 
 export interface AccionesProps {
   t: DocsT;
+  locale?: Locale | undefined;
   path: string;
   clave: string;
   contenido: Contenido;
@@ -210,6 +223,8 @@ function useElegirPaso(p: AccionesProps): [Elegir, JSX.Element | null] {
     },
   };
   const dialogo = tipoDe(paso)?.dialogo ?? null;
+  const idioma =
+    p.locale || (typeof document !== 'undefined' ? document.documentElement.lang : '') || 'es';
   return [
     elegir,
     // Con `key`, un paso no se abre con lo del anterior aunque compartan diálogo.
@@ -218,6 +233,10 @@ function useElegirPaso(p: AccionesProps): [Elegir, JSX.Element | null] {
         <CopiaParaImprenta t={p.t} {...comun} />
       ) : dialogo === 'exportar' ? (
         <PasoDeExportar t={p.t} {...comun} />
+      ) : dialogo === 'exportar-formulario' ? (
+        <PasoDeExportarFormulario t={p.t} idioma={idioma} {...comun} />
+      ) : dialogo === 'proteger-certificado' ? (
+        <PasoDeProtegerCertificado t={p.t} {...comun} />
       ) : (
         <Dialogos {...p} {...comun} dialogo={dialogo} onRestaurada={() => undefined} />
       )}
@@ -625,4 +644,191 @@ function esDeLaAccion(ruta: string, accion: string): boolean {
   const [, etiqueta] = / \(([^()]*)\)\.pdf$/i.exec(ruta) ?? [];
   const suya = limpiarSufijo(accion);
   return etiqueta !== undefined && (etiqueta === suya || etiqueta.startsWith(`${suya} `));
+}
+
+const FORMATOS_FORMULARIO = [
+  { id: 'xfdf', nombre: 'XFDF (.xfdf)' },
+  { id: 'fdf', nombre: 'FDF (.fdf)' },
+  { id: 'json', nombre: 'JSON (.json)' },
+  { id: 'csv', nombre: 'CSV (.csv)' },
+] as const;
+
+type FormatoFormulario = (typeof FORMATOS_FORMULARIO)[number]['id'];
+
+/** Paso final de lote: exporta los valores del formulario en XFDF, FDF, JSON o CSV. */
+function PasoDeExportarFormulario({
+  t,
+  idioma,
+  onAplicar,
+  onCerrar,
+}: {
+  t: DocsT;
+  idioma: string;
+  onAplicar: Aplicar;
+  onCerrar: () => void;
+}) {
+  const paso = usePaso();
+  const inicial = paso?.campos.formato;
+  const [formato, setFormato] = useState<FormatoFormulario>(
+    FORMATOS_FORMULARIO.some((f) => f.id === inicial) ? (inicial as FormatoFormulario) : 'xfdf',
+  );
+  const { fallo, aplicar } = useAplicarYCerrar(t, onAplicar, onCerrar);
+  return (
+    <DialogoDePaginas
+      t={t}
+      titulo={t('pdf.batch.exportForm')}
+      apagado={false}
+      fallo={fallo}
+      onEnviar={() =>
+        void aplicar({
+          op: 'exportar-formulario',
+          campos: { formato, idioma: paso?.campos.idioma || idioma },
+        })
+      }
+      onCerrar={onCerrar}
+    >
+      {paso?.guardar && <p class="text-text-muted text-xs">{t('pdf.actions.step.note')}</p>}
+      <Etiquetado rotulo={t('pdf.batch.exportFormFormat')}>
+        <select
+          value={formato}
+          onChange={(e) => setFormato(e.currentTarget.value as FormatoFormulario)}
+          class={CAMPO}
+        >
+          {FORMATOS_FORMULARIO.map((f) => (
+            <option key={f.id} value={f.id}>
+              {f.nombre}
+            </option>
+          ))}
+        </select>
+      </Etiquetado>
+    </DialogoDePaginas>
+  );
+}
+
+const PERMISOS_CERTIFICADO = [
+  'imprimir',
+  'imprimir-alta',
+  'modificar',
+  'copiar',
+  'anotar',
+  'rellenar',
+  'ensamblar',
+] as const;
+
+type PermisoCertificado = (typeof PERMISOS_CERTIFICADO)[number];
+
+const rotuloDePermiso = (permiso: PermisoCertificado, t: DocsT): string =>
+  permiso === 'imprimir-alta'
+    ? `${t('pdf.permission.imprimir')} (${t('pdf.optimize.quality.high')})`
+    : t(`pdf.permission.${permiso}` as DocsKey);
+
+/** Paso final de lote: cifra el PDF con uno o varios certificados de destinatario (PEM). */
+function PasoDeProtegerCertificado({
+  t,
+  onAplicar,
+  onCerrar,
+}: {
+  t: DocsT;
+  onAplicar: Aplicar;
+  onCerrar: () => void;
+}) {
+  const paso = usePaso();
+  const [certificados, setCertificados] = useState(paso?.campos.certificados ?? '');
+  const [noEsCertificado, setNoEsCertificado] = useState('');
+  const [permitidos, setPermitidos] = useState<string[]>(() =>
+    paso?.campos.permisos !== undefined
+      ? paso.campos.permisos
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : [...PERMISOS_CERTIFICADO],
+  );
+  const { fallo, aplicar } = useAplicarYCerrar(t, onAplicar, onCerrar);
+
+  const cargarFicheros = (ficheros: File[]) => {
+    setNoEsCertificado('');
+    for (const f of ficheros) {
+      void f.arrayBuffer().then((buf) => {
+        const pem = certificadosEnPEM(new Uint8Array(buf));
+        if (pem === null) {
+          setNoEsCertificado(f.name);
+          return;
+        }
+        setCertificados((prev) => {
+          const limpio = prev.trim();
+          const bloque = pem.trim();
+          if (limpio.includes(bloque)) return prev;
+          return limpio ? `${limpio}\n${bloque}\n` : `${bloque}\n`;
+        });
+      });
+    }
+  };
+
+  return (
+    <DialogoDePaginas
+      t={t}
+      titulo={t('pdf.batch.protectCert')}
+      apagado={certificados.trim() === ''}
+      fallo={fallo}
+      onEnviar={() =>
+        void aplicar({
+          op: 'proteger-certificado',
+          campos: {
+            certificados: certificados.trim(),
+            permisos: permitidos.join(','),
+          },
+        })
+      }
+      onCerrar={onCerrar}
+    >
+      {paso?.guardar && <p class="text-text-muted text-xs">{t('pdf.actions.step.note')}</p>}
+      <p class="text-text-muted text-xs">{t('pdf.batch.protectCertHint')}</p>
+      <Etiquetado rotulo={t('pdf.batch.protectCertLabel')}>
+        <textarea
+          rows={5}
+          required
+          value={certificados}
+          onInput={(e) => setCertificados(e.currentTarget.value)}
+          placeholder="-----BEGIN CERTIFICATE-----"
+          class={`${CAMPO} font-mono text-xs`}
+        />
+      </Etiquetado>
+      <label class="text-text-muted flex flex-col gap-1 text-xs">
+        {t('pdf.batch.protectCertPick')}
+        <input
+          type="file"
+          multiple
+          accept=".pem,.cer,.crt,.der"
+          onChange={(e) => {
+            const input = e.currentTarget;
+            cargarFicheros(Array.from(input.files ?? []));
+            input.value = '';
+          }}
+          class="sytue-focus-ring text-xs"
+        />
+      </label>
+      {noEsCertificado !== '' && (
+        <p role="alert" class="text-danger-text text-2xs">
+          {t('pdf.dialog.proteger.notCertificate', { v: noEsCertificado })}
+        </p>
+      )}
+      <fieldset class="flex flex-wrap gap-2">
+        <legend class="text-text-muted mb-1 text-xs">{t('pdf.dialog.proteger.allow')}</legend>
+        {PERMISOS_CERTIFICADO.map((perm) => (
+          <label key={perm} class="text-text flex items-center gap-1.5 text-xs">
+            <Checkbox
+              checked={permitidos.includes(perm)}
+              onChange={(e) =>
+                setPermitidos((prev) =>
+                  e.currentTarget.checked ? [...prev, perm] : prev.filter((x) => x !== perm),
+                )
+              }
+            />
+            {rotuloDePermiso(perm, t)}
+          </label>
+        ))}
+      </fieldset>
+      <p class="text-text-subtle text-2xs">{t('pdf.batch.protectCertLast')}</p>
+    </DialogoDePaginas>
+  );
 }

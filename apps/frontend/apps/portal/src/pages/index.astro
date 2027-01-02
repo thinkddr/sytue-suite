@@ -113,7 +113,6 @@ const primerosPasos = (await pasosPendientes) ?? undefined;
     cuentaPersonal={esCuentaPersonal(session.user)}
     desplegadasIniciales={desplegadas}
     org={session.user.tenant}
-    nombre={session.user.givenName ?? session.user.name?.split(' ')[0]}
     primerosPasos={primerosPasos}
     clavePasos={clavePasos}
     sujeto={session.user.id}

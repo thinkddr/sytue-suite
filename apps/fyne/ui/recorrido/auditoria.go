@@ -74,8 +74,10 @@ func (a *auditoria) pantalla(c fyne.Canvas, img image.Image, nombreCaptura strin
 	r := &repaso{a: a, donde: nombreCaptura, img: img, escala: float32(img.Bounds().Dx()) / tam.Width}
 	r.ir(raiz, fyne.Position{}, caja{0, 0, tam.Width, tam.Height}, false)
 	r.pisados()
-	for _, f := range Banda(c, PieDeTelefono) {
-		a.anota("banda", f, "", nombreCaptura)
+	if _, util := c.InteractiveArea(); util == tam { // con bordes de verdad ya mira Costuras
+		for _, f := range Banda(c, PieDeTelefono) {
+			a.anota("banda", f, "", nombreCaptura)
+		}
 	}
 }
 

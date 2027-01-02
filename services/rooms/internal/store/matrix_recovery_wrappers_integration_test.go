@@ -23,6 +23,7 @@ import (
 // tienen los suyos; guardar uno retira la copia con KEK de ADR 0081, una clave
 // nueva retira los envoltorios de la vieja, y todo se va con la cuenta.
 func TestLosEnvoltoriosVanPorCuentaYRetiranLaCustodiaConKEK(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	cipher, err := keycrypto.New(bytes.Repeat([]byte{9}, keycrypto.KeyLen))
 	if err != nil {
@@ -107,6 +108,7 @@ func TestLosEnvoltoriosVanPorCuentaYRetiranLaCustodiaConKEK(t *testing.T) {
 // cliente usa el nuevo. Una passkey sin credencial o uno `sytue-id` con ella no
 // caben en la tabla.
 func TestElEnvoltorioSytueIDEsUnoPorCuentaYConviveConLosDeLa0082(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	cipher, err := keycrypto.New(bytes.Repeat([]byte{9}, keycrypto.KeyLen))
 	if err != nil {
@@ -149,6 +151,7 @@ func TestElEnvoltorioSytueIDEsUnoPorCuentaYConviveConLosDeLa0082(t *testing.T) {
 // en la MISMA transacción que lo guarda (ADR 0085): la cuenta nunca se queda sin uno
 // que abra, los de otra cuenta no se tocan, y solo un `sytue-id` puede retirarlos.
 func TestElSytueIDComprobadoRetiraLosDeLa0082EnLaMismaTransaccion(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	cipher, err := keycrypto.New(bytes.Repeat([]byte{9}, keycrypto.KeyLen))
 	if err != nil {

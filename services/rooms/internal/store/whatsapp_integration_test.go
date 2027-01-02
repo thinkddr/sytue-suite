@@ -24,6 +24,7 @@ import (
 // URL sin tenant, y cada cliente tiene UN canal —con el equipo dentro— que se reusa
 // hasta que se archiva.
 func TestWhatsAppAccountAndChats(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, testCipher(t))
 	ctx := comoAdmin(tenantCtx("acme"), "alice")
@@ -123,6 +124,7 @@ func TestWhatsAppAccountAndChats(t *testing.T) {
 }
 
 func TestWhatsAppPendingSetupLease(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, testCipher(t))
 	ctx := comoAdmin(tenantCtx("acme"), "alice")

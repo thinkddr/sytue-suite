@@ -6,6 +6,10 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const mt: AppCatalog<typeof en> = {
+  'notebook.review': 'Ħarsa lejn il-pitazz',
+  'notebook.titles': 'Titli duplikati',
+  'notebook.bodies': 'Test duplikat',
+  'notebook.untagged': 'Bla tikketti',
   'tasks.title': 'Kompiti',
   'tasks.cancelled': 'Ikkanċellati',
   'tasks.empty.open': 'L-ebda kompitu pendenti',
@@ -149,7 +153,7 @@ export const mt: AppCatalog<typeof en> = {
   'notebook.title': 'Isem',
   'layout.label': 'Tqassim',
   'layout.tree': 'Siġra',
-  'layout.tree.hint': 'Noti bħala siġra fuq ix-xellug, in-nota fuq il-lemin. Il-predefinit.',
+  'layout.tree.hint': 'Noti bħala siġra fuq ix-xellug, in-nota fuq il-lemin.',
   'tree.rename': 'Ibdel l-isem',
   'tree.newInside': 'Nota ġdida ġewwa',
   'tree.unnest': 'Oħroġ mill-ġenitur tagħha',

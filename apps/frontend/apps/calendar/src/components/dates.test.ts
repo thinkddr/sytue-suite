@@ -9,6 +9,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   addMonthsClamped,
   compactTitle,
+  compactTitleNarrow,
   fullDateLabel,
   isoWeek,
   titleFor,
@@ -273,6 +274,11 @@ describe('V13 titulo', () => {
   test('el griego, en nominativo como el mini-mes y no en genitivo', () => {
     expect(compactTitle('el', new Date(2026, 10, 6), hoy)).toBe('Νοέμβριος');
     expect(compactTitle('el', new Date(2027, 0, 15), hoy)).toBe('Ιανουάριος 2027');
+  });
+  test('en la barra estrecha, de otro año, el mes y el año en cifras', () => {
+    expect(compactTitleNarrow('es', new Date(2026, 8, 6), hoy)).toBe('septiembre');
+    expect(compactTitleNarrow('es', new Date(2027, 8, 6), hoy)).toBe('9/2027');
+    expect(compactTitleNarrow('en', new Date(2027, 8, 6), hoy)).toBe('09/2027');
   });
   test('la fecha entera de la lista sale sin capitalizar; el título de la vista día, capitalizado', () => {
     expect(fullDateLabel('es', hoy)).toBe('viernes, 6 de noviembre de 2026');

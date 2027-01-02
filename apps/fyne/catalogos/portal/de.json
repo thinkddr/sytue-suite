@@ -352,11 +352,7 @@
     "other": "Anpassen · {count} ausgeblendet"
   },
   "launcher.disabled": "Deaktiviert",
-  "launcher.greeting.afternoon": "Guten Tag",
-  "launcher.greeting.evening": "Guten Abend",
-  "launcher.greeting.morning": "Guten Morgen",
   "launcher.heading": "Ihre Anwendungen",
-  "launcher.more": "Mehr",
   "launcher.noActivity": "Keine kürzliche Aktivität",
   "launcher.orgOnlyHelp": "Mehr erfahren",
   "launcher.orgOnlyHelpAria": "Mehr über {name} erfahren",

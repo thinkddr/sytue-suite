@@ -10,9 +10,28 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import type { Locale } from '@sytue/i18n';
-import { ajusteAutomatico, BARRAS, histograma } from '../editor/histograma.js';
-import { moverMarco, type GestoDeMarco } from '../editor/marco.js';
+import type { Ayudas } from '../editor/ayudas.js';
+import { conRejillaHecha, IMAN, REJILLAS_HECHAS } from '../editor/catalogo-ayudas.js';
+import { ajusteAutomatico, BARRAS, contar, histograma } from '../editor/histograma.js';
+import type { Iman } from '../editor/iman.js';
+import {
+  conLado,
+  DENTRO,
+  encogida,
+  FUERA,
+  moverMarco,
+  type GestoDeMarco,
+} from '../editor/marco.js';
+import type { UnidadDeRegla } from '../editor/medidas.js';
 import type { Lienzo, Marco } from '../editor/proporcion.js';
+import {
+  alternada,
+  lasQueCaben,
+  leerAyudas,
+  MAX_IMANES,
+  VER,
+  type VistaDeAyudas,
+} from './ayudas.js';
 import { leerToma, type Toma } from './exif.js';
 import { mejorDeGrupo } from './mejorRepetida.js';
 import {
@@ -49,6 +68,23 @@ describe('lo apuntado por persona', () => {
     descartes: { ids: string[]; clave: string }[];
     fijados: { ordenados: string[]; fijados: string[]; orden: string[] }[];
     filtros: { guardado: string; leido: FiltroPropio[] }[];
+    ayudas: {
+      guardado: string;
+      /** Lo que no es lo de siempre. */
+      leido: {
+        ver?: Partial<VistaDeAyudas['ver']>;
+        unidad?: UnidadDeRegla;
+        iman?: Partial<Iman>;
+        propios?: { nombre: string; iman: Partial<Iman> }[];
+        navegador?: boolean;
+      };
+    }[];
+    /** El navegador y la información. */
+    tarjetas: ({ mesa: number } & Record<
+      'puestas' | 'ven' | 'alNavegador' | 'alInformar',
+      [boolean, boolean]
+    >)[];
+    rejillas: { de: string; antes: Ayudas; hecha: number; cada: number; sale: Ayudas }[];
   }>('personal');
 
   test('buscar por palabras, sin tildes ni mayúsculas', () => {
@@ -69,6 +105,44 @@ describe('lo apuntado por persona', () => {
   });
   test('los filtros guardados se sanean', () => {
     for (const x of c.filtros) expect(leerFiltros(x.guardado)).toEqual(x.leido);
+  });
+  test('lo que se ve y a qué se pega, saneado', () => {
+    for (const { guardado, leido } of c.ayudas) {
+      const { ver, unidad = 'px', iman, propios = [], ...suyo } = leido;
+      expect([guardado, leerAyudas(guardado)]).toEqual([
+        guardado,
+        {
+          ver: { ...VER, ...ver },
+          unidad,
+          iman: { ...IMAN, ...iman },
+          propios: propios.map((p) => ({ ...p, iman: { ...IMAN, ...p.iman } })),
+          navegador: false,
+          informacion: false,
+          modelo: 0,
+          momentos: false,
+          ...suyo,
+        },
+      ]);
+    }
+    const muchos = Array.from({ length: 20 }, (_, i) => ({ nombre: `n${i}`, iman: {} }));
+    expect(leerAyudas(JSON.stringify({ propios: muchos })).propios).toHaveLength(MAX_IMANES);
+  });
+  test('el navegador y la información se turnan donde no caben', () => {
+    for (const { puestas, mesa, ven, alNavegador, alInformar } of c.tarjetas) {
+      const antes = { navegador: puestas[0], informacion: puestas[1] };
+      expect(
+        [
+          lasQueCaben(antes, mesa),
+          alternada(antes, 'navegador', mesa),
+          alternada(antes, 'informacion', mesa),
+        ].map((x) => [x.navegador, x.informacion]),
+      ).toEqual([ven, alNavegador, alInformar]);
+    }
+  });
+  test('poner una cuadrícula ya hecha deja lo que no es suyo', () => {
+    for (const { de, antes, hecha, cada, sale } of c.rejillas) {
+      expect([de, conRejillaHecha(antes, REJILLAS_HECHAS[hecha]!, cada)]).toEqual([de, sale]);
+    }
   });
   test('una lista que no lo es se lee vacía', () => {
     expect(leerTextos(null)).toEqual([]);
@@ -164,8 +238,8 @@ describe('la luz de la foto', () => {
   }
   for (const x of casos<H[]>('histograma')) {
     test(x.nombre, () => {
-      const rgba = new Uint8ClampedArray(x.pixeles.flatMap((p) => [...p, 255]));
-      expect(histograma(rgba)).toEqual({
+      const data = new Uint8ClampedArray(x.pixeles.flatMap((p) => [...p, 255]));
+      expect(histograma(contar({ width: x.pixeles.length, height: 1, data }))).toEqual({
         barras: barrasDe(x.barras),
         sombras: x.sombras,
         luces: x.luces,
@@ -193,12 +267,36 @@ describe('el marco del recorte', () => {
     dy: number;
     proporcion: number | null;
     lienzo: Lienzo;
+    fuera?: boolean;
     resultado: Marco;
   }
+  const igual = (m: Marco, quiero: Marco) => {
+    for (const k of ['x', 'y', 'w', 'h'] as const) expect(m[k]).toBeCloseTo(quiero[k], 9);
+  };
   for (const x of casos<M[]>('marco-recorte')) {
     test(x.nombre, () => {
-      const m = moverMarco(x.marco, x.gesto, x.dx, x.dy, x.proporcion, x.lienzo);
-      for (const k of ['x', 'y', 'w', 'h'] as const) expect(m[k]).toBeCloseTo(x.resultado[k], 9);
+      const hasta = x.fuera ? FUERA : DENTRO;
+      const m = moverMarco(x.marco, x.gesto, x.dx, x.dy, x.proporcion, x.lienzo, hasta);
+      igual(m, x.resultado);
+    });
+  }
+  const medidas = casos<{
+    foto: Lienzo;
+    lados: (Pick<M, 'nombre' | 'marco' | 'proporcion' | 'fuera' | 'resultado'> & {
+      lado: 'w' | 'h';
+      px: number;
+    })[];
+    encogidas: { nombre: string; marco: Marco; resultado: number }[];
+  }>('marco-medida');
+  for (const x of medidas.lados) {
+    test(`a medida: ${x.nombre}`, () => {
+      const hasta = x.fuera ? FUERA : DENTRO;
+      igual(conLado(x.marco, x.lado, x.px, x.proporcion, medidas.foto, hasta), x.resultado);
+    });
+  }
+  for (const x of medidas.encogidas) {
+    test(`la foto se encoge: ${x.nombre}`, () => {
+      expect(encogida(x.marco)).toBeCloseTo(x.resultado, 9);
     });
   }
   test('un lado suelto no rompe la proporción', () => {

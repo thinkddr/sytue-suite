@@ -160,6 +160,7 @@ func levantar(t *testing.T, admin *pg.Pool, id string) {
 }
 
 func TestLaSupresionEncolaLaClavePropiaYElBarridoLaBorraEnSuOrganizacion(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	admin := h.PoolSinRLS(t)
 	st := store.New(h.Pool)
@@ -199,6 +200,7 @@ func TestLaSupresionEncolaLaClavePropiaYElBarridoLaBorraEnSuOrganizacion(t *test
 // ni se anota de quién era nada. Una baja propia (account_deleted), la baja ya
 // anonimizada (account_purged) y la supresión, sí.
 func TestSoloLaBajaDeUnaPersonaEncolaLoPropio(t *testing.T) {
+	t.Parallel()
 	deAna := []string{clavePropia + " acme/ana", claveCompartida + " acme/ana"}
 	for motivo, quiere := range map[string]struct {
 		cola     map[string]string
@@ -228,6 +230,7 @@ func TestSoloLaBajaDeUnaPersonaEncolaLoPropio(t *testing.T) {
 // quién era una clave: ni una transacción normal de su organización, ni con
 // app.owner_sub puesto a mano. La compartida sí, como desde la 0022 (control).
 func TestUnaTransaccionNormalNoAnotaLoDeUnaBaja(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := t.Context()
 	for nombre, sql := range map[string]string{
@@ -262,6 +265,7 @@ func TestUnaTransaccionNormalNoAnotaLoDeUnaBaja(t *testing.T) {
 // borrarse. De quién era se queda: si la vuelven a soltar, su retención sigue
 // mandando (migración 0052, punto 5).
 func TestElBarridoNoBorraUnaClavePropiaQueOtraFilaUsa(t *testing.T) {
+	t.Parallel()
 	for _, caso := range []string{"fichero", "cifrado"} {
 		t.Run(caso, func(t *testing.T) {
 			h := pgtest.New(t, db.Migrations, db.MigrationsDir)
@@ -305,6 +309,7 @@ func TestElBarridoNoBorraUnaClavePropiaQueOtraFilaUsa(t *testing.T) {
 // propia y de la compartida que soltó: se quedan en la cola mientras dure, y al
 // levantarla el barrido las borra.
 func TestElBarridoNoBorraLoDeQuienEstaEnRetencion(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	admin := h.PoolSinRLS(t)
 	st := store.New(h.Pool)
@@ -329,6 +334,7 @@ func TestElBarridoNoBorraLoDeQuienEstaEnRetencion(t *testing.T) {
 // Dos personas soltaron la misma clave antes de que pasara el barrido: con una de
 // ellas en retención la clave espera, sea cual sea la que la anotó primero.
 func TestLaClaveDeDosPersonasEsperaALaRetencionDeCualquiera(t *testing.T) {
+	t.Parallel()
 	for _, retenida := range []string{"ana", "bea"} {
 		t.Run(retenida, func(t *testing.T) {
 			h := pgtest.New(t, db.Migrations, db.MigrationsDir)
@@ -361,6 +367,7 @@ func TestLaClaveDeDosPersonasEsperaALaRetencionDeCualquiera(t *testing.T) {
 // retención con el nombre de ahora. Antes la buscaba con «acme» y, al no
 // encontrarla, borraba lo retenido.
 func TestLoRetenidoNoSeBorraTrasCambiarDeNombre(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := t.Context()
 	admin := h.PoolSinRLS(t)
@@ -405,6 +412,7 @@ func TestLoRetenidoNoSeBorraTrasCambiarDeNombre(t *testing.T) {
 // Tras el cambio de nombre, un fichero del nombre nuevo que usa la misma clave
 // relativa (lo copió la fusión sin mover el objeto) la sigue usando: no se borra.
 func TestLaClavePropiaEnUsoEnElNombreNuevoNoSeBorra(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := t.Context()
 	admin := h.PoolSinRLS(t)
@@ -437,6 +445,7 @@ func TestLaClavePropiaEnUsoEnElNombreNuevoNoSeBorra(t *testing.T) {
 // sigue frenando. Con la 0051 el barrido quitaba esas filas al olvidarla y, al
 // volver la clave, la borraba sin preguntar por la retención.
 func TestLaRetencionSigueMandandoTrasReutilizarLaClave(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := t.Context()
 	admin := h.PoolSinRLS(t)

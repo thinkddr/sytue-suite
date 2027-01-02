@@ -51,6 +51,8 @@ type pildora struct {
 	// dosLineas: la hora y el título van en un párrafo de hasta dos líneas, la segunda
 	// bajo la hora, en vez de cortarse en «08:00 Reunión s…» (`dosLineas` de la web).
 	dosLineas bool
+	// titulo es el resumen entero al dejar el ratón encima, si va cortado.
+	titulo alPasar
 }
 
 var _ fyne.Widget = (*pildora)(nil)
@@ -61,6 +63,7 @@ var _ fyne.Widget = (*pildora)(nil)
 func nuevaPildora(m *Mes, o Ocurrencia, _ tema.Variante) *pildora {
 	p := &pildora{m: m, o: o}
 	p.AlPulsar = func() {
+		p.titulo.cerrar()
 		if m.AlAbrir != nil {
 			m.AlAbrir(o, p) // la píldora es el ancla de la vista rápida
 		}
@@ -79,6 +82,7 @@ func nuevaPildoraMes(m *Mes, o Ocurrencia, v tema.Variante) (*pildora, fyne.Canv
 	}
 	a := &pildoraArrastrable{pildora{m: m, o: o}}
 	a.AlPulsar = func() {
+		a.titulo.cerrar()
 		if m.AlAbrir != nil {
 			m.AlAbrir(o, a)
 		}
@@ -110,7 +114,7 @@ func (p *pildora) hora() string {
 // por debajo de 640 ya no es esta rejilla: es el mes del teléfono (vistamescompacta.go).
 func estrecha(o fyne.CanvasObject) bool {
 	if c := fyne.CurrentApp().Driver().CanvasForObject(o); c != nil {
-		return c.Size().Width < ui.CorteSM
+		return ui.AreaUtil(c).Width < ui.CorteSM
 	}
 	return false
 }
@@ -320,6 +324,11 @@ func (r *pildoraRenderer) Refresh() {
 		tx.Refresh()
 	}
 	r.aro.Ver(r.p.Enfocado())
+	visto := []string{r.texto.Text}
+	if !r.resto.Hidden {
+		visto = append(visto, r.resto.Text)
+	}
+	r.objetos = r.p.titulo.poner(r.objetos, r.p.Encima(), siCortado(r.p.resumen(), visto...), r.p.Size())
 }
 
 // colorDe es el color con que se pinta el de un calendario o un evento: su tono de la

@@ -22,6 +22,7 @@ import (
 )
 
 func TestSharedMailboxDeliveryAndACL(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -94,6 +95,7 @@ func TestSharedMailboxDeliveryAndACL(t *testing.T) {
 }
 
 func TestSharedSendIdentityAndRevoke(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -131,6 +133,7 @@ func TestSharedSendIdentityAndRevoke(t *testing.T) {
 }
 
 func TestDelegationOfPersonalMailbox(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -157,6 +160,7 @@ func TestDelegationOfPersonalMailbox(t *testing.T) {
 }
 
 func TestSharedACLTenantIsolation(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

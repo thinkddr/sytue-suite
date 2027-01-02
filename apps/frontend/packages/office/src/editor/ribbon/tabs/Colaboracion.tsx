@@ -27,6 +27,7 @@ import { MenuHistorial } from '../../HistorialVersiones';
 import { RibbonButton, RibbonGroup, RibbonSeparator } from '../primitives';
 import { RibbonPopover } from '../emergente';
 import { AutocorreccionCuerpo } from '../docus/cuerpos';
+import { ProtegerSeccionCuerpo } from '../docus/ProtegerSeccion';
 import { readSheetCellAnchor } from '../../sheets/mando';
 
 /** Receta de foco visible del blueprint (§0.6): nunca outline:none sin reemplazo. */
@@ -155,6 +156,17 @@ export function ColaboracionTab({ ctx }: { ctx: EditorContext }): JSX.Element {
       .catch(() => toast.notify({ tone: 'danger', title: t('versions.saveError') }));
   };
 
+  const accesibilidad = (
+    <RibbonButton
+      commandId="accessibilityCheck"
+      icon="accessibility"
+      active={ctx.ui.panel === 'accesibilidad'}
+      onAction={() =>
+        ctx.setUi({ panel: ctx.ui.panel === 'accesibilidad' ? null : 'accesibilidad' })
+      }
+    />
+  );
+
   return (
     <>
       <RibbonGroup label={t('group.comments')}>
@@ -205,13 +217,20 @@ export function ColaboracionTab({ ctx }: { ctx: EditorContext }): JSX.Element {
               clase="w-80 max-w-[calc(100vw-16px)]"
               render={() => <AutocorreccionCuerpo ctx={ctx} />}
             />
+            <RibbonPopover
+              commandId="sectionProtect"
+              icon="lock"
+              label={t('section.protect')}
+              clase="w-80 max-w-[calc(100vw-16px)]"
+              render={({ close }) => <ProtegerSeccionCuerpo ctx={ctx} close={close} />}
+            />
+            {accesibilidad}
             <RibbonButton
-              commandId="accessibilityCheck"
-              icon="accessibility"
-              active={ctx.ui.panel === 'accesibilidad'}
-              onAction={() =>
-                ctx.setUi({ panel: ctx.ui.panel === 'accesibilidad' ? null : 'accesibilidad' })
-              }
+              commandId="readAloud"
+              icon="volume"
+              active={ctx.ui.leyendo === true}
+              disabled={ctx.stats.words === 0}
+              onAction={() => ctx.setUi({ leyendo: !ctx.ui.leyendo })}
             />
             {/* Abre el panel de revisión (aceptar/rechazar cambio a cambio + navegar). */}
             <RibbonButton
@@ -220,6 +239,12 @@ export function ColaboracionTab({ ctx }: { ctx: EditorContext }): JSX.Element {
               label={t(ctx.ui.panel === 'revision' ? 'review.panelHide' : 'review.panel')}
               active={ctx.ui.panel === 'revision'}
               onAction={() => ctx.setUi({ panel: ctx.ui.panel === 'revision' ? null : 'revision' })}
+            />
+            <RibbonButton
+              commandId="compareDocuments"
+              icon="compare"
+              disabled={offline || ctx.soloLectura}
+              onAction={() => ctx.setUi({ comparar: true })}
             />
             <RibbonButton
               commandId="acceptAllChanges"
@@ -233,6 +258,13 @@ export function ColaboracionTab({ ctx }: { ctx: EditorContext }): JSX.Element {
             />
           </RibbonGroup>
 
+          <RibbonSeparator />
+        </>
+      )}
+
+      {ctx.kind === 'presentation' && (
+        <>
+          <RibbonGroup label={t('group.review')}>{accesibilidad}</RibbonGroup>
           <RibbonSeparator />
         </>
       )}

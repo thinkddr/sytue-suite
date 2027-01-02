@@ -7,6 +7,7 @@ import (
 )
 
 func TestMailDraftRevisionRetainsIntentAndSourceInTheirRespectiveRegistries(t *testing.T) {
+	t.Parallel()
 	if !slices.Contains(PrivateJournalNamespaces("mail"), MailDraftRevisionNamespace) || !slices.Contains(AllPrivateJournalNamespaces(), MailDraftRevisionNamespace) {
 		t.Fatal("admitted draft revisions escaped retained work ownership")
 	}

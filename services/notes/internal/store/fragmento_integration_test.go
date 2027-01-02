@@ -18,6 +18,7 @@ import (
 // El fragmento de un resultado trae LO BUSCADO aunque esté al final de una nota larga, y
 // sin las entidades del HTML: antes eran las 200 primeras letras, con `&nbsp;` dentro.
 func TestElFragmentoTraeLoBuscado(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

@@ -5,7 +5,6 @@ package rooms
 
 import (
 	"image/color"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -19,6 +18,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -60,7 +60,7 @@ var Comandos = []Comando{
 
 // reComando es `COMMAND_RE`: «/» y una LETRA al principio absoluto, para que «//x» o
 // «/ x» se envíen como texto.
-var reComando = regexp.MustCompile(`^/([a-zA-Z][\w-]*)\s?([\s\S]*)$`)
+var reComando = expresion.Perezosa(`^/([a-zA-Z][\w-]*)\s?([\s\S]*)$`)
 
 // TipoComando dice qué es lo escrito: nada (texto normal), un integrado, uno de
 // servidor o uno que no existe.
@@ -113,7 +113,7 @@ func Encoger(s string) string {
 // Emote es el cuerpo de «/me»: se guarda así y el historial lo pinta «* Autor acción».
 func Emote(s string) string { return "/me " + strings.TrimSpace(s) }
 
-var reEmote = regexp.MustCompile(`^/me\s+([\s\S]+)$`)
+var reEmote = expresion.Perezosa(`^/me\s+([\s\S]+)$`)
 
 // AccionDeEmote es `parseEmote`: la acción de un «/me …», o "" si no lo es.
 func AccionDeEmote(cuerpo string) string {
@@ -138,10 +138,10 @@ const (
 )
 
 var (
-	reMencionAqui    = regexp.MustCompile(`(^|\s)@([^\s@]*)$`)
-	reCanalAqui      = regexp.MustCompile(`(^|\s)#([^\s#]*)$`)
-	reEmojiAqui      = regexp.MustCompile(`(^|\s):([a-z0-9_+-]{2,})$`)
-	reComandoEnCurso = regexp.MustCompile(`(?i)^/([a-z0-9-]*)$`)
+	reMencionAqui    = expresion.Perezosa(`(^|\s)@([^\s@]*)$`)
+	reCanalAqui      = expresion.Perezosa(`(^|\s)#([^\s#]*)$`)
+	reEmojiAqui      = expresion.Perezosa(`(^|\s):([a-z0-9_+-]{2,})$`)
+	reComandoEnCurso = expresion.Perezosa(`(?i)^/([a-z0-9-]*)$`)
 )
 
 // Disparador es `refreshTrigger`: «/palabra» con el texto entero gana; si no, lo que

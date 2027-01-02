@@ -9,6 +9,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -288,20 +289,25 @@ func telefonoIlegible(t *testing.T, e *EscenaDePrueba, sinEpoca bool) (desbloque
 		return auth.Tokens{}, errors.New("errSecInteractionNotAllowed")
 	}
 	e.Bloquear(true)
-	return func() {
-		cargarAlmacen = antes
-		for f, crudo := range guardados {
-			ruta := filepath.Join(dir, f)
-			if err := os.RemoveAll(ruta); err != nil {
-				t.Fatal(err)
+	var una sync.Once
+	desbloquear = func() {
+		una.Do(func() {
+			cargarAlmacen = antes
+			for f, crudo := range guardados {
+				ruta := filepath.Join(dir, f)
+				if err := os.RemoveAll(ruta); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(ruta, crudo, 0o600); err != nil {
+					t.Fatal(err)
+				}
 			}
-			if err := os.WriteFile(ruta, crudo, 0o600); err != nil {
-				t.Fatal(err)
-			}
-		}
-		llavero.empezar(nil)
-		e.Bloquear(false)
+			llavero.empezar(nil)
+			e.Bloquear(false)
+		})
 	}
+	t.Cleanup(desbloquear)
+	return desbloquear
 }
 
 // TestLanzadaEnFrioBloqueadaNoBorraLosWidgets es el lanzamiento en frío que iOS hace
@@ -414,6 +420,41 @@ func TestElVigilanteNoVaciaLaSesionTrasFaceID(t *testing.T) {
 	esperarEscena(t, &cargada)
 	if !s.Estado().Dentro() {
 		t.Fatal("verificado Face ID, la app ha abierto fuera: ganó la lectura retenida del vigilante")
+	}
+}
+
+func TestEscenaDuranteAbrirRecuperaElLlaveroAntesDeCargar(t *testing.T) {
+	aparte(t)
+	app := test.NewApp()
+	defer app.Quit()
+	escena := &EscenaDePrueba{}
+	escena.Bloquear(true)
+	leer := cargarAlmacen
+	t.Cleanup(func() { cargarAlmacen = leer })
+	var lecturas atomic.Int32
+	cargarAlmacen = func(*auth.AlmacenSesion) (auth.Tokens, error) {
+		// Fallan la migración y la lectura de respaldo. La primera escena
+		// llega cuando la segunda ya ha fallado pero Abrir aún no lo sabe.
+		n := lecturas.Add(1)
+		if n == 2 {
+			escena.Bloquear(false)
+			escena.Conectar()
+		}
+		if n <= 2 {
+			return auth.Tokens{}, errors.New("errSecInteractionNotAllowed")
+		}
+		return auth.Tokens{Access: "a1", Refresh: "r1", Subject: "ana", Expiry: time.Now().Add(time.Hour)}, nil
+	}
+
+	s := Abrir(appSinEscena{widgetApp{app}, escena}, "sytue.eu")
+	var cargada, dentroAlCargar atomic.Bool
+	s.CuandoHayaEscena(func() {
+		dentroAlCargar.Store(s.Estado().Sujeto == "ana")
+		cargada.Store(true)
+	})
+	esperarEscena(t, &cargada)
+	if !dentroAlCargar.Load() || s.fueIlegibleAlAbrir() {
+		t.Fatal("la primera pantalla se abrió antes de recuperar la cuenta del llavero")
 	}
 }
 

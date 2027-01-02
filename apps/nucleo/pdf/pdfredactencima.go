@@ -304,8 +304,8 @@ func (t textoEncima) componer(x EncimaRedaccion) (float64, []string) {
 	for p := range strings.FieldsSeq(texto) {
 		palabra = max(palabra, t.letra.ancho(p, 1))
 	}
-	if tope := min(maxTamanoAjustado, t.ancho/max(palabra, 1e-6)); tope >= minTamanoEntero {
-		if tam, lineas, ok := t.ajustar(texto, minTamanoEntero, tope); ok {
+	if tope := min(maxTamanoAjustado, t.ancho*(1-1e-9)/max(palabra, 1e-6)); tope >= minTamanoAjustado {
+		if tam, lineas, ok := t.ajustar(texto, minTamanoAjustado, tope); ok {
 			return tam, lineas
 		}
 	}

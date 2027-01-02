@@ -1,16 +1,20 @@
 Mesélje el a történetet; a dia lépést tart.
 
-• Bemutatótémák a szervezete arculatával.
-• Előadói nézet jegyzetekkel és a következő diával.
-• Képek, alakzatok, diagramok és SmartArt.
+• Egyéni témák, elrendezések és diaminták a szervezete arculatával.
+• Előadói nézet jegyzetekkel, lézermutatóval, élő tollal és Cast-közvetítéssel.
+• 62 alakzat, egyéni vektorösszevonás, effektusok, diagramok, SmartArt és egyenletek.
 • Exportálás ODP, PPTX és PDF formátumba; PowerPoint-fájlok megnyitása.
-• Témák és paletták a szervezete márkájához igazítva.
-• Vászon alakzatokkal, képekkel, diagramokkal, SmartArttal és összekötőkkel.
-• Teljes képernyős bemutatás előadói nézettel és jegyzetekkel.
-• Valós idejű együttműködés jelenléttel és megjegyzésekkel.
-• Diák hátterekkel, plakátokkal és elrendezésekkel.
-• Exportálás ODP, PPTX és PDF formátumba.
-• PowerPoint-fájlok megnyitása a Drive-ból.
-• Automatikus mentés verziókkal.
+• Egyéni témák és paletták a szervezete arculatával, egyéni diaelrendezések, diaminta-szerkesztés és kontrasztfigyelmeztetések.
+• 62 Office-alakzat sárga fogantyúkkal, egyéni alakzat-összevonás és szabadkézi rajzolás, színátmenetek, SmartArt, diagramok, összekötők és egyenletek.
+• Vizuális effektusok alakzatokon, képeken és szövegen: külső és belső árnyék, ragyogás, lágy élek, tükröződés, térhatás, szövegeffektusok, vágás/csere és fényerő/kontraszt/átszínezés.
+• 24 stílusú táblázatgaléria, elnevezett szakaszok a diasorban, vázlatnézet és diák újrahasználata más bemutatókból szakaszokkal és megjegyzésekkel együtt.
+• Beágyazott videó és hang alkalmazáson belüli vágással, többnyelvű WebVTT-feliratok és diánkénti hangalámondás.
+• Egyéni diavetítések, időzítések próbája, animációk és áttűnések (törlés, fedés, felfedés, osztás, doboz) időtartammal és késleltetéssel.
+• Élő bemutatás a Sytue Caston keresztül, a közvetítés ütemezésével és az aktív dia szinkronizálásával.
+• Valós idejű együttműködés jelenléttel, diához rögzített megjegyzésekkel, teljes bemutatóra kiterjedő visszavonással/újra végrehajtással és közvetlen hívásokkal.
+• Diák, objektumok vagy a diaminta védelme szerkesztés ellen, jelszóval vagy anélkül.
+• Akadálymentesség-ellenőrző a diákra és a diamintára, keresés és csere az előadói jegyzetekben, valamint emlékeztetők vagy jegyzetoldalak nyomtatása.
+• Exportálás ODP, PPTX és PDF formátumba; PowerPoint- és Impress-fájlok megnyitása a Drive-ból.
+• Automatikus mentés teljes verzióelőzményekkel.
 
 Titkosítás átvitel közben (TLS 1.3). A Sytue infrastruktúrája az EU-ban található. A külső szolgáltatások helye a szolgáltatójuktól függ.

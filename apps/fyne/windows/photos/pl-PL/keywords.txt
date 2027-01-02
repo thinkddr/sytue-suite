@@ -1,0 +1,7 @@
+EXIF
+album
+editor
+LUT
+Zdjęcia
+albumy
+edycja

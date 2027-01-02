@@ -7,6 +7,7 @@ import (
 )
 
 func TestAcceptedObjectUsesRetainedRevisionAcrossNewHeadAndDevice(t *testing.T) {
+	t.Parallel()
 	snapshot, err := LoadCatalog(t.Context(), catalogPortFixture(), catalogScope)
 	if err != nil {
 		t.Fatal(err)
@@ -23,6 +24,7 @@ func TestAcceptedObjectUsesRetainedRevisionAcrossNewHeadAndDevice(t *testing.T) 
 }
 
 func TestAcceptedObjectRejectsForgedReferenceWrongScopeAndDuplicateRevision(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"scope", "missing-reference", "foreign-room", "wrong-object", "wrong-revision", "duplicate-revision"} {
 		t.Run(fault, func(t *testing.T) {
 			snapshot, err := LoadCatalog(t.Context(), catalogPortFixture(), catalogScope)
@@ -60,6 +62,7 @@ func TestAcceptedObjectRejectsForgedReferenceWrongScopeAndDuplicateRevision(t *t
 }
 
 func TestAcceptedAtomicObjectUsesOnlyCommittedHistory(t *testing.T) {
+	t.Parallel()
 	orphan, err := LoadAtomicCatalog(t.Context(), atomicTestPort(t, 1, false), catalogScope)
 	if err != nil {
 		t.Fatal(err)
@@ -92,6 +95,7 @@ func TestAcceptedAtomicObjectUsesOnlyCommittedHistory(t *testing.T) {
 }
 
 func TestAcceptedAtomicObjectRejectsMismatchAndReturnsOwnedData(t *testing.T) {
+	t.Parallel()
 	snapshot, err := LoadAtomicCatalog(t.Context(), atomicTestPort(t, 1, true), catalogScope)
 	if err != nil {
 		t.Fatal(err)
@@ -139,6 +143,7 @@ func TestAcceptedAtomicObjectRejectsMismatchAndReturnsOwnedData(t *testing.T) {
 }
 
 func TestSameAtomicCatalogIncludesRawPagesAndCommittedHistory(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"none", "binding", "entry", "page", "history", "heads", "batches"} {
 		t.Run(fault, func(t *testing.T) {
 			before, err := LoadAtomicCatalog(t.Context(), atomicTestPort(t, 1, true), catalogScope)

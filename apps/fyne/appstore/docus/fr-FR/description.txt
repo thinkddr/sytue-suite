@@ -1,16 +1,22 @@
-Coédition en temps réel
+Documents en coédition temps réel, mise en page complète et formats ouverts.
 
-• Tout est enregistré dans votre Drive européen.
-• Édition collaborative en temps réel, avec présence et sans se marcher dessus.
-• Un ruban à onglets : Accueil, Insertion, Références, Publipostage et Révision.
-• Tableaux, images, formes, SmartArt, graphiques, symboles et filigranes.
-• Références : table des matières, notes de bas de page, citations et bibliographie.
-• Publipostage : fusion de données pour lettres et étiquettes.
-• Commentaires en fil, révision des modifications et versions.
-• Assistant IA optionnel pour réécrire, traduire ou résumer, seulement si votre organisation l’active.
-• Export en ODT, DOCX et PDF ; ouverture des fichiers Word depuis Drive.
-• En-têtes, pieds de page, numérotation et blocs réutilisables.
-• Enregistrement automatique dans votre Drive européen, avec historique.
-• Téléchargez depuis la page d’accueil en PDF, HTML, Markdown, OpenDocument ou Microsoft Office.
+• Écrivez à plusieurs, avec présence en direct, commentaires en fil et suivi des modifications.
+• Styles personnalisés, sections de page, équations, dessins et références.
+• Modèles d’organisation, thèmes de marque et export accessible PDF/UA-1.
+• Ouvrez vos fichiers Word et OpenDocument ; tout est enregistré dans votre Drive européen.
+• Édition collaborative en temps réel avec présence en direct, panneau Activité et appels vocaux ou vidéo directs depuis le document.
+• Ruban à onglets : Accueil, Insertion, Mise en page, Références, Publipostage et Révision.
+• Styles de paragraphe et de caractère personnalisés, petites capitales, espacement des lettres, bordures et trames, styles de soulignement, double barré et effets de texte.
+• Mise en page complète : sections avec formats et marges propres, en-têtes et pieds de page première/paires, pages de garde, lettrines, numéros de ligne, césure automatique et marques invisibles (¶).
+• Éditeur de dessin vectoriel, 62 formes Office (28 avec poignées jaunes et dégradés), SmartArt, graphiques, zones de texte avec habillage et réglages luminosité/contraste/recoloration.
+• Tableaux avec galerie de 24 styles, tri, conversion texte-tableau et tableau-texte, plus rapports Power BI intégrés.
+• Éditeur d’équations, signets, liens internes, plan pliable, tables des matières, des illustrations et des tableaux, notes de bas de page et citations MLA, Chicago, ISO 690 et IEEE.
+• Publipostage : fusion de données pour lettres, enveloppes et étiquettes.
+• Commentaires en fil, suivi des modifications, comparaison côte à côte de versions et sections protégées par personne.
+• Modèles d’organisation versionnés, blocs réutilisables, thèmes de marque actualisables en un clic et liens publics avec mot de passe et expiration.
+• Assistant IA optionnel pour réécrire, traduire ou résumer, uniquement si votre organisation l’active.
+• Export en ODT, DOCX, PDF/UA-1 accessible, HTML et Markdown ; ouverture des fichiers Word et OpenDocument depuis Drive.
+• En-têtes, pieds de page, numérotation personnalisée, symboles et filigranes.
+• Enregistrement automatique dans votre Drive européen, avec historique complet des versions.
 
 Chiffrement en transit (TLS 1.3). L’infrastructure de Sytue se trouve dans l’UE. La localisation des services externes dépend de leur fournisseur.

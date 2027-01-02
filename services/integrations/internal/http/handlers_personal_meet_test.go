@@ -28,7 +28,7 @@ func TestPersonalMeetNeverChoosesAnArbitraryOrPendingAccount(t *testing.T) {
 		{name: "no consent", accounts: []domain.AppInstance{draft}, code: "meeting_not_connected"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			id, err := personalMeetAccount(tc.accounts, tc.requested)
+			id, err := personalMeetAccount(tc.accounts, tmplGoogleMeet, tc.requested)
 			if tc.code != "" {
 				if err == nil || httpx.AsError(err).Code != tc.code || id != "" {
 					t.Fatalf("selected %q, error %v", id, err)

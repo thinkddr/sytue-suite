@@ -163,7 +163,7 @@ func (r *Repository) prepareRecipeContent(ctx context.Context, raw, captured []b
 	set := recipeRenditions{Version: 1, Asset: row.AssetID, Fingerprint: row.Fingerprint, Files: map[model.Variante]records.RetainedFile{}}
 	sides, variants := renditionSides()
 	pngOutput := strings.EqualFold(origin.Asset.MediaType, "image/png") || strings.HasSuffix(strings.ToLower(origin.Asset.Name), ".png")
-	err = photorender.Derivar(ctx, func(ctx context.Context) ([]byte, error) { return r.capturedOriginal(ctx, origin) }, model.OrientacionDe(origin.Asset.Orientation), row.Recipe, pngOutput, sides, func(side int, format, _ string, encoded []byte) error {
+	err = photorender.Derivar(r.withPhotos(ctx), func(ctx context.Context) ([]byte, error) { return r.capturedOriginal(ctx, origin) }, model.OrientacionDe(origin.Asset.Orientation), row.Recipe, pngOutput, sides, func(side int, format, _ string, encoded []byte) error {
 		variant := variants[side]
 		file, err := r.stageRendition(ctx, origin.Operation, target, row.AssetID, row.Fingerprint, variant, format, encoded)
 		if err != nil {

@@ -5,6 +5,7 @@ package pdf
 
 import (
 	"cmp"
+	"encoding/json"
 	"fmt"
 	"math"
 	"strconv"
@@ -35,11 +36,14 @@ const (
 //   - varias: paginas (vacío, todas), porhoja (2, 4, 6, 8, 9 o 16) y folleto ("1").
 //   - poster: paginas, escala (en tanto por ciento, 200 sin decirlo), papel («ancho,alto» en
 //     puntos; vacío, el de la página), solape (en puntos), marcas ("1") y rotulo.
-//   - imprimir: paginas e imagen ("1", cada página pintada, para la impresora que no la saca bien).
+//   - imprimir: paginas o marcadores (índices 0-based en preorden, lista «0,2» o JSON «[0,2]»),
+//     imagen ("1"/"true", cada página pintada), marcas ("1"/"true", corte y sangrado),
+//     sangrado (mm, 0-50) y sobreimpresion ("1"/"true", simula la sobreimpresión CMYK/tintas).
 //
 // Las tres últimas llevan además anotaciones (QueSeImprime).
 var PageLayoutFields = []string{
 	"paginas", "invertir", "corte", "columnas", "filas", "derecha", "porhoja", "folleto", "escala", "papel", "solape", "marcas", "rotulo", "anotaciones", "imagen",
+	"sangrado", "sobreimpresion", "marcadores",
 }
 
 // IsPageLayout dice si `op` es una de esas operaciones.
@@ -49,6 +53,25 @@ func IsPageLayout(op string) bool {
 		return true
 	}
 	return false
+}
+
+// campoSi interpreta una casilla booleana de formulario («1» o «true»).
+func campoSi(v string) bool {
+	s := strings.TrimSpace(v)
+	return s == "1" || strings.EqualFold(s, "true")
+}
+
+// indicesDeMarcadores lee índices 0-based de marcadores: lista «0,2» o JSON «[0,2]».
+func indicesDeMarcadores(raw string) ([]int, error) {
+	s := strings.TrimSpace(raw)
+	if strings.HasPrefix(s, "[") {
+		var indices []int
+		if err := json.Unmarshal([]byte(s), &indices); err != nil {
+			return nil, inputError(`"marcadores" must be a list of bookmark indices.`)
+		}
+		return indices, nil
+	}
+	return ParseNonNegativeIndices(s)
 }
 
 // ApplyPageLayout recompone las páginas de `docs` según `op`.
@@ -108,12 +131,38 @@ func ApplyPageLayout(op string, fields map[string]string, docs ...*PDFDoc) ([]by
 		o.Paginas, o.Ver = elegidas, ver
 		return PosterPDF(doc, o)
 	case PagePrint:
-		if fields["imagen"] == "1" {
-			return ComoImagenParaImprimirPDF(doc, elegidas, ver)
-		}
-		return ParaImprimirPDF(doc, elegidas, ver)
+		return aplicarImprimir(doc, elegidas, ver, fields)
 	}
 	return nil, inputError(fmt.Sprintf("Unknown op: %q.", op))
+}
+
+func aplicarImprimir(doc *PDFDoc, elegidas []int, ver QueSeImprime, fields map[string]string) ([]byte, error) {
+	if raw := strings.TrimSpace(fields["marcadores"]); raw != "" {
+		if strings.TrimSpace(fields["paginas"]) != "" {
+			return nil, inputError("Specify either paginas or marcadores, not both.")
+		}
+		indices, err := indicesDeMarcadores(raw)
+		if err != nil {
+			return nil, err
+		}
+		if elegidas, err = PaginasDeMarcadores(doc, indices); err != nil {
+			return nil, err
+		}
+	}
+	sangrado, err := numeroHasta(fields, "sangrado", maxSangre)
+	if err != nil {
+		return nil, err
+	}
+	printOpts := OpcionesImprimir{
+		Ver:            ver,
+		Marcas:         campoSi(fields["marcas"]),
+		Sangrado:       sangrado,
+		Sobreimpresion: campoSi(fields["sobreimpresion"]),
+	}
+	if campoSi(fields["imagen"]) {
+		return ComoImagenParaImprimirConOpcionesPDF(doc, elegidas, printOpts)
+	}
+	return ParaImprimirConOpcionesPDF(doc, elegidas, printOpts)
 }
 
 // opcionesDePoster lee las de los campos de una petición.

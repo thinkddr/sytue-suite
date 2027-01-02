@@ -150,7 +150,8 @@ function Separada({
   }, []);
 
   // Las que no se ven se sueltan: a este tamaño, cada una son decenas de megas.
-  const escala = zoom * (window.devicePixelRatio || 1);
+  // Tope de escala para que ampliar hasta 6400 % no pida bitmaps descomunales.
+  const escala = Math.min(8, zoom * (window.devicePixelRatio || 1));
   useEffect(() => {
     if (!seVe) return;
     return () => {

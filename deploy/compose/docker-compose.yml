@@ -394,7 +394,7 @@ services:
   # Esta imagen ya está en el catálogo (`managed-http-task`), espejada y firmada,
   # así que el cambio quita una dependencia de terceros en vez de añadirla.
   minio-init:
-    image: alpine/curl:8.24.0@sha256:4ad24d80f9df9753fcb9fc88242bb74b9144b42cfd06ef5d564a3a6a00095d66
+    image: alpine/curl:8.24.0@sha256:c0385d58fcf456154d1fb1570dcccc4447bd2ca73c4130f2ecb85a37a5af53ac
     networks: [backend]
     depends_on:
       s3:
@@ -690,7 +690,7 @@ services:
       SYTUE_DOCS_DATABASE_URL: "postgres://${DOCS_DB_USER:-sytue_docs}:${DOCS_DB_PASSWORD}@postgres:5432/${DOCS_DB_NAME:-sytue_docs}?sslmode=disable"
       # Conector de datos externos (Power Query): clave AES-256 (base64 de 32 bytes) que
       # cifra las credenciales at-rest. Sin ella el conector rechaza las conexiones con
-      # credenciales (el servicio arranca igual). Ver services/docs/internal/connectors.
+      # credenciales (el servicio arranca igual). Ver platform/pkg/connectors.
       SYTUE_DOCS_SECRET_ENC_KEY: ${DOCS_SECRET_ENC_KEY:-}
       # URL interna del Sytue Integration Gateway (orígenes de datos «gateway» en Sheets).
       # Config de SERVICIO (no de usuario): docs no reenvía el JWT a un host arbitrario.
@@ -1157,6 +1157,8 @@ services:
       PORT: "8102"
       DATABASE_URL: "postgres://${BASES_DB_USER:-sytue_bases}:${BASES_DB_PASSWORD}@postgres:5432/${BASES_DB_NAME:-sytue_bases}?sslmode=disable"
       PUBLIC_URL: https://bases.sytue.localhost
+      # Cifra las credenciales de los orígenes de datos externos (32 bytes en base64).
+      SECRET_ENC_KEY: ${BASES_SECRET_ENC_KEY:-}
       HUB_BASE_URL: http://hub:8092
       ID_BASE_URL: http://id:8081
     depends_on:

@@ -21,7 +21,6 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
-	"git.sytue.eu/sytue/one/apps/nucleo/sistema/voz"
 )
 
 /*
@@ -42,7 +41,7 @@ func (p *Pantalla) Abrir(doc *Documento) {
 	if p.PreguntarSiHayRespuestas(func() { p.Abrir(doc) }) {
 		return
 	}
-	if p.callar != nil {
+	if p.barra.Leyendo {
 		p.Callar()
 	}
 	p.dejarDocumento()
@@ -54,6 +53,7 @@ func (p *Pantalla) Abrir(doc *Documento) {
 		p.dialogo.cerrar()
 	}
 	p.barra.reiniciar()
+	p.reiniciarMedicion()
 	p.panel, p.PanelAbierto, p.DosPaginas, p.Zoom, p.tipoCampo = nil, false, false, 1, "texto"
 	p.doc = doc
 	p.Contenido, p.visor, p.hojas, p.textos = nil, nil, nil, nil
@@ -98,7 +98,9 @@ func (p *Pantalla) enviarClave(c string) { p.cargar(c) }
 
 // cargar es `cargar` de `PdfApp.tsx`: pide el contenido; si el documento pide una
 // contraseña, abre su formulario en vez de un aviso rojo.
-func (p *Pantalla) cargar(clave string) {
+func (p *Pantalla) cargar(clave string) { p.cargarCon(clave, nil) }
+
+func (p *Pantalla) cargarCon(clave string, trasLeer func(*Contenido)) {
 	doc := p.doc
 	if doc == nil {
 		return
@@ -123,42 +125,52 @@ func (p *Pantalla) cargar(clave string) {
 			if !vigente() {
 				return
 			}
-			if err != nil {
-				switch {
-				case api.PDFPideClave(err):
-					// La web no dice nada más: vuelve a enseñar el formulario, con el
-					// error que hubiera (ninguno, porque `cargar` lo limpia).
-					p.PideClave, p.ErrorClave = true, p.Error
-				case api.PDFPideCertificado(err):
-					p.PideCertificado, p.ErrorClave = true, p.Error
-				default:
-					p.Estado, p.Error = p.estadoDeError(err), p.mensajeDeError(err, "pdf.error.open")
-				}
-				p.Recomponer()
-				return
-			}
-			p.PideClave, p.claveUsada = false, clave
-			p.olvidarCertificado()
-			if len(vistas) > 0 && p.tanda == tanda {
-				escala := p.escala
-				p.olvidarDibujos()
-				p.imagenes, p.escala, p.mismoDibujo = vistas, escala, doc
-				maps.DeleteFunc(p.viejas, func(n int, _ image.Image) bool { return vistas[n] != nil })
-			}
-			p.PonerContenido(c)
-			if p.repasarEn != "" {
-				if p.repasarEn == doc.Ruta() {
-					p.abrirRepaso()
-				}
-				p.repasarEn = ""
-			}
-			if x := p.buscarEn; x != nil {
-				if p.buscarEn = nil; x.ruta == doc.Ruta() {
-					p.buscarEsto(x.busqueda, x.cual)
-				}
-			}
+			p.contenidoCargado(doc, clave, tanda, c, vistas, err, trasLeer)
 		})
 	}()
+}
+
+func (p *Pantalla) contenidoCargado(doc *Documento, clave string, tanda int, c *Contenido, vistas map[int]image.Image, err error, trasLeer func(*Contenido)) {
+	if err != nil {
+		switch {
+		case api.PDFPideClave(err):
+			// La web no dice nada más: vuelve a enseñar el formulario, con el
+			// error que hubiera (ninguno, porque `cargar` lo limpia).
+			p.PideClave, p.ErrorClave = true, p.Error
+		case api.PDFPideCertificado(err):
+			p.PideCertificado, p.ErrorClave = true, p.Error
+		default:
+			p.Estado, p.Error = p.estadoDeError(err), p.mensajeDeError(err, "pdf.error.open")
+		}
+		p.Recomponer()
+		return
+	}
+	p.PideClave, p.claveUsada = false, clave
+	p.olvidarCertificado()
+	if len(vistas) > 0 && p.tanda == tanda {
+		escala := p.escala
+		p.olvidarDibujos()
+		p.imagenes, p.escala, p.mismoDibujo = vistas, escala, doc
+		maps.DeleteFunc(p.viejas, func(n int, _ image.Image) bool { return vistas[n] != nil })
+	}
+	if trasLeer != nil {
+		trasLeer(c)
+	}
+	p.PonerContenido(c)
+	if p.repasarEn != "" {
+		if p.repasarEn == doc.Ruta() {
+			p.abrirRepaso()
+		}
+		p.repasarEn = ""
+	}
+	if x := p.buscarEn; x != nil {
+		if p.buscarEn = nil; x.ruta == doc.Ruta() {
+			if x.pagina > 0 {
+				p.IrA(x.pagina)
+			}
+			p.buscarEsto(x.busqueda, x.cual)
+		}
+	}
 }
 
 // pedirLectura da con qué saber, al llegar, si esa lectura sigue siendo la última que se ha pedido del
@@ -191,15 +203,30 @@ func (p *Pantalla) lasQueSeVen() (desde, hasta int) {
 	return desde, hasta
 }
 
-// pedirLote es `pedirLote`: dibuja las páginas desde `desde` hasta `desde+3` que falten.
-// Una página que el motor no supo dibujar no se reintenta sin fin: se marca y la hoja
-// enseña el hueco.
+// pedirLote es `pedirLote`: dibuja las páginas desde `desde` hasta `desde+3` que falten, o menos si
+// pesan mucho.
 func (p *Pantalla) pedirLote(desde int) {
+	p.pedirHasta(desde, desde+min(paginasLote-1, p.alcance(desde)))
+}
+
+// pedirCerca pide la página que se lee, la de antes y las de después que tocan.
+func (p *Pantalla) pedirCerca(n int) {
+	if p.Contenido == nil {
+		return
+	}
+	a := p.alcance(n)
+	p.pedirHasta(max(1, n-1), n+min(a, paginasAntes))
+	p.pedirHasta(n+paginasAntes, n+a)
+}
+
+// pedirHasta dibuja las que falten de esas. Una página que el motor no supo dibujar no se reintenta
+// sin fin: se marca y la hoja enseña el hueco.
+func (p *Pantalla) pedirHasta(desde, hasta int) {
 	doc := p.doc
 	if doc == nil || p.Contenido == nil {
 		return
 	}
-	hasta := min(desde+paginasLote-1, p.Contenido.Total)
+	hasta = min(hasta, p.Contenido.Total)
 	var faltan []int
 	for n := desde; n <= hasta; n++ {
 		if p.imagenes[n] == nil && !p.fallidas[n] && !p.pidiendo[n] {
@@ -215,16 +242,19 @@ func (p *Pantalla) pedirLote(desde int) {
 	escala, tanda, como := p.escalaDe(faltan[0]), p.tanda, p.comoSeVe()
 	if i := slices.IndexFunc(faltan, func(n int) bool { return p.escalaDe(n) != escala }); i > 0 {
 		faltan = faltan[:i]
-		defer p.pedirLote(desde)
+		defer p.pedirHasta(desde, hasta)
 	}
 	for _, n := range faltan {
 		p.pidiendo[n] = true
 	}
+	if p.pararTanda == nil {
+		p.ctxTanda, p.pararTanda = context.WithCancel(p.ctx)
+	}
+	ctx, parar := context.WithTimeout(p.ctxTanda, plazo)
 	go func() {
-		ctx, parar := context.WithTimeout(p.ctx, plazo)
 		defer parar()
 		imgs, err := doc.Vistas(ctx, faltan[0], faltan[len(faltan)-1], escala, como)
-		fyne.Do(func() {
+		fyne.Do(func() { //nolint:contextcheck // Lo que se pide al repintar es de la pantalla, no de estos dibujos.
 			defer p.avisarRed()
 			if p.doc != doc || p.tanda != tanda {
 				return
@@ -244,6 +274,7 @@ func (p *Pantalla) pedirLote(desde int) {
 				}
 				p.ponerImagen(n, img)
 			}
+			p.encogerLoLejano()
 		})
 	}()
 }
@@ -335,6 +366,7 @@ func (p *Pantalla) Aplicar(c api.PDFCambio, mensaje string, hecho func(bool)) {
 	if p.guardarAntes(c, mensaje, hecho) {
 		return
 	}
+	antes := p.Contenido
 	p.Trabajando, p.Error = true, ""
 	if p.panel != nil && p.Contenido != nil {
 		p.panel.respuestas().rechazar(nil)
@@ -349,38 +381,54 @@ func (p *Pantalla) Aplicar(c api.PDFCambio, mensaje string, hecho func(bool)) {
 			if p.doc != doc {
 				return
 			}
-			p.Trabajando = false
-			if err != nil && p.preguntarSiInvalidaFirmas(err, c, mensaje, hecho) {
-				return
-			}
-			if err != nil {
-				p.falloAlAplicar(err, hecho)
-				return
-			}
-			p.Aviso = p.avisoDe(c.Op, r, mensaje) + p.avisoDeOculto(c)
-			// La copia se guarda con otro nombre: sin su ruta, el aviso diría que existe
-			// y no habría forma de llegar a ella.
-			p.Copia = ""
-			if r.Copia {
-				p.Copia = doc.RutaDe(r.Fichero)
-				p.contarDudosas(doc, r)
-				// Firmar con una petición pendiente de ESTE PDF la entrega sola, como en la web.
-				if (c.Op == "firmar" || c.Op == "firmar-certificado") && p.peticion != nil {
-					p.entregarFirma(*p.peticion, p.Copia)
-				}
-				p.Recomponer()
-			} else {
-				// El fichero cambió: se vuelve a leer todo.
-				p.textos = nil
-				p.conservarElDibujo(c.Op)
-				p.cargar(p.claveUsada)
-				p.apuntarCambio()
-			}
-			if hecho != nil {
-				hecho(true)
-			}
+			p.cambioAplicado(doc, antes, c, mensaje, r, err, hecho)
 		})
 	}()
+}
+
+func (p *Pantalla) cambioAplicado(doc *Documento, antes *Contenido, c api.PDFCambio, mensaje string, r api.PDFAplicado, err error, hecho func(bool)) {
+	p.Trabajando = false
+	if err != nil && p.preguntarSiInvalidaFirmas(err, c, mensaje, hecho) {
+		return
+	}
+	if err != nil {
+		p.falloAlAplicar(err, hecho)
+		return
+	}
+	p.Aviso = p.avisoDe(c.Op, r, mensaje) + p.avisoDeOculto(c)
+	// La copia se guarda con otro nombre: sin su ruta, el aviso diría que existe
+	// y no habría forma de llegar a ella.
+	p.Copia = ""
+	if r.Copia {
+		p.Copia = doc.RutaDe(r.Fichero)
+		p.contarDudosas(doc, r)
+		// Firmar con una petición pendiente de ESTE PDF la entrega sola, como en la web.
+		if (c.Op == "firmar" || c.Op == "firmar-certificado") && p.peticion != nil {
+			p.entregarFirma(*p.peticion, p.Copia)
+		}
+		p.Recomponer()
+	} else {
+		// El fichero cambió: se vuelve a leer todo.
+		p.recargarTrasCambio(antes, c)
+	}
+	if hecho != nil {
+		hecho(true)
+	}
+}
+
+func (p *Pantalla) recargarTrasCambio(antes *Contenido, c api.PDFCambio) {
+	var trasLeer func(*Contenido)
+	if c.Op == "paginas" && antes != nil {
+		trasLeer = func(despues *Contenido) {
+			if orden := ordenDePaginas(c.Campos, antes.Total, antes.Paginas, despues.Total); orden != nil {
+				p.reordenarCensura(orden)
+			}
+		}
+	}
+	p.textos = nil
+	p.conservarElDibujo(c.Op)
+	p.cargarCon(p.claveUsada, trasLeer)
+	p.apuntarCambio()
 }
 
 // guardarAntes guarda lo escrito en un texto, en el formulario y en los paneles, y luego
@@ -477,6 +525,13 @@ func (p *Pantalla) avisoDe(op string, r api.PDFAplicado, mensaje string) string 
 	}
 	partes = append(partes, p.avisosDelCambio(r.Cabecera)...)
 	partes = append(partes, p.avisoDeLTV(r.Cabecera)...)
+	if s := p.avisoDelSello(r); s != "" {
+		if p.SelloDeTiempo == nil {
+			deCopia = s // ya dice dónde ha quedado
+		} else {
+			partes = append(partes, s)
+		}
+	}
 	if deCopia != "" {
 		partes = append(partes, deCopia)
 	}
@@ -730,67 +785,6 @@ func (p *Pantalla) estadoDeError(err error) editor.Estado {
 	return editor.Error
 }
 
-// leer es «Leer en voz alta» (`leerEnVozAlta` de la web): desde la página que se mira
-// hasta el final —empezar por la 1 obligaría a escuchar lo ya leído—, con la voz del
-// sistema en el idioma de la interfaz (una voz inglesa leyendo español no se entiende).
-// Pulsado otra vez, calla. Sin voz en el sistema lo DICE (`pdf.speak.unsupported`), y
-// un escaneo sin OCR, que no hay texto (`pdf.speak.noText`): callarse se leería como
-// que el botón está roto.
-func (p *Pantalla) leer() {
-	if p.callar != nil {
-		p.Callar()
-		return
-	}
-	p.barra.Leyendo = true
-	p.Recomponer()
-	desde := p.PaginaActual
-	p.cargarTexto(func(paginas [][]Fragmento) {
-		var trozos []string
-		for _, frags := range paginas[min(max(desde-1, 0), len(paginas)):] {
-			if t := TextoParaLeer(frags); t != "" {
-				trozos = append(trozos, t)
-			}
-		}
-		if len(trozos) == 0 {
-			p.barra.Leyendo, p.Aviso, p.Error = false, p.t("pdf.speak.noText"), ""
-			p.Recomponer()
-			return
-		}
-		p.lectura++
-		esta := p.lectura
-		callar, err := p.leerPorFrases(paginas, desde, func() {
-			fyne.Do(func() {
-				// Solo si es ESTA lectura la que acaba: callar y volver a pulsar deja
-				// otra en marcha que no se puede dar por terminada.
-				if p.callar != nil && p.lectura == esta {
-					p.callar, p.barra.Leyendo = nil, false
-					p.Recomponer()
-				}
-			})
-		})
-		if err != nil {
-			p.barra.Leyendo, p.Aviso, p.Error = false, p.t("pdf.speak.unsupported"), ""
-			p.Recomponer()
-			return
-		}
-		p.callar = callar
-	})
-}
-
-// hablar es la voz del sistema; las pruebas la cambian por una que no suena.
-var hablar = voz.Leer
-
-// Callar para la lectura en voz alta, si la hay. Al cambiar de documento o cerrar la
-// ventana TIENE que callarse: la voz del sistema seguiría leyendo sobre otra cosa.
-func (p *Pantalla) Callar() {
-	p.apuntarSitio()
-	if p.callar != nil {
-		p.callar()
-	}
-	p.callar, p.barra.Leyendo = nil, false
-	p.Recomponer()
-}
-
 // Cargar deja la pantalla en «cargando» mientras llega un documento nuevo.
 func (p *Pantalla) Cargar() {
 	p.dejarDocumento()
@@ -832,6 +826,10 @@ func (p *Pantalla) MostrarPortada(pdf *api.PDF, loc i18n.Locale) {
 		}
 	}
 	po.AlCrear, po.AlElegir, po.AlEscanear, po.AlPegar = p.AlCrear, p.AlElegir, p.AlEscanear, p.AlPegar
+	po.AlPlantilla = p.AlPlantilla
+	if po.AlPlantilla == nil && pdf != nil {
+		po.AlPlantilla = func() { p.AbrirPlantilla(pdf) }
+	}
 	po.AlAbrir = func(f api.File) {
 		if p.AlAbrirRuta != nil {
 			ruta := "/" + api.PDFCarpeta + "/" + f.Name

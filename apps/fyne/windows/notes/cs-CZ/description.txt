@@ -1,0 +1,24 @@
+Sešity, deník, úkoly a kreslení perem — šifrované a připravené offline.
+
+• Vnořené sešity, deník, sjednocené úkoly a zobrazení volného plátna, sloupců či seznamu.
+• Blokový editor, kreslení perem a odkazy na Drive, Docus, Calendar, Rooms i další poznámky.
+• Koncové šifrování: váš klíč nikdy neopustí vaše zařízení.
+• Zapisování offline a plná kontrola nad tím, co vstupuje do vyhledávání v sadě.
+• Vnořené sešity s ikonou, barvou, oblíbenými a archivem; čtyři zobrazení: volné plátno, sloupce, seznam a tabule štítků.
+• Denní záznamy se zobrazením dne, týdne a měsíce, „V tento den“ z minulých let, vložený program z Calendar a syntaxe rychlého zápisu.
+• Sjednocené zobrazení Úkolů ze všech sešitů (čekající, hotové, zrušené, odložení, přenos s podúkoly) a opakovaná připomenutí i při zavřené aplikaci.
+• Blokový editor s nabídkami „/“ a „+“: panely, sbalitelné oddíly, stavové štítky, rozhodnutí, data, sloupce, zvýrazněný kód, obrázky a soubory.
+• Kreslení od ruky v jakékoli poznámce pomocí Apple Pencil, S Pen a dalších per (tlak, guma, dvojklepnutí), uložené jako PNG s upravitelnými tahy.
+• Dvanáct typů poznámek: text, úkoly, odkazy, barva, obrázek a živé odkazy na Drive, Docus, Calendar, Rooms a další poznámky.
+• Wiki odkazy „[[“, zmínky „@“, zpětné odkazy, průběžný Markdown, rychlé výpočty „=“, výběr emoji („:“) a úchyty pro přesun nebo převod bloků.
+• Řaditelné tabulky se záhlavím, součty, slučováním buněk a kopírováním/vkládáním CSV, plus zaškrtávací pole ovladatelná bez otevření editoru.
+• Soustředěné psaní: šířka čtení, režim soustředění, cíl slov, obsah, doba čtení, hledání a nahrazování v poznámce či sešitu a vlastní šablony.
+• Nástroje poznámek: slučování poznámek, dělení podle nadpisů, převod zaškrtávacích polí na úkoly, porovnání verzí, ochrana poznámek a kopírování jako Markdown.
+• Viditelnost pro každý sešit: soukromý, osobní, organizace nebo veřejný odkaz.
+• Koncové šifrování pro citlivé sešity odemykané hladce přes Sytue ID, plus zámek při nečinnosti: Sytue je nemůže číst.
+• Sami rozhodujete, které sešity se dostanou do vyhledávání v sadě, s filtry a nedávným hledáním.
+• Exportujte celý sešit nebo jednu poznámku do HTML, PDF, Markdown a dalších formátů; importujte zálohy.
+• Sdílejte poznámku do kanálu Rooms, přetažením nebo vložením vytvářejte poznámky a přesouvejte či duplikujte sešity.
+• Úplná offline fronta zápisu a čtení otevřených sešitů.
+
+Šifrování při přenosu (TLS 1.3). Infrastruktura Sytue je v EU. Umístění externích služeb závisí na jejich poskytovateli.

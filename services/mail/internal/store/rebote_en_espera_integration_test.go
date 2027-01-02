@@ -117,6 +117,7 @@ func ponerEnEstado(ctx context.Context, t *testing.T, h *pgtest.Harness, tenant,
 //     esperando por esa causa y cuenta su intento una vez;
 //   - otra organización no apunta nada, y sin causa o sin rechazados tampoco.
 func TestElRechazoParcialEsperaYSeJuntaConLasHermanas(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	const tenant = "mail-rechazo-parcial"
@@ -248,6 +249,7 @@ func TestElRechazoParcialEsperaYSeJuntaConLasHermanas(t *testing.T) {
 // el ClaimDue de esta versión la reclama a su hora, por delante de lo que venció
 // después que ella.
 func TestLaFilaQueEsperaSuAvisoNoLaReclamaLaVersionAnterior(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	const tenant = "mail-rebote-despliegue"
@@ -311,6 +313,7 @@ func TestLaFilaQueEsperaSuAvisoNoLaReclamaLaVersionAnterior(t *testing.T) {
 // Se baja primero hasta la 0051 (bajarHasta), no con un Steps(-1) a secas, que
 // deshace la última y deja de probar esta en cuanto llega otra.
 func TestLaBajadaDeLa0051SeNiegaConUnaFilaQueEsperaSuAviso(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	const tenant = "mail-rebote-bajada"
@@ -342,6 +345,7 @@ func TestLaBajadaDeLa0051SeNiegaConUnaFilaQueEsperaSuAviso(t *testing.T) {
 // bóveda ya no la reintenta. Ahora la captura contesta ErrPrivateStorageBusy, la
 // cuenta sigue en legacy, y el siguiente cierre la reclama con su causa.
 func TestCongelarNoDejaAtrasUnAvisoPendiente(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	admin := h.PoolSinRLS(t)

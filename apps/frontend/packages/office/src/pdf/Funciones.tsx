@@ -6,7 +6,7 @@
  * la paleta de la suite (⌘K, Alt+Q) lo de la cinta y lo que hay dentro de los diálogos y de
  * los paneles. Fyne: `funciones.go`.
  */
-import { useEffect, useMemo } from 'preact/hooks';
+import { useLayoutEffect, useMemo } from 'preact/hooks';
 import { useUltimo, type IconName } from '@sytue/ui';
 import { useCapaDePaleta, type ComandoDeApp } from '@sytue/shell';
 import type { DocsKey, DocsT } from '../i18n';
@@ -247,6 +247,17 @@ export function funcionesDePdf(actual: () => LoQueManda, t: DocsT): ComandoDeApp
 
   herramientas('inicio', EN_PESTANA.inicio);
   herramientas('anotar', [...EN_PESTANA.anotar, ...MEDIR, ...MAS_MEDIDAS]);
+  const anotar = enCinta('anotar');
+  if (c.onCalibrar) {
+    anotar('pdf.measure.calibrate', () => c.onCalibrar?.(), { apagada, motivo: anotable });
+  }
+  if (c.onGuardarEscala) {
+    anotar('pdf.measure.saveToPage', () => c.onGuardarEscala?.(), { apagada, motivo: anotable });
+  }
+  if (c.onAlcanceEscala && c.total > 1) {
+    anotar('pdf.measure.perPage', () => c.onAlcanceEscala?.('pagina'));
+    anotar('pdf.measure.allPages', () => c.onAlcanceEscala?.('todas'));
+  }
   herramientas('formulario', [...EN_PESTANA.formulario, ...MARCAS]);
 
   herramientas('organizar', EN_PESTANA.organizar);
@@ -285,8 +296,7 @@ export function funcionesDePdf(actual: () => LoQueManda, t: DocsT): ComandoDeApp
   deVer(enCinta('ver'), m, t);
 
   const panel = poner(t('pdf.panel.title'));
-  for (const [id, clave] of PANELES)
-    if (id !== 'asistente' || !sin) panel(clave, () => m.onPanel(id));
+  for (const [id, clave] of PANELES) panel(clave, () => m.onPanel(id));
   panel('pdf.press', m.onImprenta, { apagada });
   panel('pdf.actions.doc.title', m.onAcciones, { apagada });
 
@@ -433,7 +443,9 @@ const ESPERA_MS = 5000;
  */
 export function useLlevarAlApartado(vista: VistaPdf, t: DocsT): void {
   const { apartado, setApartado } = vista;
-  useEffect(() => {
+  // Síncrono al commit (igual que `Modal` y `Buscar`): si se difiere a `useEffect`, quien
+  // teclea en cuanto el panel toma foco puede pulsar antes de que esté puesto `basta`.
+  useLayoutEffect(() => {
     if (!apartado) return;
     const probar = (): boolean => {
       const dialogos = document.querySelectorAll('[role="dialog"]');

@@ -49,6 +49,7 @@ func dondeEsta(ctx context.Context, t *testing.T, st *store.Store, acc domain.Ac
 }
 
 func TestSnoozeSacaDeRecibidosYVuelveAlVencerSinLeer(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -146,6 +147,7 @@ func idsDeLaCarpeta(ctx context.Context, t *testing.T, st *store.Store, mbox uui
 // abajo, donde nadie lo ve). La paginación por cursor sigue sin repetir ni saltarse
 // nada, y lo que se trae a mano antes de tiempo vuelve a su sitio.
 func TestLoPospuestoVuelveArribaDeRecibidosAlVencer(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -249,6 +251,7 @@ func TestLoPospuestoVuelveArribaDeRecibidosAlVencer(t *testing.T) {
 }
 
 func TestSnoozeCambiarFechaQuitarYNadaQuePosponer(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -303,6 +306,7 @@ func TestSnoozeCambiarFechaQuitarYNadaQuePosponer(t *testing.T) {
 // Una carpeta propia llamada «Snoozed» no se adopta: el buzón de pospuestos se crea
 // con otro nombre y la carpeta queda como estaba.
 func TestSnoozeNoAdoptaUnaCarpetaPropiaConElMismoNombre(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -323,6 +327,7 @@ func TestSnoozeNoAdoptaUnaCarpetaPropiaConElMismoNombre(t *testing.T) {
 }
 
 func TestUnaRespuestaNuevaDevuelveElHiloPospuesto(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -352,6 +357,7 @@ func TestUnaRespuestaNuevaDevuelveElHiloPospuesto(t *testing.T) {
 }
 
 func TestMuteArchivaYMandaAlArchivoLoNuevo(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -395,6 +401,7 @@ func TestMuteArchivaYMandaAlArchivoLoNuevo(t *testing.T) {
 }
 
 func TestSnoozeYMuteSonDelDuenoYDeSuOrganizacion(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	acme := tenantCtx("acme")

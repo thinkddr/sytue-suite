@@ -28,6 +28,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/eml"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/webref"
 )
 
@@ -151,8 +152,8 @@ func TestElBorradorVuelveConSuFormato(t *testing.T) {
 	if !strings.Contains(r.rico.HTML(), tabla) {
 		t.Errorf("la tabla del borrador no vuelve entera: %q", r.rico.HTML())
 	}
-	// Por su texto es un `<div>` por renglón (HTMLDeTexto), que es lo que hace la web al
-	// reabrir CUALQUIER borrador (readDraft solo lee el texto).
+	// Por su texto es un `<div>` por renglón (HTMLDeTexto). Lo que pasa después al guardarlo,
+	// en TestElBorradorQueNoEsFielNoSePisa.
 	r = NuevoRedactor(traductor(t), "es", Borrador{Cuerpo: "Hola", HTML: `<p class="MsoNormal"><b>Hola</b></p>`}, nil, 600)
 	if got := r.rico.HTML(); strings.Contains(got, "<p") || strings.Contains(got, "<b>") || TextoDe(r.rico.Documento()) != "Hola" {
 		t.Errorf("un HTML que no se reescribe igual se abre para editarlo: %q", got)
@@ -193,8 +194,8 @@ func TestLaBarraMideLoDeLaWeb(t *testing.T) {
 	casi("x del separador", caja.Objects[2].Position().X+sep.Objects[0].Position().X, 64)
 	casi("alto del separador", sep.Objects[0].Size().Height, 20)
 	casi("alto de la barra con su pelo", r.barra.alto(r.ancho)+1, 67)
-	casi("renglón del cuerpo bajo la barra", r.cuerpo.Position().Y+anilloCuerpo+notes.PYZonaEd-(caja.Position().Y+67), 12)
-	casi("x del texto del cuerpo", r.cuerpo.Position().X+anilloCuerpo+notes.PXZonaEd, 4)
+	casi("renglón del cuerpo bajo la barra", r.cuerpo.Position().Y+notes.PYZonaEd-(caja.Position().Y+67), 12)
+	casi("x del texto del cuerpo", r.cuerpo.Position().X+notes.PXZonaEd, 4)
 
 	bm, _, _ := buzonConVentana(t, servicioConTodas(), fyne.NewSize(360, 740))
 	bm.abrirRedactor(Borrador{Para: "grace@example.org"})
@@ -285,7 +286,7 @@ func TestLaTablaTraeSuBarra(t *testing.T) {
 	b.abrirRedactor(Borrador{Para: "grace@example.org"})
 	r := b.redaccion.r
 	enLaColumna := func() bool { return slices.Contains(r.contenedor.Objects, fyne.CanvasObject(r.barra.tabla.caja)) }
-	r.barra.aplicar("tabla", "")
+	r.barra.aplicar("tabla", notes.TablaDeCorreo)
 	if n := strings.Count(r.B.HTML, "<tr"); n != 3 || strings.Count(r.B.HTML, "<td") != 9 {
 		t.Fatalf("la tabla de partida tiene %d filas: %q", n, r.B.HTML)
 	}
@@ -390,7 +391,7 @@ func TestElCuerpoSeDesplazaPasadoSuTope(t *testing.T) {
 		escribir(r, "renglón "+strconv.Itoa(i))
 		z.TypedKey(&fyne.KeyEvent{Name: fyne.KeyReturn})
 	}
-	caja := r.cuerpo.Size().Height + 2*rellenoCuerpoY - 2*notes.PYZonaEd - 2*anilloCuerpo
+	caja := r.cuerpo.Size().Height + 2*rellenoCuerpoY - 2*notes.PYZonaEd
 	if d := caja - 360; d > 0.01 || d < -0.01 {
 		t.Errorf("el cuerpo mide %g y en la web %g", caja, float32(360))
 	}
@@ -547,8 +548,87 @@ func TestLosTitulosDelAsistenteVanEnNegrita(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	h := r.B.HTML
-	if strings.Contains(h, "<h") || !strings.Contains(h, "<div><b>Plan </b><b><i>nuevo</i></b></div>") ||
+	if strings.Contains(h, "<h") || !strings.Contains(h, "<div><b>Plan <i>nuevo</i></b></div>") ||
 		!strings.Contains(h, "<li>uno</li><li>dos</li>") {
 		t.Errorf("el cuerpo: %q", h)
+	}
+}
+
+// TestPanelEnlaceTeclasYPanelImagenSinEquipo: Intro y Escape funcionan también desde el
+// campo de texto del panel de enlace; y el panel de imagen sin selector local abre
+// directamente el campo de URL en vez de esconderlo tras «URL».
+func TestPanelEnlaceTeclasYPanelImagenSinEquipo(t *testing.T) {
+	b, _, _ := buzonConVentana(t, servicioConTodas(), fyne.NewSize(1280, 800))
+	b.abrirRedactor(Borrador{Para: "grace@example.org"})
+	r := b.redaccion.r
+
+	// Escape en el campo de texto del enlace cierra el panel.
+	r.abrirEnlace()
+	r.panel.texto.TypedKey(&fyne.KeyEvent{Name: fyne.KeyEscape})
+	if r.panel != nil {
+		t.Fatal("Escape en el campo de texto del enlace no cerró el panel")
+	}
+
+	// Intro en el campo de texto del enlace aplica el enlace.
+	r.abrirEnlace()
+	r.panel.url.PonerTexto("https://sytue.eu")
+	r.panel.texto.PonerTexto("Sytue")
+	r.panel.texto.TypedKey(&fyne.KeyEvent{Name: fyne.KeyReturn})
+	if r.panel != nil || !strings.Contains(r.B.HTML, `href="https://sytue.eu"`) || !strings.Contains(r.B.HTML, ">Sytue</a>") {
+		t.Fatalf("Intro en el campo de texto del enlace: panel=%v html=%q", r.panel != nil, r.B.HTML)
+	}
+
+	// Sin AlImagenDelEquipo, abrirImagen enseña directamente el campo de URL.
+	r.AlImagenDelEquipo = nil
+	r.abrirImagen()
+	if r.panel == nil || r.panel.url == nil {
+		t.Fatal("sin selector local, el panel de imagen no abre directamente el campo de URL")
+	}
+	r.panel.url.TypedKey(&fyne.KeyEvent{Name: fyne.KeyEscape})
+	if r.panel != nil {
+		t.Fatal("Escape en el panel de imagen directa no cerró el panel")
+	}
+}
+
+// TestImagenYAdjuntoSuperanTope: el tope `topeAdjunto` rechaza imágenes embebidas con
+// `compose.imageTooLarge` y adjuntos locales con `compose.attachSkipped`, sin leerlos.
+func TestImagenYAdjuntoSuperanTope(t *testing.T) {
+	antes := topeAdjunto
+	topeAdjunto = 16
+	t.Cleanup(func() { topeAdjunto = antes })
+
+	b, _, _ := buzonConVentana(t, servicioConTodas(), fyne.NewSize(1280, 800))
+	tr := traductor(t)
+	dir := t.TempDir()
+	grandePNG := dir + "/enorme.png"
+	grandePDF := dir + "/enorme.pdf"
+	chicoPDF := dir + "/chico.pdf"
+	if err := os.WriteFile(grandePNG, bytes.Repeat([]byte("x"), 32), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(grandePDF, bytes.Repeat([]byte("y"), 32), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(chicoPDF, []byte("%PDF"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	b.ElegirImagenes = func() ([]string, error) { return []string{grandePNG}, nil }
+	b.abrirRedactor(Borrador{Para: "grace@example.org"})
+	rd := b.redaccion
+	b.imagenDelEquipo(rd)
+	if len(rd.r.B.Adjuntos) != 0 {
+		t.Fatalf("una imagen por encima del tope se ha incrustado: %+v", rd.r.B.Adjuntos)
+	}
+	if _, titulo := ultimoAviso(b); titulo != tr.T("compose.imageTooLarge", i18n.Vars{"max": topeAdjuntoMB()}) {
+		t.Errorf("aviso imagen grande = %q, quería %q", titulo, tr.T("compose.imageTooLarge", i18n.Vars{"max": topeAdjuntoMB()}))
+	}
+
+	b.adjuntarRutas(rd, []string{grandePDF, chicoPDF})
+	if len(rd.r.B.Adjuntos) != 1 || rd.r.B.Adjuntos[0].Nombre != "chico.pdf" {
+		t.Fatalf("adjuntos tras filtrar por tope: %+v", rd.r.B.Adjuntos)
+	}
+	if _, titulo := ultimoAviso(b); !strings.Contains(titulo, "enorme.pdf") {
+		t.Errorf("el aviso de adjunto descartado no nombra enorme.pdf: %q", titulo)
 	}
 }

@@ -103,29 +103,60 @@ export class BrowserKeyCustody implements MatrixKeyCustody {
       ...init,
     });
   }
+  private cachedWrappers: {
+    value: { wrappers: RecoveryWrapper[]; legacy_escrow: boolean };
+    at: number;
+  } | null = null;
+  private inflightWrappers: Promise<{
+    wrappers: RecoveryWrapper[];
+    legacy_escrow: boolean;
+  }> | null = null;
+
+  private invalidateWrappers(): void {
+    this.cachedWrappers = null;
+    this.inflightWrappers = null;
+  }
+
   private async wrappers(signal?: AbortSignal): Promise<{
     wrappers: RecoveryWrapper[];
     legacy_escrow: boolean;
   }> {
-    let response: Response;
-    try {
-      response = await this.fetch(
-        this.url('/api/matrix/recovery-wrappers'),
-        signal ? { signal } : {},
-      );
-    } catch {
-      throw new MatrixCustodyError('unavailable');
+    if (this.cachedWrappers && Date.now() - this.cachedWrappers.at < 5000) {
+      return this.cachedWrappers.value;
     }
-    if (!response.ok) throw new MatrixCustodyError('unavailable');
-    const body = (await response.json().catch(() => null)) as {
-      wrappers?: unknown;
-      legacy_escrow?: unknown;
-    } | null;
-    if (!body || !Array.isArray(body.wrappers)) throw new MatrixCustodyError('unavailable');
-    return {
-      wrappers: body.wrappers.filter(validWrapper),
-      legacy_escrow: body.legacy_escrow === true,
-    };
+    if (this.inflightWrappers && !signal) {
+      return this.inflightWrappers;
+    }
+    const job = (async () => {
+      let response: Response;
+      try {
+        response = await this.fetch(
+          this.url('/api/matrix/recovery-wrappers'),
+          signal ? { signal } : {},
+        );
+      } catch {
+        throw new MatrixCustodyError('unavailable');
+      }
+      if (!response.ok) throw new MatrixCustodyError('unavailable');
+      const body = (await response.json().catch(() => null)) as {
+        wrappers?: unknown;
+        legacy_escrow?: unknown;
+      } | null;
+      if (!body || !Array.isArray(body.wrappers)) throw new MatrixCustodyError('unavailable');
+      const parsed = {
+        wrappers: body.wrappers.filter(validWrapper),
+        legacy_escrow: body.legacy_escrow === true,
+      };
+      this.cachedWrappers = { value: parsed, at: Date.now() };
+      return parsed;
+    })();
+    if (!signal) {
+      this.inflightWrappers = job;
+      void job.finally(() => {
+        if (this.inflightWrappers === job) this.inflightWrappers = null;
+      });
+    }
+    return job;
   }
   async state(
     keyIDs: readonly string[] | undefined,
@@ -175,6 +206,7 @@ export class BrowserKeyCustody implements MatrixKeyCustody {
       throw new MatrixCustodyError('unavailable');
     }
     if (!response.ok) throw new MatrixCustodyError('unavailable');
+    this.invalidateWrappers();
     // Moved to the new kind: what opened the old wrappers is not needed any more.
     if (sealed.legacy) await this.bridge.forgetLegacy(target.subject).catch(() => undefined);
   }
@@ -208,6 +240,7 @@ export class BrowserKeyCustody implements MatrixKeyCustody {
     } catch {
       return false;
     }
+    if (response.ok) this.invalidateWrappers();
     return response.ok;
   }
 

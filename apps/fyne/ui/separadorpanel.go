@@ -54,6 +54,9 @@ func nuevoSeparadorPanel(a *Armazon) *Separador {
 	return s
 }
 
+// Arrastrando dice si lo lleva el puntero, y no las flechas.
+func (s *Separador) Arrastrando() bool { return s.arrastrando }
+
 // Cursor es el de llevarlo de un lado a otro.
 func (s *Separador) Cursor() desktop.Cursor {
 	if s.Tumbado {
@@ -94,7 +97,7 @@ func (s *Separador) DoubleTapped(*fyne.PointEvent) {
 	s.Refresh()
 }
 
-// TypedKey lo mueve con las flechas; Inicio y Fin, hasta el tope.
+// TypedKey lo mueve con las flechas; Inicio y Fin, hasta el tope; y Supr, lo del doble clic.
 func (s *Separador) TypedKey(e *fyne.KeyEvent) {
 	menos, mas := fyne.KeyLeft, fyne.KeyRight
 	if s.Tumbado {
@@ -109,6 +112,9 @@ func (s *Separador) TypedKey(e *fyne.KeyEvent) {
 		s.Poner(0)
 	case fyne.KeyEnd:
 		s.Poner(math.MaxFloat32)
+	case fyne.KeyDelete, fyne.KeyBackspace:
+		s.DoubleTapped(nil)
+		return
 	default:
 		s.pulsable.TypedKey(e)
 		return

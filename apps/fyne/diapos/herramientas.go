@@ -95,8 +95,10 @@ func (p *Presentacion) Scrolled(e *fyne.ScrollEvent) {
 // ArmarAvance vuelve a contar el avance automático desde ahora: lo llama cada cambio de
 // posición, y quien abre la presentación al empezar. Con la pantalla apagada, el lápiz en la
 // mano o la lista de teclas o la cuadrícula abiertas no pasa: se espera otra vuelta. En un
-// ensayo no hay avance que valga, y nunca abre un enlace: eso es de quien pulsa.
+// ensayo no hay avance que valga, y nunca abre un enlace: eso es de quien pulsa. De una
+// diapositiva con narración no se va hasta que la voz acaba.
 func (p *Presentacion) ArmarAvance() {
+	p.espera = nil
 	if p.parar != nil {
 		p.parar()
 		p.parar = nil
@@ -105,19 +107,40 @@ func (p *Presentacion) ArmarAvance() {
 	if !ok || p.ensayo != nil {
 		return
 	}
+	if falta, ok := p.faltaVoz(paso); ok {
+		paso.Espera = max(0, falta)
+	}
+	p.programar(paso, paso.Espera)
+}
+
+func (p *Presentacion) programar(paso PasoSolo, espera time.Duration) {
 	programar := p.Programar
 	if programar == nil {
 		programar = programarDeVerdad
 	}
-	p.parar = programar(paso.Espera, func() {
+	p.parar = programar(espera, func() {
 		p.parar = nil
-		if p.Pantalla == Encendida && !p.ayudaAbierta() && p.cuadricula == nil && !p.Lapiz {
-			p.Ir(paso.Diapo, paso.Paso)
-		}
-		if p.parar == nil { // Ir no ha rearmado: no se movió, o no se podía
-			p.ArmarAvance()
-		}
+		p.pasarSola(paso)
 	})
+}
+
+// pasarSola da el paso del avance automático, cuando se puede.
+func (p *Presentacion) pasarSola(paso PasoSolo) {
+	if !p.tapada() && !p.Lapiz {
+		// La voz se ha parado o ha tardado en empezar: la animación la espera.
+		if falta, ok := p.faltaVoz(paso); ok && falta > 40*time.Millisecond {
+			p.programar(paso, falta)
+			return
+		}
+		if paso.Diapo != p.Diapo && p.voz.queda() {
+			p.espera = func() { p.pasarSola(paso) }
+			return
+		}
+		p.Ir(paso.Diapo, paso.Paso)
+	}
+	if p.parar == nil { // Ir no ha rearmado: no se movió, o no se podía
+		p.ArmarAvance()
+	}
 }
 
 // programarDeVerdad corre `f` en el hilo de la interfaz dentro de `d`.

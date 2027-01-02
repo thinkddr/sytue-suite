@@ -6,18 +6,19 @@ package calcus
 import (
 	"maps"
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf16"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
+	"git.sytue.eu/sytue/one/apps/nucleo/formula/analisis"
 )
 
 // Filtros por CONDICIÓN del autofiltro (`sheets/filtro.ts` de la web): mayor/menor/entre,
 // contiene/empieza/termina, vacías, N superiores/inferiores, por encima/debajo de la media
-// y por color de relleno o de texto. Una condición vive en `SheetAutoFilter.cond[col]`,
+// por color de relleno o de texto y por el icono del formato condicional. Una condición vive en `SheetAutoFilter.cond[col]`,
 // que es modelo COMPARTIDO: lo que aquí no se leyera se perdería al guardar para todos.
 
 // CondFiltro es una `FilterCondition`. Los operandos A y B van como los tecleó la persona.
@@ -30,15 +31,17 @@ type CondFiltro struct {
 	// N es el de «N superiores/inferiores» (o su porcentaje con Percent).
 	N       int  `json:"n,omitempty"`
 	Percent bool `json:"percent,omitempty"`
-	// Color es el #rrggbb de `fill` (relleno manual) y `fontColor`, en minúsculas.
+	// Color es el #rrggbb de `fill` y `fontColor`, en minúsculas: los que se ven en la celda.
 	Color string `json:"color,omitempty"`
+	// Icon es el de `icon`, como lo pone el formato condicional: «juego:nivel» («arrows:2»).
+	Icon string `json:"icon,omitempty"`
 }
 
 // OpsFiltro son FILTER_OPS, en el orden en que los enseña el menú.
 var OpsFiltro = []string{
 	"gt", "ge", "lt", "le", "eq", "ne", "between", "notBetween",
 	"contains", "notContains", "begins", "ends", "blank", "notBlank",
-	"top", "bottom", "aboveAvg", "belowAvg", "fill", "fontColor",
+	"top", "bottom", "aboveAvg", "belowAvg", "fill", "fontColor", "icon",
 }
 
 // OperandosFiltro es `operandCount`: cuántos operandos de texto pide cada operador.
@@ -46,13 +49,17 @@ func OperandosFiltro(op string) int {
 	switch op {
 	case "between", "notBetween":
 		return 2
-	case "blank", "notBlank", "top", "bottom", "aboveAvg", "belowAvg", "fill", "fontColor":
+	case "blank", "notBlank", "top", "bottom", "aboveAvg", "belowAvg", "fill", "fontColor", "icon":
 		return 0
 	}
 	return 1
 }
 
-var reHexFiltro = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+var (
+	reHexFiltro = expresion.Perezosa(`^#[0-9a-fA-F]{6}$`)
+	// reIcono es `esIcono`: uno de los del formato condicional.
+	reIcono = expresion.Perezosa(`^(arrows|traffic|symbols):[0-2]$`)
+)
 
 // sanearCondFiltro es `sanitizeFilterCond`: la condición saneada desde datos no confiables
 // (documento, comando o vista); false si no vale.
@@ -98,6 +105,12 @@ func sanearCondFiltro(crudo any) (CondFiltro, bool) {
 		}
 		out.Color = strings.ToLower(color)
 	}
+	if op == "icon" {
+		out.Icon, _ = r["icon"].(string)
+		if !reIcono.MatchString(out.Icon) {
+			return CondFiltro{}, false
+		}
+	}
 	return out, true
 }
 
@@ -131,11 +144,17 @@ func operandoFiltro(s string) (float64, bool) {
 	return numeroEstricto(s)
 }
 
-// celdaFiltro es una `FilterCell`: el valor calculado de una celda del cuerpo y su estilo
-// manual.
+// estiloVisto es `EstiloVisto`: lo que se VE en una celda, con el icono que le pone el formato
+// condicional.
+type estiloVisto struct {
+	Estilo
+	icono string
+}
+
+// celdaFiltro es una `FilterCell`: el valor calculado de una celda del cuerpo y lo que se ve.
 type celdaFiltro struct {
 	v      formula.Value
-	estilo Estilo
+	estilo estiloVisto
 }
 
 // pasaOrden aplica gt/ge/lt/le al resultado de una comparación (−1, 0 o 1).
@@ -202,7 +221,7 @@ func evaluarFiltro(cond CondFiltro, celdas []celdaFiltro) []bool {
 				out[i] = pasaOrden(cond.Op, cmpFloat(n, aNum))
 			case low == "" || esNum != hayA: // texto contra número: no se ordenan
 			default:
-				out[i] = pasaOrden(cond.Op, ordenEs.CompareString(low, aLow))
+				out[i] = pasaOrden(cond.Op, analisis.CompararTexto(low, aLow))
 			}
 		case "eq":
 			out[i] = low == aLow
@@ -243,6 +262,8 @@ func evaluarFiltro(cond CondFiltro, celdas []celdaFiltro) []bool {
 			out[i] = cond.Color != "" && strings.EqualFold(c.estilo.Relleno, cond.Color)
 		case "fontColor":
 			out[i] = cond.Color != "" && strings.EqualFold(c.estilo.Tinta, cond.Color)
+		case "icon":
+			out[i] = cond.Icon != "" && c.estilo.icono == cond.Icon
 		}
 	}
 	return out
@@ -326,7 +347,7 @@ func (l *Libro) PonerCondicionFiltro(col int, cond *CondFiltro) bool {
 
 // CondicionFiltro es la condición de esa columna del autofiltro de la hoja activa, o nil.
 func (l *Libro) CondicionFiltro(col int) *CondFiltro {
-	af := l.h().filtro
+	af := l.Autofiltro()
 	if af == nil {
 		return nil
 	}

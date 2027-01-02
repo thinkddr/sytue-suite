@@ -16,6 +16,7 @@ import (
 // forma de `adb logcat -v threadtime`; si el juicio dejara de ver una caída, el job
 // semanal saldría en verde con las apps rotas.
 func TestAndroidHumoRevisaElLogcat(t *testing.T) {
+	t.Parallel()
 	const paquete = "eu.sytue.mail"
 	linea := func(pid, nivel, etiqueta, texto string) string {
 		return "11-25 10:00:00.000  " + pid + "  " + pid + " " + nivel + " " + etiqueta + ": " + texto
@@ -29,6 +30,15 @@ func TestAndroidHumoRevisaElLogcat(t *testing.T) {
 		{"arranca sin más", []string{
 			linea("1234", "I", "Fyne", "sesion: abierta"),
 			linea("1234", "I", "ActivityTaskManager", "Displayed eu.sytue.mail/org.golang.app.GoNativeActivity"),
+		}, false, false},
+		{"ventana de error de la edición local", []string{
+			linea("1234", "E", "Fyne", "sincuenta: la app no se pudo abrir sin cuenta"),
+		}, true, false},
+		{"ventana bloqueada", []string{
+			linea("1234", "E", "ActivityManager", "ANR in eu.sytue.mail"),
+		}, true, false},
+		{"otra app con el mismo prefijo", []string{
+			linea("1234", "E", "ActivityManager", "ANR in eu.sytue.mail2"),
 		}, false, false},
 		{"FATAL EXCEPTION suya", []string{
 			linea("1234", "E", "AndroidRuntime", "FATAL EXCEPTION: main"),
@@ -73,5 +83,26 @@ func TestAndroidHumoRevisaElLogcat(t *testing.T) {
 		if c.cae && strings.TrimSpace(r.Salida) == "" {
 			t.Errorf("%s: cae y no dice por qué", c.nombre)
 		}
+	}
+}
+
+func TestHumoAndroidRespetaUnEmuladorAjeno(t *testing.T) {
+	t.Parallel()
+	d := t.TempDir()
+	guiontest.Escribir(t, filepath.Join(d, "sytue-mail-android-sin-firmar.aab"), "")
+	for _, h := range []string{"emulator", "bundletool", "keytool", "unzip"} {
+		guiontest.Doble(t, d, h, "exit 77")
+	}
+	guiontest.Doble(t, d, "adb", `
+echo "$*" >>"$ANDROID_HOME/registro"
+echo "emulator-5578 device"
+`)
+	o := guiontest.Opciones{Limpio: true, Env: []string{
+		guiontest.ConPATH(d), "ANDROID_HOME=" + d, "ANDROID_SERIAL=telefono", "ANDROID_EMULADOR_IMAGEN=prueba",
+	}}
+	r := guiontest.Guion(t, o, "apps/fyne/scripts/android-humo.sh", "--salida", d, d)
+	if r.Codigo == 0 || !strings.Contains(r.Error, "emulator-5578 está ocupado") ||
+		guiontest.Leer(t, filepath.Join(d, "registro")) != "devices\n" {
+		t.Fatalf("no respetó el emulador ocupado: %s", r.Todo())
 	}
 }

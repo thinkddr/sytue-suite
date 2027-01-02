@@ -14,10 +14,10 @@ import (
 func TestLoElegidoSeVuelveAEncontrar(t *testing.T) {
 	t.Parallel()
 	v := puestosDelVisor[TextoPuesto]{de: map[int][]TextoPuesto{2: {{ID: "a"}, {ID: "b"}, {ID: "c"}}}}
-	if suyos, puestos := v.ahora(elegidos{2, []string{"c", "a"}}); len(suyos) != 2 || suyos[0].ID != "c" || !slices.Equal(puestos, []int{2, 0}) {
+	if suyos, puestos := v.ahora(elegidos{pagina: 2, ids: []string{"c", "a"}}); len(suyos) != 2 || suyos[0].ID != "c" || !slices.Equal(puestos, []int{2, 0}) {
 		t.Errorf("son %+v, en %v", suyos, puestos)
 	}
-	if suyos, puestos := v.ahora(elegidos{2, []string{"a", "z"}}); suyos != nil || puestos != nil {
+	if suyos, puestos := v.ahora(elegidos{pagina: 2, ids: []string{"a", "z"}}); suyos != nil || puestos != nil {
 		t.Errorf("falta uno y aun así son %+v", suyos)
 	}
 	for _, c := range []struct {

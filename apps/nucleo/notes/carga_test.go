@@ -23,7 +23,7 @@ import (
 //
 // 5.000 notas en 50 cuadernos, escritas con el repositorio de la edición conectada
 // (NewLocal) sobre el puerto real en disco, y medidas en los dos sitios donde las abre
-// `cmd-local/notes`:
+// `local/apps/notes`:
 //
 //   - «motor»: el almacén de registros, de donde migra Notepads y lo que siguen abriendo
 //     las instalaciones que aún no lo han hecho.
@@ -201,7 +201,7 @@ func plantillaNotas(t *testing.T) string {
 	})
 }
 
-// abrirNotasMidiendo es lo que hace `cmd-local/notes` al arrancar, cronometrado: el
+// abrirNotasMidiendo es lo que hace `local/apps/notes` al arrancar, cronometrado: el
 // almacén, el repositorio y su catálogo, y la primera pantalla.
 func abrirNotasMidiendo(dir string, r *cargaprueba.Reloj) (func(), error) {
 	ctx := context.Background()
@@ -231,7 +231,7 @@ func abrirNotasMidiendo(dir string, r *cargaprueba.Reloj) (func(), error) {
 	return cerrar, nil
 }
 
-// abrirCuadernosMidiendo es lo que hace hoy `cmd-local/notes` al arrancar, con la base ya
+// abrirCuadernosMidiendo es lo que hace hoy `local/apps/notes` al arrancar, con la base ya
 // migrada, cronometrado: abrir los cuadernos y su repositorio, y la primera pantalla.
 func abrirCuadernosMidiendo(dir string, r *cargaprueba.Reloj) (func(), error) {
 	ctx := context.Background()

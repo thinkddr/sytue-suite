@@ -1,17 +1,21 @@
-PDF od začetka do konca, v vašem brskalniku.
+PDF od začetka do konca, v brskalniku in izvornih aplikacijah.
 
-• Označevanje, podčrtovanje, komentiranje in risanje po dokumentu.
-• Obrazci: izpolnjevanje polj ali ustvarjanje lastnih.
-• Združevanje, izvlečenje, sukanje, oštevilčenje in vodni žig.
-• Plošča s podpisi, trajno zakrivanje in z geslom zaščiteni dokumenti.
-• Hiter pregledovalnik s strukturo, sličicami, iskanjem in povečavo na stran ali širino.
-• Pripombe: označevanje, podčrtovanje, prečrtovanje, komentarji, risanje, oblike, puščice in žigi.
-• Polja z besedilom, meritve in posnetki območij.
-• Obrazci: izpolnjevanje obstoječih polj ali dodajanje lastnih.
-• Plošča za podpisovanje dokumentov.
-• Trajno zakrivanje: kar označite, izgine iz datoteke, ne le iz pogleda.
-• Strani: združevanje, izvlečenje, brisanje, sukanje, oštevilčenje (tudi Bates), glave in noge.
-• Vodni žig, ozadje in metapodatki, ki jih je mogoče urejati.
-• Z geslom zaščiteni dokumenti in dovoljenja.
+• Berite udobno, označujte, komentirajte, rišite, merite in primerjajte dokumente.
+• Podpisujte s svojim potrdilom, zahtevajte zunanje podpise in preverite preklic.
+• Vizualni organizator strani: združevanje, deljenje, prepletanje, knjižica, obrezovanje in vodni žig.
+• Obrazci, trajno zakrivanje, OCR, gesla in popolna podpora za trezor v napravi.
+• Hiter pregledovalnik s kazalom, sličicami, označenim iskanjem, vrnitvijo na prejšnje mesto, nadaljevanjem tam, kjer ste končali, temnim in sepija papirjem, samodejnim drsenjem in načinom predstavitve.
+• Pripombe: označevanje, podčrtovanje, prečrtovanje, komentarji v nitih, prostoročno risanje, oblike, puščice, lastni žigi ter nadzor obrobe, polnila in prosojnosti.
+• Polja z besedilom, meritve razdalj in površin, posnetki območij in izvlečenje slik.
+• Obrazci: izpolnite obstoječa polja ali ustvarite in uredite lastna.
+• Digitalni podpisi: podpišite s sistemskim potrdilom (vključno s kvalificiranimi žigi) in zahtevajte podpise oseb v organizaciji ali zunaj nje.
+• Plošča za preverjanje podpisov z izbirnim preverjanjem preklica OCSP/CRL in podporo za seznam zaupanja EU.
+• Trajno zakrivanje: kar označite, izgine iz same datoteke, ne le iz pogleda.
+• Vizualni organizator strani: združevanje, deljenje v datoteke, izvlečenje, brisanje, preurejanje, sukanje, prepletanje, deljenje dvojnih strani, več na list in knjižica.
+• Vizualno obrezovanje ali samodejno odstranjevanje belih robov, oštevilčenje strani (tudi Bates), glave, noge, vodni žigi, ozadja in metapodatki za urejanje.
+• Vzporedna primerjava dveh PDF-jev in selektivno tiskanje izbranih strani.
+• Besedilna plast OCR za iskanje po optično prebranih PDF-jih (kadar vaša organizacija omogoči Sytue AI).
+• Z geslom zaščiteni dokumenti in podrobna dovoljenja.
+• Popolna podpora na napravi za PDF-je v vašem šifriranem trezorju Drive: zaščitite, zakrijte, podpišite, primerjajte in potrdite, ne da bi zapustili napravo.
 
 Šifrirano med prenosom (TLS 1.3). Infrastruktura Sytue je v EU. Lokacija zunanjih storitev je odvisna od njihovega ponudnika.

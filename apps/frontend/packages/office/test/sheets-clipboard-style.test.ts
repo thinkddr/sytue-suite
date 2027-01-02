@@ -111,6 +111,9 @@ test('sanitizeCellStyle: acepta lo válido, clampa tamaño, rechaza lo arbitrari
       },
     }),
   ).toEqual({ border: { t: true, tc: '#FF0000', ts: 'double', r: true } });
+  expect(sanitizeCellStyle({ u: true, ul: 'double' })).toEqual({ u: true, ul: 'double' });
+  expect(sanitizeCellStyle({ u: true, ul: 'single' })).toEqual({ u: true });
+  expect(sanitizeCellStyle({ u: false, ul: 'double' })).toBeNull();
   expect(sanitizeCellStyle('cadena')).toBeNull();
 });
 
@@ -120,6 +123,16 @@ test('cellStyleCss: propiedades CSS correctas y SIN background (lo gestiona el l
   expect(cellStyleCss({ color: '#123456' })).toEqual({ color: '#123456' });
   expect(cellStyleCss({ u: true, s: true })).toEqual({
     textDecorationLine: 'underline line-through',
+  });
+  // El doble deja el tachado para un `<s>` de dentro, que es de una raya; el de contabilidad baja.
+  expect(cellStyleCss({ u: true, ul: 'double', s: true })).toEqual({
+    textDecorationLine: 'underline',
+    textDecorationStyle: 'double',
+  });
+  expect(cellStyleCss({ u: true, ul: 'singleAccounting', s: true })).toEqual({
+    textDecorationLine: 'underline line-through',
+    textUnderlineOffset: '0.25em',
+    textDecorationSkipInk: 'none',
   });
   expect(cellStyleCss({ wrap: true })).toEqual({
     whiteSpace: 'pre-wrap',

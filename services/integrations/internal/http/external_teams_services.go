@@ -11,6 +11,10 @@ import (
 )
 
 const (
+	teamsFilesService   = "attachments"
+	teamsFilesScope     = "Files.ReadWrite"
+	teamsChannelService = "channels"
+	teamsChannelScope   = "ChannelMessage.Read.All"
 	teamsMeetingSection = "external-chat-meeting"
 	teamsServicesKey    = "_teams_services"
 	teamsScopesKey      = "_teams_scopes"
@@ -22,7 +26,7 @@ const (
 var teamsChatScopes = []string{"Team.ReadBasic.All", "Channel.ReadBasic.All", "ChannelMessage.Send", "Chat.ReadWrite"}
 
 func validExternalChatRequest(key, purpose, returnTo string) bool {
-	return key != "" && (purpose == "" || key == tmplTeamsChat && (purpose == teamsChatService || purpose == teamsMeetService)) &&
+	return key != "" && (purpose == "" || key == tmplZoomRooms && purpose == teamsChatService || key == tmplTeamsChat && (purpose == teamsChatService || purpose == teamsMeetService || purpose == teamsChannelService)) &&
 		(returnTo == "" || returnTo == "rooms" || returnTo == "native-rooms")
 }
 
@@ -45,7 +49,7 @@ func teamsConsentScopes(purpose string, cfg map[string]string, connected bool) (
 	if purpose == "" {
 		purpose = teamsChatService
 	}
-	if purpose != teamsChatService && purpose != teamsMeetService {
+	if purpose != teamsChatService && purpose != teamsMeetService && purpose != teamsChannelService {
 		return nil, httpx.ErrBadRequest
 	}
 	services := []string{purpose}
@@ -53,8 +57,15 @@ func teamsConsentScopes(purpose string, cfg map[string]string, connected bool) (
 		services = append(services, teamsServices(cfg)...)
 	}
 	scopes := []string{"offline_access", "User.Read"}
+	if slices.Contains(services, teamsChannelService) {
+		services = append(services, teamsChatService)
+	}
 	if slices.Contains(services, teamsChatService) {
 		scopes = append(scopes, teamsChatScopes...)
+		scopes = append(scopes, "User.ReadBasic.All", teamsFilesScope)
+	}
+	if slices.Contains(services, teamsChannelService) {
+		scopes = append(scopes, teamsChannelScope)
 	}
 	if slices.Contains(services, teamsMeetService) {
 		scopes = append(scopes, teamsMeetScope)
@@ -89,6 +100,12 @@ func teamsGranted(requested, granted []string) []string {
 	services := []string{}
 	if contains(teamsChatScopes, requested) && contains(teamsChatScopes, granted) {
 		services = append(services, teamsChatService)
+		if teamsHasScope(requested, teamsFilesScope) && teamsHasScope(granted, teamsFilesScope) {
+			services = append(services, teamsFilesService)
+		}
+		if teamsHasScope(requested, teamsChannelScope) && teamsHasScope(granted, teamsChannelScope) {
+			services = append(services, teamsChannelService)
+		}
 	}
 	if teamsHasScope(requested, teamsMeetScope) && teamsHasScope(granted, teamsMeetScope) {
 		services = append(services, teamsMeetService)

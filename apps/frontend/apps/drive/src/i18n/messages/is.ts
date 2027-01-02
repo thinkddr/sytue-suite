@@ -300,7 +300,7 @@ export const is: AppCatalog<typeof en> = {
   'files.doc.created': 'Skjalið var búið til.',
   'files.doc.createdWhere': 'Þú finnur það undir „Skjöl“ í hliðarstikunni.',
   'files.doc.failed': 'Ekki tókst að búa til skjalið.',
-  'files.new.bases': 'Yfirlit úr Sytue Bases',
+  'files.new.bases': 'Yfirlit úr Sytue Dashboards',
   'files.bases.prompt':
     'Límdu tóka skrifvarinnar tengingar sem veitt var Sytue Drive. Yfirlitið verður vistað í þessari möppu sem CSV.',
   'files.bases.confirm': 'Flytja út hingað',
@@ -560,6 +560,8 @@ export const is: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'Það er þegar atriði sem heitir „{name}“ í möppunni þess.',
   'trash.restoreFailed': 'Ekki tókst að endurheimta.',
   'trash.purged': '„{name}“ var eytt endanlega.',
+  'trash.purgeSourceRetained':
+    'Þjónninn geymir enn hluta af gamla afritinu (til dæmis ef því er deilt eða það breyttist eftir dulkóðun).',
   'trash.purgeDenied': 'Ekki er hægt að eyða „{name}“',
   'trash.purgeFailed': 'Ekki tókst að eyða.',
   'trash.emptyAll': 'Tæma ruslið',

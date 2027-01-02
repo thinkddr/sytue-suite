@@ -30,7 +30,7 @@ export interface SelectedSession {
 }
 export function newSessionGeneration(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
-  const value = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  const value = bytes.toHex();
   bytes.fill(0);
   return value;
 }
@@ -198,7 +198,7 @@ export class SessionSlots {
         new TextEncoder().encode('sytue.auth.legacy-session-generation.v1\0' + cookie),
       ),
     );
-    const id = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    const id = bytes.toHex();
     bytes.fill(0);
     return id;
   }

@@ -53,6 +53,7 @@ func seedFile(ctx context.Context, t *testing.T, st *store.Store, folderID uuid.
 }
 
 func TestDriveMigrationsAndQuota(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -91,6 +92,7 @@ func TestDriveMigrationsAndQuota(t *testing.T) {
 // ficheros en orden estable (lower(name), id), sin repetir ni saltar, y que el
 // cursor termina en nil.
 func TestListFilesPageKeyset(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -145,6 +147,7 @@ func TestListFilesPageKeyset(t *testing.T) {
 // sin repetir ni saltar ficheros, también con tamaños empatados, y en una
 // carpeta con más ficheros que una página.
 func TestListFilesPageOrden(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -230,6 +233,7 @@ func TestListFilesPageOrden(t *testing.T) {
 // borrar (soft, la cuota SIGUE contando porque el blob se conserva) → listar
 // papelera → restaurar → borrar+purgar (libera cuota, sin rastro).
 func TestDriveTrashFileRoundTrip(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -290,6 +294,7 @@ func TestDriveTrashFileRoundTrip(t *testing.T) {
 // restaurarla recupera el contenido y que purgarla arrastra (cascade) los
 // ficheros y libera su cuota.
 func TestDriveTrashFolderSubtree(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -350,6 +355,7 @@ func TestDriveTrashFolderSubtree(t *testing.T) {
 // con carpetas primero, aislamiento por usuario, ocultar en papelera y revivir al
 // restaurar, desmarcar idempotente y cascade al purgar).
 func TestDriveRecentAndFavorites(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -485,6 +491,7 @@ func TestDriveRecentAndFavorites(t *testing.T) {
 // una versión devuelve su clave de blob, y el aislamiento por tenant (RLS) niega
 // versiones de ficheros ajenos.
 func TestDriveFileVersions(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -601,6 +608,7 @@ func TestDriveFileVersions(t *testing.T) {
 // carpeta movida da ErrCycle; un choque de nombre en el destino aborta con
 // ErrConflict (atómico).
 func TestDriveBatchMove(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -668,6 +676,7 @@ func TestDriveBatchMove(t *testing.T) {
 // carpeta + ficheros sueltos en la raíz; solo lo accesible y vivo; aislamiento por
 // tenant).
 func TestDriveBatchTrashAndZip(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -764,6 +773,7 @@ func TestDriveBatchTrashAndZip(t *testing.T) {
 }
 
 func TestDriveTenantIsolation(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctxA := tenantCtx("tenant-a")
@@ -797,6 +807,7 @@ func TestDriveTenantIsolation(t *testing.T) {
 // (anónimo, sin tenant en ctx) devuelve el share + tenant + hash para verificar,
 // y un enlace sin contraseña resuelve con hash vacío.
 func TestDriveSharePasswordAndResolve(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -865,6 +876,7 @@ func TestDriveSharePasswordAndResolve(t *testing.T) {
 // su permiso; sin share vigente o con share CADUCADO se deniega (ErrNotFound,
 // deny-by-default); el listado resuelve rutas y omite destinos en la papelera.
 func TestDriveSharedWithMe(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -964,6 +976,7 @@ func TestDriveSharedWithMe(t *testing.T) {
 // nombre) usado por la navegación pública y la búsqueda por subcadena (índice GIN
 // pg_trgm de la migración 0005), incluido el aislamiento por tenant.
 func TestDriveGetFileByNameAndSearch(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -1025,6 +1038,7 @@ func TestDriveGetFileByNameAndSearch(t *testing.T) {
 // duplicar bytes), el nombre es «Copia de X» único (segunda copia → «(2)»), y la
 // cuota crece por bytes LÓGICOS (política de CreateFile). Aislamiento por tenant.
 func TestDriveCopyFileReferencesBlob(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -1103,6 +1117,7 @@ func TestDriveCopyFileReferencesBlob(t *testing.T) {
 // MISMO blob; la raíz es «Copia de X» hermana del origen; la cuota crece por los
 // bytes lógicos totales del subárbol.
 func TestDriveCopyFolderRecursive(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -1172,6 +1187,7 @@ func TestDriveCopyFolderRecursive(t *testing.T) {
 // que referencia la clave, devuelve ErrNotFound si ninguna la referencia y aísla
 // por tenant (RLS: la clave de un tenant no es visible desde otro).
 func TestGetFileByStorageKey(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

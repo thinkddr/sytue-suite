@@ -1,0 +1,1669 @@
+{
+  "version": 1,
+  "nota": "Los estilos propios de Docus: los recorren estilos_propios.go y estilosPropios.ts. `sale` y `quedan` se regeneran con SYTUE_ACTUALIZAR=1 en TestEstilosPropiosSegunLosVectores.",
+  "leer": [
+    {
+      "nombre": "los de siempre",
+      "capa": "[{\"id\": \"Clausula\", \"name\": \"Cláusula\", \"type\": \"p\", \"based\": \"p\", \"next\": \"\", \"css\": \"font-size: 14pt; color: #1A5276; margin-bottom: 8pt;\"}, {\"id\": \"Subclausula\", \"name\": \"Subcláusula\", \"type\": \"p\", \"based\": \"Clausula\", \"next\": \"Clausula\", \"css\": \"font-style: italic; color: #333333;\"}, {\"id\": \"Capitulo\", \"name\": \"Capítulo\", \"type\": \"p\", \"based\": \"h1\", \"next\": \"p\", \"css\": \"color: #7D3C98; text-align: center;\"}, {\"id\": \"Leyes\", \"name\": \"Leyes\", \"type\": \"c\", \"based\": \"\", \"next\": \"\", \"css\": \"font-variant: small-caps; font-weight: 700;\"}]",
+      "sale": "[{\"id\":\"Clausula\",\"name\":\"Cláusula\",\"type\":\"p\",\"based\":\"p\",\"next\":\"\",\"css\":\"font-size: 14pt; color: #1A5276; margin-bottom: 8pt;\"},{\"id\":\"Subclausula\",\"name\":\"Subcláusula\",\"type\":\"p\",\"based\":\"Clausula\",\"next\":\"Clausula\",\"css\":\"font-style: italic; color: #333333;\"},{\"id\":\"Capitulo\",\"name\":\"Capítulo\",\"type\":\"p\",\"based\":\"h1\",\"next\":\"p\",\"css\":\"color: #7D3C98; text-align: center;\"},{\"id\":\"Leyes\",\"name\":\"Leyes\",\"type\":\"c\",\"based\":\"\",\"next\":\"\",\"css\":\"font-variant: small-caps; font-weight: 700;\"}]"
+    },
+    {
+      "nombre": "lo que no es una lista",
+      "capa": "{\"id\":\"a\"}",
+      "sale": "[]"
+    },
+    {
+      "nombre": "un identificador o un tipo que no valen",
+      "capa": "[{\"id\": \"a b\", \"name\": \"A\", \"type\": \"p\", \"based\": \"p\", \"next\": \"\", \"css\": \"\"}, {\"id\": \"h1\", \"name\": \"B\", \"type\": \"p\", \"based\": \"p\", \"next\": \"\", \"css\": \"\"}, {\"id\": \"x\", \"name\": \"C\", \"type\": \"z\", \"based\": \"\", \"next\": \"\", \"css\": \"\"}, {\"id\": \"Clausula\", \"name\": \"  Cláusula \\t uno \", \"type\": \"p\", \"based\": \"p\", \"next\": \"\", \"css\": \"\"}, {\"id\": \"Clausula\", \"name\": \"Repetido\", \"type\": \"p\", \"based\": \"p\", \"next\": \"\", \"css\": \"\"}, {\"id\": 5, \"name\": \"D\", \"type\": \"p\"}, {\"id\": \"sinnombre\", \"name\": \" \", \"type\": \"p\", \"based\": \"p\", \"next\": \"\", \"css\": \"\"}]",
+      "sale": "[{\"id\":\"h1\",\"name\":\"B\",\"type\":\"p\",\"based\":\"\",\"next\":\"\",\"css\":\"\"},{\"id\":\"Clausula\",\"name\":\"Cláusula uno\",\"type\":\"p\",\"based\":\"p\",\"next\":\"\",\"css\":\"\"}]"
+    },
+    {
+      "nombre": "CSS que no se entiende o que no es del estilo",
+      "capa": "[{\"id\": \"a\", \"name\": \"A\", \"type\": \"p\", \"based\": \"p\", \"next\": \"\", \"css\": \"COLOR: rgb(26, 82, 118); font-size: calc(1px); background: url(x); position: fixed; margin: 6pt 0 12pt; font-family: 'Times New Roman', serif; text-decoration-line: underline; line-height: 1.5; border-top: 1px solid RGB(0,0,0); padding: 4px 8px\"}, {\"id\": \"b\", \"name\": \"B\", \"type\": \"c\", \"based\": \"\", \"next\": \"\", \"css\": \"text-align: center; font-weight: BOLD; letter-spacing: 2px\"}]",
+      "sale": "[{\"id\":\"a\",\"name\":\"A\",\"type\":\"p\",\"based\":\"p\",\"next\":\"\",\"css\":\"color: #1A5276; margin-top: 6pt; margin-right: 0; margin-bottom: 12pt; margin-left: 0; font-family: 'Times New Roman', serif; text-decoration: underline; line-height: 1.5; border-top: 1px solid #000000; padding: 4px 8px;\"},{\"id\":\"b\",\"name\":\"B\",\"type\":\"c\",\"based\":\"\",\"next\":\"\",\"css\":\"font-weight: bold; letter-spacing: 2px;\"}]"
+    },
+    {
+      "nombre": "bases que dan vueltas, que no están o de otro tipo",
+      "capa": "[{\"id\": \"a\", \"name\": \"A\", \"type\": \"p\", \"based\": \"b\", \"next\": \"\", \"css\": \"\"}, {\"id\": \"b\", \"name\": \"B\", \"type\": \"p\", \"based\": \"a\", \"next\": \"\", \"css\": \"\"}, {\"id\": \"c\", \"name\": \"C\", \"type\": \"p\", \"based\": \"nada\", \"next\": \"\", \"css\": \"\"}, {\"id\": \"d\", \"name\": \"D\", \"type\": \"p\", \"based\": \"e\", \"next\": \"\", \"css\": \"\"}, {\"id\": \"e\", \"name\": \"E\", \"type\": \"c\", \"based\": \"h1\", \"next\": \"\", \"css\": \"\"}, {\"id\": \"f\", \"name\": \"F\", \"type\": \"c\", \"based\": \"e\", \"next\": \"\", \"css\": \"\"}, {\"id\": \"g\", \"name\": \"G\", \"type\": \"p\", \"based\": \"c\", \"next\": \"g\", \"css\": \"\"}, {\"id\": \"h\", \"name\": \"H\", \"type\": \"p\", \"based\": \"p\", \"next\": \"e\", \"css\": \"\"}]",
+      "sale": "[{\"id\":\"a\",\"name\":\"A\",\"type\":\"p\",\"based\":\"p\",\"next\":\"\",\"css\":\"\"},{\"id\":\"b\",\"name\":\"B\",\"type\":\"p\",\"based\":\"a\",\"next\":\"\",\"css\":\"\"},{\"id\":\"c\",\"name\":\"C\",\"type\":\"p\",\"based\":\"p\",\"next\":\"\",\"css\":\"\"},{\"id\":\"d\",\"name\":\"D\",\"type\":\"p\",\"based\":\"p\",\"next\":\"\",\"css\":\"\"},{\"id\":\"e\",\"name\":\"E\",\"type\":\"c\",\"based\":\"\",\"next\":\"\",\"css\":\"\"},{\"id\":\"f\",\"name\":\"F\",\"type\":\"c\",\"based\":\"e\",\"next\":\"\",\"css\":\"\"},{\"id\":\"g\",\"name\":\"G\",\"type\":\"p\",\"based\":\"c\",\"next\":\"\",\"css\":\"\"},{\"id\":\"h\",\"name\":\"H\",\"type\":\"p\",\"based\":\"p\",\"next\":\"\",\"css\":\"\"}]"
+    },
+    {
+      "nombre": "uno de siempre, cambiado en este documento, no se basa en nada y no es de carácter",
+      "capa": "[{\"id\": \"h1\", \"name\": \"Título 1\", \"type\": \"p\", \"based\": \"p\", \"next\": \"\", \"css\": \"color: rgb(26, 82, 118)\"}, {\"id\": \"h2\", \"name\": \"h2\", \"type\": \"c\", \"based\": \"\", \"next\": \"\", \"css\": \"color: #000000\"}, {\"id\": \"blockquote\", \"name\": \"blockquote\", \"type\": \"p\", \"based\": \"Capitulo\", \"next\": \"h9\", \"css\": \"\"}, {\"id\": \"Capitulo\", \"name\": \"Capítulo\", \"type\": \"p\", \"based\": \"h1\", \"next\": \"\", \"css\": \"\"}, {\"id\": \"p\", \"name\": \"p\", \"type\": \"p\", \"based\": \"\", \"next\": \"Capitulo\", \"css\": \"font-size: 11pt\"}]",
+      "sale": "[{\"id\":\"h1\",\"name\":\"Título 1\",\"type\":\"p\",\"based\":\"\",\"next\":\"\",\"css\":\"color: #1A5276;\"},{\"id\":\"blockquote\",\"name\":\"blockquote\",\"type\":\"p\",\"based\":\"\",\"next\":\"\",\"css\":\"\"},{\"id\":\"Capitulo\",\"name\":\"Capítulo\",\"type\":\"p\",\"based\":\"h1\",\"next\":\"\",\"css\":\"\"},{\"id\":\"p\",\"name\":\"p\",\"type\":\"p\",\"based\":\"\",\"next\":\"Capitulo\",\"css\":\"font-size: 11pt;\"}]"
+    }
+  ],
+  "valores": [
+    {
+      "nombre": "una propiedad que dice el estilo",
+      "estilos": [
+        {
+          "id": "Clausula",
+          "name": "Cláusula",
+          "type": "p",
+          "based": "p",
+          "next": "",
+          "css": "font-size: 14pt; color: #1A5276; margin-bottom: 8pt;"
+        },
+        {
+          "id": "Subclausula",
+          "name": "Subcláusula",
+          "type": "p",
+          "based": "Clausula",
+          "next": "Clausula",
+          "css": "font-style: italic; color: #333333;"
+        },
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "h1",
+          "next": "p",
+          "css": "color: #7D3C98; text-align: center;"
+        },
+        {
+          "id": "Leyes",
+          "name": "Leyes",
+          "type": "c",
+          "based": "",
+          "next": "",
+          "css": "font-variant: small-caps; font-weight: 700;"
+        }
+      ],
+      "id": "Clausula",
+      "prop": "color",
+      "valor": "#1A5276",
+      "pone": "#C0392B",
+      "css": "font-size: 14pt; margin-bottom: 8pt; color: #C0392B;"
+    },
+    {
+      "nombre": "dejarla como en la base la quita",
+      "estilos": [
+        {
+          "id": "Clausula",
+          "name": "Cláusula",
+          "type": "p",
+          "based": "p",
+          "next": "",
+          "css": "font-size: 14pt; color: #1A5276; margin-bottom: 8pt;"
+        },
+        {
+          "id": "Subclausula",
+          "name": "Subcláusula",
+          "type": "p",
+          "based": "Clausula",
+          "next": "Clausula",
+          "css": "font-style: italic; color: #333333;"
+        },
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "h1",
+          "next": "p",
+          "css": "color: #7D3C98; text-align: center;"
+        },
+        {
+          "id": "Leyes",
+          "name": "Leyes",
+          "type": "c",
+          "based": "",
+          "next": "",
+          "css": "font-variant: small-caps; font-weight: 700;"
+        }
+      ],
+      "id": "Clausula",
+      "prop": "color",
+      "valor": "#1A5276",
+      "pone": "",
+      "css": "font-size: 14pt; margin-bottom: 8pt;"
+    },
+    {
+      "nombre": "la que hereda de otro, cambiada",
+      "estilos": [
+        {
+          "id": "Clausula",
+          "name": "Cláusula",
+          "type": "p",
+          "based": "p",
+          "next": "",
+          "css": "font-size: 14pt; color: #1A5276; margin-bottom: 8pt;"
+        },
+        {
+          "id": "Subclausula",
+          "name": "Subcláusula",
+          "type": "p",
+          "based": "Clausula",
+          "next": "Clausula",
+          "css": "font-style: italic; color: #333333;"
+        },
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "h1",
+          "next": "p",
+          "css": "color: #7D3C98; text-align: center;"
+        },
+        {
+          "id": "Leyes",
+          "name": "Leyes",
+          "type": "c",
+          "based": "",
+          "next": "",
+          "css": "font-variant: small-caps; font-weight: 700;"
+        }
+      ],
+      "id": "Subclausula",
+      "prop": "font-size",
+      "valor": "14pt",
+      "pone": "16pt",
+      "css": "font-style: italic; color: #333333; font-size: 16pt;"
+    },
+    {
+      "nombre": "la que hereda de otro, puesta igual que en la base, no se escribe",
+      "estilos": [
+        {
+          "id": "Clausula",
+          "name": "Cláusula",
+          "type": "p",
+          "based": "p",
+          "next": "",
+          "css": "font-size: 14pt; color: #1A5276; margin-bottom: 8pt;"
+        },
+        {
+          "id": "Subclausula",
+          "name": "Subcláusula",
+          "type": "p",
+          "based": "Clausula",
+          "next": "Clausula",
+          "css": "font-style: italic; color: #333333;"
+        },
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "h1",
+          "next": "p",
+          "css": "color: #7D3C98; text-align: center;"
+        },
+        {
+          "id": "Leyes",
+          "name": "Leyes",
+          "type": "c",
+          "based": "",
+          "next": "",
+          "css": "font-variant: small-caps; font-weight: 700;"
+        }
+      ],
+      "id": "Subclausula",
+      "prop": "font-size",
+      "valor": "14pt",
+      "pone": "14pt",
+      "css": "font-style: italic; color: #333333;"
+    },
+    {
+      "nombre": "la negrita de un título es de su etiqueta",
+      "estilos": [
+        {
+          "id": "Clausula",
+          "name": "Cláusula",
+          "type": "p",
+          "based": "p",
+          "next": "",
+          "css": "font-size: 14pt; color: #1A5276; margin-bottom: 8pt;"
+        },
+        {
+          "id": "Subclausula",
+          "name": "Subcláusula",
+          "type": "p",
+          "based": "Clausula",
+          "next": "Clausula",
+          "css": "font-style: italic; color: #333333;"
+        },
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "h1",
+          "next": "p",
+          "css": "color: #7D3C98; text-align: center;"
+        },
+        {
+          "id": "Leyes",
+          "name": "Leyes",
+          "type": "c",
+          "based": "",
+          "next": "",
+          "css": "font-variant: small-caps; font-weight: 700;"
+        }
+      ],
+      "id": "Capitulo",
+      "prop": "font-weight",
+      "valor": "700",
+      "pone": "400",
+      "css": "color: #7D3C98; text-align: center; font-weight: 400;"
+    },
+    {
+      "nombre": "y ponérsela no la escribe",
+      "estilos": [
+        {
+          "id": "Clausula",
+          "name": "Cláusula",
+          "type": "p",
+          "based": "p",
+          "next": "",
+          "css": "font-size: 14pt; color: #1A5276; margin-bottom: 8pt;"
+        },
+        {
+          "id": "Subclausula",
+          "name": "Subcláusula",
+          "type": "p",
+          "based": "Clausula",
+          "next": "Clausula",
+          "css": "font-style: italic; color: #333333;"
+        },
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "h1",
+          "next": "p",
+          "css": "color: #7D3C98; text-align: center;"
+        },
+        {
+          "id": "Leyes",
+          "name": "Leyes",
+          "type": "c",
+          "based": "",
+          "next": "",
+          "css": "font-variant: small-caps; font-weight: 700;"
+        }
+      ],
+      "id": "Capitulo",
+      "prop": "font-weight",
+      "valor": "700",
+      "pone": "700",
+      "css": "color: #7D3C98; text-align: center;"
+    },
+    {
+      "nombre": "en Normal, quitar la negrita que no hay no escribe nada",
+      "estilos": [
+        {
+          "id": "Clausula",
+          "name": "Cláusula",
+          "type": "p",
+          "based": "p",
+          "next": "",
+          "css": "font-size: 14pt; color: #1A5276; margin-bottom: 8pt;"
+        },
+        {
+          "id": "Subclausula",
+          "name": "Subcláusula",
+          "type": "p",
+          "based": "Clausula",
+          "next": "Clausula",
+          "css": "font-style: italic; color: #333333;"
+        },
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "h1",
+          "next": "p",
+          "css": "color: #7D3C98; text-align: center;"
+        },
+        {
+          "id": "Leyes",
+          "name": "Leyes",
+          "type": "c",
+          "based": "",
+          "next": "",
+          "css": "font-variant: small-caps; font-weight: 700;"
+        }
+      ],
+      "id": "Clausula",
+      "prop": "font-weight",
+      "valor": "400",
+      "pone": "400",
+      "css": "font-size: 14pt; color: #1A5276; margin-bottom: 8pt;"
+    },
+    {
+      "nombre": "en uno de carácter, quitarla es no decir nada",
+      "estilos": [
+        {
+          "id": "Clausula",
+          "name": "Cláusula",
+          "type": "p",
+          "based": "p",
+          "next": "",
+          "css": "font-size: 14pt; color: #1A5276; margin-bottom: 8pt;"
+        },
+        {
+          "id": "Subclausula",
+          "name": "Subcláusula",
+          "type": "p",
+          "based": "Clausula",
+          "next": "Clausula",
+          "css": "font-style: italic; color: #333333;"
+        },
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "h1",
+          "next": "p",
+          "css": "color: #7D3C98; text-align: center;"
+        },
+        {
+          "id": "Leyes",
+          "name": "Leyes",
+          "type": "c",
+          "based": "",
+          "next": "",
+          "css": "font-variant: small-caps; font-weight: 700;"
+        }
+      ],
+      "id": "Leyes",
+      "prop": "font-weight",
+      "valor": "700",
+      "pone": "400",
+      "css": "font-variant: small-caps;"
+    },
+    {
+      "nombre": "uno de carácter no lleva nada del párrafo",
+      "estilos": [
+        {
+          "id": "Clausula",
+          "name": "Cláusula",
+          "type": "p",
+          "based": "p",
+          "next": "",
+          "css": "font-size: 14pt; color: #1A5276; margin-bottom: 8pt;"
+        },
+        {
+          "id": "Subclausula",
+          "name": "Subcláusula",
+          "type": "p",
+          "based": "Clausula",
+          "next": "Clausula",
+          "css": "font-style: italic; color: #333333;"
+        },
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "h1",
+          "next": "p",
+          "css": "color: #7D3C98; text-align: center;"
+        },
+        {
+          "id": "Leyes",
+          "name": "Leyes",
+          "type": "c",
+          "based": "",
+          "next": "",
+          "css": "font-variant: small-caps; font-weight: 700;"
+        }
+      ],
+      "id": "Leyes",
+      "prop": "text-align",
+      "valor": "",
+      "pone": "center",
+      "css": "font-variant: small-caps; font-weight: 700;"
+    },
+    {
+      "nombre": "un valor que no vale es dejarla como en la base",
+      "estilos": [
+        {
+          "id": "Clausula",
+          "name": "Cláusula",
+          "type": "p",
+          "based": "p",
+          "next": "",
+          "css": "font-size: 14pt; color: #1A5276; margin-bottom: 8pt;"
+        },
+        {
+          "id": "Subclausula",
+          "name": "Subcláusula",
+          "type": "p",
+          "based": "Clausula",
+          "next": "Clausula",
+          "css": "font-style: italic; color: #333333;"
+        },
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "h1",
+          "next": "p",
+          "css": "color: #7D3C98; text-align: center;"
+        },
+        {
+          "id": "Leyes",
+          "name": "Leyes",
+          "type": "c",
+          "based": "",
+          "next": "",
+          "css": "font-variant: small-caps; font-weight: 700;"
+        }
+      ],
+      "id": "Clausula",
+      "prop": "font-size",
+      "valor": "14pt",
+      "pone": "enorme",
+      "css": "color: #1A5276; margin-bottom: 8pt;"
+    },
+    {
+      "nombre": "de lo que nadie dice nada",
+      "estilos": [
+        {
+          "id": "Clausula",
+          "name": "Cláusula",
+          "type": "p",
+          "based": "p",
+          "next": "",
+          "css": "font-size: 14pt; color: #1A5276; margin-bottom: 8pt;"
+        },
+        {
+          "id": "Subclausula",
+          "name": "Subcláusula",
+          "type": "p",
+          "based": "Clausula",
+          "next": "Clausula",
+          "css": "font-style: italic; color: #333333;"
+        },
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "h1",
+          "next": "p",
+          "css": "color: #7D3C98; text-align: center;"
+        },
+        {
+          "id": "Leyes",
+          "name": "Leyes",
+          "type": "c",
+          "based": "",
+          "next": "",
+          "css": "font-variant: small-caps; font-weight: 700;"
+        }
+      ],
+      "id": "Clausula",
+      "prop": "margin-top",
+      "valor": "",
+      "pone": "6pt",
+      "css": "font-size: 14pt; color: #1A5276; margin-bottom: 8pt; margin-top: 6pt;"
+    },
+    {
+      "nombre": "uno de siempre cambiado: lo que dice",
+      "estilos": [
+        {
+          "id": "h1",
+          "name": "h1",
+          "type": "p",
+          "based": "",
+          "next": "",
+          "css": "color: #1A5276; font-size: 20pt; font-family: Georgia; margin-bottom: 4pt;"
+        }
+      ],
+      "id": "h1",
+      "prop": "font-size",
+      "valor": "20pt",
+      "pone": "18pt",
+      "css": "color: #1A5276; font-family: Georgia; margin-bottom: 4pt; font-size: 18pt;"
+    },
+    {
+      "nombre": "uno de siempre cambiado: volver a lo que trae el editor quita la línea",
+      "estilos": [
+        {
+          "id": "h1",
+          "name": "h1",
+          "type": "p",
+          "based": "",
+          "next": "",
+          "css": "color: #1A5276; font-size: 20pt; font-family: Georgia; margin-bottom: 4pt;"
+        }
+      ],
+      "id": "h1",
+      "prop": "font-size",
+      "valor": "20pt",
+      "pone": "24pt",
+      "css": "color: #1A5276; font-family: Georgia; margin-bottom: 4pt;"
+    },
+    {
+      "nombre": "uno de siempre cambiado: lo que no dice es lo del editor",
+      "estilos": [
+        {
+          "id": "h1",
+          "name": "h1",
+          "type": "p",
+          "based": "",
+          "next": "",
+          "css": "color: #1A5276; font-size: 20pt; font-family: Georgia; margin-bottom: 4pt;"
+        }
+      ],
+      "id": "h1",
+      "prop": "font-weight",
+      "valor": "700",
+      "pone": "400",
+      "css": "color: #1A5276; font-size: 20pt; font-family: Georgia; margin-bottom: 4pt; font-weight: 400;"
+    },
+    {
+      "nombre": "Subtítulo cambiado: la letra que trae escrita",
+      "estilos": [
+        {
+          "id": "subtitle",
+          "name": "subtitle",
+          "type": "p",
+          "based": "",
+          "next": "",
+          "css": "font-style: italic; color: #7D3C98;"
+        }
+      ],
+      "id": "subtitle",
+      "prop": "font-size",
+      "valor": "14pt",
+      "pone": "14pt",
+      "css": "font-style: italic; color: #7D3C98;"
+    },
+    {
+      "nombre": "Subtítulo cambiado: vaciar una propiedad la deja como venía",
+      "estilos": [
+        {
+          "id": "subtitle",
+          "name": "subtitle",
+          "type": "p",
+          "based": "",
+          "next": "",
+          "css": "font-style: italic; color: #7D3C98;"
+        }
+      ],
+      "id": "subtitle",
+      "prop": "color",
+      "valor": "#7D3C98",
+      "pone": "",
+      "css": "font-style: italic;"
+    },
+    {
+      "nombre": "uno propio hereda del de siempre cambiado",
+      "estilos": [
+        {
+          "id": "h1",
+          "name": "h1",
+          "type": "p",
+          "based": "",
+          "next": "",
+          "css": "color: #1A5276; font-size: 20pt; font-family: Georgia; margin-bottom: 4pt;"
+        },
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "h1",
+          "next": "p",
+          "css": "text-align: center;"
+        }
+      ],
+      "id": "Capitulo",
+      "prop": "color",
+      "valor": "#1A5276",
+      "pone": "#1A5276",
+      "css": "text-align: center;"
+    }
+  ],
+  "casos": [
+    {
+      "nombre": "a un párrafo, a un título y a un elemento de lista",
+      "que": "poner",
+      "estilos": [
+        {
+          "id": "Clausula",
+          "name": "Cláusula",
+          "type": "p",
+          "based": "p",
+          "next": "",
+          "css": "font-size: 14pt; color: #1A5276; margin-bottom: 8pt;"
+        },
+        {
+          "id": "Subclausula",
+          "name": "Subcláusula",
+          "type": "p",
+          "based": "Clausula",
+          "next": "Clausula",
+          "css": "font-style: italic; color: #333333;"
+        },
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "h1",
+          "next": "p",
+          "css": "color: #7D3C98; text-align: center;"
+        },
+        {
+          "id": "Leyes",
+          "name": "Leyes",
+          "type": "c",
+          "based": "",
+          "next": "",
+          "css": "font-variant: small-caps; font-weight: 700;"
+        }
+      ],
+      "id": "Clausula",
+      "entra": "<p>uno <b>dos</b></p><h2 id=\"x\">tres</h2>",
+      "sale": "<p data-sytue-style=\"Clausula\" style=\"font-size: 14pt; color: #1A5276; margin-bottom: 8pt;\">uno <b>dos</b></p><p id=\"x\" data-sytue-style=\"Clausula\" style=\"font-size: 14pt; color: #1A5276; margin-bottom: 8pt;\">tres</p>",
+      "quedan": "[{\"id\":\"Clausula\",\"name\":\"Cláusula\",\"type\":\"p\",\"based\":\"p\",\"next\":\"\",\"css\":\"font-size: 14pt; color: #1A5276; margin-bottom: 8pt;\"},{\"id\":\"Subclausula\",\"name\":\"Subcláusula\",\"type\":\"p\",\"based\":\"Clausula\",\"next\":\"Clausula\",\"css\":\"font-style: italic; color: #333333;\"},{\"id\":\"Capitulo\",\"name\":\"Capítulo\",\"type\":\"p\",\"based\":\"h1\",\"next\":\"p\",\"css\":\"color: #7D3C98; text-align: center;\"},{\"id\":\"Leyes\",\"name\":\"Leyes\",\"type\":\"c\",\"based\":\"\",\"next\":\"\",\"css\":\"font-variant: small-caps; font-weight: 700;\"}]"
+    },
+    {
+      "nombre": "uno basado en otro lleva lo de los dos",
+      "que": "poner",
+      "estilos": [
+        {
+          "id": "Clausula",
+          "name": "Cláusula",
+          "type": "p",
+          "based": "p",
+          "next": "",
+          "css": "font-size: 14pt; color: #1A5276; margin-bottom: 8pt;"
+        },
+        {
+          "id": "Subclausula",
+          "name": "Subcláusula",
+          "type": "p",
+          "based": "Clausula",
+          "next": "Clausula",
+          "css": "font-style: italic; color: #333333;"
+        },
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "h1",
+          "next": "p",
+          "css": "color: #7D3C98; text-align: center;"
+        },
+        {
+          "id": "Leyes",
+          "name": "Leyes",
+          "type": "c",
+          "based": "",
+          "next": "",
+          "css": "font-variant: small-caps; font-weight: 700;"
+        }
+      ],
+      "id": "Subclausula",
+      "entra": "<p style=\"text-align: right; color: rgb(1, 2, 3);\">uno</p>",
+      "sale": "<p style=\"text-align: right; color: #333333; font-size: 14pt; margin-bottom: 8pt; font-style: italic;\" data-sytue-style=\"Subclausula\">uno</p>",
+      "quedan": "[{\"id\":\"Clausula\",\"name\":\"Cláusula\",\"type\":\"p\",\"based\":\"p\",\"next\":\"\",\"css\":\"font-size: 14pt; color: #1A5276; margin-bottom: 8pt;\"},{\"id\":\"Subclausula\",\"name\":\"Subcláusula\",\"type\":\"p\",\"based\":\"Clausula\",\"next\":\"Clausula\",\"css\":\"font-style: italic; color: #333333;\"},{\"id\":\"Capitulo\",\"name\":\"Capítulo\",\"type\":\"p\",\"based\":\"h1\",\"next\":\"p\",\"css\":\"color: #7D3C98; text-align: center;\"},{\"id\":\"Leyes\",\"name\":\"Leyes\",\"type\":\"c\",\"based\":\"\",\"next\":\"\",\"css\":\"font-variant: small-caps; font-weight: 700;\"}]"
+    },
+    {
+      "nombre": "uno basado en un título es un título",
+      "que": "poner",
+      "estilos": [
+        {
+          "id": "Clausula",
+          "name": "Cláusula",
+          "type": "p",
+          "based": "p",
+          "next": "",
+          "css": "font-size: 14pt; color: #1A5276; margin-bottom: 8pt;"
+        },
+        {
+          "id": "Subclausula",
+          "name": "Subcláusula",
+          "type": "p",
+          "based": "Clausula",
+          "next": "Clausula",
+          "css": "font-style: italic; color: #333333;"
+        },
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "h1",
+          "next": "p",
+          "css": "color: #7D3C98; text-align: center;"
+        },
+        {
+          "id": "Leyes",
+          "name": "Leyes",
+          "type": "c",
+          "based": "",
+          "next": "",
+          "css": "font-variant: small-caps; font-weight: 700;"
+        }
+      ],
+      "id": "Capitulo",
+      "entra": "<p data-sytue-style=\"Clausula\" style=\"font-size: 14pt; color: rgb(26, 82, 118); margin-bottom: 8pt; text-indent: 20px;\">uno</p>",
+      "sale": "<h1 style=\"text-indent: 20px; color: #7D3C98; text-align: center;\" data-sytue-style=\"Capitulo\">uno</h1>",
+      "quedan": "[{\"id\":\"Clausula\",\"name\":\"Cláusula\",\"type\":\"p\",\"based\":\"p\",\"next\":\"\",\"css\":\"font-size: 14pt; color: #1A5276; margin-bottom: 8pt;\"},{\"id\":\"Subclausula\",\"name\":\"Subcláusula\",\"type\":\"p\",\"based\":\"Clausula\",\"next\":\"Clausula\",\"css\":\"font-style: italic; color: #333333;\"},{\"id\":\"Capitulo\",\"name\":\"Capítulo\",\"type\":\"p\",\"based\":\"h1\",\"next\":\"p\",\"css\":\"color: #7D3C98; text-align: center;\"},{\"id\":\"Leyes\",\"name\":\"Leyes\",\"type\":\"c\",\"based\":\"\",\"next\":\"\",\"css\":\"font-variant: small-caps; font-weight: 700;\"}]"
+    },
+    {
+      "nombre": "volver a Normal quita solo lo del estilo",
+      "que": "poner",
+      "estilos": [
+        {
+          "id": "Clausula",
+          "name": "Cláusula",
+          "type": "p",
+          "based": "p",
+          "next": "",
+          "css": "font-size: 14pt; color: #1A5276; margin-bottom: 8pt;"
+        },
+        {
+          "id": "Subclausula",
+          "name": "Subcláusula",
+          "type": "p",
+          "based": "Clausula",
+          "next": "Clausula",
+          "css": "font-style: italic; color: #333333;"
+        },
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "h1",
+          "next": "p",
+          "css": "color: #7D3C98; text-align: center;"
+        },
+        {
+          "id": "Leyes",
+          "name": "Leyes",
+          "type": "c",
+          "based": "",
+          "next": "",
+          "css": "font-variant: small-caps; font-weight: 700;"
+        }
+      ],
+      "id": "p",
+      "entra": "<h1 data-sytue-style=\"Capitulo\" style=\"color: #7D3C98; text-align: center; margin-left: 12px;\">uno</h1>",
+      "sale": "<p style=\"margin-left: 12px;\">uno</p>",
+      "quedan": "[{\"id\":\"Clausula\",\"name\":\"Cláusula\",\"type\":\"p\",\"based\":\"p\",\"next\":\"\",\"css\":\"font-size: 14pt; color: #1A5276; margin-bottom: 8pt;\"},{\"id\":\"Subclausula\",\"name\":\"Subcláusula\",\"type\":\"p\",\"based\":\"Clausula\",\"next\":\"Clausula\",\"css\":\"font-style: italic; color: #333333;\"},{\"id\":\"Capitulo\",\"name\":\"Capítulo\",\"type\":\"p\",\"based\":\"h1\",\"next\":\"p\",\"css\":\"color: #7D3C98; text-align: center;\"},{\"id\":\"Leyes\",\"name\":\"Leyes\",\"type\":\"c\",\"based\":\"\",\"next\":\"\",\"css\":\"font-variant: small-caps; font-weight: 700;\"}]"
+    },
+    {
+      "nombre": "de Título del documento a uno propio, y su formato directo",
+      "que": "poner",
+      "estilos": [
+        {
+          "id": "Clausula",
+          "name": "Cláusula",
+          "type": "p",
+          "based": "p",
+          "next": "",
+          "css": "font-size: 14pt; color: #1A5276; margin-bottom: 8pt;"
+        },
+        {
+          "id": "Subclausula",
+          "name": "Subcláusula",
+          "type": "p",
+          "based": "Clausula",
+          "next": "Clausula",
+          "css": "font-style: italic; color: #333333;"
+        },
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "h1",
+          "next": "p",
+          "css": "color: #7D3C98; text-align: center;"
+        },
+        {
+          "id": "Leyes",
+          "name": "Leyes",
+          "type": "c",
+          "based": "",
+          "next": "",
+          "css": "font-variant: small-caps; font-weight: 700;"
+        }
+      ],
+      "id": "Clausula",
+      "entra": "<p style=\"font-size: 28pt; font-weight: 700; margin: 1px 2px 3px 4px;\">uno</p>",
+      "sale": "<p style=\"margin-top: 1px; margin-right: 2px; margin-bottom: 8pt; margin-left: 4px; font-size: 14pt; color: #1A5276;\" data-sytue-style=\"Clausula\">uno</p>",
+      "quedan": "[{\"id\":\"Clausula\",\"name\":\"Cláusula\",\"type\":\"p\",\"based\":\"p\",\"next\":\"\",\"css\":\"font-size: 14pt; color: #1A5276; margin-bottom: 8pt;\"},{\"id\":\"Subclausula\",\"name\":\"Subcláusula\",\"type\":\"p\",\"based\":\"Clausula\",\"next\":\"Clausula\",\"css\":\"font-style: italic; color: #333333;\"},{\"id\":\"Capitulo\",\"name\":\"Capítulo\",\"type\":\"p\",\"based\":\"h1\",\"next\":\"p\",\"css\":\"color: #7D3C98; text-align: center;\"},{\"id\":\"Leyes\",\"name\":\"Leyes\",\"type\":\"c\",\"based\":\"\",\"next\":\"\",\"css\":\"font-variant: small-caps; font-weight: 700;\"}]"
+    },
+    {
+      "nombre": "a Subtítulo",
+      "que": "poner",
+      "estilos": [
+        {
+          "id": "Clausula",
+          "name": "Cláusula",
+          "type": "p",
+          "based": "p",
+          "next": "",
+          "css": "font-size: 14pt; color: #1A5276; margin-bottom: 8pt;"
+        },
+        {
+          "id": "Subclausula",
+          "name": "Subcláusula",
+          "type": "p",
+          "based": "Clausula",
+          "next": "Clausula",
+          "css": "font-style: italic; color: #333333;"
+        },
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "h1",
+          "next": "p",
+          "css": "color: #7D3C98; text-align: center;"
+        },
+        {
+          "id": "Leyes",
+          "name": "Leyes",
+          "type": "c",
+          "based": "",
+          "next": "",
+          "css": "font-variant: small-caps; font-weight: 700;"
+        }
+      ],
+      "id": "subtitle",
+      "entra": "<p data-sytue-style=\"Clausula\" style=\"font-size: 14pt; color: #1A5276; margin-bottom: 10.667px;\">uno</p>",
+      "sale": "<p style=\"font-size: 14pt; color: #475569;\">uno</p>",
+      "quedan": "[{\"id\":\"Clausula\",\"name\":\"Cláusula\",\"type\":\"p\",\"based\":\"p\",\"next\":\"\",\"css\":\"font-size: 14pt; color: #1A5276; margin-bottom: 8pt;\"},{\"id\":\"Subclausula\",\"name\":\"Subcláusula\",\"type\":\"p\",\"based\":\"Clausula\",\"next\":\"Clausula\",\"css\":\"font-style: italic; color: #333333;\"},{\"id\":\"Capitulo\",\"name\":\"Capítulo\",\"type\":\"p\",\"based\":\"h1\",\"next\":\"p\",\"css\":\"color: #7D3C98; text-align: center;\"},{\"id\":\"Leyes\",\"name\":\"Leyes\",\"type\":\"c\",\"based\":\"\",\"next\":\"\",\"css\":\"font-variant: small-caps; font-weight: 700;\"}]"
+    },
+    {
+      "nombre": "uno que no existe no hace nada",
+      "que": "poner",
+      "estilos": [
+        {
+          "id": "Clausula",
+          "name": "Cláusula",
+          "type": "p",
+          "based": "p",
+          "next": "",
+          "css": "font-size: 14pt; color: #1A5276; margin-bottom: 8pt;"
+        },
+        {
+          "id": "Subclausula",
+          "name": "Subcláusula",
+          "type": "p",
+          "based": "Clausula",
+          "next": "Clausula",
+          "css": "font-style: italic; color: #333333;"
+        },
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "h1",
+          "next": "p",
+          "css": "color: #7D3C98; text-align: center;"
+        },
+        {
+          "id": "Leyes",
+          "name": "Leyes",
+          "type": "c",
+          "based": "",
+          "next": "",
+          "css": "font-variant: small-caps; font-weight: 700;"
+        }
+      ],
+      "id": "Nada",
+      "entra": "<p>uno</p>",
+      "sale": "<p>uno</p>",
+      "quedan": "[{\"id\":\"Clausula\",\"name\":\"Cláusula\",\"type\":\"p\",\"based\":\"p\",\"next\":\"\",\"css\":\"font-size: 14pt; color: #1A5276; margin-bottom: 8pt;\"},{\"id\":\"Subclausula\",\"name\":\"Subcláusula\",\"type\":\"p\",\"based\":\"Clausula\",\"next\":\"Clausula\",\"css\":\"font-style: italic; color: #333333;\"},{\"id\":\"Capitulo\",\"name\":\"Capítulo\",\"type\":\"p\",\"based\":\"h1\",\"next\":\"p\",\"css\":\"color: #7D3C98; text-align: center;\"},{\"id\":\"Leyes\",\"name\":\"Leyes\",\"type\":\"c\",\"based\":\"\",\"next\":\"\",\"css\":\"font-variant: small-caps; font-weight: 700;\"}]"
+    },
+    {
+      "nombre": "modificar uno cambia lo que lo usa y lo que se basa en él, y respeta el formato directo",
+      "que": "reaplicar",
+      "estilos": [
+        {
+          "id": "Clausula",
+          "name": "Cláusula",
+          "type": "p",
+          "based": "p",
+          "next": "",
+          "css": "font-size: 14pt; color: #1A5276; margin-bottom: 8pt;"
+        },
+        {
+          "id": "Subclausula",
+          "name": "Subcláusula",
+          "type": "p",
+          "based": "Clausula",
+          "next": "Clausula",
+          "css": "font-style: italic; color: #333333;"
+        },
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "h1",
+          "next": "p",
+          "css": "color: #7D3C98; text-align: center;"
+        },
+        {
+          "id": "Leyes",
+          "name": "Leyes",
+          "type": "c",
+          "based": "",
+          "next": "",
+          "css": "font-variant: small-caps; font-weight: 700;"
+        }
+      ],
+      "ahora": [
+        {
+          "id": "Clausula",
+          "name": "Cláusula",
+          "type": "p",
+          "based": "p",
+          "next": "",
+          "css": "font-size: 16pt; color: #1A5276; font-weight: 700;"
+        },
+        {
+          "id": "Subclausula",
+          "name": "Subcláusula",
+          "type": "p",
+          "based": "Clausula",
+          "next": "Clausula",
+          "css": "font-style: italic; color: #333333;"
+        },
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "h1",
+          "next": "p",
+          "css": "color: #7D3C98; text-align: center;"
+        },
+        {
+          "id": "Leyes",
+          "name": "Leyes",
+          "type": "c",
+          "based": "",
+          "next": "",
+          "css": "font-variant: small-caps; font-weight: 700;"
+        }
+      ],
+      "entra": "<p data-sytue-style=\"Clausula\" style=\"font-size: 14pt; color: #1A5276; margin-bottom: 8pt;\">uno</p><p data-sytue-style=\"Clausula\" style=\"font-size: 20pt; margin-bottom: 8pt;\">tamaño a mano y color quitado</p><ul><li data-sytue-style=\"Subclausula\" style=\"font-size: 18.67px; color: #333333; margin-bottom: 8pt; font-style: italic;\">lista</li></ul><p>otro</p><p data-sytue-style=\"Huerfano\" style=\"color: #1A5276;\">sin definición</p>",
+      "sale": "<p data-sytue-style=\"Clausula\" style=\"font-size: 16pt; color: #1A5276; font-weight: 700;\">uno</p><p data-sytue-style=\"Clausula\" style=\"font-size: 20pt; font-weight: 700;\">tamaño a mano y color quitado</p><ul><li data-sytue-style=\"Subclausula\" style=\"font-size: 16pt; color: #333333; font-weight: 700; font-style: italic;\">lista</li></ul><p>otro</p><p data-sytue-style=\"Huerfano\" style=\"color: #1A5276;\">sin definición</p>",
+      "quedan": "[{\"id\":\"Clausula\",\"name\":\"Cláusula\",\"type\":\"p\",\"based\":\"p\",\"next\":\"\",\"css\":\"font-size: 16pt; color: #1A5276; font-weight: 700;\"},{\"id\":\"Subclausula\",\"name\":\"Subcláusula\",\"type\":\"p\",\"based\":\"Clausula\",\"next\":\"Clausula\",\"css\":\"font-style: italic; color: #333333;\"},{\"id\":\"Capitulo\",\"name\":\"Capítulo\",\"type\":\"p\",\"based\":\"h1\",\"next\":\"p\",\"css\":\"color: #7D3C98; text-align: center;\"},{\"id\":\"Leyes\",\"name\":\"Leyes\",\"type\":\"c\",\"based\":\"\",\"next\":\"\",\"css\":\"font-variant: small-caps; font-weight: 700;\"}]"
+    },
+    {
+      "nombre": "cambiar la base de un título a otro nivel",
+      "que": "reaplicar",
+      "estilos": [
+        {
+          "id": "Clausula",
+          "name": "Cláusula",
+          "type": "p",
+          "based": "p",
+          "next": "",
+          "css": "font-size: 14pt; color: #1A5276; margin-bottom: 8pt;"
+        },
+        {
+          "id": "Subclausula",
+          "name": "Subcláusula",
+          "type": "p",
+          "based": "Clausula",
+          "next": "Clausula",
+          "css": "font-style: italic; color: #333333;"
+        },
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "h1",
+          "next": "p",
+          "css": "color: #7D3C98; text-align: center;"
+        },
+        {
+          "id": "Leyes",
+          "name": "Leyes",
+          "type": "c",
+          "based": "",
+          "next": "",
+          "css": "font-variant: small-caps; font-weight: 700;"
+        }
+      ],
+      "ahora": [
+        {
+          "id": "Clausula",
+          "name": "Cláusula",
+          "type": "p",
+          "based": "p",
+          "next": "",
+          "css": "font-size: 14pt; color: #1A5276; margin-bottom: 8pt;"
+        },
+        {
+          "id": "Subclausula",
+          "name": "Subcláusula",
+          "type": "p",
+          "based": "Clausula",
+          "next": "Clausula",
+          "css": "font-style: italic; color: #333333;"
+        },
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "h2",
+          "next": "p",
+          "css": "color: #7D3C98; text-align: center;"
+        },
+        {
+          "id": "Leyes",
+          "name": "Leyes",
+          "type": "c",
+          "based": "",
+          "next": "",
+          "css": "font-variant: small-caps; font-weight: 700;"
+        }
+      ],
+      "entra": "<h1 data-sytue-style=\"Capitulo\" style=\"color: #7D3C98; text-align: center;\">uno</h1>",
+      "sale": "<h2 data-sytue-style=\"Capitulo\" style=\"color: #7D3C98; text-align: center;\">uno</h2>",
+      "quedan": "[{\"id\":\"Clausula\",\"name\":\"Cláusula\",\"type\":\"p\",\"based\":\"p\",\"next\":\"\",\"css\":\"font-size: 14pt; color: #1A5276; margin-bottom: 8pt;\"},{\"id\":\"Subclausula\",\"name\":\"Subcláusula\",\"type\":\"p\",\"based\":\"Clausula\",\"next\":\"Clausula\",\"css\":\"font-style: italic; color: #333333;\"},{\"id\":\"Capitulo\",\"name\":\"Capítulo\",\"type\":\"p\",\"based\":\"h2\",\"next\":\"p\",\"css\":\"color: #7D3C98; text-align: center;\"},{\"id\":\"Leyes\",\"name\":\"Leyes\",\"type\":\"c\",\"based\":\"\",\"next\":\"\",\"css\":\"font-variant: small-caps; font-weight: 700;\"}]"
+    },
+    {
+      "nombre": "basarlo en otro propio",
+      "que": "reaplicar",
+      "estilos": [
+        {
+          "id": "Clausula",
+          "name": "Cláusula",
+          "type": "p",
+          "based": "p",
+          "next": "",
+          "css": "font-size: 14pt; color: #1A5276; margin-bottom: 8pt;"
+        },
+        {
+          "id": "Subclausula",
+          "name": "Subcláusula",
+          "type": "p",
+          "based": "Clausula",
+          "next": "Clausula",
+          "css": "font-style: italic; color: #333333;"
+        },
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "h1",
+          "next": "p",
+          "css": "color: #7D3C98; text-align: center;"
+        },
+        {
+          "id": "Leyes",
+          "name": "Leyes",
+          "type": "c",
+          "based": "",
+          "next": "",
+          "css": "font-variant: small-caps; font-weight: 700;"
+        }
+      ],
+      "ahora": [
+        {
+          "id": "Clausula",
+          "name": "Cláusula",
+          "type": "p",
+          "based": "p",
+          "next": "",
+          "css": "font-size: 14pt; color: #1A5276; margin-bottom: 8pt;"
+        },
+        {
+          "id": "Subclausula",
+          "name": "Subcláusula",
+          "type": "p",
+          "based": "Clausula",
+          "next": "Clausula",
+          "css": "font-style: italic; color: #333333;"
+        },
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "Clausula",
+          "next": "p",
+          "css": "color: #7D3C98; text-align: center;"
+        },
+        {
+          "id": "Leyes",
+          "name": "Leyes",
+          "type": "c",
+          "based": "",
+          "next": "",
+          "css": "font-variant: small-caps; font-weight: 700;"
+        }
+      ],
+      "entra": "<h1 data-sytue-style=\"Capitulo\" style=\"color: #7D3C98; text-align: center;\">uno</h1>",
+      "sale": "<p data-sytue-style=\"Capitulo\" style=\"font-size: 14pt; color: #7D3C98; margin-bottom: 8pt; text-align: center;\">uno</p>",
+      "quedan": "[{\"id\":\"Clausula\",\"name\":\"Cláusula\",\"type\":\"p\",\"based\":\"p\",\"next\":\"\",\"css\":\"font-size: 14pt; color: #1A5276; margin-bottom: 8pt;\"},{\"id\":\"Subclausula\",\"name\":\"Subcláusula\",\"type\":\"p\",\"based\":\"Clausula\",\"next\":\"Clausula\",\"css\":\"font-style: italic; color: #333333;\"},{\"id\":\"Capitulo\",\"name\":\"Capítulo\",\"type\":\"p\",\"based\":\"Clausula\",\"next\":\"p\",\"css\":\"color: #7D3C98; text-align: center;\"},{\"id\":\"Leyes\",\"name\":\"Leyes\",\"type\":\"c\",\"based\":\"\",\"next\":\"\",\"css\":\"font-variant: small-caps; font-weight: 700;\"}]"
+    },
+    {
+      "nombre": "uno de carácter",
+      "que": "reaplicar",
+      "estilos": [
+        {
+          "id": "Clausula",
+          "name": "Cláusula",
+          "type": "p",
+          "based": "p",
+          "next": "",
+          "css": "font-size: 14pt; color: #1A5276; margin-bottom: 8pt;"
+        },
+        {
+          "id": "Subclausula",
+          "name": "Subcláusula",
+          "type": "p",
+          "based": "Clausula",
+          "next": "Clausula",
+          "css": "font-style: italic; color: #333333;"
+        },
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "h1",
+          "next": "p",
+          "css": "color: #7D3C98; text-align: center;"
+        },
+        {
+          "id": "Leyes",
+          "name": "Leyes",
+          "type": "c",
+          "based": "",
+          "next": "",
+          "css": "font-variant: small-caps; font-weight: 700;"
+        }
+      ],
+      "ahora": [
+        {
+          "id": "Clausula",
+          "name": "Cláusula",
+          "type": "p",
+          "based": "p",
+          "next": "",
+          "css": "font-size: 14pt; color: #1A5276; margin-bottom: 8pt;"
+        },
+        {
+          "id": "Subclausula",
+          "name": "Subcláusula",
+          "type": "p",
+          "based": "Clausula",
+          "next": "Clausula",
+          "css": "font-style: italic; color: #333333;"
+        },
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "h1",
+          "next": "p",
+          "css": "color: #7D3C98; text-align: center;"
+        },
+        {
+          "id": "Leyes",
+          "name": "Leyes",
+          "type": "c",
+          "based": "",
+          "next": "",
+          "css": "color: #1E8449; font-weight: 700;"
+        }
+      ],
+      "entra": "<p>La <span data-sytue-style=\"Leyes\" style=\"font-variant: small-caps; font-weight: 700;\">Ley 1/2000</span></p>",
+      "sale": "<p>La <span data-sytue-style=\"Leyes\" style=\"color: #1E8449; font-weight: 700;\">Ley 1/2000</span></p>",
+      "quedan": "[{\"id\":\"Clausula\",\"name\":\"Cláusula\",\"type\":\"p\",\"based\":\"p\",\"next\":\"\",\"css\":\"font-size: 14pt; color: #1A5276; margin-bottom: 8pt;\"},{\"id\":\"Subclausula\",\"name\":\"Subcláusula\",\"type\":\"p\",\"based\":\"Clausula\",\"next\":\"Clausula\",\"css\":\"font-style: italic; color: #333333;\"},{\"id\":\"Capitulo\",\"name\":\"Capítulo\",\"type\":\"p\",\"based\":\"h1\",\"next\":\"p\",\"css\":\"color: #7D3C98; text-align: center;\"},{\"id\":\"Leyes\",\"name\":\"Leyes\",\"type\":\"c\",\"based\":\"\",\"next\":\"\",\"css\":\"color: #1E8449; font-weight: 700;\"}]"
+    },
+    {
+      "nombre": "lo que no se puede tocar se queda",
+      "que": "reaplicar",
+      "estilos": [
+        {
+          "id": "Clausula",
+          "name": "Cláusula",
+          "type": "p",
+          "based": "p",
+          "next": "",
+          "css": "font-size: 14pt; color: #1A5276; margin-bottom: 8pt;"
+        },
+        {
+          "id": "Subclausula",
+          "name": "Subcláusula",
+          "type": "p",
+          "based": "Clausula",
+          "next": "Clausula",
+          "css": "font-style: italic; color: #333333;"
+        },
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "h1",
+          "next": "p",
+          "css": "color: #7D3C98; text-align: center;"
+        },
+        {
+          "id": "Leyes",
+          "name": "Leyes",
+          "type": "c",
+          "based": "",
+          "next": "",
+          "css": "font-variant: small-caps; font-weight: 700;"
+        }
+      ],
+      "ahora": [
+        {
+          "id": "Clausula",
+          "name": "Cláusula",
+          "type": "p",
+          "based": "p",
+          "next": "",
+          "css": "font-size: 16pt; color: #1A5276; font-weight: 700;"
+        },
+        {
+          "id": "Subclausula",
+          "name": "Subcláusula",
+          "type": "p",
+          "based": "Clausula",
+          "next": "Clausula",
+          "css": "font-style: italic; color: #333333;"
+        },
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "h1",
+          "next": "p",
+          "css": "color: #7D3C98; text-align: center;"
+        },
+        {
+          "id": "Leyes",
+          "name": "Leyes",
+          "type": "c",
+          "based": "",
+          "next": "",
+          "css": "font-variant: small-caps; font-weight: 700;"
+        }
+      ],
+      "entra": "<section data-sytue-seccion=\"abc\"><p data-sytue-style=\"Clausula\" style=\"font-size: 14pt; color: #1A5276; margin-bottom: 8pt;\">uno</p></section>",
+      "sale": "<section data-sytue-seccion=\"abc\"><p data-sytue-style=\"Clausula\" style=\"font-size: 14pt; color: #1A5276; margin-bottom: 8pt;\">uno</p></section>",
+      "quedan": "[{\"id\":\"Clausula\",\"name\":\"Cláusula\",\"type\":\"p\",\"based\":\"p\",\"next\":\"\",\"css\":\"font-size: 16pt; color: #1A5276; font-weight: 700;\"},{\"id\":\"Subclausula\",\"name\":\"Subcláusula\",\"type\":\"p\",\"based\":\"Clausula\",\"next\":\"Clausula\",\"css\":\"font-style: italic; color: #333333;\"},{\"id\":\"Capitulo\",\"name\":\"Capítulo\",\"type\":\"p\",\"based\":\"h1\",\"next\":\"p\",\"css\":\"color: #7D3C98; text-align: center;\"},{\"id\":\"Leyes\",\"name\":\"Leyes\",\"type\":\"c\",\"based\":\"\",\"next\":\"\",\"css\":\"font-variant: small-caps; font-weight: 700;\"}]"
+    },
+    {
+      "nombre": "borrar uno deja lo suyo en el que se basaba, y a los que se basan en él, con lo que les daba",
+      "que": "borrar",
+      "estilos": [
+        {
+          "id": "Clausula",
+          "name": "Cláusula",
+          "type": "p",
+          "based": "p",
+          "next": "",
+          "css": "font-size: 14pt; color: #1A5276; margin-bottom: 8pt;"
+        },
+        {
+          "id": "Subclausula",
+          "name": "Subcláusula",
+          "type": "p",
+          "based": "Clausula",
+          "next": "Clausula",
+          "css": "font-style: italic; color: #333333;"
+        },
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "h1",
+          "next": "p",
+          "css": "color: #7D3C98; text-align: center;"
+        },
+        {
+          "id": "Leyes",
+          "name": "Leyes",
+          "type": "c",
+          "based": "",
+          "next": "",
+          "css": "font-variant: small-caps; font-weight: 700;"
+        }
+      ],
+      "id": "Clausula",
+      "entra": "<p data-sytue-style=\"Clausula\" style=\"font-size: 14pt; color: #1A5276; margin-bottom: 8pt; text-align: right;\">uno</p><p data-sytue-style=\"Subclausula\" style=\"font-size: 14pt; color: #333333; margin-bottom: 8pt; font-style: italic;\">dos</p>",
+      "sale": "<p style=\"text-align: right;\">uno</p><p data-sytue-style=\"Subclausula\" style=\"font-size: 14pt; color: #333333; margin-bottom: 8pt; font-style: italic;\">dos</p>",
+      "quedan": "[{\"id\":\"Subclausula\",\"name\":\"Subcláusula\",\"type\":\"p\",\"based\":\"p\",\"next\":\"\",\"css\":\"font-size: 14pt; color: #333333; margin-bottom: 8pt; font-style: italic;\"},{\"id\":\"Capitulo\",\"name\":\"Capítulo\",\"type\":\"p\",\"based\":\"h1\",\"next\":\"p\",\"css\":\"color: #7D3C98; text-align: center;\"},{\"id\":\"Leyes\",\"name\":\"Leyes\",\"type\":\"c\",\"based\":\"\",\"next\":\"\",\"css\":\"font-variant: small-caps; font-weight: 700;\"}]"
+    },
+    {
+      "nombre": "borrar uno basado en un título",
+      "que": "borrar",
+      "estilos": [
+        {
+          "id": "Clausula",
+          "name": "Cláusula",
+          "type": "p",
+          "based": "p",
+          "next": "",
+          "css": "font-size: 14pt; color: #1A5276; margin-bottom: 8pt;"
+        },
+        {
+          "id": "Subclausula",
+          "name": "Subcláusula",
+          "type": "p",
+          "based": "Clausula",
+          "next": "Clausula",
+          "css": "font-style: italic; color: #333333;"
+        },
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "h1",
+          "next": "p",
+          "css": "color: #7D3C98; text-align: center;"
+        },
+        {
+          "id": "Leyes",
+          "name": "Leyes",
+          "type": "c",
+          "based": "",
+          "next": "",
+          "css": "font-variant: small-caps; font-weight: 700;"
+        }
+      ],
+      "id": "Capitulo",
+      "entra": "<h1 data-sytue-style=\"Capitulo\" style=\"color: #7D3C98; text-align: center;\">uno</h1>",
+      "sale": "<h1>uno</h1>",
+      "quedan": "[{\"id\":\"Clausula\",\"name\":\"Cláusula\",\"type\":\"p\",\"based\":\"p\",\"next\":\"\",\"css\":\"font-size: 14pt; color: #1A5276; margin-bottom: 8pt;\"},{\"id\":\"Subclausula\",\"name\":\"Subcláusula\",\"type\":\"p\",\"based\":\"Clausula\",\"next\":\"Clausula\",\"css\":\"font-style: italic; color: #333333;\"},{\"id\":\"Leyes\",\"name\":\"Leyes\",\"type\":\"c\",\"based\":\"\",\"next\":\"\",\"css\":\"font-variant: small-caps; font-weight: 700;\"}]"
+    },
+    {
+      "nombre": "borrar uno de carácter",
+      "que": "borrar",
+      "estilos": [
+        {
+          "id": "Clausula",
+          "name": "Cláusula",
+          "type": "p",
+          "based": "p",
+          "next": "",
+          "css": "font-size: 14pt; color: #1A5276; margin-bottom: 8pt;"
+        },
+        {
+          "id": "Subclausula",
+          "name": "Subcláusula",
+          "type": "p",
+          "based": "Clausula",
+          "next": "Clausula",
+          "css": "font-style: italic; color: #333333;"
+        },
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "h1",
+          "next": "p",
+          "css": "color: #7D3C98; text-align: center;"
+        },
+        {
+          "id": "Leyes",
+          "name": "Leyes",
+          "type": "c",
+          "based": "",
+          "next": "",
+          "css": "font-variant: small-caps; font-weight: 700;"
+        }
+      ],
+      "id": "Leyes",
+      "entra": "<p>La <span data-sytue-style=\"Leyes\" style=\"font-variant: small-caps; font-weight: 700;\">Ley</span> y <span data-sytue-style=\"Leyes\" style=\"font-variant: small-caps; font-weight: 700; color: #1A5276;\">otra</span></p>",
+      "sale": "<p>La Ley y <span style=\"color: #1A5276;\">otra</span></p>",
+      "quedan": "[{\"id\":\"Clausula\",\"name\":\"Cláusula\",\"type\":\"p\",\"based\":\"p\",\"next\":\"\",\"css\":\"font-size: 14pt; color: #1A5276; margin-bottom: 8pt;\"},{\"id\":\"Subclausula\",\"name\":\"Subcláusula\",\"type\":\"p\",\"based\":\"Clausula\",\"next\":\"Clausula\",\"css\":\"font-style: italic; color: #333333;\"},{\"id\":\"Capitulo\",\"name\":\"Capítulo\",\"type\":\"p\",\"based\":\"h1\",\"next\":\"p\",\"css\":\"color: #7D3C98; text-align: center;\"}]"
+    },
+    {
+      "nombre": "crear con el formato de un párrafo: la letra que comparte todo su texto",
+      "que": "crear",
+      "estilos": [],
+      "id": "Mi estilo ñ",
+      "entra": "<p style=\"text-align: center; margin-bottom: 16px; --sytue-tabs: 120px left;\"><b><span style=\"color: rgb(26, 82, 118);\">Primera</span></b><b style=\"\"> </b><span style=\"color: #1A5276; font-weight: bold; font-size: 14pt;\">y <i>segunda</i></span></p>",
+      "sale": "<p style=\"text-align: center; margin-bottom: 16px; --sytue-tabs: 120px left; font-weight: 700; color: #1A5276;\" data-sytue-style=\"Miestilon\">Primera<b style=\"\"> </b><span style=\"font-size: 14pt;\">y <i>segunda</i></span></p>",
+      "quedan": "[{\"id\":\"Miestilon\",\"name\":\"Mi estilo ñ\",\"type\":\"p\",\"based\":\"p\",\"next\":\"\",\"css\":\"text-align: center; margin-bottom: 16px; font-weight: 700; color: #1A5276;\"}]"
+    },
+    {
+      "nombre": "crear sobre un título y con un nombre que ya está",
+      "que": "crear",
+      "estilos": [
+        {
+          "id": "Clausula",
+          "name": "Cláusula",
+          "type": "p",
+          "based": "p",
+          "next": "",
+          "css": "font-size: 14pt; color: #1A5276; margin-bottom: 8pt;"
+        }
+      ],
+      "id": "Clausula",
+      "entra": "<h2 style=\"color: #1A5276;\"><u><s>uno</s></u> <s>dos</s></h2>",
+      "sale": "<h2 style=\"color: #1A5276;\" data-sytue-style=\"Clausula2\"><u><s>uno</s></u> <s>dos</s></h2>",
+      "quedan": "[{\"id\":\"Clausula\",\"name\":\"Cláusula\",\"type\":\"p\",\"based\":\"p\",\"next\":\"\",\"css\":\"font-size: 14pt; color: #1A5276; margin-bottom: 8pt;\"},{\"id\":\"Clausula2\",\"name\":\"Clausula\",\"type\":\"p\",\"based\":\"h2\",\"next\":\"\",\"css\":\"color: #1A5276;\"}]"
+    },
+    {
+      "nombre": "crear desde uno propio se basa en él",
+      "que": "crear",
+      "estilos": [
+        {
+          "id": "Clausula",
+          "name": "Cláusula",
+          "type": "p",
+          "based": "p",
+          "next": "",
+          "css": "font-size: 14pt; color: #1A5276; margin-bottom: 8pt;"
+        }
+      ],
+      "id": "Normal",
+      "entra": "<p data-sytue-style=\"Clausula\" style=\"font-size: 14pt; color: #1A5276; margin-bottom: 8pt;\"><i>uno</i> <span style=\"font-style: italic; font-weight: 400;\">dos</span></p>",
+      "sale": "<p style=\"font-size: 14pt; color: #1A5276; margin-bottom: 8pt; font-style: italic;\" data-sytue-style=\"EstiloNormal\">uno <span style=\"font-weight: 400;\">dos</span></p>",
+      "quedan": "[{\"id\":\"Clausula\",\"name\":\"Cláusula\",\"type\":\"p\",\"based\":\"p\",\"next\":\"\",\"css\":\"font-size: 14pt; color: #1A5276; margin-bottom: 8pt;\"},{\"id\":\"EstiloNormal\",\"name\":\"Normal\",\"type\":\"p\",\"based\":\"Clausula\",\"next\":\"\",\"css\":\"font-style: italic;\"}]"
+    },
+    {
+      "nombre": "crear en un elemento de lista no mira la lista que lleva dentro",
+      "que": "crear",
+      "estilos": [],
+      "id": "Punto",
+      "entra": "<li><b>uno</b><ul><li>dos</li></ul></li>",
+      "sale": "<li data-sytue-style=\"Punto\" style=\"font-weight: 700;\">uno<ul><li>dos</li></ul></li>",
+      "quedan": "[{\"id\":\"Punto\",\"name\":\"Punto\",\"type\":\"p\",\"based\":\"p\",\"next\":\"\",\"css\":\"font-weight: 700;\"}]"
+    },
+    {
+      "nombre": "cambiar los de siempre llega a todo lo que lo es, respeta el formato directo y lo ajeno",
+      "que": "reaplicar",
+      "estilos": [
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "h1",
+          "next": "p",
+          "css": "text-align: center;"
+        }
+      ],
+      "ahora": [
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "h1",
+          "next": "p",
+          "css": "text-align: center;"
+        },
+        {
+          "id": "h1",
+          "name": "h1",
+          "type": "p",
+          "based": "",
+          "next": "",
+          "css": "color: #1A5276; font-size: 20pt; font-family: Georgia; margin-bottom: 4pt;"
+        },
+        {
+          "id": "p",
+          "name": "p",
+          "type": "p",
+          "based": "",
+          "next": "",
+          "css": "font-family: Georgia; font-size: 11pt;"
+        },
+        {
+          "id": "subtitle",
+          "name": "subtitle",
+          "type": "p",
+          "based": "",
+          "next": "",
+          "css": "font-style: italic; color: #7D3C98;"
+        }
+      ],
+      "entra": "<h1>uno</h1><h1 style=\"color: #FF0000; text-align: center;\">dos</h1><p>tres</p><p style=\"font-size: 28pt; font-weight: 700;\">Título</p><p style=\"font-size: 14pt; color: #475569;\">sub</p><ul><li>a<ul><li>b</li></ul></li></ul><blockquote><p>cita</p></blockquote><table><tbody><tr><td>celda</td><td><p>párrafo</p></td></tr></tbody></table><section data-sytue-seccion=\"abc\"><p>ajeno</p></section><h1 data-sytue-style=\"Capitulo\" style=\"text-align: center;\">capítulo</h1>",
+      "sale": "<h1 data-sytue-style=\"h1\" style=\"color: #1A5276; font-size: 20pt; font-family: Georgia; margin-bottom: 4pt;\">uno</h1><h1 style=\"color: #FF0000; text-align: center; font-size: 20pt; font-family: Georgia; margin-bottom: 4pt;\" data-sytue-style=\"h1\">dos</h1><p data-sytue-style=\"p\" style=\"font-family: Georgia; font-size: 11pt;\">tres</p><p style=\"font-size: 28pt; font-weight: 700;\">Título</p><p style=\"font-size: 14pt; color: #7D3C98; font-style: italic;\" data-sytue-style=\"subtitle\">sub</p><ul><li data-sytue-style=\"p\" style=\"font-family: Georgia; font-size: 11pt;\">a<ul><li data-sytue-style=\"p\" style=\"font-family: Georgia; font-size: 11pt;\">b</li></ul></li></ul><blockquote><p data-sytue-style=\"p\" style=\"font-family: Georgia; font-size: 11pt;\">cita</p></blockquote><table><tbody><tr><td>celda</td><td><p data-sytue-style=\"p\" style=\"font-family: Georgia; font-size: 11pt;\">párrafo</p></td></tr></tbody></table><section data-sytue-seccion=\"abc\"><p>ajeno</p></section><h1 data-sytue-style=\"Capitulo\" style=\"color: #1A5276; font-size: 20pt; font-family: Georgia; margin-bottom: 4pt; text-align: center;\">capítulo</h1>",
+      "quedan": "[{\"id\":\"Capitulo\",\"name\":\"Capítulo\",\"type\":\"p\",\"based\":\"h1\",\"next\":\"p\",\"css\":\"text-align: center;\"},{\"id\":\"h1\",\"name\":\"h1\",\"type\":\"p\",\"based\":\"\",\"next\":\"\",\"css\":\"color: #1A5276; font-size: 20pt; font-family: Georgia; margin-bottom: 4pt;\"},{\"id\":\"p\",\"name\":\"p\",\"type\":\"p\",\"based\":\"\",\"next\":\"\",\"css\":\"font-family: Georgia; font-size: 11pt;\"},{\"id\":\"subtitle\",\"name\":\"subtitle\",\"type\":\"p\",\"based\":\"\",\"next\":\"\",\"css\":\"font-style: italic; color: #7D3C98;\"}]"
+    },
+    {
+      "nombre": "volver a cambiar uno de siempre",
+      "que": "reaplicar",
+      "estilos": [
+        {
+          "id": "h1",
+          "name": "h1",
+          "type": "p",
+          "based": "",
+          "next": "",
+          "css": "color: #1A5276; font-size: 20pt; font-family: Georgia; margin-bottom: 4pt;"
+        }
+      ],
+      "ahora": [
+        {
+          "id": "h1",
+          "name": "h1",
+          "type": "p",
+          "based": "",
+          "next": "",
+          "css": "color: #1A5276; font-size: 30pt;"
+        }
+      ],
+      "entra": "<h1 data-sytue-style=\"h1\" style=\"color: #1A5276; font-size: 20pt; font-family: Georgia; margin-bottom: 4pt; text-align: right;\">uno</h1><h2>dos</h2><h1>nuevo</h1>",
+      "sale": "<h1 data-sytue-style=\"h1\" style=\"text-align: right; color: #1A5276; font-size: 30pt;\">uno</h1><h2>dos</h2><h1 data-sytue-style=\"h1\" style=\"color: #1A5276; font-size: 30pt;\">nuevo</h1>",
+      "quedan": "[{\"id\":\"h1\",\"name\":\"h1\",\"type\":\"p\",\"based\":\"\",\"next\":\"\",\"css\":\"color: #1A5276; font-size: 30pt;\"}]"
+    },
+    {
+      "nombre": "uno pegado de otro documento que también lo cambiaba",
+      "que": "reaplicar",
+      "estilos": [],
+      "ahora": [
+        {
+          "id": "h1",
+          "name": "h1",
+          "type": "p",
+          "based": "",
+          "next": "",
+          "css": "color: #1A5276; font-size: 20pt; font-family: Georgia; margin-bottom: 4pt;"
+        }
+      ],
+      "entra": "<h1 data-sytue-style=\"h1\" style=\"color: #00AA00;\">de otro</h1>",
+      "sale": "<h1 data-sytue-style=\"h1\" style=\"color: #00AA00; font-size: 20pt; font-family: Georgia; margin-bottom: 4pt;\">de otro</h1>",
+      "quedan": "[{\"id\":\"h1\",\"name\":\"h1\",\"type\":\"p\",\"based\":\"\",\"next\":\"\",\"css\":\"color: #1A5276; font-size: 20pt; font-family: Georgia; margin-bottom: 4pt;\"}]"
+    },
+    {
+      "nombre": "dejar uno de siempre como venía",
+      "que": "borrar",
+      "estilos": [
+        {
+          "id": "h1",
+          "name": "h1",
+          "type": "p",
+          "based": "",
+          "next": "",
+          "css": "color: #1A5276; font-size: 20pt; font-family: Georgia; margin-bottom: 4pt;"
+        },
+        {
+          "id": "Capitulo",
+          "name": "Capítulo",
+          "type": "p",
+          "based": "h1",
+          "next": "p",
+          "css": "text-align: center;"
+        }
+      ],
+      "id": "h1",
+      "entra": "<h1 data-sytue-style=\"h1\" style=\"color: #1A5276; font-size: 20pt; font-family: Georgia; margin-bottom: 4pt; text-align: right;\">uno</h1><h1 data-sytue-style=\"Capitulo\" style=\"color: #1A5276; font-size: 20pt; font-family: Georgia; margin-bottom: 4pt; text-align: center;\">dos</h1>",
+      "sale": "<h1 style=\"text-align: right;\">uno</h1><h1 data-sytue-style=\"Capitulo\" style=\"text-align: center;\">dos</h1>",
+      "quedan": "[{\"id\":\"Capitulo\",\"name\":\"Capítulo\",\"type\":\"p\",\"based\":\"h1\",\"next\":\"p\",\"css\":\"text-align: center;\"}]"
+    },
+    {
+      "nombre": "dejar Subtítulo como venía",
+      "que": "borrar",
+      "estilos": [
+        {
+          "id": "subtitle",
+          "name": "subtitle",
+          "type": "p",
+          "based": "",
+          "next": "",
+          "css": "font-style: italic; color: #7D3C98;"
+        }
+      ],
+      "id": "subtitle",
+      "entra": "<p data-sytue-style=\"subtitle\" style=\"font-size: 14pt; color: #7D3C98; font-style: italic;\">uno</p>",
+      "sale": "<p style=\"font-size: 14pt; color: #475569;\">uno</p>",
+      "quedan": "[]"
+    },
+    {
+      "nombre": "a uno de siempre cambiado",
+      "que": "poner",
+      "estilos": [
+        {
+          "id": "h1",
+          "name": "h1",
+          "type": "p",
+          "based": "",
+          "next": "",
+          "css": "color: #1A5276; font-size: 20pt; font-family: Georgia; margin-bottom: 4pt;"
+        },
+        {
+          "id": "p",
+          "name": "p",
+          "type": "p",
+          "based": "",
+          "next": "",
+          "css": "font-family: Georgia; font-size: 11pt;"
+        }
+      ],
+      "id": "h1",
+      "entra": "<p data-sytue-style=\"p\" style=\"font-family: Georgia; font-size: 11pt; text-align: center;\">uno</p><h2>dos</h2>",
+      "sale": "<h1 style=\"text-align: center; color: #1A5276; font-size: 20pt; font-family: Georgia; margin-bottom: 4pt;\" data-sytue-style=\"h1\">uno</h1><h1 data-sytue-style=\"h1\" style=\"color: #1A5276; font-size: 20pt; font-family: Georgia; margin-bottom: 4pt;\">dos</h1>",
+      "quedan": "[{\"id\":\"h1\",\"name\":\"h1\",\"type\":\"p\",\"based\":\"\",\"next\":\"\",\"css\":\"color: #1A5276; font-size: 20pt; font-family: Georgia; margin-bottom: 4pt;\"},{\"id\":\"p\",\"name\":\"p\",\"type\":\"p\",\"based\":\"\",\"next\":\"\",\"css\":\"font-family: Georgia; font-size: 11pt;\"}]"
+    },
+    {
+      "nombre": "de uno de siempre cambiado a otro sin cambiar",
+      "que": "poner",
+      "estilos": [
+        {
+          "id": "h1",
+          "name": "h1",
+          "type": "p",
+          "based": "",
+          "next": "",
+          "css": "color: #1A5276; font-size: 20pt; font-family: Georgia; margin-bottom: 4pt;"
+        }
+      ],
+      "id": "h2",
+      "entra": "<h1 data-sytue-style=\"h1\" style=\"color: #1A5276; font-size: 20pt; font-family: Georgia; margin-bottom: 4pt;\">uno</h1>",
+      "sale": "<h2>uno</h2>",
+      "quedan": "[{\"id\":\"h1\",\"name\":\"h1\",\"type\":\"p\",\"based\":\"\",\"next\":\"\",\"css\":\"color: #1A5276; font-size: 20pt; font-family: Georgia; margin-bottom: 4pt;\"}]"
+    },
+    {
+      "nombre": "crear desde uno de siempre cambiado se basa en él",
+      "que": "crear",
+      "estilos": [
+        {
+          "id": "h1",
+          "name": "h1",
+          "type": "p",
+          "based": "",
+          "next": "",
+          "css": "color: #1A5276; font-size: 20pt; font-family: Georgia; margin-bottom: 4pt;"
+        }
+      ],
+      "id": "Mío",
+      "entra": "<h1 data-sytue-style=\"h1\" style=\"color: #1A5276; font-size: 20pt; font-family: Georgia; margin-bottom: 4pt;\"><i>uno</i></h1>",
+      "sale": "<h1 style=\"color: #1A5276; font-size: 20pt; font-family: Georgia; margin-bottom: 4pt; font-style: italic;\" data-sytue-style=\"Mio\">uno</h1>",
+      "quedan": "[{\"id\":\"h1\",\"name\":\"h1\",\"type\":\"p\",\"based\":\"\",\"next\":\"\",\"css\":\"color: #1A5276; font-size: 20pt; font-family: Georgia; margin-bottom: 4pt;\"},{\"id\":\"Mio\",\"name\":\"Mío\",\"type\":\"p\",\"based\":\"h1\",\"next\":\"\",\"css\":\"font-style: italic;\"}]"
+    }
+  ]
+}

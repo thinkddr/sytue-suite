@@ -100,6 +100,7 @@ func (e clavePrueba) cambiar(sub, linkID, password string) int {
 // ficha, ni se canjea con una sesión; un fallo no dice si el enlace existe; la contraseña
 // y su hash no salen por ninguna respuesta; y cambiarla invalida lo ya desbloqueado.
 func TestClaveDeEnlacePorLaAPI(t *testing.T) {
+	t.Parallel()
 	e := clavePrueba{nuevoEscenarioPermisos(t, domain.KindDocument)}
 	e.hd.canje = e.st
 	// Los límites tienen su propia prueba; aquí no deben estorbar.
@@ -229,6 +230,7 @@ func TestClaveDeEnlacePorLaAPI(t *testing.T) {
 // Los intentos se acotan por enlace y por IP ANTES de verificar: agotada la ráfaga, ni la
 // contraseña correcta entra hasta que se recarga, y la respuesta dice cuándo.
 func TestClaveDeEnlaceLimitaLosIntentos(t *testing.T) {
+	t.Parallel()
 	e := clavePrueba{nuevoEscenarioPermisos(t, domain.KindDocument)}
 	const clave = "clave-del-enlace-1"
 	token, _, _ := e.crear(`{"role":"viewer","password":"` + clave + `"}`)

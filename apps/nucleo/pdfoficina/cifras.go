@@ -4,12 +4,13 @@
 package pdfoficina
 
 import (
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Los números y las fechas que hay en los textos de un PDF. Un «1.234» no dice por sí solo si es
@@ -37,8 +38,8 @@ type cifra struct {
 }
 
 var (
-	reCifra  = regexp.MustCompile(`^(\D*)(\d(?:[\d.,' ]*\d)?)(\D*)$`)
-	reMoneda = regexp.MustCompile(`(?i)^(?:[a-z]{0,2}\p{Sc}|euros?|eur|usd|gbp|chf|sek|nok|dkk|pln|czk|huf|ron|bgn|isk|jpy|kr\.?|zł|kč|ft|lei|лв\.?)$`)
+	reCifra  = expresion.Perezosa(`^(\D*)(\d(?:[\d.,' ]*\d)?)(\D*)$`)
+	reMoneda = expresion.Perezosa(`(?i)^(?:[a-z]{0,2}\p{Sc}|euros?|eur|usd|gbp|chf|sek|nok|dkk|pln|czk|huf|ron|bgn|isk|jpy|kr\.?|zł|kč|ft|lei|лв\.?)$`)
 
 	aCifra = strings.NewReplacer("\u00a0", " ", "\u202f", " ", "\u2009", " ", "\u2007", " ", "−", "-", "–", "-", "’", "'")
 )
@@ -199,7 +200,7 @@ type fecha struct {
 	iso    bool // el año va delante
 }
 
-var reFecha = regexp.MustCompile(`^(?:(\d{4})([-/.])(\d{1,2})([-/.])(\d{1,2})|(\d{1,2})([-/.])(\d{1,2})([-/.])(\d{4}))$`)
+var reFecha = expresion.Perezosa(`^(?:(\d{4})([-/.])(\d{1,2})([-/.])(\d{1,2})|(\d{1,2})([-/.])(\d{1,2})([-/.])(\d{4}))$`)
 
 func leerFecha(s string) (fecha, bool) {
 	m := reFecha.FindStringSubmatch(strings.TrimSpace(s))
@@ -277,13 +278,13 @@ type lectorDeCifras struct {
 
 var (
 	// Los que dentro de una frase no dejan duda.
-	reConComa  = regexp.MustCompile(`\d\.\d{3},\d|\d,\d{2}\s?\p{Sc}|\p{Sc}\s?\d+,\d{2}(?:\D|$)`)
-	reConPunto = regexp.MustCompile(`\d,\d{3}\.\d|\d\.\d{2}\s?\p{Sc}|\p{Sc}\s?\d+\.\d{2}(?:\D|$)`)
-	reUnaFecha = regexp.MustCompile(`\b\d{1,2}[-/]\d{1,2}[-/]\d{4}\b`)
+	reConComa  = expresion.Perezosa(`\d\.\d{3},\d|\d,\d{2}\s?\p{Sc}|\p{Sc}\s?\d+,\d{2}(?:\D|$)`)
+	reConPunto = expresion.Perezosa(`\d,\d{3}\.\d|\d\.\d{2}\s?\p{Sc}|\p{Sc}\s?\d+\.\d{2}(?:\D|$)`)
+	reUnaFecha = expresion.Perezosa(`\b\d{1,2}[-/]\d{1,2}[-/]\d{4}\b`)
 	// Los idiomas que escriben el decimal con punto (CLDR). i18n lo sabe de los de la suite, pero
 	// arrastra x/text al motor del navegador.
-	idiomaConPunto = regexp.MustCompile(`(?i)^(?:en|ga|mt|cy|gd|he|hi|bn|ja|ko|zh|th|(?:de|it|fr)-(?:ch|li)|es-(?:419|mx|us|pr|gt|hn|ni|sv|do|pa|pe))(?:-|$)`)
-	idiomaIngles   = regexp.MustCompile(`(?i)^en(?:-|$)`)
+	idiomaConPunto = expresion.Perezosa(`(?i)^(?:en|ga|mt|cy|gd|he|hi|bn|ja|ko|zh|th|(?:de|it|fr)-(?:ch|li)|es-(?:419|mx|us|pr|gt|hn|ni|sv|do|pa|pe))(?:-|$)`)
+	idiomaIngles   = expresion.Perezosa(`(?i)^en(?:-|$)`)
 )
 
 func lectorDe(d Documento) *lectorDeCifras {
@@ -391,7 +392,7 @@ func esDeCodigos(etiqueta string) bool {
 }
 
 // reTelefono es «912 345 678»: también se lee como un número de tres grupos, y casi nunca lo es.
-var reTelefono = regexp.MustCompile(`^\d{3} \d{3} \d{3}$`)
+var reTelefono = expresion.Perezosa(`^\d{3} \d{3} \d{3}$`)
 
 // codigos dice cuáles de las cifras de una columna no son una cantidad. etiquetas es lo que dice,
 // para cada una, la cabecera de su columna y la celda de su izquierda. espacios: en el documento los

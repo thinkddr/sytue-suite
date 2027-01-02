@@ -19,7 +19,7 @@ import (
 
 // odtWriter acumula el cuerpo ODF y su bloque <office:automatic-styles>.
 type odtWriter struct {
-	body      strings.Builder
+	body      *strings.Builder // el cuerpo o, mientras se escribe, un cuadro de texto
 	styles    strings.Builder
 	textSty   map[string]string // firma de formato -> nombre Tn
 	paraSty   map[string]string // firma de párrafo -> nombre Pn
@@ -34,42 +34,83 @@ type odtWriter struct {
 	comments  []xcomment
 	byMark    map[string][]int
 	pending   string // comentarios de punto, para el primer párrafo
-	// numeraciones son los estilos de lista ya definidos en styles.
+	// numeraciones son los estilos de lista ya definidos en styles, y colsSty, los de columnas.
 	numeraciones map[string]bool
+	colsSty      [maxColumnas + 1]bool
+	nCols        int
+	nObj         int             // objetos incrustados: las ecuaciones y los gráficos
+	nLamina      int             // estilos de las formas de Docus
+	degradados   map[string]bool // los de esas formas
+	nPieza       int             // hojas de etiquetas y sobres
+	nCuadro      int             // cuadros de texto
+	// hoja es la que está por empezar y vacia, que la que se escribe aún no tiene nada (hojas_odf.go);
+	// defs, lo que dice cada estilo automático de párrafo.
+	hoja  hojaODF
+	vacia bool
+	// anchoTexto es el de la hoja que se escribe, en px.
+	anchoTexto float64
+	lineas     lineasHojaODF
+	defs       map[string]defParrafoODF
+	// tablaSty son los estilos de tabla, de columna y de celda ya definidos (tablas_odf.go).
+	tablaSty map[string]string
 }
 
 func newODTWriter() *odtWriter {
-	return &odtWriter{textSty: map[string]string{}, paraSty: map[string]string{}, media: map[string][]byte{}, numeraciones: map[string]bool{}}
+	return &odtWriter{body: &strings.Builder{}, textSty: map[string]string{}, paraSty: map[string]string{}, media: map[string][]byte{}, numeraciones: map[string]bool{}, defs: map[string]defParrafoODF{}, tablaSty: map[string]string{}, degradados: map[string]bool{}}
 }
 
 // odtTextBody produce el cuerpo <office:text> del modelo rico y registra sus
 // estilos automáticos en w.styles.
 func odtTextBody(title string, s *State, w *odtWriter, comments []Comment) string {
 	w.body.WriteString(`<office:text>`)
-	if title != "" {
-		w.heading(xpara{style: "Heading1", runs: []xrun{{text: title}}}, 1)
-	}
 	doc := officeDocument(s, comments)
-	w.stylesDoc = odtMasterStyles(doc)
+	doc.blocks = conCapitales(doc.blocks)
+	w.empezarHoja(&doc, 0)
+	if titulo := tituloImpreso(title, doc.blocks); titulo != "" {
+		w.heading(xpara{style: "Heading1", runs: []xrun{{text: titulo}}}, 1)
+	}
+	w.stylesDoc = odtMasterStyles(&doc, w)
 	w.comments, w.byMark = doc.comments, doc.byMark
 	for _, i := range doc.points {
 		w.pending += w.annotation(i)
 	}
-	for _, blk := range doc.blocks {
+	sigue := 0
+	for i, blk := range doc.blocks {
+		if i < sigue { // ya en su cuadro
+			continue
+		}
 		switch {
-		case blk.para != nil:
-			w.block(*blk.para)
-		case blk.table != nil:
+		case blk.marco != nil:
+			sigue = finDeMarco(doc.blocks, i)
+			w.cuadro(doc.blocks[i:sigue], sigue < len(doc.blocks) && (doc.blocks[sigue].para != nil || doc.blocks[sigue].marco != nil))
+		case blk.para != nil, blk.table != nil, blk.hr:
+			w.contenido(blk)
+		case blk.seccion != "":
 			w.closeList()
-			w.table(blk.table)
-		case blk.hr:
+			w.body.WriteString(`<text:section text:name="` + prefijoSeccion + blk.seccion + `" text:protected="true">`)
+		case blk.cols == 1: // aquí empiezan las columnas que cierra la marca siguiente
 			w.closeList()
-			w.body.WriteString(`<text:p text:style-name="` + w.paraStyle(xpara{style: "HR"}) + `"/>`)
+			w.abrirColumnas(doc.blocks[i+1:])
+		case blk.finSeccion, blk.cols > 1:
+			w.closeList()
+			w.body.WriteString(`</text:section>`)
+		case blk.pagina:
+			w.saltoDePagina()
+		case blk.hoja > 0:
+			w.closeList()
+			w.acabarHoja()
+			w.empezarHoja(&doc, blk.hoja)
 		}
 	}
-	w.closeList()
+	w.acabarSaltos()
+	if len(doc.hojas) > 1 {
+		w.acabarHoja()
+	}
 	if w.pending != "" {
 		w.body.WriteString(`<text:p>` + w.pending + `</text:p>`)
+	}
+	if n := len(doc.blocks); n > 0 && doc.blocks[n-1].table != nil && doc.blocks[n-1].table.pieza != nil {
+		w.finDePieza()
 	}
 	w.body.WriteString(`</office:text>`)
 	body := w.body.String()
@@ -79,7 +120,42 @@ func odtTextBody(title string, s *State, w *odtWriter, comments []Comment) strin
 	return body
 }
 
+// contenido escribe un párrafo, una tabla o una raya.
+func (w *odtWriter) contenido(blk xblock) {
+	switch {
+	case blk.para != nil:
+		w.block(*blk.para)
+	case blk.table != nil:
+		w.closeList()
+		w.table(blk.table)
+	case blk.hr:
+		w.closeList()
+		w.regla()
+	}
+}
+
+// abrirColumnas abre la sección (§5.4) de las columnas que cierra la primera marca de resto, con su
+// estilo: tantas columnas iguales y la separación del editor (2em de 16 px).
+func (w *odtWriter) abrirColumnas(resto []xblock) {
+	n := resto[slices.IndexFunc(resto, func(b xblock) bool { return b.cols > 1 })].cols
+	w.nCols++
+	id, cols := strconv.Itoa(w.nCols), strconv.Itoa(n)
+	estilo := "Columnas" + cols
+	if !w.colsSty[n] {
+		w.colsSty[n] = true
+		w.styles.WriteString(`<style:style style:name="` + estilo + `" style:family="section"><style:section-properties fo:margin-left="0cm" fo:margin-right="0cm" ` +
+			`text:dont-balance-text-columns="false"><style:columns fo:column-count="` + cols + `" fo:column-gap="0.847cm"/></style:section-properties></style:style>`)
+	}
+	w.body.WriteString(`<text:section text:style-name="` + estilo + `" text:name="Columnas ` + id + `">`)
+}
+
+// regla escribe una raya horizontal: un párrafo vacío con borde.
+func (w *odtWriter) regla() {
+	w.body.WriteString(`<text:p text:style-name="` + w.paraStyle(xpara{style: "HR", css: w.lineas.sinContar()}) + `"/>`)
+}
+
 func (w *odtWriter) block(p xpara) {
+	p = w.numerado(p)
 	if p.casilla != "" {
 		// ODF da una viñeta por lista, no por elemento: la casilla va escrita, sin viñeta.
 		p = p.conCasillaEnTexto(marcaCasilla(p.casilla == "1"))
@@ -94,7 +170,7 @@ func (w *odtWriter) block(p xpara) {
 		return
 	}
 	w.body.WriteString(`<text:p text:style-name="` + w.paraStyle(p) + `">` + marcadorODT(p))
-	w.runs(&w.body, p.runs)
+	w.runs(w.body, p.runs)
 	w.body.WriteString(`</text:p>`)
 }
 
@@ -110,7 +186,7 @@ func headingLevel(style string) int {
 func (w *odtWriter) heading(p xpara, lvl int) {
 	w.body.WriteString(`<text:h text:outline-level="` + strconv.Itoa(lvl) +
 		`" text:style-name="` + w.paraStyle(p) + `">` + marcadorODT(p))
-	w.runs(&w.body, p.runs)
+	w.runs(w.body, p.runs)
 	w.body.WriteString(`</text:h>`)
 }
 
@@ -145,8 +221,8 @@ func (w *odtWriter) listItem(p xpara) {
 			valor = ` text:start-value="` + strconv.Itoa(l.n) + `"`
 		}
 	}
-	w.body.WriteString(`<text:list-item` + valor + `><text:p text:style-name="` + w.paraStyle(xpara{align: p.align}) + `">` + marcadorODT(p))
-	w.runs(&w.body, p.runs)
+	w.body.WriteString(`<text:list-item` + valor + `><text:p text:style-name="` + w.paraStyle(xpara{align: p.align, propio: p.propio, css: p.css, list: p.list}) + `">` + marcadorODT(p))
+	w.runs(w.body, p.runs)
 	w.body.WriteString(`</text:p>`)
 	w.inItem = true
 }
@@ -268,6 +344,14 @@ func (w *odtWriter) run(dst *strings.Builder, r xrun) {
 		dst.WriteString(`</text:p></text:note-body></text:note>`)
 		return
 	}
+	if r.track != nil && !r.brk {
+		w.revisado(dst, r)
+		return
+	}
+	if r.image != nil && r.image.lamina != nil {
+		w.lamina(dst, r.image)
+		return
+	}
 	if r.image != nil {
 		img := r.image.embedded()
 		if img == nil {
@@ -285,84 +369,114 @@ func (w *odtWriter) run(dst *strings.Builder, r xrun) {
 		}
 		width := strconv.FormatFloat(float64(img.width)/96, 'f', 8, 64) + "in"
 		height := strconv.FormatFloat(float64(img.height)/96, 'f', 8, 64) + "in"
-		dst.WriteString(`<draw:frame text:anchor-type="as-char" svg:width="` + width + `" svg:height="` + height + `">` + vectorial + `<draw:image xlink:href="` + name + `" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/><svg:title>` + xmlEscape(r.image.alt) + `</svg:title></draw:frame>`)
+		estilo := ""
+		if propio := aspectoODP(slideBox{Kind: "image", Src: r.image.src, Tone: r.image.tono, Crop: &r.image.recorte}); propio != "" {
+			w.nLamina++
+			nombre := "gr" + strconv.Itoa(w.nLamina)
+			w.styles.WriteString(`<style:style style:name="` + nombre + `" style:family="graphic"><style:graphic-properties style:vertical-pos="top" style:vertical-rel="baseline" ` +
+				strings.TrimSpace(propio) + `/></style:style>`)
+			estilo = ` draw:style-name="` + nombre + `"`
+		}
+		dst.WriteString(`<draw:frame` + estilo + ` text:anchor-type="as-char" svg:width="` + width + `" svg:height="` + height + `">` + vectorial + `<draw:image xlink:href="` + name + `" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/><svg:title>` + xmlEscape(r.image.alt) + `</svg:title></draw:frame>`)
 		return
 	}
 	if r.brk {
 		dst.WriteString(`<text:line-break/>`)
 		return
 	}
-	if t := r.track; t != nil {
-		// El borrado deja su texto en la región y un punto en el cuerpo; la inserción lo
-		// envuelve entre dos marcas.
-		w.nChange++
-		id := "ct" + strconv.Itoa(w.nChange)
-		info := `<office:change-info><dc:creator>` + xmlEscape(t.author) + `</dc:creator>`
-		if t.ts != 0 {
-			info += `<dc:date>` + time.UnixMilli(t.ts).UTC().Format("2006-01-02T15:04:05") + `</dc:date>`
-		}
-		info += `</office:change-info>`
-		if t.kind == "del" {
-			w.changes.WriteString(`<text:changed-region text:id="` + id + `"><text:deletion>` + info + `<text:p>` + xmlEscape(r.text) + `</text:p></text:deletion></text:changed-region>`)
-			dst.WriteString(`<text:change text:change-id="` + id + `"/>`)
-			return
-		}
-		w.changes.WriteString(`<text:changed-region text:id="` + id + `"><text:insertion>` + info + `</text:insertion></text:changed-region>`)
-		r.track = nil
-		dst.WriteString(`<text:change-start text:change-id="` + id + `"/>`)
-		w.run(dst, r)
-		dst.WriteString(`<text:change-end text:change-id="` + id + `"/>`)
+	if r.eq != "" {
+		w.ecuacion(dst, r)
 		return
+	}
+	texto := xmlEscape(r.text)
+	if r.pre { // sus blancos y sus tabuladores son del documento
+		texto = espaciosODF(r.text)
 	}
 	if !r.hasFmt() {
-		dst.WriteString(xmlEscape(r.text))
+		dst.WriteString(texto)
 		return
 	}
-	dst.WriteString(`<text:span text:style-name="` + w.textStyle(r) + `">` + xmlEscape(r.text) + `</text:span>`)
+	dst.WriteString(`<text:span text:style-name="` + w.textStyle(r) + `">` + texto + `</text:span>`)
+}
+
+// revisado escribe un tramo insertado o borrado: el borrado deja lo suyo en la región y un punto en el
+// cuerpo; la inserción lo envuelve entre dos marcas.
+func (w *odtWriter) revisado(dst *strings.Builder, r xrun) {
+	t := r.track
+	r.track = nil
+	w.nChange++
+	id := "ct" + strconv.Itoa(w.nChange)
+	info := `<office:change-info><dc:creator>` + xmlEscape(t.author) + `</dc:creator>`
+	if t.ts != 0 {
+		info += `<dc:date>` + time.UnixMilli(t.ts).UTC().Format("2006-01-02T15:04:05") + `</dc:date>`
+	}
+	info += `</office:change-info>`
+	if t.kind == "del" {
+		fuera := xmlEscape(r.text)
+		if r.eq != "" || r.image != nil {
+			var b strings.Builder
+			w.run(&b, r)
+			fuera = b.String()
+		}
+		w.changes.WriteString(`<text:changed-region text:id="` + id + `"><text:deletion>` + info + `<text:p>` + fuera + `</text:p></text:deletion></text:changed-region>`)
+		dst.WriteString(`<text:change text:change-id="` + id + `"/>`)
+		return
+	}
+	w.changes.WriteString(`<text:changed-region text:id="` + id + `"><text:insertion>` + info + `</text:insertion></text:changed-region>`)
+	dst.WriteString(`<text:change-start text:change-id="` + id + `"/>`)
+	w.run(dst, r)
+	dst.WriteString(`<text:change-end text:change-id="` + id + `"/>`)
 }
 
 func (w *odtWriter) table(t *xtable) {
-	w.body.WriteString(`<table:table table:name="Tabla">`)
-	w.body.WriteString(`<table:table-column table:number-columns-repeated="` + strconv.Itoa(t.cols) + `"/>`)
-	for _, row := range t.rows {
-		w.body.WriteString(`<table:table-row>`)
-		for _, cell := range row {
-			if cell.covered {
-				w.body.WriteString(`<table:covered-table-cell/>`)
-				continue
-			}
-			w.body.WriteString(`<table:table-cell office:value-type="string"`)
-			cs, rs := cell.span()
-			if cs > 1 {
-				w.body.WriteString(` table:number-columns-spanned="` + strconv.Itoa(cs) + `"`)
-			}
-			if rs > 1 {
-				w.body.WriteString(` table:number-rows-spanned="` + strconv.Itoa(rs) + `"`)
-			}
-			w.body.WriteString(`>`)
-			if len(cell.paras) > 0 {
-				for _, p := range cell.paras {
-					if p.casilla != "" { // en una celda tampoco hay lista: la casilla, escrita
-						p = p.conCasillaEnTexto(marcaCasilla(p.casilla == "1"))
-					}
-					w.body.WriteString(`<text:p text:style-name="` + w.paraStyle(xpara{align: p.align}) + `">`)
-					w.runs(&w.body, p.runs)
-					w.body.WriteString(`</text:p>`)
-				}
-			} else {
-				w.body.WriteString(`<text:p/>`)
-			}
-			w.body.WriteString(`</table:table-cell>`)
-		}
-		w.body.WriteString(`</table:table-row>`)
+	if t.pieza != nil {
+		w.pieza(t)
+		return
 	}
-	w.body.WriteString(`</table:table>`)
+	w.tabla(t)
+}
+
+// contenidoDeCelda escribe los párrafos de una celda o, si lleva algo más, sus bloques: ODF admite
+// una tabla dentro de otra (table:table es contenido de texto de la celda).
+func (w *odtWriter) contenidoDeCelda(c xcell) {
+	if len(c.paras)+len(c.bloques) == 0 {
+		w.body.WriteString(`<text:p/>`)
+	}
+	for _, p := range c.paras {
+		w.parrafoDeCelda(p)
+	}
+	for _, blk := range c.bloques {
+		switch {
+		case blk.para != nil:
+			w.parrafoDeCelda(*blk.para)
+		case blk.table != nil:
+			w.table(blk.table)
+		case blk.hr:
+			w.regla()
+		}
+	}
+}
+
+func (w *odtWriter) parrafoDeCelda(p xpara) {
+	if p.casilla != "" { // en una celda tampoco hay lista: la casilla, escrita
+		p = p.conCasillaEnTexto(marcaCasilla(p.casilla == "1"))
+	}
+	w.body.WriteString(`<text:p text:style-name="` + w.paraStyle(xpara{align: p.align, propio: p.propio, css: p.css}) + `">`)
+	w.runs(w.body, p.runs)
+	w.body.WriteString(`</text:p>`)
 }
 
 // --- registro de estilos automáticos ---
 
 func (w *odtWriter) textStyle(r xrun) string {
-	sig := boolc(r.b) + boolc(r.i) + boolc(r.u) + boolc(r.strike) + r.color + r.vert
+	solo, letra := r, r.tipografiaODF()
+	if r.esHueca() {
+		r.color = r.colorDeContorno()
+	}
+	if solo.propio = ""; r.propio != "" && !solo.hasFmt() {
+		return nombreODF(r.propio) // solo su estilo de carácter
+	}
+	sig := boolc(r.b) + boolc(r.i) + boolc(r.u) + boolc(r.strike) + r.color + r.vert + "|" + boolc(r.sinB) + boolc(r.sinI) + boolc(r.sinRaya) + r.propio + "|" + r.rayasODF() + letra
 	if name, ok := w.textSty[sig]; ok {
 		return name
 	}
@@ -370,35 +484,49 @@ func (w *odtWriter) textStyle(r xrun) string {
 	name := "T" + strconv.Itoa(w.nT)
 	w.textSty[sig] = name
 	var props strings.Builder
-	if r.b {
+	switch {
+	case r.b:
 		props.WriteString(`fo:font-weight="bold" `)
+	case r.sinB:
+		props.WriteString(`fo:font-weight="normal" `)
 	}
-	if r.i {
+	switch {
+	case r.i:
 		props.WriteString(`fo:font-style="italic" `)
+	case r.sinI:
+		props.WriteString(`fo:font-style="normal" `)
 	}
-	if r.u {
-		props.WriteString(`style:text-underline-style="solid" style:text-underline-width="auto" style:text-underline-color="font-color" `)
+	if r.sinRaya && !r.u && !r.strike {
+		props.WriteString(`style:text-underline-style="none" style:text-line-through-style="none" `)
 	}
-	if r.strike {
-		props.WriteString(`style:text-line-through-style="solid" `)
-	}
+	props.WriteString(r.rayasODF())
 	if r.color != "" {
 		props.WriteString(`fo:color="#` + r.color + `" `)
 	}
 	if r.vert == "sup" || r.vert == "sub" {
 		props.WriteString(`style:text-position="` + map[string]string{"sup": "super", "sub": "sub"}[r.vert] + ` 58%" `)
 	}
-	w.styles.WriteString(`<style:style style:name="` + name + `" style:family="text"><style:text-properties ` +
+	props.WriteString(letra)
+	w.styles.WriteString(`<style:style style:name="` + name + `" style:family="text"` + padreAutomatico(r.propio) + `><style:text-properties ` +
 		strings.TrimSpace(props.String()) + `/></style:style>`)
 	return name
 }
 
-// paraStyle registra un estilo de párrafo para (estilo de bloque, alineación).
-func (w *odtWriter) paraStyle(p xpara) string {
+// paraStyle es el estilo de un párrafo, que si es el primero de una hoja también la empieza.
+func (w *odtWriter) paraStyle(p xpara) string { return w.estiloQueEmpieza(w.estiloParrafo(p)) }
+
+// estiloParrafo registra un estilo de párrafo para (estilo de bloque, alineación).
+func (w *odtWriter) estiloParrafo(p xpara) string {
 	sig := p.style + "|" + p.align
 	if p.sangria > 0 {
 		sig += "|" + cmPx(p.sangria)
 	}
+	if p.propio != "" {
+		return w.paraStylePropio(p)
+	}
+	directo, paradas := formatoDirectoODF(p), paradasODF(p.css)+capitalODF(p.css)
+	enteras := enterasODF(p.css)
+	sig += "|" + directo + paradas + enteras
 	if name, ok := w.paraSty[sig]; ok {
 		return name
 	}
@@ -407,6 +535,7 @@ func (w *odtWriter) paraStyle(p xpara) string {
 	w.paraSty[sig] = name
 
 	var paraProps, textProps strings.Builder
+	textProps.WriteString(enteras)
 	if a := odfAlign(p.align); a != "" {
 		paraProps.WriteString(`fo:text-align="` + a + `" `)
 	}
@@ -423,20 +552,60 @@ func (w *odtWriter) paraStyle(p xpara) string {
 		textProps.WriteString(`fo:color="#475569" fo:font-size="14pt" `)
 	}
 	if p.style == "Quote" {
-		paraProps.WriteString(`fo:margin-left="1cm" `)
+		if !strings.Contains(directo, "fo:margin-left=") {
+			paraProps.WriteString(`fo:margin-left="1cm" `)
+		}
 		textProps.WriteString(`fo:font-style="italic" `)
 	}
 	if p.style == "HR" {
 		paraProps.WriteString(`fo:border-bottom="0.5pt solid #000000" `)
 	}
+	paraProps.WriteString(directo)
 	parent := ""
 	if p.style == "Quote" {
 		// El estilo de cita de LibreOffice: así lo reconoce al abrir y así lo recuperamos.
 		parent = ` style:parent-style-name="` + odfQuoteStyle + `"`
 	}
-	w.styles.WriteString(`<style:style style:name="` + name + `" style:family="paragraph"` + parent + `><style:paragraph-properties ` +
-		strings.TrimSpace(paraProps.String()) + `/><style:text-properties ` + strings.TrimSpace(textProps.String()) + `/></style:style>`)
+	d := defParrafoODF{parent, strings.TrimSpace(paraProps.String()), paradas, `<style:text-properties ` + strings.TrimSpace(textProps.String()) + `/>`}
+	w.defs[name] = d
+	w.styles.WriteString(`<style:style style:name="` + name + `" style:family="paragraph"` + parent + `>` + d.propiedades("") + d.texto + `</style:style>`)
 	return name
+}
+
+// paraStylePropio registra el estilo automático de un párrafo que lleva uno propio: cuelga de él y
+// solo dice lo que cambia.
+func (w *odtWriter) paraStylePropio(p xpara) string {
+	ds := leerCSS(p.css)
+	if p.align != "" {
+		ds = ponerCSS(ds, "text-align", p.align)
+	}
+	props, _ := propsODF(ds) // la letra la dicen sus tramos
+	paradas, enteras := paradasODF(p.css)+capitalODF(p.css), enterasODF(p.css)
+	if props+paradas+enteras == "" {
+		return nombreODF(p.propio)
+	}
+	sig := "propio|" + p.propio + props + paradas + enteras
+	if name, ok := w.paraSty[sig]; ok {
+		return name
+	}
+	w.nP++
+	name := "P" + strconv.Itoa(w.nP)
+	w.paraSty[sig] = name
+	d := defParrafoODF{padre: padreAutomatico(p.propio), parrafo: strings.TrimSpace(props), paradas: paradas}
+	if enteras != "" {
+		d.texto = `<style:text-properties ` + strings.TrimSpace(enteras) + `/>`
+	}
+	w.defs[name] = d
+	w.styles.WriteString(`<style:style style:name="` + name + `" style:family="paragraph"` + d.padre + `>` + d.propiedades("") + d.texto + `</style:style>`)
+	return name
+}
+
+// padreAutomatico es el estilo propio del que cuelga uno automático.
+func padreAutomatico(propio string) string {
+	if propio == "" {
+		return ""
+	}
+	return ` style:parent-style-name="` + nombreODF(propio) + `"`
 }
 
 func odfAlign(a string) string {
@@ -477,37 +646,16 @@ func boolc(b bool) string {
 	return "0"
 }
 
-// odtMasterStyles es el styles.xml de un documento con encabezado o pie: la página maestra
-// «Standard» los lleva, y «primera página distinta» es un style:header-first vacío (el pie
-// se repite, que es lo que hace el editor). Sin ninguno de los dos no hay styles.xml.
-// ponytail: A4 y 2 cm fijos —el editor no tiene tamaño de página—, sin imágenes en las
-// regiones (sus Pictures/ irían a otro paquete) ni pares/impares.
-func odtMasterStyles(doc xdoc) string {
-	if doc.header == nil && doc.footer == nil {
-		return ""
+// odtMasterStyles es el styles.xml de un documento: sus estilos propios y las páginas maestras de sus
+// hojas (hojas_odf.go), con sus encabezados y sus pies. Sus imágenes van con las del cuerpo, `w`.
+func odtMasterStyles(doc *xdoc, w *odtWriter) string {
+	comunes := porDefectoODF(doc) + estilosODF(doc.estilos) + doc.configuracionLineasODF()
+	if comunes != "" {
+		comunes = `<office:styles>` + comunes + `</office:styles>`
 	}
 	rw := newODTWriter()
-	region := func(tag string, p *xpara) string {
-		if p == nil {
-			return ""
-		}
-		var b strings.Builder
-		runs := slices.DeleteFunc(slices.Clone(p.runs), func(r xrun) bool { return r.image != nil })
-		for i := range runs {
-			runs[i].track = nil // las revisiones viven en el cuerpo, no en styles.xml
-		}
-		rw.runs(&b, runs)
-		return `<style:` + tag + `><text:p>` + b.String() + `</text:p></style:` + tag + `>`
-	}
-	var master strings.Builder
-	master.WriteString(region("header", doc.header))
-	if doc.firstDiff && doc.header != nil {
-		master.WriteString(`<style:header-first><text:p/></style:header-first>`)
-	}
-	master.WriteString(region("footer", doc.footer))
-	if doc.firstDiff && doc.header != nil && doc.footer != nil {
-		master.WriteString(region("footer-first", doc.footer))
-	}
+	rw.media, rw.degradados = w.media, w.degradados
+	disposiciones, maestras := paginasMaestrasODF(doc, rw)
 	return xmlHeader + `<office:document-styles ` +
 		`xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" ` +
 		`xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" ` +
@@ -516,14 +664,8 @@ func odtMasterStyles(doc xdoc) string {
 		`xmlns:xlink="http://www.w3.org/1999/xlink" ` +
 		`xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" ` +
 		`xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" office:version="1.3">` +
-		`<office:automatic-styles>` + rw.styles.String() +
-		`<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" ` +
-		`fo:margin-top="2cm" fo:margin-bottom="2cm" fo:margin-left="2cm" fo:margin-right="2cm"/>` +
-		`<style:header-style><style:header-footer-properties fo:min-height="0.6cm" fo:margin-bottom="0.3cm"/></style:header-style>` +
-		`<style:footer-style><style:header-footer-properties fo:min-height="0.6cm" fo:margin-top="0.3cm"/></style:footer-style>` +
-		`</style:page-layout></office:automatic-styles>` +
-		`<office:master-styles><style:master-page style:name="Standard" style:page-layout-name="pm1">` +
-		master.String() + `</style:master-page></office:master-styles></office:document-styles>`
+		comunes + `<office:automatic-styles>` + rw.styles.String() + disposiciones + `</office:automatic-styles>` +
+		`<office:master-styles>` + maestras + `</office:master-styles></office:document-styles>`
 }
 
 func annotationName(i int) string { return "__Annotation__" + strconv.Itoa(i) }
@@ -531,9 +673,13 @@ func annotationName(i int) string { return "__Annotation__" + strconv.Itoa(i) }
 // annotation es el <office:annotation> del comentario i. Lleva el id de su padre en
 // loext:parent-name (LibreOffice lo usa para el hilo) y loext:resolved.
 func (w *odtWriter) annotation(i int) string {
-	c := w.comments[i]
+	return anotacionODF("office:annotation", "", i, w.comments[i])
+}
+
+// anotacionODF es la anotación i del documento, con esa etiqueta y sus atributos de más.
+func anotacionODF(etiqueta, atributos string, i int, c xcomment) string {
 	var b strings.Builder
-	b.WriteString(`<office:annotation office:name="` + annotationName(i) + `"`)
+	b.WriteString(`<` + etiqueta + atributos + ` office:name="` + annotationName(i) + `"`)
 	if c.parent >= 0 {
 		b.WriteString(` loext:parent-name="` + annotationName(c.parent) + `"`)
 	}
@@ -547,6 +693,6 @@ func (w *odtWriter) annotation(i int) string {
 	for _, p := range c.paras {
 		b.WriteString(`<text:p>` + xmlEscape(p) + `</text:p>`)
 	}
-	b.WriteString(`</office:annotation>`)
+	b.WriteString(`</` + etiqueta + `>`)
 	return b.String()
 }

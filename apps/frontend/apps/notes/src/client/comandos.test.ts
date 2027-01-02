@@ -12,12 +12,22 @@ test('la barra abre el menú al principio de la línea o detrás de un blanco', 
   expect(consultaDeBarra('/tit')).toBe('tit');
   expect(consultaDeBarra('Hola /h1')).toBe('h1');
   expect(consultaDeBarra('Hola\u00a0/')).toBe('');
+  expect(consultaDeBarra('/título ')).toBe('título ');
+  expect(consultaDeBarra('/título\u00a0')).toBe('título ');
+  expect(consultaDeBarra('/título 1')).toBe('título 1');
+  expect(consultaDeBarra('Hola /lista numerada')).toBe('lista numerada');
 });
 
-test('la barra dentro de una palabra, de una URL o tras un blanco escrito no abre nada', () => {
+test('la barra dentro de una palabra, de una URL, seguida de espacio o con doble espacio no abre nada', () => {
   expect(consultaDeBarra('a/b')).toBeNull();
   expect(consultaDeBarra('https://sytue.eu/')).toBeNull();
-  expect(consultaDeBarra('/titulo ')).toBeNull();
+  expect(consultaDeBarra('/ ')).toBeNull();
+  expect(consultaDeBarra('Hola / ')).toBeNull();
+  expect(consultaDeBarra('/\u00a0')).toBeNull();
+  expect(consultaDeBarra('/titulo  ')).toBeNull();
+  expect(consultaDeBarra('/titulo  1')).toBeNull();
+  expect(consultaDeBarra('/titulo\n1')).toBeNull();
+  expect(consultaDeBarra('/titulo\t1')).toBeNull();
   expect(consultaDeBarra('/a/b')).toBeNull();
   expect(consultaDeBarra('/' + 'x'.repeat(21))).toBeNull();
   expect(consultaDeBarra('sin barra')).toBeNull();
@@ -29,9 +39,18 @@ test('sin consulta salen todos, en el orden de la lista', () => {
   );
 });
 
-test('se filtra por el nombre en el idioma de la app, sin acentos', () => {
+test('se filtra por el nombre en el idioma de la app, sin acentos y con espacios', () => {
   const ids = filtrarComandos('titulo', (c) => String(es[c.clave])).map((c) => c.id);
   expect(ids).toEqual(['h1', 'h2', 'h3']);
+  expect(filtrarComandos('título ', (c) => String(es[c.clave])).map((c) => c.id)).toEqual([
+    'h1',
+    'h2',
+    'h3',
+  ]);
+  expect(filtrarComandos('título 1', (c) => String(es[c.clave])).map((c) => c.id)).toEqual(['h1']);
+  expect(filtrarComandos('lista numerada', (c) => String(es[c.clave])).map((c) => c.id)).toEqual([
+    'numeros',
+  ]);
   expect(filtrarComandos('cita', (c) => String(es[c.clave])).map((c) => c.id)).toEqual(['cita']);
 });
 

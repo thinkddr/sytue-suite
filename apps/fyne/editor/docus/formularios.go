@@ -5,6 +5,7 @@ package docus
 
 import (
 	"image/color"
+	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -27,9 +28,6 @@ import (
 // de texto abre un campo donde escribir su valor. Con el teclado, Tab y Mayús+Tab van de un
 // campo a otro y Intro o Espacio lo activan, que es el `tabindex` de la web. Cada cambio
 // vuelve al HTML del propio campo y se guarda como cualquier otra edición.
-//
-// ponytail: aún no se insertan campos nuevos (los tres popovers de `CampoFieldPanel`): se
-// leen, se pintan y se rellenan los que trae el documento.
 
 // La caja de un campo, de `.sytue-page [data-formfield]`.
 const (
@@ -293,11 +291,12 @@ func (f *Folio) tabCampo(atras bool) bool {
 	return true
 }
 
-// AcceptsTab es `fyne.Tabbable`: rellenando, Tab va de campo en campo mientras quede otro.
+// AcceptsTab es `fyne.Tabbable`: escribiendo, Tab es del texto (tecla_tab.go); rellenando, va de campo en
+// campo mientras quede otro.
 func (p *pagina) AcceptsTab() bool {
 	f := p.f
 	if !f.rellenando {
-		return false
+		return f.atiendeTab()
 	}
 	n := len(f.fichasCampo())
 	if f.mayus {
@@ -484,7 +483,75 @@ func grupoFormulario(c *editor.Contexto, f *Folio) fyne.CanvasObject {
 	respuestas := editor.NuevoBotonEmergente(iconos.EdPrevia, c.Traducir("form.responses"), func(func()) fyne.CanvasObject {
 		return panelRespuestas(c, f)
 	})
-	return editor.NuevoGrupo(c.Traducir("group.form"), rellenar, respuestas)
+	campo := func(i iconos.Ed, clave, tipo string) fyne.CanvasObject {
+		b := botonCuerpo(c, i, clave, cuerpoCampo(tipo))
+		b.Inerte = c.SoloLectura || !f.editable()
+		return b
+	}
+	return editor.NuevoGrupo(c.Traducir("group.form"),
+		campo(iconos.EdCajaTexto, "form.textField", rico.CampoTexto),
+		campo(iconos.EdCasilla, "form.checkbox", rico.CampoCasilla),
+		campo(iconos.EdDesplegable, "form.dropdown", rico.CampoDesplegable),
+		rellenar, respuestas)
+}
+
+// cuerpoCampo es `CampoFieldPanel`: el nombre del campo —la clave de su respuesta— y lo propio
+// de su tipo. Sin nombre, o un desplegable sin opciones, no se inserta.
+func cuerpoCampo(tipo string) fabricaCuerpo {
+	return func(c *editor.Contexto, _ *Folio, cerrar func()) fyne.CanvasObject {
+		campo := rico.CampoFormulario{Tipo: tipo}
+		var insertar *ui.Boton
+		vale := func() bool {
+			return strings.TrimSpace(campo.Nombre) != "" && (tipo != rico.CampoDesplegable || len(campo.Opciones) > 0)
+		}
+		mandar := func() {
+			if !vale() {
+				return
+			}
+			if strings.TrimSpace(campo.Marcador) == "" {
+				campo.Marcador = c.Traducir("query.type.text") // «Texto»
+				if tipo == rico.CampoDesplegable {
+					campo.Marcador = c.Traducir("action.chooseEllipsis")
+				}
+			}
+			cerrar()
+			c.Mandar(cmdFormulario, campo.HTML())
+		}
+		fila := func(clave, marca string, poner func(string)) (*ui.Entrada, fyne.CanvasObject) {
+			e := campoCuerpo(c.Traducir(marca), "", func(s string) {
+				poner(s)
+				insertar.Inerte = !vale()
+				insertar.Refresh()
+			}, mandar)
+			return e, rotulado(c.Traducir(clave), e)
+		}
+		nombre, filaNombre := fila("form.field.name", "form.field.name.example", func(s string) { campo.Nombre = s })
+		filas := []fyne.CanvasObject{filaNombre}
+		marcador := func(marca string) {
+			_, o := fila("form.field.placeholder", marca, func(s string) { campo.Marcador = s })
+			filas = append(filas, o)
+		}
+		switch tipo {
+		case rico.CampoCasilla:
+			filas = append(filas, casillaDe(c.Traducir("form.field.checked"), false, func(v bool) {
+				campo.Valor = "0"
+				if v {
+					campo.Valor = "1"
+				}
+			}))
+		case rico.CampoDesplegable:
+			_, o := fila("form.field.options", "form.field.options.example", func(s string) { campo.Opciones = rico.ParsearOpciones(s) })
+			filas = append(filas, o)
+			marcador("action.chooseEllipsis")
+		default:
+			marcador("insert.placeholderHint")
+		}
+		insertar = ui.NuevoBoton(c.Traducir("form.field.insert"), mandar).Con(ui.Primario, ui.TallaSM)
+		insertar.Inerte = true
+		o, _ := formulario(append(filas, insertar)...)
+		enfocarCampo(nombre)
+		return o
+	}
 }
 
 // AnchoRespuestas es el `w-64` de «Ver respuestas».

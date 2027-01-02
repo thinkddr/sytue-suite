@@ -1,0 +1,8 @@
+{
+  "x":[-1,0,1,1,4],
+  "y":[-1,1,3,3,9],
+  "single":{"sum":5,"avg":1,"min":-1,"max":4,"median":1,"mode":1,"range":5,"variance":2.8,"sd":1.6733200530681511,"cv":167.33200530681512,"sem":0.7483314773547883,"rms":1.9493588689617927,"mad":1,"iqr":1,"percentile":2.5,"outliers":1,"positive":3,"negative":1,"zero":1,"above":3,"below":2,"rate":60,"first":-1,"last":4,"change":5,"growth":500,"trimmed":1,"abs":7},
+  "pairs":{"corr":1,"r2":1,"cov":5.6,"slope":2,"intercept":1,"product":43,"ratio":0.3333333333333333,"diff":-10,"mae":2,"rmse":2.607680962081059},
+  "series":[2,1,2,5],
+  "transforms":{"raw":5,"share":50,"running":10,"pareto":100,"delta":3,"relative":150,"moving":2.6666666666666665,"rank":1,"z":1.6666666666666667,"index":250,"target":4,"attain":500,"center":2.5,"normalize":100,"abs":5}
+}

@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"os"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -73,7 +74,9 @@ func TestEnElTelefonoLaFranjaLlevaElSueloTactilYDosLineas(t *testing.T) {
 	if r.texto.Position().Y < 0 || r.texto2.Position().Y+tema.TextoSM.Linea > alto {
 		t.Error("las dos líneas del mensaje no caben en la franja")
 	}
-	guardar(t, "franja-solo-lectura-telefono.png", w.Canvas().Capture())
+	if os.Getenv("SYTUE_CAPTURA_DIR") != "" {
+		guardarLienzo(t, "franja-solo-lectura-telefono.png", w.Canvas())
+	}
 
 	// En escritorio, como siempre: una línea y el botón de 24.
 	TactilDePrueba(false)

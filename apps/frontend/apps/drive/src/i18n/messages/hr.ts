@@ -317,7 +317,7 @@ export const hr: AppCatalog<typeof en> = {
   'files.doc.created': 'Dokument je izrađen.',
   'files.doc.createdWhere': 'Naći ćete ga u „Dokumentima” na bočnoj traci.',
   'files.doc.failed': 'Dokument nije moguće izraditi.',
-  'files.new.bases': 'Prikaz Sytue Basesa',
+  'files.new.bases': 'Prikaz Sytue Dashboardsa',
   'files.bases.prompt':
     'Zalijepite token veze samo za čitanje dodijeljene za Sytue Drive. Prikaz će se spremiti u ovu mapu kao CSV.',
   'files.bases.confirm': 'Izvezi ovdje',
@@ -598,6 +598,8 @@ export const hr: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'U njezinoj mapi već postoji stavka naziva „{name}”.',
   'trash.restoreFailed': 'Vraćanje nije uspjelo.',
   'trash.purged': '„{name}” je trajno izbrisano.',
+  'trash.purgeSourceRetained':
+    'Poslužitelj još čuva dio stare kopije (na primjer, ako je podijeljena ili se promijenila nakon šifriranja).',
   'trash.purgeDenied': '„{name}” nije moguće izbrisati',
   'trash.purgeFailed': 'Brisanje nije uspjelo.',
   'trash.emptyAll': 'Isprazni otpad',

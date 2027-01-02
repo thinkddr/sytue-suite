@@ -13,7 +13,8 @@ import (
 
 // # Lo que un libro no guarda
 //
-// Dos avisos de la web: lo que traía el fichero importado y aquí no se conserva, y el cambio
+// Tres avisos de la web: lo que traía el fichero importado y aquí no se conserva, las macros de un
+// .xlsm —que se conservan en él, pero no se ejecutan—, y el cambio
 // que haría el libro tan grande que no se podría guardar, que no se hace.
 
 // sanearPerdidas es `perdidasDe` de SheetCanvas.tsx: solo las que se saben decir, en su orden.
@@ -29,10 +30,14 @@ func sanearPerdidas(v any) (out []string) {
 
 // decirPerdidas avisa una vez al abrir, no cada vez que el libro se vuelve a cargar.
 func (c *Lienzo) decirPerdidas() {
-	if len(c.Libro.perdidas) == 0 || c.perdidasDichas || c.AlAviso == nil {
+	if len(c.Libro.perdidas) == 0 && !c.Libro.macros || c.perdidasDichas || c.AlAviso == nil {
 		return
 	}
 	c.perdidasDichas = true
+	if len(c.Libro.perdidas) == 0 {
+		c.AlAviso(ui.AvisoInfo, c.t("sheet.macros.title", nil), c.t("sheet.macros.detail", nil))
+		return
+	}
 	var que []string
 	for _, x := range c.Libro.perdidas {
 		que = append(que, c.t("sheet.lost."+x, nil))
@@ -74,6 +79,9 @@ func (l *Libro) tamaño() (n int) {
 			n += len(html) + 12 // «"AB1234":"…",»
 		}
 		n += 40 * (len(h.formatos) + len(h.estilos))
+		for _, f := range h.figuras {
+			n += len(f.Src) + len(f.Text) + 200
+		}
 	}
 	return n
 }

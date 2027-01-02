@@ -1,0 +1,60 @@
+{
+  "_": "«Interacciones recientes» de la ficha: correosABuscar(), unirInteracciones() y respuestaValida() en apps/frontend/apps/contacts/src/lib/interacciones.ts, y correosABuscar(), unirInteracciones() y busquedaValida() en apps/fyne/contactos/interacciones.go. Un resultado es [origen, id, instante en ms o null].",
+  "correos": [
+    {
+      "nombre": "se limpian, sin repetidos y como mucho tres",
+      "crudos": [" Ana@X.eu ", "ana@x.eu", "no es correo", "b@x.eu", "c@x.eu", "d@x.eu"],
+      "quiero": ["ana@x.eu", "b@x.eu", "c@x.eu"]
+    },
+    { "nombre": "ninguna que valga", "crudos": ["", "ana", "a b@x.eu"], "quiero": [] }
+  ],
+  "union": [
+    {
+      "nombre": "solo correo y calendario, sin repetidos, lo más reciente primero y lo que no tiene fecha al final",
+      "listas": [
+        [
+          ["mail", "1", 100],
+          ["drive", "f", 999],
+          ["calendar", "e", 300]
+        ],
+        [
+          ["mail", "1", 100],
+          ["mail", "2", null],
+          ["mail", "3", 200]
+        ]
+      ],
+      "quiero": ["calendar:e", "mail:3", "mail:1", "mail:2"]
+    },
+    {
+      "nombre": "el mismo id en correo y en calendario son dos cosas",
+      "listas": [
+        [
+          ["mail", "1", 100],
+          ["calendar", "1", 200]
+        ]
+      ],
+      "quiero": ["calendar:1", "mail:1"]
+    },
+    {
+      "nombre": "se recorta a las que caben en la ficha",
+      "listas": [
+        [
+          ["mail", "0", 0],
+          ["mail", "1", 1],
+          ["mail", "2", 2],
+          ["mail", "3", 3],
+          ["mail", "4", 4],
+          ["mail", "5", 5],
+          ["mail", "6", 6]
+        ]
+      ],
+      "quiero": ["mail:6", "mail:5", "mail:4", "mail:3", "mail:2"]
+    }
+  ],
+  "validas": [
+    { "nombre": "los dos caídos y nada: no disponible", "hay": 0, "caidos": ["mail", "calendar"], "quiero": false },
+    { "nombre": "uno caído: no hay ninguno", "hay": 0, "caidos": ["mail"], "quiero": true },
+    { "nombre": "nadie caído", "hay": 0, "caidos": [], "quiero": true },
+    { "nombre": "con resultados siempre vale", "hay": 1, "caidos": ["mail", "calendar"], "quiero": true }
+  ]
+}

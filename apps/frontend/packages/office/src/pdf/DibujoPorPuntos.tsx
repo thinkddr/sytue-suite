@@ -12,7 +12,8 @@ import { useEffect, useState } from 'preact/hooks';
 import type { DocsKey, docsT } from '../i18n';
 import type { Pagina } from './api';
 import type { Herramienta } from './Barra';
-import { alturaDe, arcoPor, bastan, seCierra, type Punto } from './porPuntos';
+import { alturaDe, arcoPor, bastan, mide, seCierra, type Punto } from './porPuntos';
+import { medidaViva } from './medidas';
 
 /** Cómo se dibuja, donde no es pulsar esquinas hasta cansarse. */
 const AYUDA: Partial<Record<Herramienta, DocsKey>> = {
@@ -34,6 +35,9 @@ export function DibujoPorPuntos({
   altura,
   onAltura,
   campoAltura,
+  escala = 1,
+  escalaEn,
+  locale = 'es',
   t,
 }: {
   pagina: Pagina;
@@ -50,6 +54,12 @@ export function DibujoPorPuntos({
   altura: string;
   onAltura: (a: string) => void;
   campoAltura: Ref<HTMLInputElement>;
+  /** Escala 1:N de la página (si no se proporciona `escalaEn`). */
+  escala?: number;
+  /** Escala 1:N en el punto de inicio del trazado (en coordenadas SVG de la página). */
+  escalaEn?: ((inicioSvg: Punto) => number) | undefined;
+  /** Idioma para formatear decimales en vivo. */
+  locale?: string;
   t: ReturnType<typeof docsT>;
 }) {
   const dondeRef = useUltimo(donde);
@@ -86,6 +96,11 @@ export function DibujoPorPuntos({
   const todos = [...puntos, ...(sigue ? [sigue] : [])];
   const camino = todos.map((p) => p.join(',')).join(' ');
   const arco = herramienta === 'arco' ? arcoPor(todos) : null;
+  const escalaActiva = escalaEn && puntos[0] ? escalaEn(puntos[0]) : escala;
+  const lectura = mide(herramienta)
+    ? medidaViva(herramienta, todos, escalaActiva, locale, alturaDe(altura))
+    : '';
+  const ancla = sigue ?? puntos.at(-1)!;
   // Las de tres puntos acaban solas.
   const soloTres = herramienta === 'angulo' || herramienta === 'arco';
   const trazo = {
@@ -113,6 +128,7 @@ export function DibujoPorPuntos({
           <circle key={i} cx={x} cy={y} r={3 / zoom} fill={color} />
         ))}
       </svg>
+      {lectura && <EtiquetaDeMedida lectura={lectura} x={ancla[0] * zoom} y={ancla[1] * zoom} />}
       <div class="border-border bg-surface fixed inset-x-0 bottom-4 z-30 mx-auto flex w-fit max-w-[calc(100%-2rem)] flex-wrap items-center gap-2 rounded-lg border p-2 text-xs shadow-lg">
         <span role="status" class="text-text-muted">
           {t(AYUDA[herramienta] ?? 'pdf.points.help')}
@@ -151,5 +167,22 @@ export function DibujoPorPuntos({
         </button>
       </div>
     </>
+  );
+}
+
+/** Insignia flotante con la medida en vivo junto al punto activo al medir o calibrar. */
+export function EtiquetaDeMedida({ lectura, x, y }: { lectura: string; x: number; y: number }) {
+  return (
+    <div
+      data-medida-viva
+      aria-live="polite"
+      class="bg-surface border-border text-text pointer-events-none absolute z-20 -translate-y-full rounded border px-1.5 py-0.5 text-xs font-medium whitespace-nowrap tabular-nums shadow-sm"
+      style={{
+        left: `${x + 10}px`,
+        top: `${Math.max(24, y - 8)}px`,
+      }}
+    >
+      {lectura}
+    </div>
   );
 }

@@ -1,0 +1,18 @@
+Šifrované kanály, zprávy a týmové videohovory na jednom místě.
+
+• Koncově šifrované kanály, přímé zprávy a chaty mezi organizacemi.
+• Videohovory a hlasové zprávy zabudované v každém kanálu.
+• Zmínky, připomenutí, uložené odpovědi a sjednocená oznámení celé sady.
+• Veřejné a soukromé kanály v kategoriích, přímé zprávy, skupiny a konverzace mezi organizacemi přes globální @uživatelské jméno.
+• Koncově šifrované zprávy v zařízeních přes Matrix, automaticky odemčené přes Sytue ID, s automatickou obnovou klíčů a čtením offline při znovupřipojení.
+• Vlákna, reakce, citace, zmínky, připnutí, uložené zprávy, uložené odpovědi, koncepty, připomenutí, vícenásobný výběr a vrácení smazání.
+• Formátování s lištou „Aa“ a zkratkami: tučné písmo, kurzíva, kód, citace, seznamy, odkazy na #kanály a adresy URL.
+• Přílohy, obrázky s lupou, GIFy a vlastní emoji; sdílejte soubory z Drive nebo ukládejte šifrované přílohy rovnou do Drive.
+• Plánované schůzky, odkazy s pozvánkou a externí připojení (včetně odkazů Google Meet).
+• Boti, webhooky a integrace s dalšími nástroji.
+• Karty osob (stav, e-mail, místní čas, zpráva, hovor), přítomnost, vlastní stav, oznámení pro každý kanál, skryté náhledy a nastavení zvuku pro každé zařízení.
+• Filtr jen nepřečtených kanálů, samostatný pohled Zmínek a skok na libovolné datum.
+• Reálný čas přes WebSocket s rychlým znovupřipojením bez ztracených zpráv.
+• Plnohodnotné nativní aplikace pro počítač a mobil se systémovými oznámeními.
+
+Šifrování při přenosu (TLS 1.3). Infrastruktura Sytue je v EU. Umístění externích služeb závisí na jejich poskytovateli.

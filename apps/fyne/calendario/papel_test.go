@@ -13,25 +13,18 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 )
 
-// enPapel pone el cromo «papel» con la forma Marco, como lo arranca cmd/calendar, y lo
-// deja como estaba al acabar.
+// enPapel pone el cromo «papel», como lo arranca cmd/calendar, y lo deja como estaba al
+// acabar.
 func enPapel(t *testing.T) {
 	t.Helper()
-	antes := tema.EsPapel()
-	formaAntes := "marco"
-	if !tema.EsMarco() {
-		formaAntes = "carril"
+	if tema.EsPapel() {
+		return
 	}
 	tema.ElegirCromo(tema.CromoPapel)
-	tema.ElegirForma("marco")
-	t.Cleanup(func() {
-		if !antes {
-			tema.ElegirCromo("")
-		}
-		tema.ElegirForma(formaAntes)
-	})
+	t.Cleanup(func() { tema.ElegirCromo("") })
 }
 
 // croma es la distancia entre el canal más alto y el más bajo: 0 en un gris.
@@ -74,20 +67,16 @@ func TestLosGlifosDeLaCabeceraSonDeTinta(t *testing.T) {
 	}
 }
 
-// TestLaCortinaDeRecargaEsDelColorDeLaHoja: el `opacity-60` de la web deja ver lo que
-// hay detrás de la rejilla, que en Marco es la hoja (`--sytue-sheet-bg`) y no el fondo
-// de la página. Sobre papel, el velo de `bg` agrisaba la rejilla blanca al recargar.
-//
-// VISTO EN ROJO (2026-11-06): con `tema.Color("bg", v)` el velo sale (241,246,246) y la
-// hoja es blanca.
-func TestLaCortinaDeRecargaEsDelColorDeLaHoja(t *testing.T) {
+// TestLaCortinaDeRecargaEsDelColorDeLaZonaDeTrabajo: el `opacity-60` de la web deja ver lo
+// que hay detrás de la rejilla, que es la zona de trabajo (`bg`).
+func TestLaCortinaDeRecargaEsDelColorDeLaZonaDeTrabajo(t *testing.T) {
 	enPapel(t)
 	c := nuevaCortina()
 	test.WidgetRenderer(c).Refresh()
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	quiero := tema.Color("sheet-bg", v)
+	quiero := tema.Color(ui.FondoHoja, v)
 	got, _ := c.velo.FillColor.(color.NRGBA)
 	if got.R != quiero.R || got.G != quiero.G || got.B != quiero.B {
-		t.Errorf("el velo es %v; detrás de la rejilla está la hoja, %v", got, quiero)
+		t.Errorf("el velo es %v; detrás de la rejilla está la zona de trabajo, %v", got, quiero)
 	}
 }

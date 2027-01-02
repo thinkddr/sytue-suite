@@ -9,6 +9,10 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const es: AppCatalog<typeof en> = {
+  'notebook.review': 'Revisión del cuaderno',
+  'notebook.titles': 'Títulos repetidos',
+  'notebook.bodies': 'Texto repetido',
+  'notebook.untagged': 'Sin etiquetas',
   'tasks.title': 'Tareas',
   'tasks.cancelled': 'Canceladas',
   'tasks.empty.open': 'No hay tareas pendientes',
@@ -147,8 +151,7 @@ export const es: AppCatalog<typeof en> = {
 
   'layout.label': 'Disposición',
   'layout.tree': 'Árbol',
-  'layout.tree.hint':
-    'Las notas en árbol a la izquierda y la nota a la derecha. Es la vista por defecto.',
+  'layout.tree.hint': 'Las notas en árbol a la izquierda y la nota a la derecha.',
   'tree.rename': 'Renombrar',
   'tree.newInside': 'Nueva nota dentro',
   'tree.unnest': 'Sacar de su nota padre',

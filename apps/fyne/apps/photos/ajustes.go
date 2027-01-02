@@ -7,11 +7,14 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"math"
 	"slices"
 	"sync"
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/photos/arbol"
+	"git.sytue.eu/sytue/one/apps/nucleo/photos/model"
 )
 
 // # Lo que los mandos del editor hacen con la receta
@@ -21,32 +24,184 @@ import (
 // mismo en `editor/ajustes.ts` y `lib/recetasEnLote.ts`, con los mismos casos
 // (`testdata/edicion.json`).
 
-// gradosDe son los grados que se ha enderezado la foto, o 0.
-func gradosDe(r api.Receta) float64 {
+// Ajuste es un paso que es UN deslizador: qué parámetro mueve y con qué va el resto. El
+// mismo paso con máscara, fusión u opacidad ya no es el deslizador, es una capa.
+type Ajuste struct {
+	Tipo, Clave string
+	Mueve       string
+	Resto       map[string]float64
+	Min, Max    float64
+	Grupo       int
+}
+
+// Los grupos del panel, en su orden (`GRUPOS_DE_AJUSTES` de la web).
+const (
+	grupoLuz = iota
+	grupoColor
+	grupoDetalle
+	grupoEfectos
+	grupoLente
+	grupoGeometria
+)
+
+// Ajustes son los deslizadores de color, en el orden del panel (`AJUSTES` y
+// `GRUPOS_DE_AJUSTES` de la web).
+var Ajustes = [...]Ajuste{
+	{api.PasoExposicion, "editor.exposure", "valor", nil, -5, 5, grupoLuz},
+	{api.PasoContraste, "editor.contrast", "valor", nil, -1, 1, grupoLuz},
+	{model.PasoLuces, "editor.highlights", "valor", nil, -1, 1, grupoLuz},
+	{model.PasoSombras, "editor.shadows", "valor", nil, -1, 1, grupoLuz},
+	{model.PasoBlancos, "editor.whites", "valor", nil, -1, 1, grupoLuz},
+	{model.PasoNegros, "editor.blacks", "valor", nil, -1, 1, grupoLuz},
+	{api.PasoTemperatura, "editor.temperature", "valor", nil, -1, 1, grupoColor},
+	{model.PasoTinte, "editor.tint", "valor", nil, -1, 1, grupoColor},
+	{model.PasoIntensidad, "editor.vibrance", "valor", nil, -1, 1, grupoColor},
+	{api.PasoSaturacion, "editor.saturation", "valor", nil, -1, 1, grupoColor},
+	{model.PasoClaridad, "editor.clarity", "valor", nil, -1, 1, grupoDetalle},
+	{model.PasoTextura, "editor.texture", "valor", nil, -1, 1, grupoDetalle},
+	{model.PasoNeblina, "editor.dehaze", "valor", nil, -1, 1, grupoDetalle},
+	{model.PasoNitidez, "editor.sharpen", "cantidad", map[string]float64{"radio": 0.0015, "umbral": 0.1}, 0, 3, grupoDetalle},
+	{model.PasoRuido, "editor.denoise", "valor", nil, 0, 1, grupoDetalle},
+	{model.PasoVineta, "editor.vignette", "valor", map[string]float64{"radio": 0.4, "suavidad": 0.6}, -1, 1, grupoEfectos},
+	{model.PasoGrano, "editor.grain", "valor", map[string]float64{"tamanyo": 1.5}, 0, 1, grupoEfectos},
+}
+
+// Deslizadores son los cuatro de siempre: los que llevan los filtros y los que ajusta Sytue
+// AI, en el orden de `DESLIZADORES` de la web.
+var Deslizadores = [...]string{api.PasoExposicion, api.PasoContraste, api.PasoSaturacion, api.PasoTemperatura}
+
+func ajusteDe(tipo string) (Ajuste, bool) {
+	i := slices.IndexFunc(Ajustes[:], func(a Ajuste) bool { return a.Tipo == tipo })
+	if i < 0 {
+		return Ajuste{}, false
+	}
+	return Ajustes[i], true
+}
+
+// valorDe es el valor vigente de un deslizador: el ÚLTIMO paso de su tipo, o 0.
+func valorDe(r api.Receta, tipo string) float64 {
+	a, _ := ajusteDe(tipo)
 	for _, p := range slices.Backward(r.Pasos) {
-		if p.Tipo == api.PasoEnderezar {
-			return p.Params["grados"]
+		if p.Tipo == tipo && arbol.EsAjuste(p) {
+			return p.Params[a.Mueve]
 		}
 	}
 	return 0
 }
 
-// conGrados endereza `grados`. El paso cambia EN SU SITIO y no pasa al final como los de
-// color: si después se recortó, moverlo cambiaría qué trozo queda dentro del recorte. A 0
-// se quita.
-func conGrados(r api.Receta, grados float64) api.Receta {
+// conValor sustituye (o añade) el paso de ese deslizador, el último de los suyos y siempre
+// por debajo de las capas: subir la exposición no aclara el texto que se puso encima. A 0 se
+// quita: no ensucia la receta.
+func conValor(r api.Receta, tipo string, valor float64) api.Receta {
 	c := r.Clonar()
-	es := func(p api.PasoReceta) bool { return p.Tipo == api.PasoEnderezar }
+	c.Pasos = slices.DeleteFunc(c.Pasos, func(p api.PasoReceta) bool { return p.Tipo == tipo && arbol.EsAjuste(p) })
+	a, hay := ajusteDe(tipo)
+	if valor == 0 || !hay {
+		return c
+	}
+	params := map[string]float64{a.Mueve: valor}
+	maps.Copy(params, a.Resto)
+	donde := slices.IndexFunc(c.Pasos, func(p api.PasoReceta) bool { return p.EsCapa() && !arbol.EsAjuste(p) })
+	if donde < 0 {
+		donde = len(c.Pasos)
+	}
+	c.Pasos = slices.Insert(c.Pasos, donde, api.PasoReceta{Tipo: tipo, Params: params})
+	return c
+}
+
+// ultimoValor es ese parámetro del último paso de ese tipo, o 0.
+func ultimoValor(r api.Receta, tipo, param string) float64 {
+	for _, p := range slices.Backward(r.Pasos) {
+		if p.Tipo == tipo {
+			return p.Params[param]
+		}
+	}
+	return 0
+}
+
+// conUnico pone el único paso de un tipo, que cambia EN SU SITIO y no pasa al final como los
+// de color: si después se recortó, moverlo cambiaría qué trozo queda dentro del recorte. Con
+// nil se quita.
+func conUnico(r api.Receta, tipo string, params map[string]float64) api.Receta {
+	c := r.Clonar()
+	es := func(p api.PasoReceta) bool { return p.Tipo == tipo }
 	donde := slices.IndexFunc(c.Pasos, es)
 	c.Pasos = slices.DeleteFunc(c.Pasos, es)
-	if grados == 0 {
+	if params == nil {
 		return c
 	}
 	if donde < 0 {
 		donde = len(c.Pasos)
 	}
-	c.Pasos = slices.Insert(c.Pasos, donde, api.PasoReceta{Tipo: api.PasoEnderezar, Params: map[string]float64{"grados": grados}})
+	c.Pasos = slices.Insert(c.Pasos, donde, api.PasoReceta{Tipo: tipo, Params: params})
 	return c
+}
+
+// gradosDe son los grados que se ha enderezado la foto, o 0.
+func gradosDe(r api.Receta) float64 { return ultimoValor(r, api.PasoEnderezar, "grados") }
+
+// conGrados endereza `grados`; a 0 se quita.
+func conGrados(r api.Receta, grados float64) api.Receta {
+	if grados == 0 {
+		return conUnico(r, api.PasoEnderezar, nil)
+	}
+	return conUnico(r, api.PasoEnderezar, map[string]float64{"grados": grados})
+}
+
+// Los dos ejes de la perspectiva, que son los dos parámetros de un solo paso.
+const (
+	ejeVertical   = "vertical"
+	ejeHorizontal = "horizontal"
+)
+
+func perspectivaDe(r api.Receta, eje string) float64 {
+	return ultimoValor(r, model.PasoPerspectiva, eje)
+}
+
+// conPerspectiva cambia un eje y conserva el otro; con los dos a 0 el paso se quita.
+func conPerspectiva(r api.Receta, eje string, valor float64) api.Receta {
+	params := map[string]float64{ejeVertical: perspectivaDe(r, ejeVertical), ejeHorizontal: perspectivaDe(r, ejeHorizontal)}
+	params[eje] = valor
+	if params[ejeVertical] == 0 && params[ejeHorizontal] == 0 {
+		params = nil
+	}
+	return conUnico(r, model.PasoPerspectiva, params)
+}
+
+// lenteDe es lo que se corrige de la lente en ese mando, o 0.
+func lenteDe(r api.Receta, que string) float64 { return ultimoValor(r, model.PasoLente, que) }
+
+// conLente cambia uno y conserva los demás, que son los parámetros del mismo paso; con todos
+// a 0 el paso se quita.
+func conLente(r api.Receta, que string, valor float64) api.Receta {
+	params, alguno := map[string]float64{}, false
+	for _, l := range catalogo().Lente {
+		params[l.ID] = lenteDe(r, l.ID)
+		if l.ID == que {
+			params[l.ID] = valor
+		}
+		alguno = alguno || params[l.ID] != 0
+	}
+	if !alguno {
+		params = nil
+	}
+	return conUnico(r, model.PasoLente, params)
+}
+
+// neutralizado pone la temperatura y el tinte con los que ese color de la foto, sin ajustes,
+// sale gris; false si está demasiado oscuro para fiarse. La cuenta es la de `neutralizado` de
+// `editor/ajustes.ts`: despeja las dos del cálculo de sus deslizadores.
+func neutralizado(r api.Receta, c [3]float64) (api.Receta, bool) {
+	rojo, verde, azul := c[0], c[1], c[2]
+	if min(rojo, verde, azul) < 0.02 {
+		return r, false
+	}
+	entre := func(v float64) float64 { return math.Floor(acotado(v, -1, 1)*100+0.5) / 100 }
+	temperatura := entre((azul - rojo) / (0.15 * (azul + rojo)))
+	// Rojo y azul ya iguales (o lo más que se puede): su media es la que alcanza al verde.
+	medio := (rojo*(1+0.15*temperatura) + azul*(1-0.15*temperatura)) / 2
+	tinte := entre((verde - medio) / (0.075*medio + 0.15*verde))
+	return conValor(conValor(r, api.PasoTemperatura, temperatura), model.PasoTinte, tinte), true
 }
 
 // Filtro es uno de los de un toque: los valores de los cuatro [Deslizadores], que se
@@ -88,105 +243,38 @@ func conFiltro(r api.Receta, f Filtro) api.Receta {
 	return r
 }
 
-// historial es la receta que se edita y lo deshecho, que es lo que se puede rehacer.
-type historial struct {
-	receta    api.Receta
-	deshechos []deshecho
-	// juntos son los cambios de varios pasos (un filtro, el ajuste automático, Sytue AI):
-	// se deshacen de una vez.
-	juntos []cambioJunto
+// deCualquiera son las capas que valen en otra foto: las que no van a un sitio concreto de
+// esta, ellas ni las que lleven dentro.
+func deCualquiera(p api.PasoReceta) bool {
+	vale := p.EsCapa()
+	model.Recorrer([]model.Paso{p}, func(q model.Paso) { vale = vale && !enSuFoto(q.Mascara) })
+	return vale
 }
 
-// deshecho es un paso o, si se deshizo un cambio de varios a la vez, la receta que dejaba.
-type deshecho struct {
-	paso   api.PasoReceta
-	entera *api.Receta
+func enSuFoto(k *model.Mascara) bool {
+	return k != nil && (slices.Contains([]string{model.MascaraPincel, model.MascaraLineal, model.MascaraRadial, model.MascaraSilueta}, k.Tipo) ||
+		k.Sitio != nil || slices.ContainsFunc(k.Partes, func(p model.Mascara) bool { return enSuFoto(&p) }))
 }
 
-type cambioJunto struct{ antes, despues api.Receta }
-
-// pasosDeMas son cuántos pasos de `a` no están en `b`.
-func pasosDeMas(a, b api.Receta) (n int) {
-	for _, p := range a.Pasos {
-		if !slices.ContainsFunc(b.Pasos, func(q api.PasoReceta) bool {
-			return p.Tipo == q.Tipo && p.Eje == q.Eje && maps.Equal(p.Params, q.Params)
-		}) {
-			n++
-		}
-	}
-	return n
-}
-
-// editar es un cambio nuevo: lo deshecho antes ya no se puede rehacer.
-func (h historial) editar(r api.Receta) historial {
-	if r.Igual(h.receta) {
-		return h
-	}
-	juntos := h.juntos
-	if pasosDeMas(r, h.receta) > 1 || pasosDeMas(h.receta, r) > 1 {
-		juntos = append(slices.Clone(juntos), cambioJunto{antes: h.receta, despues: r})
-	}
-	return historial{receta: r, juntos: juntos}
-}
-
-// deshacer quita lo último —un paso, o los de un cambio de varios— y lo guarda para
-// rehacerlo.
-func (h historial) deshacer() historial {
-	for _, j := range slices.Backward(h.juntos) {
-		if j.despues.Igual(h.receta) {
-			entera := j.despues
-			return historial{receta: j.antes, deshechos: append(slices.Clone(h.deshechos), deshecho{entera: &entera}), juntos: h.juntos}
-		}
-	}
-	n := len(h.receta.Pasos)
-	if n == 0 {
-		return h
-	}
-	r := h.receta.Clonar()
-	paso := r.Pasos[n-1]
-	r.Pasos = r.Pasos[:n-1]
-	return historial{receta: r, deshechos: append(slices.Clone(h.deshechos), deshecho{paso: paso}), juntos: h.juntos}
-}
-
-func (h historial) rehacer() historial {
-	n := len(h.deshechos)
-	if n == 0 {
-		return h
-	}
-	d, r := h.deshechos[n-1], h.receta
-	if d.entera != nil {
-		r = *d.entera
-	} else {
-		r = conPaso(r, d.paso)
-	}
-	return historial{receta: r, deshechos: slices.Clone(h.deshechos[:n-1]), juntos: h.juntos}
-}
-
-// restablecer quita todos los pasos, que también se pueden rehacer uno a uno.
-func (h historial) restablecer() historial {
-	deshechos := slices.Clone(h.deshechos)
-	for _, p := range slices.Backward(h.receta.Clonar().Pasos) {
-		deshechos = append(deshechos, deshecho{paso: p})
-	}
-	return historial{receta: api.RecetaVacia(), deshechos: deshechos, juntos: h.juntos}
-}
-
-// pegarAjustes pega en `destino` los de `copiada`. Solo el color: el recorte, el giro, el
-// espejo y el enderezado son de cada foto y se quedan los que tenía. Con `todo`, la
-// receta copiada entera.
+// pegarAjustes pega en `destino` los de `copiada`. La geometría, el retoque y lo pintado en
+// un sitio son de cada foto y se quedan los que tenía. Con `todo`, la receta copiada entera.
 func pegarAjustes(destino, copiada api.Receta, todo bool) api.Receta {
 	if todo {
 		return copiada.Clonar()
 	}
 	c := destino.Clonar()
-	c.Pasos = slices.DeleteFunc(c.Pasos, func(p api.PasoReceta) bool { return !p.EsDeGeometria() })
+	c.Pasos = slices.DeleteFunc(c.Pasos, deCualquiera)
 	for _, p := range copiada.Clonar().Pasos {
-		if !p.EsDeGeometria() {
+		if deCualquiera(p) {
 			c.Pasos = append(c.Pasos, p)
 		}
 	}
 	return c
 }
+
+// capasDe son las de la lista, cada grupo delante de las suyas. No están ni los deslizadores ni
+// la geometría; la lente va en los ajustes, con la perspectiva.
+func capasDe(r api.Receta) []arbol.Suelta { return arbol.Sueltas(model.Receta(r)) }
 
 // girada añade un giro de 90° en el sentido del reloj.
 func girada(r api.Receta) api.Receta {

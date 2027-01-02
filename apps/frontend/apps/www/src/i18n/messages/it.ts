@@ -16,10 +16,13 @@ import type { en } from './en.js';
 export const it: AppCatalog<typeof en> = {
   // --- Cromo del sitio ---------------------------------------------------
   'skip.content': 'Vai al contenuto',
+  'nav.office': 'Office europeo',
+  'nav.breadcrumb': 'Percorso di navigazione',
   'nav.products': 'Prodotti',
   'nav.sovereignty': 'Sovranità',
   'nav.standards': 'Standard aperti',
   'nav.pricing': 'Prezzi',
+  'footer.office': 'Office europeo',
   'footer.pricing': 'Prezzi',
   'home.pricing.title': 'Tre piani, tutta la suite',
   'home.pricing.body':
@@ -64,9 +67,9 @@ export const it: AppCatalog<typeof en> = {
   'cta.seeSuite': 'Scopri la suite',
 
   // --- Portada -----------------------------------------------------------
-  'meta.home.title': 'Sytue One — La suite di produttività sovrana europea',
+  'meta.home.title': 'Sytue One — Office europeo e suite di produttività sovrana',
   'meta.home.description':
-    'Sytue One: la suite di produttività sovrana europea. Identità, posta, file, documenti, calendario e chat, al 100 % nell’UE e su standard aperti.',
+    'Sytue One: l’office europeo 100 % nell’UE. Documenti, fogli di calcolo, presentazioni, PDF, posta, file, calendario e videochiamate su standard aperti.',
   'home.hero.lead': 'La tua produttività,',
   'home.hero.accent': 'sovrana ed europea',
   'home.hero.subtitle':
@@ -79,16 +82,13 @@ export const it: AppCatalog<typeof en> = {
   'home.privacy.account':
     'Per usare la suite servono dati dell’account e registri di accesso che ci consentano di fornire il servizio e mantenerlo sicuro.',
   'home.privacy.link': 'Come proteggiamo la tua privacy',
-
   'home.stats.aria': 'Presenza europea',
   'home.stats.regions': 'Regioni UE (fr-par · nl-ams · on-premise Madrid)',
   'home.stats.apps': 'App con una sola identità',
   'home.stats.standards': 'Standard aperti: OIDC, JMAP, CalDAV, CardDAV e WebDAV',
-
   'home.products.title': 'Una suite, un’esperienza',
   'home.products.subtitle':
     'Ogni prodotto condivide design, identità e interfaccia. Si usano come una sola applicazione.',
-
   'home.integration.title': 'L’integrazione che una suite deve avere',
   'home.integration.subtitle':
     'Una sola registrazione apre tutto. Provisioning automatico (SCIM) da Sytue ID.',
@@ -100,7 +100,6 @@ export const it: AppCatalog<typeof en> = {
   'home.integration.cross.title': 'Azioni trasversali',
   'home.integration.cross.body':
     'Allega da Drive dentro Mail, trasforma un’email in un evento di Calendar e condividilo in Rooms senza uscire dal flusso.',
-
   'home.sovereignty.title': 'Sovranità, davvero',
   'home.sovereignty.body':
     'Non è una promessa di marketing: è l’architettura. L’infrastruttura vive solo in regioni europee e tutto è costruito su protocolli aperti e verificabili, senza backdoor.',
@@ -110,16 +109,14 @@ export const it: AppCatalog<typeof en> = {
     'Tutta l’infrastruttura nell’UE: Scaleway (fr-par / nl-ams) e una zona on-premise a Madrid. Nessun fornitore statunitense per i dati personali.',
   'home.sovereignty.gdpr.title': 'Conformità GDPR',
   'home.sovereignty.gdpr.body':
-    'DPA, registro dei trattamenti, runbook per i diritti degli interessati e conservazione. Cifratura in transito (TLS 1.3) e a riposo.',
+    'DPA, registro dei trattamenti, runbook per i diritti degli interessati e conservazione. Cifratura in transito (TLS 1.3), a riposo e cassaforte post-quantistica end-to-end opzionale.',
   'home.sovereignty.lockin.title': 'Nessun lock-in',
   'home.sovereignty.lockin.body':
     'Costruita su standard aperti: OIDC, JMAP, CalDAV, CardDAV e WebDAV. I tuoi dati restano portabili.',
-
   'home.standards.overline': 'Opera originale di Sytue',
   'home.standards.title': 'Costruita su standard aperti',
   'home.standards.body':
     'Ogni prodotto Sytue è opera originale, scritta in Go e in Astro + Preact su protocolli aperti (OIDC, JMAP, CalDAV, CardDAV, WebDAV). Nessun motore di terze parti: i tuoi dati sono portabili e la tua suite è sovrana.',
-
   'home.cta.title': 'Riprendi il controllo del tuo lavoro',
   'home.cta.body':
     'Parti oggi con la tua organizzazione. Migrazione assistita da Google Workspace o Microsoft 365.',
@@ -131,17 +128,18 @@ export const it: AppCatalog<typeof en> = {
   'product.mail.blurb': 'Posta privata ed europea su JMAP, senza tracker né pubblicità.',
   'product.drive.blurb': 'File e collaborazione, con il marchio della tua organizzazione.',
   'product.docs.blurb':
-    'Documenti, fogli di calcolo e presentazioni con co-editing in tempo reale.',
+    'Documenti collaborativi con stili, disegni, riferimenti ed esportazione PDF.',
   'product.calendar.blurb': 'Un calendario CalDAV integrato con il resto della suite.',
   'product.contacts.blurb': 'Contatti CardDAV, condivisi nella tua organizzazione.',
-  'product.notes.blurb': 'Taccuini che tengono di tutto: testo, file, eventi, documenti interi.',
+  'product.notes.blurb':
+    'Taccuini, diario, attività e disegno con penna — cifrati e pronti offline.',
   'product.photos.blurb':
-    'Galleria ed editor di foto: i tuoi originali in Drive, le tue modifiche come ricetta.',
-  'product.rooms.blurb': 'Canali, messaggi e videochiamate di squadra in un unico posto.',
+    'Galleria foto ed editor di immagini non distruttivo con livelli e vettori.',
+  'product.rooms.blurb': 'Canali cifrati, messaggi e videochiamate di squadra in un unico posto.',
   'product.cast.blurb': 'Video on demand e diretta: carica, trasmetti e condividi, nell’UE.',
   'product.pages.blurb':
     'Siti web e negozi online per la tua azienda, progettati su misura e pubblicati nell’UE.',
-  'product.bases.blurb': 'Tabelle relazionali collaborative per clienti, ordini o scorte, nell’UE.',
+  'product.bases.blurb': 'Report interattivi, dati esterni e tabelle collaborative, nell’UE.',
   'product.cloud.blurb': 'Piattaforma di deploy e dati gestiti, nell’UE.',
   'product.id.blurb': 'Un’unica identità (SSO + MFA) con Sytue ID.',
   'product.one.blurb':
@@ -168,61 +166,63 @@ export const it: AppCatalog<typeof en> = {
   'productPage.enDesarrollo': 'Questo prodotto è in sviluppo: non è ancora disponibile.',
   'productPage.included':
     'Incluso in Sytue One: una sola identità (Sytue ID) e una sola registrazione danno accesso a tutti i prodotti. Dati al 100 % nell’UE (Scaleway) e portabili grazie agli standard aperti.',
-
   'product.mail.tagline': 'Posta privata ed europea, senza tracker né pubblicità.',
   'product.mail.standard': 'JMAP (standard aperto)',
-  'product.mail.p1': 'Casella veloce con conversazioni, etichette, filtri e ricerca.',
-  'product.mail.p2': 'Allega file direttamente da Sytue Drive.',
-  'product.mail.p3': 'Trasforma un’email in un evento di Calendar.',
+  'product.mail.p1':
+    'Casella veloce con conversazioni, etichette, filtri, posticipo e ricerche salvate.',
+  'product.mail.p2': 'Collega account esterni (Gmail, Outlook, Yahoo, iCloud, IMAP e POP3).',
+  'product.mail.p3':
+    'Cassaforte post-quantistica opzionale, allegati da Drive e collegamento con Calendar.',
   'product.mail.p4':
     'Cifratura in transito (TLS 1.3). L’infrastruttura di Sytue si trova nell’UE. La posizione dei servizi esterni dipende dal loro fornitore.',
-
   'product.drive.tagline':
     'I tuoi file e la tua collaborazione, con il marchio della tua organizzazione.',
   'product.drive.standard': 'WebDAV (standard aperto)',
   'product.drive.p1': 'Carica, organizza e condividi con link controllati (permessi e scadenza).',
-  'product.drive.p2': 'Anteprima in linea di documenti e immagini.',
-  'product.drive.p3': 'Allega a Mail senza duplicare il file.',
-  'product.drive.p4': 'Storage basato su S3 in regioni europee.',
-
+  'product.drive.p2':
+    'Cassaforte cifrata post-quantistica lato client, sbloccata con il tuo Sytue ID.',
+  'product.drive.p3': 'Collega storage esterno: Google Drive, OneDrive, S3, WebDAV o il tuo NAS.',
+  'product.drive.p4':
+    'Storage basato su S3 in regioni europee, con visualizzatori integrati e strumenti PDF.',
   'product.docs.tagline':
-    'Documenti, fogli di calcolo e presentazioni con co-editing in tempo reale.',
-  'product.docs.standard': 'Editing collaborativo in tempo reale',
-  'product.docs.p1': 'Scrivete in più persone, con presenza e modifiche istantanee.',
-  'product.docs.p2': 'Fogli di calcolo con formule e formattazione condizionale.',
-  'product.docs.p3': 'Presentazioni con l’identità del tuo marchio.',
-  'product.docs.p4': 'Tutto salvato nel tuo Drive europeo.',
-
+    'Documenti con co-editing in tempo reale, impaginazione completa e formati aperti.',
+  'product.docs.standard': 'Formati ODF/OOXML e modifica collaborativa in tempo reale',
+  'product.docs.p1': 'Scrivi a più mani, con presenza dal vivo, commenti in thread e revisioni.',
+  'product.docs.p2': 'Stili personalizzati, sezioni di pagina, equazioni, disegni e riferimenti.',
+  'product.docs.p3':
+    'Modelli dell’organizzazione, temi di marca ed esportazione accessibile PDF/UA-1.',
+  'product.docs.p4': 'Apri file Word e OpenDocument; tutto salvato nel tuo Drive europeo.',
   'product.calendar.tagline': 'Il tuo calendario, integrato con il resto della suite.',
   'product.calendar.standard': 'CalDAV (standard aperto)',
-  'product.calendar.p1': 'Viste giorno, settimana e mese.',
-  'product.calendar.p2': 'Eventi ricorrenti e promemoria.',
-  'product.calendar.p3': 'Crea eventi direttamente da un’email in Mail.',
+  'product.calendar.p1':
+    'Viste giorno, più giorni, settimana, mese e agenda con secondo fuso orario.',
+  'product.calendar.p2':
+    'Eventi ricorrenti, avvisi di conflitto, disponibilità condivisa e promemoria nativi.',
+  'product.calendar.p3': 'Crea eventi direttamente da un’email in Mail o da una nota.',
   'product.calendar.p4': 'Compatibile con qualsiasi client CalDAV.',
-
   'product.contacts.tagline': 'I contatti della tua organizzazione, condivisi e portabili.',
   'product.contacts.standard': 'CardDAV (standard aperto)',
-  'product.contacts.p1': 'Rubrica condivisa in tutta l’organizzazione.',
-  'product.contacts.p2': 'Importa ed esporta in vCard.',
-  'product.contacts.p3': 'Unisci i duplicati senza perdere dati.',
+  'product.contacts.p1': 'Rubrica condivisa in tutta l’organizzazione, con interazioni recenti.',
+  'product.contacts.p2': 'Importa ed esporta in vCard e CSV.',
+  'product.contacts.p3': 'Unisci i duplicati senza perdere dati e individua le schede incomplete.',
   'product.contacts.p4': 'Compatibile con qualsiasi client CardDAV.',
   'product.notes.tagline': 'Tutto ciò che vuoi conservare, in un posto e nelle tue mani.',
   'product.notes.standard': 'Modello proprio su standard aperti (API REST propria)',
-  'product.notes.p1': 'Taccuini annidati, su tela libera, a colonne o a elenco.',
+  'product.notes.p1':
+    'Taccuini annidati, diario quotidiano, attività unificate e viste libera, a colonne o a elenco.',
   'product.notes.p2':
-    'Note di ogni tipo: testo, attività, link, file, eventi del calendario, documenti di Docs.',
-  'product.notes.p3': 'Cifratura end-to-end: la passphrase non esce dal tuo browser.',
-  'product.notes.p4': 'Decidi tu che cosa entra nella ricerca, e che cosa non entra mai.',
-
+    'Editor a blocchi, disegno con penna e collegamenti a Drive, Docus, Calendar, Rooms e altre note.',
+  'product.notes.p3': 'Cifratura end-to-end: la tua chiave non esce mai dal tuo dispositivo.',
+  'product.notes.p4':
+    'Acquisizione offline e controllo totale su ciò che entra nella ricerca della suite.',
   'product.rooms.tagline': 'Canali, messaggi e videochiamate di squadra, uniti.',
-  'product.rooms.standard': 'Messaggistica e chiamate in tempo reale',
-  'product.rooms.p1': 'Canali per squadra o progetto.',
-  'product.rooms.p2': 'Videochiamata integrata in ogni canale.',
-  'product.rooms.p3': 'Menzioni e notifiche unificate in tutta la suite.',
-  'product.rooms.p4': 'Cronologia consultabile da tutta Sytue One.',
-
+  'product.rooms.standard': 'Messaggistica cifrata end-to-end (Matrix) e chiamate WebRTC (LiveKit)',
+  'product.rooms.p1': 'Canali cifrati end-to-end, messaggi diretti e chat tra organizzazioni.',
+  'product.rooms.p2': 'Videochiamate e messaggi vocali integrati in ogni canale.',
+  'product.rooms.p3': 'Menzioni, promemoria, risposte salvate e notifiche unificate della suite.',
+  'product.rooms.p4':
+    'Cronologia ricercabile, lettura offline e integrazione con Drive in tutta Sytue One.',
   'product.cloud.p4': 'Domini personalizzati con TLS automatico.',
-
   'product.cloud.p3': 'Storage S3 e funzioni gestite.',
   'product.cloud.p2': 'Database Postgres con API REST automatica.',
   'product.cloud.p1': 'Un’anteprima per ogni PR e rollback istantaneo.',
@@ -230,262 +230,439 @@ export const it: AppCatalog<typeof en> = {
   'product.cloud.tagline': 'Il tuo codice in deploy e i tuoi dati gestiti, nell’Unione europea.',
   'product.id.tagline': 'Un’identità per tutta la suite. SSO + MFA.',
   'product.id.standard': 'OpenID Connect / OAuth 2.0 (standard aperto)',
-  'product.id.p1': 'Accesso unico su tutti i prodotti.',
-  'product.id.p2': 'MFA e passkey (WebAuthn).',
-  'product.id.p3': 'Provisioning automatico (SCIM) dalla tua directory.',
-  'product.id.p4': 'Profilo e sicurezza in un solo posto.',
+  'product.id.p1': 'Accesso unico su tutti i prodotti — sblocca anche la cassaforte cifrata.',
+  'product.id.p2': 'Passkey (WebAuthn), MFA via TOTP e accesso con cellulare verificato.',
+  'product.id.p3': 'Provisioning automatico (SCIM) e federazione SAML dalla tua directory.',
+  'product.id.p4':
+    'Profilo, sessioni, esportazione autonoma dei dati e controllo dell’account in un solo posto.',
   'product.one.tagline': 'Tutta Sytue One a un clic, dalla stessa porta.',
   'product.one.standard': 'Un solo accesso (Sytue ID) per tutta la suite',
   'product.one.p1':
-    'Un launcher con tutte le tue applicazioni e quelle che la tua organizzazione collega.',
-  'product.one.p2': 'Ricerca in tutta la suite (⌘K) da qualsiasi schermata.',
+    'Launcher personalizzabile con le tue app, contatori non letti e strumenti collegati.',
+  'product.one.p2': 'Ricerca in tutta la suite e palette comandi (⌘K) con filtri e calcolatrice.',
   'product.one.p3':
-    'L’agenda di oggi e la posta non letta in prima pagina, accanto alle novità di tutta la suite e alle notifiche.',
-  'product.one.p4': 'Collega i tuoi dispositivi e scarica le app native.',
+    'Riunioni di oggi con link di accesso, posta non letta, orologi del mondo, spazio e lavori recenti.',
+  'product.one.p4': 'App native desktop e mobile che funzionano anche offline senza account.',
   'product.sheets.tagline': 'Numeri che si capiscono, in un foglio che lavora con te.',
   'product.sheets.standard': 'Formati ODF/OOXML e modifica collaborativa in tempo reale',
-  'product.sheets.p1': 'Formule, formattazione condizionale e convalida dei dati.',
-  'product.sheets.p2': 'Porta dati dall’esterno e interrogali senza uscire dal foglio.',
-  'product.sheets.p3': 'Grafici, sparkline, filtri dati e tabelle di dati.',
-  'product.sheets.p4': 'Esporta in ODS e XLSX; apre i file Excel.',
+  'product.sheets.p1': 'Oltre 850 formule, Gestione nomi, Analisi rapida e verifica formule.',
+  'product.sheets.p2': 'Importa e trasforma dati esterni da database SQL, API e Sytue Dashboards.',
+  'product.sheets.p3':
+    'Tabelle pivot avanzate, sequenze temporali, filtri dati e oltre 15 tipi di grafico.',
+  'product.sheets.p4': 'Esporta in ODS, XLSX e PDF; apri file Excel.',
   'product.slides.tagline': 'Racconta la storia; la diapositiva tiene il passo.',
   'product.slides.standard': 'Formati ODF/OOXML e modifica collaborativa in tempo reale',
-  'product.slides.p1': 'Temi di presentazione con l’identità della tua organizzazione.',
-  'product.slides.p2': 'Vista relatore con note e diapositiva successiva.',
-  'product.slides.p3': 'Immagini, forme, grafici e SmartArt.',
+  'product.slides.p1':
+    'Temi, layout e schemi diapositiva personalizzati con l’identità della tua organizzazione.',
+  'product.slides.p2':
+    'Vista relatore con note, puntatore laser, penna dal vivo e trasmissione con Cast.',
+  'product.slides.p3': '62 forme, unione vettoriale, effetti, grafici, SmartArt ed equazioni.',
   'product.slides.p4': 'Esporta in ODP, PPTX e PDF; apre i file PowerPoint.',
-  'product.pdf.tagline': 'Il PDF, dall’inizio alla fine, nel tuo browser.',
-  'product.pdf.standard': 'PDF (ISO 32000) con annotazioni e moduli standard',
-  'product.pdf.p1': 'Evidenziare, sottolineare, commentare e disegnare sul documento.',
-  'product.pdf.p2': 'Moduli: compila i campi o crea i tuoi.',
-  'product.pdf.p3': 'Unire, estrarre, ruotare, numerare e applicare filigrane.',
+  'product.pdf.tagline': 'Il PDF, dall’inizio alla fine, nel tuo browser e nelle app native.',
+  'product.pdf.standard': 'PDF (ISO 32000) con annotazioni, moduli standard e firme eIDAS',
+  'product.pdf.p1':
+    'Leggi comodamente, evidenzia, commenta, disegna, misura e confronta documenti.',
+  'product.pdf.p2': 'Firma con il tuo certificato, richiedi firme esterne e verifica la revoca.',
+  'product.pdf.p3':
+    'Organizzatore visivo di pagine: unisci, dividi, intercala, opuscolo, ritaglia e filigrana.',
   'product.pdf.p4':
-    'Pannello delle firme, oscuramento definitivo e documenti protetti da password.',
+    'Moduli, oscuramento definitivo, OCR, password e supporto completo della cassaforte sul dispositivo.',
   'product.console.tagline': 'Governa la suite senza uscire da una schermata.',
   'product.console.standard': 'SCIM, SAML e OpenID Connect (standard aperti)',
-  'product.console.p1': 'Persone, gruppi (anche dinamici) e ruoli.',
-  'product.console.p2': 'SSO con il tuo provider e provisioning SCIM.',
+  'product.console.p1': 'Persone, gruppi statici e dinamici, ruoli e permessi per modulo dell’ERP.',
+  'product.console.p2':
+    'SSO con il tuo provider, provisioning SCIM e politiche di accesso esterno.',
   'product.console.p3':
-    'Regole di accesso condizionale, dispositivi e accesso privilegiato con approvazione.',
-  'product.console.p4': 'Audit esportabile nel tuo SIEM e conservazioni legali.',
+    'Regole di accesso condizionale, dispositivi affidabili e accesso privilegiato con approvazione.',
+  'product.console.p4':
+    'Registri GDPR, conservazioni legali e registro di audit esportabile nel tuo SIEM.',
   'product.erp.tagline': 'Tutto l’ERP, e il catalogo dei modelli è un file di dati.',
   'product.erp.standard': 'Partita doppia, catalogo dei modelli in JSON e una sola API REST',
   'product.erp.p1':
     'Ventiquattro moduli e trentasei modelli: contatti, vendite, acquisti, magazzino, produzione, fatturazione, contabilità, progetti e risorse umane.',
   'product.erp.p2':
-    'Aggiungere un modulo significa scrivere un JSON: senza migrazione, senza nuova rotta e senza toccare l’interfaccia.',
+    'Concatenamento VERI*FACTU, fatture elettroniche Facturae e UBL, banca Norma 43 e POS integrato.',
   'product.erp.p3':
     'Gli importi sono in centesimi interi, mai in virgola mobile, e il pareggio lo impone il database.',
   'product.erp.p4':
     'Ciò che è registrato non si tocca: si corregge con un’altra scrittura, ed è questo che distingue un libro da un foglio di calcolo.',
   'product.one.f1':
-    'Un launcher con le applicazioni della suite e quelle di terzi che la tua organizzazione collega.',
+    'Launcher personalizzabile con tutte le app della suite (riordina, nascondi, badge non letti) e gli strumenti di terze parti collegati dalla tua organizzazione.',
   'product.one.f2':
-    'Accessi rapidi: scrivere un’e-mail, nuovo documento, caricare su Drive, creare un evento.',
+    'Azioni rapide: scrivi un’email, nuovo documento, carica su Drive, crea un evento, un contatto, una nota o un canale.',
   'product.one.f3':
-    'Recenti di tutta la suite: le ultime cose toccate in Drive, Docus, Mail o Rooms.',
-  'product.one.f4': 'Ricerca globale con ⌘K o Ctrl K, con risultati da tutte le applicazioni.',
-  'product.one.f5': 'Centro notifiche e presenza condivisi da tutta la suite.',
+    'Prima pagina con riunioni a cui partecipare, conto alla rovescia, domani e questa settimana, posta non letta, orologi del mondo e spazio usato.',
+  'product.one.f4':
+    'Ricerca globale e palette comandi (⌘K / Ctrl+K) con filtri per app e data, ricerche recenti, comandi del portale e calcolatrice integrata.',
+  'product.one.f5':
+    'Attività recente in tutta la suite con fissa e rimuovi, più ricerca e filtri in Attività.',
   'product.one.f6':
+    'Centro notifiche condiviso tra tutte le tue organizzazioni, con ricerca, raggruppamento dei doppioni, lettura in blocco e stato personalizzato con scadenza.',
+  'product.one.f7':
+    'Procedura guidata «Porta i tuoi dati» per importare posta, file, calendario e contatti da Google Workspace o Microsoft 365.',
+  'product.one.f8':
+    'Un solo accesso sblocca la cassaforte cifrata post-quantistica in Drive, Mail, Photos, Notepads e Rooms.',
+  'product.one.f9':
     'Collega i tuoi dispositivi: profilo per iPhone e Mac, Android e desktop, in due passi.',
-  'product.one.f7': 'Download delle app native per desktop e mobile.',
-  'product.one.f8': 'Un assistente di benvenuto che prepara l’organizzazione senza manuali.',
-  'product.mail.f1': 'Conversazioni in thread con lettura, risposta e inoltro in un clic.',
+  'product.one.f10':
+    'App native desktop e mobile con widget interattivi di sistema, aggiornamenti automatici e uso completo offline senza account.',
+  'product.one.f11': 'Assistente di benvenuto che prepara l’organizzazione senza manuali.',
+  'product.mail.f1':
+    'Conversazioni in thread con lettura, risposta, inoltro come allegato, ricerca nel thread e stampa completa.',
   'product.mail.f2':
-    'Cartelle, etichette colorate e ricerca con operatori (from:, has:attachment, is:unread…).',
+    'Cartelle, etichette colorate, mittenti importanti, ricerche recenti e salvate e operatori (from:, has:attachment, is:unread…).',
   'product.mail.f3':
-    'Regole automatiche che archiviano, etichettano o spostano la posta in arrivo.',
-  'product.mail.f4': 'Invio programmato e «Annulla invio».',
-  'product.mail.f5': 'Firme, alias dell’indirizzo e risposta automatica di assenza.',
+    'Regole automatiche all’arrivo o sulla posta esistente, posticipo, silenzia conversazioni, fissa in alto e promemoria di risposta.',
+  'product.mail.f4':
+    'Invio programmato (anche invio immediato), «Annulla invio», invia e archivia e coda di scrittura offline.',
+  'product.mail.f5':
+    'Firme multiple, modelli di risposta salvati, alias del mittente e risposta automatica di assenza.',
   'product.mail.f6': 'Caselle condivise e delegate con permessi di lettura e invio.',
-  'product.mail.f7': 'Editor con formattazione e allegati da Sytue Drive senza duplicare i file.',
+  'product.mail.f7':
+    'Editor avanzato con allegati da Drive senza duplicare file, riduzione foto, trascinamento e avviso per indirizzi esterni.',
   'product.mail.f8':
-    'Contenuti remoti bloccati per impostazione predefinita: nessuno sa quando apri un’e-mail.',
-  'product.mail.f9': 'Posta firmata (PGP e S/MIME) riconosciuta e segnalata; TLS in transito.',
+    'Contenuti remoti bloccati per impostazione predefinita, contatore di tracker, avvisi di link ingannevoli e disiscrizione in un clic.',
+  'product.mail.f9':
+    'Autenticazione del mittente (SPF, DKIM, DMARC) e posta firmata (PGP e S/MIME) verificati e segnalati; intestazioni grezze e vista originale (.eml).',
   'product.mail.f10':
-    'Accesso anche da Thunderbird, Outlook, Apple Mail o dal telefono, con password per app.',
+    'Casella opzionale nella cassaforte cifrata post-quantistica con operatori di ricerca, regole e integrazione con Drive.',
   'product.mail.f11':
-    'Indirizzi a pastiglie con la rubrica di Contacts a un clic, e avviso se dici «allegato» senza allegare.',
+    'Account esterni dentro Mail: collega Gmail, Outlook, Yahoo, iCloud, IMAP e POP3 accanto alla tua casella Sytue.',
   'product.mail.f12':
-    'Regole dall’email aperta, svuota il cestino in un colpo e scorciatoie da tastiera con «?».',
+    'Accesso anche da Thunderbird, Outlook, Apple Mail o dal telefono, con password per app.',
+  'product.mail.f13':
+    'Anteprima integrata degli allegati, scaricamento di tutti gli allegati in ZIP e copia in un clic dei codici di verifica.',
+  'product.mail.f14':
+    'Indirizzi in chip con Contacts a un clic, passaggio automatico in CCN con molte persone e avviso se scrivi «allegato» senza allegare nulla.',
+  'product.mail.f15':
+    'Igiene della casella: ripulisci tutta la posta di un mittente, vedi cosa occupa più spazio e sposta o scarica in blocco.',
+  'product.mail.f16':
+    'Regole direttamente da un’email aperta, svuota il cestino in un colpo, vista elenco compatta e scorciatoie da tastiera con «?».',
   'product.drive.f1':
-    'La mia unità, unità di team, condivisi con me, recenti, preferiti e cestino.',
-  'product.drive.f2': 'Carica trascinando; cartelle, sposta, copia, rinomina e selezione multipla.',
+    'Il mio Drive, unità di team, condivisi con me, cartelle fissate, recenti, preferiti e cestino ricercabile con ripristino in blocco.',
+  'product.drive.f2':
+    'Trascina o incolla per caricare, gestione conflitti, annullamento caricamenti, annulla sposta/rinomina e azioni in blocco.',
   'product.drive.f3':
-    'Link di condivisione a due livelli (guardare o modificare), password e scadenza.',
-  'product.drive.f4': 'Cronologia delle versioni con ripristino.',
-  'product.drive.f5': 'Anteprima di documenti, immagini e PDF senza scaricare.',
+    'Link di condivisione a due livelli (visualizzazione o modifica), password e scadenza, più etichette di riservatezza che bloccano i link pubblici.',
+  'product.drive.f4':
+    'Cronologia delle versioni con ripristino e confronto affiancato tra versioni.',
+  'product.drive.f5':
+    'Visualizzatori integrati senza scaricare: immagini con zoom, rotazione e presentazione, Markdown formattato, tabelle CSV, PDF e anteprima/estrazione ZIP.',
   'product.drive.f6':
-    'Apri e modifica i documenti da ufficio in Docus, Calcus e Diapos; i PDF in CertiPDF.',
+    'Crea e modifica file di testo sul posto, oppure apri documenti d’ufficio in Docus, Calcus, Diapos e CertiPDF.',
   'product.drive.f7':
-    'Etichette di riservatezza che impediscono i link pubblici dove non devono esserci.',
-  'product.drive.f8': 'Condividi in un canale di Rooms o allega a Mail senza duplicare il file.',
-  'product.drive.f9': 'Accesso WebDAV e client desktop per vedere i file sul computer.',
-  'product.drive.f10': 'Archiviazione S3 in regioni europee, con la quota sempre visibile.',
+    'Organizza le pagine di un PDF direttamente da Drive: seleziona, riordina, elimina, ruota, numera, filigrana, intestazioni e piè di pagina.',
+  'product.drive.f8':
+    'Cassaforte cifrata post-quantistica lato client (age-MLKEM768-X25519), sbloccata una sola volta con Sytue ID e condivisa in tutta la suite.',
+  'product.drive.f9':
+    'Collega il tuo storage: Google Drive, Microsoft OneDrive, bucket S3, WebDAV o un NAS locale tramite tunnel Sytue.',
+  'product.drive.f10':
+    'Strumenti di spazio: filtro per tipo di file, dimensione cartelle, trova duplicati, elementi più pesanti ed esportazione CSV della cartella.',
+  'product.drive.f11':
+    'Condividi in un canale di Rooms, allega a Mail senza duplicare il file o copia un video direttamente su Sytue Cast.',
+  'product.drive.f12':
+    'Accesso WebDAV e client desktop nativo integrato nel gestore file del sistema.',
+  'product.drive.f13': 'Storage S3 in regioni europee, con la quota sempre visibile.',
+  'product.drive.f14': 'Coda offline nell’app nativa e ricerca da tutta la suite.',
   'product.docs.f1':
-    'Modifica collaborativa in tempo reale, con presenza e senza pestarsi i piedi.',
-  'product.docs.f2': 'Una barra a schede: Home, Inserisci, Riferimenti, Lettere e Revisione.',
-  'product.docs.f3': 'Tabelle, immagini, forme, SmartArt, grafici, simboli e filigrane.',
-  'product.docs.f4': 'Riferimenti: indice, note a piè di pagina, citazioni e bibliografia.',
-  'product.docs.f5': 'Lettere: stampa unione per lettere ed etichette.',
-  'product.docs.f6': 'Commenti in thread, revisione delle modifiche e versioni.',
+    'Modifica collaborativa in tempo reale con presenza dal vivo, pannello Attività e chiamate vocali o video direttamente dal documento.',
+  'product.docs.f2':
+    'Barra multifunzione a schede: Home, Inserisci, Layout, Riferimenti, Lettere e Revisione.',
+  'product.docs.f3':
+    'Stili di paragrafo e carattere personalizzati, maiuscoletto, spaziatura caratteri, bordi e sfondo, stili di sottolineatura, barrato doppio ed effetti di testo.',
+  'product.docs.f4':
+    'Impaginazione completa: sezioni con formato e margini propri, intestazioni e piè di pagina prima/pari, copertine, capolettera, numeri di riga, sillabazione automatica e segni invisibili (¶).',
+  'product.docs.f5':
+    'Editor vettoriale di disegni, 62 forme Office (28 con maniglie gialle e sfumature), SmartArt, grafici, caselle di testo con disposizione testo e luminosità/contrasto/ricolora sulle immagini.',
+  'product.docs.f6':
+    'Tabelle con galleria di 24 stili, ordinamento, conversione testo-tabella e tabella-testo, più report Power BI incorporati.',
   'product.docs.f7':
-    'Assistente IA opzionale per riscrivere, tradurre o riassumere, solo se la tua organizzazione lo attiva.',
-  'product.docs.f8': 'Esporta in ODT, DOCX e PDF; apre i file Word da Drive.',
-  'product.docs.f9': 'Intestazioni, piè di pagina, numerazione e blocchi riutilizzabili.',
-  'product.docs.f10': 'Salvataggio automatico nel tuo Drive europeo, con cronologia.',
+    'Editor di equazioni, segnalibri, collegamenti interni, struttura comprimibile, sommari, indici di figure e tabelle, note a piè di pagina e citazioni MLA, Chicago, ISO 690 e IEEE.',
+  'product.docs.f8': 'Lettere: stampa unione per lettere, buste ed etichette.',
+  'product.docs.f9':
+    'Commenti in thread, revisioni, confronto affiancato di due versioni e sezioni protette per persona.',
+  'product.docs.f10':
+    'Scrittura e accessibilità: trova e sostituisci regex, correzione automatica, obiettivo parole, leggibilità, modalità concentrazione, lettura ad alta voce e verifica accessibilità.',
   'product.docs.f11':
-    'Scarica dalla pagina iniziale in PDF, HTML, Markdown, OpenDocument o Microsoft Office.',
-  'product.sheets.f1': 'Formule con aiuto contestuale e ricalcolo istantaneo.',
+    'Modelli di organizzazione con versioni, blocchi riutilizzabili, temi di marca aggiornabili in un clic e link pubblici con password e scadenza.',
+  'product.docs.f12':
+    'Assistente IA opzionale per riscrivere, tradurre o riassumere, solo se attivato dalla tua organizzazione.',
+  'product.docs.f13':
+    'Esporta in ODT, DOCX, PDF/UA-1 accessibile, HTML e Markdown; apri file Word e OpenDocument da Drive.',
+  'product.docs.f14':
+    'Intestazioni, piè di pagina, numerazione personalizzata, simboli e filigrane.',
+  'product.docs.f15':
+    'Salvataggio automatico nel tuo Drive europeo, con cronologia completa delle versioni.',
+  'product.sheets.f1':
+    'Oltre 850 formule con guida contestuale, ricalcolo istantaneo e Gestione nomi (cartella di lavoro o foglio).',
   'product.sheets.f2':
-    'Formattazione condizionale, convalida dei dati e formati numerici regionali.',
-  'product.sheets.f3': 'Grafici di vari tipi, sparkline e filtri dati.',
-  'product.sheets.f4': 'Tabelle di dati con totali e ordinamento; tabella pivot.',
-  'product.sheets.f5': 'Dati esterni: collega una fonte e interrogala dal foglio.',
-  'product.sheets.f6': 'Risolutore per trovare il valore che raggiunge un obiettivo.',
-  'product.sheets.f7': 'Macro per automatizzare le attività ripetitive.',
-  'product.sheets.f8': 'Collaborazione in tempo reale con presenza e commenti.',
-  'product.sheets.f9': 'Filtri, filtri dati e ricerca nel foglio.',
-  'product.sheets.f10': 'Esporta in ODS, XLSX e PDF; apre i file Excel da Drive.',
-  'product.slides.f1': 'Temi e tavolozze coerenti con il marchio della tua organizzazione.',
-  'product.slides.f2': 'Una tela con forme, immagini, grafici, SmartArt e connettori.',
-  'product.slides.f3': 'Presenta a schermo intero con vista relatore e note.',
-  'product.slides.f4': 'Collaborazione in tempo reale con presenza e commenti.',
-  'product.slides.f5': 'Diapositive con sfondo, poster e layout.',
-  'product.slides.f6': 'Esporta in ODP, PPTX e PDF.',
-  'product.slides.f7': 'Apre i file PowerPoint da Drive.',
-  'product.slides.f8': 'Salvataggio automatico con versioni.',
+    'Verifica formule: mostra formule, individua precedenti e dipendenti, valutazione passo passo, finestra Controllo, riquadri divisi e Vai a formato speciale.',
+  'product.sheets.f3':
+    'Formattazione: stili cella, formattazione condizionale (medie, date, icone, barre), sottolineatura doppia e contabile, rotazione testo, riduci e adatta e formati numerici locali.',
+  'product.sheets.f4':
+    'Strumenti dati: Analisi rapida (Ctrl+Q), anteprima suggerimenti, serie, foglio di previsione, consolida, statistiche di colonna, caselle di controllo e convalida dati.',
+  'product.sheets.f5':
+    'Viste filtro personali con nome, filtro avanzato con criteri, ordinamento multicolonna e ordina o filtra per colore o icona.',
+  'product.sheets.f6':
+    'Grafici: cascata, istogramma, Pareto, imbuto, scatola e baffi, mappa ad albero, raggi solari, bolle, azionario, grafico pivot, sparkline, linee di tendenza, barre di errore e assi secondari.',
+  'product.sheets.f7':
+    'Tabelle pivot con campi ed elementi calcolati, raggruppamenti, differenze, classifiche, sequenze temporali, filtri dati ed esplorazione del dettaglio.',
+  'product.sheets.f8':
+    'Dati esterni: importa, trasforma passo dopo passo e aggiorna dati da PostgreSQL, MySQL, MariaDB, SQL Server, API REST e Sytue Dashboards.',
+  'product.sheets.f9':
+    'Risolutore per trovare il valore che raggiunge un obiettivo, più script utente e macro.',
+  'product.sheets.f10':
+    'Forme e immagini sul foglio: 62 forme Office con maniglie gialle, sfumature, riflesso, alone, smusso e correzioni d’immagine.',
+  'product.sheets.f11':
+    'Fogli protetti con intervalli modificabili per persona, commenti ancorati alle celle e collaborazione in tempo reale con presenza.',
+  'product.sheets.f12':
+    'Impostazione stampa: area di stampa, righe o colonne di titolo ripetute, margini, formato carta e adattamento alle pagine.',
+  'product.sheets.f13':
+    'Ricerca nell’intera cartella di lavoro, evidenziazione di riga e colonna attive e nascondi/mostra fogli.',
+  'product.sheets.f14': 'Esporta in ODS, XLSX e PDF; apri file Excel e Calc da Drive.',
+  'product.slides.f1':
+    'Temi e palette personalizzati con il marchio della tua organizzazione, layout su misura, modifica dello schema diapositiva e avvisi di contrasto.',
+  'product.slides.f2':
+    '62 forme Office con maniglie gialle, unione forme e disegno a mano libera, sfumature, SmartArt, grafici, connettori ed equazioni.',
+  'product.slides.f3':
+    'Effetti visivi su forme, immagini e testo: ombre esterne e interne, alone, bordi sfumati, riflesso, smusso, effetti di testo, ritaglio/sostituzione e luminosità/contrasto/ricolora.',
+  'product.slides.f4':
+    'Galleria di 24 stili di tabella, sezioni con nome nella pellicola, vista struttura e riutilizzo di diapositive da altre presentazioni con sezioni e commenti.',
+  'product.slides.f5':
+    'Video e audio incorporati con ritaglio nell’app, sottotitoli WebVTT multilingua e narrazione vocale per diapositiva.',
+  'product.slides.f6':
+    'Presentazione a schermo intero con vista relatore, pausa timer, puntatore laser (L), penna e gomma dal vivo (D/E) e griglia diapositive (G).',
+  'product.slides.f7':
+    'Presentazioni personalizzate, prova intervalli, animazioni e transizioni (comparsa, copri, scopri, dividi, riquadro) con durata e ritardo.',
+  'product.slides.f8':
+    'Presenta dal vivo su Sytue Cast, programmando la diretta e sincronizzando la diapositiva attiva.',
+  'product.slides.f9':
+    'Collaborazione in tempo reale con presenza, commenti ancorati alla diapositiva, annulla/ripeti globale e chiamate direttamente dalla presentazione.',
+  'product.slides.f10':
+    'Proteggi diapositive, oggetti o lo schema diapositiva dalle modifiche, con o senza password.',
+  'product.slides.f11':
+    'Verifica accessibilità inclusa la diapositiva schema, trova e sostituisci nelle note relatore e stampa di stampati o pagine note.',
+  'product.slides.f12': 'Esporta in ODP, PPTX e PDF; apri file PowerPoint e Impress da Drive.',
+  'product.slides.f13': 'Salvataggio automatico con cronologia completa delle versioni.',
   'product.pdf.f1':
-    'Visualizzatore veloce con indice, miniature, ricerca e zoom a pagina o a larghezza.',
+    'Visualizzatore veloce con indice, miniature, ricerca evidenziata, torna al punto precedente, riprendi da dove avevi lasciato, carta scura e seppia, scorrimento automatico e modalità presentazione.',
   'product.pdf.f2':
-    'Annotazioni: evidenziare, sottolineare, barrare, commentare, disegnare, forme, frecce e timbri.',
-  'product.pdf.f3': 'Caselle di testo, misure e ritagli di zona.',
-  'product.pdf.f4': 'Moduli: compila i campi esistenti o aggiungi i tuoi.',
-  'product.pdf.f5': 'Pannello delle firme del documento.',
+    'Annotazioni: evidenzia, sottolinea, barra, commenti in thread, disegno a mano libera, forme, frecce, timbri personalizzati e controlli di tratto, riempimento e opacità.',
+  'product.pdf.f3':
+    'Caselle di testo, misure di distanza e area, catture di zona ed estrazione immagini.',
+  'product.pdf.f4': 'Moduli: compila i campi esistenti oppure crea e modifica i tuoi.',
+  'product.pdf.f5':
+    'Firme digitali: firma con il certificato di sistema (inclusi sigilli qualificati) e richiedi firme a persone dentro o fuori la tua organizzazione.',
   'product.pdf.f6':
-    'Oscuramento definitivo: ciò che segni sparisce dal file, non solo dalla vista.',
+    'Pannello di verifica firme con controllo opzionale di revoca OCSP/CRL e supporto dell’Elenco di fiducia UE.',
   'product.pdf.f7':
-    'Pagine: unire, estrarre, eliminare, ruotare, numerare (anche Bates), intestazioni e piè di pagina.',
-  'product.pdf.f8': 'Filigrana, sfondo e metadati modificabili.',
-  'product.pdf.f9': 'Documenti protetti da password e permessi.',
-  'product.pdf.f10': 'Lettura ad alta voce e commenti in thread.',
-  'product.calendar.f1': 'Viste mese, settimana, giorno e agenda, con mini calendario e «Oggi».',
-  'product.calendar.f2':
-    'Ripetizione giornaliera, settimanale o mensile con fine; modifica solo questo, questo e i seguenti, o tutti.',
-  'product.calendar.f3': 'Promemoria per evento e notifiche nella suite.',
-  'product.calendar.f4': 'Inviti con risposta (partecipo, forse, no) e follow-up.',
-  'product.calendar.f5': '«Trova uno spazio» libero per tutte le persone invitate.',
-  'product.calendar.f6': 'Sale e risorse prenotabili con disponibilità.',
-  'product.calendar.f7': 'Calendari condivisi con permessi, e quelli che altri condividono con te.',
-  'product.calendar.f8': 'Iscrizione a calendari esterni (ICS) e più calendari con colore.',
-  'product.calendar.f9': 'Crea un evento da un’e-mail di Mail o da una nota.',
+    'Oscuramento definitivo: ciò che segni scompare dal file stesso, non solo dalla vista.',
+  'product.pdf.f8':
+    'Organizzatore visivo di pagine: unisci, dividi in file, estrai, elimina, riordina, ruota, intercala, dividi pagine doppie, più pagine per foglio e opuscolo.',
+  'product.pdf.f9':
+    'Ritaglio visivo o rimozione automatica dei margini bianchi, numerazione (anche Bates), intestazioni, piè di pagina, filigrane, sfondi e metadati modificabili.',
+  'product.pdf.f10': 'Confronto affiancato di due PDF e stampa selettiva delle pagine scelte.',
+  'product.pdf.f11':
+    'Livello di testo OCR per rendere ricercabili i PDF scansionati (quando Sytue AI è attivato dalla tua organizzazione).',
+  'product.pdf.f12': 'Documenti protetti da password e permessi granulari.',
+  'product.pdf.f13':
+    'Lettura ad alta voce con comandi vocali e annullamento delle ultime modifiche.',
+  'product.pdf.f14':
+    'Supporto completo sul dispositivo per i PDF della tua cassaforte cifrata di Drive: proteggi, oscura, firma, confronta e certifica senza uscire dal dispositivo.',
+  'product.calendar.f1':
+    'Viste mese, settimana, 2-6 giorni, giorno e agenda, con pallini nel mini-mese, «Oggi», formato 12/24 h, primo giorno personalizzabile e aggiornamento automatico.',
+  'product.calendar.f2': 'Secondo fuso orario mostrato accanto al tuo calendario principale.',
+  'product.calendar.f3':
+    'Ricorrenza flessibile (giornaliera, settimanale, mensile ogni N o per posizione nel mese); modifica solo questo, questo e i seguenti, o tutti.',
+  'product.calendar.f4':
+    'Promemoria per evento con posticipo, pulsante diretto «Partecipa alla riunione» e avvisi nativi di sistema anche a app chiusa (anche per calendari condivisi).',
+  'product.calendar.f5':
+    'Inviti con risposta (sì, forse, no), incolla più indirizzi con completamento automatico da Contacts e nascondi gli eventi rifiutati.',
+  'product.calendar.f6':
+    '«Trova uno spazio» libero tra le persone invitate, stato libero/occupato, avvisi di conflitto e disponibilità condivisibile.',
+  'product.calendar.f7': 'Sale e risorse prenotabili con disponibilità in tempo reale.',
+  'product.calendar.f8':
+    'Calendari condivisi con permessi, insiemi di calendari, calendario predefinito e calendari condivisi con te.',
+  'product.calendar.f9':
+    'Abbonamento a calendari esterni (ICS), importazione file .ics, più calendari colorati e colore per singolo evento.',
   'product.calendar.f10':
-    'Compatibile con qualsiasi client CalDAV: Apple Calendario, Thunderbird e altri.',
+    'Modelli di evento, creazione rapida, durate predefinite, link cliccabili e creazione diretta da Mail o Notepads.',
   'product.calendar.f11':
-    'Duplica un evento o copialo nel tuo calendario, e scaricalo in .ics per chi non è su Sytue.',
-  'product.contacts.f1': 'Rubriche, compresa quella condivisa della tua organizzazione.',
+    'Duplica un evento o copialo in un altro giorno o calendario, ed esportalo in .ics o nel calendario di sistema.',
+  'product.calendar.f12': 'Stampa la tua agenda o salvala in PDF.',
+  'product.calendar.f13':
+    'Funziona con qualsiasi client CalDAV: Apple Calendario, Thunderbird e altri.',
+  'product.calendar.f14': 'Coda offline e widget nativi del calendario su desktop e mobile.',
+  'product.contacts.f1':
+    'Rubriche, inclusa la directory condivisa della tua organizzazione e il raggruppamento per organizzazione.',
   'product.contacts.f2':
-    'Scheda completa: telefoni, e-mail, indirizzi, organizzazione, compleanno, note e foto.',
-  'product.contacts.f3': 'Etichette e preferiti per raggruppare e trovare.',
-  'product.contacts.f4': 'Rilevamento e unione dei duplicati senza perdere dati.',
-  'product.contacts.f5': 'Importa ed esporta vCard e CSV; esporta un singolo contatto.',
-  'product.contacts.f6': 'Azioni in blocco e cestino con recupero.',
-  'product.contacts.f7': 'Ricerca istantanea e completamento automatico scrivendo in Mail.',
-  'product.contacts.f8': 'Compatibile con qualsiasi client CardDAV.',
-  'product.contacts.f9':
-    'Prossimi compleanni della tua rubrica, con quelli di questo mese in evidenza.',
+    'Scheda completa: telefoni, email, indirizzi, organizzazione, compleanno, ricorrenze, note rapide datate, relazioni e foto.',
+  'product.contacts.f3':
+    'Pannello delle interazioni recenti con le ultime email e gli eventi Calendar con quella persona, più le persone della stessa organizzazione.',
+  'product.contacts.f4':
+    'Etichette (creabili al volo mentre etichetti), preferiti e contatti visti di recente.',
+  'product.contacts.f5':
+    'Rilevamento e unione duplicati senza perdere dati, avviso in creazione se la persona esiste già e filtro per schede incomplete.',
+  'product.contacts.f6':
+    'Importa ed esporta vCard e CSV; duplica, copia scheda o link, condividi via email o esporta un singolo contatto.',
+  'product.contacts.f7':
+    'Azioni in blocco: copia email, vedi telefoni o pianifica una riunione per una selezione, più cestino con recupero completo.',
+  'product.contacts.f8':
+    'Ricerca istantanea con operatori, ordinamento per cognome e completamento automatico in Mail e Calendar.',
+  'product.contacts.f9': 'Funziona con qualsiasi client CardDAV.',
   'product.contacts.f10':
-    'Crea una riunione con un contatto o copia la sua email senza uscire dalla scheda.',
+    'Prossimi compleanni e ricorrenze dalla tua rubrica, con aggiunta in un clic a Calendar.',
+  'product.contacts.f11':
+    'Avvia una riunione, invia un SMS o copia un indirizzo email senza uscire dalla scheda.',
+  'product.contacts.f12': 'Relazioni cliccabili che aprono direttamente il contatto collegato.',
+  'product.contacts.f13':
+    'Disponibile offline su desktop e mobile, con sincronizzazione opzionale verso Sytue.',
   'product.notes.f1':
-    'Quaderni annidati con icona e colore; tre disposizioni: libera, colonne ed elenco.',
+    'Taccuini annidati con icona, colore, preferiti e archivio; quattro viste: tela libera, colonne, elenco e bacheca per etichetta.',
   'product.notes.f2':
-    'Dodici tipi di nota: testo, attività, link, colore, immagine e riferimenti a Drive, Docus, Calendar, Rooms e altre note.',
+    'Diario quotidiano con viste giorno, settimana e mese, «In questo giorno» degli anni passati, agenda di Calendar integrata e sintassi di cattura rapida.',
   'product.notes.f3':
-    'Un editor con formattazione (grassetto, elenchi, link) che salva all’uscita.',
+    'Vista Attività unificata per tutti i taccuini (in sospeso, completate, annullate, posticipo, riporto con sottoattività) e promemoria ricorrenti attivi anche a app chiusa.',
   'product.notes.f4':
-    'Etichette, fissare, duplicare, spostare tra taccuini, raggruppare e trascinare sulla tela.',
+    'Editor a blocchi con menu «/» e «+»: riquadri, sezioni comprimibili, badge di stato, decisioni, date, colonne, codice evidenziato, immagini e file.',
   'product.notes.f5':
-    'Visibilità per quaderno: privato, personale, organizzazione o link pubblico.',
-  'product.notes.f6': 'Cifratura nel tuo browser per i quaderni sensibili: Sytue non può leggerli.',
-  'product.notes.f7': 'Decidi tu quali quaderni entrano nella ricerca della suite.',
-  'product.notes.f8': 'Backlink: vedi quali note puntano a questa.',
-  'product.notes.f9': 'Esporta un intero quaderno in HTML, PDF, Markdown e altro; importa copie.',
+    'Disegno a mano libera in qualsiasi nota con Apple Pencil, S Pen e altre penne (pressione, gomma, doppio tocco), salvato in PNG con tratti modificabili.',
+  'product.notes.f6':
+    'Dodici tipi di nota: testo, attività, link, colore, immagine e riferimenti vivi a Drive, Docus, Calendar, Rooms e altre note.',
+  'product.notes.f7':
+    'Link wiki «[[», menzioni «@», backlink, Markdown in linea, calcolo rapido «=», selettore emoji («:») e maniglie per spostare o convertire blocchi.',
+  'product.notes.f8':
+    'Tabelle ordinabili con intestazioni, totali, celle unite e copia/incolla CSV, più caselle attivabili senza aprire l’editor.',
+  'product.notes.f9':
+    'Scrittura concentrata: larghezza di lettura, modalità concentrazione, obiettivo parole, sommario, tempo di lettura, trova e sostituisci nella nota o nel taccuino e modelli personali.',
   'product.notes.f10':
-    'Condividi una nota in un canale di Rooms; trascina o incolla per creare note.',
+    'Strumenti nota: unisci note, dividi per titoli, converti caselle in attività, confronta versioni, proteggi note e copia in Markdown.',
   'product.notes.f11':
-    'Tabelle nell’editor e scorciatoie Markdown mentre scrivi: «- », «# », «> » e «```».',
+    'Visibilità per taccuino: privato, personale, organizzazione o link pubblico.',
   'product.notes.f12':
-    'Sposta una nota in un altro taccuino, esporta una singola nota e ordina il taccuino come vuoi.',
-  'product.photos.tagline': 'Le tue foto, in ordine e a tuo gusto, senza lasciare l’Europa.',
-  'product.photos.standard': 'Originali in Sytue Drive; motore di modifica nel browser',
-  'product.photos.p1': 'Una linea del tempo per mesi con ricerca per nome.',
-  'product.photos.p2': 'Album con copertina; visualizzatore a schermo intero.',
+    'Cifratura end-to-end per i taccuini sensibili, sbloccata senza attrito con Sytue ID, più blocco per inattività: Sytue non può leggerli.',
+  'product.notes.f13':
+    'Decidi tu quali taccuini entrano nella ricerca della suite, con filtri e ricerche recenti.',
+  'product.notes.f14':
+    'Esporta un intero taccuino o una singola nota in HTML, PDF, Markdown e altro; importa backup.',
+  'product.notes.f15':
+    'Condividi una nota in un canale Rooms, trascina o incolla per creare note e sposta o duplica taccuini.',
+  'product.notes.f16': 'Coda completa di cattura offline e lettura dei taccuini aperti.',
+  'product.photos.tagline':
+    'Le tue foto e un editor di immagini non distruttivo completo, senza uscire dall’Europa.',
+  'product.photos.standard':
+    'Originali su Sytue Drive; motore di editing unificato nel browser e nelle app native',
+  'product.photos.p1':
+    'Cronologia per giorno, mese o anno, album, confronto affiancato e galleria cifrata end-to-end.',
+  'product.photos.p2':
+    'Livelli non distruttivi, gruppi, maschere, metodi di fusione, effetti di livello, regolazioni e filtri live.',
   'product.photos.p3':
-    'Un editor con luce, colore, rotazione, specchio e ritaglio, in tempo reale.',
-  'product.photos.p4': 'Ogni modifica è una ricetta: l’originale non si tocca mai.',
+    'Ritocco completo, Fluidifica, pittura con pennelli personalizzati e ABR, deformazione a griglia, proiezione 360° e penna vettoriale.',
+  'product.photos.p4':
+    'Ogni modifica è una ricetta: l’originale in Drive non viene mai toccato, con cronologia ramificata e istantanee.',
   'product.photos.f1':
-    'Una linea del tempo raggruppata per mesi, con ricerca per nome e miniature nitide.',
+    'Cronologia per giorno, mese o anno con salto alla data, griglia giustificata, selezione multipla, ricordi, trova duplicati e confronto affiancato da 2 a 10 foto.',
   'product.photos.f2':
-    'Album: creare, rinominare, scegliere la copertina, aggiungere dal visualizzatore e rimuovere.',
-  'product.photos.f3': 'Visualizzatore a schermo intero con navigazione da tastiera.',
+    'Album (crea, rinomina, fissa, cerca, ordina, copertina), visualizzatore a schermo intero con presentazione configurabile, testo alternativo e suggerimenti album con IA opzionale, e cestino con ripristino.',
+  'product.photos.f3':
+    'Gli originali restano nel tuo Sytue Drive, i dati EXIF sono letti in locale, foto e album cifrati end-to-end funzionano allo stesso modo e l’esportazione esce a piena risoluzione.',
   'product.photos.f4':
-    'Un editor con quattro cursori (esposizione, contrasto, saturazione, temperatura), rotazione e specchio.',
+    'Motore di ricette non distruttivo compilato una sola volta in Go per pixel identici nel browser, nelle app native e nell’esportazione server a piena risoluzione.',
   'product.photos.f5':
-    'Ritaglio trascinando e scorciatoie da tastiera; anteprima su GPU con ripiego su CPU.',
+    'Pila livelli completa: gruppi annidati, maschere di ritaglio, opacità, tutti i metodi di fusione, intervalli tonali, blocco, collegamento, tag colore, ricerca, isolamento, stati e 10 effetti di livello.',
   'product.photos.f6':
-    'Ogni modifica è una ricetta salvata a parte: l’originale in Drive non viene mai modificato.',
+    'Inserisci un’altra foto della galleria come livello con la sua modifica: sposta, scala, inclina, ruota, rifletti, ripeti come motivo, usa come riempimento o mappa di spostamento.',
   'product.photos.f7':
-    'Esportazione a piena risoluzione, calcolata sul server con le stesse formule che hai visto.',
-  'product.photos.f8': 'Cestino con ripristino.',
+    'Selezioni complete: riquadri, lazo libero/poligonale/magnetico, bacchetta magica, pennello selezione, selezione soggetto e oggetto sul dispositivo, per colore, luce, canale o livello, pennello rifinisci, salva ed esporta.',
+  'product.photos.f8':
+    'Maschere non distruttive: pennello, sfumature multipunto, luminosità, colore, canale, banda di frequenza, forma livello e maschere composte — spostabili, ruotabili e rifinibili.',
   'product.photos.f9':
-    'Gli originali vivono nel tuo Sytue Drive; i derivati sono una cache rigenerabile.',
-  'product.photos.f10': 'Dati EXIF letti dal file stesso; tutto nell’Unione europea.',
+    'Regolazioni luce e colore: esposizione, livelli, curve, HSL per colore, ricolora, miscelatore canali, colore selettivo, mappa sfumatura, divisione toni, punto grigio, correzione lente, mappa normali, preset e LUT 3D (import/export .cube, .3dl, .csp, .look).',
+  'product.photos.f10':
+    'Filtri live: sfocature gaussiana, mediana, bilaterale, puntuale e profondità di campo, nitidezza, dettaglio e rumore, polvere e graffi, rimozione spettrale di trame, illuminazione, rilievo, mezzatinta, distorsione, Voronoi, sposta ed equazioni personalizzate.',
   'product.photos.f11':
-    'Selezione multipla per mese: in un nuovo album, nel cestino o scaricate in una volta.',
+    'Ritocco completo: riempimento in base al contenuto sul dispositivo, rimozione imperfezioni, toppa, clona e correggi (con scala, rotazione, riflessione o sorgente da un’altra foto), sfumino, scherma/brucia tonale, occhi rossi, livelli di ritocco e separazione delle frequenze.',
   'product.photos.f12':
-    'Presentazione, dimensione reale, rotazione dal visore e ritaglio con proporzione fissa.',
-  'product.rooms.f1': 'Canali pubblici e privati in categorie; messaggi diretti e gruppi.',
-  'product.rooms.f2': 'Thread, reazioni, menzioni, fissati, salvati e bozze.',
+    'Fluidifica a griglia: spingi, gonfia, restringi, vortice, turbolenza, clona, ricostruisci e congela aree con forza e profilo pennello personalizzati.',
+  'product.photos.f13':
+    'Livelli di pittura con 32 pennelli inclusi, pennello pixel, pennello miscela luce o pigmenti, sostituzione colore, secchiello, gomme sfondo e colore, pennello storia, simmetria, stabilizzatore e doppio colore.',
+  'product.photos.f14':
+    'Editor e categorie di pennelli personalizzati: crea pennelli da zero, da un’immagine o una selezione, importa/esporta pacchetti .abr e disegna con pressione, gomma e doppio tocco su Apple Pencil, S Pen e penne digitali.',
+  'product.photos.f15':
+    'Ridimensionamento immagine (7 algoritmi inclusi xBR ed EPX per pixel art, con DPI) e tela; ritaglio per misura, proporzione, selezione o fuori cornice con guide, mostra ritagliato e raddrizza per linea.',
+  'product.photos.f16':
+    'Livelli geometrici non distruttivi: deformazione a griglia Bézier, prospettiva a uno o due piani, perni di ancoraggio e proiezione live per modificare frontalmente superfici inclinate o foto a 360°.',
+  'product.photos.f17':
+    '25 forme vettoriali parametriche con misure modificabili, codici QR live, riempimenti e tratti pieni o sfumati, tratteggi, estremità, frecce, profili di pressione e blocchi di testo.',
+  'product.photos.f18':
+    'Strumento Penna e modifica nodi Bézier (acuti, morbidi, automatici), più forme composte non distruttive e operazioni booleane (aggiungi, sottrai, interseca, escludi, dividi e unisci).',
+  'product.photos.f19':
+    'Righelli (con scala reale), guide, colonne, margini, griglie classiche e isometriche, aggancio universale, misure di distanza/angolo/area, info puntatore, campionatori colore e scope live (istogramma, forma d’onda, parata, vettorscopio, densità spettrale).',
+  'product.photos.f20':
+    'Zoom, spostamento e rotazione fluidi con lente, navigatore, viste salvate, seconda vista, griglia pixel e tendina prima/dopo, più cronologia ad albero (salvabile con la foto) e istantanee.',
+  'product.rooms.f1':
+    'Canali pubblici e privati in categorie, messaggi diretti, gruppi e conversazioni tra organizzazioni tramite @utente globale.',
+  'product.rooms.f2':
+    'Messaggistica cifrata end-to-end sui dispositivi via Matrix, sbloccata automaticamente con Sytue ID, con recupero automatico chiavi e lettura offline durante la riconnessione.',
   'product.rooms.f3':
-    'Formattazione con barra «Aa» e scorciatoie: grassetto, corsivo, codice, citazioni, elenchi e link.',
-  'product.rooms.f4': 'Allegati, immagini, GIF ed emoji personalizzate; file da Drive.',
-  'product.rooms.f5': 'Invio programmato, priorità, conferma di lettura e «visto da».',
-  'product.rooms.f6': 'Comandi con «/» e schede: sondaggi e attività assegnabili.',
-  'product.rooms.f7':
-    'Videochiamate nel canale stesso: fotocamera, schermo, mano alzata, chat e registrazione.',
-  'product.rooms.f8': 'Riunioni programmate e link di invito.',
-  'product.rooms.f9': 'Bot, webhook e integrazioni con altri strumenti.',
-  'product.rooms.f10': 'Presenza e stato personalizzato; avvisi per canale su misura.',
-  'product.rooms.f11': 'Ricerca nella cronologia e da tutta la suite.',
-  'product.rooms.f12': 'Tempo reale via WebSocket, con riconnessione senza perdere messaggi.',
-  'product.rooms.f13':
-    'Selettore rapido di canali con Ctrl+G, segna tutto come letto e scorciatoie con «?».',
+    'Thread, reazioni, citazioni, menzioni, messaggi fissati e salvati, risposte salvate, bozze, promemoria, selezione multipla e annulla eliminazione.',
+  'product.rooms.f4':
+    'Formattazione con barra «Aa» e scorciatoie: grassetto, corsivo, codice, citazioni, elenchi, link a #canali e URL.',
+  'product.rooms.f5':
+    'Allegati, immagini con visualizzatore zoom, GIF ed emoji personalizzati; condividi file da Drive o salva allegati cifrati direttamente in Drive.',
+  'product.rooms.f6':
+    'Messaggi vocali, invio programmato, priorità, conferma di lettura, «visto da» e messaggi lunghi comprimibili.',
+  'product.rooms.f7': 'Comandi slash e schede: sondaggi e attività assegnabili.',
+  'product.rooms.f8':
+    'Videochiamate nel canale: fotocamera, schermo, mano alzata, chat, registrazione, premi per parlare, avviso microfono muto, scorciatoie e durata.',
+  'product.rooms.f9':
+    'Riunioni programmate, link d’invito e connessioni esterne (inclusi link Google Meet).',
+  'product.rooms.f10': 'Bot, webhook e integrazioni con altri strumenti.',
+  'product.rooms.f11':
+    'Schede persona (stato, email, ora locale, messaggio, chiamata), presenza, stato personalizzato, notifiche per canale, anteprime nascoste e audio per dispositivo.',
+  'product.rooms.f12':
+    'Filtro canali non letti, vista Menzioni dedicata e salto diretto a qualsiasi data.',
+  'product.rooms.f13': 'Ricerca nella cronologia e da tutta la suite.',
+  'product.rooms.f14': 'Tempo reale su WebSocket, con riconnessione rapida senza perdere messaggi.',
+  'product.rooms.f15':
+    'Selettore rapido di canali con Ctrl+G, segna tutto come letto e scorciatoie da tastiera con «?».',
+  'product.rooms.f16': 'App native complete per desktop e mobile con notifiche di sistema.',
   'product.cast.tagline':
     'I tuoi video e le tue dirette, on demand e in tempo reale, senza uscire dall’Europa.',
   'product.cast.standard':
     'Riproduzione HLS nel browser; ingestione RTMP da qualsiasi programma di trasmissione',
   'product.cast.p1':
-    'Carica un video e viene transcodificato in più qualità per qualsiasi schermo.',
-  'product.cast.p2': 'Vai in diretta da un programma di trasmissione, dal browser o dall’app.',
+    'Carica un video, scegli le qualità di transcodifica e convertilo in 8 formati.',
+  'product.cast.p2':
+    'Vai in diretta da software di trasmissione, browser o app — oppure registra e taglia offline.',
   'product.cast.p3':
     'Quattro livelli di visibilità: pubblico, non in elenco, organizzazione o persone specifiche.',
-  'product.cast.p4':
-    'Chat in diretta e commenti, con moderazione di base da parte di chi pubblica.',
-  'product.cast.f1': 'Carica video fino a 8 GiB; l’originale viene conservato.',
-  'product.cast.f2': 'Riproduzione adattiva in tre qualità: il browser sceglie la migliore.',
+  'product.cast.p4': 'Capitoli, sottotitoli, note con minuto, chat in diretta e commenti moderati.',
+  'product.cast.f1':
+    'Carica video fino a 8 GiB con coda e avanzamento, scegli le qualità di transcodifica e la stima spazio conservando l’originale.',
+  'product.cast.f2':
+    'Scarica l’originale o converti i video in MP4, WebM, MOV, MKV, GIF, MP3, M4A o Opus.',
   'product.cast.f3':
-    'Diretta da un programma di trasmissione via RTMP, con una chiave di streaming per persona.',
+    'Riproduzione adattiva che ricorda qualità, volume e velocità (0,5× a 2×), picture-in-picture, modalità cinema, timer spegnimento e sottotitoli personalizzati.',
   'product.cast.f4':
-    'Diretta dal browser o dall’app: fotocamera e microfono. Condivisione dello schermo nei browser, sistemi desktop e Android compatibili; non disponibile nell’app iOS/iPadOS.',
-  'product.cast.f5': 'Le registrazioni delle dirette diventano video on demand da sole.',
-  'product.cast.f6': 'Una pagina iniziale pubblica e un canale per organizzazione, indicizzabili.',
+    'Capitoli sulla barra, timestamp cliccabili, avanzamento fotogramma per fotogramma, loop di un tratto, salva o copia un fotogramma e condividi da un minuto.',
+  'product.cast.f5':
+    'Diretta da software di trasmissione via RTMP, con chiave di stream personale rinnovabile in ogni momento.',
+  'product.cast.f6':
+    'Vai in diretta dal browser o dall’app con selettore fotocamera/microfono e indicatore livello, o registra offline e taglia prima di pubblicare.',
   'product.cast.f7':
-    'Link non in elenco, video solo per l’organizzazione o accesso a persone specifiche per @utente.',
-  'product.cast.f8':
-    'Chat in diretta e commenti in thread, moderati da chi pubblica e dall’amministrazione dell’organizzazione.',
-  'product.cast.f9': 'Lettore incorporabile e oEmbed per i video pubblici e non in elenco.',
-  'product.cast.f10': 'Lo spazio conta nella tua quota di Sytue Drive; tutto nell’Unione europea.',
+    'Condivisione schermo su browser, desktop e Android supportati; le registrazioni delle dirette diventano automaticamente video on demand.',
+  'product.cast.f8': 'Home pubblica e canale indicizzabile per organizzazione.',
+  'product.cast.f9':
+    'Link non in elenco, video solo per l’organizzazione o accesso per persone specifiche tramite @utente.',
+  'product.cast.f10':
+    'Chat dal vivo e commenti in thread con timestamp (ricercabili e ordinabili), moderati da chi pubblica e dall’amministrazione dell’organizzazione.',
   'product.cast.f11':
+    'Libreria personale: continua a guardare, coda «Guarda più tardi», note private con timestamp, editor capitoli e gestione video in blocco.',
+  'product.cast.f12':
+    'Player incorporabile personalizzabile e oEmbed per video pubblici e non in elenco.',
+  'product.cast.f13': 'Lo spazio conta nella tua quota di Sytue Drive; tutto nell’Unione europea.',
+  'product.cast.f14':
     '«Carica su Cast» da Sytue Drive: una copia del video va su Cast e il file resta in Drive.',
   'product.pages.tagline':
     'Il sito web della tua azienda e il suo negozio, progettati in un editor visuale e pubblicati senza uscire dall’Europa.',
@@ -493,7 +670,7 @@ export const it: AppCatalog<typeof en> = {
     'HTML e CSS statici e accessibili, senza cookie di terze parti; esportazione in Astro',
   'product.pages.p1':
     'Un editor visuale con riquadri che si adattano da soli a desktop, tablet e smartphone.',
-  'product.pages.p2': 'Dieci modelli per settore, con testi veri e foto di pubblico dominio.',
+  'product.pages.p2': 'Oltre 140 modelli per settore, con testi reali e foto di pubblico dominio.',
   'product.pages.p3': 'Un negozio con catalogo, carrello e incassi sul conto della tua azienda.',
   'product.pages.p4':
     'Il tuo dominio con certificato automatico, oppure un indirizzo su sites.sytue.eu.',
@@ -516,26 +693,44 @@ export const it: AppCatalog<typeof en> = {
     'Versioni con nome, anteprima dietro un link segreto e ripristino di qualsiasi pubblicazione precedente.',
   'product.pages.f10':
     'Esportazione del codice in Astro, React, Next.js e app native, e del catalogo in Shopify, WooCommerce e altre piattaforme.',
+  'product.pages.f11':
+    'Incorpora tabelle live in sola lettura direttamente da Sytue Dashboards con token revocabili.',
   'product.bases.tagline':
-    'Tabelle collegate per gestire clienti, ordini o scorte, con permessi e registro di ogni modifica.',
+    'Dati esterni, tabelle collegate e report interattivi, con permessi e registro completo delle modifiche.',
   'product.bases.standard':
-    'CSV e JSON aperti; schema e relazioni con integrità garantita dal database stesso',
+    'Connettori SQL, CSV e JSON aperti; schema e relazioni garantiti dal database stesso',
   'product.bases.p1':
-    'Clienti, ordini o scorte in tabelle collegate, senza bisogno di conoscere i database.',
-  'product.bases.p2': 'Condividi con la tua organizzazione con il ruolo che decidi.',
+    'Report interattivi su tela 16:9: grafici, schede, tabelle, matrici, filtri dati e filtro incrociato.',
+  'product.bases.p2':
+    'Alimenta tabelle da PostgreSQL, MySQL, MariaDB, SQL Server o API REST, con aggiornamento manuale o programmato.',
   'product.bases.p3':
-    'Ogni modifica viene registrata: chi l’ha fatta e quale era il valore precedente.',
-  'product.bases.p4': 'I tuoi dati restano nell’UE e li esporti quando vuoi.',
+    'Clienti, ordini o scorte in tabelle collegate con campi calcolati, viste, moduli e script utente.',
+  'product.bases.p4':
+    'Permessi per ruolo, cronologia completa delle modifiche ed esportazione aperta — i tuoi dati restano nell’UE.',
   'product.bases.f1':
-    'Tabelle con campi di testo, numero, data, casella, scelta singola e scelta multipla.',
+    'Tabelle con campi tipizzati (testo, numero, data, casella, scelta singola/multipla, allegato, valutazione) e campi formula calcolati.',
   'product.bases.f2':
     'Relazioni tra tabelle: collega un ordine al suo cliente e il database non permette di spezzare il legame.',
   'product.bases.f3':
-    'Griglia modificabile da tastiera, leggibile con lo screen reader e utilizzabile da smartphone.',
+    'Report interattivi multipagina su tela 16:9 drag-and-drop: grafici a colonne, barre, linee, area, torta, anello e dispersione, schede KPI, tabelle, matrici, filtri dati e testo.',
   'product.bases.f4':
+    'Aggregazioni lato server sull’intera tabella con filtro incrociato: clicca una barra o uno spicchio per filtrare il resto del report.',
+  'product.bases.f5':
+    'Fonti dati esterne: alimenta tabelle in sola lettura da PostgreSQL, MySQL, MariaDB, SQL Server o API REST, con anteprima e aggiornamento manuale o programmato.',
+  'product.bases.f6':
+    'Viste salvate a griglia, bacheca, galleria e grafico, con ordinamento multicolonna, filtri data relativi, gruppi comprimibili, colori riga e totali di colonna.',
+  'product.bases.f7':
+    'Moduli pubblici con campi obbligatori per raccogliere record e script utente isolati per automatizzare il lavoro sulle tabelle.',
+  'product.bases.f8':
+    'Griglia modificabile da tastiera con azioni in blocco su più righe, copia/riempimento intervalli, annulla e ripeti e commenti per record con risposte.',
+  'product.bases.f9':
+    'Connessioni in sola lettura con token revocabili per interrogare tabelle e viste direttamente da Sytue Calcus e Sytue Webs.',
+  'product.bases.f10':
     'Permessi per base e per tabella: proprietario, editor, commentatore e lettore.',
-  'product.bases.f5': 'Importa un CSV come nuova tabella ed esporta in CSV o JSON.',
-  'product.bases.f6': 'Registro di ogni modifica: chi, quale record e campo, prima e dopo.',
+  'product.bases.f11':
+    'Modelli di base, duplicazione tabelle, importazione o aggiunta CSV con associazione colonne ed esportazione in CSV o JSON.',
+  'product.bases.f12':
+    'Registro di audit di ogni modifica: chi, quale record e campo, prima e dopo.',
   'product.cloud.f12': 'Utilizzo, costi e fatturazione europea nella stessa console.',
   'product.cloud.f11': 'Persone, token API e audit esportabile.',
   'product.cloud.f10': 'Analisi web rispettosa della privacy, senza cookie.',
@@ -560,22 +755,33 @@ export const it: AppCatalog<typeof en> = {
   'product.console.f7':
     'Integrazioni: client OIDC, SAML e connessioni con terzi; sostituzione dei prodotti.',
   'product.console.f8': 'Porta i contenuti: migrazione da altri provider.',
-  'product.console.f9': 'Editor di documenti e canali di Rooms amministrabili.',
+  'product.console.f9':
+    'Editor di documenti, canali Rooms, regole Rooms tra organizzazioni e politiche per richieste di firma esterne.',
   'product.console.f10':
-    'Governance: conservazioni legali, etichette di riservatezza e policy delle password.',
-  'product.console.f11': 'Audit con esportazione CSV e invio al tuo SIEM; log dei servizi.',
-  'product.console.f12': 'Dominio e marchio propri: logo dell’organizzazione e dominio e-mail.',
+    'Governance: conservazioni legali, etichette di riservatezza, registri GDPR e DSR, moderazione contenuti e politica password.',
+  'product.console.f11': 'Gestione accessi per modulo di Sytue ERP in tutta la tua organizzazione.',
+  'product.console.f12':
+    'Registro di audit con esportazione CSV e inoltro al tuo SIEM; log di servizio.',
+  'product.console.f13':
+    'Dominio e marchio propri: logo dell’organizzazione, colore d’accento e dominio di posta.',
+  'product.console.f14':
+    'Revisione degli accessi effettivi, flussi di offboarding e strumenti per account in blocco.',
   'product.id.f1':
     'Accesso unico (OpenID Connect e OAuth 2.0 con PKCE) per la suite e le tue applicazioni.',
-  'product.id.f2': 'Passkey (WebAuthn) e MFA TOTP con codici di recupero.',
-  'product.id.f3': 'Password per app per IMAP e client che non parlano OIDC.',
-  'product.id.f4': 'Sessioni e dispositivi: revoca una o tutte le altre.',
-  'product.id.f5': 'Federazione SAML con il tuo IdP, e Sytue come IdP SAML per altre applicazioni.',
-  'product.id.f6': 'Provisioning SCIM dalla tua directory.',
-  'product.id.f7': 'Inviti, verifica dell’e-mail e recupero della password.',
-  'product.id.f8': 'Profilo per iPhone e Mac (.mobileconfig) in un tocco.',
-  'product.id.f9': 'Policy delle password e regole di accesso definite dall’organizzazione.',
-  'product.id.f10': 'Registrazione dinamica dei client (DCR) e discovery standard.',
+  'product.id.f2':
+    'L’accesso sblocca la cassaforte cifrata post-quantistica in Drive, Mail, Photos, Notepads e Rooms — la tua chiave non lascia mai il dispositivo in chiaro.',
+  'product.id.f3': 'Passkey (WebAuthn) e MFA via TOTP con codici di recupero.',
+  'product.id.f4':
+    'Accedi con email, @utente globale o cellulare verificato e cambia indirizzo personale mantenendo il vecchio riservato come alias.',
+  'product.id.f5': 'Password per app per IMAP e client che non parlano OIDC.',
+  'product.id.f6': 'Sessioni e dispositivi: revocane uno o tutti gli altri.',
+  'product.id.f7': 'Federazione SAML con il tuo IdP, e Sytue come IdP SAML per altre applicazioni.',
+  'product.id.f8': 'Provisioning SCIM dalla tua directory.',
+  'product.id.f9': 'Inviti, verifica email e SMS e recupero password.',
+  'product.id.f10': 'Profilo per iPhone e Mac (.mobileconfig) in un tocco.',
+  'product.id.f11': 'Politiche password e regole di accesso stabilite dall’organizzazione.',
+  'product.id.f12':
+    'Esportazione autonoma dati GDPR, eliminazione account con 30 giorni per annullare, registrazione dinamica client (DCR) e discovery standard.',
   'product.erp.f1':
     'Ventiquattro moduli e trentasei modelli in un solo servizio e un solo database.',
   'product.erp.f2':
@@ -583,19 +789,27 @@ export const it: AppCatalog<typeof en> = {
   'product.erp.f3':
     'Un modulo nuovo è un file JSON — senza DDL, senza migrazione e senza bloccare una tabella.',
   'product.erp.f4':
-    'Una sola API per i trentasei modelli e una sola interfaccia generata dal catalogo.',
+    'Una sola API per tutti i trentasei modelli e un’unica interfaccia con viste salvate, bacheche Kanban, vista calendario e colonne personalizzate.',
   'product.erp.f5':
     'Contabilità in partita doppia con importi in centesimi interi; nemmeno un numero in virgola mobile.',
   'product.erp.f6':
     'Il pareggio lo verifica il database al commit della transazione, non il codice applicativo.',
   'product.erp.f7':
-    'Le scritture chiuse sono immutabili: non si modificano, non si cancellano e non accettano nuove righe.',
+    'Le registrazioni chiuse sono immutabili: non si modificano, non si eliminano né accettano nuove righe, con chiusura del periodo contabile.',
   'product.erp.f8':
     'Un documento, una scrittura: un nuovo tentativo o due schede non possono duplicare un ricavo.',
   'product.erp.f9':
-    'Le etichette comuni ci sono in tutte le 26 lingue, e un campo non tradotto impedisce l’avvio.',
+    'Fatturazione spagnola ed europea: concatenamento inalterabile VERI*FACTU, fatture elettroniche Facturae e UBL, note di credito, PDF e invio via email.',
   'product.erp.f10':
-    'Elenchi serviti da indice: la prima pagina di ventimila righe arriva in meno di un millisecondo.',
+    'Crediti, debiti e report: scadenzario per fascia, solleciti in blocco, previsione di cassa, importazione bancaria Norma 43, libro mastro, bilancio di verifica, conto economico e stato patrimoniale.',
+  'product.erp.f11':
+    'Punto vendita (POS) integrato: catalogo, carrello, lettore codici a barre, incasso contanti e carta, vendite sospese e chiusura di cassa con conteggio.',
+  'product.erp.f12':
+    'Permessi per modulo e azione, flussi di approvazione, connettori esterni (Odoo, Holded, Stripe, Salesforce, Business Central), Sytue Dashboards e Sytue AI opzionale con conferma.',
+  'product.erp.f13':
+    'Le etichette condivise sono in tutte le 26 lingue, e un campo non tradotto impedisce l’avvio del servizio.',
+  'product.erp.f14':
+    'Elenchi su indice: la prima pagina di ventimila righe viene servita in meno di un millisecondo.',
 
   // --- Descargas ----------------------------------------------------------
   'meta.downloads.title': 'Download — Sytue One per desktop e mobile',
@@ -604,22 +818,24 @@ export const it: AppCatalog<typeof en> = {
   'downloads.overline': 'App',
   'downloads.h1': 'Sytue One sul tuo dispositivo',
   'downloads.intro':
-    'Vere applicazioni desktop e mobile: si installano, vivono nel Dock o nel menu Start, avvisano con le notifiche di sistema e aprono i file dal tuo dispositivo.',
+    'Vere applicazioni desktop e mobile: si installano, funzionano al 100 % offline senza account (collegarsi a Sytue è opzionale, con caricamento guidato dei dati locali), notificano tramite il sistema e aprono file direttamente dal tuo computer.',
   'downloads.desktop.title': 'Desktop',
   'downloads.desktop.body':
-    'Un’applicazione nativa per ogni prodotto, che disegna da sé la propria interfaccia con la scheda grafica: nessun browser al suo interno, quindi si avvia in fretta e consuma come un’app di sistema.',
+    'Applicazioni native disegnate direttamente dalla scheda grafica — senza browser integrato, avvio rapido, aggiornamenti automatici firmati, widget interattivi di sistema e pieno uso offline.',
   'downloads.apps.title': 'Solo quello che serve',
   'downloads.apps.body':
     'Sytue One porta l’intera giornata di lavoro. Se vuoi solo il disco, Sytue Drive si installa per conto suo.',
   'downloads.includes': 'Include:',
   'downloads.mobile.title': 'Mobile',
   'downloads.mobile.body':
-    'Applicazione nativa iOS e Android, con notifiche di sistema, condivisione e accesso a file e fotocamera.',
+    'App native iOS e Android con modalità offline, widget interattivi sulla schermata Home, notifiche di sistema, supporto Apple Pencil e S Pen e layout adattivi per tablet e pieghevoli.',
   'downloads.selfhost.title': 'La tua organizzazione è su un dominio proprio?',
   'downloads.selfhost.body':
     'Le applicazioni native si collegano a sytue.eu. Se la tua organizzazione ha un’installazione propria, accedi dal browser sul suo dominio: la suite funziona allo stesso modo sul web.',
   'downloads.yourSystem': 'Il tuo sistema',
   'downloads.signInToGet': 'Accedi per scaricare',
+  'downloads.direct': 'Scarica {format}',
+  'downloads.checksums': 'Verifica checksum SHA-256',
   'downloads.store': 'Vedi su {format}',
   'downloads.soon': 'Presto su {format}',
   'downloads.browser.text':
@@ -627,6 +843,7 @@ export const it: AppCatalog<typeof en> = {
   'downloads.browser.link': 'apri Sytue One',
   'platform.macos.req': 'macOS 11 o successivo · Apple Silicon e Intel',
   'platform.windows.req': 'Windows 10 o successivo · 64 bit',
+  'platform.ubuntu.req': 'Ubuntu 22.04+ / Debian 12+ · 64 bit (.deb)',
   'platform.linux.req': 'OpenGL 2.1 · 64 bit',
   'platform.ios.req': 'iOS 14 o successivo',
   'platform.android.req': 'Android 6.0 o successivo',
@@ -835,8 +1052,12 @@ export const it: AppCatalog<typeof en> = {
   'seo.org.description':
     'Sytue One: la suite di produttività sovrana europea. Identità, posta, file, documenti, calendario, chat, videochiamate e una PaaS, al 100 % nell’UE.',
   'seo.org.slogan': 'La tua produttività, sovrana ed europea.',
+  'seo.website.alternateName': 'Sytue One — Office europeo',
+  'seo.office.appName': 'Sytue One — Office europeo',
   'seo.software.description':
     'Suite di produttività sovrana europea: posta (JMAP), file (WebDAV), documenti collaborativi, calendario (CalDAV), contatti (CardDAV), chat, videochiamate e PaaS. SSO con Sytue ID.',
+  'seo.software.keywords':
+    'office europeo, suite da ufficio europea, videoscrittura, fogli di calcolo, presentazioni, editor PDF, GDPR, ODF, OOXML, DOCX, XLSX, PPTX',
   'seo.software.f1': 'Accesso unico (SSO) + MFA/WebAuthn',
   'seo.software.f2': 'Posta, file, documenti, calendario, contatti, chat e videochiamate',
   'seo.software.f3': 'Piattaforma di deploy e dati gestiti',
@@ -851,14 +1072,14 @@ export const it: AppCatalog<typeof en> = {
   'home.pricing.personal.freeBody':
     'Posta, file, foto, documenti, calendario, contatti, note e stanze. Senza carta e senza limiti di tempo.',
   'home.pricing.personal.note':
-    'La tua organizzazione è la tua email: niente amministrazione dell’organizzazione né ERP, e sì a tutto il resto, incluso Sytue Admin per integrazioni e migrazioni.',
+    'La tua organizzazione è la tua email: niente amministrazione dell’organizzazione, ERP né Dashboards, e sì a tutto il resto, incluso Sytue Admin per integrazioni e migrazioni.',
   'home.pricing.personal.cta': 'Crea un account gratis',
   'grid.orgOnly': 'Solo per organizzazioni',
   'grid.enDesarrollo': 'In sviluppo',
   'home.pricing.pro.title': 'Pro',
   'home.pricing.pro.storage': '200 GB per utente',
   'home.pricing.paidBody':
-    'Per le organizzazioni e anche per una persona sola. Tutta la suite, con Sytue ERP e Sytue Admin per gestire la tua organizzazione.',
+    'Per le organizzazioni e anche per una persona sola. Tutta la suite, con Sytue ERP, Sytue Dashboards e Sytue Admin per gestire la tua organizzazione.',
   'home.pricing.thirdParty':
     'Tutti i piani permettono di collegare il tuo storage: Google Drive, Microsoft OneDrive, un bucket S3 (Scaleway, OVH, Hetzner, Wasabi, MinIO), un server WebDAV come Nextcloud o Internxt, o il tuo NAS nella tua sede —senza aprire porte, tramite un tunnel Sytue—. I backup e il ripristino dei dati salvati in uno storage collegato sono responsabilità del cliente (lei), e Sytue® è sollevata da ogni responsabilità per la perdita di dati negli storage collegati a Sytue®.',
   'home.pricing.soon': 'Presto',
@@ -866,4 +1087,88 @@ export const it: AppCatalog<typeof en> = {
   'home.pricing.enterprise.storage': '1 TB per utente',
   'home.pricing.enterprise.support': 'Con Supporto Premium.',
   'home.pricing.education': 'Istituzioni educative: 50 % di sconto su Pro.',
+
+  // --- Ofimática europea (portada, fichas y página pilar `/office`) -------
+  'home.office.overline': 'Office europeo',
+  'home.office.title': 'L’office europeo, scritto da zero',
+  'home.office.body':
+    'Docus, Calcus, Diapos e CertiPDF usano il motore da ufficio proprietario di Sytue — senza motori di terze parti — con supporto nativo per DOCX, XLSX, PPTX, ODF e PDF, nel browser e nelle app desktop native.',
+  'home.office.cta': 'Scopri l’office europeo di Sytue',
+  'productPage.officeSuite.title': 'Parte dell’office europeo di Sytue',
+  'productPage.officeSuite.body':
+    'Documenti, fogli di calcolo, presentazioni e PDF condividono lo stesso motore europeo, lo spazio su Drive e la modifica condivisa in tempo reale.',
+  'productPage.officeSuite.link': 'Vedi tutto l’office europeo',
+  'meta.office.title': 'Office europeo — Sytue One: suite da ufficio 100 % UE',
+  'meta.office.description':
+    'Sytue One è l’office europeo 100 % nell’UE: documenti, fogli di calcolo, presentazioni, PDF, posta e Drive. Compatibile con Word, Excel, PowerPoint e ODF.',
+  'office.overline': 'Office europeo',
+  'office.h1': 'L’office europeo sviluppato da zero nell’UE',
+  'office.intro':
+    'Documenti, fogli di calcolo, presentazioni e PDF in un unico office europeo sovrano, integrato con posta, file cloud, calendario e videochiamate. Apri e salva file Word, Excel, PowerPoint e OpenDocument dal browser o con le app native desktop e mobili.',
+  'office.note':
+    'Piano personale gratuito (5 GB, senza carta). Motore proprio. Infrastruttura 100 % UE.',
+  'office.apps.title': 'Quattro editor da ufficio e l’intera suite connessa',
+  'office.apps.subtitle':
+    'Ogni editor è scritto da zero da Sytue e salva automaticamente nel tuo Drive europeo, con cronologia delle versioni e modifica in tempo reale.',
+  'office.apps.docs.summary':
+    'Videoscrittura con stili, tabelle, riferimenti, stampa unione, revisioni ed esportazione in DOCX, ODT e PDF.',
+  'office.apps.sheets.summary':
+    'Fogli di calcolo con formule, tabelle pivot, grafici, Risolutore, macro e piena compatibilità con XLSX, ODS e PDF.',
+  'office.apps.slides.summary':
+    'Presentazioni con temi della tua organizzazione, SmartArt, vista relatore ed esportazione in PPTX, ODP e PDF.',
+  'office.apps.pdf.summary':
+    'Visualizzatore ed editor PDF nativo: annotazioni, moduli, firme, oscuramento definitivo e gestione pagine.',
+  'office.connected.title': 'Il resto dell’ufficio, già integrato',
+  'office.compat.title': 'Formati aperti e reale compatibilità d’ufficio',
+  'office.compat.subtitle':
+    'Lavora senza intoppi con file Microsoft Office e OpenDocument senza rinunciare alla sovranità europea né agli standard aperti.',
+  'office.compat.colApp': 'Applicazione',
+  'office.compat.colRole': 'Funzione d’ufficio',
+  'office.compat.colFormats': 'Formati e standard compatibili',
+  'office.compat.docsRole': 'Documenti di testo',
+  'office.compat.docsFormats': 'DOCX (Word), ODT (OpenDocument), PDF, HTML, Markdown',
+  'office.compat.sheetsRole': 'Fogli di calcolo',
+  'office.compat.sheetsFormats': 'XLSX (Excel), ODS (OpenDocument), CSV, PDF',
+  'office.compat.slidesRole': 'Presentazioni',
+  'office.compat.slidesFormats': 'PPTX (PowerPoint), ODP (OpenDocument), PDF',
+  'office.compat.pdfRole': 'Documenti PDF',
+  'office.compat.pdfFormats': 'PDF (ISO 32000), moduli, annotazioni, firme, oscuramento',
+  'office.compat.suiteRole': 'Posta, file, calendario e contatti',
+  'office.compat.suiteFormats':
+    'JMAP, IMAP/SMTP, WebDAV, CalDAV, CardDAV, OIDC — migrazione da Microsoft 365 e Google Workspace',
+  'office.pillars.title': 'Perché scegliere Sytue come office europeo',
+  'office.pillars.engine.title': 'Motore da ufficio europeo proprietario',
+  'office.pillars.engine.body':
+    'Docus, Calcus, Diapos e CertiPDF sono software originale scritto da zero nell’UE da Sytue Projects, S.L., non un involucro né un fork di motori di terze parti.',
+  'office.pillars.eu.title': 'Ospitato al 100 % nell’Unione europea',
+  'office.pillars.eu.body':
+    'Tutti i dati restano nelle regioni europee di Scaleway (Parigi e Amsterdam) e nella nostra zona on-premise a Madrid, secondo il GDPR, senza sub-responsabili fuori dal SEE né profili pubblicitari.',
+  'office.pillars.native.title': 'Web e vere app native',
+  'office.pillars.native.body':
+    'Lavora da qualsiasi browser o installa le app desktop native per Windows, macOS, Ubuntu e Linux e mobili per iOS e Android: avvio rapido senza browser incorporato.',
+  'office.pillars.migration.title': 'Migrazione assistita e spazio tuo',
+  'office.pillars.migration.body':
+    'Porta posta, file, calendari e contatti da Microsoft 365 o Google Workspace, oppure collega Google Drive, Microsoft OneDrive, Nextcloud, un bucket S3 o il tuo NAS locale.',
+  'office.faq.title': 'Domande frequenti sull’office europeo di Sytue',
+  'office.faq.q1': 'Che cosa include l’office europeo di Sytue One?',
+  'office.faq.a1':
+    'Sytue One riunisce quattro editor scritti da zero — Sytue Docus (documenti), Sytue Calcus (fogli di calcolo), Sytue Diapos (presentazioni) e Sytue CertiPDF (PDF) — insieme a Sytue Mail, Sytue Drive, Sytue Calendar, Sytue Contacts, Sytue Notepads, Sytue Rooms (chat e videochiamate) e Sytue ID con un solo accesso.',
+  'office.faq.q2': 'È compatibile con Microsoft Office (Word, Excel, PowerPoint) e OpenDocument?',
+  'office.faq.a2':
+    'Sì. Docus, Calcus e Diapos aprono, modificano ed esportano sia i formati Microsoft Office (DOCX, XLSX, PPTX) sia OpenDocument (ODT, ODS, ODP) oltre al PDF. CertiPDF gestisce nativamente il PDF standard ISO 32000.',
+  'office.faq.q3': 'Questo office europeo è gratuito o quanto costa?',
+  'office.faq.a3':
+    'Esiste un piano gratuito permanente per una persona con 5 GB di spazio, senza carta e senza limiti di tempo. Per le organizzazioni, Pro costa 5 € per utente al mese (200 GB, sconto 50 % per enti educativi) ed Enterprise 25 € per utente al mese (1 TB), IVA esclusa.',
+  'office.faq.q4': 'In cosa si distingue il motore di Sytue dalle altre suite europee?',
+  'office.faq.a4':
+    'Sytue non riconfeziona né biforca motori da ufficio di terze parti. Ogni editor — Docus, Calcus, Diapos e CertiPDF — e ogni servizio della suite è software europeo originale basato su protocolli e formati aperti.',
+  'office.faq.q5': 'Dove vengono archiviati i documenti e come rispetta il GDPR?',
+  'office.faq.a5':
+    'Tutta l’infrastruttura gestita opera esclusivamente nell’Unione europea: regioni Scaleway a Parigi (fr-par) e Amsterdam (nl-ams) più una zona on-premise a Madrid (Spagna). I dati sono cifrati in transito (TLS 1.3) e a riposo, mai venduti, mai usati per pubblicità o per addestrare modelli di IA.',
+  'office.faq.q6': 'Funziona sia nel browser sia come app desktop su Windows, macOS e Linux?',
+  'office.faq.a6':
+    'Sì. L’intera suite funziona in qualsiasi browser moderno con modifica in tempo reale e offre programmi di installazione nativi per Windows, macOS, Ubuntu/Debian e Linux, oltre alle app per iOS e Android.',
+  'office.faq.q7': 'Come può un’organizzazione migrare da Microsoft 365 o Google Workspace?',
+  'office.faq.a7':
+    'Sytue Admin include strumenti di migrazione per trasferire posta, file, calendari e contatti da Microsoft 365 o Google Workspace, e ogni piano consente anche di collegare Google Drive, Microsoft OneDrive, Nextcloud/WebDAV, S3 o un NAS locale.',
 };

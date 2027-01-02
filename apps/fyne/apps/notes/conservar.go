@@ -77,7 +77,7 @@ func (l *Lateral) clave(v tema.Variante) claveLateral {
 	if k.fija.conNotas {
 		for _, n := range l.Notas {
 			k.notas = append(k.notas, filaNotaClave{
-				id: n.ID, rotulo: n.Rotulo(l.tr), icono: n.Icono, tipo: n.Tipo, terminada: n.Terminada(), fijada: n.Fijada,
+				id: n.ID, rotulo: l.rotuloNota(n), icono: n.Icono, tipo: n.Tipo, terminada: n.Terminada(), fijada: n.Fijada,
 			})
 		}
 	}

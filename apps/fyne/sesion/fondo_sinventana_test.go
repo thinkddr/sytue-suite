@@ -58,8 +58,12 @@ func nuevoBancoSinVentana(t *testing.T) *bancoSinVentana {
 		_, _ = w.Write([]byte(`{}`))
 	}))
 	t.Cleanup(srv.Close)
-	fabrica, url, renovar := fabricaSinVentana, urlSinVentana, renovarSinVentana
-	t.Cleanup(func() { fabricaSinVentana, urlSinVentana, renovarSinVentana = fabrica, url, renovar })
+	fabrica, url, renovar, movil := fabricaSinVentana, urlSinVentana, renovarSinVentana, movilSinVentana
+	t.Cleanup(func() {
+		fabricaSinVentana, urlSinVentana, renovarSinVentana, movilSinVentana = fabrica, url, renovar, movil
+	})
+	// El banco simula el JobService de Android (cliente móvil).
+	movilSinVentana = true
 	// Sytue ID: lo guardado es solo el refresh, así que la primera lectura renueva.
 	renovarSinVentana = func(*auth.OIDC) auth.Renewer {
 		return func(_ context.Context, t auth.Tokens) (auth.Tokens, error) {
@@ -215,6 +219,31 @@ func TestSinVentanaNoLeeSinSesionNiConElBloqueo(t *testing.T) {
 	defer b.mu.Unlock()
 	if b.fabricas.Load() != 0 || len(b.rutas) != 0 {
 		t.Fatalf("se ha leído: %d fuentes, %v", b.fabricas.Load(), b.rutas)
+	}
+}
+
+// TestSinVentanaSinCuentaNoHablaConSytue: quien pasó a trabajar sin cuenta puede tener
+// guardada la sesión de antes, y el refresco del sistema no la usa (R-RED, ADR 0116). Al
+// volver a la cuenta sí.
+//
+// VISTO EN ROJO (2026-12-29): sin mirar SinCuenta renueva la sesión y pide sus documentos.
+func TestSinVentanaSinCuentaNoHablaConSytue(t *testing.T) {
+	b := nuevoBancoSinVentana(t)
+	guardarMovil(t, "ana")
+	if err := ajustes.PonerModo(ajustes.ModoEquipo); err != nil {
+		t.Fatal(err)
+	}
+	if r := RefrescarSinVentana(t.Context(), docusSinVentana); r != SinCambios {
+		t.Errorf("sin cuenta: %v", r)
+	}
+	if n, f := b.renovaciones.Load(), b.fabricas.Load(); n != 0 || f != 0 {
+		t.Errorf("sin cuenta ha renovado %d veces y ha construido %d fuentes", n, f)
+	}
+	if err := ajustes.PonerModo(ajustes.ModoCuenta); err != nil {
+		t.Fatal(err)
+	}
+	if r := RefrescarSinVentana(t.Context(), docusSinVentana); r != Nuevos {
+		t.Errorf("de vuelta en la cuenta: %v", r)
 	}
 }
 
@@ -386,6 +415,11 @@ func TestLaEntradaJNIEsLaDeJava(t *testing.T) {
 	if !regexp.MustCompile(`func Java_eu_sytue_nativo_TareaFondo_ejecutar\(env \*C\.JNIEnv, _ C\.jclass, contexto C\.jobject,\s+paquete, producto, zona C\.jstring, desfase C\.jint\) \(r C\.jint\)`).MatchString(entrada) ||
 		!strings.Contains(entrada, "//export Java_eu_sytue_nativo_TareaFondo_ejecutar") {
 		t.Error("la exportación de Go no casa con TareaFondo.ejecutar")
+	}
+	if !strings.Contains(tarea, "static native void cancelar();") ||
+		!strings.Contains(entrada, "//export Java_eu_sytue_nativo_TareaFondo_cancelar") ||
+		!strings.Contains(entrada, "func Java_eu_sytue_nativo_TareaFondo_cancelar(env *C.JNIEnv, cls C.jclass)") {
+		t.Error("la exportación de Go no casa con TareaFondo.cancelar")
 	}
 	if !strings.Contains(tarea, "public static void programar(Context ctx, String producto, boolean activa, boolean conDatos)") ||
 		!strings.Contains(leer("tareas_fondo_android.go"), `"programar", "(Landroid/content/Context;Ljava/lang/String;ZZ)V"`) {

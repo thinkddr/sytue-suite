@@ -5,14 +5,17 @@
  * Contratos del editor Sytue Docs. Fuente única de tipos compartidos entre
  * zonas (BLUEPRINT.md §2). No añadir lógica: solo tipos y constantes.
  */
-import type { SheetPivot } from './sheets/pivot';
+import type { FormaAjustada, FormaDeGaleria, FormaLibre } from '@sytue/escena';
+import type { PivotDate, SheetPivot } from './sheets/pivot';
 import type { ImageCrop } from './images';
 import { OFFICE_EXPORT_FORMATS } from '@sytue/config';
 import type { OfficeExportFormat } from '@sytue/config';
 import type { DocKind, DocumentMeta } from '@sytue/api-clients';
 import type { Locale } from '@sytue/i18n';
+import type { Lineas } from './canvas/lineas';
 import type { ConnectorAnchor, ConnectorKind } from '@sytue/escena';
 import type { DocsT } from '../i18n';
+import type { ComentarioImportado } from '../lib/comentarios-importados';
 
 /* ---------- Persistencia (contrato del auditor §5): UN registro LWW por kind ---------- */
 
@@ -107,7 +110,7 @@ export type SaveState = 'saved' | 'saving' | 'dirty' | 'error';
 export type PanelId =
   | 'buscar'
   | 'esquema'
-  | 'accesibilidad' // solo document
+  | 'accesibilidad' // document y presentation
   | 'comentarios'
   | 'revision'
   | 'actividad'
@@ -123,6 +126,13 @@ export type PanelId =
 export const EXPORT_FORMATS = OFFICE_EXPORT_FORMATS;
 
 export type ExportFormat = OfficeExportFormat;
+
+/**
+ * Cómo se reparten las diapositivas en las páginas del PDF de una presentación: cada una con sus
+ * notas, o varias por página. Sin reparto, una por página. Los mismos de `RepartoPDF` (Go).
+ */
+export const REPARTOS_PDF = ['notas', '2', '3', '4', '6', '9'] as const;
+export type RepartoPdf = (typeof REPARTOS_PDF)[number];
 
 export interface EditorUi {
   /** Panel izquierdo abierto (null = solo la franja de iconos). */
@@ -142,10 +152,26 @@ export interface EditorUi {
   track: boolean;
   /** La hoja «Atajos de teclado» abierta (Ctrl+/ o Vista › Mostrar). Ausente = cerrada. */
   atajos?: boolean;
+  /** «Imprimir la presentación» abierto (solo presentation: Ctrl+P o el menú Archivo). */
+  imprimir?: boolean;
   /** «Recuento de palabras» pedido desde la hoja del teléfono: lo abre la barra de estado. */
   recuento?: boolean;
+  /** «Comparar documentos» abierto (solo document; dialogs/CompararDialog.tsx). */
+  comparar?: boolean;
+  /** «Estilos propios» abierto (solo document; dialogs/EstilosDialog.tsx). */
+  estilos?: boolean;
+  /** «Ecuación» abierto: con el cursor en una, la cambia (solo document; dialogs/EcuacionDialog.tsx). */
+  ecuacion?: boolean;
+  /** «Sobres y etiquetas» abierto (solo document; dialogs/PapeleriaDialog.tsx). */
+  papeleria?: boolean;
   /** Modo concentración (solo document): atenuado todo menos el bloque del cursor. */
   concentracion?: boolean;
+  /** Las marcas de lo que no se ve: párrafos, espacios, tabuladores (solo document; canvas/signosOcultos.ts). */
+  marcas?: boolean;
+  /** El texto de las diapositivas en vez de sus miniaturas (solo presentation; slides/EsquemaPanel.tsx). */
+  esquema?: boolean;
+  /** Se está leyendo en voz alta (solo document; LecturaDeDocus.tsx). */
+  leyendo?: boolean;
   /** Vista móvil con reflujo al ancho del teléfono en Docus (estilo OnlyOffice Mobile). */
   mobileView?: boolean;
   /** Modo lectura en móvil (oculta la barra de formato y enseña el botón flotante Editar). */
@@ -174,6 +200,10 @@ export interface PageSetup {
   /** Idioma del documento (`data-lang` de la capa): el `lang` del folio, que decide el
    *  diccionario del corrector. Sin él, el de la interfaz. */
   lang?: Locale | undefined;
+  /** Los números de línea de la sección (canvas/lineas.ts); sin ellos, no lleva. */
+  lineas?: Lineas | undefined;
+  /** Las palabras se dividen al final del renglón, en el idioma del documento (`data-guiones`). */
+  guiones?: boolean | undefined;
 }
 
 export interface EditorStats {
@@ -269,8 +299,8 @@ export type EditorCommand =
   | 'superscript'
   | 'subscript'
   | 'font' // value: nombre de fuente, p. ej. 'Georgia'
-  | 'size' // value: '1'..'7' (escala execCommand, §3.2)
-  | 'fontGrow' // un peldaño de `size` más (Ctrl+Mayús+.)
+  | 'size' // value: puntos ('10.5pt') o un peldaño de execCommand ('1'..'7')
+  | 'fontGrow' // el tamaño siguiente (Ctrl+Mayús+.)
   | 'fontShrink' // un peldaño menos (Ctrl+Mayús+,)
   | 'sortParagraphs' // value: 'asc' | 'desc' — ordena los párrafos elegidos (hermanos)
   | 'color' // value: hex de CONTENT_PALETTE
@@ -292,6 +322,9 @@ export type EditorCommand =
   | 'smallCaps' // versalitas: pone o quita
   | 'allCaps' // todo en mayúsculas (se ve, no se reescribe): pone o quita
   | 'letterSpacing' // value: px, de -2 a 10; '0' quita
+  | 'textEffect' // value: 'none', una muestra o un efecto con su color (efectos.ts)
+  | 'underlineStyle' // value: una clase de raya o 'color:#RRGGBB' (rayas.ts)
+  | 'doubleStrike' // tachado doble: pone o quita
   | 'paragraphBorder' // value: 'none' | 'box' | 'top' | 'bottom' | 'left' | 'right'
   | 'paragraphShading' // value: hex de HIGHLIGHT_PALETTE o 'transparent'
   | 'listStyle' // value: un estilo de canvas/listas.ts ('decimal', 'lower-alpha-par'…)
@@ -305,7 +338,21 @@ export type EditorCommand =
   | 'removeBookmark'
   | 'insertCaptionIndex' // value: 'figura' | 'tabla' — índice de ilustraciones o de tablas
   | 'moveSection' // value: '<n>:up' | '<n>:down' — la sección del título n-ésimo
-  | 'pageNumberFormat' // value: 'decimal 1' | 'lower-roman 3'… (estilo y comienzo)
+  | 'pageNumberFormat' // value: 'decimal 1' | 'lower-roman 3' | 'decimal sigue' (canvas/ordenesDeSeccion.ts)
+  | 'sectionBreak' // value: 'pagina' | 'impar' | 'par' — dónde empieza la sección nueva
+  | 'differentFirstPage' // la primera página de la sección, con su encabezado y su pie: pone o quita
+  | 'oddEvenHeaders' // los de las páginas pares, en todo el documento: pone o quita
+  | 'linkHeaders' // la sección usa los de la anterior: pone o quita
+  | 'suppressLineNumbers' // el párrafo no lleva números de línea: pone o quita (canvas/lineas.ts)
+  | 'coverPage' // la portada (canvas/portada.ts): `{"id":"banda","titulo":"…"}`, o '' para quitarla
+  | 'dropCap' // la letra capital del párrafo (canvas/capital.ts): «none», «drop 3» o «margin 3»
+  | 'insertTextBox' // un cuadro de texto (canvas/cuadros.ts), o lo elegido dentro de uno
+  | 'textBoxAlign' // value: 'left' | 'center' | 'right'
+  | 'textBoxMove' // value: 'ante,lado,separa,baja' (canvas/cuadros.ts)
+  | 'textBoxWidth' // value: px
+  | 'textBoxFill' // value: hex o 'transparent'
+  | 'textBoxBorder' // value: hex o 'transparent'
+  | 'textBoxRemove' // quita el cuadro y deja su texto
   | 'insertHr'
   | 'insertToc'
   | 'tableRowAbove'
@@ -321,6 +368,7 @@ export type EditorCommand =
   | 'tableCellValign' // value: 'top' | 'middle' | 'bottom'
   | 'tableSort' // value: '<asc|desc>:<auto|texto|numero|fecha>:<cabecera 0|1>'
   | 'tableHeader' // la primera fila pasa a cabecera (th)
+  | 'tableStyle' // value: '<familia>-<color>' (estilosTabla.ts) | 'parte:<cual>' | 'none'
   | 'tableToText' // value: el separador
   | 'textToTable' // value: el separador, o 'auto'
   | 'undo'
@@ -334,18 +382,27 @@ export interface FormatState {
   strike: boolean;
   /** Nombre de fuente normalizado (sin comillas); '' si indeterminado. */
   font: string;
-  /** Talla '1'..'7' de execCommand; '' si indeterminada. */
+  /** Valor de `exec('size')`: un peldaño '1'..'7' o puntos ('10.5pt'); '' si indeterminada. */
   size: string;
   align: 'left' | 'center' | 'right' | 'justify';
   bullet: boolean;
   number: boolean;
   /** El cursor está en una lista de casillas (entonces `bullet` va apagado). */
   checklist: boolean;
-  heading: 'p' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'blockquote' | 'title' | 'subtitle';
+  /** 'p', 'h1'…'h6', 'blockquote', 'title', 'subtitle' o el identificador de un estilo propio. */
+  heading: string;
+  /** Los estilos propios del documento, como van en su capa (`leerEstilos`); '' si no tiene. */
+  styles: string;
+  /** El estilo de carácter bajo el cursor; '' si no lleva. */
+  textStyle: string;
   /** El `href` del enlace bajo el cursor; '' si no está en ninguno. */
   link: string;
   /** La selección está dentro de una tabla (activa el panel Tabla). */
   inTable: boolean;
+  /** La sección bajo el cursor (`huellaDeSeccion`); '' en un documento sin ellas. */
+  section: string;
+  /** El cuadro de texto del cursor (`huellaDeCuadro`); '' fuera de uno. */
+  textBox: string;
   /** Hay una imagen seleccionada (activa el grupo Imagen del ribbon). */
   imageSelected: boolean;
   canUndo: boolean;
@@ -364,8 +421,12 @@ export const EMPTY_FORMAT: FormatState = {
   number: false,
   checklist: false,
   heading: 'p',
+  styles: '',
+  textStyle: '',
   link: '',
   inTable: false,
+  section: '',
+  textBox: '',
   imageSelected: false,
   canUndo: false,
   canRedo: false,
@@ -400,9 +461,13 @@ export interface SheetModel {
   names?: DefinedName[];
   /** Lo que traía el fichero del que salió y el libro no guarda (lo pone el importador). */
   lost?: Perdida[];
+  /** El fichero del que salió tiene macros, y se le devuelven al guardar en él. Aquí no se ejecutan. */
+  macros?: true;
+  /** Cómo se llama el libro en el código de esas macros (el de cada hoja, en la suya). */
+  codeName?: string;
 }
 
-/** Lo que no se guarda de un fichero: las macros, las imágenes y los ajustes de impresión. */
+/** Lo que no se guarda de un fichero: las macros, las imágenes y los saltos de página a mano. */
 export type Perdida = 'macros' | 'images' | 'print';
 
 /**
@@ -517,14 +582,65 @@ export interface Sparkline {
 /** Dónde va la leyenda de un gráfico; ausente = debajo. */
 export type ChartLegend = 'bottom' | 'top' | 'right' | 'none';
 
+/** La tendencia y las barras de error: las de todo el gráfico o las de una serie. */
+export interface ChartAnalysis {
+  /** Línea de tendencia de cada serie (sheets/tendencia.ts). Los circulares, el radar y los
+   *  apilados no la pintan. */
+  trend?: ChartTrend;
+  /** Solo `trend: 'avg'`: cuántos puntos promedia (2 a 99); ausente = 2. */
+  trendPeriod?: number;
+  /** Solo `trend: 'poly'`: el grado (2 a 6); ausente = 2. */
+  trendOrder?: number;
+  /** Escribe la ecuación y el R² de la tendencia (la media móvil no tiene). */
+  trendEq?: boolean;
+  /** Cuánto se prolonga la tendencia más allá de sus datos, en unidades del eje X (en uno de
+   *  categorías, cada una es 1 y hacia atrás solo cabe media). La media móvil no se prolonga. */
+  trendForward?: number;
+  trendBackward?: number;
+  /** Barras de error de cada serie (sheets/errores.ts), en los mismos gráficos que la
+   *  tendencia, y su cantidad: el tanto por ciento, cuántas desviaciones típicas o la cifra
+   *  fija; ausente = 5 %, una desviación o 1. El error típico no lleva cantidad. */
+  errors?: ChartErrors;
+  errorValue?: number;
+  /** Solo `errors: 'custom'`: los rangos A1, de la hoja de los datos, con lo que mide cada barra
+   *  hacia arriba y hacia abajo; sin uno, no hay barra por ese lado. Con una columna para cada
+   *  serie, cada una toma la suya; si no, la misma para todas. */
+  errorPlus?: string;
+  errorMinus?: string;
+  /** Lo mismo de las barras horizontales; solo la dispersión. */
+  errorsX?: ChartErrors;
+  errorXValue?: number;
+  errorXPlus?: string;
+  errorXMinus?: string;
+}
+
 /** Gráfico incrustado sobre la rejilla (render en sheets/Chart.tsx). Todos los campos
  *  nuevos son OPCIONALES y retrocompatibles: un gráfico viejo se pinta igual. */
-export interface ChartSpec {
+export interface ChartSpec extends ChartAnalysis {
   id: string;
   /** `bar` son COLUMNAS (verticales) y `hbar` barras horizontales; `scatter`
    *  interpreta la 1.ª columna como X numérica (pares XY); `combo` mezcla columnas +
-   *  línea; `area`/`donut`/`radar` son variantes visuales. */
-  type: 'bar' | 'hbar' | 'line' | 'pie' | 'scatter' | 'area' | 'donut' | 'radar' | 'combo';
+   *  línea; `area`/`donut`/`radar` son variantes visuales. Los de la segunda fila calculan
+   *  lo que pintan (sheets/escenaEspecial.ts). */
+  type:
+    | 'bar'
+    | 'hbar'
+    | 'line'
+    | 'pie'
+    | 'scatter'
+    | 'area'
+    | 'donut'
+    | 'radar'
+    | 'combo'
+    | 'waterfall'
+    | 'histogram'
+    | 'pareto'
+    | 'funnel'
+    | 'box'
+    | 'treemap'
+    | 'sunburst'
+    | 'bubble'
+    | 'stock';
   /** Rango A1 de los datos. */
   range: string;
   title?: string;
@@ -544,6 +660,17 @@ export interface ChartSpec {
   byRow?: boolean;
   /** Columnas, barras o áreas apiladas. */
   stacked?: boolean;
+  /** Apilado al 100 %: cada categoría reparte su total. Solo con `stacked`. */
+  percent?: boolean;
+  /** Límites del eje de valores (el principal) y su escala logarítmica; ausentes = los que
+   *  salgan de los datos (sheets/ejeGrafico.ts). */
+  min?: number;
+  max?: number;
+  log?: boolean;
+  /** Los del eje secundario. */
+  secMin?: number;
+  secMax?: number;
+  secLog?: boolean;
   /** Leyenda: posición; ausente = debajo (solo con ≥2 entradas). */
   legend?: ChartLegend;
   /** Etiquetas de datos (el valor en cada marca; el % en el circular). */
@@ -555,15 +682,33 @@ export interface ChartSpec {
   yTitle?: string;
   /** Color por serie (o porción) #RRGGBB de la paleta; '' = el de su puesto. */
   colors?: string[];
-  /** Línea de tendencia de cada serie (sheets/tendencia.ts): lineal, media móvil o
-   *  exponencial. Los circulares, el radar y los apilados no la pintan. */
-  trend?: ChartTrend;
-  /** Solo `trend: 'avg'`: cuántos puntos promedia (2 a 99); ausente = 2. */
-  trendPeriod?: number;
+  /** Las series que no llevan la tendencia ni las barras de error del gráfico, por su puesto:
+   *  `null` son las del gráfico y `{}`, ninguna. */
+  seriesAnalysis?: (ChartAnalysis | null)[];
+  /** Líneas y combinados: lo que hace la línea donde falta un número: dejar un hueco o unir los
+   *  puntos de los lados; ausente = bajar a cero. */
+  blanks?: ChartBlanks;
+  /** Solo la cascada: índices 0-based de las categorías que son un total. */
+  totals?: number[];
+  /** Solo el histograma: cuántos intervalos (1 a 100); ausente = los que salgan. */
+  bins?: number;
+  /** Gráfico dinámico: el nombre de la tabla dinámica de esa hoja cuyos datos pinta, sin
+   *  sus totales. `range` es lo que ocupaba, por si la tabla ya no está. */
+  pivot?: string;
+  /** La hoja de los datos (`range` y `pivot`) si no es la del gráfico. */
+  sheet?: string;
 }
 
-/** Línea de tendencia de un gráfico. */
-export type ChartTrend = 'linear' | 'avg' | 'exp';
+/** Línea de tendencia de un gráfico: lineal, media móvil, exponencial, logarítmica, potencial
+ *  o polinómica. */
+export type ChartTrend = 'linear' | 'avg' | 'exp' | 'log' | 'power' | 'poly';
+
+/** Barras de error: el error típico, un porcentaje, la desviación típica, una cifra fija o los
+ *  valores de un rango. */
+export type ChartErrors = 'stderr' | 'percent' | 'stdev' | 'fixed' | 'custom';
+
+/** Lo que hace una línea en una celda sin número. */
+export type ChartBlanks = 'gap' | 'span';
 
 /** Criterio de una validación de datos (paridad Excel). Ausente = 'list'
  *  (retrocompatible con la validación por lista {range, values, strict}). */
@@ -600,6 +745,8 @@ export interface DataValidation {
   /** formula: «=expresión» booleana que debe cumplirse en la celda (refs relativas al inicio del
    *  rango). list: el rango o el nombre de donde salen los valores («=$A$1:$A$9», «=Ciudades»). */
   formula?: string;
+  /** Título del mensaje de error al rechazar un valor (ausente = genérico «Valor no válido»). */
+  errorTitle?: string;
   /** Mensaje mostrado al rechazar un valor (ausente = mensaje genérico por criterio). */
   error?: string;
   /** Mensaje de entrada: lo que se enseña al elegir la celda, antes de escribir. */
@@ -650,8 +797,14 @@ export interface CellStyle {
   fill?: string;
   /** Subrayado. */
   u?: boolean;
+  /** Con `u`, la raya que no es la simple, como la llama OOXML (`ST_UnderlineValues`). */
+  ul?: 'double' | 'singleAccounting' | 'doubleAccounting';
   /** Tachado. */
   s?: boolean;
+  /** Superíndice. */
+  sup?: boolean;
+  /** Subíndice; uno quita al otro. */
+  sub?: boolean;
   /** Alineación vertical (por defecto: la de la rejilla). */
   valign?: 'top' | 'middle' | 'bottom';
   /** Ajuste de texto (wrap). */
@@ -715,7 +868,8 @@ export type FilterOp =
   | 'aboveAvg'
   | 'belowAvg'
   | 'fill'
-  | 'fontColor';
+  | 'fontColor'
+  | 'icon';
 
 /** Una condición de filtro. Los operandos `a`/`b` van como los tecleó la persona. */
 export interface FilterCondition {
@@ -725,8 +879,10 @@ export interface FilterCondition {
   /** N de «N superiores/inferiores» (o su porcentaje con `percent`). */
   n?: number;
   percent?: boolean;
-  /** #rrggbb de `fill` (relleno manual) y `fontColor`. */
+  /** #rrggbb de `fill` y `fontColor`: los que se ven en la celda. */
   color?: string;
+  /** El de `icon`, como lo pone el formato condicional: «juego:nivel» («arrows:2»). */
+  icon?: string;
 }
 
 /**
@@ -747,6 +903,10 @@ export interface Slicer {
    *  `hidden` del campo en la tabla, que comparte con su lista de elementos) en vez del
    *  autofiltro. Ausente = segmenta el autofiltro. */
   pivot?: string;
+  /** Es una escala de tiempo: en vez de la lista de valores, una regla de fechas con esta
+   *  unidad. Su tramo es la condición «entre» de la columna del autofiltro o el
+   *  `dateFilters` de la tabla dinámica (sheets/escalaTiempo.ts). */
+  dates?: PivotDate;
   /** Posición de la tarjeta sobre la rejilla en px de maqueta (zoom 100%). */
   x?: number;
   y?: number;
@@ -782,7 +942,7 @@ export interface SheetTable {
 /**
  * Consulta a un origen externo, EXACTAMENTE en la forma (snake_case) que el
  * backend espera como campo `query` de `POST /api/v1/connectors/execute`: solo
- * se rellena `rest` XOR `postgres` según el tipo de la conexión. Se guarda en el
+ * se rellena la clave del tipo de la conexión (`rest`, `postgres`…). Se guarda en el
  * documento para poder REFRESCAR (se reenvía tal cual) y el backend la revalida y
  * sanea en cada ejecución (frontera de confianza real: guard SELECT único en
  * PostgreSQL, barrera SSRF en REST). NUNCA lleva credenciales.
@@ -804,7 +964,8 @@ export interface ExtRestQuery {
 export interface ExtPostgresQuery {
   /** Un ÚNICO SELECT (lo valida el backend con guardSelect). */
   sql: string;
-  /** Parámetros posicionales para $1..$n (jamás se concatenan al SQL). */
+  /** Parámetros posicionales (jamás se concatenan al SQL): $1..$n en PostgreSQL,
+   *  ? en MySQL y @p1..@pn en SQL Server. */
   params?: unknown[];
 }
 export interface ExtGatewayQuery {
@@ -815,6 +976,8 @@ export interface ExtGatewayQuery {
 export interface ExtQuerySpec {
   rest?: ExtRestQuery;
   postgres?: ExtPostgresQuery;
+  mysql?: ExtPostgresQuery;
+  sqlserver?: ExtPostgresQuery;
   gateway?: ExtGatewayQuery;
   /** Origen Sytue Bases: sin consulta. El token de la conexión (cifrado en el backend) ya
    *  dice qué tabla o qué vista se lee; aquí solo se marca el tipo. */
@@ -1165,6 +1328,72 @@ export interface SheetSpan {
   end: number;
 }
 
+/** El papel de una hoja al imprimirla; ausente = A4. */
+export type SheetPaper = 'A3' | 'A5' | 'letter' | 'legal';
+
+/** Qué sale en papel de la hoja y cómo (sheets/impresion.ts). Sin decir nada: todo lo
+ *  escrito, en A4 vertical y encogido hasta que quepa a lo ancho. */
+export interface SheetPrint {
+  /** «A1:F40», o varias separadas por comas: cada una empieza página. */
+  area?: string;
+  /** Filas («1:2») y columnas («A:B») que se repiten en cada página. */
+  rows?: string;
+  cols?: string;
+  landscape?: true;
+  paper?: SheetPaper;
+  /** Tamaño en %; sin él, se ajusta a `fitW` páginas de ancho y `fitH` de alto (ausente = las
+   *  que hagan falta). */
+  scale?: number;
+  fitW?: number;
+  fitH?: number;
+  /** Márgenes de arriba, derecha, abajo e izquierda, en mm. */
+  margins?: [number, number, number, number];
+  /** Los saltos puestos a mano: la fila o la columna (desde 1) que empieza página. */
+  rowBreaks?: number[];
+  colBreaks?: number[];
+  /** El encabezado y el pie propios; ausente = los de serie. */
+  headerFooter?: SheetHeaderFooter;
+}
+
+/** Lo que se imprime en vez del libro: un rango de una hoja, contada desde 0. Vacío, toda ella. */
+export interface SeleccionImpresa {
+  sheet: number;
+  range: string;
+}
+
+/** Lo que se pide de un PDF que no es entero: un rango de una hoja, o las diapositivas repartidas
+ *  en las páginas. */
+export interface PartePdf {
+  selection?: SeleccionImpresa;
+  layout?: RepartoPdf;
+  /** Salen también las diapositivas ocultas. */
+  hidden?: boolean;
+}
+
+/** Izquierda, centro y derecha, con los códigos de Excel (sheets/encabezado.ts). */
+export type ZonasHoja = [string, string, string];
+
+/** Lo de arriba y lo de abajo de unas páginas; ausente = en blanco. */
+export interface SheetHeaderFooterPart {
+  header?: ZonasHoja;
+  footer?: ZonasHoja;
+}
+
+/** El de todas las páginas y, si van aparte, el de la primera y el de las pares. */
+export interface SheetHeaderFooter extends SheetHeaderFooterPart {
+  first?: SheetHeaderFooterPart;
+  even?: SheetHeaderFooterPart;
+}
+
+/** Por dónde se parte la ventana, en px de maqueta desde la primera celda que se ve, y qué columna
+ *  y qué fila abren los paneles de la derecha y de abajo. Sin `x` no se parte a lo ancho. */
+export interface SheetSplit {
+  x?: number;
+  col?: number;
+  y?: number;
+  row?: number;
+}
+
 export interface SheetData {
   /** Identidad estable de la hoja: no cambia al renombrarla ni al moverla. La co-edición
    *  (state/fusion.ts) y las operaciones de hoja se anclan en ella y no en el nombre.
@@ -1179,10 +1408,16 @@ export interface SheetData {
   /** Color de la pestaña #RRGGBB (el `tabColor` de Excel); ausente = sin color. */
   tabColor?: string;
   /** Hoja oculta: su pestaña no se ve, pero sus celdas siguen valiendo en las fórmulas. */
-  hidden?: true;
+  hidden?: boolean;
+  /** Cómo se imprime; ausente = lo de serie. */
+  print?: SheetPrint;
   /** Sin cuadrícula y sin encabezados de fila y columna, también al imprimir y en Excel. */
   hideGrid?: true;
   hideHeadings?: true;
+  /** Cómo se llama la hoja en el código de las macros de su fichero (el del libro, en el libro). */
+  codeName?: string;
+  /** Las celdas a la vista en la ventana de inspección (sheets/inspeccion.ts), en A1. */
+  watches?: string[];
   /** 'A1'..'Z100' → HTML de la celda (solo celdas no vacías). */
   cells: Record<string, string>;
   /** ref → formato de número (solo celdas con formato). */
@@ -1197,6 +1432,8 @@ export interface SheetData {
   validations?: DataValidation[];
   /** Paneles congelados: nº de columnas/filas fijas desde el origen. */
   freeze?: { cols: number; rows: number };
+  /** La ventana dividida en paneles (sheets/division.ts); no va con `freeze`. */
+  split?: SheetSplit;
   /** Autofiltro persistente (desplegables por encabezado). */
   autofilter?: SheetAutoFilter;
   /** Tablas con formato (ListObject) de la hoja. */
@@ -1204,6 +1441,8 @@ export interface SheetData {
   /** Tablas de datos externos materializadas (conector Power Query); ausente = ninguna. */
   externalTables?: ExternalTable[];
   charts?: ChartSpec[];
+  /** Imágenes, formas y cuadros de texto sobre la hoja, del fondo al frente. */
+  figures?: SheetFigure[];
   /** Segmentaciones de datos (slicers): filtran columnas del autofiltro en vivo. */
   slicers?: Slicer[];
   /** Protección de hoja (celdas bloqueadas en solo lectura); ausente = sin proteger. */
@@ -1212,6 +1451,8 @@ export interface SheetData {
   rowGroups?: SheetGroup[];
   /** Grupos de esquema de COLUMNAS; ausente = sin esquema de columnas. */
   colGroups?: SheetGroup[];
+  /** Dónde está el resumen de cada grupo, si no es debajo y a la derecha del detalle. */
+  summary?: { above?: true; left?: true };
   /** Filas ocultas a mano, en tramos ordenados y sin solaparse; ausente = ninguna. */
   hiddenRows?: SheetSpan[];
   /** Columnas ocultas a mano, igual; ausente = ninguna. */
@@ -1251,6 +1492,15 @@ export interface SlidesModel {
   /** Protección de la presentación (diapositivas y cajas bloqueadas, patrón y tema); la
    *  cumple el servidor. Ausente = sin proteger (retrocompatible). */
   protect?: SlidesProtection;
+  /** Presentaciones personalizadas (slides/pases.ts); ausente = ninguna. Retrocompatible. */
+  shows?: SlideShow[];
+}
+/** Una presentación personalizada: qué diapositivas (por id, y pueden repetirse) se presentan y
+ *  en qué orden. */
+export interface SlideShow {
+  id: string;
+  name: string;
+  slides: string[];
 }
 /**
  * Protección propia de Diapos (la cumple el servicio Go: domain/proteccion_diapos.go).
@@ -1317,8 +1567,10 @@ export interface SlideCustomTheme {
   font?: string;
 }
 /** Transición de ENTRADA de una diapositiva en el modo presentación. 'morph'
- *  interpola las cajas emparejadas con la diapositiva anterior (slides/anim.ts). */
-export type SlideTransition = 'none' | 'fade' | 'slide' | 'morph';
+ *  interpola las cajas emparejadas con la diapositiva anterior (slides/anim.ts); de 'wipe' a
+ *  'box' se ve también la diapositiva que sale (slides/transiciones.ts). */
+export type SlideTransition =
+  'none' | 'fade' | 'slide' | 'wipe' | 'cover' | 'uncover' | 'split' | 'box' | 'morph';
 /** Tema de presentación (fase Slides-Temas): id de un preset de SLIDE_THEMES
  *  (fondo/tinta/fuente sólidos, anti-slop). Ausente/desconocido = Papel. */
 export type SlideThemeId = 'carbon' | 'pizarra' | 'arena' | 'menta' | 'cielo';
@@ -1351,25 +1603,27 @@ export interface Slide {
   /** Segundos que se queda en pantalla con los tiempos ensayados (0,1..3600); los guarda
    *  «Ensayar intervalos». Ausente = no avanza sola con ellos. */
   advance?: number;
+  /** La voz grabada de la diapositiva, que suena al presentarla. Aquí solo está cuál es: el
+   *  audio es un medio del documento (lib/medios.ts). Ausente = sin narración. */
+  narration?: SlideNarration;
+  /** Nombre de la sección que EMPIEZA en esta diapositiva y llega hasta la siguiente que
+   *  traiga una (slides/secciones.ts). Ausente = sigue en la de la anterior. */
+  section?: string;
+}
+/** La narración de una diapositiva: el medio (la huella de su audio), su tipo, lo que dura en ms,
+ *  si se sabe, y en qué momento (ms) se enseñó cada paso de sus animaciones al grabarla. */
+export interface SlideNarration {
+  media: string;
+  type: string;
+  ms?: number;
+  steps?: number[];
 }
 /** Destino de un enlace de acción de una caja al hacer clic en presentación
  *  (fase Slides-Enlaces): salto relativo o a una diapositiva concreta (1-based). */
 export type SlideLinkTarget = 'first' | 'last' | 'next' | 'prev' | number;
-/** Forma de una caja `kind: 'shape'`. Núcleo (fase Slides-Elementos):
- *  rect/ellipse/line/arrow. Ampliación (fase Slides-Conectores + más formas):
- *  polígonos y cilindro/bocadillo, saneados con reserva a 'rect'. Retrocompat. */
-export type SlideShape =
-  | 'rect'
-  | 'ellipse'
-  | 'line'
-  | 'arrow'
-  | 'triangle'
-  | 'diamond'
-  | 'pentagon'
-  | 'hexagon'
-  | 'star'
-  | 'cylinder'
-  | 'callout';
+/** Forma de una caja `kind: 'shape'`: las once de siempre y las del catálogo de Office, que se
+ *  llaman como en sus ficheros, también retocadas con sus tiradores; saneadas con reserva a 'rect'. */
+export type SlideShape = FormaDeGaleria | FormaAjustada | FormaLibre;
 
 /* ---------- Conectores (fase Slides-Conectores) ----------
  * Una línea que une dos formas (por id, se recalcula al moverlas) o dos puntos
@@ -1549,10 +1803,12 @@ export interface SlideBox {
   /** Origen del medio: dataURL reescalado en cliente (kind image; < ~700 KiB, ver
    *  Insertar.tsx) o, en kind 'media', la URL o el dataURL del audio/vídeo. */
   src?: string;
-  /** Solo kind 'image': texto alternativo (WCAG 1.1.1) para el lector de pantalla al
-   *  editar, presentar y en las miniaturas. Ausente = sin describir (`alt=""`). Se sanea
-   *  al pintar (slides/textoAlt.ts). Retrocompatible. */
+  /** Imagen, gráfico, diagrama y forma sin texto: texto alternativo (WCAG 1.1.1) para el lector
+   *  de pantalla al editar, presentar y en las miniaturas. Ausente = sin describir (`alt=""`).
+   *  Se sanea al pintar (slides/textoAlt.ts). Retrocompatible. */
   alt?: string;
+  /** Es un adorno y no hay que describirlo: el lector de pantalla se lo salta. */
+  decorative?: true;
   /** Solo kind 'media': tipo de medio incrustado. */
   mediaType?: 'video' | 'audio';
   /** Solo kind 'media' (vídeo): imagen de portada (URL o dataURL) para el marcador
@@ -1566,6 +1822,10 @@ export interface SlideBox {
   /** Solo kind 'media': mostrar los controles del reproductor. Ausente = con
    *  controles (solo se persiste el `false`). */
   controls?: boolean;
+  /** Solo kind 'media': segundos que no se reproducen del principio y del final
+   *  (slides/recorteMedio.ts). El fichero se queda entero. */
+  trimStart?: number;
+  trimEnd?: number;
   /** Solo kind 'media': subtítulos WebVTT (slides/subtitulos.ts). Ausente = sin ellos. */
   tracks?: SlideTrack[];
   /** Solo kind 'shape'. */
@@ -1610,6 +1870,9 @@ export interface SlideBox {
   strokeWidth?: number;
   /** Solo kind 'shape': tipo de trazo; ausente = continuo. */
   dash?: SlideDash;
+  /** Solo la línea y la flecha: punta también al principio. La del final es la que distingue a
+   *  una flecha de una línea. */
+  startArrow?: true;
   /** Solo texto: dónde se apoya en la caja; ausente = arriba. */
   valign?: 'middle' | 'bottom';
   /** Solo texto: margen interior en px del escenario (0..120), por los cuatro lados;
@@ -1619,9 +1882,64 @@ export interface SlideBox {
   opacity?: number;
   /** Sombra de la caja; ausente = sin ella. */
   shadow?: true;
+  /** Solo imagen y forma: resplandor, `8 #2563EB` (`efectos.ts` de @sytue/escena), y bordes
+   *  suaves, en px; reflejo, `55 4`; sombra interior, `5 4 45`; y bisel, `circle 6`. */
+  glow?: string;
+  soft?: number;
+  reflect?: string;
+  inner?: string;
+  bevel?: string;
   /** Solo kind 'image': recorte por lado, en fracciones del original (images.ts). El
    *  original se guarda entero en `src`: quitar el recorte lo devuelve. */
   crop?: ImageCrop;
+  /** Solo kind 'image': brillo, contraste y recolorear, `20 -10 gray` (`correccion.ts` de
+   *  @sytue/escena); ausente = como es. */
+  tone?: string;
+}
+
+/**
+ * Una imagen, una forma o un cuadro de texto sobre una hoja (sheets/figuras.ts). Su aspecto es
+ * el de una caja de diapositiva, pero `x`, `y`, `w` y `h` van en px de la hoja.
+ */
+export interface SheetFigure extends Pick<
+  SlideBox,
+  | 'id'
+  | 'x'
+  | 'y'
+  | 'w'
+  | 'h'
+  | 'src'
+  | 'alt'
+  | 'crop'
+  | 'tone'
+  | 'shape'
+  | 'fill'
+  | 'stroke'
+  | 'strokeWidth'
+  | 'dash'
+  | 'rot'
+  | 'flipH'
+  | 'flipV'
+  | 'opacity'
+  | 'shadow'
+  | 'glow'
+  | 'soft'
+  | 'reflect'
+  | 'inner'
+  | 'bevel'
+  | 'link'
+> {
+  kind: 'image' | 'shape';
+  /** Solo formas: su texto, llano y con saltos de línea. */
+  text?: string;
+  /** Solo formas: tamaño de la letra en px; ausente = el de las celdas. */
+  size?: number;
+  bold?: true;
+  /** Solo formas: tinta del texto; ausente = la que se lee sobre el relleno. */
+  color?: string;
+  /** Solo formas: dónde va el texto; ausente = centrado en los dos ejes. */
+  align?: 'left' | 'right';
+  valign?: 'top' | 'bottom';
 }
 
 /* ---------- EL contrato: contexto que recibe toda zona ---------- */
@@ -1681,8 +1999,11 @@ export interface EditorContext {
   sendCursor: (pos: CursorPos) => void;
 
   comments: CommentItem[];
-  /** `anchor` = ancla libre (jsonb) del backend; el editor guarda `{ mark, text }`. */
+  /** `anchor` = ancla libre (jsonb) del backend; el editor guarda `{ mark, text }`. Sin ancla, el
+   *  de una presentación va a la diapositiva activa. */
   addComment: (body: string, anchor?: unknown) => Promise<void>;
+  /** Guarda de una vez comentarios que vienen de otro sitio, de parte de quien los trae. */
+  importComments: (comments: readonly ComentarioImportado[]) => Promise<void>;
   resolveComment: (id: string, resolved: boolean) => Promise<void>;
   removeComment: (id: string) => Promise<void>;
 
@@ -1703,7 +2024,10 @@ export interface EditorContext {
   previewTheme?: (themeId: string, brandVersion?: number) => Promise<TemaPrevia | null>;
 
   /** POST /api/export → el BFF proxea el blob (attachment) y dispara la descarga. Errores → toast. */
-  exportAs: (format: ExportFormat, plantilla?: boolean) => Promise<void>;
+  exportAs: (format: ExportFormat, plantilla?: boolean, parte?: PartePdf) => Promise<void>;
+  /** Pide el PDF, entero o solo una parte, y abre con él el cuadro de imprimir del navegador.
+   *  Errores → toast. */
+  print: (parte?: PartePdf) => Promise<void>;
   /** «Hacer una copia» (menú Archivo): guarda lo pendiente, crea la copia con ese título y
    *  devuelve su id. Ausente en las demos, que no tienen servicio. */
   makeCopy?: (title: string) => Promise<string>;
@@ -1727,6 +2051,8 @@ export interface EditorContext {
   savingToDrive: boolean;
   /** Devuelve lo editado a su fichero de Drive (queda allí como versión nueva). */
   saveToDrive: () => Promise<void>;
+  /** Precalienta el Drive cifrado al acercarse a «Guardar en Drive». */
+  prepareDrive?: () => void;
   /** El Drive de quien edita está en la bóveda (ADR 0086): «Guardar en Drive» se
    *  ofrece aunque el documento no tenga ancla, y cifra en el navegador. */
   driveCifrado?: boolean;

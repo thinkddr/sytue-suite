@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 
@@ -32,6 +33,12 @@ type bovedaEnMemoria struct {
 
 func (b *bovedaEnMemoria) Root(context.Context) (api.Folder, error) {
 	return api.Folder{ID: "raiz", IsRoot: true}, nil
+}
+
+func (b *bovedaEnMemoria) Download(_ context.Context, id string) (io.ReadCloser, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return io.NopCloser(strings.NewReader(b.contenido[id])), nil
 }
 
 func (b *bovedaEnMemoria) Children(_ context.Context, carpeta, _ string) (api.Children, error) {

@@ -12,6 +12,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/bases/copiatabla"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -38,7 +39,7 @@ type borradorDefecto struct {
 
 // borradorDeDefecto abre el diálogo con el defecto que el campo ya tiene.
 func borradorDeDefecto(c api.BasesField) borradorDefecto {
-	b := borradorDefecto{marcado: c.Default == true, varios: cadenasDe(c.Default)}
+	b := borradorDefecto{marcado: c.Default == true, varios: copiatabla.Cadenas(c.Default)}
 	switch {
 	case c.Kind == api.BasesKindDate && c.Default == api.BasesDefaultToday:
 		b.hoy = true

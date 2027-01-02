@@ -28,6 +28,7 @@ import (
 // lo devuelve. Lo segundo importa tanto como lo primero: la verja se puso en createSession
 // y NO en las lecturas del store precisamente para no autobloquear la reactivación.
 func TestOrgSuspendedBlocksLoginAndReactivationRestores(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "susp", Name: "Suspendible"})
 	if err != nil {

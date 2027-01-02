@@ -22,23 +22,20 @@ import (
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/fyne/llamada/camara"
+	"git.sytue.eu/sytue/one/apps/fyne/llamada/comun"
 )
 
 // Lo que comparten la llamada de verdad (llamada.go) y el hueco de js/wasm
 // (llamada_sin.go): los tipos que la interfaz lee sin saber en qué destino está.
 
-// Muestreo y tramo de la voz: 48 kHz mono en tramos de 20 ms, lo que WebRTC usa con Opus.
+// Muestreo y tramo de la voz: los de `comun`, que son los de la tarjeta y el reproductor.
 const (
-	Muestreo = 48000
-	Tramo    = Muestreo / 50 // 960 muestras = 20 ms
+	Muestreo = comun.Muestreo
+	Tramo    = comun.Tramo
 )
 
-// Dispositivo es la tarjeta de sonido. Abrir arranca a la vez la captura y la
-// reproducción: `capturado` recibe cada tramo del micrófono y `reproducir` rellena cada
-// tramo del altavoz. Los dos se llaman desde la rutina de audio y no deben bloquear.
-type Dispositivo interface {
-	Abrir(capturado, reproducir func(pcm []int16)) (cerrar func(), err error)
-}
+// Dispositivo es la tarjeta de sonido (ver `comun`).
+type Dispositivo = comun.Dispositivo
 
 // Fuente distingue la cámara de la pantalla compartida.
 type Fuente uint8

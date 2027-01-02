@@ -60,6 +60,7 @@ func (s *roomRouteOriginalSource) CheckBootstrapSource(ctx context.Context, expe
 }
 
 func TestResourceBootstrapRoomRegistrationUsesActualProviderAndImmutableSource(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, testCipher(t))
 	scope := storage.Scope{Tenant: "acme", Subject: uuid.NewString(), Product: "docs"}

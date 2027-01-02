@@ -27,11 +27,14 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/catalogos"
 	"git.sytue.eu/sytue/one/apps/fyne/conjunto"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
+	enlocal "git.sytue.eu/sytue/one/apps/fyne/local/apps/certipdf"
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/fyne/soltar"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
+
+func init() { catalogos.Registrar("pdf", catalogos.Docs) }
 
 // Seccion es Sytue CertiPDF.
 var Seccion = conjunto.Seccion{
@@ -46,7 +49,8 @@ var Seccion = conjunto.Seccion{
 		// vuelve a publicar tras cada escritura del cliente de arriba (ClienteConAviso).
 		s.PublicadorWidget(s.FuenteWidget(t))
 	},
-	Montar: montar,
+	Montar:    montar,
+	SinCuenta: enlocal.Ejecutar,
 }
 
 // montar es el `main` de Sytue CertiPDF entre la ventana y la barra. Sin almacenamiento
@@ -58,6 +62,7 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	if err != nil {
 		return nil, err
 	}
+	storage.alFrente = c.Activa
 	// La paleta de la suite es la de la barra, que con otra sección al frente es de esa.
 	var paletaDeLaBarra func() *ui.PaletaDeLaSuite
 	storage.paleta = func() *ui.PaletaDeLaSuite {

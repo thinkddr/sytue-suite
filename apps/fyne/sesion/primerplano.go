@@ -5,9 +5,11 @@ package sesion
 
 import (
 	"runtime"
-	"runtime/debug"
 
 	"fyne.io/fyne/v2"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/sistema"
 )
 
 // # Volver a la app y dejarla en segundo plano
@@ -52,17 +54,48 @@ func (s *Suite) engancharVida(a fyne.App) {
 	lc.SetOnExitedForeground(func() { s.repartir(false) })
 }
 
+// cerrarOciosas es api.CerrarOciosas; las pruebas la sustituyen para comprobar el orden
+// al volver del navegador en iOS.
+var cerrarOciosas = api.CerrarOciosas
+
 // repartir llama a los apuntados, sin el cerrojo: uno de ellos puede apuntar a otro.
-func (s *Suite) repartir(vuelve bool) {
-	s.enFondo.Store(!vuelve)
+func (s *Suite) repartir(vuelve bool) { s.repartirCon(vuelve, false) }
+
+// volverAlRecibirURL adelanta repartir(true) en iOS cuando la app vuelve al primer plano
+// por un enlace (p. ej. la vuelta de Safari en Matrix o Sytue ID): UIKit entrega
+// `scene:openURLContexts:` ANTES de `sceneDidBecomeActive:`, y si la vuelta despierta
+// un canje HTTP o un cliente de Matrix antes de repartir(true), reutilizan conexiones
+// muertas tras la suspensión y encuentran Matrix todavía en segundo plano.
+func (s *Suite) volverAlRecibirURL() {
+	if s.PausaEnFondo() && s.enFondo.Load() {
+		s.repartirCon(true, true)
+		return
+	}
+	if s.app != nil && s.app.Driver() != nil && s.app.Driver().Device().IsMobile() {
+		cerrarOciosas()
+	}
+}
+
+func (s *Suite) repartirCon(vuelve, anticipada bool) {
 	s.mu.Lock()
+	if vuelve && !anticipada && s.vueltaAnticipada {
+		s.vueltaAnticipada = false
+		s.mu.Unlock()
+		return
+	}
+	s.vueltaAnticipada = vuelve && anticipada
 	lista := s.alFondo
 	if vuelve {
 		lista = s.alVolver
 	}
 	quienes := append([]func(){}, lista...)
 	s.mu.Unlock()
+	s.enFondo.Store(!vuelve)
+	if vuelve {
+		sistema.PonerHoraLocal() // se puede haber viajado
+	}
 	if vuelve && s.PausaEnFondo() {
+		cerrarOciosas() // antes que nadie pida nada: suspendida, pudieron morir
 		select {
 		case s.senalVuelta() <- struct{}{}:
 		default: // ya había una vuelta sin atender
@@ -75,11 +108,11 @@ func (s *Suite) repartir(vuelve bool) {
 	for _, f := range quienes {
 		f()
 	}
-	if !vuelve && runtime.GOOS == "ios" {
-		// Tras soltar cachés en los ganchos de AlFondo (p. ej. sombras), devolvemos
-		// páginas ociosas al sistema antes de la suspensión para rebajar Jetsam.
-		runtime.GC()
-		debug.FreeOSMemory()
+	if vuelve {
+		s.datosPendientes()
+	}
+	if !vuelve {
+		sistema.SoltarMemoria() // lo último: alguno acaba de vaciar lo suyo
 	}
 }
 

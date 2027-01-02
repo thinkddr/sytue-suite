@@ -38,7 +38,7 @@ import (
 
 func TestMain(m *testing.M) {
 	test.NewApp().Settings().SetTheme(tema.Sytue{})
-	tema.FormaDeLosGuardianes()
+	tema.SistemaDeLosGuardianes()
 	ui.PuedeCompartir = func() bool { return false } // lo mismo en todos los sistemas
 	// Lo visto (reanudar.go) nunca va a la carpeta de la suite de quien corre las pruebas.
 	if dir, err := os.MkdirTemp("", "cast-reanudar-"); err == nil {
@@ -92,7 +92,13 @@ func misVideos() []api.CastVideo {
 	}
 	vs[1].Visibility = api.CastOrg
 	vs[2].Visibility = api.CastUnlisted
-	vs[3].Status, vs[3].PosterURL, vs[3].Visibility = api.CastStatusProcessing, "", api.CastPeople
+	if os.Getenv("SYTUE_CAPTURAS_PLAY") != "" {
+		vs[3].DurationMS = (14*time.Minute + 20*time.Second).Milliseconds()
+		vs[3].Views = 620
+		vs[3].Visibility = api.CastOrg
+	} else {
+		vs[3].Status, vs[3].PosterURL, vs[3].Visibility = api.CastStatusProcessing, "", api.CastPeople
+	}
 	return vs
 }
 
@@ -123,6 +129,14 @@ func posterDe(id string) []byte {
 	n := 0
 	for _, c := range id {
 		n = n*31 + int(c)
+	}
+	if os.Getenv("SYTUE_CAPTURAS_PLAY") != "" {
+		fotos := []string{"12.jpg", "08.jpg", "03.jpg", "01.jpg", "02.jpg", "06.jpg", "09.jpg", "05.jpg"}
+		ruta := filepath.Join("..", "photos", "testdata", "muestras", fotos[n%len(fotos)])
+		if raw, err := os.ReadFile(ruta); err == nil {
+			postersCache.Store(id, raw)
+			return slices.Clone(raw)
+		}
 	}
 	paletas := [][3]color.RGBA{
 		{{0x1f, 0x3a, 0x4d, 255}, {0xe8, 0xb0, 0x4b, 255}, {0x2d, 0x5e, 0x4f, 255}},
@@ -563,6 +577,9 @@ func appDePrueba(t *testing.T, s *servicioFalso, sesion bool) (*App, fyne.Window
 	teca.Pedir = a.PedirPoster
 	a.lanzar = func(f func()) { f() }
 	a.sinSondeo = true
+	// Las esperas (esconder los mandos, reintentar) no saltan solas: quien las prueba pone
+	// la suya.
+	a.tras = func(time.Duration, func()) {}
 	a.ConSesion = func() bool { return sesion }
 	a.WebDe = func(ruta string) string { return "https://cast.sytue.eu/cast" + ruta }
 	// El reproductor de verdad tiene sus propias rutinas: aquí no se abre (lo prueba
@@ -592,5 +609,45 @@ func guardar(t *testing.T, nombre string, img image.Image) {
 	}
 }
 
+func capturarCanvas(t *testing.T, nombre string, w fyne.Window) {
+	t.Helper()
+	if os.Getenv("SYTUE_CAPTURA") == "" {
+		return
+	}
+	guardar(t, nombre, w.Canvas().Capture())
+}
+
 // idDriveNoVideo es el fichero de Drive que el servicio falso rechaza por no ser vídeo.
 const idDriveNoVideo = "00000000-0000-4000-8000-000000000415"
+
+// TestExplorarSinCoincidenciasDejaCargarMas: se busca en los vídeos ya cargados, así que lo
+// que se busca puede estar en la página siguiente. La web ofrece «Cargar más» y aquí el vacío
+// no tenía salida.
+func TestExplorarSinCoincidenciasDejaCargarMas(t *testing.T) {
+	v := vistaDePrueba(t, tema.Claro)
+	v.Estado = Lista
+	for _, hayMas := range []bool{true, false} {
+		pedidos := 0
+		o := PantallaExplorar(v, Explorar{
+			Texto: "nada de esto", Videos: []api.CastVideo{{ID: "1", Title: "Obra"}},
+			HayMas: hayMas, AlMas: func() { pedidos++ },
+		})
+		w := test.NewTempWindow(t, o)
+		w.Resize(fyne.NewSize(ventanaAncho, ventanaAlto))
+		var mas *ui.Boton
+		recorrer(o, func(x fyne.CanvasObject) {
+			if b, es := x.(*ui.Boton); es && b.Texto == v.Traduce("explore.more") {
+				mas = b
+			}
+		})
+		if (mas != nil) != hayMas {
+			t.Fatalf("con más por cargar=%v, «Cargar más» sale=%v", hayMas, mas != nil)
+		}
+		if mas != nil {
+			test.Tap(mas)
+			if pedidos != 1 {
+				t.Errorf("«Cargar más» ha pedido %d veces", pedidos)
+			}
+		}
+	}
+}

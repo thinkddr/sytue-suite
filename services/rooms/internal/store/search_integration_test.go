@@ -68,6 +68,7 @@ func backdate(ctx context.Context, t *testing.T, h *pgtest.Harness, id uuid.UUID
 }
 
 func TestSearchEngine(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")

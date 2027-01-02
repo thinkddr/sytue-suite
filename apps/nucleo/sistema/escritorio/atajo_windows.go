@@ -69,7 +69,7 @@ func atajo(_, _ string, c Combinacion, alPulsar func()) (func(), error) {
 		var m mensaje
 		for {
 			r, _, _ := procGetMessage.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
-			if r == 0 || r == ^uintptr(0) { // 0: WM_QUIT; −1: error
+			if int32(uint32(r)) <= 0 { // 0: WM_QUIT; −1: error (BOOL de 32 bits en RAX)
 				return
 			}
 			if m.message == wmHotkey {

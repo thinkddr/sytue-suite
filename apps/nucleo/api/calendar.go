@@ -283,6 +283,22 @@ func (c *Calendars) RespondInvitation(ctx context.Context, id, estado string) (I
 	return PostJSON[Invitation](ctx, c.c, "/invitations/"+url.PathEscape(id)+"/respond", map[string]string{"status": estado})
 }
 
+// InvitacionContestada es lo que contesta ContestarICS: ReplySent dice si el aviso salió por
+// correo a quien organiza.
+type InvitacionContestada struct {
+	UID       string `json:"uid"`
+	PartStat  string `json:"partstat"`
+	ReplySent bool   `json:"reply_sent"`
+}
+
+// ContestarICS contesta la invitación de alguien de fuera que llegó por correo: el servicio
+// guarda el evento con esa respuesta (ACCEPTED, TENTATIVE o DECLINED) y avisa a quien
+// organiza. Va siempre al servicio, también con el calendario en el dispositivo: el aviso solo
+// lo manda él.
+func (c *Calendars) ContestarICS(ctx context.Context, ics []byte, partstat string) (InvitacionContestada, error) {
+	return PostJSON[InvitacionContestada](ctx, c.c, "/invitations/import", map[string]string{"ics": string(ics), "partstat": partstat})
+}
+
 // Reminder es un recordatorio (VALARM) que ya ha vencido y nadie ha descartado: el aviso
 // «tienes esto dentro de diez minutos» que el servicio entrega dentro de la aplicación.
 type Reminder struct {
@@ -290,10 +306,26 @@ type Reminder struct {
 	EventID   string    `json:"event_id"`
 	UID       string    `json:"uid"`
 	Summary   string    `json:"summary"`
+	Location  string    `json:"location,omitempty"`
+	AllDay    bool      `json:"all_day,omitempty"`
 	DTStart   time.Time `json:"dtstart"`
 	TriggerAt time.Time `json:"trigger_at"`
 	Action    string    `json:"action"`
 }
+
+// Suena es a qué hora avisa EN EL DISPOSITIVO. Un día completo es una fecha y no un
+// instante: sus horas van en UTC solo por escribirlas de alguna forma, y «el día antes a
+// las 9:00» es a las nueve de donde esté la persona, no a las nueve de Greenwich.
+func (r Reminder) Suena(aqui *time.Location) time.Time {
+	if !r.AllDay {
+		return r.TriggerAt
+	}
+	u := r.TriggerAt.UTC()
+	return time.Date(u.Year(), u.Month(), u.Day(), u.Hour(), u.Minute(), u.Second(), 0, aqui)
+}
+
+// Privado dice si los datos viven en el repositorio privado del dispositivo.
+func (c *Calendars) Privado() bool { return c != nil && c.data != nil }
 
 // Reminders son los recordatorios vencidos, del más reciente al más antiguo.
 //
@@ -307,6 +339,27 @@ func (c *Calendars) Reminders(ctx context.Context) ([]Reminder, error) {
 	r, err := JSON[struct {
 		Reminders []Reminder `json:"reminders"`
 	}](ctx, c.c, Request{Path: "/reminders/due"})
+	return r.Reminders, err
+}
+
+// MaxDiasProximos es lo más que se puede mirar por delante con UpcomingReminders.
+const MaxDiasProximos = 30
+
+// UpcomingReminders son los recordatorios que sonarán en los próximos `dias` días, con
+// los de cada repetición de las series: los que el dispositivo deja puestos en el sistema
+// para avisar con la app cerrada. Las repeticiones que el servicio aún no tiene en su cola
+// vienen sin ID: no hay nada que descartar todavía.
+func (c *Calendars) UpcomingReminders(ctx context.Context, dias int) ([]Reminder, error) {
+	if c.data != nil {
+		d, ok := c.data.(CalendarProximosData)
+		if !ok {
+			return nil, ErrPrivateCalendarOperation
+		}
+		return d.UpcomingReminders(ctx, dias)
+	}
+	r, err := JSON[struct {
+		Reminders []Reminder `json:"reminders"`
+	}](ctx, c.c, Request{Path: "/reminders/upcoming", Query: url.Values{"days": {strconv.Itoa(dias)}}})
 	return r.Reminders, err
 }
 

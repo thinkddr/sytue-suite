@@ -107,7 +107,7 @@ func TestCapturaDeLaPaginaDeAjustes(t *testing.T) {
 	if a.P.controlesAjustes == nil {
 		t.Fatal("sin página de ajustes")
 	}
-	guardar(t, w.Canvas().Capture(), "calendario-ajustes")
+	capturarCanvas(t, w, "calendario-ajustes")
 }
 
 // TestElNumeroDeSemanaEnElMes: con el ajuste, cada semana del mes lleva su número ISO

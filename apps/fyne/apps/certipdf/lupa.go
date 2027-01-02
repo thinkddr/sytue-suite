@@ -145,7 +145,7 @@ func (b *Barra) botonesDeLupa() []fyne.CanvasObject {
 	for i, n := range aumentos {
 		opciones[i] = strconv.Itoa(n) + "×"
 	}
-	elegir := selectorDeFranja(b.t("pdf.loupe.zoom"), opciones, slices.Index(aumentos, p.aumento), func(i int) { p.ponerAumento(aumentos[i]) })
+	elegir := ui.NuevoSelectorDeFranja(b.t("pdf.loupe.zoom"), opciones, slices.Index(aumentos, p.aumento), func(i int) { p.ponerAumento(aumentos[i]) })
 	return []fyne.CanvasObject{b.conPista(x), b.pista(elegir, b.t("pdf.loupe.zoom"))}
 }
 

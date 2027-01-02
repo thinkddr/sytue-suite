@@ -20,6 +20,7 @@ import (
 // organización activa, y nada de una suspendida, de una cuenta personal o de un
 // slug que no existe; con su secreto, solo desde dentro y con tope.
 func TestNombresDeOrgs(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	prefix := "nombres-orgs-" + strings.ToLower(t.Name()) + "-"
 	nueva := func(slug, nombre string, kind domain.OrgKind) domain.Organization {

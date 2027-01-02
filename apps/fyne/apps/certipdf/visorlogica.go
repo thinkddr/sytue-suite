@@ -384,31 +384,6 @@ func leerSitios(guardado string) []sitio {
 // velocidadesDeBajada es a cuánto baja sola la página, en píxeles por segundo.
 var velocidadesDeBajada = []float32{12, 24, 40, 64, 100}
 
-// --- Leer en voz alta ------------------------------------------------------------------
-
-// frasesDe parte el texto en trozos que se dicen de una vez. Pausar es callar y seguir es
-// repetir el trozo: la voz de un sistema no sabe pararse a medias.
-func frasesDe(texto string) []string {
-	var out []string
-	var frase []rune
-	for palabra := range strings.FieldsSeq(texto) {
-		if len(frase) > 0 {
-			frase = append(frase, ' ')
-		}
-		frase = append(frase, []rune(palabra)...)
-		if len(frase) >= 240 || len(frase) >= 80 && strings.ContainsRune(".!?…:;", frase[len(frase)-1]) {
-			out = append(out, string(frase))
-			frase = nil
-		}
-	}
-	if len(frase) > 0 {
-		out = append(out, string(frase))
-	}
-	return out
-}
-
-var velocidadesDeVoz = []float64{0.75, 1, 1.25, 1.5, 2}
-
 // --- Sellos -----------------------------------------------------------------------------
 
 const (

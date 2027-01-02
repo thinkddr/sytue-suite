@@ -82,12 +82,12 @@ func TestSitiosDeCampo(t *testing.T) {
 	}
 
 	if got, quiero := campoDe(t, doc, "nombre").Sitios, []SitioDeCampo{
-		{Rect: [4]float64{20, 500, 120, 520}, Tamano: 9, Color: "#ff0000", Fondo: "#ffff00", widget: 6},
-		{Pagina: 1, Orden: 8, Rect: [4]float64{20, 400, 220, 440}, Tamano: 12, Color: "#0000ff", Giro: 90, widget: 7},
+		{Rect: [4]float64{20, 500, 120, 520}, Tamano: 9, Fuente: "Helvetica", Color: "#ff0000", Fondo: "#ffff00", widget: 6},
+		{Pagina: 1, Orden: 8, Rect: [4]float64{20, 400, 220, 440}, Tamano: 12, Fuente: "Helvetica", Color: "#0000ff", Giro: 90, widget: 7},
 	}; !reflect.DeepEqual(got, quiero) {
 		t.Errorf("nombre = %+v", got)
 	}
-	if s := campoDe(t, doc, "calle").Sitios[0]; s.Tamano != 7 || s.Color != "#00ff00" {
+	if s := campoDe(t, doc, "calle").Sitios[0]; s.Tamano != 7 || s.Color != "#00ff00" || s.Fuente != "Helvetica" {
 		t.Errorf("la letra del padre: %+v", s)
 	}
 	// Dos opciones que valen «F» se distinguen por su estado; la que está sola, por su valor.
@@ -321,5 +321,38 @@ func TestCalcularFormulario(t *testing.T) {
 	r, err := ApplyFormOperation(doc, FormOperationInput{Fields: map[string]string{"op": "calcular", "valores": `{"a":"2"}`}})
 	if err != nil || string(r.Data) != `{"valores":{"total":"7"},"visibles":{"a":"2,00 EUR","total":"7,00 EUR"}}` {
 		t.Errorf("la operación: %s, %v", r.Data, err)
+	}
+}
+
+// Las casillas que se rellenan en la página llevan la letra y el estilo del campo (/DA y /DR),
+// tanto los alias estándar de Acrobat como las fuentes propias del widget o del formulario.
+func TestSitioDeCampoTraeLetraDelDA(t *testing.T) {
+	t.Parallel()
+	doc := abrir(t, pdfMinimo(t, `<< /Size 10 /Root 1 0 R >>`, []string{
+		`<< /Type /Catalog /Pages 2 0 R /AcroForm << /DA (/Mono 10 Tf 0 g) /DR << /Font << /Mono 8 0 R >> >> /Fields [4 0 R 5 0 R 6 0 R 7 0 R] >> >>`,
+		`<< /Type /Pages /Kids [3 0 R] /Count 1 >>`,
+		`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Annots [4 0 R 5 0 R 6 0 R 7 0 R] >>`,
+		`<< /Type /Annot /Subtype /Widget /FT /Tx /T (codigo) /Rect [20 500 120 520] /DA (/Cour 11 Tf 0 g) >>`,
+		`<< /Type /Annot /Subtype /Widget /FT /Tx /T (titulo) /Rect [20 460 120 480] /DA (/TiBo 10 Tf 0 g) >>`,
+		`<< /Type /Annot /Subtype /Widget /FT /Tx /T (propia) /Rect [20 420 120 440] /DA (/F1 9 Tf 0 g) /DR << /Font << /F1 9 0 R >> >> >>`,
+		`<< /Type /Annot /Subtype /Widget /FT /Tx /T (heredada) /Rect [20 380 120 400] >>`,
+		`<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Oblique >>`,
+		`<< /Type /Font /Subtype /Type1 /BaseFont /Times-BoldItalic >>`,
+	}))
+	for _, c := range []struct {
+		nombre                             string
+		fuente                             string
+		negrita, cursiva, remate, anchoFij bool
+	}{
+		{"codigo", "Courier", false, false, false, true},
+		{"titulo", "Times-Bold", true, false, true, false},
+		{"propia", "Times-BoldItalic", true, true, true, false},
+		{"heredada", "Courier-Oblique", false, true, false, true},
+	} {
+		s := campoDe(t, doc, c.nombre).Sitios[0]
+		if s.Fuente != c.fuente || s.Negrita != c.negrita || s.Cursiva != c.cursiva || s.Remate != c.remate || s.AnchoFijo != c.anchoFij {
+			t.Errorf("%s: %+v; quería fuente=%q B=%v I=%v R=%v M=%v",
+				c.nombre, s, c.fuente, c.negrita, c.cursiva, c.remate, c.anchoFij)
+		}
 	}
 }

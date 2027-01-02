@@ -4,6 +4,7 @@
 package mail
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ui/recorrido"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
 
@@ -153,6 +155,9 @@ func TestLaPaginaDeAjustesNoDesbordaEnElTelefono(t *testing.T) {
 				if der <= canalon || der > ancho-canalon+0.5 {
 					t.Errorf("%v: el control de %q acaba en %v y la página en %v", ancho, f.clave, der, ancho-canalon)
 				}
+				if sel, ok := f.control.(*ui.Selector); ok && f.apilada && sel.Size().Width != f.anchoText {
+					t.Errorf("%s: selector apilado de %v, texto de %v", f.clave, sel.Size().Width, f.anchoText)
+				}
 				// «Ver», de tres letras, deja sitio al texto también en el teléfono.
 				if f.clave != "largest" && f.apilada != (f.debajo || ancho < ui.CorteSM) {
 					t.Errorf("%v: la fila %q apilada=%v", ancho, f.clave, f.apilada)
@@ -160,6 +165,41 @@ func TestLaPaginaDeAjustesNoDesbordaEnElTelefono(t *testing.T) {
 			}
 		}
 		w.Close()
+	}
+}
+
+// El filete entre dos filas es un borde y suma su px (`divide-y`): pintado encima del relleno,
+// la sexta fila quedaba 5 px más arriba que en la web.
+func TestElFileteDeAjustesSuma(t *testing.T) {
+	b, _, _ := buzonConVentana(t, servicioConTodas(), fyne.NewSize(1280, 800))
+	b.verAjustes()
+	const ancho = 700
+	mirados := 0
+	for _, o := range b.P.Ajustes.desplaza.Content.(*ui.MarcoAjustes).Secciones {
+		caja := o.(*ui.SeccionAjustes).Cuerpo.(*fyne.Container)
+		lista := caja.Layout.(*listaAjustes)
+		lista.Layout(caja.Objects, fyne.NewSize(ancho, 0))
+		y := -tema.Espacio(2)
+		for _, f := range lista.filas {
+			if f.linea != nil {
+				if f.linea.Position().Y != y {
+					t.Errorf("%s: el filete está en %v y la fila de arriba acaba en %v", f.clave, f.linea.Position().Y, y)
+				}
+				y += tema.Borde
+				mirados++
+			}
+			h := f.medir(ancho)
+			if centro := f.control.Position().Y + f.control.Size().Height/2; !f.apilada && centro != y+h/2 {
+				t.Errorf("%s: el control se centra en %v y la fila, debajo de su filete, en %v", f.clave, centro, y+h/2)
+			}
+			y += h
+		}
+		if alto := lista.AltoCon(caja.Objects, ancho); alto != y-tema.Espacio(2) {
+			t.Errorf("la lista dice medir %v y ocupa %v", alto, y-tema.Espacio(2))
+		}
+	}
+	if mirados < 5 {
+		t.Fatalf("solo se han mirado %d filetes", mirados)
 	}
 }
 
@@ -199,5 +239,47 @@ func TestUnAvisoDelHubSacaDeLosAjustes(t *testing.T) {
 	}
 	if b.P.armazon.Contenido != fyne.CanvasObject(b.P.Lector) {
 		t.Fatal("tras el aviso no está el lector")
+	}
+}
+
+// Elegir en una fila de Ajustes lo confirma siempre, también las dos que no se ven ya:
+// responder por defecto y la copia para uno mismo.
+//
+// VISTO EN ROJO (2026-12-29): "reply" se guarda sin decirlo, "self-copy" se guarda sin decirlo.
+func TestElegirUnAjusteLoConfirma(t *testing.T) {
+	for clave, valor := range map[string]string{"reply": "all", "self-copy": "cc", "mark-read": "manual"} {
+		b, _, _ := ventanaConTodas(t, servicioConTodas())
+		b.elegirAjuste(clave, valor)
+		if n := len(b.P.Avisos.Avisos()); n != 1 || b.P.Avisos.Avisos()[0].Titulo != b.P.T.T("settings.readingSaved", nil) {
+			t.Errorf("%q se guarda sin decirlo", clave)
+		}
+	}
+}
+
+// El lector ha de poder distinguir los dominios antes de quitar un remitente.
+func TestDireccionesDeAjustesConservanElDominio(t *testing.T) {
+	test.NewTempApp(t)
+	t.Cleanup(ui.TactilDePrueba(true))
+	const direccion = "atencion-a-clientes-internacionales@empresa.example.eu"
+	p := &PaginaAjustes{T: traductor(t), botones: map[string]*ui.Boton{}, Direcciones: map[string][]string{}}
+	for clave, lista := range listasDeDirecciones {
+		p.Direcciones[clave] = []string{direccion}
+		caja := p.lista(clave, lista, tema.Claro)
+		caja.Resize(fyne.NewSize(240, ui.AltoA(caja, 240)))
+		textos := recorrido.Buscar(caja, func(o fyne.CanvasObject) bool {
+			parrafo, ok := o.(*ui.Parrafo)
+			return ok && parrafo.Texto == direccion
+		})
+		if len(textos) != 1 {
+			t.Fatalf("%s: se ven %d direcciones", clave, len(textos))
+		}
+		texto := textos[0].(*ui.Parrafo)
+		lineas := ui.LineasDe(texto, texto.Size().Width)
+		if len(lineas) < 2 || strings.Join(lineas, "") != direccion || texto.Size().Height != ui.AltoParrafo(texto, texto.Size().Width) {
+			t.Errorf("%s: la dirección se corta en %q con caja %v", clave, lineas, texto.Size())
+		}
+		if quitar := p.Boton(clave + " " + direccion); quitar == nil || quitar.Position().X < texto.Size().Width {
+			t.Errorf("%s: falta el botón de quitar o tapa la dirección", clave)
+		}
 	}
 }

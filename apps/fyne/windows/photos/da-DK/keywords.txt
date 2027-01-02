@@ -1,0 +1,6 @@
+EXIF
+album
+editor
+LUT
+Billeder
+redigering

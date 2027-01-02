@@ -23,7 +23,7 @@ import (
 
 func TestMain(m *testing.M) {
 	test.NewApp().Settings().SetTheme(tema.Sytue{})
-	tema.FormaDeLosGuardianes()
+	tema.SistemaDeLosGuardianes()
 	m.Run()
 }
 
@@ -60,6 +60,14 @@ func guarda(t *testing.T, nombre string, img image.Image) {
 	if err := png.Encode(f, img); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func guardaLienzo(t *testing.T, nombre string, c fyne.Canvas) {
+	t.Helper()
+	if os.Getenv("SYTUE_CAPTURAS") == "" {
+		return
+	}
+	guarda(t, nombre, c.Capture())
 }
 
 func px(img image.Image, x, y int) color.NRGBA {
@@ -163,7 +171,7 @@ func TestElEscenarioGuardaSuProporcion(t *testing.T) {
 		// cuadrado y la proporción se perdería sin que nadie lo viera.
 		l.Resize(fyne.NewSize(400, 400))
 		// Fondo gris para que el papel blanco de la diapositiva se distinga.
-		gris := fcanvas.NewRectangle(color.NRGBA{R: 0xE9, G: 0xE6, B: 0xDD, A: 255})
+		gris := fcanvas.NewRectangle(colorLienzo(tema.Claro))
 		gris.Resize(fyne.NewSize(400, 400))
 		img := pinta(t, 400, 400, gris, l)
 		x0, x1, y0, y1 := caja(img, papel)

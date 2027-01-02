@@ -12,10 +12,12 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/driver/desktop"
 
+	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/htmltext"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
 // Los enlaces del cuerpo de un mensaje: `TextoEnlazado` de `TextoConCita.tsx`.
@@ -40,10 +42,11 @@ type trozoPintado struct {
 	destino  string
 }
 
-// zonaEnlace es la diana de un enlace en coordenadas de la tarjeta.
+// zonaEnlace es la diana de un enlace en coordenadas de la tarjeta, y lo que dice en ella: uno
+// que parte de línea tiene varias.
 type zonaEnlace struct {
-	pos, tam fyne.Position
-	destino  string
+	pos, tam       fyne.Position
+	destino, texto string
 }
 
 func (z zonaEnlace) contiene(p fyne.Position) bool {
@@ -106,7 +109,7 @@ func colocarTramos(l []*canvas.Text, trozos []trozoPintado, e tema.Escalon, line
 		ty := y + float32(tp.linea)*e.Linea
 		ui.ColocarTexto(l[i], e, x+tp.x, ty)
 		if tp.destino != "" {
-			zonas = append(zonas, zonaEnlace{pos: fyne.NewPos(x+tp.x, ty), tam: fyne.NewPos(tp.ancho, e.Linea), destino: tp.destino})
+			zonas = append(zonas, zonaEnlace{pos: fyne.NewPos(x+tp.x, ty), tam: fyne.NewPos(tp.ancho, e.Linea), destino: tp.destino, texto: l[i].Text})
 		}
 	}
 	return y + float32(lineas)*e.Linea, zonas
@@ -124,6 +127,79 @@ func (t *TarjetaMensaje) enlaceEn(p fyne.Position) string {
 	}
 	return ""
 }
+
+// enlacesDeZonas junta las dianas de cada enlace. En un texto lo que se ve ES la dirección, así
+// que otra diana con el mismo destino es la misma solo si a la anterior aún le falta un trozo.
+func enlacesDeZonas(zonas []zonaEnlace) []ui.EnlaceColocado {
+	var out []ui.EnlaceColocado
+	for _, z := range zonas {
+		caja := ui.Franja{Pos: z.pos, Tam: fyne.NewSize(z.tam.X, z.tam.Y)}
+		if n := len(out); n > 0 && out[n-1].Destino == z.destino && !esEntero(out[n-1].Texto, z.destino) {
+			out[n-1].Texto += z.texto
+			out[n-1].Cajas = append(out[n-1].Cajas, caja)
+			continue
+		}
+		out = append(out, ui.EnlaceColocado{Texto: z.texto, Destino: z.destino, Cajas: []ui.Franja{caja}})
+	}
+	return out
+}
+
+// esEntero dice si ese texto, él solo, ya lleva a ese destino.
+func esEntero(texto, destino string) bool {
+	tr := htmltext.Enlaces(texto)
+	return len(tr) == 1 && tr[0].Destino == destino
+}
+
+// enlacesConTeclado es la capa que pone los enlaces del cuerpo en el tabulador, enganchada a lo
+// mismo que pulsarlos. `alto` es a qué altura de la tarjeta empieza.
+func (t *TarjetaMensaje) enlacesConTeclado(alto func() float32) *ui.EnlacesDeTexto {
+	e := ui.NuevosEnlacesDeTexto()
+	e.AlAbrir = func(destino string) {
+		if t.L.AlAbrirEnlace != nil {
+			t.L.AlAbrirEnlace(destino)
+		}
+	}
+	e.AlCambiar, e.Menu = t.L.verDestino, t.menuDeEnlace
+	e.AlEnfocar = func(x ui.EnlaceColocado) {
+		if c := x.Caja(); t.L.r != nil {
+			t.L.r.traer(t, alto()+c.Pos.Y, c.Tam.Height)
+		}
+	}
+	return e
+}
+
+// menuDeEnlace es lo que se puede hacer con un enlace sin abrirlo: copiar su dirección, o la de
+// correo si es un `mailto:`.
+func (t *TarjetaMensaje) menuDeEnlace(destino string) []fyne.CanvasObject {
+	l := t.L
+	if u, err := url.Parse(destino); err == nil {
+		if r, es := api.LeerMailto(u); es {
+			if r.Para == "" || l.AlCopiarDireccion == nil {
+				return nil
+			}
+			return []fyne.CanvasObject{ui.NuevoElementoMenu(l.T.T("reader.copyAddress", nil), iconos.Ninguno,
+				func() { l.AlCopiarDireccion(r.Para) })}
+		}
+	}
+	dominio := maquinaDelDestino(destino)
+	if dominio == "" || l.AlCopiarEnlace == nil {
+		return nil
+	}
+	rotulo := func(d string) string { return l.T.T("links.copyNamed", i18n.Vars{"domain": d}) }
+	texto := rotulo(dominio)
+	// Un menú ni parte ni recorta. Lo que sobra se quita del PRINCIPIO: el final del nombre es
+	// lo que dice de quién es la máquina.
+	for d := []rune(dominio); len(d) > 1 && ui.Medir(texto, tema.TextoSM, ui.Normal).Width > anchoMenuEnlace; {
+		d = d[1:]
+		texto = rotulo("…" + string(d))
+	}
+	e := ui.NuevoElementoMenu(texto, iconos.Ninguno, func() { l.AlCopiarEnlace(destino) })
+	e.Rotulo = rotulo(dominio)
+	return []fyne.CanvasObject{e}
+}
+
+// anchoMenuEnlace cabe en el menú de un teléfono de 320.
+const anchoMenuEnlace = 16 * tema.Rem
 
 // Cursor es la mano sobre un enlace del cuerpo, como el `cursor: pointer` de un `<a>`.
 func (t *TarjetaMensaje) Cursor() desktop.Cursor {

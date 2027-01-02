@@ -70,6 +70,9 @@ func (p *Pantalla) huellaDeAhora() huella {
 	if s := p.propia.scroll; s != nil {
 		h.propio = s.Offset
 	}
+	if s := p.pagina.scroll; s != nil {
+		h.propio = s.Offset
+	}
 	if s := p.edicion; s != nil {
 		h.texto, h.cursor, h.ancla = s.html, s.editor.cur, s.editor.ancla
 	}

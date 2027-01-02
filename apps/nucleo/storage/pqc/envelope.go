@@ -38,15 +38,25 @@ type Envelope struct {
 }
 
 func RecipientID(recipient Recipient) (string, error) {
+	_, id, err := canonicalRecipient(recipient)
+	return id, err
+}
+
+// canonicalRecipient parses recipient once and returns the canonical hybrid key with
+// its commitment. ParseRecipient only accepts the exact canonical encoding, so the
+// text it was given is the one to commit to; encoding it again cost more than
+// decrypting a record.
+func canonicalRecipient(recipient Recipient) (Recipient, string, error) {
 	if recipient == nil {
-		return "", ErrIdentity
+		return nil, "", ErrIdentity
 	}
-	key, err := ParseRecipient(HybridProfile, recipient.String())
+	raw := recipient.String()
+	key, err := ParseRecipient(HybridProfile, raw)
 	if err != nil {
-		return "", ErrIdentity
+		return nil, "", ErrIdentity
 	}
-	sum := sha256.Sum256([]byte(HybridProfile + "\x00" + key.String()))
-	return hex.EncodeToString(sum[:]), nil
+	sum := sha256.Sum256([]byte(HybridProfile + "\x00" + raw))
+	return key, hex.EncodeToString(sum[:]), nil
 }
 
 // Seal binds the exact context inside age. Length framing is application
@@ -55,13 +65,9 @@ func Seal(recipient Recipient, context, payload []byte) (Envelope, error) {
 	if len(context) == 0 || len(context) > MaxEnvelopeContext || len(payload) > MaxEnvelopePayload {
 		return Envelope{}, ErrEnvelope
 	}
-	keyID, err := RecipientID(recipient)
+	canonical, keyID, err := canonicalRecipient(recipient)
 	if err != nil {
 		return Envelope{}, err
-	}
-	canonical, err := ParseRecipient(HybridProfile, recipient.String())
-	if err != nil {
-		return Envelope{}, ErrIdentity
 	}
 	var ciphertext bytes.Buffer
 	writer, err := age.Encrypt(&ciphertext, canonical)
@@ -91,7 +97,7 @@ func Open(identity *Identity, context []byte, envelope Envelope) ([]byte, error)
 	if identity == nil || identity.Profile() != HybridProfile || len(context) == 0 || len(context) > MaxEnvelopeContext || envelope.Version != EnvelopeVersion || envelope.Profile != HybridProfile || len(envelope.Ciphertext) == 0 || len(envelope.Ciphertext) > MaxEnvelopeCiphertext {
 		return nil, ErrEnvelope
 	}
-	keyID, err := RecipientID(identity.Recipient())
+	keyID, err := identity.recipientID()
 	if err != nil || keyID != envelope.KeyID {
 		return nil, ErrEnvelope
 	}

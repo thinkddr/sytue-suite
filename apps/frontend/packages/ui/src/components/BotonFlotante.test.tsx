@@ -39,11 +39,9 @@ test('es un «+» redondo de 56, fijo abajo a la derecha, y se ve en TODOS los a
   expect(clases).toContain('h-14');
   expect(clases).toContain('w-14');
   expect(clases).toContain('fixed');
-  // Dentro de la hoja: en «Marco» flota a `--sytue-sheet-gap` del borde, y sin sumarlo el
-  // botón quedaba a caballo entre la hoja y un marco del mismo color que él.
-  for (const lado of ['right-[', 'bottom-[']) {
-    expect(clases.find((c) => c.startsWith(lado))).toContain('+var(--sytue-sheet-gap,0px)');
-  }
+  // A 1rem del borde, o más donde la zona segura del teléfono lo pide.
+  expect(clases).toContain('right-[max(1rem,var(--sytue-safe-right,0px))]');
+  expect(clases).toContain('bottom-[max(1rem,var(--sytue-safe-bottom,0px))]');
   // Era `md:hidden` y con la esquina de los botones: en escritorio no existía y la acción
   // la llevaba el menú lateral.
   expect(clases).not.toContain('md:hidden');

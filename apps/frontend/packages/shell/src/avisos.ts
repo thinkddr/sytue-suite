@@ -7,7 +7,14 @@
  * —el Hub lo cortaba a los 30 s hasta el 2026-09-24— no volvía hasta recargar.
  */
 import type { HubClient, Notification, NotificationSource } from '@sytue/api-clients';
-import { catalogFor, formatDateTime, translate, type Locale, type MessageKey } from '@sytue/i18n';
+import {
+  catalogFor,
+  formatDate,
+  formatDateTime,
+  translate,
+  type Locale,
+  type MessageKey,
+} from '@sytue/i18n';
 
 /** Lo que se usa del cliente del Hub. Un subconjunto, para poder probarlo con un doble. */
 export type FuenteAvisos = Pick<
@@ -308,6 +315,8 @@ export function conectarAvisos(
   // viaja en la query y vive quince minutos, y la reconexión del navegador repite
   // LA MISMA URL, así que en cuanto caduca cada reintento es un 401. Y al volver se
   // recarga la lista: lo que llegó con el flujo caído no lo trae nadie más.
+  // Ya hubo un primer `ready`: los siguientes son de un flujo que vuelve tras un corte.
+  let saludado = false;
   const escuchar = () => {
     const intento = ++intentoFlujo;
     void hub
@@ -327,6 +336,9 @@ export function conectarAvisos(
           if (listo) return;
           listo = true;
           seguidos = 0;
+          // Lo que cambió con el flujo cortado no lo ha dicho nadie: que relean todos.
+          if (saludado) avisarDeDatos(DATOS_DE_TODOS);
+          saludado = true;
           // Al suscribirnos puede haberse creado un aviso después del GET
           // anterior; conciliar cuando haya una base con la que compararlo.
           if (primeraCargaTerminada) cargar();
@@ -350,6 +362,17 @@ export function conectarAvisos(
           seguidos = 0;
           if (primeraCargaTerminada) cargar();
           else reconciliarAlFinal = true;
+        });
+        // Han cambiado los datos de un producto (la señal de platform/pkg/hubnotify):
+        // no es un aviso, así que ni suena ni cuenta.
+        es.addEventListener('datos', (e) => {
+          if (cerrado || flujo !== es) return;
+          try {
+            const { producto } = JSON.parse(String(e.data)) as { producto?: unknown };
+            if (typeof producto === 'string' && producto) avisarDeDatos(producto);
+          } catch {
+            /* un evento malformado no tumba la campana */
+          }
         });
         es.addEventListener('avatar', (e) => {
           if (cerrado || flujo !== es) return;
@@ -776,14 +799,20 @@ export function tituloAviso(locale: Locale, n: Notification): string {
 
 /**
  * El cuerpo de un aviso: lo que mandó el emisor (el asunto de un correo, el texto de
- * un comentario) o, si no trae, la hora de lo que avisa (`params.start`: un
- * recordatorio, una invitación) en la zona de quien lo mira. El servicio solo la
- * tiene en UTC, y escrita allí salía con la hora de otra zona.
+ * un comentario) o, si no trae, cuándo es lo que avisa (`params.start`: un
+ * recordatorio, una invitación) en la zona de quien lo mira, y dónde. El servicio solo
+ * la tiene en UTC, y escrita allí salía con la hora de otra zona. Un día completo
+ * (`all_day`) es una fecha, que ninguna zona mueve.
  */
 export function cuerpoAviso(locale: Locale, n: Notification): string | undefined {
   if (n.body) return n.body;
   const inicio = n.params?.['start'];
-  return inicio ? formatDateTime(locale, inicio) : undefined;
+  if (!inicio) return undefined;
+  const cuando =
+    n.params?.['all_day'] === '1'
+      ? formatDate(locale, inicio, { dateStyle: 'medium', timeZone: 'UTC' })
+      : formatDateTime(locale, inicio);
+  return [cuando, n.params?.['location']?.trim()].filter(Boolean).join(' · ');
 }
 
 /**
@@ -858,6 +887,39 @@ export function alLlegarAviso(fn: (n: Notification) => void): () => void {
   const oir = (e: Event) => fn((e as CustomEvent<Notification>).detail);
   window.addEventListener(EVENTO_AVISO, oir);
   return () => window.removeEventListener(EVENTO_AVISO, oir);
+}
+
+/**
+ * LA SEÑAL DE CAMBIOS, PARA LA PÁGINA: han cambiado los datos de un producto (en otro
+ * aparato, o los cambió otra persona). La pantalla abierta los relee por detrás en vez de
+ * sondear. `detail` es el producto, o `*` si pudo cambiar cualquiera.
+ */
+export const EVENTO_DATOS = 'sytue:datos';
+const DATOS_DE_TODOS = '*';
+
+function avisarDeDatos(producto: string): void {
+  if (typeof window === 'undefined' || typeof CustomEvent === 'undefined') return;
+  window.dispatchEvent(new CustomEvent<string>(EVENTO_DATOS, { detail: producto }));
+}
+
+/**
+ * Llama a `fn` cuando pueden haber cambiado los datos de `producto`: con su señal, con un
+ * aviso suyo (no todos los avisos llevan señal) y al volver el flujo tras un corte.
+ * Devuelve con qué dejar de escuchar. En Fyne es `Suite.AlCambiarDatos`.
+ */
+export function alCambiarDatos(producto: string, fn: () => void): () => void {
+  const oir = (e: Event) => {
+    const cual = (e as CustomEvent<string>).detail;
+    if (cual === producto || cual === DATOS_DE_TODOS) fn();
+  };
+  window.addEventListener(EVENTO_DATOS, oir);
+  const quitarAvisos = alLlegarAviso((n) => {
+    if (n.source === producto) fn();
+  });
+  return () => {
+    window.removeEventListener(EVENTO_DATOS, oir);
+    quitarAvisos();
+  };
 }
 
 /**

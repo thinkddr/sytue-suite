@@ -4,22 +4,25 @@
 package model
 
 import (
+	"cmp"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"math"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/figuras"
 )
 
 // Modelo doc:slides del editor (espejo de packages/office/src/editor/types.ts) que comparten
 // la exportación (export_slides.go) y la importación (import_pptx.go, import_odf.go).
 // Era DOS modelos —uno para leer, otro para escribir— con los mismos campos copiados, y
 // cada característica nueva había que añadirla en los dos. Aquí solo está lo que pptx y
-// odp pueden llevar; lo demás que guarda el editor (SmartArt, enlaces entre cajas…) se
-// ignora al leer y no se emite al escribir.
+// odp pueden llevar y el SmartArt, que es del PDF; lo demás que guarda el editor (enlaces
+// entre cajas…) se ignora al leer y no se emite al escribir.
 
 type slidesModel struct {
 	Slides []slideT `json:"slides"`
@@ -32,6 +35,8 @@ type slidesModel struct {
 	// Themes son los temas propios de la presentación (colores y fuente); Theme puede
 	// ser el id de uno de ellos.
 	Themes []customTheme `json:"themes,omitempty"`
+	// Shows son las presentaciones personalizadas (slides_pases.go).
+	Shows []slidePase `json:"shows,omitempty"`
 }
 
 // outSize es el `SlideSize` de la web: un preset, o ancho y alto propios con su unidad.
@@ -53,7 +58,7 @@ type slideT struct {
 	ID         string           `json:"id"`
 	Boxes      []slideBox       `json:"boxes"`
 	Connectors []slideConnector `json:"connectors,omitempty"`
-	// Transition: none/fade/slide/morph; vacío = none.
+	// Transition: none, morph o una de efectosPptx; vacío = none.
 	Transition string `json:"transition,omitempty"`
 	Notes      string `json:"notes,omitempty"`
 	// Bg es el fondo propio (#RRGGBB); vacío o 'transparent' = el del tema.
@@ -68,6 +73,13 @@ type slideT struct {
 	TransitionMS float64 `json:"transitionMs,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
 	// Advance son los segundos ensayados, con los que avanza sola.
 	Advance float64 `json:"advance,omitempty"`
+	// Hidden la salta al presentar.
+	Hidden bool `json:"hidden,omitempty"`
+	// Section es el nombre de la sección que EMPIEZA en esta diapositiva (slides_secciones.go);
+	// vacío = sigue en la de la anterior.
+	Section string `json:"section,omitempty"`
+	// Narration es la voz grabada de la diapositiva (slides_narracion.go).
+	Narration *slideNarracion `json:"narration,omitempty"`
 }
 
 type slideBox struct {
@@ -79,12 +91,14 @@ type slideBox struct {
 	Kind string  `json:"kind,omitempty"`
 	HTML string  `json:"html"`
 	Src  string  `json:"src,omitempty"`
-	// Alt es el texto alternativo de una imagen (`SlideBox.alt`, DIAP-06): sale como
-	// `descr` del .pptx y `svg:title` del .odp, y se lee de vuelta al importarlos.
-	Alt    string `json:"alt,omitempty"`
-	Shape  string `json:"shape,omitempty"`
-	Fill   string `json:"fill,omitempty"`
-	Stroke string `json:"stroke,omitempty"`
+	// Alt es el texto alternativo de una imagen, un gráfico o una forma (`SlideBox.alt`,
+	// DIAP-06): sale como `descr` del .pptx y `svg:title` del .odp, y se lee de vuelta al
+	// importarlos. Decorative la marca como adorno: no hay nada que describir.
+	Alt        string `json:"alt,omitempty"`
+	Decorative bool   `json:"decorative,omitempty"`
+	Shape      string `json:"shape,omitempty"`
+	Fill       string `json:"fill,omitempty"`
+	Stroke     string `json:"stroke,omitempty"`
 	// Solo kind 'media'.
 	MediaType string `json:"mediaType,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
 	Poster    string `json:"poster,omitempty"`
@@ -92,6 +106,10 @@ type slideBox struct {
 	Loop      bool   `json:"loop,omitempty"`
 	// Controls ausente = con controles (la web solo persiste el false).
 	Controls *bool `json:"controls,omitempty"`
+	// TrimStart y TrimEnd son los segundos que no se reproducen de cada punta: el fichero se
+	// queda entero (SegundosDeRecorte).
+	TrimStart float64 `json:"trimStart,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
+	TrimEnd   float64 `json:"trimEnd,omitempty"`   //nolint:tagliatelle // el nombre lo fija la web
 	// Tracks son los subtítulos WebVTT del medio (slides_subtitulos.go).
 	Tracks []slideTrack `json:"tracks,omitempty"`
 	// Anims es la secuencia de animaciones; Anim, el modelo viejo de una sola entrada
@@ -107,12 +125,34 @@ type slideBox struct {
 	FlipV       bool        `json:"flipV,omitempty"`       //nolint:tagliatelle // el nombre lo fija la web
 	StrokeWidth float64     `json:"strokeWidth,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
 	Dash        string      `json:"dash,omitempty"`
+	StartArrow  bool        `json:"startArrow,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
 	VAlign      string      `json:"valign,omitempty"`
 	Pad         *float64    `json:"pad,omitempty"`
 	Opacity     *float64    `json:"opacity,omitempty"`
 	Shadow      bool        `json:"shadow,omitempty"`
+	Glow        string      `json:"glow,omitempty"`    // escena.Resplandor
+	Soft        float64     `json:"soft,omitempty"`    // el radio de los bordes suaves, en px
+	Reflect     string      `json:"reflect,omitempty"` // escena.Reflejo
+	Inner       string      `json:"inner,omitempty"`   // escena.Interior
+	Bevel       string      `json:"bevel,omitempty"`   // escena.Bisel
 	Crop        *slideCrop  `json:"crop,omitempty"`
+	Tone        string      `json:"tone,omitempty"` // brillo, contraste y recolorear (correcciones.go)
 	Chart       *slideChart `json:"chart,omitempty"`
+	// SmartArt es el diagrama de una caja `smartart`: solo lo pinta el PDF (pdf_diapos.go).
+	SmartArt *slideSmartArt `json:"smartart,omitempty"`
+	// audio son los bytes de un audio que no va en Src: el de la narración al escribirla y el
+	// de cualquiera al leer un fichero. narracion dice que es la narración (slides_narracion.go).
+	audio     []byte
+	narracion *slideNarracion
+}
+
+// slideSmartArt es el `SlideSmartArt` de la web: su disposición y los textos con su nivel.
+type slideSmartArt struct {
+	Layout string `json:"layout"`
+	Items  []struct {
+		Text  string  `json:"text"`
+		Level float64 `json:"level,omitempty"`
+	} `json:"items"`
 }
 
 // maxAltDiapo es `MAX_ALT_CHARS` de slides/textoAlt.ts: el techo del texto alternativo.
@@ -126,6 +166,19 @@ func altDiapo(s string) string {
 		r = r[:maxAltDiapo]
 	}
 	return strings.TrimSpace(string(r))
+}
+
+// adorno dice si la caja está marcada como adorno; lo descrito no lo es.
+func (b *slideBox) adorno() bool { return b.Decorative && altDiapo(b.Alt) == "" }
+
+// describir le pone el texto alternativo o la marca de adorno que trae el fichero, a lo que en el
+// editor los lleva: un texto se lee él solo.
+func (b *slideBox) describir(alt string, adorno bool) {
+	if b.Kind != "image" && b.Kind != "chart" && b.Kind != "shape" {
+		return
+	}
+	b.Alt = altDiapo(alt)
+	b.Decorative = adorno && b.Alt == ""
 }
 
 type slideAnim struct {
@@ -246,7 +299,7 @@ func esOscuro(bg, ink string) bool { return luminancia(bg) < luminancia(ink) }
 
 // TintaLegible es LOW_CONTRAST de temas.ts: la razón de contraste (WCAG, texto grande) por
 // debajo de la cual la tinta del tema no se lee sobre el fondo propio de una diapositiva.
-const TintaLegible = 3.0
+const TintaLegible = figuras.TintaLegible
 
 // TintaSobreFondoPropio es `inkOver` de temas.ts: la tinta del texto de una diapositiva que
 // lleva fondo propio. La del tema si se lee (TintaLegible); si no, y el fondo del tema se lee
@@ -271,6 +324,10 @@ func (m slidesModel) tintaInvertida(sl slideT) bool {
 	return invierteTinta(sl.Bg, th.Bg, th.Ink)
 }
 
+// Contraste es la razón de contraste WCAG entre dos colores (`contrastRatio`); falso si alguno
+// no es un color.
+func Contraste(a, b string) (float64, bool) { return contrasteWCAG(a, b) }
+
 // invierteTinta dice si, sobre ese fondo propio, el texto toma el fondo del tema.
 func invierteTinta(fondo, temaFondo, tinta string) bool {
 	conTinta, ok1 := contrasteWCAG(fondo, tinta)
@@ -281,27 +338,8 @@ func invierteTinta(fondo, temaFondo, tinta string) bool {
 // contrasteWCAG es la razón de contraste de WCAG 2 (de 1 a 21) entre dos «#RRGGBB» o
 // «RRGGBB»; ok=false si alguno no es un color.
 func contrasteWCAG(a, b string) (float64, bool) {
-	luz := func(v string) (float64, bool) {
-		hex := normalizeColor(v)
-		if hex == "" {
-			hex = normalizeColor("#" + v) // los del tema van sin «#»
-		}
-		if hex == "" {
-			return 0, false
-		}
-		n, _ := strconv.ParseUint(hex, 16, 32)
-		canal := func(c uint64) float64 {
-			x := float64(c) / 255
-			if x <= 0.04045 {
-				return x / 12.92
-			}
-			return math.Pow((x+0.055)/1.055, 2.4)
-		}
-		return 0.2126*canal(n>>16&0xff) + 0.7152*canal(n>>8&0xff) + 0.0722*canal(n&0xff), true
-	}
-	la, okA := luz(a)
-	lb, okB := luz(b)
-	return (max(la, lb) + 0.05) / (min(la, lb) + 0.05), okA && okB
+	hex := func(v string) string { return cmp.Or(normalizeColor(v), normalizeColor("#"+v)) } // los del tema van sin «#»
+	return figuras.Contraste(hex(a), hex(b))
 }
 
 func luminancia(hex string) float64 {
@@ -424,9 +462,9 @@ func motionTypeFor(pts []motionPoint) string {
 var (
 	// reOrigenMedio es `safeMediaSrc` de la web y `OrigenMedio` de la app nativa: un
 	// medio enlazado por http(s) o incrustado como data: de audio o de vídeo.
-	reOrigenMedio = regexp.MustCompile(`(?i)^(?:https?://|data:(?:audio|video)/)`)
+	reOrigenMedio = expresion.Perezosa(`(?i)^(?:https?://|data:(?:audio|video)/)`)
 	// reIDCajaMedio: un uuid, o el «s3b2» de una importación. Sin barras ni puntos.
-	reIDCajaMedio = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+	reIDCajaMedio = expresion.Perezosa(`^[A-Za-z0-9_-]{1,64}$`)
 )
 
 // ValidarMedios rechaza un `set` de doc:slides con una caja de medio cuyo `src` no sea
@@ -501,6 +539,18 @@ func decodeMediaDataURL(src string) (ext, mime string, data []byte, ok bool) {
 	return ext, mime, raw, true
 }
 
+// maxRecorteMedio son los segundos que como mucho se quitan de una punta: un día.
+const maxRecorteMedio = 24 * 60 * 60
+
+// SegundosDeRecorte son los segundos que se quitan de una punta de un medio, al milisegundo;
+// 0 si lo guardado no vale. Es `segundosDeRecorte` de la web.
+func SegundosDeRecorte(s float64) float64 {
+	if !(s > 0) || math.IsInf(s, 0) {
+		return 0
+	}
+	return math.Round(min(s, maxRecorteMedio)*1000) / 1000
+}
+
 // mediaExts son las extensiones de audio/vídeo que se incrustan, con su MIME.
 var mediaExts = map[string]string{
 	"mp4": "video/mp4", "webm": "video/webm", "mov": "video/quicktime", "m4v": "video/mp4",
@@ -536,9 +586,9 @@ func mediaExtFor(mime string) string {
 }
 
 // bloquesHTML son los bloques del HTML de una caja de diapositiva, con lo que solo se lee en
-// ellas: los índices, la sangría de los párrafos y el estilo de las tablas.
+// ellas: los índices, la sangría de los párrafos, el estilo de las tablas y todo el de su texto.
 func bloquesHTML(htmlStr string) []xblock {
-	return parseHTMLDocDe(htmlStr, &rtBuilder{caja: true}).blocks
+	return parseHTMLDocDe(htmlStr, &rtBuilder{caja: true, vista: true}).blocks
 }
 
 // bloquesDeCaja son los bloques de una caja para escribirlos como párrafos (.pptx y .odp): una

@@ -29,3 +29,21 @@ func TestCarreteAppleSincronizaMonitorDeRed(t *testing.T) {
 		}
 	}
 }
+
+// El runner Linux no enlaza PhotoKit. writeDataForAssetResource devuelve void
+// y no se puede usar su resultado para cancelar la descarga.
+func TestCarreteApplePeticionCancelable(t *testing.T) {
+	crudo, err := os.ReadFile("carrete_apple.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, fragmento := range []string{
+		"PHAssetResourceDataRequestID req = [manager requestDataForAssetResource:",
+		"dataReceivedHandler:",
+		"[manager cancelDataRequest:req]",
+	} {
+		if !strings.Contains(string(crudo), fragmento) {
+			t.Errorf("falta la operación de PhotoKit %q", fragmento)
+		}
+	}
+}

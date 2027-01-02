@@ -1,0 +1,1 @@
+Fotogalerija in nedestruktivni urejevalnik slik s plastmi in vektorji.

@@ -29,13 +29,11 @@ export interface AvatarProps {
   logo?: boolean;
   /**
    * Forma cuadrada con esquinas suaves (squircle, estilo modernized): tanto el logo
-   * como las iniciales van en `rounded-[26%]`. `'marco'` (por defecto) aplica el squircle
-   * en la forma Marco manteniendo círculo en Carril; `'mobile'` lo aplica además en
-   * `<768 px` en las dos formas (el `Movil || tema.EsMarco()` de Fyne en Mail y Contacts);
-   * `true` fuerza squircle con una sola inicial; `false` conserva el círculo en todas las
-   * formas.
+   * como las iniciales van en `rounded-[26%]`. `false` (por defecto) es el círculo;
+   * `'mobile'` aplica el squircle solo en `<768 px` (el `Movil` de Fyne en Mail y
+   * Contacts); `true` lo fuerza, con una sola inicial.
    */
-  squircle?: boolean | 'mobile' | 'marco';
+  squircle?: boolean | 'mobile';
   class?: string;
 }
 
@@ -98,7 +96,7 @@ export function Avatar({
   size = 'md',
   presence,
   logo = false,
-  squircle = 'marco',
+  squircle = false,
   class: cls,
 }: AvatarProps): JSX.Element {
   const { t } = useI18n();
@@ -130,22 +128,18 @@ export function Avatar({
   }, [src]);
   const formaAvatar =
     squircle === 'mobile'
-      ? 'rounded-full marco:rounded-[26%] max-md:rounded-[26%]'
-      : squircle === 'marco'
-        ? 'rounded-full marco:rounded-[26%]'
-        : squircle
-          ? 'rounded-[26%]'
-          : 'rounded-full';
+      ? 'rounded-full max-md:rounded-[26%]'
+      : squircle
+        ? 'rounded-[26%]'
+        : 'rounded-full';
   const formaLogo =
     squircle === 'mobile'
-      ? 'rounded-[22%] marco:rounded-[26%] marco:p-[12%] max-md:rounded-[26%] max-md:p-[12%] bg-white object-contain p-[14%]'
-      : squircle === 'marco'
-        ? 'rounded-[22%] marco:rounded-[26%] marco:p-[12%] bg-white object-contain p-[14%]'
-        : squircle
-          ? 'rounded-[26%] bg-white object-contain p-[12%]'
-          : 'rounded-[22%] bg-white object-contain p-[14%]';
+      ? 'rounded-[22%] max-md:rounded-[26%] max-md:p-[12%] bg-white object-contain p-[14%]'
+      : squircle
+        ? 'rounded-[26%] bg-white object-contain p-[12%]'
+        : 'rounded-[22%] bg-white object-contain p-[14%]';
   const sqFijo = squircle === true;
-  // Con 'mobile' la forma la decide el CSS (el teléfono y Marco), y con ella la inicial
+  // Con 'mobile' la forma la decide el CSS (el ancho del teléfono), y con ella la inicial
   // sola y su tamaño, como Fyne (`InicialSola` al 0,44 en squircle): las dos versiones
   // van en atributos y variables, y las mismas variantes que la forma eligen.
   const sqPorCss = squircle === 'mobile';
@@ -185,7 +179,7 @@ export function Avatar({
           class={cx(
             'flex h-full w-full items-center justify-center font-semibold text-white before:content-[attr(data-iniciales)]',
             sqPorCss &&
-              'marco:text-[length:var(--avatar-inicial)] marco:before:content-[attr(data-inicial)] text-[length:var(--avatar-iniciales)] max-md:text-[length:var(--avatar-inicial)] max-md:before:content-[attr(data-inicial)]',
+              'text-[length:var(--avatar-iniciales)] max-md:text-[length:var(--avatar-inicial)] max-md:before:content-[attr(data-inicial)]',
             formaAvatar,
           )}
           style={

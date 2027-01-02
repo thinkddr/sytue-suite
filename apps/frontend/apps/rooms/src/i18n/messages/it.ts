@@ -11,10 +11,26 @@ import type { en } from './en.js';
 
 export const it: AppCatalog<typeof en> = {
   'matrix.notYetEncrypted': 'Non ancora disponibile nelle conversazioni cifrate end-to-end.',
-  'external.title': 'Canali esterni',
+  'external.title': 'App connesse',
   'external.body':
-    'Leggi e rispondi in Slack, Teams e Google Chat. Il fornitore elabora questi messaggi; non usano la crittografia end-to-end di Rooms.',
+    'Leggi e rispondi in Slack, Zoom, Teams e Google Chat. Il fornitore elabora questi messaggi; non usano la crittografia end-to-end di Rooms.',
+  'external.linked': 'Account collegato',
+  'external.chatUnavailable':
+    'Impossibile caricare le conversazioni. Verifica che il tuo account abbia accesso a {provider} o aggiungi un altro account.',
   'external.addAccount': 'Aggiungi account',
+  'external.readChannels': 'Consenti la lettura dei canali',
+  'external.allChannels': 'Tutti i canali',
+  'external.zoom.assistance': 'Aiuto e assistenza',
+  'external.zoom.help': 'Zoom in Rooms',
+  'external.zoom.start':
+    'Ti serve un account Zoom. Nelle app connesse scegli Zoom per i messaggi diretti o le videochiamate. Accedi e autorizza Sytue One.',
+  'external.zoom.use':
+    'Apri un contatto o un canale per inviare un messaggio o allegare file. Rooms mostra le chat degli ultimi 28 giorni. Zoom gestisce messaggi e file.',
+  'external.zoom.support':
+    'Indicaci in quale passaggio hai avuto problemi e che dispositivo usi. Escludi password e messaggi privati.',
+  'external.zoom.body': 'Crea un link di Zoom con il tuo account Zoom e condividilo dove vuoi.',
+  'external.zoom.unknown':
+    'La riunione potrebbe essere stata creata. Controlla Zoom prima di crearne un’altra.',
   'external.unavailable': 'La connessione a {provider} non è ancora configurata.',
   'external.open': 'Apri conversazione',
   'external.protection': '{provider} · senza crittografia end-to-end di Rooms',

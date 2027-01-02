@@ -11,6 +11,7 @@ import (
 )
 
 func TestPrivateRecordRejectsAmbiguousOrOversizedContent(t *testing.T) {
+	t.Parallel()
 	scope := Scope{Tenant: "org", Subject: "person", Product: "drive"}
 	record := Record{Version: 1, Scope: scope, ObjectID: "object_1", RevisionID: "revision-1", Role: "manifest", Payload: json.RawMessage(`{"name":"private filename"}`)}
 	if err := record.Validate(scope); err != nil {
@@ -39,6 +40,7 @@ func TestPrivateRecordRejectsAmbiguousOrOversizedContent(t *testing.T) {
 }
 
 func TestPrivateScopeRejectsNormalizationAndTupleAmbiguity(t *testing.T) {
+	t.Parallel()
 	for _, scope := range []Scope{
 		{Tenant: "org\x00other", Subject: "person", Product: "drive"},
 		{Tenant: "org", Subject: "person\x00other", Product: "drive"},
@@ -52,6 +54,7 @@ func TestPrivateScopeRejectsNormalizationAndTupleAmbiguity(t *testing.T) {
 }
 
 func TestPublicationTargetRejectsAmbiguousEndpoints(t *testing.T) {
+	t.Parallel()
 	if !(PublicationTarget{RoomID: "!private:matrix.test", DeviceID: "DEVICE"}).Valid() {
 		t.Fatal("valid target rejected")
 	}
@@ -63,6 +66,7 @@ func TestPublicationTargetRejectsAmbiguousEndpoints(t *testing.T) {
 }
 
 func TestPrivateRecordExactReadbackKeepsEveryFieldAndOriginalNumericBytes(t *testing.T) {
+	t.Parallel()
 	for _, product := range Products() {
 		t.Run(product, func(t *testing.T) {
 			original := Record{Version: 1, Scope: Scope{Tenant: "owner-org", Subject: "person", Product: product}, ObjectID: "object", RevisionID: "revision", Role: "content", Previous: []string{"$first", "$second"}, Payload: []byte(`{"integer":900719925474099312345,"name":"private"}`)}
@@ -124,6 +128,7 @@ func TestPrivateRecordExactReadbackKeepsEveryFieldAndOriginalNumericBytes(t *tes
 // son UTF-8—, con payloads de cada longitud módulo 3 (el relleno del base64) y con
 // anteriores.
 func TestLaCotaDeUnRegistroNoSeQuedaCorta(t *testing.T) {
+	t.Parallel()
 	malos := []string{"", "a", "<>&", "\x01\x1f", "  ", "\xff\xfe", "ñ€😀", `"\`}
 	rng := rand.New(rand.NewPCG(1, 2))
 	cadena := func() string {
@@ -167,6 +172,7 @@ func TestLaCotaDeUnRegistroNoSeQuedaCorta(t *testing.T) {
 // MaxRecordBytes: la cota no deja pasar el primero que no cabe, con un payload cuyo base64
 // es lo que lo lleva por encima.
 func TestValidateAceptaHastaElLimiteExacto(t *testing.T) {
+	t.Parallel()
 	scope := Scope{Tenant: "org", Subject: "person", Product: "drive"}
 	r := Record{Version: 1, Scope: scope, ObjectID: "object_1", RevisionID: "revision-1", Role: "manifest"}
 	aceptados, rechazados := 0, 0

@@ -37,7 +37,8 @@ function aLaVista(el: Element | null): boolean {
 const raiz = document.createElement('div');
 raiz.setAttribute('data-banco-app', '');
 document.body.appendChild(raiz);
-render(<CalendarApp locale={locale} hubBaseUrl="/hub" user={user} />, raiz);
+// Absoluta, como la de verdad: con una ruta a secas el flujo del Hub no llega a abrirse.
+render(<CalendarApp locale={locale} hubBaseUrl={`${location.origin}/hub`} user={user} />, raiz);
 (window as unknown as { __primerPintado: Record<string, boolean> }).__primerPintado = {
   cabecera: aLaVista(document.querySelector('header[data-scroll-x]')),
   esqueletoMes: aLaVista(document.querySelector('[role="status"][aria-busy="true"]')),

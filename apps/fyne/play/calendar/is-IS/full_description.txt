@@ -1,19 +1,22 @@
 CalDAV-dagatal tengt við restina af pakkanum.
 
-• Dags-, viku- og mánaðaryfirlit.
-• Endurteknir viðburðir og áminningar.
-• Búðu til viðburði beint úr tölvupósti í Mail.
+• Dags-, margra daga, viku-, mánaðar- og dagskráryfirlit með öðru tímabelti.
+• Endurteknir viðburðir, árekstraviðvaranir, deildur laus tími og kerfisáminningar.
+• Búðu til viðburði beint úr tölvupósti í Mail eða úr glósu.
 • Virkar með hvaða CalDAV-biðlara sem er.
-• Mánaðar-, viku-, dags- og dagskráryfirlit, með litlu dagatali og „Í dag“.
-• Dagleg, vikuleg eða mánaðarleg endurtekning með lokum; breyttu aðeins þessum, þessum og þeim næstu, eða öllum.
-• Áminningar fyrir hvern viðburð og tilkynningar innan pakkans.
-• Boð með svari (mæti, kannski, nei) og eftirfylgni.
-• „Finna tíma“ sem hentar öllum sem er boðið.
-• Bókanleg herbergi og tilföng með lausum tímum.
-• Sameiginleg dagatöl með heimildum og dagatöl sem deilt er með þér.
-• Áskrift að ytri dagatölum (ICS) og nokkur dagatöl með litakóðum.
-• Búðu til viðburð úr skilaboðum í Mail eða úr glósu.
-• Virkar með hvaða CalDAV-biðlara sem er: Apple Calendar, Thunderbird og fleiri.
-• Tvítaktu viðburð eða afritaðu hann í dagatalið þitt og sæktu hann sem .ics fyrir fólk utan Sytue.
+• Mánaðar-, viku-, sérsniðið 2–6 daga, dags- og dagskráryfirlit með viðburðapunktum í smámánaðaryfirliti, „Í dag“, 12/24 klst., fyrsta degi viku og sjálfvirkri uppfærslu.
+• Annað tímabelti sýnt við hlið aðaldagskrárinnar þinnar.
+• Sveigjanleg endurtekning (daglega, vikulega, mánaðarlega á N fresti eða eftir staðsetningu í mánuði); breyttu aðeins þessum, þessum og næstu, eða öllum.
+• Áminningar á viðburð með frestun, beinn „Taka þátt í fundi“-hnappur og kerfistilkynningar sem hringja þótt forritið sé lokað (einnig í sameiginlegum dagatölum).
+• Boð með svörum (mæti, kannski, nei), líma mörg netföng með sjálfvirkri útfyllingu úr Contacts og fela hafnaða viðburði.
+• „Finna lausan tíma“ meðal þátttakenda, laus/upptekin staða, árekstraviðvaranir og deilanlegur laus tími.
+• Bókanleg herbergi og úrræði með lausri stöðu í rauntíma.
+• Sameiginleg dagatöl með heimildum, dagatalahópar, sjálfgefið dagatal og dagatöl sem deilt er með þér.
+• Áskrift að ytri dagatölum (ICS), innflutningur .ics-skráa, mörg litakóðuð dagatöl og litur á staka viðburði.
+• Viðburðasniðmát, flýtiskráning, forstilltar lengdir, smellanlegir tenglar og gerð viðburða beint úr Mail eða Notepads.
+• Tvöfaldaðu viðburð eða afritaðu á annan dag eða dagatal og flyttu hann út sem .ics eða í kerfisdagatalið þitt.
+• Prentaðu dagskrána þína eða vistaðu hana sem PDF.
+• Virkar með hvaða CalDAV-biðlara sem er: Apple Calendar, Thunderbird og fleirum.
+• Biðröð án nettengingar og innbyggðar dagatalsgræjur á tölvu og í farsíma.
 
 Dulkóðað í flutningi (TLS 1.3). Innviðir Sytue eru innan ESB. Staðsetning ytri þjónustu fer eftir þjónustuveitanda hennar.

@@ -110,6 +110,7 @@ type Barra struct {
 	// Las que solo salen si están puestas: reemplazar en el cuaderno (reemplazar_cuaderno.go),
 	// sus archivos (archivos.go), el tamaño del texto (tamano_texto.go), el modo concentración
 	// (concentracion.go) y el bloqueo por inactividad (autobloqueo.go).
+	AlRevision, AlBorrarCuaderno                                      func()
 	AlReemplazar, AlArchivos, AlTamano, AlConcentrarse, AlAutobloqueo func()
 	// AlFavorito lo pone o lo quita de favoritos, y Favorito dice si ya lo es.
 	AlFavorito func()
@@ -433,6 +434,7 @@ func (b *Barra) menuMas() *ui.Menu {
 		}
 	}
 	opcional("replaceAll.title", b.AlReemplazar)
+	opcional("notebook.review", b.AlRevision)
 	opcional("notebook.files", b.AlArchivos)
 	if b.ConSeleccion || b.ConTablero || b.AlReemplazar != nil || b.AlArchivos != nil {
 		es = append(es, ui.NuevoSeparadorMenu())
@@ -466,6 +468,11 @@ func (b *Barra) menuMas() *ui.Menu {
 	opcional(claveFavorito(b.Favorito), b.AlFavorito)
 	opcional("crypto.autoLock", b.AlAutobloqueo)
 	es = append(es, ui.NuevoElementoMenu(t("notebook.settings", nil), iconos.Ninguno, func() { llamar0(b.AlAjustes) }))
+	if b.AlBorrarCuaderno != nil {
+		e := ui.NuevoElementoMenu(t("notebook.delete", nil), iconos.Ninguno, b.AlBorrarCuaderno)
+		e.Peligro = true
+		es = append(es, e)
+	}
 	// La hoja de «?», también a la vista: quien no sabe que «?» la abre no la encuentra.
 	if b.AlAtajos != nil && !ui.EsTactil() {
 		es = append(es, ui.NuevoSeparadorMenu(), ui.NuevoElementoMenu(t("editor.shortcuts", nil), iconos.Ninguno, b.AlAtajos))

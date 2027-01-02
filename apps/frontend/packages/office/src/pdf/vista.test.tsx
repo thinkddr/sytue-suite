@@ -74,6 +74,8 @@ let formas = 1;
 let analisis: { num_imagenes: number; avisos: string[] };
 /** Lo que tarda en llegar el dibujo de las páginas. */
 let sinDibujo: Promise<void> | null = null;
+/** Lo que tardan en leerse los objetos. */
+let sinObjetos: Promise<void> | null = null;
 let falla = false;
 /** Sus destinos con nombre. */
 let destinos: DestinoConNombre[] = [];
@@ -108,7 +110,7 @@ beforeEach(() => {
   impreso = '';
   [sinReleer, pintadas] = [false, false];
   formas = 1;
-  sinDibujo = null;
+  [sinDibujo, sinObjetos] = [null, null];
   analisis = { num_imagenes: 2, avisos: ['avisoSubconjunto'] };
   falla = false;
   propuesta = { marcadores: [], de_etiquetas: false, leidas: 9 };
@@ -161,7 +163,8 @@ beforeEach(() => {
       return json({
         imagenes: [{ id: '7', pagina: 0, rect: [10, 10, 90, 90], ancho: 8, alto: 8 }],
       });
-    if (cuerpo.op === 'objetos')
+    if (cuerpo.op === 'objetos') {
+      if (sinObjetos) await sinObjetos;
       return json({
         objetos: Array.from({ length: formas }, (_, i) => ({
           id: `${i}`,
@@ -172,6 +175,7 @@ beforeEach(() => {
           grosor: 1,
         })),
       });
+    }
     if (cuerpo.op === 'textos')
       return json({
         textos: [
@@ -707,6 +711,22 @@ describe('ocultar los comentarios', () => {
     expect(pedidos.some((p) => p.url.includes('pdf-aplicar'))).toBe(false);
     // El que estaba elegido se ha soltado: si no, los habría vuelto a enseñar.
     expect(document.querySelector('[data-comentario][aria-pressed="true"]') === null).toBe(true);
+  });
+
+  // VISTO EN ROJO (2026-12-30): con la máquina ocupada, elegir uno los volvía a enseñar después de
+  // haber pulsado «Ocultar».
+  test('ocultarlos nada más elegir uno los oculta', async () => {
+    await abrir();
+    await pulsar(t('ribbon.tab.view'));
+    const uno = document.querySelector('[data-comentario]')!;
+    uno.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    // Solo microtareas: ya está pintado como elegido y no ha pasado ni un fotograma.
+    for (let i = 0; i < 50 && !hay('[data-comentario][aria-pressed="true"]'); i++)
+      await Promise.resolve();
+    expect(hay('[data-comentario][aria-pressed="true"]')).toBe(true);
+    await pulsar(t('comments.hide'));
+    await hasta(() => ultimo() === 'comentarios-ocultos', 'el dibujo sin ellos');
+    expect(comentarios()).toBe(0);
   });
 
   test('lo que se estaba dibujando al ocultarlos no vale', async () => {
@@ -1977,6 +1997,58 @@ test('los objetos: con su herramienta, y lo que se escribe en la barra no se pie
   await hasta(() => !hay('[data-objeto]'), 'que se deje la herramienta');
 });
 
+// VISTO EN ROJO: Escape lo soltaba y, al acabar de leerse la página, volvía a estar elegido.
+test('lo que se suelta mientras se guarda o se vuelve a leer la página se queda suelto', async () => {
+  await abrir();
+  await pulsar(t('pdf.menu.organize'));
+  await pulsar(t('pdf.tool.objects'));
+  await hasta(() => hay('[data-objeto]'), 'los objetos');
+  const elegido = () => hay('[data-lo-elegido]');
+  const veces = (op: string) => pedidos.filter((x) => x.cuerpo.op === op).length;
+  /** Elige el objeto y le cambia el grosor. */
+  const cambiarlo = async (grosor: string) => {
+    document
+      .querySelector('[data-objeto]')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await hasta(elegido, 'lo elegido');
+    const campo = document.querySelector<HTMLInputElement>(
+      `input[aria-label="${t('drawing.prop.lineWidth')}"]`,
+    )!;
+    await escribir(campo, grosor);
+    campo.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  const retener = (): [Promise<void>, () => void] => {
+    let seguir!: () => void;
+    return [new Promise<void>((r) => (seguir = r)), () => seguir()];
+  };
+
+  // Mientras se vuelve a leer.
+  let [espera, seguir] = retener();
+  sinObjetos = espera;
+  let leidas = veces('objetos');
+  await cambiarlo('4');
+  await hasta(() => veces('objetos') > leidas, 'que se vuelva a leer');
+  expect(elegido()).toBe(true);
+  await tecla('Escape');
+  expect(elegido()).toBe(false);
+  seguir();
+  await tick(60);
+  expect([elegido(), hay('[data-objeto]')]).toEqual([false, true]);
+
+  // Y mientras se guarda.
+  [espera, seguir] = retener();
+  [sinObjetos, sinGuardarse] = [null, espera];
+  leidas = veces('objetos');
+  await cambiarlo('5');
+  await hasta(() => veces('editar-imagen') === 2, 'el cambio');
+  await tecla('Escape');
+  expect(elegido()).toBe(false);
+  seguir();
+  await hasta(() => veces('objetos') > leidas, 'que se vuelva a leer');
+  await tick(60);
+  expect([elegido(), hay('[data-objeto]')]).toEqual([false, true]);
+});
+
 test('una página con más formas de las que se dan lo dice', async () => {
   formas = 5000;
   await abrir();
@@ -2205,10 +2277,19 @@ describe('lo que se mide en la pantalla', () => {
   test('con el teclado se pone, se mueve y se quita', async () => {
     document.documentElement.lang = 'es';
     await conReglas('cm');
+    // Quién tiene el foco en el momento en que aparece, que es cuando ya se puede pulsar otra tecla.
+    // VISTO EN ROJO (2026-12-30): llegaba después de pintar y, con la máquina ocupada, tarde.
+    let alAparecer: Element | null = null;
+    const mira = new MutationObserver(() => {
+      if (guias().length > 0) alAparecer ??= document.activeElement;
+    });
+    mira.observe(document.body, { childList: true, subtree: true });
     (regla('x') as HTMLButtonElement).click();
-    await tick(60);
+    await hasta(() => alAparecer, 'la guía');
+    mira.disconnect();
     // En medio de lo que se ve de la página: de 200 a 800.
     expect(guias()).toEqual(['1 x 10,58 cm']);
+    expect(alAparecer as Element | null).toBe(guia());
     expect(document.activeElement).toBe(guia());
     expect(guia().getAttribute('aria-label')).toBe(t('pdf.guide.x'));
     const tecla = async (key: string, shiftKey = false) => {
@@ -2569,7 +2650,86 @@ describe('lo que se mide en la pantalla', () => {
       // El siguiente ya la lleva.
       for (const [x, y] of base) await esquina(x, y);
       await hasta(() => anotado().length > van + 1, 'el segundo');
-      expect(anotado()[van + 1]).toMatchObject({ tipo: 'volumen', altura: 2.5 });
+      expect(anotado()[van + 1]).toMatchObject({ tipo: 'volumen', altura: 2.5, decimal: ',' });
+    });
+
+    test('escala por página, herencia /VP, lectura en vivo al arrastrar, guardado y calibración', async () => {
+      const base = contenido();
+      doc = contenido({
+        paginas: base.paginas.map((p) =>
+          p.numero === 1
+            ? { ...p, escala: 50 }
+            : p.numero === 2
+              ? {
+                  ...p,
+                  escala: 100,
+                  escalas: [
+                    { bbox: [0, 0, p.ancho, p.alto], escala: 100 },
+                    { bbox: [0, 0, 200, 200], escala: 10 },
+                  ],
+                }
+              : p,
+        ),
+      });
+      await abrir();
+      await pulsar(t('pdf.ribbon.tab.annotate'));
+
+      const campoEscala = () =>
+        document.querySelector<HTMLInputElement>(`input[aria-label="${t('pdf.measure.scale')}"]`)!;
+      expect(campoEscala().value).toBe('50');
+      expect(document.querySelector('[data-escala-plano]')?.textContent).toBe(
+        t('pdf.measure.fromPlan', { n: '50' }),
+      );
+
+      // Arrastrar «Medir» enseña la lectura en vivo con coma decimal y envía `decimal: ','`.
+      await pulsar(t('pdf.tool.measure'));
+      await arrastrar(capa(), [300, 300], [360, 300]);
+      const viva = document.querySelector('[data-medida-viva]')?.textContent ?? '';
+      expect(viva).toMatch(/,\d+ (?:mm|m)$/);
+      const van = anotado().length;
+      await soltar(capa(), 360, 300);
+      await hasta(() => anotado().length > van, 'la medida');
+      expect(anotado()[van]).toMatchObject({ tipo: 'medida', escala: 50, decimal: ',' });
+
+      // Cambiar la escala de la página 1 no pisa la de la página 2, y se guarda con `escala-pagina`.
+      await numero(t('pdf.measure.scale'), '25', 'input');
+      expect(document.querySelector('[data-escala-plano]')).toBeNull();
+      const pedidosAntes = pedidos.length;
+      await pulsar(t('pdf.measure.saveToPage'));
+      await hasta(
+        () => pedidos.slice(pedidosAntes).some((p) => p.cuerpo.op === 'escala-pagina'),
+        'guardar escala en /VP',
+      );
+      const guardado = pedidos.slice(pedidosAntes).find((p) => p.cuerpo.op === 'escala-pagina')!;
+      expect(guardado.cuerpo).toMatchObject({
+        op: 'escala-pagina',
+        datos: { escala: 25 },
+        campos: { pagina: '1' },
+      });
+
+      // Calibrar escala con una línea conocida: muestra la pista, enseña distancia en papel y abre el diálogo.
+      await pulsar(t('pdf.measure.calibrate'));
+      expect(texto()).toContain(t('pdf.measure.calibrateHint'));
+      await arrastrar(capa(), [300, 300], [372, 300]);
+      expect(document.querySelector('[data-medida-viva]')?.textContent).toMatch(/,\d+ mm$/);
+      await soltar(capa(), 372, 300);
+      await hasta(() => hay('[role="dialog"]'), 'diálogo de calibración');
+      const dlg = document.querySelector('[role="dialog"]')!;
+      const campoLong = dlg.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
+      await escribir(campoLong, '5');
+      const antesCal = pedidos.length;
+      campoLong.form!.requestSubmit();
+      await hasta(
+        () => pedidos.slice(antesCal).some((p) => p.cuerpo.op === 'escala-pagina'),
+        'escala calibrada guardada',
+      );
+      const cal = pedidos.slice(antesCal).find((p) => p.cuerpo.op === 'escala-pagina')!;
+      expect(cal.cuerpo).toMatchObject({
+        op: 'escala-pagina',
+        campos: { pagina: '1' },
+      });
+      expect((cal.cuerpo.datos as { escala: number; unidad: string }).unidad).toBe('m');
+      expect((cal.cuerpo.datos as { escala: number }).escala).toBeGreaterThan(0);
     });
 
     test('una zona se resalta como el texto: con lo suyo y dejando ver debajo', async () => {
@@ -3965,4 +4125,38 @@ test('de una firma se ve qué ha cambiado desde entonces, y al cerrar sigue el d
   vista()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   await hasta(() => !vista(), 'que se cierre');
   expect(hay('[data-pagina="1"] svg[data-n]')).toBe(true);
+});
+
+test('con el dedo, las franjas de campos y de texto dicen cómo tocar sin «Mayús» ni «doble clic»', async () => {
+  const mirar = window.matchMedia;
+  window.matchMedia = ((q: string) => ({
+    matches: q === '(pointer: coarse)',
+    media: q,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  })) as unknown as typeof window.matchMedia;
+  try {
+    doc = contenido({
+      campos: [
+        {
+          nombre: 'n',
+          tipo: 'texto',
+          pagina: 0,
+          rect: [10, 10, 100, 30],
+          sitios: [{ pagina: 0, rect: [10, 10, 100, 30], orden: 1 }],
+        },
+      ] as never,
+    });
+    await abrir();
+    await pulsar(t('pdf.ribbon.tab.form'));
+    await pulsar(t('pdf.tool.field'));
+    expect(texto()).toContain(t('pdf.field.hint.touch'));
+    expect(texto()).not.toContain(t('pdf.field.hint'));
+    await pulsar(t('pdf.menu.organize'));
+    await pulsar(t('pdf.tool.block'));
+    expect(texto()).toContain(t('pdf.block.hint.touch'));
+    expect(texto()).not.toContain(t('pdf.block.hint'));
+  } finally {
+    window.matchMedia = mirar;
+  }
 });

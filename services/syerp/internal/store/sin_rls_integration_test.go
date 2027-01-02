@@ -50,6 +50,7 @@ func montarSinRLS(t *testing.T) *store.Store {
 // eso existe: ni lo lee, ni lo cambia, ni lo borra. Y al acabar, acme lo tiene
 // todo como estaba.
 func TestSinRLSOtraOrganizacionNoExiste(t *testing.T) {
+	t.Parallel()
 	st := montarSinRLS(t)
 	c := cat(t)
 	contacto, factura := modelo(t, c, "contacto"), modelo(t, c, "factura_venta")

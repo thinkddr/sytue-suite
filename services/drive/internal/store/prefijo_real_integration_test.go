@@ -120,6 +120,7 @@ func borrarFichero(t *testing.T, admin *pg.Pool, id string) {
 // su resumen. Repetirlo (lo que renació en el origen) no vuelve dudosa una clave
 // que la primera pasada movió.
 func TestLaFusionAnotaDondeEstaCadaClavePropia(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	admin := h.PoolSinRLS(t)
 	ficheroEn(t, admin, "acme", claveMovida)
@@ -163,6 +164,7 @@ func TestLaFusionAnotaDondeEstaCadaClavePropia(t *testing.T) {
 // Ni una transacción normal de la organización lee ni escribe dónde está cada
 // objeto: solo la fusión y el barrido.
 func TestUnaTransaccionNormalNoTocaElPrefijoReal(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := t.Context()
 	admin := h.PoolSinRLS(t)
@@ -189,6 +191,7 @@ func TestUnaTransaccionNormalNoTocaElPrefijoReal(t *testing.T) {
 // vino de acme: el barrido borra el objeto bajo acme, donde está, y no bajo globex;
 // y, borrado, deja de anotar dónde estaba.
 func TestElBarridoBorraLaClaveQueLlegoPorUnaFusionBajoElOrigen(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	admin := h.PoolSinRLS(t)
 	st := store.New(h.Pool)
@@ -219,6 +222,7 @@ func TestElBarridoBorraLaClaveQueLlegoPorUnaFusionBajoElOrigen(t *testing.T) {
 // cola apartada, fuera de las pasadas, y se cuenta. Si la retención de quien la
 // soltó llega después, sigue sin borrarse (nunca se borra sola).
 func TestLaClaveDudosaNoSeBorraYSeCuenta(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := t.Context()
 	admin := h.PoolSinRLS(t)
@@ -250,6 +254,7 @@ func TestLaClaveDudosaNoSeBorraYSeCuenta(t *testing.T) {
 // La misma clave relativa soltada en dos organizaciones son dos objetos (bajo dos
 // prefijos) y dos candidatos: antes la segunda no entraba en la cola.
 func TestLaMismaClaveEnDosOrganizacionesSeBorraEnLasDos(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	admin := h.PoolSinRLS(t)
 	st := store.New(h.Pool)
@@ -279,6 +284,7 @@ func TestLaMismaClaveEnDosOrganizacionesSeBorraEnLasDos(t *testing.T) {
 // la cola en exclusiva), la baja que suelta una clave espera a que termine y la
 // anota después: no la pierde.
 func TestLaBajaEsperaAlBarridoQueEstaSacando(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := t.Context()
 	admin := h.PoolSinRLS(t)
@@ -348,6 +354,7 @@ func TestLaBajaEsperaAlBarridoQueEstaSacando(t *testing.T) {
 // anotar. La deja en la cola (en espera) y la pasada siguiente, terminada la baja,
 // la borra.
 func TestElBarridoNoSacaLoQueUnaBajaEstaSoltando(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := t.Context()
 	admin := h.PoolSinRLS(t)
@@ -402,6 +409,7 @@ func TestElBarridoNoSacaLoQueUnaBajaEstaSoltando(t *testing.T) {
 // termine. Antes el barrido lo tenía la pasada entera, con sus borrados dentro, y
 // una baja con lock_timeout (la purga de lo muerto de Sytue ID) podía fallar.
 func TestLaBajaNoEsperaAUnBorradoDelAlmacen(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := t.Context()
 	admin := h.PoolSinRLS(t)
@@ -452,6 +460,7 @@ func TestLaBajaNoEsperaAUnBorradoDelAlmacen(t *testing.T) {
 // La purga del tenant anota las compartidas entre organizaciones con el mismo
 // cerrojo que la baja: con el barrido sacando una clave, espera y anota después.
 func TestLaPurgaDelTenantEsperaAlBarridoQueEstaSacando(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := t.Context()
 	admin := h.PoolSinRLS(t)
@@ -513,6 +522,7 @@ func TestLaPurgaDelTenantEsperaAlBarridoQueEstaSacando(t *testing.T) {
 // de una organización que absorbió otra, que la 0052 marca todas como dudosas. Si
 // está en los dos, o en ninguno, se aparta.
 func TestElBarridoBuscaEnElAlmacenDondeEstaLaClaveDudosa(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		nombre  string
 		objetos map[string]bool
@@ -574,6 +584,7 @@ func TestElBarridoBuscaEnElAlmacenDondeEstaLaClaveDudosa(t *testing.T) {
 // absorbido otra (y las que ya esperan en la cola con su nombre), y no toca las
 // demás. Y la bajada se niega mientras haya algo que perdería.
 func TestLaMigracionMarcaLoYaFusionadoYLaBajadaSeNiega(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := t.Context()
 	admin := h.PoolSinRLS(t)

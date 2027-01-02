@@ -1,0 +1,140 @@
+{
+  "editor": "Sytue Projects, S.L.",
+  "editor_url": "https://sytue.eu",
+  "soporte": "https://sytue.eu",
+  "privacidad": "https://sytue.eu/privacidad",
+  "licencia": "Apache-2.0",
+  "licencia_url": "https://github.com/thinkddr/sytue-suite/blob/main/LICENSE",
+  "copyright": "Copyright (c) 2026 Sytue Projects, S.L.",
+  "idioma_principal": "es-ES",
+  "politica_paises": "../scripts/paises.json",
+  "instalador": {
+    "tipo": "nsis",
+    "alcance": "user",
+    "arquitectura": "x64",
+    "modos": ["silent", "silentWithProgress"],
+    "actualizacion": "install",
+    "silencioso": "/S",
+    "firmante": "O=Sytue Projects, S.L."
+  },
+  "apps": {
+    "hub": {
+      "appid": "eu.sytue.one",
+      "winget_id": "Sytue.SytueOne",
+      "msstore_product_id": "",
+      "categoria_store": "Productivity",
+      "subcategoria_store": "Productivity-OfficeSuites",
+      "edad_iarc": "18+",
+      "moniker": "sytue-one",
+      "tags": [
+        "sytue",
+        "productivity",
+        "office",
+        "documents",
+        "spreadsheets",
+        "pdf",
+        "erp"
+      ]
+    },
+    "mail": {
+      "appid": "eu.sytue.mail",
+      "winget_id": "Sytue.SytueMail",
+      "msstore_product_id": "",
+      "categoria_store": "Productivity",
+      "subcategoria_store": "Productivity-Email",
+      "edad_iarc": "3+",
+      "moniker": "sytue-mail",
+      "tags": [
+        "sytue",
+        "email",
+        "jmap",
+        "contacts",
+        "pgp",
+        "smime",
+        "productivity"
+      ]
+    },
+    "calendar": {
+      "appid": "eu.sytue.calendar",
+      "winget_id": "Sytue.SytueCalendar",
+      "msstore_product_id": "",
+      "categoria_store": "Productivity",
+      "subcategoria_store": "Productivity-Calendar",
+      "edad_iarc": "3+",
+      "moniker": "sytue-calendar",
+      "tags": [
+        "sytue",
+        "calendar",
+        "caldav",
+        "ics",
+        "scheduling",
+        "events",
+        "productivity"
+      ]
+    },
+    "notes": {
+      "appid": "eu.sytue.notes",
+      "winget_id": "Sytue.SytueNotepads",
+      "msstore_product_id": "",
+      "categoria_store": "Productivity",
+      "subcategoria_store": "Productivity-NoteTaking",
+      "edad_iarc": "3+",
+      "moniker": "sytue-notepads",
+      "tags": [
+        "sytue",
+        "notes",
+        "notebooks",
+        "tasks",
+        "encrypted",
+        "knowledge",
+        "productivity"
+      ]
+    },
+    "drive": {
+      "appid": "eu.sytue.drive",
+      "winget_id": "Sytue.SytueDrive",
+      "msstore_product_id": "",
+      "categoria_store": "Productivity",
+      "subcategoria_store": "Productivity-CloudStorage",
+      "edad_iarc": "3+",
+      "moniker": "sytue-drive",
+      "tags": ["sytue", "drive", "cloud", "storage", "files", "webdav", "sync"]
+    },
+    "photos": {
+      "appid": "eu.sytue.photos",
+      "winget_id": "Sytue.SytuePhotos",
+      "msstore_product_id": "",
+      "categoria_store": "Photo & video",
+      "subcategoria_store": "PhotoAndVideo-PhotoManagement",
+      "edad_iarc": "3+",
+      "moniker": "sytue-photos",
+      "tags": [
+        "sytue",
+        "photos",
+        "gallery",
+        "albums",
+        "exif",
+        "backup",
+        "media"
+      ]
+    },
+    "rooms": {
+      "appid": "eu.sytue.rooms",
+      "winget_id": "Sytue.SytueRooms",
+      "msstore_product_id": "",
+      "categoria_store": "Business",
+      "subcategoria_store": "Business-Collaboration",
+      "edad_iarc": "3+",
+      "moniker": "sytue-rooms",
+      "tags": [
+        "sytue",
+        "chat",
+        "video",
+        "meetings",
+        "collaboration",
+        "webrtc",
+        "messaging"
+      ]
+    }
+  }
+}

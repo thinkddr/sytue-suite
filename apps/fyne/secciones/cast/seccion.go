@@ -12,32 +12,40 @@ import (
 	"log/slog"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"fyne.io/fyne/v2"
 
 	"git.sytue.eu/sytue/one/apps/fyne/apps/cast"
 	"git.sytue.eu/sytue/one/apps/fyne/apps/photos"
+	"git.sytue.eu/sytue/one/apps/fyne/catalogos"
 	"git.sytue.eu/sytue/one/apps/fyne/cifrado"
 	"git.sytue.eu/sytue/one/apps/fyne/conjunto"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/llamada"
 	"git.sytue.eu/sytue/one/apps/fyne/llamada/altavoz"
 	"git.sytue.eu/sytue/one/apps/fyne/llamada/camara"
+	enlocal "git.sytue.eu/sytue/one/apps/fyne/local/apps/cast"
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/fyne/soltar"
+	"git.sytue.eu/sytue/one/apps/fyne/subida"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	privateCast "git.sytue.eu/sytue/one/apps/nucleo/cast"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/subir"
 	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
 // anchoInicial es el ancho con el que Cast calcula su primera rejilla.
 const anchoInicial = 1280
+
+func init() { catalogos.Registrar("cast", catalogos.Cast) }
 
 // Seccion es Sytue Cast.
 var Seccion = conjunto.Seccion{
@@ -49,7 +57,8 @@ var Seccion = conjunto.Seccion{
 		// vuelve a publicar tras cada escritura del cliente de arriba (ClienteConAviso).
 		s.PublicadorWidget(s.FuenteWidget(t))
 	},
-	Montar: montar,
+	Montar:    montar,
+	SinCuenta: enlocal.Ejecutar,
 }
 
 // extensionesOriginal son las que Cast acepta al subir (api.CastExtensionesOriginal),
@@ -96,7 +105,7 @@ func configurarLlamadaCast(p *cast.App) {
 	p.AudioDe = func(micro string) llamada.Dispositivo { return altavoz.Sistema{Micro: micro} }
 }
 
-func configurarMovilCast(c *conjunto.Contexto, p *cast.App, view *castView) {
+func configurarMovilCast(c *conjunto.Contexto, p *cast.App, view *castView) func() {
 	p.PantallaEncendida = func(si bool) { sesion.PantallaEncendida(c.App, si) }
 	p.PiPMovil = sesion.ImagenEnImagen
 	sesion.AlSucesoPiP(func(que int) {
@@ -104,19 +113,66 @@ func configurarMovilCast(c *conjunto.Contexto, p *cast.App, view *castView) {
 			view.pip(que == sesion.PiPCerrada)
 		}
 	})
-	ui.AlEscribir = func(cnv fyne.Canvas) {
+	var (
+		mu       sync.Mutex
+		parar    chan struct{}
+		desmont  bool
+		anterior = ui.AlEscribir
+	)
+	gancho := func(cnv fyne.Canvas) {
 		if !c.Activa() {
+			if anterior != nil {
+				anterior(cnv)
+			}
 			return
 		}
-		go vigilarTecladoCast(c, p, cnv)
+		mu.Lock()
+		if desmont {
+			mu.Unlock()
+			return
+		}
+		if parar != nil {
+			close(parar)
+		}
+		ch := make(chan struct{})
+		parar = ch
+		mu.Unlock()
+		go vigilarTecladoCast(c, p, cnv, ch)
+	}
+	ui.AlEscribir = gancho
+	return func() {
+		mu.Lock()
+		desmont = true
+		if parar != nil {
+			close(parar)
+			parar = nil
+		}
+		mu.Unlock()
+		if ui.AlEscribir != nil {
+			ui.AlEscribir = anterior
+		}
 	}
 }
 
-func vigilarTecladoCast(c *conjunto.Contexto, p *cast.App, cnv fyne.Canvas) {
+func vigilarTecladoCast(c *conjunto.Contexto, p *cast.App, cnv fyne.Canvas, parar <-chan struct{}) {
+	medir := func() float32 {
+		res := make(chan float32, 1)
+		fyne.Do(func() { res <- ui.AltoTeclado(cnv) })
+		select {
+		case px := <-res:
+			return px
+		case <-parar:
+			return 0
+		}
+	}
 	antes := float32(-1)
 	for range 20 {
-		time.Sleep(100 * time.Millisecond)
-		px := ui.AltoTeclado(cnv)
+		select {
+		case <-parar:
+			return
+		case <-time.After(100 * time.Millisecond):
+		}
+		px := medir()
 		if px > 0 && px == antes {
 			fyne.Do(func() {
 				if c.Activa() {
@@ -128,12 +184,23 @@ func vigilarTecladoCast(c *conjunto.Contexto, p *cast.App, cnv fyne.Canvas) {
 		antes = px
 	}
 	for sesion.AltoTeclado() > 0 {
-		time.Sleep(300 * time.Millisecond)
+		select {
+		case <-parar:
+			return
+		case <-time.After(300 * time.Millisecond):
+		}
 	}
-	fyne.Do(func() { p.MostrarCampo(0) })
+	fyne.Do(func() {
+		select {
+		case <-parar:
+			return
+		default:
+			p.MostrarCampo(0)
+		}
+	})
 }
 
-func configurarPresentadorCast(c *conjunto.Contexto, p *cast.App, resources cifrado.Cuenta, movil bool, view *castView) {
+func configurarPresentadorCast(c *conjunto.Contexto, p *cast.App, resources cifrado.Cuenta, movil bool, view *castView) func() {
 	s, tr := c.Suite, c.Traductor
 	p.ConSesion = func() bool { return true }
 	p.Yo = func() string { return resources.PrivateStorageScope().Subject }
@@ -173,10 +240,12 @@ func configurarPresentadorCast(c *conjunto.Contexto, p *cast.App, resources cifr
 	}
 	configurarLlamadaCast(p)
 	if movil {
-		configurarMovilCast(c, p, view)
+		return configurarMovilCast(c, p, view)
 	}
+	return nil
 }
 
+//nolint:gocognit // Es el cuerpo de cmd/cast/main.go, que el lint exime (cmd/.*/main.go): su complejidad es de enumeración de receptores y partirlo repartiría el orden de arranque.
 func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	s, a, w, tr := c.Suite, c.App, c.Ventana, c.Traductor
 	movil := a.Driver().Device().IsMobile()
@@ -203,7 +272,7 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		teca.Pedir = p.PedirPoster
 		// Un póster que llega repinta la página: las tarjetas lo piden a la caché al pintarse.
 		teca.AlLlegar = view.poster(fyne.Do)
-		configurarPresentadorCast(c, p, resources, movil, view)
+		soltarMovil := configurarPresentadorCast(c, p, resources, movil, view)
 		// Soltar un vídeo encima de la ventana lo prepara para subir.
 		soltar.AlArrastrar(w, p.Arrastrando)
 		current = p
@@ -215,9 +284,25 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			pendiente = nil
 			p.AbrirEnlace(u)
 		}
+		// Lo que se guardó en este equipo sin cuenta, para quien quiera tenerlo también en ella.
+		subida.Ofrecer(subida.Oferta{
+			App: a, Ventana: w, Idioma: tr.Locale(), Producto: "cast", Vida: resources.Context(), Alcance: resources.PrivateStorageScope(),
+			AlFrente: c.Activa,
+			Abrir: func(_ context.Context, e *espacio.Espacio) (*subir.Lote, error) {
+				return subir.Videos(e, facade)
+			},
+			AlCopiar: func() {
+				if p.Ruta() == cast.RutaGestionar {
+					p.Recargar()
+				}
+			},
+		})
 		return cifrado.ApplicationView{
 			Object: p.Objeto(),
 			Detach: func() {
+				if soltarMovil != nil {
+					soltarMovil()
+				}
 				wasCurrent := view.detach(teca)
 				if wasCurrent && current == p {
 					current = nil
@@ -255,6 +340,11 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		API: func(cuenta cifrado.Cuenta) (cifrado.ApplicationView, error) {
 			return mount(cuenta, api.NewCast(s.URL("cast"), cuenta.HTTP(), s.ClienteConAviso(nil))), nil
 		},
+		Local: func() (cifrado.ApplicationView, error) {
+			return montarCastPublico(c, movil, &views, &current, &pendiente), nil
+		},
+		LocalSinSesion: true,
+		EtiquetaLocal:  tr.T("nav.home", nil),
 	})
 	if err != nil {
 		return nil, err
@@ -262,7 +352,7 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 
 	// Un enlace a un vídeo, a un canal o a una pantalla de Cast llega como
 	// `sytue-cast:/cast/watch/<id>` (o su dirección web): se abre aquí, y antes del
-	// montaje espera al presentador privado del mismo usuario.
+	// montaje pasa al modo público si la fuente está retenida o no hay sesión.
 	s.RutaPropiaDe(c.Producto, cast.EsEnlaceDeCast)
 	s.AlAbrirURLDe(c.Producto, func(u *url.URL) {
 		fyne.Do(func() {
@@ -272,7 +362,7 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			}
 			if cast.EsEnlaceDeCast(u) {
 				pendiente = u
-				private.Show()
+				private.AbrirLocal()
 			}
 		})
 	})
@@ -307,4 +397,39 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		},
 		Cerrar: private.Close,
 	}, nil
+}
+
+// montarCastPublico monta la portada pública de Cast SIN sesión ni datos privados (D5):
+// sin sesión se enseña directamente; con la fuente retenida se ofrece «Inicio» y se abre
+// también al llegar un enlace público.
+func montarCastPublico(c *conjunto.Contexto, movil bool, views *castViews, current **cast.App, pendiente **url.URL) cifrado.ApplicationView {
+	s, a, w, tr := c.Suite, c.App, c.Ventana, c.Traductor
+	facade := api.NewCast(s.URL("cast"), nil, nil)
+	teca := photos.NuevaFototeca()
+	v := cast.Vista{T: tr, Ventana: anchoInicial, Variante: tema.De(a.Settings().ThemeVariant()), Teca: teca, Movil: movil}
+	p := cast.Nueva(facade, v, w)
+	p.Movil = movil
+	p.ConSesion = func() bool { return false }
+	p.AlEntrar = func() { go func() { _ = s.Entrar(context.Background()) }() }
+	p.WebDe = func(ruta string) string { return api.AppURL(s.Apex(), "cast", "", ruta) }
+	p.AbrirDrive = func() { _ = c.Abrir("drive", "/") }
+	view := views.mount(p)
+	teca.Pedir = p.PedirPoster
+	teca.AlLlegar = view.poster(fyne.Do)
+	*current = p
+	p.Arrancar()
+	if u := *pendiente; u != nil {
+		*pendiente = nil
+		p.AbrirEnlace(u)
+	}
+	return cifrado.ApplicationView{
+		Object: p.Objeto(),
+		Detach: func() {
+			wasCurrent := view.detach(teca)
+			if wasCurrent && *current == p {
+				*current = nil
+			}
+			p.Cerrar()
+		},
+	}
 }

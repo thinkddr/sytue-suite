@@ -5,7 +5,6 @@ package pdf
 
 import (
 	"fmt"
-	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -163,17 +162,6 @@ func TestLosBloquesDeTexto(t *testing.T) {
 			t.Errorf("%s:\n hay %q\n quiere %q", c.nombre, hay, c.quiere)
 		}
 	}
-}
-
-func casi(a, b, tol float64) bool { return math.Abs(a-b) <= tol }
-
-func casiCaja(a, b [4]float64, tol float64) bool {
-	for i := range a {
-		if !casi(a[i], b[i], tol) {
-			return false
-		}
-	}
-	return true
 }
 
 func TestComoEsUnBloqueDeTexto(t *testing.T) {

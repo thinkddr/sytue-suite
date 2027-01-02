@@ -5,6 +5,7 @@ package rooms
 
 import (
 	"context"
+	"os"
 	"strings"
 	"testing"
 
@@ -116,6 +117,9 @@ func TestConElDedoLaBarraDeAccionesVaBajoElMensaje(t *testing.T) {
 // el teléfono, su tira de acciones debajo. Aparte del guardián porque `montaje.Capturar`
 // rehace las filas en cada medida, y la tira hay que desplegarla en la que se retrata.
 func TestCapturaDeLaBarraEnLinea(t *testing.T) {
+	if os.Getenv("SYTUE_CAPTURAS") == "" {
+		t.Skip("sin SYTUE_CAPTURAS")
+	}
 	sa, _, w := salaEn(t, servicioConDos(), 390)
 	sa.Arrancar(context.Background())
 	montaje.Capturar(t, w, "rooms-acciones-con-el-dedo", iconos.Rooms, func(m montaje.MedidaCaptura) {

@@ -13,7 +13,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"syscall"
+
+	"golang.org/x/sys/unix"
 )
 
 func instalar(ctx context.Context, ruta string) error {
@@ -27,30 +31,57 @@ func instalar(ctx context.Context, ruta string) error {
 	return instalarEn(ctx, ruta, exe, relanzar)
 }
 
-// instalarEn saca de `ruta` (el .tar.xz del bundle) el ejecutable nuevo y lo pone en
-// lugar de `exe`. Se extrae en una carpeta junto a `exe` para que el cambio sea un
-// rename en el mismo disco, atómico. `abrir` se llama con el ejecutable ya nuevo.
+// instalarEn es [poner] para una sola, con la persona delante: si la carpeta no es suya, le
+// deja el paquete extraído con su instalador. `abrir` se llama con el ejecutable ya nuevo.
 func instalarEn(ctx context.Context, ruta, exe string, abrir func(string)) error {
-	tmp, err := os.MkdirTemp(filepath.Dir(exe), ".sytue-actualizar-")
-	if err != nil {
-		// La carpeta no es de la persona: se le deja extraído con su instalador.
+	err := poner(ctx, ruta, []string{exe})
+	if errors.Is(err, ErrSinPermiso) {
 		return extraerYEnsenar(ctx, ruta)
 	}
-	defer func() { _ = os.RemoveAll(tmp) }()
-	nuevo, err := extraerEjecutable(ctx, ruta, tmp, filepath.Base(exe))
-	if err != nil {
-		return err
-	}
-	if err := os.Chmod(nuevo, 0o755); err != nil { //nolint:gosec // es un ejecutable
-		return err
-	}
-	if err := os.Rename(nuevo, exe); err != nil {
-		return err
-	}
-	if abrir != nil {
+	if err == nil && abrir != nil {
 		abrir(exe)
 	}
-	return nil
+	return err
+}
+
+// poner saca de `ruta` (el .tar.xz del bundle) los ejecutables nuevos y pone cada uno en lugar
+// del instalado. Se extraen, todos de una pasada, en una carpeta junto al primero para que el
+// cambio sea un rename en el mismo disco, atómico.
+func poner(ctx context.Context, ruta string, destinos []string) error {
+	tmp, err := os.MkdirTemp(filepath.Dir(destinos[0]), ".sytue-actualizar-")
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrSinPermiso, err)
+	}
+	defer func() { _ = os.RemoveAll(tmp) }()
+	nombres := make([]string, len(destinos))
+	for i, d := range destinos {
+		nombres[i] = filepath.Base(d)
+	}
+	nuevos, err := extraerEjecutables(ctx, ruta, tmp, nombres)
+	if len(nuevos) == 0 {
+		return err
+	}
+	var fallos []error
+	for _, d := range destinos {
+		nuevo, ok := nuevos[filepath.Base(d)]
+		if !ok {
+			fallos = append(fallos, fmt.Errorf("escritorio: el paquete no trae %s", filepath.Base(d)))
+			continue
+		}
+		if err := os.Chmod(nuevo, 0o755); err != nil { //nolint:gosec // es un ejecutable
+			fallos = append(fallos, err)
+			continue
+		}
+		if err := os.Rename(nuevo, d); err != nil {
+			fallos = append(fallos, err)
+		}
+	}
+	return errors.Join(fallos...)
+}
+
+// destinoDe: en Linux se cambia el propio ejecutable, si su carpeta es de la persona.
+func destinoDe(exe string) (string, bool) {
+	return exe, unix.Access(filepath.Dir(exe), unix.W_OK) == nil
 }
 
 // hermanasDe son los `sytue-<app>` de la carpeta de `exe`, sin contarlo. Su versión no la
@@ -74,28 +105,34 @@ func instalarHermana(ctx context.Context, ruta, destino string) error {
 	return instalarEn(ctx, ruta, destino, nil)
 }
 
-// extraerEjecutable saca de `ruta` SOLO el ejecutable `nombre` y dice dónde ha quedado.
-// El bundle lo lleva en `sytue-<bundle>/bin/` y el paquete suelto de Fyne de antes, en
-// `sytue-<app>/usr/local/bin/`: se pide `*/bin/<nombre>` y vale para los dos. Sacar el
+// extraerEjecutables saca de `ruta` SOLO los ejecutables `nombres` y dice dónde ha quedado
+// cada uno. El bundle los lleva en `sytue-<bundle>/bin/` y el paquete suelto de Fyne de antes,
+// en `sytue-<app>/usr/local/bin/`: se pide `*/bin/<nombre>` y vale para los dos. Sacar el
 // bundle entero por cada app que se pone serían trece copias de cientos de megas junto
-// al ejecutable.
-func extraerEjecutable(ctx context.Context, ruta, dir, nombre string) (string, error) {
-	salida, err := exec.CommandContext(ctx, "tar", "-xJf", ruta, "-C", dir, "--wildcards", "*/bin/"+nombre).CombinedOutput()
-	if err != nil {
-		return "", fmt.Errorf("escritorio: el paquete no trae %s: %w: %s", nombre, err, salida)
+// al ejecutable. Si falta alguno, vuelven los demás (y sin ninguno, el error).
+func extraerEjecutables(ctx context.Context, ruta, dir string, nombres []string) (map[string]string, error) {
+	args := append(make([]string, 0, 5+len(nombres)), "-xJf", ruta, "-C", dir, "--wildcards")
+	for _, n := range nombres {
+		args = append(args, "*/bin/"+n)
 	}
-	var nuevo string
+	salida, err := exec.CommandContext(ctx, "tar", args...).CombinedOutput()
+	if err != nil {
+		err = fmt.Errorf("escritorio: el paquete no trae %s: %w: %s", strings.Join(nombres, ", "), err, salida)
+		if ctx.Err() != nil {
+			return nil, err // a medias: ninguno es de fiar
+		}
+	}
+	nuevos := map[string]string{}
 	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if err == nil && d.Type().IsRegular() && d.Name() == nombre && filepath.Base(filepath.Dir(p)) == "bin" {
-			nuevo = p
-			return fs.SkipAll
+		if err == nil && d.Type().IsRegular() && slices.Contains(nombres, d.Name()) && filepath.Base(filepath.Dir(p)) == "bin" {
+			nuevos[d.Name()] = p
 		}
 		return nil
 	})
-	if nuevo == "" {
-		return "", fmt.Errorf("escritorio: el paquete no trae %s", nombre)
+	if len(nuevos) == 0 && err == nil {
+		err = fmt.Errorf("escritorio: el paquete no trae %s", strings.Join(nombres, ", "))
 	}
-	return nuevo, nil
+	return nuevos, err
 }
 
 // extraer desempaqueta el .tar.xz con el `tar` del sistema, que en cualquier escritorio
@@ -128,7 +165,21 @@ func extraerYEnsenar(ctx context.Context, ruta string) error {
 //
 // ponytail: una espera fija; se releva esperando a que el enchufe deje de contestar.
 func relanzar(exe string) {
-	cmd := exec.CommandContext(context.Background(), "/bin/sh", "-c", `sleep 2; exec "$0"`, exe) //nolint:contextcheck // tiene que sobrevivir a esta app
+	cmd := exec.CommandContext(context.Background(), "/bin/sh", "-c", `sleep 2; exec "$0"`, exe) //nolint:contextcheck,gosec // tiene que sobrevivir a esta app; el ejecutable es el propio y va como argumento, no en la orden
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	_ = cmd.Start()
+}
+
+// volverAAbrir es [VolverAAbrir]. Una AppImage se abre por el fichero que la persona tiene
+// (`$APPIMAGE`): el ejecutable de dentro vive en un montaje que se va con el proceso.
+func volverAAbrir() error {
+	exe := os.Getenv("APPIMAGE")
+	if exe == "" {
+		var err error
+		if exe, err = os.Executable(); err != nil {
+			return err
+		}
+	}
+	relanzar(exe)
+	return nil
 }

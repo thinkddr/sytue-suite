@@ -119,12 +119,14 @@ func cuerpoVista(c *Contexto) fyne.CanvasObject {
 		regla.Activo = c.Regla
 		mostrar = append(mostrar, regla)
 		if l, ok := c.Lienzo.(LienzoDeDocumento); ok {
+			marcas := NuevoBotonCinta(iconos.EdMarcasOcultas, c.Traducir("view.hiddenMarks"), l.AlternarMarcas)
+			marcas.Activo = c.Marcas
 			concentrado := NuevoBotonCinta(iconos.EdConcentracion, c.Traducir("view.focusMode"), l.AlternarConcentracion)
 			concentrado.Activo = c.Concentracion
-			mostrar = append(mostrar, concentrado)
+			mostrar = append(mostrar, marcas, concentrado)
 		}
 	}
-	if l, ok := c.Lienzo.(LienzoDeHoja); ok {
+	if l, ok := c.Lienzo.(LienzoConVista); ok {
 		mostrar = append(mostrar, l.BotonesDeVista(c)...)
 	}
 	ajustes := NuevoBotonCinta(iconos.EdPanelDerecho, c.Traducir("view.settingsPanel"), func() {
@@ -165,17 +167,22 @@ func cuerpoVista(c *Contexto) fyne.CanvasObject {
 		c.refrescar()
 	})
 
-	return Grupos(
+	grupos := []fyne.CanvasObject{
 		NuevoGrupo(c.Traducir("group.zoom"), menos, zoom, mas, ajustar),
 		SeparadorGrupos(),
 		NuevoGrupo(c.Traducir("group.show"), mostrar...),
+	}
+	if l, ok := c.Lienzo.(LienzoDeHoja); ok {
+		grupos = append(grupos, SeparadorGrupos(), NuevoGrupo(c.Traducir("pdf.menu.print"), l.BotonesDeImpresion(c)...))
+	}
+	return Grupos(append(grupos,
 		SeparadorGrupos(),
 		NuevoGrupo(c.Traducir("group.screen"), completa),
 		SeparadorGrupos(),
 		NuevoGrupo(c.Traducir("group.canvasTheme"), temaLienzo),
 		SeparadorGrupos(),
 		c.grupoMacros(),
-	)
+	)...)
 }
 
 // ---- azúcar del contexto que solo usan las pestañas ----
@@ -230,6 +237,7 @@ func (c *Contexto) AbrirPanel(p Panel) {
 		c.Panel = SinPanel
 	} else {
 		c.Panel = p
+		c.actividad = nil // cada vez que se abre, se vuelve a pedir
 	}
 	if ui.EsTactil() {
 		c.Ajustes = false

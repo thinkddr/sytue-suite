@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -69,10 +70,12 @@ func (p *Prosa) ponerEncima(si bool) {
 // MouseMoved abre la ficha del enlace a otra nota que hay bajo el puntero, tras el
 // retardo, y la cierra al salir de él.
 func (p *Prosa) MouseMoved(e *desktop.MouseEvent) {
+	href := p.enlaceEn(e.Position)
+	p.enEnlace = href != "" && p.AlEnlace != nil
+	p.pasarEnlace(href)
 	if p.Previa == nil {
 		return
 	}
-	href := p.enlaceEn(e.Position)
 	if href == p.hrefPrevia {
 		return
 	}
@@ -93,8 +96,21 @@ func (p *Prosa) MouseMoved(e *desktop.MouseEvent) {
 	})
 }
 
+// pasarEnlace avisa a AlPasarEnlace si el enlace de debajo del puntero es otro.
+func (p *Prosa) pasarEnlace(href string) {
+	if href == p.hrefEncima {
+		return
+	}
+	p.hrefEncima = href
+	if p.AlPasarEnlace != nil {
+		p.AlPasarEnlace(href)
+	}
+}
+
 // MouseOut cierra la ficha.
 func (p *Prosa) MouseOut() {
+	p.enEnlace = false
+	p.pasarEnlace("")
 	p.ponerEncima(false)
 	p.cerrarPrevia()
 	p.hrefPrevia = ""
@@ -115,8 +131,8 @@ func (p *Prosa) cerrarPrevia() {
 // abrirPrevia pide la vista previa y la enseña; si aún no la tiene, la enseña cuando
 // llegue (siempre que el puntero siga en el mismo enlace).
 func (p *Prosa) abrirPrevia(href string, x, y float32) {
-	if p.hrefPrevia != href || p.Previa == nil {
-		return
+	if p.hrefPrevia != href || p.Previa == nil || p.relojPrevia == nil {
+		return // sin reloj, se cerró mientras llegaba: el puntero sigue ahí, pero ya se ha pulsado
 	}
 	vp, listo := p.Previa(href, func() { p.abrirPrevia(href, x, y) })
 	if !listo {
@@ -167,10 +183,17 @@ func principioDoc(d *Documento, n int) string {
 		return ""
 	}
 	var partes []string
+	largo := 0
 	for _, b := range d.Bloques {
-		partes = append(partes, b.Texto())
+		if largo > n+1 {
+			break // ya se sabe que no cabe: el resto de la nota no hace falta
+		}
+		for _, x := range strings.Fields(b.Texto()) {
+			partes = append(partes, x)
+			largo += utf8.RuneCountInString(x) + 1
+		}
 	}
-	r := []rune(strings.Join(strings.Fields(strings.Join(partes, " ")), " "))
+	r := []rune(strings.Join(partes, " "))
 	if len(r) <= n {
 		return string(r)
 	}

@@ -197,8 +197,8 @@ export const DETECTOR = () => {
       sel: el === raiz ? ":root" : ruta(el),
       exceso,
       // overflow-x:hidden no da scroll: recorta. El usuario NO puede llegar a eso.
-      // `clip` tampoco: la hoja de la forma «Marco» recorta así, y lo que se salía de
-      // ella constaba como «scroll-lateral» cuando no había por dónde desplazar.
+      // `clip` tampoco: lo que se sale de una caja así constaba como «scroll-lateral»
+      // cuando no había por dónde desplazar.
       modo: /hidden|clip/.test(cs.overflowX) ? "RECORTADO" : "scroll-lateral",
       legitimo: el !== raiz && deliberado(el, cs, peorEl),
       culpable: peor,
@@ -331,34 +331,25 @@ export const DETECTOR_VERTICAL = () => {
  * Corre EN LA PÁGINA. ¿Se desplaza el DOCUMENTO por debajo del armazón?
  *
  * En una pantalla de armazón de alto fijo (`AppShell`, `AdminShell`, Rooms, el ERP: la
- * raíz lleva `sytue-frame`) lo que desplaza es su `main`; el documento mide la ventana y
+ * raíz lleva `sytue-safe-workspace`) lo que desplaza es su `main`; el documento mide la ventana y
  * no se mueve. Si se mueve, algo se ha escapado de su panel: lo típico, un `absolute`
  * sin ancestro posicionado —un `sr-only`— que se ancla al documento en el sitio que
  * ocuparía sin desplazar y lo alarga. En la v3.11.0 eran 315 px en Sytue Admin y 674 en
- * Mi cuenta: en la forma «Marco» asomaba el fondo de la página bajo el marco, con las
- * tarjetas cortadas por el borde de la hoja. El test del armazón
+ * Mi cuenta. El test del armazón
  * (`armazon-no-desborda.test.tsx`) vigila la condición en dos componentes; esto mide el
  * resultado, en cada pantalla que el barrido ya visita y con datos de verdad.
  *
- * En una pantalla de PÁGINA (el Hub, Docs: `sytue-frame-page`) el documento sí desplaza,
- * y lo que se exige es que el marco llegue hasta su final: nada del fondo de la página
- * por debajo. Solo en la forma «Marco»; en «Carril» ese envoltorio no es una caja.
+ * En una pantalla de PÁGINA (el Hub, Docs: la zona segura la lleva el propio `main`) el
+ * documento sí desplaza, y no se juzga.
  *
  * Una pantalla sin armazón (una página pública, el acceso) no se juzga.
  */
 export const DETECTOR_DOCUMENTO = () => {
   const d = document.documentElement;
   const sobra = d.scrollHeight - d.clientHeight;
-  const marco = document.querySelector(".sytue-frame");
-  if (!marco) return { tipo: "libre", sobra, falla: false };
-  if (marco.classList.contains("sytue-frame-page")) {
-    if (getComputedStyle(marco).display === "contents")
-      return { tipo: "pagina", sobra, falla: false };
-    const falta = Math.round(
-      d.scrollHeight - (marco.getBoundingClientRect().bottom + scrollY),
-    );
-    return { tipo: "pagina", sobra, falta, falla: falta > 4 };
-  }
+  const armazon = document.querySelector(".sytue-safe-workspace");
+  if (!armazon) return { tipo: "libre", sobra, falla: false };
+  if (armazon.matches("main")) return { tipo: "pagina", sobra, falla: false };
   // 4px: ni un redondeo ni medio borde alargan el documento.
   if (sobra <= 4) return { tipo: "fijo", sobra, falla: false };
 

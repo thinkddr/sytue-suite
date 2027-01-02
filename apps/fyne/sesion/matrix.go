@@ -31,6 +31,9 @@ func (s *Suite) MatrixBrowserReturn(ctx context.Context, start api.MatrixNativeA
 	if s.app == nil || s.esquemaPropio() != start.ReturnScheme() || !start.ForProduct(s.apex, start.Product()) {
 		return api.MatrixNativeCallback{}, api.ErrMatrixSSO
 	}
+	if err := ctx.Err(); err != nil {
+		return api.MatrixNativeCallback{}, err
+	}
 	flow := &matrixAuthorization{start: start, arrived: make(chan api.MatrixNativeCallback, 1)}
 	s.mu.Lock()
 	r := s.receptoresLocked()
@@ -48,7 +51,13 @@ func (s *Suite) MatrixBrowserReturn(ctx context.Context, start api.MatrixNativeA
 		s.mu.Unlock()
 	}()
 	opened := make(chan error, 1)
-	fyne.Do(func() { opened <- api.AbrirFuera(s.app, start.AuthorizeURL) })
+	fyne.Do(func() {
+		// El hilo de Fyne puede reanudarse después de que se cancelara
+		// este intento. Su receptor ya no espera la vuelta del navegador.
+		if ctx.Err() == nil {
+			opened <- api.AbrirFuera(s.app, start.AuthorizeURL)
+		}
+	})
 	select {
 	case err := <-opened:
 		if err != nil {

@@ -97,6 +97,7 @@ func prepare(ctx context.Context, pool *pg.Pool, source, target string) (string,
 // nadie en la organización resultante. Se descarta con sus certificados, que se
 // re-emitirán solos bajo la autoridad del destino al enviar el próximo correo.
 func TestMergePrepareDescartaLaAutoridadHuerfana(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := context.Background()
@@ -132,6 +133,7 @@ func TestMergePrepareDescartaLaAutoridadHuerfana(t *testing.T) {
 // no existe: descartar ahí sería tirar una autoridad válida y obligar a
 // redistribuir el ancla sin ninguna razón.
 func TestMergePrepareNoTocaNadaSiElDestinoNoTieneAutoridad(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := context.Background()
@@ -154,6 +156,7 @@ func TestMergePrepareNoTocaNadaSiElDestinoNoTieneAutoridad(t *testing.T) {
 // conexión de negocio lleva su `app.tenant` fijado, ve sus propias filas y puede
 // pedirle a la función que las borre.
 func TestMergePrepareSoloDentroDeUnaFusion(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := context.Background()

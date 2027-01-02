@@ -233,5 +233,77 @@ func TestElPanelEnsenaLosRangosEditables(t *testing.T) {
 	if len(textos) < 2 || !reflect.DeepEqual(textos[len(textos)-2:], quiero) {
 		t.Errorf("el panel de la hoja protegida dice %q", textos)
 	}
-	guarda(t, w.Canvas().Capture()) // con `SYTUE_CAPTURA`, el panel abierto
+	guardaLienzo(t, w.Canvas()) // con `SYTUE_CAPTURA`, el panel abierto
+}
+
+// TestProtegerDefineLosRangosEditables: con la hoja sin proteger, el rango y el correo se
+// convierten en una concesión a su `sub`; lo que no es un rango o no es nadie se dice y no se
+// añade; y dos personas en el mismo rango salen juntas, como en `doProtect`.
+func TestProtegerDefineLosRangosEditables(t *testing.T) {
+	lz := lienzoDePrueba()
+	gente := map[string]string{"ana@acme.eu": "sub-ana", "luis@acme.eu": "sub-luis"}
+	lz.PersonaPorCorreo = func(correo string, listo func(api.Persona, bool)) {
+		listo(api.Persona{ID: gente[correo], Email: correo}, gente[correo] != "")
+	}
+	ctx := &editor.Contexto{Tipo: editor.Hoja, Lienzo: lz}
+	cuerpo := lz.cuerpoDatos(ctx)
+	w := test.NewTempWindow(t, cuerpo)
+	w.Resize(fyne.NewSize(1400, 900))
+	botonDeCinta(cuerpo, "data.protectSheet").Tapped(nil)
+	panel := func() []fyne.CanvasObject { return todos(w.Canvas().Overlays().Top()) }
+	pulsar := func(rotulo string) {
+		t.Helper()
+		for _, o := range panel() {
+			if b, ok := o.(*editor.BotonPequeno); ok && b.Texto == rotulo {
+				if b.Inerte {
+					t.Fatalf("«%s» está apagado", rotulo)
+				}
+				b.Tapped(nil)
+				return
+			}
+		}
+		t.Fatalf("no hay «%s»", rotulo)
+	}
+	permitir := func(ref, correo string) {
+		t.Helper()
+		for _, o := range panel() {
+			if e, ok := o.(*ui.Entrada); ok {
+				switch e.Rotulo {
+				case "data.protect.rangeRef":
+					e.PonerTexto(ref)
+				case "data.protect.rangePerson":
+					e.PonerTexto(correo)
+				}
+			}
+		}
+		pulsar("data.protect.rangeAdd")
+	}
+	dice := func(texto string) bool {
+		for _, o := range panel() {
+			if p, ok := o.(*ui.Parrafo); ok && p.Texto == texto {
+				return true
+			}
+		}
+		return false
+	}
+	permitir("no es", "ana@acme.eu")
+	if !dice("data.protect.rangeBad") {
+		t.Error("un rango que no se lee se dice")
+	}
+	permitir("b2:d10", "nadie@acme.eu")
+	if !dice("data.protect.rangeUnknown") {
+		t.Error("un correo de nadie se dice")
+	}
+	permitir("$b$2:d10", "ana@acme.eu")
+	if !dice("B2:D10 · ana@acme.eu") || dice("data.protect.rangeUnknown") {
+		t.Fatal("la concesión no se enseña")
+	}
+	permitir("B2:D10", "luis@acme.eu")
+	permitir("F1", "luis@acme.eu")
+	guardaLienzo(t, w.Canvas()) // con `SYTUE_CAPTURA`, el panel abierto
+	pulsar("data.protectSheet")
+	quiero := []model.RangoEditable{{Ref: "B2:D10", Users: []string{"sub-ana", "sub-luis"}}, {Ref: "F1", Users: []string{"sub-luis"}}}
+	if p := lz.Libro.Proteccion(); p == nil || !reflect.DeepEqual(p.Ranges, quiero) {
+		t.Errorf("la hoja se protege con %+v", p)
+	}
 }

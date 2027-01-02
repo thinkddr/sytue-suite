@@ -8,6 +8,7 @@ import (
 )
 
 func TestSourceCursorCodecRejectsUnframedAndUnknownData(t *testing.T) {
+	t.Parallel()
 	for _, cursor := range []LegacySourceCursor{{}, {Kind: "member", ID: "one"}, {Kind: "email", ID: "composite:💾:key"}} {
 		encoded, err := EncodeSourceCursor(cursor)
 		if err != nil {

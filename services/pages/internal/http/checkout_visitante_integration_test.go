@@ -81,6 +81,7 @@ func checkout(r http.Handler, xff, cuerpo string) *httptest.ResponseRecorder {
 // 429. Detrás del túnel del piloto, donde toda petición trae la IP de un proxy nuestro, el
 // cubo no se aplica: sería un tope para todo el mundo a la vez.
 func TestElCheckoutSeLimitaPorVisitanteSoloConSuIPReal(t *testing.T) {
+	t.Parallel()
 	r, _, _ := tiendaPublica(t)
 	for i := 1; i <= 8; i++ {
 		if rec := checkout(r, "127.0.0.1", `{}`); rec.Code == http.StatusTooManyRequests {
@@ -103,6 +104,7 @@ func TestElCheckoutSeLimitaPorVisitanteSoloConSuIPReal(t *testing.T) {
 // WEB-06. Si la pasarela no llega a abrir el pago, el pedido recién creado no se queda
 // 35 minutos ocupando un hueco de la tienda con sus existencias reservadas.
 func TestUnCheckoutQueNoAbrePagoNoReservaNada(t *testing.T) {
+	t.Parallel()
 	r, super, sitio := tiendaPublica(t)
 	cuerpo := `{"checkout_token":"` + uuid.NewString() + `","items":[{"sku":"PAN-1","qty":2}],
 		"buyer":{"email":"comprador@example.test","name":"Comprador"},"shipping":{"method_id":"x"},

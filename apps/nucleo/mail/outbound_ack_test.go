@@ -31,6 +31,7 @@ func (c *lostSharedIndexACK) PutStorageObjectAt(ctx context.Context, target stor
 }
 
 func TestSharedPrivateOutboundRetiresOldMetadataACKAfterAnotherDeviceCanceled(t *testing.T) {
+	t.Parallel()
 	f := setupDrafts(t, "sent", "scheduled")
 	raw := revisionMIME(t, "Shared metadata ACK original")
 	transport := &outboundTransportFixture{raw: raw}

@@ -5,6 +5,7 @@ package notes
 
 import (
 	"net/url"
+	"slices"
 	"strings"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -90,6 +91,13 @@ func (p *Pantalla) AtenderEnlace(u *url.URL) bool {
 	return true
 }
 
+// PedirNueva es la acción «Nueva nota» del widget y del icono: la pregunta antes de crearla,
+// en cuanto se pueda escribir en el cuaderno. Va en el hilo de la interfaz.
+func (p *Pantalla) PedirNueva() {
+	p.entrante = &Entrante{Crear: true}
+	p.aplicarEntrante()
+}
+
 // topeAnotar es cuánto del texto se enseña al preguntar: es para reconocerlo, no para leerlo.
 const topeAnotar = 200
 
@@ -138,6 +146,18 @@ func (p *Pantalla) aplicarEntrante() {
 		p.aplicarTexto(e.texto)
 		return
 	}
+	conocido := slices.ContainsFunc(p.cuadernos, func(c Cuaderno) bool { return c.ID == e.Cuaderno })
+	if e.Cuaderno != "" && !conocido && e.Vinculo == "" && !e.Crear {
+		// Puede ser de después de que se leyera la lista —el aviso de una nota recién
+		// compartida—: se busca otra vez, y si no está se dice.
+		h, ancla := api.NoteHit{ID: e.Nota, NotebookID: e.Cuaderno}, e.Ancla
+		p.entrante = nil
+		p.conCuaderno(e.Cuaderno, func(Cuaderno) {
+			p.ancla = ancla
+			p.abrirResultado(h)
+		})
+		return
+	}
 	if e.Cuaderno != "" || e.Nota != "" {
 		destino := p.activo
 		for _, c := range p.cuadernos {
@@ -155,6 +175,8 @@ func (p *Pantalla) aplicarEntrante() {
 		}
 		p.vista = VistaCuaderno
 		if e.Nota != "" {
+			p.dia.vista, p.lote, p.fueraDelTablero = VistaDia, nil, true
+			p.llegarA(e.Nota)
 			p.abrirNota(e.Nota)
 		}
 		e.Cuaderno, e.Nota = "", ""

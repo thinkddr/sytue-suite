@@ -126,55 +126,37 @@ func (s *Server) handleAdminDeleteLogo(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// ejeDeApariencia es un valor por defecto de la organización que la web pinta con
-// un atributo en la raíz: el color (ADR 0071) y la forma. Los dos se fijan, se
-// validan y se auditan igual; lo único que cambia es el nombre y la lista.
-type ejeDeApariencia struct {
-	// nombre es la clave del JSON, la columna de `organizations` y el sufijo de la
-	// entrada de auditoría.
-	nombre string
-	// valores es lo que el dominio acepta.
-	valores []string
-}
-
-var (
-	ejeColor = ejeDeApariencia{nombre: "color", valores: domain.OrgColors}
-	ejeForma = ejeDeApariencia{nombre: "forma", valores: domain.OrgFormas}
-)
-
-// handleAdminPutApariencia — PUT /api/v1/admin/org/{color,forma} — lo que ve quien
-// no ha elegido lo suyo.
+// handleAdminPutColor — PUT /api/v1/admin/org/color — el color de la suite (ADR 0071)
+// que ve quien no ha elegido el suyo.
 //
 // No cambia la elección de nadie: la de cada persona vive en su navegador y manda
-// sobre esta. Llega a la plantilla con el siguiente token de cada uno —los claims
-// `org_color` y `org_forma`—, no al instante: la apariencia no justifica invalidar
-// sesiones.
-func (s *Server) handleAdminPutApariencia(eje ejeDeApariencia) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		org, err := s.activeOrg(r)
-		if err != nil {
-			httpx.Fail(w, r, err)
-			return
-		}
-		var req map[string]string
-		if err := httpx.DecodeJSON(w, r, &req); err != nil {
-			httpx.Fail(w, r, err)
-			return
-		}
-		valor := req[eje.nombre]
-		if !slices.Contains(eje.valores, valor) {
-			httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage("Unknown "+eje.nombre+"."))
-			return
-		}
-		ctx := r.Context()
-		if err := s.store.GuardarApariencia(ctx, nil, org.ID, eje.nombre, valor); err != nil {
-			httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
-			return
-		}
-		c, _ := claimsFrom(ctx)
-		_ = s.store.Audit(ctx, nil, auditEntry(c.Subject, org.ID, "org.branding."+eje.nombre, valor, r))
-		httpx.JSON(w, r, http.StatusOK, map[string]string{eje.nombre: valor})
+// sobre esta. Llega a la plantilla con el siguiente token de cada uno —el claim
+// `org_color`—, no al instante: la apariencia no justifica invalidar sesiones.
+func (s *Server) handleAdminPutColor(w http.ResponseWriter, r *http.Request) {
+	org, err := s.activeOrg(r)
+	if err != nil {
+		httpx.Fail(w, r, err)
+		return
 	}
+	var req struct {
+		Color string `json:"color"`
+	}
+	if err := httpx.DecodeJSON(w, r, &req); err != nil {
+		httpx.Fail(w, r, err)
+		return
+	}
+	if !slices.Contains(domain.OrgColors, req.Color) {
+		httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage("Unknown color."))
+		return
+	}
+	ctx := r.Context()
+	if err := s.store.GuardarColor(ctx, nil, org.ID, req.Color); err != nil {
+		httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
+		return
+	}
+	c, _ := claimsFrom(ctx)
+	_ = s.store.Audit(ctx, nil, auditEntry(c.Subject, org.ID, "org.branding.color", req.Color, r))
+	httpx.JSON(w, r, http.StatusOK, map[string]string{"color": req.Color})
 }
 
 // handleLogoPublico — GET /branding/{slug}/logo.png — el logo, sin sesión.

@@ -205,6 +205,8 @@ type importedComment struct {
 	Resolved bool   `json:"resolved"`
 	// Cell es la celda de un comentario de una hoja (.xlsx/.ods): su ancla.
 	Cell *celdaImportada `json:"cell,omitempty"`
+	// Slide es la diapositiva de un comentario traído de otra presentación: su ancla.
+	Slide string `json:"slide,omitempty"`
 }
 
 // celdaImportada es el ancla de un comentario de una celda: la hoja (su id) y la identidad de su
@@ -301,6 +303,8 @@ func (h *Handler) guardarImportado(r *http.Request, sub string, c importedCommen
 		anchor["mark"] = c.ID
 	} else if celda := anclaDeCelda(c.Cell); celda != nil && c.ParentID == "" {
 		anchor = celda
+	} else if diapo := ancla.DeDiapo(c.Slide, c.Quote); diapo != nil && c.ParentID == "" {
+		anchor = diapo
 	}
 	p.Anchor, _ = json.Marshal(anchor)
 	saved, err := h.store.CreateComment(r.Context(), p)

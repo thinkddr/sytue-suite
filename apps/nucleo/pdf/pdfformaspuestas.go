@@ -32,7 +32,15 @@ const (
 	maxGrosorDeForma = 1000
 	// maxEstadoDeTodas acota lo que se repite para dibujar aparte todas las de un cambio.
 	maxEstadoDeTodas = 32 << 20
+	// maxSegmentosDeTrazado acota cuántos segmentos se exponen o editan en un trazado.
+	maxSegmentosDeTrazado = 200
 )
+
+// SegmentoDeTrazado es un paso del trazado de una forma, en puntos de la página.
+type SegmentoDeTrazado struct {
+	Op     string       `json:"op"`
+	Puntos [][2]float64 `json:"puntos,omitempty"`
+}
 
 // lectorDeObjetos recorre una página y junta sus imágenes y, si se piden, sus formas.
 type lectorDeObjetos struct {
@@ -80,7 +88,7 @@ func (t *lectorDeObjetos) leer(n *nivelDeContenido, inicial estadoG) {
 
 // cambiaElColor son los operadores que se siguen para saber cómo se pinta una forma.
 var cambiaElColor = map[string]bool{
-	"q": true, "Q": true, "cm": true, "w": true, "gs": true, "g": true, "G": true, "rg": true, "RG": true, "k": true, "K": true,
+	"q": true, "Q": true, "cm": true, "w": true, "J": true, "j": true, "M": true, "gs": true, "g": true, "G": true, "rg": true, "RG": true, "k": true, "K": true,
 	"cs": true, "CS": true, "sc": true, "SC": true, "scn": true, "SCN": true,
 }
 
@@ -131,7 +139,10 @@ func (t *lectorDeObjetos) dibujo(k int, r *lecturaDeNivel) {
 	if im, ok := t.n.imagen(k, r.estado()); ok {
 		t.juntos.imagenes++
 		if t.juntos.imagenes <= maxImagenesPorPagina {
-			im.ID, im.Fija, im.Opacidad = textoDeCamino(suyo), !r.sePuedeRepetir(), opacidadDe(t.e.estado.alfaRelleno)
+			im.ID, im.Fija, im.RecortadaConTexto, im.Opacidad = textoDeCamino(suyo), !r.sePuedeRepetir(), r.recortadaConTexto(), opacidadDe(t.e.estado.alfaRelleno)
+			if t.formas && im.EsMascara {
+				im.Relleno = colorDeForma(t.e.estado.relleno, t.e.estado.patRelleno)
+			}
 			t.juntos.todos = append(t.juntos.todos, im)
 		}
 		return
@@ -163,7 +174,10 @@ func opacidadDe(alfa float64) *float64 {
 // forma es la que pinta el operador k; falso si no se ve nada de ella.
 func (t *lectorDeObjetos) forma(k int, r *lecturaDeNivel) (ObjetoDePagina, bool) {
 	s := r.estado()
-	f := ObjetoDePagina{ID: textoDeCamino(append(slices.Clip(t.camino), k)), Tipo: tipoDegradado, Fija: !r.sePuedeRepetir()}
+	f := ObjetoDePagina{
+		ID: textoDeCamino(append(slices.Clip(t.camino), k)), Tipo: tipoDegradado,
+		Fija: !r.sePuedeRepetir(), RecortadaConTexto: r.recortadaConTexto(),
+	}
 	o := t.n.ops[k]
 	caja, dibujo := s.recorte.caja, t.n.contenido[o.ini:o.fin]
 	st := &t.e.estado
@@ -177,18 +191,18 @@ func (t *lectorDeObjetos) forma(k int, r *lecturaDeNivel) (ObjetoDePagina, bool)
 		if pide.relleno {
 			f.Relleno = colorDeForma(st.relleno, st.patRelleno)
 		}
-		medio := [2]float64{}
 		if pide.trazo {
 			f.Trazo = colorDeForma(st.trazo, st.patTrazo)
 			f.Grosor = math.Round(st.grosor*escalaDe(s.ctm)*1000) / 1000
-			medio = [2]float64{st.grosor / 2 * math.Hypot(s.ctm[0], s.ctm[2]), st.grosor / 2 * math.Hypot(s.ctm[1], s.ctm[3])}
 		}
 		var hay bool
 		if caja, hay = t.n.cajaPintada(r.trazado, k, s.ctm); !hay {
 			return f, false
 		}
 		f.dibuja = t.n.esDibujo(r.trazado, k, s.ctm, caja)
-		caja = ensanchada(caja, medio)
+		if pide.trazo {
+			caja = t.n.cajaConInglete(caja, r.trazado, k, s.ctm, pide.cierra, st.grosor, st.union, st.limite)
+		}
 		dibujo = t.n.contenido[t.n.ops[r.trazado].ini:o.fin]
 	}
 	f.Rect = cajaComun(caja, s.recorte.caja)
@@ -198,6 +212,9 @@ func (t *lectorDeObjetos) forma(k int, r *lecturaDeNivel) (ObjetoDePagina, bool)
 	f.esquinas = puntasDeCaja(caja)
 	if o.op != "sh" { // un degradado llena su recorte: sin él no acaba en ningún sitio
 		f.destapada(s.recorte)
+		if !f.Fija {
+			f.Trazado = t.n.trazadoDeForma(r.trazado, k, s.ctm)
+		}
 	}
 	f.huella = sha256.Sum256(fmt.Appendf(slices.Clone(dibujo), " %s %s %g", f.Relleno, f.Trazo, f.Grosor))
 	return f, true
@@ -261,6 +278,163 @@ func (n *nivelDeContenido) cajaPintada(desde, hasta int, m matriz) ([4]float64, 
 		}
 	}
 	return c, c[0] <= c[2]
+}
+
+// trazadoDeForma convierte los operadores del trazado [desde, hasta) a pasos normalizados
+// (m, l, c, h) en coordenadas de la página. Devuelve nil si supera maxSegmentosDeTrazado.
+func (n *nivelDeContenido) trazadoDeForma(desde, hasta int, m matriz) []SegmentoDeTrazado {
+	lt := lectorDeTrazado{
+		n:   n,
+		m:   m,
+		out: make([]SegmentoDeTrazado, 0, min(hasta-desde, maxSegmentosDeTrazado)),
+	}
+	for _, o := range n.ops[desde:hasta] {
+		if !lt.paso(o) {
+			return nil
+		}
+	}
+	if len(lt.out) == 0 {
+		return nil
+	}
+	return lt.out
+}
+
+type lectorDeTrazado struct {
+	n            *nivelDeContenido
+	m            matriz
+	out          []SegmentoDeTrazado
+	aqui, inicio [2]float64
+	hayAqui      bool
+}
+
+func (lt *lectorDeTrazado) paso(o opDeContenido) bool {
+	if o.op == "h" {
+		if !lt.hayAqui {
+			return true
+		}
+		lt.aqui = lt.inicio
+		lt.out = append(lt.out, SegmentoDeTrazado{Op: "h"})
+		return len(lt.out) <= maxSegmentosDeTrazado
+	}
+	espera, ok := operandosDeTrazado[o.op]
+	if !ok {
+		return true
+	}
+	v := lt.n.numeros(o)
+	if len(v) < espera {
+		return true
+	}
+	v = v[len(v)-espera:]
+	switch o.op {
+	case "m":
+		var p [2]float64
+		p[0], p[1] = puntoEn(lt.m, v[0], v[1])
+		lt.aqui, lt.inicio, lt.hayAqui = p, p, true
+		lt.out = append(lt.out, SegmentoDeTrazado{Op: "m", Puntos: [][2]float64{p}})
+	case "l":
+		if !lt.hayAqui {
+			return true
+		}
+		var p [2]float64
+		p[0], p[1] = puntoEn(lt.m, v[0], v[1])
+		lt.aqui = p
+		lt.out = append(lt.out, SegmentoDeTrazado{Op: "l", Puntos: [][2]float64{p}})
+	case "c", "v", "y":
+		if !lt.hayAqui {
+			return true
+		}
+		var ps [3][2]float64
+		for i := 0; i+1 < len(v); i += 2 {
+			ps[i/2][0], ps[i/2][1] = puntoEn(lt.m, v[i], v[i+1])
+		}
+		a, b, fin := guiasDeCurva(o.op, lt.aqui, ps)
+		lt.aqui = fin
+		lt.out = append(lt.out, SegmentoDeTrazado{Op: "c", Puntos: [][2]float64{a, b, fin}})
+	case "re":
+		return lt.rectangulo(v[0], v[1], v[2], v[3])
+	}
+	return len(lt.out) <= maxSegmentosDeTrazado
+}
+
+func (lt *lectorDeTrazado) rectangulo(x, y, w, h float64) bool {
+	if len(lt.out)+5 > maxSegmentosDeTrazado {
+		return false
+	}
+	var c0, c1, c2, c3 [2]float64
+	c0[0], c0[1] = puntoEn(lt.m, x, y)
+	c1[0], c1[1] = puntoEn(lt.m, x+w, y)
+	c2[0], c2[1] = puntoEn(lt.m, x+w, y+h)
+	c3[0], c3[1] = puntoEn(lt.m, x, y+h)
+	lt.aqui, lt.inicio, lt.hayAqui = c0, c0, true
+	lt.out = append(lt.out,
+		SegmentoDeTrazado{Op: "m", Puntos: [][2]float64{c0}},
+		SegmentoDeTrazado{Op: "l", Puntos: [][2]float64{c1}},
+		SegmentoDeTrazado{Op: "l", Puntos: [][2]float64{c2}},
+		SegmentoDeTrazado{Op: "l", Puntos: [][2]float64{c3}},
+		SegmentoDeTrazado{Op: "h"},
+	)
+	return true
+}
+
+func puntoValidoDeTrazado(p [2]float64) bool {
+	return math.Abs(p[0]) < 1e6 && math.Abs(p[1]) < 1e6
+}
+
+func validarTrazado(trazado []SegmentoDeTrazado) error {
+	if len(trazado) > maxSegmentosDeTrazado {
+		return inputError("The path has too many segments.")
+	}
+	hayInicio, dibuja := false, false
+	for _, seg := range trazado {
+		switch seg.Op {
+		case "m":
+			if len(seg.Puntos) != 1 || !puntoValidoDeTrazado(seg.Puntos[0]) {
+				return inputError("The path is not valid.")
+			}
+			hayInicio = true
+		case "l":
+			if !hayInicio || len(seg.Puntos) != 1 || !puntoValidoDeTrazado(seg.Puntos[0]) {
+				return inputError("The path is not valid.")
+			}
+			dibuja = true
+		case "c":
+			if !hayInicio || len(seg.Puntos) != 3 {
+				return inputError("The path is not valid.")
+			}
+			for _, p := range seg.Puntos {
+				if !puntoValidoDeTrazado(p) {
+					return inputError("The path is not valid.")
+				}
+			}
+			dibuja = true
+		case "h":
+			if !hayInicio || len(seg.Puntos) != 0 {
+				return inputError("The path is not valid.")
+			}
+		default:
+			return inputError("The path is not valid.")
+		}
+	}
+	if !dibuja {
+		return inputError("The path needs at least one line or curve.")
+	}
+	return nil
+}
+
+func escribirTrazadoLocal(trazado []SegmentoDeTrazado, inv matriz) string {
+	var b strings.Builder
+	for _, seg := range trazado {
+		for _, p := range seg.Puntos {
+			x, y := puntoEn(inv, p[0], p[1])
+			b.WriteString(numPDFDecimales(x, 6))
+			b.WriteByte(' ')
+			b.WriteString(numPDFDecimales(y, 6))
+			b.WriteByte(' ')
+		}
+		b.WriteString(seg.Op)
+		b.WriteByte(' ')
+	}
+	return b.String()
 }
 
 // esDibujo dice si el trazado tiene curvas o lados sesgados y no llena su caja: un recuadro de
@@ -353,7 +527,7 @@ func cajaDeCurva(p, a, b, q [2]float64) [4]float64 {
 }
 
 func raicesDeCuadratica(a, b, c float64) []float64 {
-	if math.Abs(a) < 1e-12 {
+	if math.Abs(a) <= 1e-12*max(1, math.Abs(b), math.Abs(c)) {
 		if b == 0 {
 			return nil
 		}
@@ -363,8 +537,139 @@ func raicesDeCuadratica(a, b, c float64) []float64 {
 	if d < 0 {
 		return nil
 	}
-	d = math.Sqrt(d)
-	return []float64{(-b + d) / (2 * a), (-b - d) / (2 * a)}
+	sd := math.Sqrt(d)
+	if b == 0 {
+		return []float64{sd / (2 * a), -sd / (2 * a)}
+	}
+	q := -0.5 * (b + math.Copysign(sd, b))
+	return []float64{q / a, c / q}
+}
+
+func dirUnitario(a, b [2]float64) ([2]float64, bool) {
+	dx, dy := b[0]-a[0], b[1]-a[1]
+	l := math.Hypot(dx, dy)
+	if l < 1e-9 {
+		return [2]float64{}, false
+	}
+	return [2]float64{dx / l, dy / l}, true
+}
+
+func dirCurvaCubica(p0, p1, p2, p3 [2]float64) (out, in [2]float64, okO, okI bool) {
+	if out, okO = dirUnitario(p0, p1); !okO {
+		if out, okO = dirUnitario(p0, p2); !okO {
+			out, okO = dirUnitario(p0, p3)
+		}
+	}
+	if in, okI = dirUnitario(p2, p3); !okI {
+		if in, okI = dirUnitario(p1, p3); !okI {
+			in, okI = dirUnitario(p0, p3)
+		}
+	}
+	return out, in, okO, okI
+}
+
+type trazadorInglete struct {
+	caja                             [4]float64
+	m                                matriz
+	hw, limite                       float64
+	inicio, aqui, primeroOut, prevIn [2]float64
+	hayInicio, hayPrimero, tienePrev bool
+}
+
+func (t *trazadorInglete) inglete(v, d1, d2 [2]float64) {
+	cruz := d1[0]*d2[1] - d1[1]*d2[0]
+	if math.Abs(cruz) < 1e-6 {
+		return
+	}
+	lado := 1.0
+	if cruz > 0 {
+		lado = -1
+	}
+	sx := (-d1[1] - d2[1]) * t.hw * lado
+	sy := (d1[0] + d2[0]) * t.hw * lado
+	l2 := sx*sx + sy*sy
+	if l2 <= 1e-12 || t.limite > 0 && 2*t.hw/math.Sqrt(l2) > t.limite {
+		return
+	}
+	k := 2 * t.hw * t.hw / l2
+	px, py := puntoEn(t.m, v[0]+sx*k, v[1]+sy*k)
+	t.caja = cajaQueJunta(t.caja, [4]float64{px, py, px, py})
+}
+
+func (t *trazadorInglete) agregar(v, out, in [2]float64, okO, okI bool) {
+	if t.tienePrev && okO {
+		t.inglete(v, t.prevIn, out)
+	}
+	if !t.hayPrimero && okO {
+		t.primeroOut, t.hayPrimero = out, true
+	}
+	if okI {
+		t.prevIn, t.tienePrev = in, true
+	}
+}
+
+func (t *trazadorInglete) cerrar() {
+	if !t.hayInicio {
+		return
+	}
+	if d, ok := dirUnitario(t.aqui, t.inicio); ok {
+		t.agregar(t.aqui, d, d, true, true)
+		t.aqui = t.inicio
+	}
+	if t.tienePrev && t.hayPrimero {
+		t.inglete(t.inicio, t.prevIn, t.primeroOut)
+	}
+	t.hayInicio, t.hayPrimero, t.tienePrev = false, false, false
+}
+
+func (t *trazadorInglete) curva(a, b, fin [2]float64) {
+	out, in, okO, okI := dirCurvaCubica(t.aqui, a, b, fin)
+	t.agregar(t.aqui, out, in, okO, okI)
+	t.aqui = fin
+}
+
+func (t *trazadorInglete) paso(op string, v []float64) {
+	switch {
+	case op == "m" && len(v) >= 2:
+		t.inicio, t.aqui = [2]float64{v[0], v[1]}, [2]float64{v[0], v[1]}
+		t.hayInicio, t.hayPrimero, t.tienePrev = true, false, false
+	case op == "l" && len(v) >= 2 && t.hayInicio:
+		p := [2]float64{v[0], v[1]}
+		if d, ok := dirUnitario(t.aqui, p); ok {
+			t.agregar(t.aqui, d, d, true, true)
+		}
+		t.aqui = p
+	case op == "c" && len(v) >= 6 && t.hayInicio:
+		t.curva([2]float64{v[0], v[1]}, [2]float64{v[2], v[3]}, [2]float64{v[4], v[5]})
+	case op == "v" && len(v) >= 4 && t.hayInicio:
+		t.curva(t.aqui, [2]float64{v[0], v[1]}, [2]float64{v[2], v[3]})
+	case op == "y" && len(v) >= 4 && t.hayInicio:
+		fin := [2]float64{v[2], v[3]}
+		t.curva([2]float64{v[0], v[1]}, fin, fin)
+	case op == "h":
+		t.cerrar()
+	case op == "re" && len(v) >= 4:
+		t.hayInicio, t.hayPrimero, t.tienePrev = false, false, false
+	}
+}
+
+// cajaConInglete ensancha la caja de un trazado con su medio grosor y con las
+// puntas de los ingletes (§8.5.3.1): en ángulos agudos entre rectas o curvas,
+// el pico sobresale hasta `limite` veces el medio grosor.
+func (n *nivelDeContenido) cajaConInglete(caja [4]float64, desde, hasta int, m matriz, cierra bool, grosor float64, union int, limite float64) [4]float64 {
+	hw := grosor / 2
+	caja = ensanchada(caja, [2]float64{hw * math.Hypot(m[0], m[2]), hw * math.Hypot(m[1], m[3])})
+	if hw <= 0 || union != 0 {
+		return caja
+	}
+	t := trazadorInglete{caja: caja, m: m, hw: hw, limite: limite}
+	for i := desde; i < hasta; i++ {
+		t.paso(n.ops[i].op, n.numeros(n.ops[i]))
+	}
+	if cierra && t.hayInicio {
+		t.cerrar()
+	}
+	return t.caja
 }
 
 // --- Cambiarlas -------------------------------------------------------------------
@@ -473,15 +778,15 @@ func (ed *editorDeContenido) formaCambiada(n *nivelCambiado, k int, r *lecturaDe
 	}
 	cuerpo, estado := string(n.contenido[o.ini:o.fin]), ""
 	if o.op != "sh" {
-		var pide pintado
-		if estado, pide = c.aspecto.aplicado(comoSePinta(o.op), s.ctm); !pide.relleno && !pide.trazo {
-			return nil, inputError("A shape needs a fill or a line. Remove it instead.")
+		var err error
+		if estado, cuerpo, err = n.cuerpoDeForma(desde, k, s.ctm, c, o.op); err != nil {
+			return nil, err
 		}
-		cuerpo = n.trazadoSinRecorte(desde, k) + pide.operador()
 	}
 	p := dibujoNuevo{mover: c.mover, orden: c.orden}
-	p.aparte = c.orden != "" || c.mover != identidad && (o.op == "sh" || !r.deja(caja, comoSePinta(o.op).trazo, c.mover))
-	p.destapar(r, c, r.conSuLinea(caja, o.op != "sh" && comoSePinta(o.op).trazo))
+	cajaConLinea := n.cajaDeFormaConLinea(caja, desde, k, r)
+	p.aparte = c.orden != "" || c.mover != identidad && (o.op == "sh" || !r.dejaCaja(cajaConLinea, c.mover))
+	p.destapar(r, c, cajaConLinea)
 	// Un motivo no se mueve con lo que rellena, salvo dentro de un formulario que se mueve.
 	if c.mover != identidad && (!p.aparte || n.st == nil) {
 		estado = ed.motivosMovidos(n, r, c) + estado
@@ -499,24 +804,38 @@ func (ed *editorDeContenido) formaCambiada(n *nivelCambiado, k int, r *lecturaDe
 	return append([]dibujoNuevo{p}, recorte...), nil
 }
 
-// deja dice si lo que recorta no toca a la forma que se pinta en esa caja, con su línea si la lleva, ni
-// donde está ni donde va.
-func (r *lecturaDeNivel) deja(caja [4]float64, conLinea bool, mover matriz) bool {
-	s, esquinas := r.estado(), puntasDeCaja(r.conSuLinea(caja, conLinea))
+func (n *nivelDeContenido) cuerpoDeForma(desde, k int, m matriz, c *cambioDeOperador, op string) (estado, cuerpo string, err error) {
+	estado, pide := c.aspecto.aplicado(comoSePinta(op), m)
+	if !pide.relleno && !pide.trazo {
+		return "", "", inputError("A shape needs a fill or a line. Remove it instead.")
+	}
+	if len(c.trazado) > 0 {
+		inv, ok := m.inversa()
+		if !ok {
+			return "", "", errObjetoPerdido
+		}
+		return estado, escribirTrazadoLocal(c.trazado, inv) + pide.operador(), nil
+	}
+	return estado, n.trazadoSinRecorte(desde, k) + pide.operador(), nil
+}
+
+func (n *nivelDeContenido) cajaDeFormaConLinea(caja [4]float64, desde, k int, r *lecturaDeNivel) [4]float64 {
+	if op := n.ops[k].op; op != "sh" {
+		if p0 := comoSePinta(op); p0.trazo {
+			return n.cajaConInglete(caja, desde, k, r.estado().ctm, p0.cierra, r.grosor(), r.union(), r.limite())
+		}
+	}
+	return caja
+}
+
+// dejaCaja dice si lo que recorta no toca a esa caja, ni donde está ni donde va.
+func (r *lecturaDeNivel) dejaCaja(caja [4]float64, mover matriz) bool {
+	s, esquinas := r.estado(), puntasDeCaja(caja)
 	nuevas := esquinas
 	for i, q := range esquinas {
 		nuevas[i][0], nuevas[i][1] = puntoEn(mover, q[0], q[1])
 	}
 	return s.recorte.deja(esquinas) && s.recorte.deja(nuevas)
-}
-
-// conSuLinea es la caja con lo que sobresale la línea, si la lleva.
-func (r *lecturaDeNivel) conSuLinea(caja [4]float64, conLinea bool) [4]float64 {
-	s, medio := r.estado(), 0.0
-	if conLinea {
-		medio = r.grosor() / 2
-	}
-	return ensanchada(caja, [2]float64{medio * math.Hypot(s.ctm[0], s.ctm[2]), medio * math.Hypot(s.ctm[1], s.ctm[3])})
 }
 
 // trazadoSinRecorte son los operadores [desde, hasta) sin los que recortan.
@@ -531,19 +850,26 @@ func (n *nivelDeContenido) trazadoSinRecorte(desde, hasta int) string {
 	return b.String()
 }
 
-// grosor es el ancho de línea vigente, en unidades de aquí. El de un estado gráfico con
-// nombre no se mira: casi ninguno lo lleva.
-func (r *lecturaDeNivel) grosor() float64 {
+// valorDeEstado lee el último operador numérico de esa clase vigente en la pila.
+func (r *lecturaDeNivel) valorDeEstado(clase string, porDefecto float64) float64 {
 	for i := len(r.pila) - 1; i >= 0; i-- {
-		if j, ok := r.pila[i].vigentes["w"]; ok {
+		if j, ok := r.pila[i].vigentes[clase]; ok {
 			t := r.pila[i].repetir[j]
 			if v := r.n.numeros(opDeContenido{ini: t.ini, fin: t.fin}); len(v) > 0 {
 				return v[len(v)-1]
 			}
 		}
 	}
-	return 1
+	return porDefecto
 }
+
+// grosor es el ancho de línea vigente, en unidades de aquí. El de un estado gráfico con
+// nombre no se mira: casi ninguno lo lleva.
+func (r *lecturaDeNivel) grosor() float64 { return r.valorDeEstado("w", 1) }
+
+func (r *lecturaDeNivel) union() int { return int(r.valorDeEstado("j", 0)) }
+
+func (r *lecturaDeNivel) limite() float64 { return r.valorDeEstado("M", 10) }
 
 // motivosMovidos vuelve a elegir los motivos con los que se pinta la forma, llevados con
 // ella: un motivo está fijo en la página, no en lo que rellena (§8.7.2).

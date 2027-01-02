@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"image/draw"
 	"io"
 	"math"
 	"strings"
@@ -26,7 +27,7 @@ import (
 
 func TestMain(m *testing.M) {
 	test.NewApp().Settings().SetTheme(tema.Sytue{})
-	tema.FormaDeLosGuardianes()
+	tema.SistemaDeLosGuardianes()
 	m.Run()
 }
 
@@ -544,5 +545,20 @@ func TestRasterizarSVGPintaUnSVGAjeno(t *testing.T) {
 	}
 	if grueso != 4 {
 		t.Errorf("el trazo de 2 unidades a escala ×2 ocupa %d filas y deberían ser 4", grueso)
+	}
+}
+
+// El atajo da, punto por punto, lo mismo que `draw.Draw`: con todas las parejas de color y
+// opacidad que caben en un punto.
+func TestSinPremultiplicarEsElDeLaBiblioteca(t *testing.T) {
+	im := image.NewRGBA(image.Rect(0, 0, 256, 256))
+	for i := range 256 * 256 {
+		c, a := uint8(i%256), uint8(i/256) //nolint:gosec // los dos caben: es el recorrido
+		copy(im.Pix[4*i:], []uint8{c, 255 - c, c / 2, a})
+	}
+	quiero := image.NewNRGBA(im.Bounds())
+	draw.Draw(quiero, im.Bounds(), im, image.Point{}, draw.Src)
+	if !bytes.Equal(sinPremultiplicar(im).Pix, quiero.Pix) {
+		t.Error("no sale lo mismo que con draw.Draw")
 	}
 }

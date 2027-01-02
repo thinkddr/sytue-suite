@@ -1,0 +1,97 @@
+{
+  "desde": [
+    { "origen": [0.5, 0.5], "p": [0.1, 0.12345], "desfase": [0.4, 0.3766], "pivote": [0.1, 0.1235] },
+    { "origen": [1.2, 0.5], "p": [0.1, 0.1], "desfase": [1, 0.4], "pivote": [0.1, 0.1] }
+  ],
+  "params": [
+    { "tipo": "clonar", "mandos": {}, "pivote": [0.2, 0.3], "params": {} },
+    {
+      "tipo": "clonar",
+      "mandos": { "giro": 30, "espejoh": 1, "solotextura": 1 },
+      "pivote": [0.2, 0.3],
+      "params": { "giro": 30, "espejoh": 1, "x": 0.2, "y": 0.3 }
+    },
+    {
+      "tipo": "corregir",
+      "mandos": { "escala": 2, "solotextura": 1, "transparente": 1 },
+      "pivote": null,
+      "params": { "escala": 2, "solotextura": 1, "transparente": 1 }
+    },
+    { "tipo": "corregir", "mandos": { "solotextura": 1 }, "pivote": [0.2, 0.3], "params": { "solotextura": 1 } }
+  ],
+  "sitios": [
+    { "mandos": {}, "p": [0.35, 0.5], "queda": [0.55, 0.6] },
+    { "mandos": { "giro": 90 }, "p": [0.35, 0.5], "queda": [0.45, 0.4667] },
+    { "mandos": { "giro": 90 }, "p": [0.25, 0.8], "queda": [0.675, 0.6] },
+    { "mandos": { "escala": 2 }, "p": [0.35, 0.8], "queda": [0.5, 0.75] },
+    { "mandos": { "giro": 90, "escala": 2, "espejov": 1 }, "p": [0.35, 0.5], "queda": [0.45, 0.6667] },
+    { "mandos": { "espejoh": 1 }, "p": [0.35, 0.5], "queda": [0.35, 0.6] }
+  ],
+  "parches": [
+    {
+      "paso": { "tipo": "corregir", "params": { "dx": 0.9, "dy": 0 }, "mascara": { "tipo": "pincel", "trazos": [{ "radio": 0, "dureza": 0, "puntos": [0.1, 0.1, 0.3, 0.1, 0.3, 0.3] }] } },
+      "d": [0.2, 0.05],
+      "copiando": false,
+      "queda": { "tipo": "corregir", "params": { "dx": 1, "dy": 0.05 }, "mascara": { "tipo": "pincel", "trazos": [{ "radio": 0, "dureza": 0, "puntos": [0.1, 0.1, 0.3, 0.1, 0.3, 0.3] }] } }
+    },
+    {
+      "paso": { "tipo": "corregir", "params": { "dx": 0, "dy": 0, "giro": 10, "x": 0.2, "y": 0.2 }, "mascara": { "tipo": "pincel", "trazos": [{ "radio": 0, "dureza": 0, "puntos": [0.1, 0.1, 0.3, 0.1, 0.3, 0.3] }] } },
+      "d": [0.2, -0.05],
+      "copiando": true,
+      "queda": { "tipo": "corregir", "params": { "dx": -0.2, "dy": 0.05, "giro": 10, "x": 0.4, "y": 0.15 }, "mascara": { "tipo": "pincel", "trazos": [{ "radio": 0, "dureza": 0, "puntos": [0.3, 0.05, 0.5, 0.05, 0.5, 0.25] }] } }
+    },
+    {
+      "paso": { "tipo": "corregir", "params": { "dx": 0, "dy": 0 }, "mascara": { "tipo": "compuesta", "partes": [{ "tipo": "pincel", "trazos": [{ "radio": 0, "dureza": 0, "puntos": [0.1, 0.1, 0.3, 0.1, 0.3, 0.3] }] }, { "tipo": "luces", "op": "cortar" }] } },
+      "d": [0.1, 0],
+      "copiando": true,
+      "queda": { "tipo": "corregir", "params": { "dx": -0.1, "dy": 0 }, "mascara": { "tipo": "compuesta", "partes": [{ "tipo": "pincel", "trazos": [{ "radio": 0, "dureza": 0, "puntos": [0.2, 0.1, 0.4, 0.1, 0.4, 0.3] }] }, { "tipo": "luces", "op": "cortar" }] } }
+    },
+    {
+      "paso": { "tipo": "corregir", "params": { "dx": 0, "dy": 0 }, "mascara": { "tipo": "pincel", "trazos": [{ "radio": 0, "dureza": 0, "puntos": [0.1, 0.1, 0.3, 0.1, 0.3, 0.3] }] } },
+      "d": [1.3, 0],
+      "copiando": true,
+      "queda": { "tipo": "corregir", "params": { "dx": -1, "dy": 0 }, "mascara": { "tipo": "pincel", "trazos": [{ "radio": 0, "dureza": 0, "puntos": [1.4, 0.1, 1.6, 0.1, 1.6, 0.3] }] } }
+    }
+  ],
+  "cogidos": [
+    { "en": [0.25, 0.15], "si": true },
+    { "en": [0.12, 0.28], "si": false },
+    { "en": [0.65, 0.15], "si": true },
+    { "en": [0.45, 0.15], "si": false },
+    { "en": [0.25, 0.15], "radio": 0.05, "si": false },
+    { "en": [0.25, 0.15], "tipo": "clonar", "si": false }
+  ],
+  "mismos": [
+    { "a": { "tipo": "dedo", "params": { "fuerza": 0.5, "opacidad": 0.3 } }, "b": { "tipo": "dedo", "params": { "fuerza": 0.5 } }, "si": true },
+    { "a": { "tipo": "dedo", "params": { "fuerza": 0.5 } }, "b": { "tipo": "dedo", "params": { "fuerza": 0.6 } }, "si": false },
+    { "a": { "tipo": "licuar", "params": { "fuerza": 0.5 } }, "b": { "tipo": "dedo", "params": { "fuerza": 0.5 } }, "si": false },
+    { "a": { "tipo": "clonar", "params": { "dx": 0.5, "giro": 3 } }, "b": { "tipo": "clonar", "params": { "dx": 0.5 } }, "si": false },
+    { "a": { "tipo": "clonar", "params": { "dx": 0.5 } }, "b": { "tipo": "clonar", "params": { "dx": 0.5, "giro": 3 } }, "si": false },
+    { "a": { "tipo": "dedo", "params": { "fuerza": 0.5 }, "bloqueo": true }, "b": { "tipo": "dedo", "params": { "fuerza": 0.5 } }, "si": false },
+    { "a": { "tipo": "clonar", "params": { "dx": 0.5 }, "mezcla": "multiplicar" }, "b": { "tipo": "clonar", "params": { "dx": 0.5 } }, "si": false },
+    {
+      "a": { "tipo": "dedo", "params": {}, "mascara": { "tipo": "compuesta", "partes": [{ "tipo": "pincel", "trazos": [] }, { "tipo": "luces", "op": "cortar" }] } },
+      "b": { "tipo": "dedo", "params": {}, "mascara": { "tipo": "compuesta", "partes": [{ "tipo": "pincel" }, { "tipo": "luces", "op": "cortar" }] } },
+      "si": true
+    },
+    {
+      "a": { "tipo": "dedo", "params": {}, "mascara": { "tipo": "compuesta", "partes": [{ "tipo": "pincel" }, { "tipo": "luces", "op": "cortar" }] } },
+      "b": { "tipo": "dedo", "params": {}, "mascara": { "tipo": "pincel" } },
+      "si": false
+    }
+  ],
+  "dentro": [
+    { "radio": 0.05, "puntos": [0.6, 0.5, 0.8, 0.5], "si": true },
+    { "radio": 0.05, "puntos": [0.6, 0.5, 0.52, 0.5], "si": false },
+    { "radio": 0.05, "puntos": [0.6, 0.5, 0.2, 0.5, 0.6, 0.6], "si": false },
+    { "radio": 0.3, "puntos": [0.75, 0.5], "si": false },
+    { "radio": 0, "puntos": [0.6, 0.5, 0.8, 0.5, 0.8, 0.7], "si": false },
+    { "radio": 0.05, "puntos": [0.6, 0.5, 0.8, 0.5], "recorte": [0.5, 0, 0.5, 1], "si": false },
+    { "radio": 0.05, "puntos": [0.75, 0.095], "si": false },
+    { "radio": 0.05, "puntos": [0.6, 0.5, 0.8, 0.5], "medias": true, "si": false },
+    { "radio": 0.05, "puntos": [0.75, 0.2, 0.75, 0.85], "si": true },
+    { "radio": 0.05, "puntos": [0.75, 0.2, 0.75, 0.85], "motas": true, "si": false },
+    { "radio": 0.05, "puntos": [0.97, 0.5], "todo": true, "si": false },
+    { "radio": 0.05, "puntos": [0.94, 0.5], "todo": true, "si": true }
+  ]
+}

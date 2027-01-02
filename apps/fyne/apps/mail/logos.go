@@ -6,6 +6,7 @@ package mail
 import (
 	"bytes"
 	"context"
+	"errors"
 	"image"
 	"image/png"
 	"slices"
@@ -13,13 +14,14 @@ import (
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/mail/model"
 )
 
 // Logos es lo que el buzón necesita del servicio para el avatar de un remitente: el
 // logo de la web de su dominio (`api.Mail.SenderLogo`), que el servicio busca,
 // normaliza y guarda. Es una interfaz APARTE de Servicio porque es opcional: un
-// servicio que no la tiene (los dobles de los guardianes, una cuenta externa) se
-// queda con las iniciales.
+// servicio que no la tiene (los dobles de los guardianes, la edición local sin
+// servidor) se queda con las iniciales.
 type Logos interface {
 	SenderLogo(ctx context.Context, dominio string) ([]byte, error)
 }
@@ -27,10 +29,10 @@ type Logos interface {
 var _ Logos = (*api.Mail)(nil)
 
 // estadoLogo es lo que se sabe del logo de un dominio en esta sesión: nil mientras
-// se pide o si no tiene. Un dominio se pide UNA vez por sesión: el servicio ya
-// cachea días, y una web sin icono no tiene por qué contestar distinto en un rato.
-// Menu es que lo pidió también el lateral (el logo de una cuenta externa): al llegar
-// se rehace el menú, además de la bandeja y el lector.
+// se pide o si no tiene. Un dominio se pide UNA vez por sesión cuando el servicio
+// confirma `api.ErrSinLogo`; un fallo transitorio de red/sesión se libera para poder
+// reintentar. Menu es que lo pidió también el lateral (el logo de una cuenta externa):
+// al llegar se rehace el menú, además de la bandeja y el lector.
 type estadoLogo struct {
 	img  image.Image
 	menu bool
@@ -40,15 +42,23 @@ type estadoLogo struct {
 // a la vez— en un solo repintado.
 const repintarLogos = 120 * time.Millisecond
 
-// dominioCorreo es la parte de dominio de una dirección, en minúsculas, o "". No se
-// normaliza aquí: el servicio lo hace (`corp.vodafone.es` → `vodafone.es`) y decide
-// qué no tiene logo (los buzones personales gratuitos).
+// dominioCorreo es el dominio registrable del remitente cuya marca puede tener logo
+// (`corp.vodafone.es` → `vodafone.es`), o "" si es un buzón personal gratuito o una
+// dirección mal formada (misma regla que el servicio y la web).
 func dominioCorreo(correo string) string {
-	i := strings.LastIndex(correo, "@")
-	if i < 1 || i == len(correo)-1 {
+	c := strings.TrimSpace(correo)
+	if strings.HasPrefix(c, "<") && strings.HasSuffix(c, ">") {
+		c = strings.TrimSpace(c[1 : len(c)-1])
+	}
+	i := strings.LastIndex(c, "@")
+	if i < 1 || i == len(c)-1 {
 		return ""
 	}
-	return strings.ToLower(strings.TrimSpace(correo[i+1:]))
+	d := model.DominioRegistrable(c[i+1:])
+	if d == "" || model.BuzonPersonal(d) {
+		return ""
+	}
+	return d
 }
 
 // enSpam es la vista de spam, donde NO se pintan logos: ahí abundan los remitentes
@@ -105,6 +115,11 @@ func (b *Buzon) logo(correo string, menu bool) image.Image {
 		return png.Decode(bytes.NewReader(datos))
 	}, func(img image.Image, err error) {
 		if err != nil || img == nil {
+			// Solo recordar el «no tiene logo» (404) toda la sesión; un fallo
+			// transitorio (sin red, 502, 409) no envenena el dominio.
+			if err != nil && !errors.Is(err, api.ErrSinLogo) && b.logos[d] == e {
+				delete(b.logos, d)
+			}
 			return
 		}
 		e.img = img
@@ -123,9 +138,15 @@ func (b *Buzon) repintarPorLogos() {
 		return
 	}
 	b.pendienteLogos = true
+	ciclo := b.ciclo
 	b.Esperar(repintarLogos, func() {
 		b.pendienteLogos = false
-		b.P.Bandeja.Refresh()
-		b.P.Lector.Refresh()
+		if ciclo != b.ciclo {
+			return
+		}
+		b.P.Bandeja.RefrescarFilas()
+		if b.hiloID != "" {
+			b.P.Lector.Refresh()
+		}
 	})
 }

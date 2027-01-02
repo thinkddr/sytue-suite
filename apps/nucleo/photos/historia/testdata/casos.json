@@ -1,0 +1,3763 @@
+{
+  "cambios": [
+    {
+      "ahora": {
+        "pasos": [],
+        "version": 1
+      },
+      "antes": null,
+      "nombre": "sin uno de antes, el principio",
+      "que": "principio"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "valor": 1
+            },
+            "tipo": "exposicion"
+          }
+        ],
+        "version": 1
+      },
+      "captura": "Antes del cielo",
+      "nombre": "restaurar una captura",
+      "que": "captura"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "params": {
+              "valor": 1
+            },
+            "tipo": "exposicion"
+          },
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "valor": 1
+            },
+            "tipo": "exposicion"
+          }
+        ],
+        "version": 1
+      },
+      "nombre": "poner una capa",
+      "que": "poner",
+      "tipo": "invertir"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "params": {
+              "valor": 1
+            },
+            "tipo": "exposicion"
+          },
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          },
+          {
+            "params": {
+              "grados": 90
+            },
+            "tipo": "giro"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "valor": 1
+            },
+            "tipo": "exposicion"
+          },
+          {
+            "params": {
+              "grados": 90
+            },
+            "tipo": "giro"
+          }
+        ],
+        "version": 1
+      },
+      "nombre": "ponerla en medio",
+      "que": "poner",
+      "tipo": "invertir"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1,
+              "tamanyo": 1,
+              "valor": 0.2
+            },
+            "tipo": "grano"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          },
+          {
+            "params": {
+              "opacidad": 1,
+              "tamanyo": 1,
+              "valor": 0.2
+            },
+            "tipo": "grano"
+          }
+        ],
+        "version": 1
+      },
+      "nombre": "quitarla",
+      "que": "quitar",
+      "tipo": "invertir"
+    },
+    {
+      "ahora": {
+        "pasos": [],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          }
+        ],
+        "version": 1
+      },
+      "nombre": "quitar la única",
+      "que": "quitar",
+      "tipo": "invertir"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "pasos": [
+              {
+                "params": {
+                  "opacidad": 1
+                },
+                "tipo": "invertir"
+              },
+              {
+                "params": {
+                  "opacidad": 1,
+                  "tamanyo": 1,
+                  "valor": 0.2
+                },
+                "tipo": "grano"
+              }
+            ],
+            "tipo": "grupo"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [],
+        "version": 1
+      },
+      "nombre": "poner un grupo con lo que lleva",
+      "que": "poner",
+      "tipo": "grupo"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "pasos": [
+              {
+                "params": {
+                  "opacidad": 1
+                },
+                "tipo": "invertir"
+              },
+              {
+                "params": {
+                  "opacidad": 1,
+                  "tamanyo": 1,
+                  "valor": 0.2
+                },
+                "tipo": "grano"
+              }
+            ],
+            "tipo": "grupo"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "pasos": [
+              {
+                "params": {
+                  "opacidad": 1
+                },
+                "tipo": "invertir"
+              }
+            ],
+            "tipo": "grupo"
+          }
+        ],
+        "version": 1
+      },
+      "nombre": "poner una dentro de un grupo",
+      "que": "poner",
+      "tipo": "grano"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          },
+          {
+            "params": {
+              "opacidad": 1,
+              "tamanyo": 1,
+              "valor": 0.2
+            },
+            "tipo": "grano"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [],
+        "version": 1
+      },
+      "nombre": "dos sueltas a la vez no son una",
+      "que": "varios"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "params": {
+              "valor": 1
+            },
+            "tipo": "exposicion"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [],
+        "version": 1
+      },
+      "nombre": "un deslizador no se pone, se mueve",
+      "que": "cambiar",
+      "tipo": "exposicion"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          },
+          {
+            "params": {
+              "valor": 1
+            },
+            "tipo": "exposicion"
+          }
+        ],
+        "version": 1
+      },
+      "nombre": "ni se quita",
+      "que": "cambiar",
+      "tipo": "exposicion"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "params": {
+              "valor": 2
+            },
+            "tipo": "exposicion"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "valor": 1
+            },
+            "tipo": "exposicion"
+          }
+        ],
+        "version": 1
+      },
+      "nombre": "moverlo es cambiar su valor",
+      "parte": "valor",
+      "que": "cambiar",
+      "tipo": "exposicion"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "mascara": {
+              "tipo": "pincel",
+              "trazos": [
+                {
+                  "dureza": 0.5,
+                  "puntos": [0.1, 0.1],
+                  "radio": 0.05
+                }
+              ]
+            },
+            "params": {
+              "dx": 0.1,
+              "dy": 0
+            },
+            "tipo": "clonar"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [],
+        "version": 1
+      },
+      "nombre": "un retoque se hace",
+      "que": "cambiar",
+      "tipo": "clonar"
+    },
+    {
+      "ahora": {
+        "pasos": [],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "mascara": {
+              "tipo": "pincel",
+              "trazos": [
+                {
+                  "dureza": 0.5,
+                  "puntos": [0.1, 0.1],
+                  "radio": 0.05
+                }
+              ]
+            },
+            "params": {
+              "dx": 0.1,
+              "dy": 0
+            },
+            "tipo": "clonar"
+          }
+        ],
+        "version": 1
+      },
+      "nombre": "y se quita",
+      "que": "quitar",
+      "tipo": "clonar"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          },
+          {
+            "params": {
+              "opacidad": 0.5,
+              "tamanyo": 1,
+              "valor": 0.2
+            },
+            "tipo": "grano"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          },
+          {
+            "params": {
+              "opacidad": 1,
+              "tamanyo": 1,
+              "valor": 0.2
+            },
+            "tipo": "grano"
+          }
+        ],
+        "version": 1
+      },
+      "nombre": "la opacidad de una capa",
+      "parte": "opacidad",
+      "que": "cambiar",
+      "tipo": "grano"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1,
+              "tamanyo": 1,
+              "valor": 0.3
+            },
+            "tipo": "grano"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1,
+              "tamanyo": 1,
+              "valor": 0.2
+            },
+            "tipo": "grano"
+          }
+        ],
+        "version": 1
+      },
+      "nombre": "un parámetro de los suyos",
+      "parte": "valor",
+      "que": "cambiar",
+      "tipo": "grano"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "nombre": "Ruido",
+            "params": {
+              "opacidad": 1,
+              "tamanyo": 1,
+              "valor": 0.2
+            },
+            "tipo": "grano"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1,
+              "tamanyo": 1,
+              "valor": 0.2
+            },
+            "tipo": "grano"
+          }
+        ],
+        "version": 1
+      },
+      "nombre": "el nombre",
+      "parte": "nombre",
+      "que": "cambiar",
+      "tipo": "grano"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "oculto": true,
+            "params": {
+              "opacidad": 1,
+              "tamanyo": 1,
+              "valor": 0.2
+            },
+            "tipo": "grano"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1,
+              "tamanyo": 1,
+              "valor": 0.2
+            },
+            "tipo": "grano"
+          }
+        ],
+        "version": 1
+      },
+      "nombre": "esconderla",
+      "parte": "oculto",
+      "que": "cambiar",
+      "tipo": "grano"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "mascara": {
+              "params": {
+                "max": 1,
+                "min": 0,
+                "suavidad": 0
+              },
+              "tipo": "luces"
+            },
+            "params": {
+              "opacidad": 1,
+              "tamanyo": 1,
+              "valor": 0.2
+            },
+            "tipo": "grano"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1,
+              "tamanyo": 1,
+              "valor": 0.2
+            },
+            "tipo": "grano"
+          }
+        ],
+        "version": 1
+      },
+      "nombre": "su máscara",
+      "parte": "mascara",
+      "que": "cambiar",
+      "tipo": "grano"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "params": {
+              "angulo": 0,
+              "b": 0,
+              "fuente": 0,
+              "g": 0,
+              "opacidad": 1,
+              "r": 0,
+              "tamanyo": 0.1,
+              "x": 0.3,
+              "y": 0.4
+            },
+            "texto": "Hola",
+            "tipo": "texto"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "angulo": 0,
+              "b": 0,
+              "fuente": 0,
+              "g": 0,
+              "opacidad": 1,
+              "r": 0,
+              "tamanyo": 0.1,
+              "x": 0.2,
+              "y": 0.2
+            },
+            "texto": "Hola",
+            "tipo": "texto"
+          }
+        ],
+        "version": 1
+      },
+      "nombre": "moverla de sitio",
+      "parte": "sitio",
+      "que": "cambiar",
+      "tipo": "texto"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "params": {
+              "angulo": 0,
+              "b": 0,
+              "fuente": 0,
+              "g": 0,
+              "opacidad": 1,
+              "r": 0,
+              "tamanyo": 0.1,
+              "x": 0.3,
+              "y": 0.2
+            },
+            "texto": "Hola",
+            "tipo": "texto"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "angulo": 0,
+              "b": 0,
+              "fuente": 0,
+              "g": 0,
+              "opacidad": 1,
+              "r": 0,
+              "tamanyo": 0.1,
+              "x": 0.2,
+              "y": 0.2
+            },
+            "texto": "Hola",
+            "tipo": "texto"
+          }
+        ],
+        "version": 1
+      },
+      "nombre": "aunque solo sea a un lado",
+      "parte": "sitio",
+      "que": "cambiar",
+      "tipo": "texto"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "params": {
+              "angulo": 0,
+              "b": 0,
+              "fuente": 0,
+              "g": 0,
+              "opacidad": 1,
+              "r": 0,
+              "tamanyo": 0.1,
+              "x": 0.2,
+              "y": 0.5
+            },
+            "texto": "Hola",
+            "tipo": "texto"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "angulo": 0,
+              "b": 0,
+              "fuente": 0,
+              "g": 0,
+              "opacidad": 1,
+              "r": 0,
+              "tamanyo": 0.1,
+              "x": 0.2,
+              "y": 0.2
+            },
+            "texto": "Hola",
+            "tipo": "texto"
+          }
+        ],
+        "version": 1
+      },
+      "nombre": "o solo arriba o abajo",
+      "parte": "sitio",
+      "que": "cambiar",
+      "tipo": "texto"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "params": {
+              "angulo": 20,
+              "b": 0,
+              "fuente": 0,
+              "g": 0,
+              "opacidad": 1,
+              "r": 0,
+              "tamanyo": 0.1,
+              "x": 0.3,
+              "y": 0.4
+            },
+            "texto": "Hola",
+            "tipo": "texto"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "angulo": 0,
+              "b": 0,
+              "fuente": 0,
+              "g": 0,
+              "opacidad": 1,
+              "r": 0,
+              "tamanyo": 0.1,
+              "x": 0.2,
+              "y": 0.2
+            },
+            "texto": "Hola",
+            "tipo": "texto"
+          }
+        ],
+        "version": 1
+      },
+      "nombre": "moverla y girarla",
+      "parte": "sitio",
+      "que": "cambiar",
+      "tipo": "texto"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "params": {
+              "angulo": 20,
+              "b": 0,
+              "fuente": 0,
+              "g": 0,
+              "opacidad": 1,
+              "r": 0,
+              "tamanyo": 0.1,
+              "x": 0.2,
+              "y": 0.2
+            },
+            "texto": "Hola",
+            "tipo": "texto"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "angulo": 0,
+              "b": 0,
+              "fuente": 0,
+              "g": 0,
+              "opacidad": 1,
+              "r": 0,
+              "tamanyo": 0.1,
+              "x": 0.2,
+              "y": 0.2
+            },
+            "texto": "Hola",
+            "tipo": "texto"
+          }
+        ],
+        "version": 1
+      },
+      "nombre": "solo girarla",
+      "parte": "angulo",
+      "que": "cambiar",
+      "tipo": "texto"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "params": {
+              "angulo": 0,
+              "b": 0,
+              "fuente": 0,
+              "g": 0,
+              "opacidad": 1,
+              "r": 0,
+              "tamanyo": 0.1,
+              "x": 0.2,
+              "y": 0.2
+            },
+            "texto": "Adiós",
+            "tipo": "texto"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "angulo": 0,
+              "b": 0,
+              "fuente": 0,
+              "g": 0,
+              "opacidad": 1,
+              "r": 0,
+              "tamanyo": 0.1,
+              "x": 0.2,
+              "y": 0.2
+            },
+            "texto": "Hola",
+            "tipo": "texto"
+          }
+        ],
+        "version": 1
+      },
+      "nombre": "lo que dice",
+      "parte": "texto",
+      "que": "cambiar",
+      "tipo": "texto"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "params": {
+              "angulo": 0,
+              "b": 0,
+              "fuente": 0,
+              "g": 0,
+              "opacidad": 1,
+              "r": 0,
+              "tamanyo": 0.1,
+              "x": 0.3,
+              "y": 0.2
+            },
+            "texto": "Adiós",
+            "tipo": "texto"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "angulo": 0,
+              "b": 0,
+              "fuente": 0,
+              "g": 0,
+              "opacidad": 1,
+              "r": 0,
+              "tamanyo": 0.1,
+              "x": 0.2,
+              "y": 0.2
+            },
+            "texto": "Hola",
+            "tipo": "texto"
+          }
+        ],
+        "version": 1
+      },
+      "nombre": "moverla y escribirla es cambiarla",
+      "que": "cambiar",
+      "tipo": "texto"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "pasos": [
+              {
+                "params": {
+                  "opacidad": 1
+                },
+                "tipo": "invertir"
+              },
+              {
+                "params": {
+                  "opacidad": 1,
+                  "tamanyo": 1,
+                  "valor": 0.4
+                },
+                "tipo": "grano"
+              }
+            ],
+            "tipo": "grupo"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "pasos": [
+              {
+                "params": {
+                  "opacidad": 1
+                },
+                "tipo": "invertir"
+              },
+              {
+                "params": {
+                  "opacidad": 1,
+                  "tamanyo": 1,
+                  "valor": 0.2
+                },
+                "tipo": "grano"
+              }
+            ],
+            "tipo": "grupo"
+          }
+        ],
+        "version": 1
+      },
+      "nombre": "una de dentro de un grupo",
+      "parte": "valor",
+      "que": "cambiar",
+      "tipo": "grano"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "nombre": "Cielo",
+            "params": {
+              "opacidad": 1
+            },
+            "pasos": [
+              {
+                "params": {
+                  "opacidad": 1
+                },
+                "tipo": "invertir"
+              }
+            ],
+            "tipo": "grupo"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "pasos": [
+              {
+                "params": {
+                  "opacidad": 1
+                },
+                "tipo": "invertir"
+              }
+            ],
+            "tipo": "grupo"
+          }
+        ],
+        "version": 1
+      },
+      "nombre": "el grupo, no lo que lleva",
+      "parte": "nombre",
+      "que": "cambiar",
+      "tipo": "grupo"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1,
+              "tamanyo": 1,
+              "valor": 0.2
+            },
+            "tipo": "grano"
+          },
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          },
+          {
+            "params": {
+              "opacidad": 1,
+              "tamanyo": 1,
+              "valor": 0.2
+            },
+            "tipo": "grano"
+          }
+        ],
+        "version": 1
+      },
+      "nombre": "subirla",
+      "que": "ordenar"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "pasos": [
+              {
+                "params": {
+                  "opacidad": 1
+                },
+                "tipo": "invertir"
+              },
+              {
+                "params": {
+                  "opacidad": 1,
+                  "tamanyo": 1,
+                  "valor": 0.2
+                },
+                "tipo": "grano"
+              }
+            ],
+            "tipo": "grupo"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "pasos": [
+              {
+                "params": {
+                  "opacidad": 1
+                },
+                "tipo": "invertir"
+              }
+            ],
+            "tipo": "grupo"
+          },
+          {
+            "params": {
+              "opacidad": 1,
+              "tamanyo": 1,
+              "valor": 0.2
+            },
+            "tipo": "grano"
+          }
+        ],
+        "version": 1
+      },
+      "nombre": "meterla en un grupo",
+      "que": "ordenar"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "pasos": [
+              {
+                "params": {
+                  "opacidad": 1
+                },
+                "tipo": "invertir"
+              }
+            ],
+            "tipo": "grupo"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          }
+        ],
+        "version": 1
+      },
+      "nombre": "agruparla es poner un grupo",
+      "que": "poner",
+      "tipo": "grupo"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "params": {
+              "valor": 1
+            },
+            "tipo": "exposicion"
+          },
+          {
+            "params": {
+              "grados": 90
+            },
+            "tipo": "giro"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "valor": 1
+            },
+            "tipo": "exposicion"
+          }
+        ],
+        "version": 1
+      },
+      "nombre": "girar la foto",
+      "que": "cambiar",
+      "tipo": "giro"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "params": {
+              "angulo": 0,
+              "b": 0,
+              "fuente": 0,
+              "g": 0,
+              "opacidad": 1,
+              "r": 0,
+              "tamanyo": 0.1,
+              "x": 0.8,
+              "y": 0.2
+            },
+            "texto": "Hola",
+            "tipo": "texto"
+          },
+          {
+            "params": {
+              "grados": 90
+            },
+            "tipo": "giro"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "angulo": 0,
+              "b": 0,
+              "fuente": 0,
+              "g": 0,
+              "opacidad": 1,
+              "r": 0,
+              "tamanyo": 0.1,
+              "x": 0.2,
+              "y": 0.2
+            },
+            "texto": "Hola",
+            "tipo": "texto"
+          }
+        ],
+        "version": 1
+      },
+      "nombre": "aunque recoloque lo de encima",
+      "que": "cambiar",
+      "tipo": "giro"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "params": {
+              "angulo": 0,
+              "b": 0,
+              "fuente": 0,
+              "g": 0,
+              "opacidad": 1,
+              "r": 0,
+              "tamanyo": 0.1,
+              "x": 0.2,
+              "y": 0.2
+            },
+            "texto": "Hola",
+            "tipo": "texto"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "angulo": 0,
+              "b": 0,
+              "fuente": 0,
+              "g": 0,
+              "opacidad": 1,
+              "r": 0,
+              "tamanyo": 0.1,
+              "x": 0.8,
+              "y": 0.2
+            },
+            "texto": "Hola",
+            "tipo": "texto"
+          },
+          {
+            "params": {
+              "grados": 90
+            },
+            "tipo": "giro"
+          }
+        ],
+        "version": 1
+      },
+      "nombre": "deshacer el giro a mano",
+      "que": "cambiar",
+      "tipo": "giro"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "params": {
+              "valor": 2
+            },
+            "tipo": "exposicion"
+          },
+          {
+            "params": {
+              "valor": 0.2
+            },
+            "tipo": "contraste"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "valor": 1
+            },
+            "tipo": "exposicion"
+          }
+        ],
+        "version": 1
+      },
+      "nombre": "varios deslizadores de una vez",
+      "que": "varios"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1,
+              "tamanyo": 1,
+              "valor": 0.2
+            },
+            "tipo": "grano"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          }
+        ],
+        "version": 1
+      },
+      "nombre": "cambiar una por otra",
+      "que": "varios"
+    },
+    {
+      "ahora": {
+        "pasos": [],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "valor": 1
+            },
+            "tipo": "exposicion"
+          },
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          }
+        ],
+        "version": 1
+      },
+      "nombre": "dejar la foto sin nada",
+      "que": "restablecer"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          }
+        ],
+        "version": 1
+      },
+      "cogido": {
+        "params": {
+          "max": 1,
+          "min": 0,
+          "suavidad": 0
+        },
+        "tipo": "luces"
+      },
+      "nombre": "lo seleccionado",
+      "que": "seleccion"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          }
+        ],
+        "selecciones": [
+          {
+            "mascara": {
+              "params": {
+                "max": 1,
+                "min": 0,
+                "suavidad": 0
+              },
+              "tipo": "luces"
+            },
+            "nombre": "Cielo"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          }
+        ],
+        "version": 1
+      },
+      "cogido": {
+        "params": {
+          "max": 1,
+          "min": 0,
+          "suavidad": 0
+        },
+        "tipo": "luces"
+      },
+      "habia": {
+        "params": {
+          "max": 1,
+          "min": 0,
+          "suavidad": 0
+        },
+        "tipo": "luces"
+      },
+      "nombre": "guardarlo",
+      "que": "selecciones"
+    },
+    {
+      "ahora": {
+        "estados": [
+          {
+            "nombre": "Noche"
+          }
+        ],
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          }
+        ],
+        "version": 1
+      },
+      "nombre": "un estado de las capas",
+      "que": "estados"
+    },
+    {
+      "ahora": {
+        "ayudas": {
+          "verticales": [0.5]
+        },
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          }
+        ],
+        "version": 1
+      },
+      "nombre": "las guías",
+      "que": "ayudas"
+    },
+    {
+      "ahora": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          },
+          {
+            "params": {
+              "azul": 0.1,
+              "opacidad": 1,
+              "rojo": 0.3,
+              "verde": 0.6
+            },
+            "tipo": "byn"
+          }
+        ],
+        "version": 1
+      },
+      "antes": {
+        "pasos": [
+          {
+            "params": {
+              "azul": 0.1,
+              "opacidad": 1,
+              "rojo": 0.3,
+              "verde": 0.6
+            },
+            "tipo": "byn"
+          },
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          },
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          }
+        ],
+        "version": 1
+      },
+      "nombre": "quitar una de dos iguales al moverlas",
+      "que": "quitar",
+      "tipo": "invertir"
+    }
+  ],
+  "guardar": [
+    {
+      "bytes": 0,
+      "hace": [
+        {
+          "captura": "Antes"
+        },
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "valor": 1
+                },
+                "tipo": "exposicion"
+              },
+              {
+                "params": {
+                  "opacidad": 1
+                },
+                "tipo": "invertir"
+              }
+            ],
+            "version": 1
+          }
+        }
+      ],
+      "nombre": "sin pedir el historial, solo las capturas",
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "exposicion",
+            "params": {
+              "valor": 1
+            }
+          },
+          {
+            "tipo": "invertir",
+            "params": {
+              "opacidad": 1
+            }
+          }
+        ],
+        "capturas": [
+          {
+            "nombre": "Antes",
+            "cuando": 1000,
+            "pasos": [
+              {
+                "tipo": "exposicion",
+                "params": {
+                  "valor": 1
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "receta": {
+        "pasos": [
+          {
+            "params": {
+              "valor": 1
+            },
+            "tipo": "exposicion"
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "bytes": 100000,
+      "hace": [
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "opacidad": 1
+                },
+                "tipo": "invertir"
+              }
+            ],
+            "version": 1
+          }
+        },
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "opacidad": 1
+                },
+                "tipo": "invertir"
+              },
+              {
+                "params": {
+                  "azul": 0.1,
+                  "opacidad": 1,
+                  "rojo": 0.3,
+                  "verde": 0.6
+                },
+                "tipo": "byn"
+              }
+            ],
+            "version": 1
+          }
+        },
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "azul": 0.1,
+                  "opacidad": 1,
+                  "rojo": 0.3,
+                  "verde": 0.6
+                },
+                "tipo": "byn"
+              },
+              {
+                "params": {
+                  "opacidad": 1
+                },
+                "tipo": "invertir"
+              }
+            ],
+            "version": 1
+          }
+        }
+      ],
+      "nombre": "cada paso está una vez",
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "byn",
+            "params": {
+              "azul": 0.1,
+              "opacidad": 1,
+              "rojo": 0.3,
+              "verde": 0.6
+            }
+          },
+          {
+            "tipo": "invertir",
+            "params": {
+              "opacidad": 1
+            }
+          }
+        ],
+        "historia": {
+          "pasos": [
+            {
+              "tipo": "invertir",
+              "params": {
+                "opacidad": 1
+              }
+            },
+            {
+              "tipo": "byn",
+              "params": {
+                "azul": 0.1,
+                "opacidad": 1,
+                "rojo": 0.3,
+                "verde": 0.6
+              }
+            }
+          ],
+          "momentos": [
+            {
+              "sigue": 1
+            },
+            {
+              "sigue": 2,
+              "pasos": [0],
+              "cuando": 1000
+            },
+            {
+              "antes": 1,
+              "sigue": 3,
+              "pasos": [0, 1],
+              "cuando": 2000
+            },
+            {
+              "antes": 2,
+              "pasos": [1, 0],
+              "cuando": 3000
+            }
+          ],
+          "ahora": 3
+        }
+      },
+      "receta": {
+        "pasos": [],
+        "version": 1
+      }
+    },
+    {
+      "bytes": 100000,
+      "hace": [
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "opacidad": 1
+                },
+                "tipo": "invertir"
+              },
+              {
+                "params": {
+                  "valor": 1
+                },
+                "tipo": "exposicion"
+              }
+            ],
+            "version": 1
+          }
+        },
+        {
+          "ir": 2
+        },
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "opacidad": 1
+                },
+                "tipo": "invertir"
+              },
+              {
+                "params": {
+                  "azul": 0.1,
+                  "opacidad": 1,
+                  "rojo": 0.3,
+                  "verde": 0.6
+                },
+                "tipo": "byn"
+              }
+            ],
+            "version": 1
+          }
+        },
+        {
+          "otro": 2
+        }
+      ],
+      "nombre": "dos futuros, y se está en el primero",
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "invertir",
+            "params": {
+              "opacidad": 1
+            }
+          },
+          {
+            "tipo": "exposicion",
+            "params": {
+              "valor": 1
+            }
+          }
+        ],
+        "historia": {
+          "pasos": [
+            {
+              "tipo": "invertir",
+              "params": {
+                "opacidad": 1
+              }
+            },
+            {
+              "tipo": "exposicion",
+              "params": {
+                "valor": 1
+              }
+            },
+            {
+              "tipo": "byn",
+              "params": {
+                "azul": 0.1,
+                "opacidad": 1,
+                "rojo": 0.3,
+                "verde": 0.6
+              }
+            }
+          ],
+          "momentos": [
+            {
+              "sigue": 1
+            },
+            {
+              "sigue": 2,
+              "pasos": [0]
+            },
+            {
+              "antes": 1,
+              "pasos": [0, 1],
+              "cuando": 1000
+            },
+            {
+              "antes": 1,
+              "pasos": [0, 2],
+              "cuando": 3000
+            }
+          ],
+          "ahora": 2
+        }
+      },
+      "receta": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "bytes": 100000,
+      "hace": [
+        {
+          "ir": 1
+        }
+      ],
+      "nombre": "deshecho del todo, y se puede rehacer",
+      "queda": {
+        "version": 1,
+        "pasos": [],
+        "historia": {
+          "pasos": [
+            {
+              "tipo": "invertir",
+              "params": {
+                "opacidad": 1
+              }
+            },
+            {
+              "tipo": "byn",
+              "params": {
+                "azul": 0.1,
+                "opacidad": 1,
+                "rojo": 0.3,
+                "verde": 0.6
+              }
+            }
+          ],
+          "momentos": [
+            {
+              "sigue": 1
+            },
+            {
+              "sigue": 2,
+              "pasos": [0]
+            },
+            {
+              "antes": 1,
+              "pasos": [0, 1]
+            }
+          ]
+        }
+      },
+      "receta": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          },
+          {
+            "params": {
+              "azul": 0.1,
+              "opacidad": 1,
+              "rojo": 0.3,
+              "verde": 0.6
+            },
+            "tipo": "byn"
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "bytes": 100000,
+      "hace": [
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "opacidad": 1
+                },
+                "tipo": "invertir"
+              }
+            ],
+            "version": 1
+          }
+        },
+        {
+          "coge": {
+            "params": {
+              "max": 1,
+              "min": 0,
+              "suavidad": 0
+            },
+            "tipo": "luces"
+          }
+        },
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "opacidad": 1
+                },
+                "tipo": "invertir"
+              },
+              {
+                "params": {
+                  "azul": 0.1,
+                  "opacidad": 1,
+                  "rojo": 0.3,
+                  "verde": 0.6
+                },
+                "tipo": "byn"
+              }
+            ],
+            "version": 1
+          }
+        },
+        {
+          "coge": null
+        }
+      ],
+      "nombre": "un cambio solo de selección se junta con el de antes",
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "invertir",
+            "params": {
+              "opacidad": 1
+            }
+          },
+          {
+            "tipo": "byn",
+            "params": {
+              "azul": 0.1,
+              "opacidad": 1,
+              "rojo": 0.3,
+              "verde": 0.6
+            }
+          }
+        ],
+        "historia": {
+          "pasos": [
+            {
+              "tipo": "invertir",
+              "params": {
+                "opacidad": 1
+              }
+            },
+            {
+              "tipo": "byn",
+              "params": {
+                "azul": 0.1,
+                "opacidad": 1,
+                "rojo": 0.3,
+                "verde": 0.6
+              }
+            }
+          ],
+          "momentos": [
+            {
+              "sigue": 1
+            },
+            {
+              "sigue": 2,
+              "pasos": [0],
+              "cuando": 1000
+            },
+            {
+              "antes": 1,
+              "pasos": [0, 1],
+              "cuando": 3000
+            }
+          ],
+          "ahora": 2
+        }
+      },
+      "receta": {
+        "pasos": [],
+        "version": 1
+      }
+    },
+    {
+      "bytes": 100000,
+      "hace": [
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "opacidad": 1
+                },
+                "tipo": "invertir"
+              }
+            ],
+            "version": 1
+          }
+        },
+        {
+          "coge": {
+            "params": {
+              "max": 1,
+              "min": 0,
+              "suavidad": 0
+            },
+            "tipo": "luces"
+          }
+        },
+        {
+          "ir": 2
+        }
+      ],
+      "nombre": "también si era el que seguía",
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "invertir",
+            "params": {
+              "opacidad": 1
+            }
+          }
+        ],
+        "historia": {
+          "pasos": [
+            {
+              "tipo": "invertir",
+              "params": {
+                "opacidad": 1
+              }
+            }
+          ],
+          "momentos": [
+            {
+              "sigue": 1
+            },
+            {
+              "pasos": [0],
+              "cuando": 1000
+            }
+          ],
+          "ahora": 1
+        }
+      },
+      "receta": {
+        "pasos": [],
+        "version": 1
+      }
+    },
+    {
+      "bytes": 100000,
+      "hace": [
+        {
+          "receta": {
+            "ayudas": {
+              "verticales": [0.5]
+            },
+            "pasos": [
+              {
+                "params": {
+                  "opacidad": 1
+                },
+                "tipo": "invertir"
+              }
+            ],
+            "version": 1
+          }
+        },
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "opacidad": 1
+                },
+                "tipo": "invertir"
+              }
+            ],
+            "version": 1
+          }
+        }
+      ],
+      "nombre": "con sus guías, y las que hubo",
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "invertir",
+            "params": {
+              "opacidad": 1
+            }
+          }
+        ],
+        "historia": {
+          "pasos": [
+            {
+              "tipo": "invertir",
+              "params": {
+                "opacidad": 1
+              }
+            }
+          ],
+          "restos": [
+            {
+              "version": 1,
+              "pasos": []
+            },
+            {
+              "version": 1,
+              "pasos": [],
+              "ayudas": {
+                "verticales": [0.5]
+              }
+            }
+          ],
+          "momentos": [
+            {
+              "sigue": 1
+            },
+            {
+              "sigue": 2,
+              "pasos": [0]
+            },
+            {
+              "antes": 1,
+              "sigue": 3,
+              "pasos": [0],
+              "resto": 1,
+              "cuando": 1000
+            },
+            {
+              "antes": 2,
+              "pasos": [0],
+              "cuando": 2000
+            }
+          ],
+          "ahora": 3
+        }
+      },
+      "receta": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "bytes": 100000,
+      "hace": [],
+      "nombre": "con unas solas guías también van",
+      "queda": {
+        "version": 1,
+        "pasos": [],
+        "ayudas": {
+          "verticales": [0.5]
+        },
+        "historia": {
+          "restos": [
+            {
+              "version": 1,
+              "pasos": [],
+              "ayudas": {
+                "verticales": [0.5]
+              }
+            }
+          ],
+          "momentos": [{}]
+        }
+      },
+      "receta": {
+        "ayudas": {
+          "verticales": [0.5]
+        },
+        "pasos": [],
+        "version": 1
+      }
+    },
+    {
+      "bytes": 560,
+      "hace": [
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "valor": 0.1
+                },
+                "tipo": "exposicion"
+              }
+            ],
+            "version": 1
+          }
+        },
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "valor": 0.2
+                },
+                "tipo": "exposicion"
+              },
+              {
+                "params": {
+                  "opacidad": 1
+                },
+                "tipo": "invertir"
+              }
+            ],
+            "version": 1
+          }
+        },
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "valor": 0.3
+                },
+                "tipo": "exposicion"
+              }
+            ],
+            "version": 1
+          }
+        },
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "valor": 0.4
+                },
+                "tipo": "exposicion"
+              },
+              {
+                "params": {
+                  "opacidad": 1
+                },
+                "tipo": "invertir"
+              }
+            ],
+            "version": 1
+          }
+        },
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "valor": 0.5
+                },
+                "tipo": "exposicion"
+              }
+            ],
+            "version": 1
+          }
+        },
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "valor": 0.6
+                },
+                "tipo": "exposicion"
+              },
+              {
+                "params": {
+                  "opacidad": 1
+                },
+                "tipo": "invertir"
+              }
+            ],
+            "version": 1
+          }
+        },
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "valor": 0.7
+                },
+                "tipo": "exposicion"
+              }
+            ],
+            "version": 1
+          }
+        },
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "valor": 0.8
+                },
+                "tipo": "exposicion"
+              },
+              {
+                "params": {
+                  "opacidad": 1
+                },
+                "tipo": "invertir"
+              }
+            ],
+            "version": 1
+          }
+        },
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "valor": 0.9
+                },
+                "tipo": "exposicion"
+              }
+            ],
+            "version": 1
+          }
+        },
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "valor": 1
+                },
+                "tipo": "exposicion"
+              },
+              {
+                "params": {
+                  "opacidad": 1
+                },
+                "tipo": "invertir"
+              }
+            ],
+            "version": 1
+          }
+        },
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "valor": 1.1
+                },
+                "tipo": "exposicion"
+              }
+            ],
+            "version": 1
+          }
+        },
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "valor": 1.2
+                },
+                "tipo": "exposicion"
+              },
+              {
+                "params": {
+                  "opacidad": 1
+                },
+                "tipo": "invertir"
+              }
+            ],
+            "version": 1
+          }
+        }
+      ],
+      "nombre": "sin sitio para todo, lo más viejo se queda fuera",
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "exposicion",
+            "params": {
+              "valor": 1.2
+            }
+          },
+          {
+            "tipo": "invertir",
+            "params": {
+              "opacidad": 1
+            }
+          }
+        ],
+        "historia": {
+          "pasos": [
+            {
+              "tipo": "exposicion",
+              "params": {
+                "valor": 0.9
+              }
+            },
+            {
+              "tipo": "exposicion",
+              "params": {
+                "valor": 1
+              }
+            },
+            {
+              "tipo": "invertir",
+              "params": {
+                "opacidad": 1
+              }
+            },
+            {
+              "tipo": "exposicion",
+              "params": {
+                "valor": 1.1
+              }
+            },
+            {
+              "tipo": "exposicion",
+              "params": {
+                "valor": 1.2
+              }
+            }
+          ],
+          "momentos": [
+            {
+              "sigue": 1,
+              "pasos": [0],
+              "cuando": 9000
+            },
+            {
+              "sigue": 2,
+              "pasos": [1, 2],
+              "cuando": 10000
+            },
+            {
+              "antes": 1,
+              "sigue": 3,
+              "pasos": [3],
+              "cuando": 11000
+            },
+            {
+              "antes": 2,
+              "pasos": [4, 2],
+              "cuando": 12000
+            }
+          ],
+          "ahora": 3
+        }
+      },
+      "receta": {
+        "pasos": [],
+        "version": 1
+      }
+    },
+    {
+      "bytes": 20,
+      "hace": [
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "opacidad": 1
+                },
+                "tipo": "invertir"
+              }
+            ],
+            "version": 1
+          }
+        }
+      ],
+      "nombre": "ni para lo de ahora",
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "invertir",
+            "params": {
+              "opacidad": 1
+            }
+          }
+        ]
+      },
+      "receta": {
+        "pasos": [],
+        "version": 1
+      }
+    },
+    {
+      "bytes": 0,
+      "hace": [
+        {
+          "captura": "",
+          "cuando": 5
+        },
+        {
+          "captura": "Otra",
+          "cuando": 5
+        },
+        {
+          "quita": 5
+        }
+      ],
+      "nombre": "dos capturas a la vez no se confunden",
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "invertir",
+            "params": {
+              "opacidad": 1
+            }
+          }
+        ],
+        "capturas": [
+          {
+            "nombre": "Otra",
+            "cuando": 6,
+            "pasos": [
+              {
+                "tipo": "invertir",
+                "params": {
+                  "opacidad": 1
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "receta": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "bytes": 100000,
+      "hace": [
+        {
+          "captura": "Negativo",
+          "cuando": 5
+        },
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "azul": 0.1,
+                  "opacidad": 1,
+                  "rojo": 0.3,
+                  "verde": 0.6
+                },
+                "tipo": "byn"
+              }
+            ],
+            "version": 1
+          }
+        },
+        {
+          "restaura": 5
+        },
+        {
+          "ir": 1
+        }
+      ],
+      "nombre": "restaurar una se apunta con su nombre, y volver atrás no la quita",
+      "queda": {
+        "version": 1,
+        "pasos": [],
+        "capturas": [
+          {
+            "nombre": "Negativo",
+            "cuando": 5,
+            "pasos": [
+              {
+                "tipo": "invertir",
+                "params": {
+                  "opacidad": 1
+                }
+              }
+            ]
+          }
+        ],
+        "historia": {
+          "pasos": [
+            {
+              "tipo": "invertir",
+              "params": {
+                "opacidad": 1
+              }
+            },
+            {
+              "tipo": "byn",
+              "params": {
+                "azul": 0.1,
+                "opacidad": 1,
+                "rojo": 0.3,
+                "verde": 0.6
+              }
+            }
+          ],
+          "momentos": [
+            {
+              "sigue": 1
+            },
+            {
+              "sigue": 2,
+              "pasos": [0]
+            },
+            {
+              "antes": 1,
+              "sigue": 3,
+              "pasos": [1],
+              "cuando": 2000
+            },
+            {
+              "antes": 2,
+              "pasos": [0],
+              "cuando": 3000,
+              "captura": "Negativo"
+            }
+          ]
+        }
+      },
+      "receta": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "bytes": 100000,
+      "hace": [
+        {
+          "captura": "Negativo",
+          "cuando": 5
+        },
+        {
+          "restaura": 5
+        }
+      ],
+      "nombre": "restaurar la que ya está puesta no hace nada",
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "invertir",
+            "params": {
+              "opacidad": 1
+            }
+          }
+        ],
+        "capturas": [
+          {
+            "nombre": "Negativo",
+            "cuando": 5,
+            "pasos": [
+              {
+                "tipo": "invertir",
+                "params": {
+                  "opacidad": 1
+                }
+              }
+            ]
+          }
+        ],
+        "historia": {
+          "pasos": [
+            {
+              "tipo": "invertir",
+              "params": {
+                "opacidad": 1
+              }
+            }
+          ],
+          "momentos": [
+            {
+              "sigue": 1
+            },
+            {
+              "pasos": [0]
+            }
+          ],
+          "ahora": 1
+        }
+      },
+      "receta": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "bytes": 100000,
+      "hace": [
+        {
+          "ir": 3
+        }
+      ],
+      "nombre": "abierta con el suyo, sigue por donde estaba",
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "invertir",
+            "params": {
+              "opacidad": 1
+            }
+          },
+          {
+            "tipo": "byn",
+            "params": {
+              "azul": 0.1,
+              "opacidad": 1,
+              "rojo": 0.3,
+              "verde": 0.6
+            }
+          }
+        ],
+        "historia": {
+          "pasos": [
+            {
+              "tipo": "invertir",
+              "params": {
+                "opacidad": 1
+              }
+            },
+            {
+              "tipo": "byn",
+              "params": {
+                "azul": 0.1,
+                "opacidad": 1,
+                "rojo": 0.3,
+                "verde": 0.6
+              }
+            }
+          ],
+          "momentos": [
+            {
+              "sigue": 1
+            },
+            {
+              "sigue": 2,
+              "pasos": [0],
+              "cuando": 7
+            },
+            {
+              "antes": 1,
+              "pasos": [0, 1],
+              "cuando": 8
+            }
+          ],
+          "ahora": 2
+        }
+      },
+      "receta": {
+        "historia": {
+          "ahora": 1,
+          "momentos": [
+            {
+              "sigue": 1
+            },
+            {
+              "antes": 0,
+              "cuando": 7,
+              "pasos": [0],
+              "sigue": 2
+            },
+            {
+              "antes": 1,
+              "cuando": 8,
+              "pasos": [0, 1]
+            }
+          ],
+          "pasos": [
+            {
+              "params": {
+                "opacidad": 1
+              },
+              "tipo": "invertir"
+            },
+            {
+              "params": {
+                "azul": 0.1,
+                "opacidad": 1,
+                "rojo": 0.3,
+                "verde": 0.6
+              },
+              "tipo": "byn"
+            }
+          ]
+        },
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "bytes": 100000,
+      "hace": [],
+      "nombre": "si se cambió fuera del editor, eso es un momento más",
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "exposicion",
+            "params": {
+              "valor": 1
+            }
+          },
+          {
+            "tipo": "invertir",
+            "params": {
+              "opacidad": 1
+            }
+          }
+        ],
+        "historia": {
+          "pasos": [
+            {
+              "tipo": "invertir",
+              "params": {
+                "opacidad": 1
+              }
+            },
+            {
+              "tipo": "byn",
+              "params": {
+                "azul": 0.1,
+                "opacidad": 1,
+                "rojo": 0.3,
+                "verde": 0.6
+              }
+            },
+            {
+              "tipo": "exposicion",
+              "params": {
+                "valor": 1
+              }
+            }
+          ],
+          "momentos": [
+            {
+              "sigue": 1
+            },
+            {
+              "sigue": 3,
+              "pasos": [0],
+              "cuando": 7
+            },
+            {
+              "antes": 1,
+              "pasos": [0, 1],
+              "cuando": 8
+            },
+            {
+              "antes": 1,
+              "pasos": [2, 0]
+            }
+          ],
+          "ahora": 3
+        }
+      },
+      "receta": {
+        "historia": {
+          "ahora": 1,
+          "momentos": [
+            {
+              "sigue": 1
+            },
+            {
+              "antes": 0,
+              "cuando": 7,
+              "pasos": [0],
+              "sigue": 2
+            },
+            {
+              "antes": 1,
+              "cuando": 8,
+              "pasos": [0, 1]
+            }
+          ],
+          "pasos": [
+            {
+              "params": {
+                "opacidad": 1
+              },
+              "tipo": "invertir"
+            },
+            {
+              "params": {
+                "azul": 0.1,
+                "opacidad": 1,
+                "rojo": 0.3,
+                "verde": 0.6
+              },
+              "tipo": "byn"
+            }
+          ]
+        },
+        "pasos": [
+          {
+            "params": {
+              "valor": 1
+            },
+            "tipo": "exposicion"
+          },
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "bytes": 0,
+      "hace": [
+        {
+          "restaura": 3
+        }
+      ],
+      "nombre": "abierta con sus capturas",
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "byn",
+            "params": {
+              "azul": 0.1,
+              "opacidad": 1,
+              "rojo": 0.3,
+              "verde": 0.6
+            }
+          }
+        ],
+        "capturas": [
+          {
+            "nombre": "Una",
+            "cuando": 3,
+            "pasos": [
+              {
+                "tipo": "byn",
+                "params": {
+                  "azul": 0.1,
+                  "opacidad": 1,
+                  "rojo": 0.3,
+                  "verde": 0.6
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "receta": {
+        "capturas": [
+          {
+            "cuando": 3,
+            "nombre": "Una",
+            "pasos": [
+              {
+                "params": {
+                  "azul": 0.1,
+                  "opacidad": 1,
+                  "rojo": 0.3,
+                  "verde": 0.6
+                },
+                "tipo": "byn"
+              }
+            ]
+          }
+        ],
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "bytes": 100000,
+      "hace": [
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "valor": 0.1
+                },
+                "tipo": "exposicion"
+              }
+            ],
+            "version": 1
+          }
+        },
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "valor": 0.1
+                },
+                "tipo": "exposicion"
+              },
+              {
+                "params": {
+                  "opacidad": 1
+                },
+                "tipo": "invertir"
+              }
+            ],
+            "version": 1
+          }
+        },
+        {
+          "ir": 2
+        },
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "valor": 0.5
+                },
+                "tipo": "exposicion"
+              }
+            ],
+            "version": 1
+          }
+        }
+      ],
+      "nombre": "mover otra vez el mando desde atrás abre otro futuro",
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "exposicion",
+            "params": {
+              "valor": 0.5
+            }
+          }
+        ],
+        "historia": {
+          "pasos": [
+            {
+              "tipo": "exposicion",
+              "params": {
+                "valor": 0.1
+              }
+            },
+            {
+              "tipo": "invertir",
+              "params": {
+                "opacidad": 1
+              }
+            },
+            {
+              "tipo": "exposicion",
+              "params": {
+                "valor": 0.5
+              }
+            }
+          ],
+          "momentos": [
+            {
+              "sigue": 1
+            },
+            {
+              "sigue": 3,
+              "pasos": [0],
+              "cuando": 1000
+            },
+            {
+              "antes": 1,
+              "pasos": [0, 1],
+              "cuando": 2000
+            },
+            {
+              "antes": 1,
+              "pasos": [2],
+              "cuando": 4000
+            }
+          ],
+          "ahora": 3
+        }
+      },
+      "receta": {
+        "pasos": [],
+        "version": 1
+      }
+    },
+    {
+      "bytes": 100000,
+      "hace": [
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "opacidad": 1
+                },
+                "tipo": "invertir"
+              }
+            ],
+            "version": 1
+          }
+        },
+        {
+          "ir": 1
+        },
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "azul": 0.1,
+                  "opacidad": 1,
+                  "rojo": 0.3,
+                  "verde": 0.6
+                },
+                "tipo": "byn"
+              }
+            ],
+            "version": 1
+          }
+        },
+        {
+          "ir": 1
+        },
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "valor": 0.5
+                },
+                "tipo": "exposicion"
+              }
+            ],
+            "version": 1
+          }
+        },
+        {
+          "receta": {
+            "pasos": [],
+            "version": 1
+          }
+        }
+      ],
+      "nombre": "dejar el mando donde estaba es no haberlo tocado, y se ve el último futuro de los que había",
+      "queda": {
+        "version": 1,
+        "pasos": [],
+        "historia": {
+          "pasos": [
+            {
+              "tipo": "invertir",
+              "params": {
+                "opacidad": 1
+              }
+            },
+            {
+              "tipo": "byn",
+              "params": {
+                "azul": 0.1,
+                "opacidad": 1,
+                "rojo": 0.3,
+                "verde": 0.6
+              }
+            }
+          ],
+          "momentos": [
+            {
+              "sigue": 2
+            },
+            {
+              "pasos": [0],
+              "cuando": 1000
+            },
+            {
+              "pasos": [1],
+              "cuando": 3000
+            }
+          ]
+        }
+      },
+      "receta": {
+        "pasos": [],
+        "version": 1
+      }
+    },
+    {
+      "bytes": 100000,
+      "hace": [
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "valor": 0.1
+                },
+                "tipo": "exposicion"
+              },
+              {
+                "params": {
+                  "opacidad": 1
+                },
+                "tipo": "invertir"
+              },
+              {
+                "params": {
+                  "azul": 0.1,
+                  "opacidad": 1,
+                  "rojo": 0.3,
+                  "verde": 0.6
+                },
+                "tipo": "byn"
+              }
+            ],
+            "version": 1
+          }
+        },
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "valor": 0.2
+                },
+                "tipo": "exposicion"
+              }
+            ],
+            "version": 1
+          }
+        }
+      ],
+      "nombre": "mover un mando y quitar otras cosas a la vez no es seguir moviéndolo",
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "exposicion",
+            "params": {
+              "valor": 0.2
+            }
+          }
+        ],
+        "historia": {
+          "pasos": [
+            {
+              "tipo": "invertir",
+              "params": {
+                "opacidad": 1
+              }
+            },
+            {
+              "tipo": "byn",
+              "params": {
+                "azul": 0.1,
+                "opacidad": 1,
+                "rojo": 0.3,
+                "verde": 0.6
+              }
+            },
+            {
+              "tipo": "exposicion",
+              "params": {
+                "valor": 0.1
+              }
+            },
+            {
+              "tipo": "exposicion",
+              "params": {
+                "valor": 0.2
+              }
+            }
+          ],
+          "momentos": [
+            {
+              "sigue": 1
+            },
+            {
+              "sigue": 2,
+              "pasos": [0]
+            },
+            {
+              "antes": 1,
+              "sigue": 3,
+              "pasos": [0, 1]
+            },
+            {
+              "antes": 2,
+              "sigue": 4,
+              "pasos": [2, 0, 1],
+              "cuando": 1000
+            },
+            {
+              "antes": 3,
+              "pasos": [3],
+              "cuando": 2000
+            }
+          ],
+          "ahora": 4
+        }
+      },
+      "receta": {
+        "pasos": [
+          {
+            "params": {
+              "opacidad": 1
+            },
+            "tipo": "invertir"
+          },
+          {
+            "params": {
+              "azul": 0.1,
+              "opacidad": 1,
+              "rojo": 0.3,
+              "verde": 0.6
+            },
+            "tipo": "byn"
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "bytes": 100000,
+      "hace": [
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "valor": 0.2
+                },
+                "tipo": "contraste"
+              }
+            ],
+            "version": 1
+          }
+        },
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "valor": 0.3
+                },
+                "tipo": "contraste"
+              }
+            ],
+            "version": 1
+          }
+        }
+      ],
+      "nombre": "cambiar un ajuste por otro no es mover el otro",
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "contraste",
+            "params": {
+              "valor": 0.3
+            }
+          }
+        ],
+        "historia": {
+          "pasos": [
+            {
+              "tipo": "exposicion",
+              "params": {
+                "valor": 0.1
+              }
+            },
+            {
+              "tipo": "contraste",
+              "params": {
+                "valor": 0.2
+              }
+            },
+            {
+              "tipo": "contraste",
+              "params": {
+                "valor": 0.3
+              }
+            }
+          ],
+          "momentos": [
+            {
+              "sigue": 1
+            },
+            {
+              "sigue": 2,
+              "pasos": [0]
+            },
+            {
+              "antes": 1,
+              "sigue": 3,
+              "pasos": [1],
+              "cuando": 1000
+            },
+            {
+              "antes": 2,
+              "pasos": [2],
+              "cuando": 2000
+            }
+          ],
+          "ahora": 3
+        }
+      },
+      "receta": {
+        "pasos": [
+          {
+            "params": {
+              "valor": 0.1
+            },
+            "tipo": "exposicion"
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "bytes": 100000,
+      "hace": [
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "horizontal": 0.1,
+                  "vertical": 0
+                },
+                "tipo": "perspectiva"
+              }
+            ],
+            "version": 1
+          }
+        },
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "horizontal": 0.2,
+                  "vertical": 0
+                },
+                "tipo": "perspectiva"
+              }
+            ],
+            "version": 1
+          }
+        }
+      ],
+      "nombre": "la perspectiva también se mueve con su mando",
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "perspectiva",
+            "params": {
+              "horizontal": 0.2,
+              "vertical": 0
+            }
+          }
+        ],
+        "historia": {
+          "pasos": [
+            {
+              "tipo": "perspectiva",
+              "params": {
+                "horizontal": 0.2,
+                "vertical": 0
+              }
+            }
+          ],
+          "momentos": [
+            {
+              "sigue": 1
+            },
+            {
+              "pasos": [0],
+              "cuando": 2000
+            }
+          ],
+          "ahora": 1
+        }
+      },
+      "receta": {
+        "pasos": [],
+        "version": 1
+      }
+    },
+    {
+      "bytes": 100000,
+      "hace": [
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "opacidad": 1
+                },
+                "tipo": "invertir"
+              }
+            ],
+            "version": 1
+          }
+        },
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "opacidad": 1
+                },
+                "tipo": "invertir"
+              },
+              {
+                "params": {
+                  "azul": 0.1,
+                  "opacidad": 1,
+                  "rojo": 0.3,
+                  "verde": 0.6
+                },
+                "tipo": "byn"
+              }
+            ],
+            "version": 1
+          }
+        },
+        {
+          "ir": 1
+        },
+        {
+          "receta": {
+            "pasos": [
+              {
+                "params": {
+                  "azul": 0.1,
+                  "opacidad": 1,
+                  "rojo": 0.3,
+                  "verde": 0.6
+                },
+                "tipo": "byn"
+              }
+            ],
+            "version": 1
+          }
+        },
+        {
+          "ir": 2
+        }
+      ],
+      "nombre": "ir a un momento de otro futuro lo pone a la vista",
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "invertir",
+            "params": {
+              "opacidad": 1
+            }
+          }
+        ],
+        "historia": {
+          "pasos": [
+            {
+              "tipo": "invertir",
+              "params": {
+                "opacidad": 1
+              }
+            },
+            {
+              "tipo": "byn",
+              "params": {
+                "azul": 0.1,
+                "opacidad": 1,
+                "rojo": 0.3,
+                "verde": 0.6
+              }
+            }
+          ],
+          "momentos": [
+            {
+              "sigue": 1
+            },
+            {
+              "sigue": 2,
+              "pasos": [0],
+              "cuando": 1000
+            },
+            {
+              "antes": 1,
+              "pasos": [0, 1],
+              "cuando": 2000
+            },
+            {
+              "pasos": [1],
+              "cuando": 4000
+            }
+          ],
+          "ahora": 1
+        }
+      },
+      "receta": {
+        "pasos": [],
+        "version": 1
+      }
+    }
+  ]
+}

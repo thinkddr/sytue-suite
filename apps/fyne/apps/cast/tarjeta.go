@@ -71,12 +71,30 @@ type Tarjeta struct {
 	// Eligiendo pone la casilla de la selección múltiple; Elegida, marcada. Pulsar la
 	// tarjeta la marca en vez de abrirla.
 	Eligiendo, Elegida bool
+	// AlMantener entra en el modo selección con este vídeo ya marcado (mantener pulsado
+	// en el móvil o clic derecho fuera de selección).
+	AlMantener func()
 
 	v    Vista
 	cols atomic.Uint32 // ancho de CSS del póster, para el radio en píxeles de dispositivo
 }
 
-var _ fyne.Widget = (*Tarjeta)(nil)
+var (
+	_ fyne.Widget            = (*Tarjeta)(nil)
+	_ fyne.SecondaryTappable = (*Tarjeta)(nil)
+)
+
+// TappedSecondary empieza a seleccionar con este vídeo marcado cuando no se está eligiendo.
+func (t *Tarjeta) TappedSecondary(*fyne.PointEvent) {
+	if t.AlMantener != nil && !t.Eligiendo {
+		t.AlMantener()
+	}
+}
+
+// MantenerDisponible dice al filtro móvil si mantener pulsada la tarjeta inicia selección.
+func (t *Tarjeta) MantenerDisponible() bool {
+	return t.AlMantener != nil && !t.Eligiendo
+}
 
 // NuevaTarjeta crea la tarjeta.
 func NuevaTarjeta(v Vista, video api.CastVideo, propia bool, alAbrir func(api.CastVideo)) *Tarjeta {

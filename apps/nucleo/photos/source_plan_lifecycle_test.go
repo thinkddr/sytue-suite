@@ -9,6 +9,7 @@ import (
 )
 
 func TestPhotosRepositoryDrainsItsSharedSourcePlanWithoutCountingWALTwice(t *testing.T) {
+	t.Parallel()
 	plans, _, _, _ := archivePublishFixture(t)
 	source := &PlannedSource{scope: plans.cfg.Scope, plans: plans}
 	repository, err := New(Config{Context: t.Context(), Scope: plans.cfg.Scope, Crypto: plans.cfg.Crypto, Gateway: plans.cfg.Gateway, Journal: plans.cfg.Journal, Source: source})
@@ -55,6 +56,7 @@ func TestPhotosRepositoryDrainsItsSharedSourcePlanWithoutCountingWALTwice(t *tes
 }
 
 func TestPhotosRepositoryDrainFailureStillCancelsBothGates(t *testing.T) {
+	t.Parallel()
 	plans, _, _, _ := archivePublishFixture(t)
 	repository, err := New(Config{Context: t.Context(), Scope: plans.cfg.Scope, Crypto: plans.cfg.Crypto, Gateway: plans.cfg.Gateway, Journal: plans.cfg.Journal, Source: &PlannedSource{scope: plans.cfg.Scope, plans: plans}})
 	if err != nil {

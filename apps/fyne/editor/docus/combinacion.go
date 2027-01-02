@@ -6,7 +6,6 @@ package docus
 import (
 	"encoding/json"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -20,6 +19,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
@@ -34,6 +34,7 @@ const (
 	cmdOrigen     editor.Comando = "mergeSource" // valor: el origen en JSON, o "" para quitarlo
 	cmdCampo      editor.Comando = "mergeField"  // valor: el nombre del campo
 	cmdReemplazar editor.Comando = "mergeReplace"
+	cmdFormulario editor.Comando = "formField" // valor: el HTML del campo
 )
 
 // Anchos de los desplegables: `w-72`, `w-52` y `w-60`.
@@ -65,6 +66,14 @@ func (f *Folio) ordenCombinacion(c editor.Comando, valor string) bool {
 		e.InsertarCampoCombinacion(f.cur.p, valor)
 		f.irA(e.Lugar, f.cur.p+1)
 		f.reestructurado()
+	case cmdFormulario:
+		f.antesDeCambiar(false)
+		f.borrarSeleccion()
+		e := f.edicion(f.cur.b)
+		if e.InsertarCampoFormulario(f.cur.p, valor) {
+			f.irA(e.Lugar, f.cur.p+1)
+		}
+		f.reestructurado()
 	case cmdReemplazar:
 		o := f.doc.OrigenCombinacion()
 		if o == nil || len(o.Registros) == 0 {
@@ -74,6 +83,8 @@ func (f *Folio) ordenCombinacion(c editor.Comando, valor string) bool {
 		f.doc = rico.Parse(f.doc.Combinado(*o))
 		f.cur, f.anc = punto{}, punto{}
 		f.reestructurado()
+	case editor.SobresEtiquetas:
+		f.ponerPieza(valor)
 	default:
 		return false
 	}
@@ -94,18 +105,26 @@ func (f *Folio) VistaPrevia(i int) {
 	f.pag.Refresh()
 }
 
-// registroPrevia es el registro que se está viendo, o nil.
-func (f *Folio) registroPrevia() map[string]string {
+// valoresPrevia da lo que enseña cada campo en la vista previa, según la celda en la que está: en
+// una hoja de etiquetas, cada una lleva el registro siguiente al de la anterior. nil fuera de ella.
+func (f *Folio) valoresPrevia() func(c *rico.Celda, campo string) string {
 	if f.previa == nil {
 		return nil
 	}
-	if o := f.doc.OrigenCombinacion(); o != nil && *f.previa < len(o.Registros) {
-		return o.Registros[*f.previa]
+	o := f.doc.OrigenCombinacion()
+	if o == nil {
+		return nil
 	}
-	return nil
+	pieza := f.doc.PiezaDe()
+	return func(c *rico.Celda, campo string) string {
+		if i := *f.previa + pieza.Registro(c); i < len(o.Registros) {
+			return o.Registros[i][campo]
+		}
+		return ""
+	}
 }
 
-var reNombreFichero = regexp.MustCompile(`[\\/:*?"<>|]+`)
+var reNombreFichero = expresion.Perezosa(`[\\/:*?"<>|]+`)
 
 // nombreCombinado es `safeFilename`: el título saneado, a 116 caracteres, con «-combinado».
 func nombreCombinado(titulo string) string {
@@ -131,8 +150,12 @@ func exportarCombinado(c *editor.Contexto, f *Folio) {
 	if titulo == "" {
 		titulo = c.Traducir("merge.exportTitle")
 	}
+	estilo := ""
+	if p := f.doc.PiezaDe(); p != nil {
+		estilo = "<style>" + p.EstiloDeImpresion() + "</style>"
+	}
 	pagina := `<!doctype html><html lang="` + escaparHTML(string(c.Loc)) + `"><head><meta charset="utf-8"><title>` +
-		escaparHTML(titulo) + `</title></head><body>` + f.doc.Combinado(*o) + `</body></html>`
+		escaparHTML(titulo) + `</title>` + estilo + `</head><body>` + f.doc.Combinado(*o) + `</body></html>`
 	dir, err := ficheros.Carpeta()
 	if err == nil {
 		var ruta string
@@ -186,7 +209,7 @@ func (in *inicio) grupoCorrespondencia(c *editor.Contexto) fyne.CanvasObject {
 		return panelFinalizar(c, f, total, cerrar)
 	})
 	fin.Inerte = c.SoloLectura || total == 0
-	return editor.NuevoGrupo(c.Traducir("group.mailMerge"), origen, campo, previa, fin)
+	return editor.NuevoGrupo(c.Traducir("group.mailMerge"), origen, campo, previa, fin, botonSobres(c, f))
 }
 
 // panelOrigen es `OrigenPopover`: el resumen del origen guardado (con la papelera para

@@ -105,19 +105,19 @@ func TestElAsistenteSePinta(t *testing.T) {
 	a := p.asistente
 	a.Cargados(paisesArnes())
 	p.Repintar()
-	guardarPNG(t, w.Canvas().Capture(), "erp-asistente-1.png")
+	capturarPNG(t, w, "erp-asistente-1.png")
 	a.Paso = PasoForma
 	a.ElegirTipo("sociedad")
 	p.Repintar()
-	guardarPNG(t, w.Canvas().Capture(), "erp-asistente-2.png")
+	capturarPNG(t, w, "erp-asistente-2.png")
 	a.Forma, a.Paso = "sl", PasoRevisar
 	a.campos["nombre"].PonerTexto("Acme S.L.")
 	p.Repintar()
-	guardarPNG(t, w.Canvas().Capture(), "erp-asistente-5.png")
+	capturarPNG(t, w, "erp-asistente-5.png")
 	a.Paso, a.Total = PasoListo, 14
 	a.Modulos = []Modulo{{Clave: "contactos", Etiqueta: "Contactos"}, {Clave: "facturacion", Etiqueta: "Facturación"}}
 	p.Repintar()
-	guardarPNG(t, w.Canvas().Capture(), "erp-asistente-6.png")
+	capturarPNG(t, w, "erp-asistente-6.png")
 	if !contiene(textosDe(a.Objeto(tema.Claro)), "Áreas recomendadas") {
 		t.Error("el último paso no propone las áreas")
 	}

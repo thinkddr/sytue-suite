@@ -39,6 +39,7 @@ func renombrar(ctx context.Context, t *testing.T, pool *pg.Pool, id, nuevo strin
 //
 // Sin VISTO EN ROJO: necesita PostgreSQL, que no había donde se escribió.
 func TestNombresAbsorbidosSigueFusionesYRenombrados(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := context.Background()

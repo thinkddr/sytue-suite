@@ -62,3 +62,15 @@ func AlternarMaximizarVentana(ventana uintptr) {
 		alternarMaximizarVentana(ventana)
 	}
 }
+
+// ZoomAlDobleClic hace que pulsar dos veces en la franja del sistema de la ventana nativa
+// `ventana` (la de los semáforos) haga siempre lo de Ventana → Zoom: maximizarla, o
+// devolverla a su tamaño (dueño, 2026-12-27). macOS haría lo que diga Ajustes del Sistema →
+// Escritorio y Dock, y con «Rellenar» el segundo doble clic no la devuelve.
+//
+// Solo hace algo en macOS. Se llama una vez por ventana, desde el hilo de la interfaz.
+func ZoomAlDobleClic(ventana uintptr) {
+	if ventana != 0 {
+		zoomAlDobleClic(ventana)
+	}
+}

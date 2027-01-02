@@ -35,6 +35,7 @@ func (sdk *blockedReceiptSDK) StorageObjectHistory(ctx context.Context, _, _ str
 }
 
 func TestFinalizationReceiptCancellationUnblocksSDKRead(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{"capture", "readback"} {
 		t.Run(phase, func(t *testing.T) {
 			plan, sdk := batchStageFixture(t)

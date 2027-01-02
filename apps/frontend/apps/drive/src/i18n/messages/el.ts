@@ -305,7 +305,7 @@ export const el: AppCatalog<typeof en> = {
   'files.doc.created': 'Το έγγραφο δημιουργήθηκε.',
   'files.doc.createdWhere': 'Θα το βρείτε στα «Έγγραφα», στην πλαϊνή στήλη.',
   'files.doc.failed': 'Δεν ήταν δυνατή η δημιουργία του εγγράφου.',
-  'files.new.bases': 'Προβολή Sytue Bases',
+  'files.new.bases': 'Προβολή Sytue Dashboards',
   'files.bases.prompt':
     'Επικολλήστε το διακριτικό μιας σύνδεσης μόνο για ανάγνωση που έχει παραχωρηθεί στο Sytue Drive. Η προβολή θα αποθηκευτεί σε αυτόν τον φάκελο ως CSV.',
   'files.bases.confirm': 'Εξαγωγή εδώ',
@@ -572,6 +572,8 @@ export const el: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'Υπάρχει ήδη στοιχείο με το όνομα «{name}» στον φάκελό του.',
   'trash.restoreFailed': 'Δεν ήταν δυνατή η επαναφορά.',
   'trash.purged': 'Το «{name}» διαγράφηκε οριστικά.',
+  'trash.purgeSourceRetained':
+    'Ο διακομιστής εξακολουθεί να διατηρεί μέρος του παλιού αντιγράφου (για παράδειγμα, αν είναι κοινόχρηστο ή άλλαξε μετά την κρυπτογράφηση).',
   'trash.purgeDenied': 'Το «{name}» δεν μπορεί να διαγραφεί',
   'trash.purgeFailed': 'Δεν ήταν δυνατή η διαγραφή.',
   'trash.emptyAll': 'Άδειασμα κάδου',

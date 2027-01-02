@@ -7,9 +7,11 @@ package escritorio
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -84,6 +86,44 @@ func TestElBundleDeLinuxReemplazaAlEjecutable(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(otro); string(b) != "viejo" {
 		t.Errorf("un paquete que no vale ha tocado la app: %q", b)
+	}
+
+	// La automática: las del bundle, de una vez y sin enseñar nada; la que el bundle ya no
+	// trae se queda como estaba y no para a las demás.
+	hub, mail := instalada("hub"), instalada("mail")
+	if err := Poner(t.Context(), bundle, []string{hub, otro, mail}); err == nil || !strings.Contains(err.Error(), "sytue-drive") {
+		t.Errorf("la que falta no se dice: %v", err)
+	}
+	for exe, quiero := range map[string]string{hub: "hub nuevo", mail: "mail nuevo", otro: "viejo"} {
+		if b, _ := os.ReadFile(exe); string(b) != quiero {
+			t.Errorf("%s es %q; quiero %q", filepath.Base(exe), b, quiero)
+		}
+	}
+	if restos, _ := filepath.Glob(filepath.Join(bin, ".sytue-actualizar-*")); len(restos) != 0 {
+		t.Errorf("quedan restos: %v", restos)
+	}
+	// Donde la persona no escribe no se pone, ni se le abre nada.
+	if err := Poner(t.Context(), bundle, []string{filepath.Join(raiz, "no-esta", "sytue-hub")}); !errors.Is(err, ErrSinPermiso) {
+		t.Errorf("sin permiso: %v", err)
+	}
+}
+
+// TestSoloSePoneAlDiaSolaLaDeLaPersona: el ejecutable en una carpeta suya sí; en una del
+// sistema, o dentro de Flatpak o Snap, no.
+func TestSoloSePoneAlDiaSolaLaDeLaPersona(t *testing.T) {
+	exe := filepath.Join(t.TempDir(), "sytue-notes")
+	if d, ok := destinoDe(exe); !ok || d != exe {
+		t.Errorf("la instalada en su carpeta: %q %v", d, ok)
+	}
+	if _, ok := destinoDe(filepath.Join(filepath.Dir(exe), "no-esta", "sytue-notes")); ok {
+		t.Error("se pondría donde no puede escribir")
+	}
+	if h, ok := EstaApp(); ok {
+		t.Errorf("la prueba no es una app instalada: %+v", h)
+	}
+	t.Setenv("SNAP", "/snap/sytue-notes/1")
+	if !EnTiendaDeLinux() {
+		t.Error("dentro de Snap la pone al día Snap")
 	}
 }
 

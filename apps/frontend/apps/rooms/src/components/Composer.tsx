@@ -1271,6 +1271,7 @@ export function Composer({
               {/* Menú «+» de acciones: puerta única a lo que ya existe (subir, Drive, apps).
               Reusa el Dropdown de @sytue/ui → role=menu, flechas, Esc y foco gestionado. */}
               <Dropdown
+                cierraAlElegir
                 align="start"
                 side="top"
                 label={t('composer.messageActions')}
@@ -1288,132 +1289,102 @@ export function Composer({
                   </button>
                 )}
               >
-                {/* Cada entrada recoge el menú antes de abrir su diálogo (el del sistema para
-              subir, el selector de Drive o el de integraciones). */}
-                {(close) => (
-                  <>
-                    <MenuItem
-                      size="sm"
-                      icon={<UploadGlyph size={16} />}
-                      onClick={() => {
-                        close();
-                        fileInputRef.current?.click();
-                      }}
-                    >
-                      {t('composer.uploadFile')}
-                    </MenuItem>
-                    {/* Nube = el fichero YA vive en Drive (frente a la flecha de «subir»). */}
-                    <MenuItem
-                      size="sm"
-                      icon={<Icon name="cloud" size={16} />}
-                      onClick={() => {
-                        close();
-                        setDrivePickerOpen(true);
-                      }}
-                    >
-                      {t('drive.pickTitle')}
-                    </MenuItem>
-                    {/* Objetos ricos. Van tras un separador porque no son «adjuntar algo»:
-                  crean un mensaje con estructura propia (paridad Slack/Teams, donde
-                  encuesta y GIF cuelgan de este mismo menú).
+                <MenuItem
+                  size="sm"
+                  icon={<UploadGlyph size={16} />}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  {t('composer.uploadFile')}
+                </MenuItem>
+                {/* Nube = el fichero YA vive en Drive (frente a la flecha de «subir»). */}
+                <MenuItem
+                  size="sm"
+                  icon={<Icon name="cloud" size={16} />}
+                  onClick={() => setDrivePickerOpen(true)}
+                >
+                  {t('drive.pickTitle')}
+                </MenuItem>
+                {/* Objetos ricos. Van tras un separador porque no son «adjuntar algo»:
+              crean un mensaje con estructura propia (paridad Slack/Teams, donde
+              encuesta y GIF cuelgan de este mismo menú).
 
-                  Encuesta y tarea SOLO en el compositor de canal (`advanced`): el de
-                  respuestas entrega (body, mentions, adjuntos) sin `opts`, así que
-                  ofrecerlas ahí publicaría la pregunta y tiraría la tarjeta en
-                  silencio. ponytail: para permitirlas en un hilo hay que pasar `opts`
-                  por onSendReply, no ampliar este menú. */}
-                    {advanced ? (
-                      <>
-                        <MenuSeparator />
-                        <MenuItem
-                          size="sm"
-                          icon={<Icon name="chart" size={16} />}
-                          disabled={!puedeEncuesta}
-                          {...(puedeEncuesta ? {} : { 'aria-describedby': `${notaCifradoId}-mas` })}
-                          onClick={() => {
-                            close();
-                            setCardKind('poll');
-                          }}
-                        >
-                          {t('card.newPoll')}
-                        </MenuItem>
-                        <MenuItem
-                          size="sm"
-                          icon={<Icon name="check" size={16} />}
-                          disabled={!puedeTarea}
-                          {...(puedeTarea ? {} : { 'aria-describedby': `${notaCifradoId}-mas` })}
-                          onClick={() => {
-                            close();
-                            setCardKind('task');
-                          }}
-                        >
-                          {t('card.newTask')}
-                        </MenuItem>
-                        {/* Apagadas y no escondidas: así se sabe que existen y por qué no
-                        se pueden usar aquí. */}
-                        {puedeEncuesta && puedeTarea ? null : (
-                          <p id={`${notaCifradoId}-mas`} class={NOTA_NO_DISPONIBLE}>
-                            {t('matrix.notYetEncrypted')}
-                          </p>
-                        )}
-                      </>
-                    ) : null}
-                    <MenuItem
-                      size="sm"
-                      icon={<ImageGlyph size={16} />}
-                      onClick={() => {
-                        close();
-                        setGifPickerOpen(true);
-                      }}
-                    >
-                      {t('gif.title')}
-                    </MenuItem>
+              Encuesta y tarea SOLO en el compositor de canal (`advanced`): el de
+              respuestas entrega (body, mentions, adjuntos) sin `opts`, así que
+              ofrecerlas ahí publicaría la pregunta y tiraría la tarjeta en
+              silencio. ponytail: para permitirlas en un hilo hay que pasar `opts`
+              por onSendReply, no ampliar este menú. */}
+                {advanced ? (
+                  <>
                     <MenuSeparator />
                     <MenuItem
                       size="sm"
-                      icon={<Icon name="text" size={16} />}
-                      onClick={() => {
-                        close();
-                        setRespuestasAbiertas(true);
-                      }}
+                      icon={<Icon name="chart" size={16} />}
+                      disabled={!puedeEncuesta}
+                      {...(puedeEncuesta ? {} : { 'aria-describedby': `${notaCifradoId}-mas` })}
+                      onClick={() => setCardKind('poll')}
                     >
-                      {t('snippets.title')}
+                      {t('card.newPoll')}
                     </MenuItem>
-                    {/* La tecla de enviar, donde se escribe: es de este dispositivo. */}
                     <MenuItem
                       size="sm"
-                      role="menuitemcheckbox"
-                      aria-checked={conCtrl}
-                      icon={<SendGlyph size={16} />}
-                      onClick={() => {
-                        close();
-                        setConCtrl(!conCtrl);
-                      }}
+                      icon={<Icon name="check" size={16} />}
+                      disabled={!puedeTarea}
+                      {...(puedeTarea ? {} : { 'aria-describedby': `${notaCifradoId}-mas` })}
+                      onClick={() => setCardKind('task')}
                     >
-                      <span class="min-w-0 flex-1">
-                        {t('composer.sendWithCtrl', {
-                          key: atajoDelSistema(`Ctrl+${t('key.enter')}`),
-                        })}
-                      </span>
-                      {conCtrl ? <Icon name="check" size={14} class="shrink-0" /> : null}
+                      {t('card.newTask')}
                     </MenuItem>
-                    {onOpenIntegrations ? (
-                      <>
-                        <MenuSeparator />
-                        <MenuItem
-                          size="sm"
-                          icon={<Icon name="grid" size={16} />}
-                          onClick={() => {
-                            close();
-                            onOpenIntegrations();
-                          }}
-                        >
-                          {t('integrations.apps')}
-                        </MenuItem>
-                      </>
-                    ) : null}
+                    {/* Apagadas y no escondidas: así se sabe que existen y por qué no
+                    se pueden usar aquí. */}
+                    {puedeEncuesta && puedeTarea ? null : (
+                      <p id={`${notaCifradoId}-mas`} class={NOTA_NO_DISPONIBLE}>
+                        {t('matrix.notYetEncrypted')}
+                      </p>
+                    )}
                   </>
-                )}
+                ) : null}
+                <MenuItem
+                  size="sm"
+                  icon={<ImageGlyph size={16} />}
+                  onClick={() => setGifPickerOpen(true)}
+                >
+                  {t('gif.title')}
+                </MenuItem>
+                <MenuSeparator />
+                <MenuItem
+                  size="sm"
+                  icon={<Icon name="text" size={16} />}
+                  onClick={() => setRespuestasAbiertas(true)}
+                >
+                  {t('snippets.title')}
+                </MenuItem>
+                {/* La tecla de enviar, donde se escribe: es de este dispositivo. */}
+                <MenuItem
+                  size="sm"
+                  role="menuitemcheckbox"
+                  aria-checked={conCtrl}
+                  icon={<SendGlyph size={16} />}
+                  onClick={() => setConCtrl(!conCtrl)}
+                >
+                  <span class="min-w-0 flex-1">
+                    {t('composer.sendWithCtrl', {
+                      key: atajoDelSistema(`Ctrl+${t('key.enter')}`),
+                    })}
+                  </span>
+                  {conCtrl ? <Icon name="check" size={14} class="shrink-0" /> : null}
+                </MenuItem>
+                {onOpenIntegrations ? (
+                  <>
+                    <MenuSeparator />
+                    <MenuItem
+                      size="sm"
+                      icon={<Icon name="grid" size={16} />}
+                      onClick={onOpenIntegrations}
+                    >
+                      {t('integrations.apps')}
+                    </MenuItem>
+                  </>
+                ) : null}
               </Dropdown>
 
               {/* El emoji, pegado al «+»: los dos AÑADEN algo al mensaje. Deshabilitado con

@@ -46,7 +46,7 @@ func TestNuevoContactoEsElMasFlotanteEnTodosLosAnchos(t *testing.T) {
 	if fab == nil || !fab.Visible() || fab.Nombre != rotulo {
 		t.Fatal("a 1280 no está el «+» flotante de «Nuevo contacto»")
 	}
-	if pos := fab.Position(); pos.X+fab.Size().Width != 1280-ui.MargenFlotanteEn(1280) {
+	if pos := fab.Position(); pos.X+fab.Size().Width != 1280-ui.MargenBotonFlotante {
 		t.Errorf("el «+» está en %v y va en la esquina de abajo a la derecha", pos)
 	}
 	recorrer(p.menu(), func(o fyne.CanvasObject) {

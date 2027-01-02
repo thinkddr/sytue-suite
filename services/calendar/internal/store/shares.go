@@ -213,16 +213,25 @@ func (s *Store) QuienesVen(ctx context.Context, calendarID uuid.UUID) ([]string,
 			if err := rows.Scan(&sub, &email); err != nil {
 				return err
 			}
-			switch {
-			case sub != "":
-				out = append(out, sub)
-			case email != "":
-				out = append(out, hubnotify.PorCorreo(email))
+			if d := destinatario(sub, email); d != "" {
+				out = append(out, d)
 			}
 		}
 		return rows.Err()
 	})
 	return out, err
+}
+
+// destinatario es a quién se dirige lo que se le manda a quien ve un calendario: su
+// sujeto o, si el share es por correo, hubnotify.PorCorreo. Vacío si no es nadie.
+func destinatario(sub, email string) string {
+	switch {
+	case sub != "":
+		return sub
+	case email != "":
+		return hubnotify.PorCorreo(email)
+	}
+	return ""
 }
 
 // AvisarQuienesVen suma a la señal de la escritura en curso a quienes ven el

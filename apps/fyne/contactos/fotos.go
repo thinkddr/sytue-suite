@@ -21,7 +21,6 @@ import (
 	_ "image/png"
 
 	"fyne.io/fyne/v2"
-	xdraw "golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -29,6 +28,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/reescalar"
 )
 
 // La foto de un contacto: `ContactPhoto` de ContactDetail.tsx, la del formulario y la
@@ -61,7 +61,7 @@ func FotoDeFichero(datos []byte) (string, error) {
 	origen := image.Rect(b.Min.X+(b.Dx()-lado)/2, b.Min.Y+(b.Dy()-lado)/2, 0, 0)
 	origen.Max = origen.Min.Add(image.Pt(lado, lado))
 	destino := image.NewRGBA(image.Rect(0, 0, ui.LadoAvatarPredefinido, ui.LadoAvatarPredefinido))
-	xdraw.CatmullRom.Scale(destino, destino.Bounds(), img, origen, xdraw.Src, nil)
+	reescalar.Escalar(destino, img, origen)
 	for _, calidad := range []int{85, 70, 55, 40} {
 		var buf bytes.Buffer
 		if err := jpeg.Encode(&buf, destino, &jpeg.Options{Quality: calidad}); err != nil {
@@ -321,8 +321,12 @@ func (a *App) fotoDeUnFicheroEn(scope cargaContacts, listo func(dataURI string))
 	if a.ElegirFichero == nil || !a.vigente(scope) {
 		return
 	}
-	a.ElegirFichero([]string{".jpg", ".jpeg", ".png", ".webp", ".gif"}, func(datos []byte) {
+	a.ElegirFichero([]string{".jpg", ".jpeg", ".png", ".webp", ".gif"}, func(datos []byte, err error) {
 		if !a.vigente(scope) {
+			return
+		}
+		if err != nil {
+			a.avisar(ui.AvisoPeligro, "photo.updateFailed", "photo.errorRead")
 			return
 		}
 		uri, err := FotoDeFichero(datos)

@@ -20,6 +20,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/reescalar"
 )
 
 /*
@@ -187,6 +188,10 @@ type Hoja struct {
 	AlPasar func(h *Hoja, en [2]float64, dentro bool)
 	// AlPulsar recibe cada esquina de lo que se dibuja por puntos.
 	AlPulsar func(h *Hoja, en [2]float64)
+	// medidaViva devuelve el rótulo de la medida en curso y dónde colocarlo en puntos SVG.
+	medidaViva func(h *Hoja, hm Herramienta, puntos [][2]float64) (string, [2]float64)
+	// medidaActual es el texto que muestra la pastilla viva mientras se mide; vacío si no se ve.
+	medidaActual string
 	// seleccion es el texto que se está seleccionando, en cajas del SVG.
 	seleccion []CajaSVG
 	r         *hojaRenderer
@@ -197,8 +202,9 @@ type Hoja struct {
 	imagen image.Image
 	// entintada es la página como saldrá de la imprenta, que se ve en vez de imagen.
 	entintada image.Image
-	// hecha es la última entrega del raster, para no remuestrear en cada fotograma.
-	hecha image.Image
+	// pintada: lo del raster es lo de ahora, y ya está en la tarjeta gráfica. Aquí no se guarda otra
+	// copia: son 20 MB por página.
+	pintada bool
 	// Cómo se ve sin cambiar el documento (vista.go): el color del papel, el giro y el
 	// dibujo ya girado.
 	papel  papel
@@ -243,7 +249,7 @@ func (h *Hoja) rotulo() string {
 // PonerImagen entrega el dibujo de la página. Nil con `fallida` es que el motor no supo.
 func (h *Hoja) PonerImagen(img image.Image, fallida, rotulo string) {
 	h.mu.Lock()
-	h.imagen, h.hecha, h.girada = img, nil, nil
+	h.imagen, h.pintada, h.girada = img, false, nil
 	h.mu.Unlock()
 	switch {
 	case img != nil:
@@ -263,7 +269,7 @@ func (h *Hoja) PonerZoom(z float64) {
 	}
 	h.zoom = z
 	h.mu.Lock()
-	h.hecha = nil
+	h.pintada = false
 	h.mu.Unlock()
 	h.Refresh()
 	for _, z := range h.campos {
@@ -334,13 +340,20 @@ func (h *Hoja) MinSize() fyne.Size {
 // CreateRenderer compone papel, dibujo, aviso, marcas, enlaces y número.
 func (h *Hoja) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	fondoMedida := canvas.NewRectangle(tema.Color("text", v))
+	fondoMedida.CornerRadius = tema.RadioMD
+	fondoMedida.Hide()
+	textoMedida := ui.Texto("", tema.TextoXS, ui.Medio, tema.Color("bg", v))
+	textoMedida.Hide()
 	r := &hojaRenderer{
-		h:      h,
-		papel:  ui.NuevaCaja(ColorPapel, tema.Color("border", v), 0),
-		numero: nuevoTabular(h.rotulo(), tema.TextoXS, ui.Normal, tema.Color("text-subtle", v)),
-		tapa:   nuevaTapaDoble(h),
-		simple: nuevaTapa(h),
-		sombra: nuevaSombraPapel(),
+		h:           h,
+		papel:       ui.NuevaCaja(ColorPapel, tema.Color("border", v), 0),
+		numero:      nuevoTabular(h.rotulo(), tema.TextoXS, ui.Normal, tema.Color("text-subtle", v)),
+		tapa:        nuevaTapaDoble(h),
+		simple:      nuevaTapa(h),
+		sombra:      nuevaSombraPapel(),
+		medidaFondo: fondoMedida,
+		medidaTexto: textoMedida,
 	}
 	r.dibujo = canvas.NewRaster(h.generar)
 	r.dibujo.ScaleMode = canvas.ImageScalePixels
@@ -360,18 +373,16 @@ func (h *Hoja) generar(w, alto int) image.Image {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.imagen == nil || w <= 0 || alto <= 0 {
-		return image.NewNRGBA(image.Rect(0, 0, max(w, 1), max(alto, 1)))
+		return image.NewNRGBA(image.Rect(0, 0, 1, 1))
 	}
-	if h.hecha != nil && h.hecha.Bounds().Dx() == w && h.hecha.Bounds().Dy() == alto {
-		return h.hecha
-	}
+	w, alto = acotarRaster(w, alto)
 	ancho, altoP := MedidaPapel(h.vista(), h.zoom)
 	hecha := RecortarPagina(h.dibujoGirado(), float64(ancho), float64(altoP), w, alto)
 	if q, ok := hecha.(xdraw.Image); ok && h.entintada == nil { // de noche, las tintas no se miran
 		pintarPapel(q, h.papel)
 	}
-	h.hecha = hecha
-	return h.hecha
+	h.pintada = true
+	return hecha
 }
 
 // RecortarPagina saca, del dibujo de la página ENTERA, lo que va dentro del borde: una
@@ -403,7 +414,7 @@ func RecortarPagina(src image.Image, anchoPapel, altoPapel float64, w, h int) im
 		xdraw.Copy(dst, image.Point{}, src, origen, xdraw.Src, nil)
 		return dst
 	}
-	xdraw.CatmullRom.Scale(dst, dst.Bounds(), src, origen, xdraw.Src, nil)
+	reescalar.Escalar(dst, src, origen)
 	return dst
 }
 
@@ -418,10 +429,12 @@ type hojaRenderer struct {
 	// tapa recoge el puntero con una herramienta; previa enseña lo que se arrastra y
 	// sel, lo que se está seleccionando.
 	// tapa recoge el puntero, y simple, con las herramientas en las que el doble clic no cuenta.
-	tapa   *tapaDoble
-	simple *tapaHoja
-	previa *canvas.Raster
-	sel    []fyne.CanvasObject
+	tapa        *tapaDoble
+	simple      *tapaHoja
+	previa      *canvas.Raster
+	medidaFondo *canvas.Rectangle
+	medidaTexto *canvas.Text
+	sel         []fyne.CanvasObject
 	// cuadricula va sobre el dibujo, si se ve.
 	cuadricula *canvas.Raster
 }
@@ -524,7 +537,7 @@ func (r *hojaRenderer) conHerramienta(objs []fyne.CanvasObject, hm Herramienta) 
 	if m != nil && hm == EditarObjetos {
 		objs = append(objs, m)
 	}
-	objs = append(objs, r.previa)
+	objs = append(objs, r.previa, r.medidaFondo, r.medidaTexto)
 	switch {
 	case hm == EditarObjetos || hm == EditarImagenes || hm == Goma || esMarca(hm):
 		objs = append(objs, r.simple)
@@ -546,7 +559,7 @@ func (r *hojaRenderer) conHerramienta(objs []fyne.CanvasObject, hm Herramienta) 
 		objs = append(objs, m, m.opciones)
 	}
 	if e := r.h.escribe; e != nil && hm == EditarTexto {
-		objs = append(objs, e.tapa, e.caja, e.editor.Objeto(), e.opciones)
+		objs = append(objs, e.tapa, e.caja, e.editor.Objeto(), e.rayas, e.opciones)
 	}
 	return objs
 }
@@ -690,10 +703,26 @@ func (r *hojaRenderer) Refresh() {
 	r.rehacerMarcas(v)
 	r.rehacerSeleccion()
 	r.Layout(r.h.Size())
-	r.dibujo.Refresh()
 	r.cuadricula.Refresh()
 	r.previa.Refresh()
-	canvas.Refresh(r.h)
+	r.h.repintar()
+}
+
+// repintar vuelve a pintar la hoja y lo que lleva encima. Su dibujo, solo si ha cambiado: refrescar la
+// hoja entera lo subía otra vez a la tarjeta gráfica, 20 MB por fotograma al arrastrar una selección.
+func (h *Hoja) repintar() {
+	h.mu.Lock()
+	pintada := h.pintada
+	h.mu.Unlock()
+	if h.r == nil || !pintada {
+		canvas.Refresh(h)
+		return
+	}
+	for _, o := range h.r.Objects() {
+		if o != h.r.dibujo {
+			canvas.Refresh(o)
+		}
+	}
 }
 
 // rehacerMarcas construye los rectángulos de las marcas con el aspecto de su clase.
@@ -719,11 +748,11 @@ func (r *hojaRenderer) rehacerSeleccion() {
 	}
 }
 
-// colocarPrevia pone el raster de la previa sobre lo que ocupa el gesto.
+// colocarPrevia pone el raster de la previa sobre lo que ocupa el gesto y la pastilla viva de medida.
 func (r *hojaRenderer) colocarPrevia() {
 	h := r.h
 	h.mu.Lock()
-	g, hm, grosor := h.enCurso(), h.herramienta, h.grosor
+	g, pts, hm, grosor := h.enCurso(), h.puntosEnCurso(), h.herramienta, h.grosor
 	var c Gesto
 	if g != nil {
 		c = *g
@@ -733,6 +762,7 @@ func (r *hojaRenderer) colocarPrevia() {
 	// web (`herramienta !== 'adjunto'`).
 	if g == nil || h.sinPrevia || seleccionaTexto(hm) || hm == AdjuntoEnPagina {
 		r.previa.Hide()
+		r.ocultarMedidaViva()
 		return
 	}
 	x, y, w, alto := cajaPrevia(c, hm, grosor)
@@ -740,6 +770,50 @@ func (r *hojaRenderer) colocarPrevia() {
 	r.previa.Move(fyne.NewPos(float32(x*z), float32(y*z)))
 	r.previa.Resize(fyne.NewSize(float32(w*z), float32(alto*z)))
 	r.previa.Show()
+	r.colocarMedidaViva(hm, pts)
+}
+
+func (r *hojaRenderer) ocultarMedidaViva() {
+	r.h.medidaActual = ""
+	r.medidaFondo.Hide()
+	r.medidaTexto.Hide()
+}
+
+func (r *hojaRenderer) colocarMedidaViva(hm Herramienta, pts [][2]float64) {
+	h := r.h
+	if h.medidaViva == nil || len(pts) < 2 {
+		r.ocultarMedidaViva()
+		return
+	}
+	texto, ancla := h.medidaViva(h, hm, pts)
+	if texto == "" {
+		r.ocultarMedidaViva()
+		return
+	}
+	h.medidaActual = texto
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	r.medidaFondo.FillColor = tema.Color("text", v)
+	r.medidaTexto.Color = tema.Color("bg", v)
+	r.medidaTexto.Text = texto
+	m := ui.Medir(texto, tema.TextoXS, ui.Medio)
+	px, py := tema.Espacio(1.5), tema.Espacio(0.5)
+	pw, ph := m.Width+2*px, tema.TextoXS.Linea+2*py
+	ancho, alto := MedidaPapel(h.vista(), h.zoom)
+	const sep float32 = 10
+	bx := float32(ancla[0]*h.zoom) + sep
+	by := float32(ancla[1]*h.zoom) - ph - sep
+	if by < 2 {
+		by = float32(ancla[1]*h.zoom) + sep
+	}
+	bx = min(max(bx, 2), max(ancho-pw-2, 2))
+	by = min(max(by, 2), max(alto-ph-2, 2))
+	r.medidaFondo.Move(fyne.NewPos(bx, by))
+	r.medidaFondo.Resize(fyne.NewSize(pw, ph))
+	ui.ColocarTexto(r.medidaTexto, tema.TextoXS, bx+px, by+py)
+	r.medidaFondo.Show()
+	r.medidaTexto.Show()
+	r.medidaFondo.Refresh()
+	r.medidaTexto.Refresh()
 }
 
 // El grosor, el discontinuo y la opacidad del contorno de una anotación ya puesta, en

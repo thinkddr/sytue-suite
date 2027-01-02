@@ -13,14 +13,11 @@ export {
   themeInitScript,
   themeColorSwatch,
   DEFAULT_COLOR,
-  DEFAULT_FORMA,
   THEME_COLORS,
-  THEME_FORMAS,
 } from './theme/ThemeProvider.js';
 export { SUFIJO_ICONOS, basePathScript, swRegisterScript, withBase } from './basePath.js';
 export type {
   ThemeColor,
-  ThemeForma,
   ThemeMode,
   ResolvedTheme,
   ThemeProviderProps,
@@ -47,6 +44,7 @@ export {
   haySuperposicionAbierta,
   esMac,
   atajoDelSistema,
+  tecladoEnOtraSuperposicion,
   useAtajo,
 } from './lib/atajos.js';
 // Tamaños de fichero con el separador decimal del idioma. Estaba copiado siete
@@ -159,6 +157,7 @@ export type {
 } from './lib/arrastre.js';
 
 // Hook de puntero con captura
+export { niceTicks, project, type Scale } from './lib/ejes.js';
 export { usePointerDrag } from './lib/usePointerDrag.js';
 export { useListReorder } from './lib/useListReorder.js';
 export type { ListReorderOptions } from './lib/useListReorder.js';
@@ -253,7 +252,6 @@ export {
   CardFooter,
   CardIcon,
   CARD_TONES,
-  cardTone,
 } from './components/Card.js';
 export type { CardProps, CardIconProps, CardTone } from './components/Card.js';
 export { Badge } from './components/Badge.js';

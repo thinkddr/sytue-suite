@@ -448,10 +448,6 @@ export const fr: AppCatalog<typeof en> = {
   'orgColor.description':
     "La couleur de la suite : barres, boutons et liens dans toutes les applications. Chaque personne peut choisir la sienne dans le menu du compte ; celle-ci est celle que voit qui n'a pas choisi.",
   'orgColor.error': "La couleur n'a pas pu être enregistrée. Réessayez.",
-  'orgForma.title': "Forme de l'organisation",
-  'orgForma.description':
-    "La forme de la suite : « Cadre », où la barre et le menu forment un cadre de couleur autour du contenu, ou « Rail », où seul le menu latéral porte la couleur. Chacun peut choisir la sienne dans son menu de compte ; celle-ci est celle que voient ceux qui n'ont pas choisi.",
-  'orgForma.error': "La forme n'a pas pu être enregistrée. Réessayez.",
   'logo.title': "Logo de l'organisation",
   'logo.description':
     "Remplace la marque Sytue dans la barre supérieure de toutes les applications. Sans logo propre, la nôtre s'affiche avec une couleur propre à votre organisation.",

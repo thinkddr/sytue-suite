@@ -53,6 +53,7 @@ func libroConMascaras(t *testing.T) string {
 
 // Un formato personalizado va y vuelve enseñando lo mismo, en los dos formatos.
 func TestLosFormatosPersonalizadosVanYVuelven(t *testing.T) {
+	t.Parallel()
 	modelo := libroConMascaras(t)
 	for _, f := range []BlobFormat{FormatOOXML, FormatODF} {
 		data, ext := exportarHoja(t, modelo, f)
@@ -70,6 +71,7 @@ func TestLosFormatosPersonalizadosVanYVuelven(t *testing.T) {
 
 // Y Calc entiende lo que se le escribe: al pasar el .ods por él y salir en .xlsx, dice lo mismo.
 func TestLosFormatosPersonalizadosPorLibreOffice(t *testing.T) {
+	t.Parallel()
 	data, ext := exportarHoja(t, libroConMascaras(t), FormatODF)
 	vuelta := importarHoja(t, "m.xlsx", sofficeConvertir(t, data, ext, "xlsx:Calc MS Excel 2007 XML"))
 	for i, m := range mascarasDeOficina {
@@ -84,6 +86,7 @@ func TestLosFormatosPersonalizadosPorLibreOffice(t *testing.T) {
 
 // Del código de Excel al menú solo pasa lo que el menú dice igual.
 func TestElCodigoDeExcelEnElEditor(t *testing.T) {
+	t.Parallel()
 	casos := map[string]string{
 		"0": "number:0", "0.000": "number:3", "#,##0": "thousands:0", "#,##0.00": "thousands:2", "0%": "percent:0", "0.0%": "percent:1",
 		`#,##0.00 "€"`: "currency:2", `#,##0.00\ "€"`: "currency:2", `#,##0\ [$€-C0A];\-#,##0\ [$€-C0A]`: "currency:0", `#,##0.00" €"`: "currency:2",

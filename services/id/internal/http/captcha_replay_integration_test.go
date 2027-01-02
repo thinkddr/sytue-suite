@@ -18,6 +18,7 @@ import (
 )
 
 func TestCaptchaNoSeReusaEntreReplicas(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	clave := deriveCaptchaKey(nil) // misma clave en todas las réplicas (deriva de la KEK)
 

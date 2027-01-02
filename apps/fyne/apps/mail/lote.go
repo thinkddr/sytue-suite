@@ -70,7 +70,7 @@ func (b *Buzon) deshacerMarca(ids []string, marca string, poner bool, fallo stri
 	}, func(_ struct{}, err error) {
 		if err != nil {
 			b.marcar(ids, marca, !poner)
-			b.avisar(ui.AvisoPeligro, fallo, nil)
+			b.avisarFallo(err, fallo, nil)
 			return
 		}
 		if marca == api.MailFlagSeen {
@@ -153,11 +153,11 @@ func (b *Buzon) etiquetarConvs(cs []Conversacion, etiqueta string, poner bool, t
 		return struct{}{}, b.S.ApplyLabel(ctx, etiqueta, ids, poner)
 	}, func(_ struct{}, err error) {
 		if err != nil {
-			if vista == b.vista {
-				b.mensajes, b.resultados = antes, antesR
-				b.pintarLista()
+			b.marcar(cambian, etiqueta, !poner)
+			if fuera {
+				b.devolverALaVista(vista, antes, antesR, ids)
 			}
-			b.avisar(ui.AvisoPeligro, "error.label", nil)
+			b.avisarFallo(err, "error.label", nil)
 			b.recargarTrasFallo(len(cs), err)
 			return
 		}
@@ -181,7 +181,7 @@ func (b *Buzon) deshacerEtiqueta(ids []string, etiqueta string, poner bool) {
 	}, func(_ struct{}, err error) {
 		if err != nil {
 			b.marcar(ids, etiqueta, !poner)
-			b.avisar(ui.AvisoPeligro, "error.label", nil)
+			b.avisarFallo(err, "error.label", nil)
 			return
 		}
 		b.cargarEtiquetas()

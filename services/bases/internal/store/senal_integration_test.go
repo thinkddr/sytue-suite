@@ -22,6 +22,7 @@ import (
 // los grupos y la organización se vio en rojo en TestDestinoDeLaSenalPorPermiso, no
 // aquí: esta prueba necesita PostgreSQL y corre en el CI.
 func TestLaSenalDeUnaBaseLlegaAQuienesLaVen(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	_, err := e.s.ConcederPermiso(e.ctx, ana, e.base.ID, domain.Permiso{PrincipalKind: "user", PrincipalID: "bea", Role: domain.RolEditor})
 	e.ok(err)

@@ -173,3 +173,76 @@ func TestPonerUnTextoEnUnaLista(t *testing.T) {
 		})
 	}
 }
+
+// Quitar una lista conserva el ancho original de la columna en lugar de encogerla al último renglón.
+func TestQuitarListaConservaAncho(t *testing.T) {
+	t.Parallel()
+	// Dos renglones de una columna ancha (200 pt), donde al pasar a lista las palabras cortas
+	// acaban dejando el renglón más largo más estrecho que la columna original.
+	contenido := lineas("F1", 10, 50, 700, 12, "Primera linea con bastante texto", "segunda linea mas corta")
+	d := hojaDeTexto(t, contenido, "", "")
+	antes := unTexto(t, d)
+	anchoOriginal := antes.Rect[2] - antes.Rect[0]
+
+	d = cambiadoTexto(t, d, 0, CambioDeTextoPuesto{Lista: "•"})
+	conLista := unTexto(t, d)
+	if conLista.Lista != "•" {
+		t.Fatalf("esperaba lista con viñetas, queda %q", conLista.Lista)
+	}
+	d = cambiadoTexto(t, d, 0, CambioDeTextoPuesto{Lista: "no"})
+	trasQuitar := unTexto(t, d)
+	if trasQuitar.Lista != "" {
+		t.Fatalf("esperaba sin lista, queda %q", trasQuitar.Lista)
+	}
+	// Al añadir más texto después de quitar la lista, debe seguir aprovechando el ancho original.
+	largo := "Primera linea con bastante texto seguida de palabras para comprobar el ancho"
+	d = cambiadoTexto(t, d, 0, CambioDeTextoPuesto{Texto: &largo})
+	despues := unTexto(t, d)
+	anchoDespues := despues.Rect[2] - despues.Rect[0]
+	if anchoDespues < anchoOriginal-15 {
+		t.Errorf("la columna se encogió tras quitar la lista: antes=%.1f, después=%.1f (texto=%q, donde=%s)",
+			anchoOriginal, anchoDespues, despues.Texto, dondeVa(t, d))
+	}
+}
+
+// Poner una lista en la celda de una tabla no empuja el texto hacia la celda vecina ni los junta.
+func TestListaEnCeldaDeTabla(t *testing.T) {
+	t.Parallel()
+	// Dos celdas lado a lado: izquierda en x=50..135 y derecha en x=145..260, con borde vertical en x=140.
+	contenido := "0.5 w 45 680 m 45 715 l 140 680 m 140 715 l 265 680 m 265 715 l S " +
+		"BT /F1 10 Tf 50 700 Td (Elemento uno dos) Tj ET " +
+		"BT /F1 10 Tf 145 700 Td (Vecino derecho) Tj ET"
+	d := hojaDeTexto(t, contenido, "", "")
+	antes := bloquesDe(t, d)
+	if len(antes) != 2 {
+		t.Fatalf("esperaba 2 celdas, hay %d: %+v", len(antes), antes)
+	}
+	d = cambiadoTexto(t, d, 0, CambioDeTextoPuesto{Lista: "•"})
+	despues := bloquesDe(t, d)
+	if len(despues) != 2 {
+		t.Fatalf("la lista juntó las dos celdas: quedan %d bloques: %+v", len(despues), despues)
+	}
+	if despues[0].Rect[2] >= despues[1].Rect[0]-1 {
+		t.Errorf("la celda izquierda invadió a la derecha: izq=%v der=%v", despues[0].Rect, despues[1].Rect)
+	}
+	if despues[0].Lista != "•" || despues[1].Texto != "Vecino derecho" {
+		t.Errorf("celdas inesperadas: izq=(%q, lista=%q) der=%q", despues[0].Texto, despues[0].Lista, despues[1].Texto)
+	}
+
+	// También sin bordes dibujados, guiándose solo por el texto vecino de la columna contigua.
+	sinBordes := "BT /F1 10 Tf 50 700 Td (Elemento uno dos) Tj ET " +
+		"BT /F1 10 Tf 145 700 Td (Vecino derecho) Tj ET"
+	d2 := hojaDeTexto(t, sinBordes, "", "")
+	antes2 := bloquesDe(t, d2)
+	if len(antes2) != 2 {
+		t.Fatalf("sin bordes esperaba 2 celdas, hay %d", len(antes2))
+	}
+	d2 = cambiadoTexto(t, d2, 0, CambioDeTextoPuesto{Lista: "•"})
+	despues2 := bloquesDe(t, d2)
+	if len(despues2) != 2 {
+		t.Fatalf("sin bordes la lista juntó las celdas: %+v", despues2)
+	}
+	if despues2[0].Rect[2] >= despues2[1].Rect[0]-1 {
+		t.Errorf("sin bordes la celda izquierda invadió a la derecha: izq=%v der=%v", despues2[0].Rect, despues2[1].Rect)
+	}
+}

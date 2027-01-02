@@ -696,6 +696,9 @@ func calcularEnvio(shipping []domain.ShippingMethod, methodID string, subtotal i
 	}
 	if len(shipping) > 0 {
 		m := shipping[0]
+		if m.FreeOverCents != nil && subtotal >= *m.FreeOverCents {
+			return 0, &m
+		}
 		return m.PriceCents, &m
 	}
 	return 0, &domain.ShippingMethod{ID: "default", Name: map[string]string{"es": "Estándar"}}
@@ -954,9 +957,16 @@ func (s *Servicio) ObtenerCatalogoPublico(
 	if err != nil {
 		return nil, err
 	}
+	minimos, err := s.store.PreciosMinimos30Dias(ctx, tenant, siteID)
+	if err != nil {
+		return nil, err
+	}
 
 	skuMap := make(map[string]domain.Variant)
 	for _, p := range prods {
+		if !p.Active {
+			continue
+		}
 		for _, v := range p.Variants {
 			skuMap[v.SKU] = v
 		}
@@ -990,11 +1000,17 @@ func (s *Servicio) ObtenerCatalogoPublico(
 			}
 		}
 
+		var lowest30d *int
+		if minVal, ok := minimos[v.ID]; ok {
+			mv := minVal
+			lowest30d = &mv
+		}
+
 		items = append(items, domain.CatalogItemDTO{
 			SKU:            v.SKU,
 			PriceCents:     v.PriceCents,
 			CompareAtCents: v.CompareAtCents,
-			Lowest30dCents: nil,
+			Lowest30dCents: lowest30d,
 			Available:      available,
 			StockState:     stockState,
 		})

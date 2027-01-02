@@ -4,9 +4,10 @@
 package rooms
 
 import (
-	"regexp"
 	"strings"
 	"unicode"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // «Responder citando», gemelo de lib/citar.ts con los mismos casos
@@ -20,9 +21,9 @@ const (
 
 var (
 	// La cita de una cita no aporta, y una valla de código dentro de una cita rompe el resto.
-	fueraDeLaCita = regexp.MustCompile("^\\s*(>|```)")
-	marcasDeAutor = regexp.MustCompile(`[*\r\n]+`)
-	comandoEmote  = regexp.MustCompile(`^/me\s+`)
+	fueraDeLaCita = expresion.Perezosa("^\\s*(>|```)")
+	marcasDeAutor = expresion.Perezosa(`[*\r\n]+`)
+	comandoEmote  = expresion.Perezosa(`^/me\s+`)
 )
 
 // CuerpoCitado es `> **Autor:** …` y una línea en blanco, lista para escribir debajo.

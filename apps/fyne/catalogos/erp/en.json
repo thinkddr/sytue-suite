@@ -290,7 +290,7 @@
   "error.code.fourEyes": "You can’t approve a document you created or whose approval you requested.",
   "error.code.importNotSimulable": "This file can’t be previewed: only CSV imports can be simulated.",
   "error.code.invalidAction": "That action can’t be applied to several records at once.",
-  "error.code.invalidBasesConnection": "That Sytue Bases connection isn’t valid for the ERP: it may have been revoked, have expired, or belong to another product or organisation.",
+  "error.code.invalidBasesConnection": "That Sytue Dashboards connection isn’t valid for the ERP: it may have been revoked, have expired, or belong to another product or organisation.",
   "error.code.invalidCsv": "The file couldn’t be read as CSV.",
   "error.code.invalidIds": "Select up to 500 records to export.",
   "error.code.invalidReport": "That report isn’t valid.",

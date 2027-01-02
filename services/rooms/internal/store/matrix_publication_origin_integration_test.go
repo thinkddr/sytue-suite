@@ -46,6 +46,7 @@ func reservedOriginFixture(t *testing.T, f *authorityFixture, txn string) (publi
 }
 
 func TestPublicationOriginClaimsOnlyExactReservedWire(t *testing.T) {
+	t.Parallel()
 	f := enrolledPublicationFixture(t)
 	ctx := tenantCtx(f.scope.Tenant)
 	event, receipt := reservedOriginFixture(t, f, "origin-immutable")
@@ -116,6 +117,7 @@ func TestPublicationOriginClaimsOnlyExactReservedWire(t *testing.T) {
 }
 
 func TestPublicationOriginAcknowledgementSurvivesProducerWithdrawal(t *testing.T) {
+	t.Parallel()
 	f := enrolledPublicationFixture(t)
 	ctx := tenantCtx(f.scope.Tenant)
 	event, _ := reservedOriginFixture(t, f, "origin-after-withdrawal")
@@ -149,6 +151,7 @@ func TestPublicationOriginAcknowledgementSurvivesProducerWithdrawal(t *testing.T
 }
 
 func TestPublicationOriginSendingHoldBlocksFenceBeforePrivilegedIO(t *testing.T) {
+	t.Parallel()
 	f, proof := deviceFenceFixture(t)
 	ctx := tenantCtx(f.scope.Tenant)
 	event, _ := reservedOriginFixture(t, f, "origin-before-fence")
@@ -194,6 +197,7 @@ func TestPublicationOriginSendingHoldBlocksFenceBeforePrivilegedIO(t *testing.T)
 }
 
 func TestPublicationRecoveryRetainsOriginalProducerAfterDeviceWithdrawal(t *testing.T) {
+	t.Parallel()
 	f := enrolledPublicationFixture(t)
 	ctx := tenantCtx(f.scope.Tenant)
 	event, _ := reservedOriginFixture(t, f, "retained-public-recovery")

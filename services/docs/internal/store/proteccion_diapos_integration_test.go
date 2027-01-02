@@ -21,6 +21,7 @@ import (
 // La protección de una presentación se cumple por la misma puerta que POST /ops y el
 // WebSocket, con la identidad de la sesión y la contraseña solo como hash.
 func TestProteccionDeDiapasCumplidaEnElServidor(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	st := store.New(h.Pool)
 	svc := domain.NewService(st)
@@ -125,6 +126,7 @@ func TestProteccionDeDiapasCumplidaEnElServidor(t *testing.T) {
 // Una caja de medio con un origen o un identificador que los editores no admiten no se
 // guarda, ni por la puerta de edición ni como contenido inicial de un documento.
 func TestMediosDeUnaPresentacionSeValidanAlGuardar(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	st := store.New(h.Pool)
 	svc := domain.NewService(st)

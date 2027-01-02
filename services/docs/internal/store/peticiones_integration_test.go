@@ -17,6 +17,7 @@ import (
 // otra organización no la ve; conceder da editor y quita la petición a la vez, y no
 // concede a quien no la tenía.
 func TestPedirYConcederEdicionEnLaBase(t *testing.T) {
+	t.Parallel()
 	st := newStore(t)
 	acme, globex := tenantCtx("acme"), tenantCtx("globex")
 	doc, _, err := st.CreateDocument(acme, domain.CreateDocumentParams{Kind: domain.KindDocument, Title: "T", OwnerSub: "owner"})

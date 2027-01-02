@@ -49,6 +49,7 @@ func (e *entorno) recorrer(vista string, limite int, entreMedias func(pag Pagina
 // repetir ni saltarse nada, con cualquier orden de vista: empates, vacíos (van al
 // final), números, textos, casillas y direcciones mezcladas.
 func TestPaginaPorCursor(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	chk, err := e.s.CrearCampo(e.ctx, ana, e.tabl.ID, domain.EntradaCampo{Name: "Hecho", Kind: domain.TipoCasilla})
 	e.ok(err)
@@ -104,6 +105,7 @@ func TestPaginaPorCursor(t *testing.T) {
 // Buscar y ordenar de un momento abarcan toda la tabla, no la primera página, y se
 // pagina con ellos igual que con una vista guardada.
 func TestBusquedaYOrdenAdHoc(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	for i := range 30 {
 		e.registro(ana, e.tabl.ID, map[string]json.RawMessage{
@@ -132,6 +134,7 @@ func TestBusquedaYOrdenAdHoc(t *testing.T) {
 // Estable aunque la tabla cambie entre dos páginas: borrar justo el registro en el que
 // se quedó el cursor no rompe la lectura ni repite (un OFFSET sí se habría corrido).
 func TestCursorEstableAnteCambios(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	for i := range 10 {
 		e.registro(ana, e.tabl.ID, dato(e.num.ID, fmt.Sprint(i)))
@@ -153,6 +156,7 @@ func TestCursorEstableAnteCambios(t *testing.T) {
 // El contador de registros lo lleva la base de datos por todas las vías, y el techo se
 // comprueba contra él.
 func TestContadorDeRegistrosYTecho(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	cuenta := func(tabla string) (n int64) {
 		e.ok(e.h.Pool.InTx(e.ctx, func(tx pgx.Tx) error {
@@ -193,6 +197,7 @@ func TestContadorDeRegistrosYTecho(t *testing.T) {
 // página y una profunda con el OFFSET de antes y con el cursor de ahora. Solo corre si
 // se pide (BASES_MEDIR=1): no afirma tiempos, los imprime para la PR.
 func TestMedirPaginacion(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("BASES_MEDIR") == "" {
 		t.Skip("BASES_MEDIR=1 para medir")
 	}

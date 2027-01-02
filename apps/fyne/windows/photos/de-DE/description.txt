@@ -1,0 +1,22 @@
+Ihre Fotos und ein kompletter nicht-destruktiver Bildeditor, ohne Europa zu verlassen.
+
+• Zeitleiste nach Tag, Monat oder Jahr, Alben, direkter Vergleich und Ende-zu-Ende-verschlüsselte Galerie.
+• Nicht-destruktive Ebenen, Gruppen, Masken, Mischmodi, Ebeneneffekte, Anpassungen und Live-Filter.
+• Volle Retusche, Verflüssigen, Malen mit eigenen und ABR-Pinseln, Gitterverformung, 360°-Projektion und Vektorstift.
+• Jede Bearbeitung ist ein Rezept: das Original in Drive bleibt unberührt, mit verzweigtem Verlauf und Schnappschüssen.
+• Originale liegen in Ihrem Sytue Drive, EXIF-Daten werden lokal gelesen, Ende-zu-Ende-verschlüsselte Fotos und Alben funktionieren nahtlos und der Export erfolgt in voller Auflösung.
+• Kompletter Ebenenstapel: verschachtelte Gruppen, Schnittmasken, Deckkraft, alle Mischmodi, Tonwert-Mischbereiche, Sperren, Verknüpfen, Farbmarker, Suche, Isolieren, Ebenenzustände und 10 Ebeneneffekte.
+• Vollständige Auswahlen: Auswahlrahmen, Freihand-/Polygon-/Magnet-Lasso, Zauberstab, Auswahlpinsel, On-Device-Motiv- und Objektauswahl, nach Farbe, Helligkeit, Kanal oder Ebene, Verfeinerungspinsel, Speichern und Export.
+• Nicht-destruktive Masken: Pinsel, Mehrpunkt-Verläufe, Luminanz, Farbe, Kanal, Frequenzband, Ebenenform und zusammengesetzte Masken — verschieb-, dreh- und verfeinerbar.
+• Licht- und Farbanpassungen: Belichtung, Tonwertkorrektur, Gradationskurven, HSL pro Farbe, Umfärben, Kanalmixer, selektive Farbkorrektur, Verlaufsumsetzung, Teiltonung, Graupunkt, Objektivkorrektur, Normal-Map, Vorgaben und 3D-LUTs (.cube, .3dl, .csp, .look Import/Export).
+• Live-Filter: Gaußscher, Median-, bilateraler, Punkt- und Tiefenschärfe-Weichzeichner, Schärfen, Detail und Rauschen, Staub und Kratzer, spektrale Musterentfernung, Beleuchtung, Relief, Halbton, Verzerren, Voronoi, Versetzen und eigene Formeln.
+• Komplette Retusche: inhaltsbasiertes Füllen auf dem Gerät, Makelentfernung, Ausbessern, Klonen und Reparieren (mit Skalieren, Drehen, Spiegeln oder Quelle aus anderem Foto), Wischfinger, tonwertbezogenes Abwedeln/Nachbelichten, Rote Augen, Retusche-Ebenen und Frequenztrennung.
+• Gitter-Verflüssigen: Schieben, Aufblasen, Zusammenziehen, Strudel, Turbulenz, Klonen, Rekonstruieren und Einfrieren mit einstellbarer Stärke und Pinselprofil.
+• Malebenen mit 32 integrierten Pinseln, Pixelpinsel, Licht- oder Pigment-Mischpinsel, Farbersetzung, Fülleimer, Hintergrund- und Farbradierer, Protokollpinsel, Symmetrie, Stabilisator und Zweifarbigkeit.
+• Eigener Pinseleditor und Kategorien: Pinsel von Grund auf, aus Bild oder Auswahl erstellen, .abr-Pakete importieren/exportieren und mit Druck, Radierer und Doppeltippen auf Apple Pencil, S Pen und Eingabestiften zeichnen.
+• Bildgröße (7 Resampling-Verfahren inkl. Pixel-Art xBR und EPX, mit DPI) und Leinwandgröße; Zuschnitt auf Maß, Verhältnis, Auswahl oder außerhalb des Rahmens mit Hilfslinien, Beschnittenes anzeigen und Begradigen per Linie.
+• Nicht-destruktive Geometrie-Ebenen: Bézier-Gitterverformung, Ein- und Zwei-Ebenen-Perspektive, Ankerpunkte und Live-Projektion zum frontalen Bearbeiten schräger Flächen oder 360°-Fotos.
+• 25 parametrische Vektorformen mit bearbeitbaren Maßen, Live-QR-Codes, Vollton- und Verlaufsfüllungen und -konturen, gestrichelten Linien, Endkappen, Pfeilspitzen, Druckprofilen und Textblöcken.
+• Zeichenstift und Bézier-Knotenbearbeitung (spitz, glatt, automatisch) sowie nicht-destruktive zusammengesetzte Formen und boolesche Operationen (hinzufügen, subtrahieren, schneiden, ausschließen, teilen, verschmelzen).
+
+Verschlüsselt bei der Übertragung (TLS 1.3). Die Infrastruktur von Sytue befindet sich in der EU. Der Standort externer Dienste hängt von ihrem Anbieter ab.

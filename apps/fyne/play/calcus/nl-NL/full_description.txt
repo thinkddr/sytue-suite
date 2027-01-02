@@ -1,18 +1,21 @@
 Cijfers die kloppen, in een spreadsheet die met je meewerkt.
 
-• Formules, voorwaardelijke opmaak en gegevensvalidatie.
-• Haal externe gegevens binnen en bevraag ze zonder de spreadsheet te verlaten.
-• Grafieken, sparklines, slicers en gegevenstabellen.
-• Exporteren naar ODS en XLSX; Excel-bestanden openen.
-• Formules met contextuele hulp en directe herberekening.
-• Voorwaardelijke opmaak, gegevensvalidatie en getalnotatie per landinstelling.
-• Grafieken van diverse soorten, sparklines en slicers.
-• Gegevenstabellen met totalen en sorteren; draaitabel.
-• Externe gegevens: koppel een bron en bevraag die vanuit de spreadsheet.
-• Oplosser om de waarde te vinden die een doel haalt.
-• Macro's om terugkerende taken te automatiseren.
-• Realtime samenwerken met aanwezigheid en opmerkingen.
-• Filters, slicers en zoeken in de spreadsheet.
-• Exporteren naar ODS, XLSX en PDF; Excel-bestanden openen vanuit Drive.
+• Ruim 850 formules, Namen beheren, Snelle analyse en formulecontrole.
+• Haal externe gegevens binnen en transformeer ze uit SQL-databases, API's en Sytue Dashboards.
+• Geavanceerde draaitabellen, tijdlijnen, slicers en meer dan 15 grafiektypen.
+• Exporteren naar ODS, XLSX en PDF; Excel-bestanden openen.
+• Ruim 850 formules met contextuele hulp, directe herberekening en Namen beheren (per werkmap of werkblad).
+• Formulecontrole: formules tonen, voorgangers en afhankelijken traceren, stapsgewijs evalueren, Controlevenster, vensters splitsen en Ga naar speciaal.
+• Opmaak: celstijlen, voorwaardelijke opmaak (gemiddelden, datums, pictogrammen, balken), dubbele en boekhoudkundige onderstreping, tekstdraaiing, passend verkleinen en regionale getalnotaties.
+• Persoonlijke benoemde filterweergaven, geavanceerd filter op criteria, meervoudig sorteren en sorteren of filteren op kleur of pictogram.
+• Grafieken en visuals: waterval, histogram, Pareto, trechter, boxplot, treemap, sunburst, bellen, koers, draaigrafieken, sparklines, trendlijnen, foutbalken en secundaire assen.
+• Draaitabellen met berekende velden en items, groeperen, verschillen, rangschikkingen, tijdlijnen, slicers en inzoomen op details.
+• Externe gegevens: haal gegevens binnen, transformeer ze stap voor stap en vernieuw ze uit PostgreSQL, MySQL, MariaDB, SQL Server, REST API's en Sytue Dashboards.
+• Oplosser om de waarde te vinden die een doel haalt, plus gebruikersscripts en macro's.
+• Vormen en afbeeldingen op het werkblad: 62 Office-vormen met gele grepen, kleurverlopen, weerspiegeling, gloed, schuine kant en afbeeldingsaanpassingen.
+• Beveiligde werkbladen met bewerkbare bereiken per gebruiker, opmerkingen gekoppeld aan cellen en realtime samenwerking met aanwezigheid.
+• Afdrukinstellingen: afdrukbereik, herhalende titelrijen/-kolommen, marges, papierformaat en schalen op pagina's.
+• Zoeken in de hele werkmap, markering van actieve rij en kolom, en werkbladen verbergen of tonen.
+• Exporteren naar ODS, XLSX en PDF; Excel- en Calc-bestanden openen vanuit Drive.
 
 Versleuteld tijdens transport (TLS 1.3). De infrastructuur van Sytue staat in de EU. De locatie van externe diensten hangt af van hun aanbieder.

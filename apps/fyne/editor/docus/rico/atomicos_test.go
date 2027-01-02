@@ -31,7 +31,10 @@ func TestElDibujoYElEmbedSonBloquesAtomicos(t *testing.T) {
 		nombre, html string
 		quiero       Atomico
 	}{
-		{"dibujo", dibujoDeLaWeb, Atomico{Clase: ClaseDibujo, Titulo: "Plano de la nave", Respaldo: "data:image/png;base64,iVBORw0KGgo=", Proporcion: 0.5}},
+		{"dibujo", dibujoDeLaWeb, Atomico{
+			Clase: ClaseDibujo, Titulo: "Plano de la nave", Respaldo: "data:image/png;base64,iVBORw0KGgo=", Proporcion: 0.5,
+			Escena: `{"v":1,"ancho":400,"alto":200,"titulo":"Plano de la nave","capas":[]}`, ID: "d1",
+		}},
 		{"embed", embedDeLaWeb, Atomico{Clase: ClaseEmbed, Titulo: "ventas-q3", Proveedor: "powerbi"}},
 	} {
 		doc := `<p>Antes</p>` + c.html + `<p>Después</p>`

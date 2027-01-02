@@ -11,6 +11,7 @@ import {
   maxErasureCommits,
   maxErasureParts,
   type StorageErasure,
+  type StorageErasureResult,
   type StorageErasureTransport,
   type StorageErasureVersion,
 } from './storage-erasure.js';
@@ -694,7 +695,7 @@ export class StorageRepository {
     { version }: StorageErasureVersion,
     { objects, contents, source = [] }: StorageErasure,
     signal?: AbortSignal,
-  ): Promise<StorageErasureVersion> {
+  ): Promise<StorageErasureResult> {
     const eraser = this.eraser();
     if (objects.length > maxErasureCommits || source.length > maxErasureParts)
       throw new StorageRecordError();
@@ -724,13 +725,14 @@ export class StorageRepository {
         };
       });
       let current = version,
+        sourceRetained = 0,
         refused = 0;
       if (commits.length + records.length + blobs.length + source.length === 0) return { version };
       for (let at = 0; at === 0 || at < records.length || at < blobs.length;) {
         const chunk = records.slice(at, at + maxErasureParts);
         this.check(child);
         try {
-          current = await eraser.send(
+          const sent = await eraser.send(
             {
               version: current,
               commits: at === 0 ? commits : [],
@@ -740,6 +742,8 @@ export class StorageRepository {
             },
             child,
           );
+          current = sent.version;
+          sourceRetained += sent.sourceRetained ?? 0;
         } catch (error) {
           if (at === 0) throw error;
           // Los objetos ya están eliminados y, sin sus raíces, lo que falta no lo puede citar
@@ -755,7 +759,7 @@ export class StorageRepository {
         await eraser.forget(chunk);
         at += maxErasureParts;
       }
-      return { version: current };
+      return { version: current, ...(sourceRetained > 0 ? { sourceRetained } : {}) };
     }, signal);
   }
   /** Olvida en este equipo lo que ya se sabe borrado (la respuesta se perdió). */

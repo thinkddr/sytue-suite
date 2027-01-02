@@ -5,15 +5,20 @@ package matrix
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"maunium.net/go/mautrix"
+
 	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
 
 func backgroundForTest(t *testing.T, background bool) {
@@ -346,4 +351,154 @@ func TestSuspensionDoesNotTrustALeaseLostWhileSuspended(t *testing.T) {
 	if leaseIsFree(t, cfg) {
 		t.Fatal("the device runs in the foreground without its lease")
 	}
+}
+
+func TestLoginNativeReleasesLeaseAcrossBrowserSuspension(t *testing.T) {
+	const state = "state-ios-safari-roundtrip"
+	const ticket = "ticket-ios-safari-roundtrip"
+	roomsSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/matrix/native/start":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"product":       "rooms",
+				"tenant":        "org",
+				"state":         state,
+				"authorize_url": "https://rooms.sytue.eu/rooms/matrix/native/start?state=" + state,
+			})
+		case "/api/v1/matrix/native/finish":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"identity_version": 0,
+				"login_token":      "one-use-matrix-login-token",
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer roomsSrv.Close()
+
+	var loggedDevice string
+	matrixSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/login") && r.Method == http.MethodPost:
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			loggedDevice, _ = body["device_id"].(string)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"user_id":      "@person:matrix.test",
+				"device_id":    loggedDevice,
+				"access_token": "fresh-access-token",
+			})
+		case strings.HasSuffix(r.URL.Path, "/account/whoami"):
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"user_id":   "@person:matrix.test",
+				"device_id": loggedDevice,
+			})
+		case strings.HasSuffix(r.URL.Path, "/keys/upload"):
+			_, _ = w.Write([]byte(`{"one_time_key_counts":{"signed_curve25519":50}}`))
+		case strings.HasSuffix(r.URL.Path, "/keys/query"):
+			_, _ = w.Write([]byte(`{"device_keys":{}}`))
+		default:
+			_, _ = w.Write([]byte(`{}`))
+		}
+	}))
+	defer matrixSrv.Close()
+
+	cfg := configFor(t, matrixSrv)
+	cfg.SytueApex = "sytue.eu"
+	rooms := api.NewRooms(roomsSrv.URL, nil, roomsSrv.Client())
+
+	client, err := LoginNative(t.Context(), cfg, rooms, func(_ context.Context, auth api.MatrixNativeAuthorization) (api.MatrixNativeCallback, error) {
+		if !leaseIsFree(t, cfg) {
+			t.Error("LoginNative kept holding the App Group device lease while waiting for Safari")
+		}
+		// Simulate leaving to Safari, another process opening/closing the lease, and returning.
+		SetBackground(true)(t.Context())
+		other := leaseClient(t, cfg)
+		if acquireErr := other.acquireStore(t.Context()); acquireErr != nil {
+			t.Errorf("other process could not open lease during Safari handoff: %v", acquireErr)
+		}
+		_ = other.Close()
+		SetBackground(false)(t.Context())
+
+		cbURL, _ := url.Parse("sytue-rooms://matrix/callback?state=" + auth.State + "&ticket=" + ticket)
+		cb, ok := api.ParseMatrixNativeCallback(cbURL)
+		if !ok {
+			t.Fatal("failed to parse callback URL")
+		}
+		return cb, nil
+	})
+	if err != nil {
+		t.Fatalf("LoginNative failed across iOS Safari suspension: %v", err)
+	}
+	defer func() { _ = client.Close() }()
+	if client.closed.Load() || client.suspended || client.syncPaused {
+		t.Fatalf("returned client has stale suspension state: closed=%v suspended=%v syncPaused=%v",
+			client.closed.Load(), client.suspended, client.syncPaused)
+	}
+	if leaseIsFree(t, cfg) {
+		t.Fatal("completed LoginNative client does not hold its device lease")
+	}
+}
+
+func TestSyncRetriesTransientCreateFilterAndWaitReadyUnblocksOnFatalError(t *testing.T) {
+	t.Run("transient CreateFilter retries until first sync succeeds", func(t *testing.T) {
+		var filterCalls atomic.Int32
+		server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			switch {
+			case strings.HasSuffix(r.URL.Path, "/filter"):
+				if filterCalls.Add(1) == 1 {
+					w.WriteHeader(http.StatusServiceUnavailable)
+					_, _ = w.Write([]byte(`{"errcode":"M_UNKNOWN","error":"upstream restarting"}`))
+					return
+				}
+				_, _ = w.Write([]byte(`{"filter_id":"f1"}`))
+			case strings.HasSuffix(r.URL.Path, "/sync"):
+				_, _ = w.Write([]byte(`{"next_batch":"b1"}`))
+			default:
+				http.NotFound(w, r)
+			}
+		}))
+		defer server.Close()
+		holder := leaseClient(t, configFor(t, server))
+		holder.cli.AccessToken = "artificial"
+		holder.cli.Syncer = &guardedSyncer{DefaultSyncer: mautrix.NewDefaultSyncer(), owner: holder}
+
+		syncDone := make(chan error, 1)
+		go func() { syncDone <- holder.Sync(t.Context(), nil) }()
+		waitCtx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		if err := holder.WaitReady(waitCtx); err != nil {
+			t.Fatalf("WaitReady failed after transient CreateFilter error: %v", err)
+		}
+		if filterCalls.Load() < 2 {
+			t.Fatalf("CreateFilter calls = %d, want >= 2", filterCalls.Load())
+		}
+		_ = holder.Close()
+		<-syncDone
+	})
+
+	t.Run("fatal Sync error unblocks WaitReady instead of hanging forever", func(t *testing.T) {
+		server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"errcode":"M_UNKNOWN_TOKEN","error":"invalid token"}`))
+		}))
+		defer server.Close()
+		holder := leaseClient(t, configFor(t, server))
+		holder.cli.AccessToken = "revoked"
+		holder.cli.Syncer = &guardedSyncer{DefaultSyncer: mautrix.NewDefaultSyncer(), owner: holder}
+
+		syncDone := make(chan error, 1)
+		go func() { syncDone <- holder.Sync(t.Context(), nil) }()
+		waitCtx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+		defer cancel()
+		err := holder.WaitReady(waitCtx)
+		if !errors.Is(err, mautrix.MUnknownToken) {
+			t.Fatalf("WaitReady err = %v, want M_UNKNOWN_TOKEN", err)
+		}
+		<-syncDone
+	})
 }

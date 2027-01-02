@@ -56,3 +56,29 @@ func TestSimularSoloLoEntiendeElCSV(t *testing.T) {
 		}
 	}
 }
+
+func TestZonaDeImportacion(t *testing.T) {
+	h := &Handlers{}
+	ctx := context.Background()
+
+	// ?tz= tiene prioridad sobre X-Timezone.
+	r := httptest.NewRequest(http.MethodPost, "/api/v1/evento/importar?tz=Atlantic/Canary", http.NoBody)
+	r.Header.Set("X-Timezone", "America/New_York")
+	if got := h.zonaDeImportacion(ctx, r).String(); got != "Atlantic/Canary" {
+		t.Errorf("?tz= = %q, quiero Atlantic/Canary", got)
+	}
+
+	// Cabecera X-Timezone cuando no viene ?tz= (o viene inválida).
+	r = httptest.NewRequest(http.MethodPost, "/api/v1/evento/importar?tz=No/Existe", http.NoBody)
+	r.Header.Set("X-Timezone", "Europe/Lisbon")
+	if got := h.zonaDeImportacion(ctx, r).String(); got != "Europe/Lisbon" {
+		t.Errorf("X-Timezone = %q, quiero Europe/Lisbon", got)
+	}
+
+	// Sin cabecera válida ni organización: Europe/Madrid (nunca UTC en silencio).
+	r = httptest.NewRequest(http.MethodPost, "/api/v1/evento/importar", http.NoBody)
+	r.Header.Set("X-Timezone", "Local")
+	if got := h.zonaDeImportacion(ctx, r).String(); got != "Europe/Madrid" {
+		t.Errorf("defecto = %q, quiero Europe/Madrid", got)
+	}
+}

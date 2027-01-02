@@ -47,3 +47,36 @@ func TestEnlacesAFicherosSoloEnElSaneadoLocal(t *testing.T) {
 		t.Errorf("Normalize: %v %s", err, n.Content)
 	}
 }
+
+// Un enlace a otra nota de la edición local pasa el saneado local tal como lo escribe el editor, y
+// solo si es eso: nada de acciones ni de otra app. El de siempre lo quita.
+//
+// VISTO EN ROJO (2026-12-27, en la ventana de verdad): enlazar una nota en Sytue Office escribía su
+// nombre sin enlace.
+func TestEnlacesANotasDeLaEdicionLocal(t *testing.T) {
+	for raw, quiere := range map[string]bool{
+		"sytueoffice-notes:/?notebook=c1&note=n1":               true,
+		"sytueoffice-notes:/?notebook=c1&note=n1&h=la-lista":    true,
+		"sytueoffice-notes:/?notebook=c1":                       false,
+		"sytueoffice-notes:/?note=n1":                           false,
+		"sytueoffice-notes:/?notebook=c1&note=n1&action=create": false,
+		"sytueoffice-notes:/?notebook=c1&note=n1&note=n2":       false,
+		"sytueoffice-notes://otra/?notebook=c1&note=n1":         false,
+		"sytueoffice-notes:/abrir?notebook=c1&note=n1":          false,
+		"sytueoffice-notes:/?notebook=c1&note=n1#x":             false,
+		"sytueoffice-mail:/?notebook=c1&note=n1":                false,
+		"https://notes.ejemplo.eu/?notebook=c1&note=n1":         false,
+		"": false,
+	} {
+		if got := EnlaceANotaLocal(raw); got != quiere {
+			t.Errorf("EnlaceANotaLocal(%q) = %v", raw, got)
+		}
+	}
+	in := `<a href="sytueoffice-notes:/?notebook=c1&amp;note=n1" target="_blank" rel="noopener noreferrer">Mudanza</a>`
+	if got := SanitizeHTMLConFicheros(in); got != in {
+		t.Errorf("local: %s", got)
+	}
+	if got := SanitizeHTML(in); got != "<a>Mudanza</a>" {
+		t.Errorf("el de siempre: %s", got)
+	}
+}

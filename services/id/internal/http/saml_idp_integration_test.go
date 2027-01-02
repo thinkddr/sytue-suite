@@ -132,6 +132,7 @@ func parseAtSP(t *testing.T, sp *csaml.ServiceProvider, samlResp string, request
 }
 
 func TestSAMLIdP_SPInitiated(t *testing.T) {
+	t.Parallel()
 	h := newFedHarness(t)
 	orgID, _ := h.seedApp(t, "acme", true, false)
 	cookie := h.userSession(t, "grace@acme.example", orgID)
@@ -165,6 +166,7 @@ func TestSAMLIdP_SPInitiated(t *testing.T) {
 }
 
 func TestSAMLIdP_IDPInitiated(t *testing.T) {
+	t.Parallel()
 	h := newFedHarness(t)
 	orgID, spID := h.seedApp(t, "acme", true, true)
 	cookie := h.userSession(t, "grace@acme.example", orgID)
@@ -184,6 +186,7 @@ func TestSAMLIdP_IDPInitiated(t *testing.T) {
 }
 
 func TestSAMLIdP_NoSessionRedirectsToLogin(t *testing.T) {
+	t.Parallel()
 	h := newFedHarness(t)
 	orgID, _ := h.seedApp(t, "acme", true, false)
 	sp := h.trustingClientSP(t, orgID)
@@ -203,6 +206,7 @@ func TestSAMLIdP_NoSessionRedirectsToLogin(t *testing.T) {
 }
 
 func TestSAMLIdP_DisabledSPDenied(t *testing.T) {
+	t.Parallel()
 	h := newFedHarness(t)
 	orgID, _ := h.seedApp(t, "acme", false /*deshabilitado*/, false)
 	cookie := h.userSession(t, "grace@acme.example", orgID)
@@ -221,6 +225,7 @@ func TestSAMLIdP_DisabledSPDenied(t *testing.T) {
 }
 
 func TestSAMLIdP_CrossOrgDenied(t *testing.T) {
+	t.Parallel()
 	h := newFedHarness(t)
 	// El SP está registrado en ACME…
 	orgA, _ := h.seedApp(t, "acme", true, false)
@@ -248,6 +253,7 @@ func TestSAMLIdP_CrossOrgDenied(t *testing.T) {
 }
 
 func TestSAMLIdP_MalformedAuthnRequest(t *testing.T) {
+	t.Parallel()
 	h := newFedHarness(t)
 	orgID, _ := h.seedApp(t, "acme", true, false)
 	cookie := h.userSession(t, "grace@acme.example", orgID)
@@ -262,6 +268,7 @@ func TestSAMLIdP_MalformedAuthnRequest(t *testing.T) {
 }
 
 func TestSAMLIdP_InitiateCrossOrgDenied(t *testing.T) {
+	t.Parallel()
 	h := newFedHarness(t)
 	orgA, spID := h.seedApp(t, "acme", true, true)
 	_ = orgA

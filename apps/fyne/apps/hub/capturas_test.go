@@ -36,7 +36,7 @@ func portadaLlena(t *testing.T) *Lanzador {
 		t.Fatal(err)
 	}
 	l := lanzadorDePrueba(t)
-	l.T, l.Nombre = enEspanol(t), "Ana"
+	l.T = enEspanol(t)
 	l.Ahora = time.Date(2026, 12, 22, 9, 48, 0, 0, madrid)
 	a := func(dia, hora, minuto int) time.Time { return time.Date(2026, 12, dia, hora, minuto, 0, 0, madrid) }
 	l.Agenda = Agenda{Estado: Listo, HayCorreo: true, SinLeer: 17, Total: 4, Eventos: []EventoDeHoy{
@@ -66,53 +66,47 @@ func TestCapturasDeLaPortada(t *testing.T) {
 	if os.Getenv("SYTUE_CAPTURAS") == "" {
 		t.Skip("sin SYTUE_CAPTURAS")
 	}
-	t.Cleanup(func() { tema.Elegir(""); tema.FormaDeLosGuardianes() })
-	for _, forma := range []string{"marco", "carril"} {
-		tema.ElegirForma(forma)
-		for _, modo := range []string{"claro", "oscuro"} {
-			tema.Elegir(modo)
-			for _, ancho := range []float32{1280, 390} {
-				nombre := func(que string) string { return fmt.Sprintf("portada-%s-%s-%s-%g", que, forma, modo, ancho) }
-				l := portadaLlena(t)
-				w := test.NewTempWindow(t, l)
+	t.Cleanup(func() { tema.Elegir("") })
+	for _, modo := range []string{"claro", "oscuro"} {
+		tema.Elegir(modo)
+		for _, ancho := range []float32{1280, 390} {
+			nombre := func(que string) string { return fmt.Sprintf("portada-%s-%s-%g", que, modo, ancho) }
+			l := portadaLlena(t)
+			w := test.NewTempWindow(t, l)
+			w.SetPadded(false)
+			r := test.WidgetRenderer(l).(*lanzadorRenderer)
+			hoja := ancho
+			l.Resize(fyne.NewSize(hoja, r.alto(hoja)))
+			w.Resize(fyne.NewSize(hoja, r.alto(hoja)))
+			capturarCanvas(t, w, nombre("inicio"))
+			w.Resize(fyne.NewSize(hoja, 800))
+			l.personalizar()
+			capturarCanvas(t, w, nombre("personalizar"))
+			w.Canvas().Overlays().Top().(interface{ Descartar() }).Descartar()
+			l.elegirRelojes()
+			capturarCanvas(t, w, nombre("relojes"))
+			w.Canvas().Overlays().Top().(interface{ Descartar() }).Descartar()
+			vista := NuevaVista(l.T, nil, l.Ahora)
+			vista.lanzador.Apps = l.Apps
+			p := ui.NuevaPaletaDeLaSuite(l.T)
+			p.EnLienzo(w.Canvas())
+			vista.EnPaleta(p, func(Destino) {})
+			for que, q := range map[string]string{"paleta": "", "paleta-crear": "nue", "paleta-cuenta": "1250*1,21"} {
+				p.Abrir()
+				p.Escribir(q)
+				time.Sleep(300 * time.Millisecond)
+				fyne.DoAndWait(func() {})
+				capturarCanvas(t, w, nombre(que))
+				p.Cerrar()
+			}
+			for que, p := range pantallasLlenas(t) {
+				w := test.NewTempWindow(t, p)
 				w.SetPadded(false)
-				r := test.WidgetRenderer(l).(*lanzadorRenderer)
-				hoja := hojaA(ancho)
-				l.Resize(fyne.NewSize(hoja, r.alto(hoja)))
-				w.Resize(fyne.NewSize(hoja, r.alto(hoja)))
-				guardar(t, w.Canvas().Capture(), nombre("inicio"))
-				if forma != "marco" {
-					continue
-				}
-				w.Resize(fyne.NewSize(hoja, 800))
-				l.personalizar()
-				guardar(t, w.Canvas().Capture(), nombre("personalizar"))
-				w.Canvas().Overlays().Top().(interface{ Descartar() }).Descartar()
-				l.elegirRelojes()
-				guardar(t, w.Canvas().Capture(), nombre("relojes"))
-				w.Canvas().Overlays().Top().(interface{ Descartar() }).Descartar()
-				vista := NuevaVista(l.T, nil, l.Ahora)
-				vista.lanzador.Apps = l.Apps
-				p := ui.NuevaPaletaDeLaSuite(l.T)
-				p.EnLienzo(w.Canvas())
-				vista.EnPaleta(p, func(Destino) {})
-				for que, q := range map[string]string{"paleta": "", "paleta-crear": "nue", "paleta-cuenta": "1250*1,21"} {
-					p.Abrir()
-					p.Escribir(q)
-					time.Sleep(300 * time.Millisecond)
-					fyne.DoAndWait(func() {})
-					guardar(t, w.Canvas().Capture(), nombre(que))
-					p.Cerrar()
-				}
-				for que, p := range pantallasLlenas(t) {
-					w := test.NewTempWindow(t, p)
-					w.SetPadded(false)
-					p.Resize(fyne.NewSize(hoja, 800))
-					alto := max(p.MinSize().Height, 500)
-					p.Resize(fyne.NewSize(hoja, alto))
-					w.Resize(fyne.NewSize(hoja, alto))
-					guardar(t, w.Canvas().Capture(), nombre(que))
-				}
+				p.Resize(fyne.NewSize(hoja, 800))
+				alto := max(p.MinSize().Height, 500)
+				p.Resize(fyne.NewSize(hoja, alto))
+				w.Resize(fyne.NewSize(hoja, alto))
+				capturarCanvas(t, w, nombre(que))
 			}
 		}
 	}
@@ -170,6 +164,11 @@ func pantallasLlenas(t *testing.T) map[string]fyne.CanvasObject {
 		"avisos-eligiendo": ponAvisos(func(a *Avisos) {
 			a.Eligiendo, a.Elegidos = true, map[string]bool{"c0": true, "m": true}
 			a.Lote = &ResultadoDeLote{Fallidos: 2}
+		}),
+		"avisos-por-tipo": ponAvisos(func(a *Avisos) {
+			a.tiposAbiertos = map[string]bool{"mail": true, "rooms": true, "pages": true}
+			a.Reglas = []api.HubNotificationPref{{Source: "rooms", Muted: true}, {Source: "rooms", Kind: "rooms.mention"}}
+			a.FalloRegla = map[string]bool{"mail:messages": true}
 		}),
 		"avisos-buscando": ponAvisos(func(a *Avisos) { a.Consulta = "presupuesto" }),
 	}

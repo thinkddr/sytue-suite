@@ -17,6 +17,7 @@ import {
   LinkedServices,
   FranjaPeticion,
   abrirHojaDeAtajos,
+  alCambiarDatos,
   useAtajosDeApp,
 } from '@sytue/shell';
 import { MatrixStorageGate } from '@sytue/shell/vault';
@@ -49,6 +50,7 @@ import {
   useEstrecha,
   DURACION_DESHACER,
   marcarAppLista,
+  useUltimo,
 } from '@sytue/ui';
 import type { SytueUser } from '@sytue/auth';
 import {
@@ -80,6 +82,7 @@ import {
   addMonthsClamped,
   ajustarFechas,
   compactTitle,
+  compactTitleNarrow,
   daysGrid,
   diasDeVista,
   enOrdenDeSemana,
@@ -136,6 +139,7 @@ import { ScopeDialog } from './ScopeDialog.js';
 import { ReminderCenter, useRecordatorios } from './ReminderCenter.js';
 import { AccionesBarraCompacta, BloqueVistaMovil, MesCompacto } from './MesCompacto.js';
 import { posicionDeVista, vistaDePosicion } from './asaMes.js';
+import { useTransicionMes } from './transicionMes.js';
 import { SelectorVista } from './SelectorVista.js';
 import { SearchPanel } from './SearchPanel.js';
 import { fechaDelEnlace } from '../lib/search.js';
@@ -151,6 +155,7 @@ import {
   type AjustesCalendario,
 } from '../lib/preferencias.js';
 import { msHastaElProximoFin, yaTermino } from '../lib/apagados.js';
+import { conservarIguales, refrescarSolo, siCambia } from '../lib/refrescoSolo.js';
 import { destinatariosDe, enlaceEscribir } from '../lib/escribirInvitados.js';
 import { CalendarSettings } from './CalendarSettings.js';
 import { Disponibilidad } from './Disponibilidad.js';
@@ -167,8 +172,9 @@ interface Props {
 
 /**
  * Rango iCalendar que cubre la vista actual (para la consulta CalDAV). En el teléfono
- * (`compacto`) la semana es el mes plegado con el asa: pide el MES, que es lo que la hoja
- * enseña al desplegarse con el dedo, y pasar de mes a semana no vuelve a la red.
+ * (`compacto`) la semana y el día son el mes plegado con el asa: piden el MES, que es lo
+ * que la hoja enseña al desplegarse con el dedo, y pasar de mes a semana, o de un día a
+ * otro, no vuelve a la red.
  */
 function rangeFor(mode: ViewMode, cursor: Date, compacto = false): { start: string; end: string } {
   // Agenda: [cursor, cursor+AGENDA_DAYS) local — ventana rodante de próximos días.
@@ -177,7 +183,7 @@ function rangeFor(mode: ViewMode, cursor: Date, compacto = false): { start: stri
     return { start: toIcalUtc(start), end: toIcalUtc(addDays(start, AGENDA_DAYS)) };
   }
   let days: Date[];
-  if (mode === 'month' || (mode === 'week' && compacto)) days = monthGrid(cursor);
+  if (mode === 'month' || compacto) days = monthGrid(cursor);
   else if (mode === 'week') days = weekGrid(cursor);
   else if (mode === 'days') days = daysGrid(cursor);
   // Dia: [00:00, 24:00) local, como mes/semana (sus grids ya van a medianoche).
@@ -308,6 +314,11 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
   // mostraría el nombre viejo indefinidamente (bug de renombrar). Igual que el
   // efecto de eventos, solo la última carga aplica su resultado.
   const calLoadSeq = useRef(0);
+  // Para ponerse al día solo (`leerPorDetras`): cuándo se leyó lo que se ve, qué carga de
+  // eventos es la última y cuántos arrastres se están guardando.
+  const leidoEn = useRef(0);
+  const evLoadSeq = useRef(0);
+  const moviendo = useRef(0);
   // Cache de eventos por calendario, valida solo para su rango (clave `range`).
   const [eventsByCal, setEventsByCal] = useState<{
     range: string;
@@ -342,11 +353,12 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
     [user.id],
   );
   const [cursor, setCursor] = useState(new Date());
-  // El mes del teléfono: por debajo de `sm:`, mes, semana y agenda son el mes compacto,
-  // con su cabecera en la barra móvil y lo demás de la cabecera en el cajón. Su asa ES la
-  // vista: mes, semana (la rejilla plegada) o agenda (sin rejilla). No hay otro estado,
-  // así que el asa y el selector del cajón dicen siempre lo mismo, y la posición
-  // sobrevive a cambiar de mes como la vista. El día sigue siendo el de siempre.
+  // El teléfono por debajo de `sm:` (640): en TODAS las vistas la barra móvil hace de
+  // cabecera (mes + «Hoy» + aviso de pendientes en ☰) y el cajón lleva arriba el selector
+  // de vista, buscar, recordatorios e invitaciones. Mes, semana, día y agenda usan además
+  // la hoja del mes compacto (`compacto`), cuyo asa ES la vista; los varios días siguen
+  // pintando su rejilla horaria con una subcabecera limpia (`‹ ›` + rango), sin duplicar
+  // el selector de vista ni el resto de controles de escritorio arriba.
   const estrecha = useEstrecha();
   const posicion = estrecha ? posicionDeVista(mode) : null;
   const compacto = posicion !== null;
@@ -475,6 +487,15 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
     setDeleteScope(null);
   }, [offline]);
 
+  // Primera carga: todos menos los que esta persona dejó ocultos. Después: conserva la
+  // selección y enciende solo los recién creados/compartidos.
+  function visiblesCon(all: readonly Calendar[]): (prev: ReadonlySet<string>) => Set<string> {
+    const conocidos = knownUrls.current;
+    const ocultos = conocidos.size === 0 ? leerOcultos(user.id) : new Set<string>();
+    const urls = all.map((c) => c.url);
+    return (prev) => visiblesTrasCarga(urls, prev, conocidos, ocultos);
+  }
+
   // Carga de calendarios (tambien desde «Reintentar» y tras crear/editar/borrar).
   // Propios y «compartidos conmigo» en paralelo; que fallen los compartidos no debe
   // tumbar la vista (degradan a lista vacía).
@@ -490,12 +511,8 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
         setCalendars(cals);
         setSharedCalendars(shared);
         const all = [...cals, ...shared];
-        // Primera carga: todos menos los que esta persona dejó ocultos. Después:
-        // conserva la selección y enciende solo los recién creados/compartidos.
-        const conocidos = knownUrls.current;
-        const ocultos = conocidos.size === 0 ? leerOcultos(user.id) : new Set<string>();
-        const urls = all.map((c) => c.url);
-        setVisible((prev) => visiblesTrasCarga(urls, prev, conocidos, ocultos));
+        const encender = visiblesCon(all);
+        setVisible(encender);
         knownUrls.current = new Set(all.map((c) => c.url));
         setError(null);
       })
@@ -553,6 +570,7 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
   // Carga de eventos: un listEvents por calendario visible aun no cacheado para
   // el rango actual, en paralelo. Conmutar un checkbox ya cargado es instantaneo.
   useEffect(() => {
+    evLoadSeq.current++;
     const byCal = eventsByCal.range === rangeKey ? eventsByCal.byCal : {};
     const missing = allCalendars.filter((c) => visible.has(c.url) && !(c.url in byCal));
     if (missing.length === 0) {
@@ -571,6 +589,7 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
           range: rangeKey,
           byCal: { ...(prev.range === rangeKey ? prev.byCal : {}), ...loaded },
         }));
+        leidoEn.current = Date.now();
         setError(null);
         if (sinAcceso.length === 0) return;
         // Se quita de la vista: si siguiera en la lista, cada cambio de rango lo
@@ -683,6 +702,83 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
     const id = setTimeout(() => setFinVisto((n) => n + 1), Math.min(ms + 250, 2_147_483_647));
     return () => clearTimeout(id);
   }, [shownEvents]);
+
+  /**
+   * Relee lista, eventos, puntos del mini-mes e invitaciones y pone SOLO lo que haya
+   * cambiado, todo a la vez: ni esqueleto, ni aviso si falla, y lo igual conserva su
+   * identidad (la rejilla suelta un arrastre recién soltado en cuanto cambian los eventos).
+   * `false`: mientras se leía cambió el rango, la selección o se guardó algo.
+   */
+  async function leerPorDetras(): Promise<boolean> {
+    const antes = `${calLoadSeq.current}.${evLoadSeq.current}`;
+    const [cals, shared, invitaciones] = await Promise.all([
+      listCalendars().then((r) => r.calendars),
+      // Que fallen los compartidos no los quita de la vista: se quedan los de antes.
+      listSharedWithMe().then(
+        (r) => r.calendars,
+        () => sharedCalendars,
+      ),
+      listInvitations(true).then(
+        (r) => r.invitations.length,
+        () => pendingInvites,
+      ),
+    ]);
+    const all = [...cals, ...shared];
+    const encender = visiblesCon(all);
+    const encendidos = encender(visible);
+    const aPedir = all.filter((c) => encendidos.has(c.url));
+    const [vista, mes] = await Promise.all([
+      listEventsOf(aPedir, range),
+      mesKey === rangeKey ? null : listEventsOf(aPedir, mesRango),
+    ]);
+    if (antes !== `${calLoadSeq.current}.${evLoadSeq.current}` || refrescoOcupado()) return false;
+
+    // A lo que ya no se tiene acceso se le quita de la lista sin más.
+    const fuera = new Set(vista.sinAcceso.map((c) => c.url));
+    const conAcceso = (cs: Calendar[]) => cs.filter((c) => !fuera.has(c.url));
+    leidoEn.current = Date.now();
+    setCalendars((prev) => siCambia(prev, conAcceso(cals)));
+    setSharedCalendars((prev) => siCambia(prev, conAcceso(shared)));
+    setVisible(encender);
+    knownUrls.current = new Set(all.map((c) => c.url));
+    setEventsByCal((prev) => {
+      const byCal = conservarIguales(prev.range === rangeKey ? prev.byCal : {}, vista.byCal);
+      return prev.range === rangeKey && byCal === prev.byCal ? prev : { range: rangeKey, byCal };
+    });
+    if (mes)
+      setMesPorCal((prev) => {
+        const byCal = conservarIguales(prev.range === mesKey ? prev.byCal : {}, mes.byCal);
+        return prev.range === mesKey && byCal === prev.byCal ? prev : { range: mesKey, byCal };
+      });
+    setPendingInvites(invitaciones);
+    setError(null);
+    return true;
+  }
+  function refrescoOcupado(): boolean {
+    return loadingCals || loadingEvents || dragScope !== null || moviendo.current > 0;
+  }
+  // El calendario se pone al día solo (lib/refrescoSolo.ts). Sin red no se intenta: al
+  // volver, este efecto empieza de nuevo y lo pide.
+  const refresco = useUltimo({ leer: leerPorDetras, ocupada: refrescoOcupado });
+  const sinRed = useRef(false);
+  useEffect(() => {
+    if (offline) {
+      sinRed.current = true;
+      return;
+    }
+    const solo = refrescarSolo({
+      leer: () => refresco.current.leer(),
+      ocupada: () => refresco.current.ocupada(),
+      leidoEn: () => leidoEn.current,
+    });
+    const quitar = alCambiarDatos('calendar', solo.pedir);
+    if (sinRed.current) solo.pedir();
+    sinRed.current = false;
+    return () => {
+      quitar();
+      solo.parar();
+    };
+  }, [offline, refresco]);
 
   /** Invalida la cache y relanza la carga (tras guardar/borrar un evento). */
   function reload(): void {
@@ -854,12 +950,17 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
       return;
     }
     const antes = horarioAnterior(event, start, end);
-    await saveEvent({
-      calendarUrl: event.calendarUrl,
-      eventInput: entradaConHorario(event, start, end),
-      href: event.href,
-      ...(event.etag ? { etag: event.etag } : {}),
-    });
+    moviendo.current++;
+    try {
+      await saveEvent({
+        calendarUrl: event.calendarUrl,
+        eventInput: entradaConHorario(event, start, end),
+        href: event.href,
+        ...(event.etag ? { etag: event.etag } : {}),
+      });
+    } finally {
+      moviendo.current--;
+    }
     reload();
     if (!antes) return;
     toast.notify({
@@ -926,7 +1027,9 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
     };
     const rule = d.event.ical ? (parseRecurrence(d.event.ical) ?? undefined) : undefined;
     setDragScope(null);
+    moviendo.current++;
     void applyRecurringEdit(target, scope, edited, rule)
+      .finally(() => moviendo.current--)
       .then(reload)
       .catch(() => {
         reload(); // deshace el bloque optimista de la rejilla
@@ -1245,7 +1348,7 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
         </div>
       }
     >
-      {compacto ? (
+      {estrecha ? (
         <BloqueVistaMovil
           t={t}
           mode={mode}
@@ -1358,6 +1461,7 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
                 </label>
                 {!offline ? (
                   <Dropdown
+                    cierraAlElegir
                     label={t('nav.calendarOptions', { name: c.displayName })}
                     trigger={(props) => (
                       <button
@@ -1565,12 +1669,21 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
         topbar={null}
         class="h-[calc(100dvh-var(--spacing-topbar))]!"
         sidebar={sidebar}
-        {...(compacto
+        // En el teléfono el dedo en vertical es del asa (mes · semana · agenda) y del
+        // desplazamiento. El del navegador lo apaga `overscroll-behavior-y` en app.css.
+        pullToRefresh={false}
+        {...(estrecha
           ? {
-              // Sin color propio: el de la barra, que en «Marco» va sobre el marco de color.
+              // Sin color propio: el de la barra, que en el teléfono es de color.
               mobileBarCenter: (
-                <h1 class="text-md truncate font-semibold">
-                  {compactTitle(locale, cursor, new Date())}
+                <h1
+                  class="text-md truncate font-semibold"
+                  aria-label={compactTitle(locale, cursor, new Date())}
+                >
+                  <span class="max-[359px]:hidden">{compactTitle(locale, cursor, new Date())}</span>
+                  <span class="min-[360px]:hidden">
+                    {compactTitleNarrow(locale, cursor, new Date())}
+                  </span>
                 </h1>
               ),
               mobileBarActions: (
@@ -1617,27 +1730,30 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
                   FILA_UNICA_EN_MOVIL,
                   mascaraScrollX(cabecera.antes, cabecera.queda),
                   // `useEstrecha` arranca en false para que la hidratación vea el árbol del
-                  // servidor: en el mes, por debajo de 640, esta cabecera solo se pintaría
-                  // ese primer instante, antes de saltar al mes compacto. Se oculta.
-                  mode === 'month' && 'max-sm:hidden',
+                  // servidor: con el mes compacto, por debajo de 640, esta cabecera solo se
+                  // pintaría ese primer instante, antes de saltar a él. Se oculta.
+                  posicionDeVista(mode) !== null && 'max-sm:hidden',
                 )}
               >
                 <div class="border-border-strong divide-border rounded-control inline-flex items-center divide-x overflow-hidden border bg-[var(--sytue-surface)] shadow-[var(--shadow-xs)]">
                   {/* El atajo va en el `title`, no en el nombre accesible: un lector de
                   pantalla no navega por teclas de una sola letra y leer «(T)» tras
-                  cada botón sería ruido. */}
-                  <button
-                    type="button"
-                    title={t('header.shortcut', { label: t('header.today'), key: 'T' })}
-                    onClick={() => setCursor(new Date())}
-                    class={cx(
-                      'text-text inline-flex h-8 items-center px-3 text-sm font-semibold pointer-coarse:min-h-[max(44px,2.75rem)]',
-                      'hover:bg-surface-sunken active:bg-surface-sunken transition-colors duration-150',
-                      HEADER_FOCUS,
-                    )}
-                  >
-                    {t('header.today')}
-                  </button>
+                  cada botón sería ruido. En móvil («3 días»), «Hoy» ya está en la barra
+                  superior como en el resto de vistas. */}
+                  {estrecha ? null : (
+                    <button
+                      type="button"
+                      title={t('header.shortcut', { label: t('header.today'), key: 'T' })}
+                      onClick={() => setCursor(new Date())}
+                      class={cx(
+                        'text-text inline-flex h-8 items-center px-3 text-sm font-semibold max-sm:hidden pointer-coarse:min-h-[max(44px,2.75rem)]',
+                        'hover:bg-surface-sunken active:bg-surface-sunken transition-colors duration-150',
+                        HEADER_FOCUS,
+                      )}
+                    >
+                      {t('header.today')}
+                    </button>
+                  )}
                   <button
                     type="button"
                     aria-label={t('nav.prev')}
@@ -1663,48 +1779,70 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
                     <Icon name="chevronRight" size={16} />
                   </button>
                 </div>
-                {/* `basis-48`: una fecha larga se recorta antes que partir la barra en dos filas. */}
-                <h1
-                  class="sytue-h3 text-text min-w-0 truncate md:grow md:basis-48"
-                  title={titleFor(mode, cursor, locale)}
-                >
-                  {titleFor(mode, cursor, locale)}
-                </h1>
-                <button
-                  type="button"
-                  aria-label={t('search.events')}
-                  title={t('header.shortcut', { label: t('search.events'), key: '/' })}
-                  onClick={() => setSearchOpen(true)}
-                  class={cx('ml-auto', HEADER_ICON_BTN, HEADER_FOCUS)}
-                >
-                  <Icon name="search" size={18} />
-                </button>
-                <ReminderCenter t={t} locale={locale} estado={recordatorios} />
-                <button
-                  type="button"
-                  onClick={() => setInvitesOpen(true)}
-                  class={cx(
-                    'border-border-strong text-text rounded-control inline-flex h-8 items-center gap-1.5 border px-3 text-sm font-semibold pointer-coarse:min-h-[max(44px,2.75rem)]',
-                    'hover:bg-surface-sunken active:bg-surface-sunken transition-colors duration-150',
-                    HEADER_FOCUS,
-                  )}
-                >
-                  {/* `users`, no `bell`: la campana ya es el centro de recordatorios,
-                  que vive justo a la izquierda — dos campanas seguidas con
-                  significados distintos no distinguen nada. */}
-                  <Icon name="users" size={16} />
-                  {t('header.invitations')}
-                  {pendingInvites > 0 ? (
-                    <Badge
-                      count
-                      class="ml-1"
-                      aria-label={t('header.pending', { count: pendingInvites })}
+                {/* `basis-48`: una fecha larga se recorta antes que partir la barra en dos filas.
+                    En móvil («3 días») el `<h1>` es el título de la barra superior. */}
+                {estrecha ? (
+                  <h2
+                    class="sytue-h3 text-text min-w-0 truncate md:grow md:basis-48"
+                    title={titleFor(mode, cursor, locale)}
+                  >
+                    {titleFor(mode, cursor, locale)}
+                  </h2>
+                ) : (
+                  <h1
+                    class="sytue-h3 text-text min-w-0 truncate md:grow md:basis-48"
+                    title={titleFor(mode, cursor, locale)}
+                  >
+                    {titleFor(mode, cursor, locale)}
+                  </h1>
+                )}
+                {/* En móvil (por debajo de `sm:`), buscar, recordatorios, invitaciones y el
+                    selector de vista viven siempre en el cajón (`BloqueVistaMovil`), en
+                    todas las vistas — también en la de varios días. */}
+                {estrecha ? null : (
+                  <>
+                    <button
+                      type="button"
+                      aria-label={t('search.events')}
+                      title={t('header.shortcut', { label: t('search.events'), key: '/' })}
+                      onClick={() => setSearchOpen(true)}
+                      class={cx('ml-auto max-sm:hidden', HEADER_ICON_BTN, HEADER_FOCUS)}
                     >
-                      {pendingInvites}
-                    </Badge>
-                  ) : null}
-                </button>
-                <SelectorVista t={t} mode={mode} onChange={elegirVista} />
+                      <Icon name="search" size={18} />
+                    </button>
+                    <ReminderCenter
+                      t={t}
+                      locale={locale}
+                      estado={recordatorios}
+                      class="max-sm:hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setInvitesOpen(true)}
+                      class={cx(
+                        'border-border-strong text-text rounded-control inline-flex h-8 items-center gap-1.5 border px-3 text-sm font-semibold max-sm:hidden pointer-coarse:min-h-[max(44px,2.75rem)]',
+                        'hover:bg-surface-sunken active:bg-surface-sunken transition-colors duration-150',
+                        HEADER_FOCUS,
+                      )}
+                    >
+                      {/* `users`, no `bell`: la campana ya es el centro de recordatorios,
+                      que vive justo a la izquierda — dos campanas seguidas con
+                      significados distintos no distinguen nada. */}
+                      <Icon name="users" size={16} />
+                      {t('header.invitations')}
+                      {pendingInvites > 0 ? (
+                        <Badge
+                          count
+                          class="ml-1"
+                          aria-label={t('header.pending', { count: pendingInvites })}
+                        >
+                          {pendingInvites}
+                        </Badge>
+                      ) : null}
+                    </button>
+                    <SelectorVista t={t} mode={mode} onChange={elegirVista} class="max-sm:hidden" />
+                  </>
+                )}
               </header>
               <FlechasTira tira={cabecera.ref} antes={cabecera.antes} queda={cabecera.queda} />
             </div>
@@ -1778,6 +1916,26 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
                     vista={ajustes}
                   />
                 }
+                horario={
+                  mode === 'day' ? (
+                    <CalendarGrid
+                      locale={locale}
+                      mode="day"
+                      cursor={cursor}
+                      events={shownEvents}
+                      onSelectEvent={openQuickView}
+                      onCreateAt={openCreate}
+                      onCreateRange={openCreateRange}
+                      onMoveResize={moveResizeEvent}
+                      vista={ajustes}
+                      telefono={{
+                        onMoverDia: (d) => setCursor((c) => addDays(c, d)),
+                        cargando: loadingCals || loadingEvents || eventsByCal.range !== rangeKey,
+                      }}
+                    />
+                  ) : undefined
+                }
+                onConmutarHoras={() => elegirVista(mode === 'day' ? 'week' : 'day')}
                 cargando={loadingCals || (loadingEvents && shownEvents.length === 0)}
                 atenuado={loadingEvents && shownEvents.length > 0}
                 panel={
@@ -1809,7 +1967,8 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
                 }
                 onSelectEvent={openQuickView}
               />
-            ) : loadingCals || (loadingEvents && shownEvents.length === 0) ? (
+            ) : loadingCals ||
+              (loadingEvents && shownEvents.length === 0 && eventsByCal.range === '') ? (
               <GridSkeleton locale={locale} mode={mode} finesDeSemana={ajustes.finesDeSemana} />
             ) : error ? (
               <div class="flex h-full items-center justify-center p-6">
@@ -2097,8 +2256,9 @@ export function MiniMonth({
   // cambio de `key` tras montar remonta la rejilla ya con la fecha local.
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => setHydrated(true), []);
+  const transicionMes = useTransicionMes(cursor, true, 'minimes');
   return (
-    <div class="mb-4 px-1">
+    <div class="mb-4 overflow-x-clip px-1">
       <div class="mb-1.5 flex items-center justify-between">
         <span class="text-sidebar-fg pl-1.5 text-sm font-semibold">
           {titleFor('month', cursor, locale)}
@@ -2130,7 +2290,12 @@ export function MiniMonth({
       </div>
       {/* Las semanas van juntas también con el dedo: separarlas hasta los 44 deshacía el
           bloque del mes. */}
-      <div class="relative grid grid-cols-7" key={hydrated ? 'local' : 'ssr'}>
+      <div
+        class={cx('relative grid grid-cols-7', transicionMes.clase)}
+        data-transicion-periodo={transicionMes.marca}
+        onAnimationEnd={transicionMes.onAnimationEnd}
+        key={hydrated ? 'local' : 'ssr'}
+      >
         {/* La banda va fuera de la rejilla (absoluta) y antes que los días: los botones,
             `relative`, se pintan encima. Las columnas son `1fr`, así que cinco días son
             5/7 del ancho; y las filas, `h-7`. */}
@@ -2408,7 +2573,12 @@ export function GridSkeleton({
       aria-busy="true"
       aria-label={t('loading.calendar')}
       data-esqueleto="horario"
-      class="bg-surface flex h-full flex-col overflow-hidden"
+      // La semana y el día del teléfono son el mes compacto: como el esqueleto del mes, este
+      // solo asomaría el primer instante. Los varios días sí son esta rejilla.
+      class={cx(
+        'bg-surface flex h-full flex-col overflow-hidden',
+        mode !== 'days' && 'max-sm:hidden',
+      )}
     >
       {/* La cabecera de días, detrás del hueco del eje de horas (`w-14`) como en TimeGrid. */}
       <div class="border-border flex border-b">

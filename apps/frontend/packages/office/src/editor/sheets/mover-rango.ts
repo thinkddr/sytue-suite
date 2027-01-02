@@ -17,6 +17,7 @@ import type {
   Sparkline,
 } from '../types';
 import { A1, parseRangeRef, sheetPrefix, type RangeRect } from './format';
+import { conRangos } from './errores';
 import { extractRefs } from './formula-edit';
 import { tocan } from './fusiones';
 import { withNames } from './nombres';
@@ -78,8 +79,8 @@ type Regla = CondRule | DataValidation;
 
 /**
  * El libro con el rango `rc` de la hoja `de` llevado a la esquina `a`: sus celdas con su
- * formato, sus combinadas, sus reglas y validaciones, sus tablas y minigráficos y —dentro de
- * la misma hoja— lo que leían los gráficos. Los objetos se van si caben enteros en lo
+ * formato, sus combinadas, sus reglas y validaciones, sus tablas y minigráficos, las que se
+ * vigilan y lo que leían los gráficos de cualquier hoja. Los objetos se van si caben enteros en lo
  * cortado. null si no cabe en la hoja.
  */
 export function moverRango(
@@ -132,6 +133,22 @@ export function moverRango(
         }
         return q;
       });
+    if (h.charts)
+      next.charts = h.charts.map((g) => {
+        if ((g.sheet ?? h.name) !== nombre) return g;
+        // Las cantidades de sus barras de error son de la hoja de los datos: si el corte los lleva
+        // a hojas distintas, los datos van, y ellas no pueden quedarse ni irse solas.
+        const va = en(g.range, rc);
+        const q = conRangos(g, (ref) => {
+          if (ref === g.range) return va ? correr(ref, k) : ref;
+          if (en(ref, rc) && (va || misma)) return correr(ref, k);
+          return va && !misma ? null : ref;
+        })!;
+        if (!va) return q;
+        if (aHoja === h.name) delete q.sheet;
+        else q.sheet = aHoja;
+        return q;
+      });
     hojas[i] = next;
   });
 
@@ -180,8 +197,13 @@ export function moverRango(
   });
   if (d.merges) poner(d, 'merges', libres);
   llevar<string>('merges', (x) => x, corrido);
+  // Una celda sigue a la vista en la ventana de inspección vaya donde vaya. La que ya se vigilaba
+  // donde cae se queda: es la misma, y una sola.
+  llevar<string>('watches', (x) => x, corrido);
+  if (d.watches) d.watches = [...new Set(d.watches)];
   if (misma) {
-    if (s.charts) s.charts = s.charts.map(conRango);
+    if (s.print?.area)
+      s.print = { ...s.print, area: s.print.area.split(',').map(corrido).join(',') };
     if (s.sparklines)
       s.sparklines = s.sparklines.map((x) => ({ ...conRango(x), cell: corrido(x.cell) }));
   } else {

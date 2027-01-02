@@ -62,6 +62,8 @@ type PuertaBovedaConfig struct {
 	Registry pqvault.Registry
 	// Clave devuelve una copia de la clave de desbloqueo de la sesión, o nil.
 	Clave func() []byte
+	// Espejo es la carpeta donde se recuerda lo ya descifrado (pqvault.Config.Espejo).
+	Espejo string
 	// Entrar vuelve a entrar en Sytue ID para traer la clave a este dispositivo.
 	Entrar func(context.Context) error
 	// Lista recibe la bóveda abierta, en el hilo de la interfaz. Desde entonces es
@@ -226,6 +228,7 @@ func NuevaPuertaBovedaDeSesion(suite *sesion.Suite, product string, translate fu
 	if suite.SinSesion() || !storage.Product(product) {
 		return nil, ErrPrivateResources
 	}
+	cancelarEsperasAlSalir(suite)
 	owner := suite.Sesion.SnapshotIdentity()
 	cuenta := api.NewAccount(suite.URL("id"), sesionBovedaDeCuenta{session: suite.Sesion, owner: owner}, nil)
 	// Solo Mail firma acciones de entrada contra Sytue ID (ADR 0087, ADR 0095): para
@@ -243,6 +246,7 @@ func NuevaPuertaBovedaDeSesion(suite *sesion.Suite, product string, translate fu
 		SinCopia: sinCopia,
 		Server:   api.NewDrive(suite.URL("drive"), sesionBovedaDeCuenta{session: suite.Sesion, owner: owner}, nil),
 		Registry: registro,
+		Espejo:   sesion.DirectorioEspejoBoveda(),
 		Clave: func() []byte {
 			clave, _ := suite.Sesion.Desbloqueo()
 			return clave
@@ -458,6 +462,49 @@ func (p *PuertaBoveda) CancelarEspera() {
 	}
 }
 
+// esperasNavegador guarda las puertas de bóveda y paneles de Matrix que están esperando
+// ahora la vuelta del navegador (VolverAEntrar / AnadirPasskey): CancelarEsperas las
+// corta todas de una vez antes de cerrar sesión para no tropezar con ErrTransicionPrivada.
+var esperasNavegador = struct {
+	mu      sync.Mutex
+	next    uint64
+	activas map[uint64]func()
+}{activas: map[uint64]func(){}}
+
+func registrarEsperaNavegador(cancelar func()) func() {
+	if cancelar == nil {
+		return func() {}
+	}
+	esperasNavegador.mu.Lock()
+	esperasNavegador.next++
+	id := esperasNavegador.next
+	esperasNavegador.activas[id] = cancelar
+	esperasNavegador.mu.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			esperasNavegador.mu.Lock()
+			delete(esperasNavegador.activas, id)
+			esperasNavegador.mu.Unlock()
+		})
+	}
+}
+
+// CancelarEsperas corta cualquier espera al navegador abierta en este proceso
+// (PuertaBoveda o Panel) antes de salir de la sesión, soltando la transición privada
+// para que Salir no falle con sesion.ErrTransicionPrivada (D4).
+func CancelarEsperas() {
+	esperasNavegador.mu.Lock()
+	cancelar := make([]func(), 0, len(esperasNavegador.activas))
+	for _, fn := range esperasNavegador.activas {
+		cancelar = append(cancelar, fn)
+	}
+	esperasNavegador.mu.Unlock()
+	for _, fn := range cancelar {
+		fn()
+	}
+}
+
 // IniciarVaciando arranca la puerta vaciando la bóveda: la app ya pidió y obtuvo la
 // confirmación (la bóveda abría, pero lo que guarda no se pudo cargar).
 func (p *PuertaBoveda) IniciarVaciando(ctx context.Context) {
@@ -633,7 +680,7 @@ func (p *PuertaBoveda) abrirCon(life context.Context, open func(context.Context,
 		}
 		clave := p.cfg.Clave()
 		p.anotarClave(clave)
-		vault, err := open(ctx, pqvault.Config{Scope: p.cfg.Scope, Server: p.cfg.Server, Registry: p.cfg.Registry, UnlockKey: clave})
+		vault, err := open(ctx, pqvault.Config{Scope: p.cfg.Scope, Server: p.cfg.Server, Registry: p.cfg.Registry, UnlockKey: clave, Espejo: p.cfg.Espejo})
 		clear(clave)
 		if err == nil && p.cfg.Retenida != nil {
 			var modo string
@@ -751,13 +798,16 @@ func (p *PuertaBoveda) correr(vaciando, navegador bool, op func(life, espera con
 	// al pulsar). Un vaciado pendiente de entrar no depende de ella (vaciarAlEntrar).
 	p.confirmando, p.preguntando = false, false
 	life, espera := p.life, p.life
+	soltarRegistro := func() {}
 	if navegador {
 		espera, p.dejarDeEsperar = context.WithCancel(life) //nolint:gosec // G118: lo llama op al volver, o CancelarEspera.
 		p.esperaCancelada = false
+		soltarRegistro = registrarEsperaNavegador(p.CancelarEspera)
 	}
 	p.mu.Unlock()
 	p.vista.pintar()
 	go func() {
+		defer soltarRegistro()
 		ctx, vault, err := op(life, espera)
 		salidas := p.salidasSinClave(ctx, err)
 		// Fuera del hilo de la interfaz: Intencion toma el cerrojo de la sesión, que una

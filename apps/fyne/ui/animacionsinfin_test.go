@@ -6,6 +6,7 @@ package ui
 import (
 	"image/color"
 	"testing"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -145,5 +146,37 @@ func TestLasAnimacionesDeCargaSeDuermenFueraDelArbol(t *testing.T) {
 				t.Error("tras parar, volver a pintarse la ha despertado")
 			}
 		})
+	}
+}
+
+// TestLatido: el de fuera anda igual, y parado no vuelve solo aunque se le siga pintando.
+//
+// VISTO EN ROJO (2026-12-28) con `Parar` y con `Pintado` vacías, y sin contar la que duerme.
+func TestLatido(t *testing.T) {
+	var l Latido
+	pasos := 0
+	if l.Andando() {
+		t.Error("anda antes de arrancar")
+	}
+	l.Arrancar(time.Second, func(float32) { pasos++ })
+	for range 3 * fotogramasSinPintar {
+		l.a.mu.Lock()
+		anim := l.a.anim
+		l.a.mu.Unlock()
+		if anim != nil {
+			anim.Tick(0.5)
+		}
+	}
+	if !l.Andando() || l.a.andando() || pasos > fotogramasSinPintar+1 {
+		t.Errorf("sin que nadie la pinte da %d pasos (andando %v)", pasos, l.a.andando())
+	}
+	l.Pintado()
+	if !l.a.andando() {
+		t.Error("al pintarse no se despierta")
+	}
+	l.Parar()
+	l.Pintado()
+	if l.Andando() || l.a.andando() {
+		t.Error("parada sigue en marcha")
 	}
 }

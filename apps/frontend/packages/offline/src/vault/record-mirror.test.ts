@@ -755,3 +755,133 @@ test('otra pestaña que no sabía lo eliminado no estropea lo guardado en el dis
   expect(s.abiertas).toEqual([152]);
   nueva.close();
 });
+
+/* LA APERTURA ADELANTADA (`warm`, ADR 0105): lo del dispositivo y la cabeza, a la vez. */
+
+function espejoGuardado(s: ReturnType<typeof servidor>, store: MirrorStore): VaultRecordMirror {
+  return new VaultRecordMirror({
+    vaultId,
+    scope,
+    fetchPage: s.fetchPage,
+    open: s.open,
+    store,
+  });
+}
+
+test('adelantar la apertura pide la cabeza una vez, y el primer recorrido no la repite', async () => {
+  const s = servidor(150);
+  const guardado = almacen();
+  const antes = espejoGuardado(s, guardado);
+  await recorrer(antes);
+  await antes.flush();
+  antes.close();
+
+  const espejo = espejoGuardado(s, guardado);
+  s.pedidas.length = 0;
+  s.abiertas.length = 0;
+  espejo.warm();
+  // Sin esperar a nadie: la petición ya ha salido.
+  expect(s.pedidas).toEqual([null]);
+  expect(await recorrer(espejo)).toHaveLength(150);
+  expect(s.pedidas).toEqual([null]);
+  expect(s.abiertas).toEqual([]);
+  // La cabeza adelantada vale una vez: el siguiente recorrido vuelve a preguntar.
+  s.publicar();
+  expect((await recorrer(espejo))[0]).toBe(151);
+  expect(s.pedidas).toEqual([null, null]);
+  espejo.close();
+});
+
+test('lo que se publica después de adelantar la cabeza no se pierde de vista', async () => {
+  const s = servidor(20);
+  const espejo = espejoGuardado(s, almacen());
+  espejo.warm();
+  await Bun.sleep(1);
+  s.publicar();
+  espejo.dropWarm(); // Lo hace la bóveda antes de cada publicación.
+  expect((await recorrer(espejo))[0]).toBe(21);
+  espejo.close();
+});
+
+test('si la cabeza adelantada falla, el recorrido pregunta otra vez', async () => {
+  const s = servidor(20);
+  let fallos = 1;
+  const espejo = new VaultRecordMirror({
+    vaultId,
+    scope,
+    open: s.open,
+    fetchPage: (cursor, limit) =>
+      fallos-- > 0 ? Promise.reject(new Error('red')) : s.fetchPage(cursor, limit),
+  });
+  espejo.warm();
+  expect(await recorrer(espejo)).toHaveLength(20);
+  espejo.close();
+});
+
+test('con serverHead coincidente en versión y cabeza el espejo restaurado no hace red y usa readMany', async () => {
+  const s = servidor(150);
+  const disco = almacen();
+  let batchCalls = 0;
+  const batchedStore: MirrorStore = {
+    ...disco,
+    readMany: async (ids) => {
+      batchCalls++;
+      return Promise.all(ids.map((id) => disco.read(id)));
+    },
+  };
+  const uno = new VaultRecordMirror({
+    vaultId,
+    scope,
+    fetchPage: s.fetchPage,
+    open: s.open,
+    store: batchedStore,
+    serverHead: { version: 150, headSeq: 150, headEventId: '$pqe_150' },
+  });
+  expect(await recorrer(uno)).toHaveLength(150);
+  await uno.flush();
+  uno.close();
+
+  s.pedidas.length = 0;
+  s.abiertas.length = 0;
+  batchCalls = 0;
+  const dos = new VaultRecordMirror({
+    vaultId,
+    scope,
+    fetchPage: s.fetchPage,
+    open: s.open,
+    store: batchedStore,
+    serverHead: { version: 150, headSeq: 150, headEventId: '$pqe_150' },
+  });
+  dos.warm();
+  expect(await recorrer(dos)).toHaveLength(150);
+  expect(batchCalls).toBe(1);
+  expect(s.pedidas).toEqual([]);
+  expect(s.abiertas).toEqual([]);
+  dos.close();
+
+  // Con delta nuevo, pide solo desde minSeq = 150 y si el ancla se borró cae al recorrido normal.
+  s.publicar();
+  const minSeqs: Array<number | undefined> = [];
+  const tres = new VaultRecordMirror({
+    vaultId,
+    scope,
+    fetchPage: async (cursor, limit, minSeq) => {
+      minSeqs.push(minSeq);
+      const antes = cursor === null ? Infinity : Number(cursor);
+      const candidatas = s.filas
+        .filter((f) => f.seq < antes && (minSeq === undefined || f.seq >= minSeq))
+        .reverse();
+      const entries = candidatas.slice(0, limit);
+      return {
+        entries,
+        next: candidatas.length > limit ? String(entries.at(-1)!.seq) : null,
+      };
+    },
+    open: s.open,
+    store: batchedStore,
+    serverHead: { version: 151, headSeq: 151, headEventId: '$pqe_151' },
+  });
+  expect((await recorrer(tres))[0]).toBe(151);
+  expect(minSeqs).toEqual([150]);
+  tres.close();
+});

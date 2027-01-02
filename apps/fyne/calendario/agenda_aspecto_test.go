@@ -226,7 +226,7 @@ func TestCapturasDeLaAgenda(t *testing.T) {
 				w := test.NewWindow(p.Construir())
 				w.SetPadded(false)
 				w.Resize(m.tam)
-				guardar(t, w.Canvas().Capture(), "calendario-agenda-"+escena+"-"+m.nombre+"-"+modo)
+				capturarCanvas(t, w, "calendario-agenda-"+escena+"-"+m.nombre+"-"+modo)
 				w.Close()
 			}
 		}

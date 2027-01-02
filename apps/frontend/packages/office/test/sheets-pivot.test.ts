@@ -11,7 +11,15 @@
 import { expect, test } from 'bun:test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { FormulaError, formatNumber, type CellValue } from '@sytue/formula';
-import { computePivotTable, sanitizePivot } from '../src/editor/sheets/pivot';
+import {
+  agrupar,
+  computePivotTable,
+  conValores,
+  desagrupar,
+  pivotDetail,
+  pivotElements,
+  sanitizePivot,
+} from '../src/editor/sheets/pivot';
 import type { PivotCell, PivotDef, PivotLabels } from '../src/editor/sheets/pivot';
 
 const ruta = new URL('../../../../nucleo/formula/analisis/testdata/dinamica.json', import.meta.url);
@@ -21,11 +29,24 @@ interface Caso {
   origen: Crudo[][];
   def: PivotDef;
   esperado?: (Record<string, unknown> | null)[][];
+  /** [fila, columna, registros que resume esa casilla o null]: escrito a mano. */
+  detalle?: [number, number, number[] | null][];
+  /** [fila, columna, el elemento de ese rótulo (eje, sitio y clave) o null]: ídem. */
+  elementos?: [number, number, [string, number, string] | null][];
+}
+interface CasoGrupo {
+  nombre: string;
+  def: PivotDef;
+  eje: 'rows' | 'cols';
+  i: number;
+  sale: PivotDef | null;
 }
 const vectores = JSON.parse(readFileSync(ruta, 'utf8')) as {
   _: string;
   casos: Caso[];
   saneado?: unknown;
+  agrupar: (CasoGrupo & { claves: string[]; grupo: string })[];
+  desagrupar: (CasoGrupo & { clave: string })[];
 };
 
 const valor = (x: Crudo): CellValue => (typeof x === 'object' ? new FormulaError(x.e as never) : x);
@@ -51,6 +72,8 @@ const ROTULOS: PivotLabels = {
   quarter: (q) => `T${q}`,
   month: (m) => `M${m}`,
   day: (d) => `D${formatNumber(d)}`,
+  rowLabels: 'Etiquetas',
+  today: 46099, // miércoles 18 de marzo de 2026
   show: (v, f) => (f >= 0 ? `${texto(v)}@${f}` : texto(v)),
 };
 
@@ -59,6 +82,7 @@ function aVector(c: PivotCell | null): Record<string, unknown> | null {
   if (!c) return null;
   const o: Record<string, unknown> = { v: c.v };
   if (c.bold) o['b'] = true;
+  if (c.indent) o['s'] = c.indent;
   if (c.fmt)
     o['f'] = 'field' in c.fmt ? `c${c.fmt.field}` : 'value' in c.fmt ? `v${c.fmt.value}` : 'p';
   return o;
@@ -93,6 +117,33 @@ for (const c of vectores.casos) {
     );
   });
 }
+
+for (const c of vectores.casos.filter((x) => x.detalle)) {
+  test(`detalle: ${c.nombre}`, () => {
+    const origen = c.origen.map((f) => f.map(valor));
+    for (const [r, k, registros] of c.detalle!)
+      expect([r, k, pivotDetail(origen, c.def, ROTULOS, r, k)]).toEqual([r, k, registros]);
+  });
+}
+
+for (const c of vectores.casos.filter((x) => x.elementos)) {
+  test(`elementos: ${c.nombre}`, () => {
+    const origen = c.origen.map((f) => f.map(valor));
+    const elemento = pivotElements(origen, c.def, ROTULOS);
+    for (const [r, k, quiero] of c.elementos!) {
+      const e = elemento(r, k);
+      expect([r, k, e && [e.axis, e.i, e.key]]).toEqual([r, k, quiero]);
+    }
+  });
+}
+
+for (const c of vectores.agrupar)
+  test(`agrupar: ${c.nombre}`, () =>
+    expect(agrupar(c.def, { axis: c.eje, i: c.i }, c.claves, c.grupo)).toEqual(c.sale));
+
+for (const c of vectores.desagrupar)
+  test(`desagrupar: ${c.nombre}`, () =>
+    expect(desagrupar(c.def, { axis: c.eje, i: c.i, key: c.clave })).toEqual(c.sale));
 
 /* Las cifras que importan, contadas a mano sobre el origen de los vectores. */
 const ventas = vectores.casos[0]!.origen.map((f) => f.map(valor));
@@ -139,6 +190,16 @@ test('los porcentajes del total general suman uno', () => {
   expect(cuerpo.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 12);
   expect(t.at(-1)?.[1]).toEqual({ v: 1, bold: true, fmt: { pct: true } });
 });
+
+/* Mover o quitar un valor arrastra el orden y el filtro que lo usan. */
+const { conValores: reordenados } = vectores as unknown as {
+  conValores: { nombre: string; def: PivotDef; orden: number[]; sale: PivotDef }[];
+};
+for (const c of reordenados) {
+  test(`conValores: ${c.nombre}`, () => {
+    expect(conValores(c.def, c.orden)).toEqual(c.sale);
+  });
+}
 
 /* El saneado de lo que se guarda: el mismo documento se lee igual en la app nativa. */
 const saneado = (

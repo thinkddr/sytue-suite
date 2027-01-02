@@ -89,6 +89,7 @@ func sourceArchiveCacheFixture(t *testing.T) (*SourcePlanStore, *archiveCryptoFi
 }
 
 func TestSourceArchiveCacheIndexesBoundedPagesAndReauthorizesEveryHandle(t *testing.T) {
+	t.Parallel()
 	store, crypto, header := sourceArchiveCacheFixture(t)
 	archive, err := store.openArchive(t.Context(), crypto.ref, false)
 	if err != nil {
@@ -125,6 +126,7 @@ func TestSourceArchiveCacheIndexesBoundedPagesAndReauthorizesEveryHandle(t *test
 }
 
 func TestSourceArchiveMetadataCacheNeverBecomesAvailabilityProof(t *testing.T) {
+	t.Parallel()
 	store, crypto, _ := sourceArchiveCacheFixture(t)
 	if _, err := store.openArchive(t.Context(), crypto.ref, false); err != nil {
 		t.Fatal(err)
@@ -144,6 +146,7 @@ func TestSourceArchiveMetadataCacheNeverBecomesAvailabilityProof(t *testing.T) {
 }
 
 func TestSourceArchiveCacheRejectsCorruptIndexAndCancelledLease(t *testing.T) {
+	t.Parallel()
 	store, crypto, _ := sourceArchiveCacheFixture(t)
 	archive, err := store.openArchive(t.Context(), crypto.ref, false)
 	if err != nil {

@@ -60,8 +60,8 @@ func (p *Pantalla) lista() fyne.CanvasObject {
 	// Un bloque de ayuda y no una franja de una línea: la frase entera cabe en el panel.
 	if aviso := p.avisoSoloLectura(); aviso != "" {
 		ayuda := ui.NuevaAyudaEnLinea(aviso).ConTono(ui.AyudaInfo)
-		altos = append(altos, ui.AltoAyudaEnLinea(ayuda, p.anchoLista()-2*margenFila(p.enHoja()))+RellenoBuscador)
-		hijos = append(hijos, container.New(layout.NewCustomPaddedLayout(0, RellenoBuscador, margenFila(p.enHoja()), margenFila(p.enHoja())), ayuda))
+		altos = append(altos, ui.AltoAyudaEnLinea(ayuda, p.anchoLista()-2*ui.MargenFila)+RellenoBuscador)
+		hijos = append(hijos, container.New(layout.NewCustomPaddedLayout(0, RellenoBuscador, ui.MargenFila, ui.MargenFila), ayuda))
 	}
 	// La barra de lote sale con algo marcado y red, entre el buscador y la lista.
 	if lote := p.barraLote(); lote != nil {
@@ -136,7 +136,7 @@ func (p *Pantalla) anchoLista() float32 {
 	if ventana < ui.Estrecho {
 		return ui.AnchoHoja(ventana, ui.AnchoMenu(false), 0)
 	}
-	return ui.AcotarAnchoPanel(ui.AnchoPanel(ventana), ui.AnchoHoja(ventana, ui.AnchoMenu(false), 0)) - tema.Borde
+	return ui.AcotarAnchoPanel(ui.AnchoPanel, ui.AnchoHoja(ventana, ui.AnchoMenu(false), 0)) - tema.Borde
 }
 
 // barraLote es `BatchBar`: destacar o quitar el destacado, añadir o quitar de una
@@ -276,19 +276,14 @@ func (p *Pantalla) bloqueBuscador() fyne.CanvasObject {
 			piezas = append(piezas, ui.NuevoBoton(p.t("common.cancel", nil), p.AlSoltarMarcados).Con(ui.Fantasma, ui.TallaSM))
 		}
 		fila := container.New(filaRecuento{sinCasilla: !conCasilla, conCancelar: conCancelar}, piezas...)
-		// `marco:max-md:px-0`: en el teléfono el buscador ya va al margen de las filas.
-		var sangria float32 = SangriaRecuento
-		if p.enHoja() && tema.EsMarco() {
-			sangria = 0
-		}
 		hijos = append(hijos, ui.Espaciador(MargenRecuento),
-			conRelleno(ui.Margen{Izq: sangria, Der: sangria}, fila))
+			conRelleno(ui.Margen{Izq: SangriaRecuento, Der: SangriaRecuento}, fila))
 	}
 	bloque := ui.EnColumna(0, hijos...)
 	// El filete de abajo es del bloque, no del campo.
 	filete := canvas.NewRectangle(tema.Color("border", v))
 	return container.New(&conFilete{}, conRelleno(ui.Margen{
-		Izq: margenFila(p.enHoja()), Arr: RellenoBuscador, Der: margenFila(p.enHoja()), Abj: RellenoBuscador,
+		Izq: ui.MargenFila, Arr: RellenoBuscador, Der: ui.MargenFila, Abj: RellenoBuscador,
 	}, bloque), filete)
 }
 
@@ -478,7 +473,7 @@ func (p *Pantalla) listaViva() fyne.CanvasObject {
 		// Una fila vacía al final en el teléfono: «Nuevo contacto» flotante tapaba la última.
 		p.reservaLista = ui.ReservarEnLista(p.virtual)
 		p.Refresco.Arriba = func() bool { return p.virtual.GetScrollOffset() <= 0.5 }
-		p.cuerpo = ui.RefrescarAlTirar(ui.EnvolverLista(p.virtual), &p.Refresco)
+		p.cuerpo = ui.RefrescarAlTirar(ui.ConFilasGestos(ui.EnvolverLista(p.virtual), p.reservaLista), &p.Refresco)
 	}
 	p.montarFilas()
 	p.reservaLista.Ajustar(p.Ventana) // antes de los altos: les devuelve el suyo
@@ -487,7 +482,7 @@ func (p *Pantalla) listaViva() fyne.CanvasObject {
 	for i, fila := range p.filasLista {
 		alto := AltoCabeceraLista
 		if fila.cabecera == "" {
-			alto = MedidaFilaContacto(subtituloDe(p.Contactos[fila.contacto]) != "") + 2*aireFila(p.enHoja())
+			alto = MedidaFilaContacto(subtituloDe(p.Contactos[fila.contacto]) != "")
 		}
 		p.virtual.SetItemHeight(i, alto)
 	}
@@ -559,7 +554,7 @@ func porInicial(lista []api.Contact, l i18n.Locale, porApellido bool) []api.Cont
 // mapa de `filas`: no enseña ningún contacto y el teclado no debe encontrarla.
 func (p *Pantalla) ponerCabecera(f *FilaContacto, inicial string) {
 	delete(p.filas, f)
-	f.Cabecera, f.EnHoja = inicial, p.enHoja()
+	f.Cabecera = inicial
 	f.EsCursor = false
 	f.Nombre, f.Subtitulo, f.Foto = "", "", nil
 	f.Abierta, f.Marcada, f.Destacado = false, false, false
@@ -579,6 +574,7 @@ func (p *Pantalla) ponerCabecera(f *FilaContacto, inicial string) {
 func (p *Pantalla) rellenarFila(f *FilaContacto, c api.Contact) {
 	f.Nombre = c.DisplayName()
 	f.Subtitulo = subtituloDe(c)
+	f.Resalte = LeerConsulta(p.Busqueda).texto
 	f.Destacado = p.Destacados[api.CleanUID(c.UID)]
 	f.Foto = nil
 	if p.FotoDe != nil {
@@ -588,7 +584,6 @@ func (p *Pantalla) rellenarFila(f *FilaContacto, c api.Contact) {
 	f.Marcada = p.Marcados[c.ID]
 	enHoja := p.enHoja()
 	enSel := p.enSeleccion()
-	f.EnHoja = enHoja
 	f.OcultarCasilla = enHoja && !enSel
 	f.MarcaAlTocar = enHoja && enSel
 	f.RotuloCasilla = p.t("list.select", i18n.Vars{"name": f.Nombre})
@@ -755,8 +750,8 @@ func subtituloDe(c api.Contact) string {
 func (p *Pantalla) esqueletoLista() fyne.CanvasObject {
 	return ui.NuevasFilasEsqueleto(6, ui.DelanteroAvatar, 2).ConReceta(ui.RecetaEsqueleto{
 		Alto:           AltoFilaEsqueleto,
-		Izq:            margenFila(p.enHoja()),
-		Der:            margenFila(p.enHoja()),
+		Izq:            ui.MargenFila,
+		Der:            ui.MargenFila,
 		Delantero:      fyne.NewSize(LadoEsqueleto, LadoEsqueleto),
 		HuecoDelantero: ui.HuecoFila,
 		Rayas: []ui.RayaEsqueleto{

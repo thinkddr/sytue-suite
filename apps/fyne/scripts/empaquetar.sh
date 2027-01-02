@@ -75,8 +75,15 @@ ARBOL="${SYTUE_ARBOL:-cmd}"
 if [ "$ARBOL" = cmd-local ]; then PREFIJO="${SYTUE_PREFIJO:-sytue-office-}"; else PREFIJO="${SYTUE_PREFIJO:-sytue-}"; fi
 # Las etiquetas de Go de toda compilación. La edición local añade `edicionlocal`
 # (PLAN §5.3), que deja fuera las llamadas (LiveKit y pion) de sus binarios.
-ETIQUETAS_BASE=goolm
-if [ "$ARBOL" = cmd-local ]; then ETIQUETAS_BASE=goolm,edicionlocal; fi
+#
+# Y dos que solo hacen el binario más pequeño, sin cambiar lo que hace la app (medido en
+# «Rendimiento de las apps nativas», docs/roadmap.md):
+#   - `comprimido`: los catálogos de idioma y las letras de los PDF, en zip. Los hace
+#     tools/comprimir-embebidos más abajo, antes de compilar.
+#   - `no_text_template` (del fork de Fyne): sus traducciones, sin text/template. Ese paquete
+#     llama a métodos por su nombre, y con él enlazado Go conserva todos los de todos los tipos.
+ETIQUETAS_BASE=goolm,comprimido,no_text_template
+if [ "$ARBOL" = cmd-local ]; then ETIQUETAS_BASE="$ETIQUETAS_BASE,edicionlocal"; fi
 # La arquitectura del destino `linux`: amd64, lo que publica sytue-one, salvo que
 # SYTUE_LINUX_ARCH diga arm64 (la release de Sytue Office en sytue-suite saca las dos). Va en el nombre del bundle (`sufijo linux`) y en el GOARCH. Los demás
 # destinos llevan la suya.
@@ -114,13 +121,13 @@ ruta_absoluta() { # <ruta>
 
 plataforma="${1:-}"
 case "$plataforma" in
-linux | windows | macos | macappstore | android | ios) shift ;;
+linux | linux-tienda | windows | windows-tienda | macos | macappstore | android | ios) shift ;;
 # `iossimulator`: un .app para el Simulador de iOS SIN cuenta de Apple, para barridos y
 # pruebas de deep link. No se publica: firma ad hoc y sin perfil.
 iossimulator) shift ;;
 # `empaquetar.sh plist-simulador <app>` imprime el Info.plist base de ese .app: el test
 # lo valida en cualquier sistema sin compilar nada.
-plist-simulador) shift ;;
+plist-simulador | secciones-humo) shift ;;
 # `empaquetar.sh nombre-movil <app>` imprime el nombre bajo el icono en iOS y Android.
 nombre-movil) shift ;;
 # `empaquetar.sh nombre-apple <app>` imprime su nombre en las tiendas de Apple («Sytue One»
@@ -128,7 +135,7 @@ nombre-movil) shift ;;
 # etiquetas de Go ahí (sin `tienda`, que añade la Mac App Store). Los usan tools/generar-xcode,
 # play/generar.ts, ci_scripts/ci_post_clone.sh y el test. `plist-tienda <app> <ios|macos>`
 # imprime lo que plist_apple escribe de esquemas, documentos y permisos en esas tiendas.
-nombre-apple | etiquetas-apple | plist-tienda) shift ;;
+nombre-apple | etiquetas-apple | plist-tienda | categoria-macos) shift ;;
 # Expone la copia de metadatos canónicos para probar el plist efectivo sin un Mac.
 cifrado-apple) shift ;;
 # `empaquetar.sh verificar <artefacto> <goarch>` expone SOLO el guardián de
@@ -189,7 +196,7 @@ mime-office) shift ;;
 # argumentos. Ver «LA FASE DE XCODE» más abajo.
 xcode) shift ;;
 *)
-  echo "uso: $0 {linux|windows|macos|macappstore|android|ios|iossimulator} [app...]" >&2
+  echo "uso: $0 {linux|linux-tienda|windows|windows-tienda|macos|macappstore|android|ios|iossimulator} [app...]" >&2
   echo "     $0 xcode   (solo desde una fase de Sytue.xcodeproj)" >&2
   echo "     $0 derechos-tienda <app|directorio> <equipo de Apple>" >&2
   echo "     $0 derechos-sesion <app|directorio> <equipo de Apple> <ios|developerid>" >&2
@@ -200,6 +207,7 @@ xcode) shift ;;
   echo "     $0 plist-simulador <app>" >&2
   echo "     $0 nombre-apple <app|directorio>" >&2
   echo "     $0 etiquetas-apple <app|directorio>" >&2
+  echo "     $0 categoria-macos <app|directorio>" >&2
   echo "     $0 plist-tienda <app> <ios|macos>" >&2
   echo "     $0 cifrado-apple <Info.plist canónico> <Info.plist del artefacto>" >&2
   echo "     $0 verificar <artefacto> <goarch>" >&2
@@ -213,26 +221,38 @@ xcode) shift ;;
   echo "     $0 integracion linux <app|directorio> <.desktop> <carpeta share>" >&2
   echo "     $0 integracion apple <app|directorio> <Info.plist> <carpeta de recursos>" >&2
   echo "     $0 paquetes" >&2
-  echo "     $0 publicables {linux|windows|macos|macappstore|android|android-sin-firmar|ios} [directorio]" >&2
+  echo "     $0 publicables {linux|linux-tienda|windows|windows-tienda|macos|macappstore|android|android-sin-firmar|ios} [directorio]" >&2
   echo "     $0 version-code <vX.Y.Z>" >&2
   echo "     $0 instalar-sh <nombre del bundle>" >&2
   exit 2
   ;;
 esac
-# Las tiendas de Apple (la App Store de iOS, su Simulador y la Mac App Store, por este guion
-# o por la fase de Xcode), donde una app puede llevar otras dentro (`conjunto_activo`, ver
-# «SYTUE ONE EN LAS TIENDAS DE APPLE»). Las órdenes que imprimen algo de esas tiendas —sus
-# derechos de sandbox, su refresco, su plist— también.
+# Las tiendas con agrupación en 7 apps (App Store de iOS, Mac App Store, Google Play en
+# Android, Microsoft Store / WinGet en Windows y Flathub / Snap en Linux), donde una app
+# puede llevar otras dentro (`conjunto_activo`, ver «SYTUE ONE EN LAS TIENDAS DE APPLE» y
+# ADR 0099).
 tienda_apple=""
 case "$plataforma" in
-ios | iossimulator | macappstore | xcode | plist-simulador | derechos-tienda | refresco-ios | nombre-apple | etiquetas-apple | plist-tienda) tienda_apple=si ;;
+android | android-sin-firmar | ios | iossimulator | macappstore | windows-tienda | linux-tienda | xcode | plist-simulador | secciones-humo | derechos-tienda | refresco-ios | nombre-apple | etiquetas-apple | plist-tienda) tienda_apple=si ;;
 esac
-# La Mac App Store es macOS con otra firma y otra caja: todo lo que dice `macos` vale.
+# La Mac App Store es macOS con otra firma y otra caja; windows-tienda y linux-tienda
+# empaquetan las siete apps por separado (una por paquete) con las secciones del conjunto.
 tienda=""
-if [ "$plataforma" = macappstore ]; then
+tienda_escritorio=""
+case "$plataforma" in
+macappstore)
   plataforma=macos
   tienda=si
-fi
+  ;;
+windows-tienda)
+  plataforma=windows
+  tienda_escritorio=si
+  ;;
+linux-tienda)
+  plataforma=linux
+  tienda_escritorio=si
+  ;;
+esac
 
 # --- Metadatos de cada app: UNA sola declaración, en su FyneApp.toml ----------
 # `fyne package` lee ese fichero él solo; aquí se leen las cosas que hacen falta
@@ -252,10 +272,10 @@ metadato() { # <dir> <clave> [sección]
 # --- SYTUE ONE EN LAS TIENDAS DE APPLE: UN BINARIO CON SECCIONES ----------------
 # Decisión del dueño (2026-12-06, apps/fyne/conjunto/LEEME.md): SOLO en la App Store de iOS
 # y en la Mac App Store, el Hub sale como «Sytue One» con Docus, Calcus, Diapos, CertiPDF,
-# Notes, Drive, Photos, Bases y ERP dentro, como secciones del mismo binario; y Mail, con
-# Contacts. Lo declara el anfitrión en su FyneApp.toml (`conjunto_apple = "docus,…"`) y, en
-# los empaquetados de esas tiendas (`tienda_apple`: ios, iossimulator, macappstore y la fase
-# de Xcode), quiere decir:
+# Cast, Bases y ERP dentro, como secciones del mismo binario; y Mail, con Contacts. Drive y
+# Photos salieron el 2026-12-27: también ahí son su propia app. Lo declara el anfitrión en
+# su FyneApp.toml (`conjunto_apple = "docus,…"`) y, en los empaquetados de esas tiendas
+# (`tienda_apple`: ios, iossimulator, macappstore y la fase de Xcode), quiere decir:
 #
 #   - la etiqueta de Go `conjunto` (`etiquetas_go`), con la que cmd/<anfitrión> monta sus
 #     secciones (cmd/hub/conjunto.go);
@@ -263,19 +283,18 @@ metadato() { # <dir> <clave> [sección]
 #     Hub», en CFBundleName, CFBundleDisplayName y el .app;
 #   - lo que el sistema tiene que saber de cada sección, sumado al anfitrión
 #     (`con_secciones`): sus esquemas `sytue-<producto>` y sus `esquemas_extra` (lo que las
-#     demás apps ya mandan a Docus o a Drive llega a Sytue One), sus tipos de documento, la
-#     fototeca de Photos (las claves de uso del Info.plist y el derecho de sandbox) y sus
+#     demás apps ya mandan a Docus o a Cast llega a Sytue One), sus tipos de documento, la
+#     fototeca si alguna la lee (las claves de uso del Info.plist y el derecho de sandbox;
+#     hoy ninguna, y la etiqueta `conjunto` deja PhotoKit fuera del binario) y sus
 #     derechos de sandbox (`derechos_tienda`): la unión, y nunca `network.server`, porque una
 #     app con llamadas no puede ir dentro (`conjunto_de`);
 #   - las contenidas no se publican solas (`publicables ios|macappstore`) ni se empaquetan
 #     sueltas para esas tiendas (`contenidas_apple`).
 #
-# LO QUE NO ENTRA, DE MOMENTO: la extensión File Provider de Drive (Drive en «Archivos» y en
-# el Finder, `archivos = "si"`). Va atada al App ID de Drive —su App Group `group.<App ID>`,
-# su grupo de llavero `.shared` y sus perfiles (`derechos_archivos`)— y llevarla a
-# `eu.sytue.one` es otra migración: dentro de Sytue One, Drive va sin ella. Tampoco se
-# suman `llamadas`, `enlaces` ni `archivos` de las secciones. En Developer ID la sigue
-# llevando Sytue Drive.
+# LA EXTENSIÓN File Provider de Drive (Drive en «Archivos» y en el Finder, `archivos = "si"`)
+# va atada al App ID de Drive —su App Group `group.<App ID>`, su grupo de llavero `.shared` y
+# sus perfiles (`derechos_archivos`)—: la lleva Sytue Drive y nunca un anfitrión. Tampoco se
+# suman `enlaces` ni `archivos` de las secciones.
 #
 # El refresco del widget en segundo plano de iOS es UNO por binario, el del anfitrión
 # (`<App ID>.refresco`, `plist_refresco`): el fork registra el primero de
@@ -346,6 +365,28 @@ con_secciones() { # <dir de la app>
   c="$(conjunto_de "$1")" || return 1
   for n in $c; do printf '%s\n' "$FYNE/$ARBOL/$n"; done
 }
+
+# Esquemas URL de las secciones contenidas cuando conjunto_activo está encendido
+# (`sytue-docs`, `sytue-sheets`… en Sytue One; `sytue-contacts` en Sytue Mail).
+esquemas_secciones() { # <dir de la app> -> esquemas separados por espacios
+  local ds d s
+  conjunto_activo "$1" || return 0
+  ds="$(con_secciones "$1")" || return 1
+  while IFS= read -r d; do
+    [ "$d" != "$1" ] || continue
+    s="$(metadato "$d" esquema)"
+    [ -z "$s" ] || printf '%s ' "$s"
+  done <<<"$ds"
+}
+
+# Las pruebas de arranque abren también las secciones de cada binario.
+# La edición Office trae un .app o un AAB por producto.
+if [ "$plataforma" = secciones-humo ]; then
+  case "${1:?falta la app}" in office-*) exit 0 ;; esac
+  [[ "$1" =~ ^[a-z]+$ ]] && [ -f "$FYNE/$ARBOL/$1/FyneApp.toml" ] || exit 1
+  esquemas_secciones "$FYNE/$ARBOL/$1" || exit 1
+  exit 0
+fi
 
 # «si» si la app o, con sus secciones (`con_secciones`), alguna de ellas declara `<clave> =
 # "si"`: los ficheros que elige la persona y la fototeca. Nada si ninguna.
@@ -477,7 +518,10 @@ paquetes() {
 sufijo() { # <plataforma> -> lo que va detrás de `sytue-<bundle>-`
   case "$1" in
   linux) printf 'linux-%s.tar.xz' "${LINUX_ARCH:-amd64}" ;;
+  deb) printf 'linux-%s.deb' "${LINUX_ARCH:-amd64}" ;;
+  linux-tienda) printf 'linux-tienda-%s.tar.xz' "${LINUX_ARCH:-amd64}" ;;
   windows) printf 'windows-amd64-installer.exe' ;;
+  windows-tienda) printf 'windows-tienda-amd64-installer.exe' ;;
   macos) printf 'macos-universal.dmg' ;;
   # En Android no hay bundles: `<bundle>` es la app. Lo que sale de aquí va SIN firmar
   # y release-mobile.yml lo publica firmado con la clave de subida, con el otro nombre.
@@ -515,9 +559,9 @@ sufijo() { # <plataforma> -> lo que va detrás de `sytue-<bundle>-`
 #   - personal-information.photos-library: solo las que leen la fototeca de Fotos
 #     (`fototeca = "si"`, Photos y su copia de seguridad, apps/nucleo/carrete).
 #   - Sytue One (un anfitrión con sus secciones, «SYTUE ONE EN LAS TIENDAS DE APPLE»): los
-#     de arriba con lo que pida CUALQUIERA de sus secciones (`files.user-selected` y la
-#     fototeca). Ninguna sección trae llamadas ni File Provider: ni network.server, ni
-#     cámara y micrófono, ni el grupo `.shared` de Drive.
+#     de arriba con lo que pida CUALQUIERA de sus secciones (`files.user-selected`, y la
+#     cámara, el micrófono y network.server de Cast). Ninguna trae la fototeca ni el grupo
+#     `.shared` del File Provider: Photos y Drive son su propia app.
 #   - un SEGUNDO keychain-access-group, `<equipo>.<App ID>.shared`: solo las que llevan
 #     la extensión File Provider (`archivos = "si"`, Drive). Ahí deja la app la contraseña
 #     de aplicación con la que la extensión habla WebDAV, y es un grupo aparte para que la
@@ -732,6 +776,7 @@ incorporar_ia_apple() { # <.app> <identidad>
   mkdir -p "$1/Frameworks"
   rm -rf "$1/Frameworks/SytueIA.framework"
   cp -R "$fw" "$1/Frameworks/"
+  chmod -R u+rwX,go+rX "$1/Frameworks/SytueIA.framework"
   codesign -f -s "$2" "$1/Frameworks/SytueIA.framework"
 }
 
@@ -1094,9 +1139,12 @@ plist_simulador() { # <dir de la app>
 <key>LSRequiresIPhoneOS</key><true/>
 <key>LSSupportsOpeningDocumentsInPlace</key><true/>
 <key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
+<key>UIApplicationSupportsIndirectInputEvents</key><true/>
 <key>UIFileSharingEnabled</key><true/>
-<key>UIRequiresFullScreen</key><true/>
+<key>CADisableMinimumFrameDurationOnPhone</key><true/>
+<key>UILaunchScreen</key><dict/>
 <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
+<key>UISupportedInterfaceOrientations~ipad</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationPortraitUpsideDown</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
 </dict></plist>
 P
 }
@@ -1125,8 +1173,8 @@ if [ "$plataforma" = version-code ]; then
   exit $?
 fi
 if [ "$plataforma" = publicables ]; then
-  case "${1:-}" in linux | windows | macos | macappstore | android | android-sin-firmar | ios) ;; *)
-    echo "uso: $0 publicables {linux|windows|macos|macappstore|android|android-sin-firmar|ios} [directorio]" >&2
+  case "${1:-}" in linux | deb | linux-tienda | windows | windows-tienda | macos | macappstore | android | android-sin-firmar | ios) ;; *)
+    echo "uso: $0 publicables {linux|deb|linux-tienda|windows|windows-tienda|macos|macappstore|android|android-sin-firmar|ios} [directorio]" >&2
     exit 2
     ;;
   esac
@@ -1139,11 +1187,12 @@ if [ "$plataforma" = publicables ]; then
   # («syntax error near unexpected token `apps_moviles'», v3.6.24, build
   # 6ab6cbfb40438575afb17ba6). Lo vigila empaquetar-test.sh.
   lista=paquetes
-  case "$1" in android* | ios | macappstore) lista=apps_moviles ;; esac
-  # En las tiendas de Apple, las que van dentro de otra no salen solas (Docus y las demás
-  # van en Sytue One; ver «SYTUE ONE EN LAS TIENDAS DE APPLE»). Android, igual que siempre.
+  case "$1" in android* | ios | macappstore | windows-tienda | linux-tienda) lista=apps_moviles ;; esac
+  # En todas las tiendas de aplicaciones (Apple, Google Play, Windows Store/WinGet,
+  # Flathub/Snap), las que van dentro de otra no salen solas. En Sytue Office (`cmd-local`)
+  # ninguna declara `conjunto_apple`, así que `contenidas_apple` sale vacío.
   dentro=" "
-  case "$1" in ios | macappstore) dentro=" $(contenidas_apple | tr '\n' ' ')" || exit 1 ;; esac
+  case "$1" in android* | ios | macappstore | windows-tienda | linux-tienda) dentro=" $(contenidas_apple | tr '\n' ' ')" || exit 1 ;; esac
   while read -r b _; do
     [ "$b" = demo ] && continue
     case "$dentro" in *" $b "*) continue ;; esac
@@ -1204,12 +1253,16 @@ tipo_mime() { # <extensión> -> tipo MIME
   gif) printf 'image/gif' ;;
   webp) printf 'image/webp' ;;
   avif) printf 'image/avif' ;;
+  bmp) printf 'image/bmp' ;;
   heic) printf 'image/heic' ;;
+  heif) printf 'image/heif' ;;
+  tiff | tif) printf 'image/tiff' ;;
   webm) printf 'video/webm' ;;
   mkv) printf 'video/x-matroska' ;;
   mp4) printf 'video/mp4' ;;
   m4v) printf 'video/x-m4v' ;;
   mov) printf 'video/quicktime' ;;
+  3gp) printf 'video/3gpp' ;;
   avi) printf 'video/x-msvideo' ;;
   enex) printf 'application/enex+xml' ;;
   onex) printf 'application/onenote' ;;
@@ -1261,12 +1314,16 @@ uti_de() { # <extensión> -> UTI
   gif) printf 'com.compuserve.gif' ;;
   webp) printf 'org.webmproject.webp' ;;
   avif) printf 'public.avif' ;;
+  bmp) printf 'com.microsoft.bmp' ;;
   heic) printf 'public.heic' ;;
+  heif) printf 'public.heif' ;;
+  tiff | tif) printf 'public.tiff' ;;
   webm) printf 'org.webmproject.webm' ;;
   mkv) printf 'org.matroska.mkv' ;;
   mp4) printf 'public.mpeg-4' ;;
   m4v) printf 'com.apple.m4v-video' ;;
   mov) printf 'com.apple.quicktime-movie' ;;
+  3gp) printf 'public.3gpp' ;;
   avi) printf 'public.avi' ;;
   enex) printf 'com.evernote.enex' ;;
   onex) printf 'com.microsoft.onenote.onex' ;;
@@ -1455,6 +1512,26 @@ nsis_quitar_integracion() { # <dir de la app> <appid> <nombre> <ejecutable>
   printf '  Delete "$SENDTO\\%s.lnk"\n' "$3"
 }
 
+# Bloque compartido de asociaciones de fichero, esquemas extra e integración en Windows
+# (reutilizado por los bundles de escritorio y los instaladores de Microsoft Store / WinGet).
+nsis_registro_app() { # <dir> <appid> <nombre> <ejecutable> <extensiones> <esquemas_extra>
+  local dir="$1" appid="$2" nombre="$3" ejecutable="$4" extensiones="$5" esquemas_extra="$6"
+  cat <<NSI
+$(nsis_abrir_con "$extensiones" "$appid" "$nombre" "$ejecutable")
+$(nsis_esquemas_extra "$esquemas_extra" "$appid" "$nombre" "$ejecutable")
+$(nsis_integracion "$dir" "$appid" "$nombre" "$ejecutable")
+NSI
+}
+
+nsis_quitar_registro_app() { # <dir> <appid> <nombre> <ejecutable> <extensiones> <esquemas_extra>
+  local dir="$1" appid="$2" nombre="$3" ejecutable="$4" extensiones="$5" esquemas_extra="$6"
+  cat <<NSI
+$(nsis_quitar_abrir_con "$extensiones" "$appid" "$nombre")
+$(nsis_quitar_esquemas_extra "$esquemas_extra" "$appid" "$nombre")
+$(nsis_quitar_integracion "$dir" "$appid" "$nombre" "$ejecutable")
+NSI
+}
+
 # LINUX. Lo que la app añade a su entrada del menú, y en la carpeta share/ del bundle lo que
 # `instalar_sh` copia (y quita con --quitar) además de applications/ y pixmaps/.
 
@@ -1580,7 +1657,7 @@ D
 # como el identificador, que es el `app_id` de Wayland y el WM_CLASS que pone la app en X11.
 desktop_integracion() { # <dir de la app> <.desktop> <carpeta share del bundle>
   local app esquema producto tabla=accionesSuite coletilla="" ejecutable id textos acciones clave ruta
-  local nombres="" grupos="" palabras=""
+  local nombres="" grupos="" palabras="" icono
   app="$(basename "$1")"
   esquema="$(metadato "$1" esquema)"
   producto="${esquema#*-}"
@@ -1595,6 +1672,9 @@ desktop_integracion() { # <dir de la app> <.desktop> <carpeta share del bundle>
 Keywords[es]=$(palabras_menu "$producto" es)
 $(sed -n -e '/^e[ns] /d' -e 's/, /;/g' -e 's/^\([a-z]*\) \(.*\)/Keywords[\1]=\2;/p' <<<"$textos")"
   fi
+  # El lanzador puede mostrar la acción fuera del menú de la aplicación.
+  # Hereda su icono, incluida la ruta que fijan los distintos empaquetados.
+  icono="$(sed -n 's/^Icon=//p' "$2" | head -1)"
   acciones="$(acciones_menu "$tabla" "$producto")"
   while read -r clave ruta; do
     [ -n "$clave" ] || continue
@@ -1604,6 +1684,7 @@ $(sed -n -e '/^e[ns] /d' -e 's/, /;/g' -e 's/^\([a-z]*\) \(.*\)/Keywords[\1]=\2;
     grupos="$grupos
 [Desktop Action ${clave##*.}]
 $textos
+Icon=${icono:-$id}
 Exec=$ejecutable \"$esquema:$ruta\"
 "
   done <<<"$acciones"
@@ -1662,10 +1743,14 @@ tipos_de() { # <dir de la app> -> un tipo MIME por línea
 # defecto (`escritorio.Predeterminada`). El documento llega por el Apple Event
 # `kAEOpenDocuments`, que atiende el fork de Fyne. Una orden de PlistBuddy por línea.
 plist_documentos() { # <dir de la app>
-  local ext uti mime rol rango i=0 j=0
-  for ext in $(extensiones_de "$1"); do
+  local ext uti mime rol rango i=0 j=0 k=0 vistos=" " exts="" e idx
+  local todas
+  todas="$(extensiones_de "$1")"
+  for ext in $todas; do
     uti="$(uti_de "$ext")" || return 1
     mime="$(tipo_mime "$ext")" || return 1
+    case "$vistos" in *" $uti "*) continue ;; esac
+    vistos="$vistos$uti "
     # Los de iWork se abren convertidos y nunca se guardan en su formato: la app los LEE
     # y no se queda con ellos en un Mac que tenga Pages, Numbers o Keynote. Los libros con
     # macros, igual: se abren sin ellas y como copia aparte.
@@ -1681,18 +1766,52 @@ plist_documentos() { # <dir de la app>
     printf 'Add :CFBundleDocumentTypes:%d:LSItemContentTypes array\n' "$i"
     printf 'Add :CFBundleDocumentTypes:%d:LSItemContentTypes:0 string %s\n' "$i" "$uti"
     i=$((i + 1))
-    [ "$uti" != com.adobe.pdf ] || continue
-    [ "$j" -gt 0 ] || printf 'Add :UTImportedTypeDeclarations array\n'
-    printf 'Add :UTImportedTypeDeclarations:%d dict\n' "$j"
-    printf 'Add :UTImportedTypeDeclarations:%d:UTTypeIdentifier string %s\n' "$j" "$uti"
-    printf 'Add :UTImportedTypeDeclarations:%d:UTTypeConformsTo array\n' "$j"
-    printf 'Add :UTImportedTypeDeclarations:%d:UTTypeConformsTo:0 string public.data\n' "$j"
-    printf 'Add :UTImportedTypeDeclarations:%d:UTTypeConformsTo:1 string public.composite-content\n' "$j"
-    printf 'Add :UTImportedTypeDeclarations:%d:UTTypeTagSpecification dict\n' "$j"
-    printf 'Add :UTImportedTypeDeclarations:%d:UTTypeTagSpecification:public.filename-extension array\n' "$j"
-    printf 'Add :UTImportedTypeDeclarations:%d:UTTypeTagSpecification:public.filename-extension:0 string %s\n' "$j" "$ext"
-    printf 'Add :UTImportedTypeDeclarations:%d:UTTypeTagSpecification:public.mime-type string %s\n' "$j" "$mime"
-    j=$((j + 1))
+    # Los UTI propios del sistema (public.*, com.apple.*, com.adobe.pdf, com.compuserve.gif)
+    # ya están definidos por macOS/iOS y no se redeclaran como importados.
+    case "$uti" in
+    public.* | com.apple.* | com.adobe.pdf | com.compuserve.gif) continue ;;
+    esac
+    # Todas las extensiones de esta app que comparten este mismo UTI (p. ej. md + markdown).
+    exts=""
+    for e in $todas; do
+      [ "$(uti_de "$e")" = "$uti" ] && exts="$exts $e"
+    done
+    case "$uti" in
+    eu.sytue.office.*)
+      [ "$k" -gt 0 ] || printf 'Add :UTExportedTypeDeclarations array\n'
+      printf 'Add :UTExportedTypeDeclarations:%d dict\n' "$k"
+      printf 'Add :UTExportedTypeDeclarations:%d:UTTypeIdentifier string %s\n' "$k" "$uti"
+      printf 'Add :UTExportedTypeDeclarations:%d:UTTypeConformsTo array\n' "$k"
+      printf 'Add :UTExportedTypeDeclarations:%d:UTTypeConformsTo:0 string public.zip-archive\n' "$k"
+      printf 'Add :UTExportedTypeDeclarations:%d:UTTypeConformsTo:1 string public.composite-content\n' "$k"
+      printf 'Add :UTExportedTypeDeclarations:%d:UTTypeTagSpecification dict\n' "$k"
+      printf 'Add :UTExportedTypeDeclarations:%d:UTTypeTagSpecification:public.filename-extension array\n' "$k"
+      idx=0
+      for e in $exts; do
+        printf 'Add :UTExportedTypeDeclarations:%d:UTTypeTagSpecification:public.filename-extension:%d string %s\n' "$k" "$idx" "$e"
+        idx=$((idx + 1))
+      done
+      printf 'Add :UTExportedTypeDeclarations:%d:UTTypeTagSpecification:public.mime-type string %s\n' "$k" "$mime"
+      k=$((k + 1))
+      ;;
+    *)
+      [ "$j" -gt 0 ] || printf 'Add :UTImportedTypeDeclarations array\n'
+      printf 'Add :UTImportedTypeDeclarations:%d dict\n' "$j"
+      printf 'Add :UTImportedTypeDeclarations:%d:UTTypeIdentifier string %s\n' "$j" "$uti"
+      printf 'Add :UTImportedTypeDeclarations:%d:UTTypeConformsTo array\n' "$j"
+      printf 'Add :UTImportedTypeDeclarations:%d:UTTypeConformsTo:0 string public.data\n' "$j"
+      printf 'Add :UTImportedTypeDeclarations:%d:UTTypeConformsTo:1 string public.composite-content\n' "$j"
+      printf 'Add :UTImportedTypeDeclarations:%d:UTTypeTagSpecification dict\n' "$j"
+      printf 'Add :UTImportedTypeDeclarations:%d:UTTypeTagSpecification:public.filename-extension array\n' "$j"
+      idx=0
+      for e in $exts; do
+        printf 'Add :UTImportedTypeDeclarations:%d:UTTypeTagSpecification:public.filename-extension:%d string %s\n' "$j" "$idx" "$e"
+        idx=$((idx + 1))
+      done
+      printf 'Add :UTImportedTypeDeclarations:%d:UTTypeTagSpecification:public.mime-type string %s\n' "$j" "$mime"
+      j=$((j + 1))
+      ;;
+    esac
   done
 }
 
@@ -2021,6 +2140,39 @@ servicio_de_avisos() { # <si|""> -> <service> o nada
   printf '\t</service>'
 }
 
+# Los avisos del sistema (clase AvisosSistema: ponerlos, sus botones y los programados), en
+# todas. A la que programa recordatorios Android le avisa además al encender el teléfono y al
+# actualizarla, que es cuando se pierden las alarmas.
+receptor_avisos() { # <si|""> -> <receiver>
+  printf '\n\t<receiver android:name="eu.sytue.nativo.AvisosSistema"\n\t\tandroid:exported="false"'
+  if [ -z "$1" ]; then
+    printf ' />'
+    return 0
+  fi
+  printf '>\n\t\t<intent-filter>\n\t\t\t<action android:name="android.intent.action.BOOT_COMPLETED" />\n'
+  printf '\t\t\t<action android:name="android.intent.action.MY_PACKAGE_REPLACED" />\n\t\t</intent-filter>\n\t</receiver>'
+}
+
+# La copia en segundo plano (TareaFondo): al encender el teléfono o al actualizar la app,
+# Android descarta el disparador de MediaStore (no admite setPersisted); este receptor lo
+# vuelve a armar sin tener que abrir Sytue Photos.
+receptor_tarea_fondo() { # <si|""> -> <receiver> o nada
+  [ -n "$1" ] || return 0
+  printf '\n\t<receiver android:name="eu.sytue.nativo.TareaFondo$Reinicio"\n\t\tandroid:exported="false">\n'
+  printf '\t\t<intent-filter>\n\t\t\t<action android:name="android.intent.action.BOOT_COMPLETED" />\n'
+  printf '\t\t\t<action android:name="android.intent.action.MY_PACKAGE_REPLACED" />\n\t\t</intent-filter>\n\t</receiver>'
+}
+
+# Por donde el Hub pregunta si un recordatorio ya lo pone la app (clase AvisosPuestos), para
+# que no suene dos veces, y por donde otra app le pide que los quite al salir de la cuenta.
+# Exportado porque son otras apps: la clase las comprueba por su firma, al Hub solo le
+# contesta sí o no a una clave que es un resumen, y a las demás, nada.
+proveedor_avisos() { # <appid> <si|""> -> <provider> o nada
+  [ -n "$2" ] || return 0
+  printf '\n\t<provider android:name="eu.sytue.nativo.AvisosPuestos"\n\t\tandroid:authorities="%s.sytue.avisos"\n' "$1"
+  printf '\t\tandroid:exported="true"\n\t\tandroid:grantUriPermissions="false" />'
+}
+
 # Drive en «Archivos» y en el selector de cualquier app (clase Documentos, que habla
 # WebDAV con la credencial de `documentos.Asegurar`), o nada. `MANAGE_DOCUMENTS` no es un permiso que Drive PIDA: es el
 # que Android exige a quien llame al proveedor, y solo lo tiene el propio sistema.
@@ -2172,7 +2324,7 @@ fi
 # por línea: Face ID (iOS), micrófono y cámara (las apps con `llamadas`) y la fototeca
 # (`fototeca`: leerla para la copia de seguridad y guardar en ella lo que se baja; sin las
 # dos claves, iOS y macOS matan la app al pedir el permiso, apps/nucleo/carrete). En Sytue
-# One, la fototeca de cualquiera de sus secciones (Photos).
+# One, lo que pida cualquiera de sus secciones.
 usos_apple() { # <macos|ios|iossimulator> <dir de la app>
   local fototeca llamadas
   fototeca="$(alguna_declara "$2" fototeca)" || return 1
@@ -2208,6 +2360,25 @@ if [ "$plataforma" = plist-tienda ]; then
   exit 0
 fi
 
+# Categoría de la Mac App Store para el Info.plist: debe coincidir con ficha.json
+# (`BUSINESS` en Rooms, Cast y ERP; `PRODUCTIVITY` en el resto) para evitar avisos al subir.
+categoria_macos() { # <dir de la app>
+  case "$(basename "$1")" in
+  rooms | cast | erp) printf '%s\n' "public.app-category.business" ;;
+  *) printf '%s\n' "public.app-category.productivity" ;;
+  esac
+}
+if [ "$plataforma" = categoria-macos ]; then
+  d="${1:?uso: $0 categoria-macos <app|directorio>}"
+  [ -d "$d" ] || d="$FYNE/$ARBOL/$1"
+  [ -f "$d/FyneApp.toml" ] || {
+    echo "::error::$1 no es una app de apps/fyne/$ARBOL con FyneApp.toml" >&2
+    exit 1
+  }
+  categoria_macos "$d"
+  exit 0
+fi
+
 if [ "$plataforma" = documentos-mac ] || [ "$plataforma" = registro-windows ]; then
   d="${1:?uso: $0 $plataforma <app|directorio>}"
   [ -d "$d" ] || d="$FYNE/$ARBOL/$1"
@@ -2228,6 +2399,8 @@ command -v go >/dev/null 2>&1 || {
 }
 
 bash "$AQUI/preparar-livekit.sh"
+# Los zip que embebe la etiqueta `comprimido`: menos de dos segundos, y siempre de este árbol.
+herramienta_go comprimir-embebidos
 
 # --- El módulo privado, comprobado ANTES de compilar --------------------------
 # `apps/fyne/go.mod` reemplaza `go-text/typesetting` por un fork PRIVADO en
@@ -2401,7 +2574,9 @@ java_android() { # <android.jar> <carpeta>
   }
   # Listas en arrays y no `$(find …)` troceado: una ruta con espacios se partiría. Con
   # `while read` y no mapfile, que bash 3.2 (el de macOS) no tiene.
-  java_propias=()
+  # Esta fuente siempre se genera antes de javac. Arrancar con ella evita
+  # expandir una lista inicialmente vacía en el Bash 3.2 de macOS.
+  java_propias=("$dex_tmp/generated/GoNativeActivity.java")
   while IFS= read -r fuente; do java_propias+=("$fuente"); done < <(find "$FYNE/android/java" -name '*.java')
   # Pins finales por paquete, no la firma de subida del AAB. La activación queda en
   # el catálogo revisado; nunca la cambia un env del runner ni una preferencia.
@@ -2415,10 +2590,33 @@ java_android() { # <android.jar> <carpeta>
     herramienta_go android-sesion java "$dex_tmp/generated/eu/sytue/nativo/SesionFirmas.java" --fyne "$FYNE"
   fi
   java_propias+=("$dex_tmp/generated/eu/sytue/nativo/SesionFirmas.java")
+  # El punto de entrada JNI es privado de GoNativeActivity. Conservar su receptor
+  # y su vía de reserva, pero alimentar el lienzo con la misma área que Gestos.
+  # Sólo se genera la actividad del dex, sin tocar la caché ni vendor. Si cambia
+  # el contrato del fork, fallar en java-android antes de publicar las dos ediciones.
+  for fuente in "$fork_fyne"/internal/driver/mobile/app/*.java; do
+    if [ "${fuente##*/}" != GoNativeActivity.java ]; then
+      java_propias+=("$fuente")
+    fi
+  done
+  if ! awk '
+    /insetsChanged\(insets\.getSystemWindowInsetTop\(\), insets\.getSystemWindowInsetBottom\(\),/ {
+      if (getline <= 0 || !/insets\.getSystemWindowInsetLeft\(\), insets\.getSystemWindowInsetRight\(\)\);/) exit 1
+      print "            Rect m = eu.sytue.nativo.AreaSegura.margenes(getWindow().getDecorView(), insets);"
+      print "            insetsChanged(m.top, m.bottom, m.left, m.right);"
+      llamadas++
+      next
+    }
+    { print }
+    END { if (llamadas != 1) exit 1 }
+  ' "$fork_fyne/internal/driver/mobile/app/GoNativeActivity.java" >"$dex_tmp/generated/GoNativeActivity.java"; then
+    echo "::error::ha cambiado el envío de márgenes de GoNativeActivity; revisar AreaSegura." >&2
+    exit 1
+  fi
   # `-encoding UTF-8`: los comentarios van en castellano, y un JDK con el locale en ASCII
   # (el contenedor del frontal) no compila ni una clase sin él.
   "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -cp "$ANDROID_JAR" -d "$dex_tmp/cls" \
-    "$fork_fyne"/internal/driver/mobile/app/*.java ${java_propias[@]+"${java_propias[@]}"} >/dev/null
+    "${java_propias[@]}" >/dev/null
   # El cliente WebDAV del proveedor de Drive es Java sin Android: su prueba corre aquí, en
   # la JVM del mismo JDK, antes de meterlo en ninguna APK.
   "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -d "$dex_tmp/prueba" \
@@ -2460,8 +2658,14 @@ java_android() { # <android.jar> <carpeta>
     "$FYNE/android/java/eu/sytue/nativo/RefrescoReglas.java" "$FYNE/android/java/eu/sytue/nativo/TareaReglas.java" \
     "$FYNE/android/prueba/eu/sytue/nativo/TareaReglasPrueba.java"
   "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba" eu.sytue.nativo.TareaReglasPrueba
+  # Las de los avisos programados: qué se hace con ellos al encender el teléfono.
   "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -d "$dex_tmp/prueba" \
+    "$FYNE/android/java/eu/sytue/nativo/AvisosReglas.java" "$FYNE/android/prueba/eu/sytue/nativo/AvisosReglasPrueba.java"
+  "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba" eu.sytue.nativo.AvisosReglasPrueba
+  "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -d "$dex_tmp/prueba" \
+    "$FYNE/android/java/eu/sytue/nativo/Margenes.java" "$FYNE/android/prueba/eu/sytue/nativo/MargenesPrueba.java" \
     "$FYNE/android/java/eu/sytue/nativo/GestosRegion.java" "$FYNE/android/prueba/eu/sytue/nativo/GestosRegionPrueba.java"
+  "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba" eu.sytue.nativo.MargenesPrueba
   "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba" eu.sytue.nativo.GestosRegionPrueba
   "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -d "$dex_tmp/prueba" \
     "$FYNE/android/java/eu/sytue/nativo/SesionTrabajo.java" "$FYNE/android/prueba/eu/sytue/nativo/SesionTrabajoPrueba.java"
@@ -2555,6 +2759,11 @@ apk_a_aab() { # <apk> <aab> <lib> <servicios> <imagen-en-imagen> <manifiesto-fue
     rm -rf "$t/r" "$t/r-cls" "$t/r-dex"
     [ ! -d "$MLKIT/servicios/META-INF" ] || cp -R "$MLKIT/servicios/META-INF" "$t/apk/"
   fi
+  # Sin la tabla de símbolos, que en el teléfono no lee nadie: 4,4 MB en Drive. Va aparte en
+  # el AAB, donde Play la busca para poner nombres a un fallo en C y no la reparte.
+  # Las trazas de Go no la usan.
+  "$LLVM_OBJCOPY" --strip-debug "$t/apk/lib/arm64-v8a/lib$lib.so" "$t/lib$lib.so.sym"
+  "$LLVM_OBJCOPY" --strip-unneeded "$t/apk/lib/arm64-v8a/lib$lib.so"
   herramienta_go android-binario alineacion "$t/apk/lib/arm64-v8a/lib$lib.so" 16384
   herramienta_go android-binario min-sdk "$t/apk/AndroidManifest.xml" "$ANDROID_MIN_SDK"
   herramienta_go android-binario target-sdk "$t/apk/AndroidManifest.xml" "$ANDROID_TARGET_SDK"
@@ -2590,7 +2799,8 @@ apk_a_aab() { # <apk> <aab> <lib> <servicios> <imagen-en-imagen> <manifiesto-fue
   rmdir "$t/base/root" 2>/dev/null || true
   (cd "$t/base" && zip -q -r -X "$t/base.zip" .)
   rm -f "$aab"
-  bundletool build-bundle --modules "$t/base.zip" --output "$aab"
+  bundletool build-bundle --modules "$t/base.zip" --output "$aab" \
+    --metadata-file "com.android.tools.build.debugsymbols/arm64-v8a/lib$lib.so.sym:$t/lib$lib.so.sym"
   rm -rf "$t"
 }
 
@@ -2786,13 +2996,19 @@ if [ "$#" -gt 0 ]; then
     apps+=("$a")
   done
 else
-  # Sin nombrarlas, todas; en las tiendas de Apple, menos las que van dentro de otra.
+  # Sin nombrarlas, todas; en las tiendas con conjunto (Apple, Android, Windows/Linux),
+  # menos las que van dentro de otra (y sin `demo` en Android y tiendas de escritorio).
   dentro=" "
   [ -z "$tienda_apple" ] || dentro=" $(contenidas_apple | tr '\n' ' ')" || exit 1
   for t in "$FYNE"/"$ARBOL"/*/FyneApp.toml; do
     [ -f "$t" ] || continue
-    case "$dentro" in *" $(basename "$(dirname "$t")") "*) continue ;; esac
-    apps+=("$(basename "$(dirname "$t")")")
+    nombre_dir="$(basename "$(dirname "$t")")"
+    if [ "$nombre_dir" = demo ] && [ -n "$tienda_apple" ]; then continue; fi
+    case "$plataforma" in
+    android | ios | iossimulator) [ "$(metadato "$(dirname "$t")" movil)" != no ] || continue ;;
+    esac
+    case "$dentro" in *" $nombre_dir "*) continue ;; esac
+    apps+=("$nombre_dir")
   done
 fi
 [ "${#apps[@]}" -gt 0 ] || {
@@ -2812,7 +3028,7 @@ CLI="$(command -v fyne || true)"
   exit 1
 }
 
-# --- Los identificadores de cliente OAuth de Sytue Office ---------------------
+# --- Los identificadores de cliente OAuth de las cuentas de otros --------------
 # `nube.ClienteGoogle`, `nube.ClienteGoogleSecreto` y `nube.ClienteMicrosoft`
 # (apps/nucleo/local/nube): los clientes «App de escritorio» de Google y de Microsoft
 # Entra con los que la edición entra en Drive, OneDrive, Calendar, Outlook, Teams y
@@ -2820,7 +3036,8 @@ CLI="$(command -v fyne || true)"
 # `nube.ClientesCompilados`). Llegan del ENTORNO —en los workflows, de los secretos del
 # mismo nombre— y entran con `-ldflags -X`: no se escriben en ningún fichero ni salen
 # en el log. Sin ellos se compila como siempre y Ajustes pide a la persona el suyo.
-# Solo Sytue Office: la conectada no enlaza `nube` y no se le pasa nada.
+# Los llevan los dos árboles: las apps de siempre, sin cuenta de Sytue, son las mismas
+# (ADR 0116).
 #
 # DOS FORMAS, según quién lea GOFLAGS (medido con go1.27 y fyne.io/tools 1.7.4).
 # `fyne build` (escritorio, y la recompilación de `fyne package` en Windows) parte
@@ -2829,25 +3046,23 @@ CLI="$(command -v fyne || true)"
 # con el ÚLTIMO `-ldflags=` de GOFLAGS: ahí todo va en una entrada entre comillas, que
 # Go entiende, o en la línea de `-ldflags` de la orden (`ldflags_oauth`).
 oauth_x=()
-if [ "$ARBOL" = cmd-local ]; then
-  for par in SYTUE_OFFICE_GOOGLE_CLIENT_ID:ClienteGoogle SYTUE_OFFICE_GOOGLE_CLIENT_SECRET:ClienteGoogleSecreto \
-    SYTUE_OFFICE_MICROSOFT_CLIENT_ID:ClienteMicrosoft; do
-    variable="${par%%:*}"
-    valor="${!variable:-}"
-    if [ -z "$valor" ]; then
-      echo "::notice::OAuth: sin $variable, se compila sin él (Ajustes pide el de la persona)"
-      continue
-    fi
-    # Sin espacios ni comillas, que GOFLAGS y el enlazador partirían. El valor no se
-    # enseña ni al rechazarlo.
-    [[ "$valor" =~ ^[A-Za-z0-9._~-]+$ ]] || {
-      echo "::error::$variable no tiene la forma de un identificador de cliente OAuth (letras, cifras y . _ ~ -); no se muestra" >&2
-      exit 1
-    }
-    oauth_x+=("-X=git.sytue.eu/sytue/one/apps/nucleo/local/nube.${par#*:}=$valor")
-    echo "   OAuth: $variable va en los binarios"
-  done
-fi
+for par in SYTUE_OFFICE_GOOGLE_CLIENT_ID:ClienteGoogle SYTUE_OFFICE_GOOGLE_CLIENT_SECRET:ClienteGoogleSecreto \
+  SYTUE_OFFICE_MICROSOFT_CLIENT_ID:ClienteMicrosoft; do
+  variable="${par%%:*}"
+  valor="${!variable:-}"
+  if [ -z "$valor" ]; then
+    echo "::notice::OAuth: sin $variable, se compila sin él (Ajustes pide el de la persona)"
+    continue
+  fi
+  # Sin espacios ni comillas, que GOFLAGS y el enlazador partirían. El valor no se
+  # enseña ni al rechazarlo.
+  [[ "$valor" =~ ^[A-Za-z0-9._~-]+$ ]] || {
+    echo "::error::$variable no tiene la forma de un identificador de cliente OAuth (letras, cifras y . _ ~ -); no se muestra" >&2
+    exit 1
+  }
+  oauth_x+=("-X=git.sytue.eu/sytue/one/apps/nucleo/local/nube.${par#*:}=$valor")
+  echo "   OAuth: $variable va en los binarios"
+done
 goflags_oauth() { local x; for x in ${oauth_x[@]+"${oauth_x[@]}"}; do printf ' -ldflags=%s' "$x"; done; }
 ldflags_oauth() { local x; for x in ${oauth_x[@]+"${oauth_x[@]}"}; do printf ' %s' "$x"; done; }
 
@@ -3006,7 +3221,8 @@ compilar_ios() { # <iphoneos|iphonesimulator> <salida>
   cxx="$(xcrun --sdk "$sdk" -f clang++)" || return 1
   if [ "$sdk" = iphoneos ]; then
     fl="-miphoneos-version-min=$minimo"
-    ld="-ldflags=-w"
+    # `-s` lleva dentro `-w`: ni DWARF ni símbolos locales, como el .ipa (verificar_ios_paquete).
+    ld="-ldflags=-s"
   else
     fl="-mios-simulator-version-min=$minimo"
     ld="-ldflags=-extldflags=-Wl,-platform_version,ios-simulator,$minimo,$(xcrun --sdk "$sdk" --show-sdk-version)"
@@ -3070,6 +3286,10 @@ verificar_ios_paquete() { # <.app>
     xcrun lipo "$app/$ejecutable" -thin arm64 -output "$app/$ejecutable.arm64" &&
       mv -f "$app/$ejecutable.arm64" "$app/$ejecutable" || return 1
   fi
+  # Sin los símbolos locales, que son megas y en el iPhone no los lee nadie: lo mismo que
+  # hace Go en macOS con `-s`. La CLI fija su `-ldflags=-w` y no deja pedirlo al compilar.
+  # Antes de firmar, porque cambia el fichero.
+  xcrun strip -S -x "$app/$ejecutable" || return 1
   verificar_arquitectura "$app/$ejecutable" arm64 &&
     verificar_minimo_ios "$app/$ejecutable" "$minimo" hasta
 }
@@ -3085,7 +3305,9 @@ compilar_mac() { # <salida> [--tags …]
   cc="$(xcrun -f clang)"
   cc="$cc -arch x86_64 -isysroot $(xcrun -sdk macosx -show-sdk-path)"
   [ -z "${SYTUE_WIDGET_PRODUCTOS:-}" ] || widgets_fl="$(enlace_widgets_apple '@executable_path/../Frameworks')" || return 1
-  goflags="-trimpath$(goflags_oauth)"
+  # `-s -w` como en Linux y Windows: `fyne build` solo los pone con --release. Sin ellos van
+  # el DWARF y la tabla de símbolos, por dos arquitecturas. Las trazas de un panic no los usan.
+  goflags="-trimpath -ldflags=-s -ldflags=-w$(goflags_oauth)"
   (
     # shellcheck disable=SC2030,SC2031 # a propósito: el subshell acota el export a esta compilación
     export MACOSX_DEPLOYMENT_TARGET=13.0 GOFLAGS="$goflags" CGO_ENABLED=1
@@ -3100,6 +3322,20 @@ compilar_mac() { # <salida> [--tags …]
   )
   lipo -create -output "$salida" "$salida.arm64" "$salida.x86_64"
   rm -f "$salida.arm64" "$salida.x86_64"
+}
+
+# Categoría freedesktop.org para .desktop y AppStream de Linux (Flathub y Snap).
+categoria_linux() { # <app>
+  case "$1" in
+  hub) printf '%s\n' "Office;Network;" ;;
+  mail) printf '%s\n' "Network;Email;Office;" ;;
+  calendar) printf '%s\n' "Office;Calendar;" ;;
+  notes) printf '%s\n' "Office;Utility;" ;;
+  drive) printf '%s\n' "Network;FileTransfer;Utility;" ;;
+  photos) printf '%s\n' "Graphics;Photography;Viewer;" ;;
+  rooms) printf '%s\n' "Network;Chat;VideoConference;" ;;
+  *) printf '%s\n' "Office;Utility;" ;;
+  esac
 }
 
 # EL Info.plist DE macOS E iOS: lo que ni la CLI de Fyne ni Xcode escriben solos. Lo usan
@@ -3131,12 +3367,13 @@ plist_apple() { # <macos|ios|iossimulator> <dir de la app> <Info.plist> <carpeta
   if [ -n "$documentos" ]; then
     /usr/libexec/PlistBuddy -c "Delete :CFBundleDocumentTypes" "$plist" >/dev/null 2>&1 || true
     /usr/libexec/PlistBuddy -c "Delete :UTImportedTypeDeclarations" "$plist" >/dev/null 2>&1 || true
+    /usr/libexec/PlistBuddy -c "Delete :UTExportedTypeDeclarations" "$plist" >/dev/null 2>&1 || true
     while IFS= read -r o; do /usr/libexec/PlistBuddy -c "$o" "$plist"; done <<<"$documentos"
   fi
   # `Set` falla si la clave no existe, y el plist de iOS no las trae.
   [ "$p" != macos ] || /usr/libexec/PlistBuddy \
     -c "Set :LSMinimumSystemVersion 13.0" \
-    -c "Set :LSApplicationCategoryType public.app-category.productivity" "$plist"
+    -c "Set :LSApplicationCategoryType $(categoria_macos "$dir")" "$plist"
   # Sytue One: el nombre de la tienda (`nombre_apple`) y no el `Name` del FyneApp.toml, que
   # es el que ponen la plantilla de la CLI y el PRODUCT_NAME de Xcode en el resto de apps.
   if conjunto_activo "$dir"; then
@@ -3167,6 +3404,24 @@ plist_apple() { # <macos|ios|iossimulator> <dir de la app> <Info.plist> <carpeta
     /usr/libexec/PlistBuddy \
       -c "Add :UIApplicationSceneManifest dict" \
       -c "Add :UIApplicationSceneManifest:UIApplicationSupportsMultipleScenes bool false" "$plist"
+    # Las pantallas y los punteros de hoy, que la plantilla de la CLI no trae: 120 Hz en un
+    # iPhone (sin CADisableMinimumFrameDurationOnPhone el sistema lo deja en 60) y los clics y
+    # la rueda de un ratón o un trackpad como lo que son. Y fuera UIRequiresFullScreen: en un
+    # iPad la app comparte pantalla y cambia de tamaño; con el SDK de iOS 27 el sistema ya no
+    # le hace caso (TN3192), y las cuatro orientaciones que exige a cambio las lleva.
+    # Sin UIRequiresFullScreen, App Store Connect exige pantalla de arranque real (error 90476):
+    # la plantilla de la CLI escribe UILaunchStoryboardName=LaunchScreen sin storyboard en el
+    # bundle, así que se quita y se declara UILaunchScreen (<dict/>, igual que plist_simulador
+    # y xcode/Info-ios.plist; MinimumOSVersion es 15.0 >= 14).
+    /usr/libexec/PlistBuddy -c "Delete :UIRequiresFullScreen" "$plist" >/dev/null 2>&1 || true
+    /usr/libexec/PlistBuddy -c "Delete :UILaunchStoryboardName" "$plist" >/dev/null 2>&1 || true
+    /usr/libexec/PlistBuddy -c "Delete :UILaunchScreen" "$plist" >/dev/null 2>&1 || true
+    /usr/libexec/PlistBuddy -c "Delete :CADisableMinimumFrameDurationOnPhone" "$plist" >/dev/null 2>&1 || true
+    /usr/libexec/PlistBuddy -c "Delete :UIApplicationSupportsIndirectInputEvents" "$plist" >/dev/null 2>&1 || true
+    /usr/libexec/PlistBuddy \
+      -c "Add :UILaunchScreen dict" \
+      -c "Add :CADisableMinimumFrameDurationOnPhone bool true" \
+      -c "Add :UIApplicationSupportsIndirectInputEvents bool true" "$plist"
     # El refresco del widget (`plist_refresco`): se borra siempre, para que apagar el
     # interruptor lo quite también de un plist incremental de Xcode.
     refresco="$(plist_refresco "$dir")" || return 1
@@ -3400,6 +3655,12 @@ android)
     echo "::error::sin aapt2 en $ANDROID_HOME/build-tools: ni se verifica el APK ni se arma el AAB." >&2
     exit 1
   }
+  # Con el que apk_a_aab quita los símbolos de la .so. El `strip` del anfitrión no sabe de arm64.
+  LLVM_OBJCOPY="$(find "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt" -name llvm-objcopy 2>/dev/null | head -1)"
+  [ -n "$LLVM_OBJCOPY" ] && [ -x "$LLVM_OBJCOPY" ] || {
+    echo "::error::sin llvm-objcopy en $ANDROID_NDK_HOME: la .so saldría con su tabla de símbolos." >&2
+    exit 1
+  }
   # EL DEX DE LA APK SE COMPILA AQUÍ, NO LO PONE LA CLI. `fyne package` mete el dex que
   # fyne.io/tools lleva incrustado (dex.go), compilado del GoNativeActivity.java de la
   # Fyne de upstream, no del fork. El fork cambió `showFileOpen` a (String, boolean) y la
@@ -3572,12 +3833,12 @@ for app in "${apps[@]}"; do
   con_secciones "$dir" >/dev/null || exit 1
   nombre_icono="$(nombre_movil "$dir")" # android:label, ver nombre_movil
   esquema="$(metadato "$dir" esquema)"
-  # Las apps con LLAMADAS (Rooms, y Cast al emitir) usan el micrófono: piden su permiso en Android y
-  # declaran para qué en el Info.plist, o macOS e iOS las matan al abrirlo. Solo ellas:
-  # un permiso que nadie usa está prohibido (encargo v4 §4).
-  llamadas="$(metadato "$dir" llamadas)"
-  # La imagen dentro de imagen de Android (Cast): el atributo va en el binario (apk_a_aab).
-  pip="$(metadato "$dir" imagenEnImagen)"
+  # Las apps con LLAMADAS (Rooms, y Sytue One por llevar Cast dentro) usan el micrófono:
+  # piden su permiso en Android y declaran para qué en el Info.plist, o macOS e iOS las
+  # matan al abrirlo. Solo ellas: un permiso que nadie usa está prohibido (encargo v4 §4).
+  llamadas="$(alguna_declara "$dir" llamadas)"
+  # La imagen dentro de imagen de Android (Cast, dentro de Sytue One): el atributo va en el binario (apk_a_aab).
+  pip="$(alguna_declara "$dir" imagenEnImagen)"
   # Las apps DUEÑAS DE UN HOST de la web (Rooms, `enlaces = "rooms"`): sus enlaces
   # https —el de una reunión, `rooms.<dominio>/?rooms=<id>`— abren la app en Android
   # (App Links, `autoVerify`) si el sitio publica su `assetlinks.json`. El dominio es
@@ -3611,9 +3872,24 @@ for app in "${apps[@]}"; do
     tarea_fondo=si
     permisos_extra+=(android.permission.READ_MEDIA_IMAGES android.permission.READ_MEDIA_VIDEO android.permission.READ_MEDIA_VISUAL_USER_SELECTED android.permission.READ_EXTERNAL_STORAGE android.permission.ACCESS_MEDIA_LOCATION android.permission.ACCESS_NETWORK_STATE android.permission.RECEIVE_BOOT_COMPLETED)
   fi
+  # LOS RECORDATORIOS SUENAN CON LA APP CERRADA (`escritorio.Programar`, AvisosSistema):
+  # las alarmas se pierden al reiniciar el teléfono y hay que volver a ponerlas
+  # (RECEIVE_BOOT_COMPLETED). El minuto justo —USE_EXACT_ALARM desde la API 33 y
+  # SCHEDULE_EXACT_ALARM en la 31 y la 32— lo pide SOLO Calendar: sin él, Android puede
+  # retrasar el aviso de una reunión hasta después de empezar. Google Play lo admite en las
+  # apps de calendario. Una nota puede llegar unos minutos tarde.
+  recordatorios="" avisos_puestos=""
+  if [ "$app" = calendar ] || [ "$app" = notes ]; then
+    recordatorios=si
+    permisos_extra+=(android.permission.RECEIVE_BOOT_COMPLETED)
+    [ "$app" != calendar ] || permisos_extra+=(android.permission.USE_EXACT_ALARM android.permission.SCHEDULE_EXACT_ALARM)
+    # En Sytue Office no hay Hub que avise por ellas.
+    [ "$ARBOL" = cmd-local ] || avisos_puestos=si
+  fi
   if [ "$app" = hub ] && [ "$ARBOL" != cmd-local ]; then
     servicio_avisos=si
-    permisos_extra+=(android.permission.FOREGROUND_SERVICE android.permission.FOREGROUND_SERVICE_SPECIAL_USE)
+    [ "$llamadas" = si ] || permisos_extra+=(android.permission.FOREGROUND_SERVICE)
+    permisos_extra+=(android.permission.FOREGROUND_SERVICE_SPECIAL_USE)
   fi
   [ -n "$appid" ] && [ -n "$nombre" ] || {
     echo "::error::apps/fyne/cmd/$app: FyneApp.toml sin ID o sin Name" >&2
@@ -3707,7 +3983,16 @@ for app in "${apps[@]}"; do
     # Girar y redimensionar cambia también screenSize/screenLayout. El driver
     # recompone el lienzo con size.Event: TODAS las apps conservan su actividad,
     # incluida una sin imagen en imagen, en vez de recrearla al girar.
+    # Y no solo al girar: abrir o cerrar un plegable y mandar la app a otra pantalla cambia
+    # `density` y `colorMode`; ponerle a una tableta la funda con teclado, un ratón o el
+    # modo escritorio, `keyboard`, `navigation` y `touchscreen`; y la letra del sistema,
+    # `fontScale` y `fontWeightAdjustment`. Sin declararlos, Android recreaba la actividad y
+    # se perdía lo que hubiera a medias. `locale` se queda fuera: con otro idioma sí toca
+    # empezar de nuevo. El codificador de `fyne package` no conoce density, colorMode ni
+    # fontWeightAdjustment y los calla (valen 0); los pone `aapt2 link` en el AAB, que es lo
+    # único que se publica.
     libname="$(printf '%s' "$nombre" | sed 's/[^a-zA-Z0-9]/_/g')"
+    esquemas_sec="$(esquemas_secciones "$dir")" || exit 1
     sesion_queries=""
     sesion_components=""
     # Sytue Office no tiene sesión que compartir (PLAN-EDICION-LOCAL §7.2): sin broker. Lo
@@ -3725,6 +4010,17 @@ for app in "${apps[@]}"; do
     # anterior a `<queries>`). El manifiesto completo con `<queries>`, SesionProveedor y
     # SesionDesbloqueo va a `$ESCENARIO/android-$app.xml`, que `apk_a_aab` enlaza después
     # con el `aapt2 link --manifest` real (API 36).
+    permisos_extra_xml=""
+    for p in ${permisos_extra[@]+"${permisos_extra[@]}"}; do
+      case "$p" in
+      android.permission.SCHEDULE_EXACT_ALARM | android.permission.READ_EXTERNAL_STORAGE)
+        permisos_extra_xml="${permisos_extra_xml}"$'\n\t'"<uses-permission android:name=\"$p\" android:maxSdkVersion=\"32\" />"
+        ;;
+      *)
+        permisos_extra_xml="${permisos_extra_xml}"$'\n\t'"<uses-permission android:name=\"$p\" />"
+        ;;
+      esac
+    done
     manifiesto_android() { # <queries> <components>
       cat <<XML
 <?xml version="1.0" encoding="utf-8"?>
@@ -3734,13 +4030,13 @@ for app in "${apps[@]}"; do
 	android:versionName="$version">
 
 	<uses-permission android:name="android.permission.INTERNET" />
-	<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />$(for p in ${permisos_extra[@]+"${permisos_extra[@]}"}; do printf '\n\t<uses-permission android:name="%s" />' "$p"; done)$([ "$llamadas" != si ] || printf '\n\t<uses-feature android:name="android.hardware.camera" android:required="false" />\n\t<uses-feature android:name="android.hardware.microphone" android:required="false" />')
+	<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />$permisos_extra_xml$([ "$llamadas" != si ] || printf '\n\t<uses-feature android:name="android.hardware.camera" android:required="false" />\n\t<uses-feature android:name="android.hardware.microphone" android:required="false" />')
 ${1:+
 $1}
 	<application android:label="$nombre_icono" android:debuggable="false">
 	<activity android:name="org.golang.app.GoNativeActivity"
 		android:label="$nombre_icono"
-		android:configChanges="orientation|keyboardHidden|uiMode|screenSize|smallestScreenSize|screenLayout"
+		android:configChanges="orientation|keyboardHidden|uiMode|screenSize|smallestScreenSize|screenLayout|density|keyboard|navigation|touchscreen|fontScale|fontWeightAdjustment|colorMode"
 		android:exported="true"
 		android:launchMode="singleTask"
 		android:theme="@android:style/Theme">
@@ -3753,16 +4049,16 @@ $1}
 			<action android:name="android.intent.action.VIEW" />
 			<category android:name="android.intent.category.DEFAULT" />
 			<category android:name="android.intent.category.BROWSABLE" />
-			<data android:scheme="$esquema" />$(android_esquemas_extra "$esquemas_extra")
+			<data android:scheme="$esquema" />$(android_esquemas_extra "$esquemas_extra$esquemas_sec")
 		</intent-filter>$(filtro_enlaces "$host_enlaces")$(filtro_documentos "$tipos")
 	</activity>
 
 	<receiver android:name="org.golang.app.FyneNotificationReceiver"
-		android:exported="false" />
+		android:exported="false" />$(receptor_avisos "$recordatorios")$(proveedor_avisos "$appid" "$avisos_puestos")
 	<provider android:name="eu.sytue.nativo.Captura"
 		android:authorities="$appid.sytue.captura"
 		android:exported="false"
-		android:grantUriPermissions="true" />$(servicio_de_avisos "$servicio_avisos")$(proveedor_documentos "$appid" "$documentos")$([ "$llamadas" != si ] || printf '\n\t<service android:name="eu.sytue.nativo.PantallaServicio" android:exported="false" />')$([ "$tarea_fondo" != si ] || printf '\n\t<service android:name="eu.sytue.nativo.TareaFondo" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />')${2:+
+		android:grantUriPermissions="true" />$(servicio_de_avisos "$servicio_avisos")$(proveedor_documentos "$appid" "$documentos")$([ "$llamadas" != si ] || printf '\n\t<service android:name="eu.sytue.nativo.PantallaServicio" android:exported="false" />')$([ "$tarea_fondo" != si ] || printf '\n\t<service android:name="eu.sytue.nativo.TareaFondo" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />')$(receptor_tarea_fondo "$tarea_fondo")${2:+
 $2}
 	</application>
 </manifest>
@@ -3790,8 +4086,10 @@ XML
         # `-trimpath` por GOFLAGS: `fyne build` solo lo añade con --release.
         # `-buildmode=pie` también (FYP-06): sin él, el ejecutable sale `Type: EXEC`, sin
         # ASLR. Lo comprueba verificar_pie al publicarlo.
-        CC="$CC_DESTINO" GOFLAGS="-trimpath -buildmode=pie$(goflags_oauth)" CGO_ENABLED=1 GOOS=linux GOARCH="$arch" \
-          compilar_fyne "$exe"
+        etiquetas=()
+        [ -z "$tienda_escritorio" ] || etiquetas=(--tags "$(etiquetas_go "$dir")")
+        CC="$CC_DESTINO" GOFLAGS="-trimpath -buildmode=pie -ldflags=-s -ldflags=-w$(goflags_oauth)" CGO_ENABLED=1 GOOS=linux GOARCH="$arch" \
+          compilar_fyne "$exe" ${etiquetas[@]+"${etiquetas[@]}"}
         ;;
       windows)
         # EXPORTADAS, no delante del `go build`: en Windows `fyne package`
@@ -3806,14 +4104,15 @@ XML
         # trae `__stack_chk_fail` propio: sin libssp el enlazado de GLFW falla. El
         # nombre de fichero y no `-lssp`, porque `ld` preferiría `libssp.dll.a` y
         # el .exe pediría en Windows una libssp-0.dll que nadie instala.
-        # GOFLAGS también: la recompilación de `fyne package` solo pone -trimpath con
-        # --release, y es su binario el que se publica. Por eso los identificadores OAuth
-        # de Sytue Office van en GOFLAGS (los lee esa recompilación) y en la orden.
-        goflags_windows="-trimpath$(goflags_oauth)"
+        # GOFLAGS también: la recompilación de `fyne package` solo pone -trimpath y
+        # -s -w con --release, y es su binario el que se publica. Sin `-s -w`, los
+        # catorce .exe del bundle Sytue One pasan de 2 GiB sin comprimir y makensis
+        # falla con error #12345 (límite de mmap de 32 bits de NSIS).
+        goflags_windows="-trimpath -ldflags=-s -ldflags=-w$(goflags_oauth)"
         # shellcheck disable=SC2030,SC2031 # a propósito: el subshell acota el export a esta app
         export CC="$CC_DESTINO" CGO_ENABLED=1 GOOS=windows GOARCH=amd64 GOFLAGS="$goflags_windows" \
           CGO_LDFLAGS="-L$ESCENARIO/gl-diferido ${CGO_LDFLAGS:-} -l:libssp.a -ldelayimp"
-        go build -tags "${ETIQUETAS_BASE:-goolm}" -trimpath -ldflags "-H windowsgui$(ldflags_oauth)" -o "$exe" .
+        go build -tags "$(etiquetas_go "$dir")" -trimpath -ldflags "-s -w -H windowsgui$(ldflags_oauth)" -o "$exe" .
         ;;
       macos)
         # La variante de la Mac App Store, con su etiqueta: sin actualizador propio y con
@@ -3823,7 +4122,9 @@ XML
         compilar_mac "$exe" ${etiquetas[@]+"${etiquetas[@]}"}
         ;;
       esac
-      "$CLI" package --tags "${ETIQUETAS_BASE:-goolm}" "${comunes[@]}" --executable "$(basename "$exe")"
+      nombre_extra=()
+      [ -z "$tienda_escritorio" ] || ! conjunto_activo "$dir" || nombre_extra=(--name "$nombre")
+      "$CLI" package --tags "$(etiquetas_go "$dir")" "${comunes[@]}" ${nombre_extra[@]+"${nombre_extra[@]}"} --executable "$(basename "$exe")"
     )
     rm -f "$exe"
     ;;
@@ -3848,6 +4149,9 @@ XML
     extra=()
     # `--certificate`: sin él la CLI deja CODE_SIGN_IDENTITY vacío en el proyecto que
     # genera. El perfil es el de ESTA app (su App ID), no uno para todas.
+    if [ "$plataforma" = android ] && conjunto_activo "$dir"; then
+      extra+=(--name "$nombre")
+    fi
     if [ "$plataforma" = ios ]; then
       perfil_ios="${SYTUE_IOS_PROFILE:-}"
       [ -n "$perfil_ios" ] || perfil_ios="$(bash "$AQUI/apple-firma.sh" perfil "$appid")" || exit 1
@@ -3882,15 +4186,18 @@ XML
     # PÁGINAS DE 16 KiB: Play las exige a toda app con target 35 o más (Android 15).
     # `fyne release` pondría este mismo enlazado; con `fyne package` hay que pedirlo, y
     # se verifica en la .so antes de armar el AAB (`tools/android-binario alineacion`).
+    #
+    # `-w`: sin el DWARF, que nadie lee y eran 17 MB en Drive. `-s` no puede ir aquí, porque la
+    # CLI mira con `nm` los símbolos de la .so; los quita `apk_a_aab`. Todo en el MISMO
+    # `-ldflags` y entre comillas, con los identificadores OAuth de Sytue Office: la CLI deja
+    # GOFLAGS tal cual a su `go build`, y con dos entradas solo valdría la última.
+    #
+    # `--pack-dyn-relocs=android`: las relocalizaciones, en el formato compacto que Android
+    # lee desde la API 23: las de Drive pasan de 4,8 MB a 0,9.
     entorno_movil=(GOFLAGS=)
     [ "$plataforma" = android ] &&
-      entorno_movil=(GOFLAGS=-ldflags=-checklinkname=0 "CGO_LDFLAGS=-Wl,-z,max-page-size=16384")
-    # Los identificadores OAuth de Sytue Office, en el MISMO `-ldflags` que el
-    # `-checklinkname=0` y entre comillas: la CLI deja GOFLAGS tal cual a su `go build`, y
-    # con dos entradas solo valdría la última.
-    if [ "$plataforma" = android ] && [ -n "${oauth_x[*]+x}" ]; then
-      entorno_movil[0]="GOFLAGS='-ldflags=-checklinkname=0$(ldflags_oauth)'"
-    fi
+      entorno_movil=("GOFLAGS='-ldflags=-checklinkname=0 -w$(ldflags_oauth)'"
+        "CGO_LDFLAGS=-Wl,-z,max-page-size=16384 -Wl,--pack-dyn-relocs=android")
     if [ "$plataforma" = ios ]; then
       # -trimpath como el resto de binarios: sin él, las rutas del Mac que compila
       # quedan dentro del ejecutable que va a la tienda.
@@ -3960,8 +4267,11 @@ XML
     # una sola clave y una segunda la pisaría. `%U` sirve para los dos, porque el gestor
     # de ficheros le pasa la ruta o `file://…`, y los dos los entiende `sesion`.
     # `%U` y no `%u`: con varios ficheros seleccionados, el gestor los pasa todos.
+    esquemas_sec="$(esquemas_secciones "$dir")" || exit 1
     sed -i.bak "s|^Exec=.*|Exec=$ejecutable %U|" "$entrada" && rm -f "$entrada.bak"
-    printf 'MimeType=x-scheme-handler/%s;%s%s\n' "$esquema" "$(for e in $esquemas_extra; do printf 'x-scheme-handler/%s;' "$e"; done)" \
+    printf 'MimeType=x-scheme-handler/%s;%s%s%s\n' "$esquema" \
+      "$(for e in $esquemas_sec; do printf 'x-scheme-handler/%s;' "$e"; done)" \
+      "$(for e in $esquemas_extra; do printf 'x-scheme-handler/%s;' "$e"; done)" \
       "$(printf '%s' "$tipos" | tr '\n' ';' | sed 's/;*$/;/;s/^;$//')" >>"$entrada"
     # El Makefile de la CLI no viaja: el bundle trae su `instalar.sh`, que no pide
     # `make` (no viene en muchos escritorios) y registra las catorce apps de una vez.
@@ -4000,17 +4310,51 @@ XML
         fi ;;
       *) echo "  glibc mínima: ${glibc#GLIBC_}" ;;
     esac
-    # AL BUNDLE, cada cosa donde la busca `instalar.sh`: el programa en bin/, su
-    # entrada del menú (con el esquema y los tipos de arriba) y su icono.
-    mkdir -p "$caja/sytue-$b/bin" "$caja/sytue-$b/share/applications" "$caja/sytue-$b/share/pixmaps"
-    cp "$binario" "$caja/sytue-$b/bin/$ejecutable"
-    cp "$entrada" "$caja/sytue-$b/share/applications/"
-    cp "$icono" "$caja/sytue-$b/share/pixmaps/"
-    if grep -q '^application/vnd\.sytue\.' <<<"$tipos"; then
-      mkdir -p "$caja/sytue-$b/share/mime/packages"
-      mime_office >"$caja/sytue-$b/share/mime/packages/sytue-office.xml"
+    if [ -n "$tienda_escritorio" ]; then
+      # TIENDAS DE LINUX (Flathub y Snap): un paquete por app de las siete, con
+      # el .desktop nombrado por su AppStream RDNN (`eu.sytue.<app>.desktop`), el
+      # icono en hicolor/512x512/apps y el manifiesto AppStream MetaInfo.
+      raiz_t="$ESCENARIO/linux-tienda/$app/${PREFIJO}$app"
+      mkdir -p "$raiz_t/bin" "$raiz_t/share/applications" "$raiz_t/share/pixmaps" \
+        "$raiz_t/share/icons/hicolor/512x512/apps" "$raiz_t/share/metainfo"
+      cp "$binario" "$raiz_t/bin/$ejecutable"
+      desktop_t="$raiz_t/share/applications/$appid.desktop"
+      cp "$entrada" "$desktop_t"
+      sed -i.bak "s|^Name=.*|Name=$nombre|; s|^Icon=.*|Icon=$appid|" "$desktop_t" && rm -f "$desktop_t.bak"
+      grep -q '^Categories=' "$desktop_t" || printf 'Categories=%s\n' "$(categoria_linux "$app")" >>"$desktop_t"
+      grep -q '^StartupWMClass=' "$desktop_t" || printf 'StartupWMClass=%s\n' "$ejecutable" >>"$desktop_t"
+      cp "$dir/Icon.png" "$raiz_t/share/icons/hicolor/512x512/apps/$appid.png"
+      cp "$dir/Icon.png" "$raiz_t/share/pixmaps/$appid.png"
+      metainfo="$FYNE/linux/metainfo/$appid.metainfo.xml"
+      if [ -f "$metainfo" ]; then
+        cp "$metainfo" "$raiz_t/share/metainfo/$appid.metainfo.xml"
+        if [ "$version" != 0.0.0 ]; then
+          fecha_rel="$(date -u +%Y-%m-%d)"
+          sed -i.bak "s|<release version=\"[^\"]*\" date=\"[^\"]*\"|<release version=\"$version\" date=\"$fecha_rel\"|" "$raiz_t/share/metainfo/$appid.metainfo.xml" && rm -f "$raiz_t/share/metainfo/$appid.metainfo.xml.bak"
+        fi
+      fi
+      if grep -q '^application/vnd\.sytue\.' <<<"$tipos"; then
+        mkdir -p "$raiz_t/share/mime/packages"
+        mime_office >"$raiz_t/share/mime/packages/$appid.xml"
+      fi
+      desktop_integracion "$dir" "$desktop_t" "$raiz_t/share"
+      destino_t="$SALIDA/${PREFIJO}$app-$(sufijo linux-tienda)"
+      rm -f "$destino_t"
+      tar -C "$ESCENARIO/linux-tienda/$app" -cJf "$destino_t" "${PREFIJO}$app"
+      destino="$destino_t"
+    else
+      # AL BUNDLE, cada cosa donde la busca `instalar.sh`: el programa en bin/, su
+      # entrada del menú (con el esquema y los tipos de arriba) y su icono.
+      mkdir -p "$caja/sytue-$b/bin" "$caja/sytue-$b/share/applications" "$caja/sytue-$b/share/pixmaps"
+      cp "$binario" "$caja/sytue-$b/bin/$ejecutable"
+      cp "$entrada" "$caja/sytue-$b/share/applications/"
+      cp "$icono" "$caja/sytue-$b/share/pixmaps/"
+      if grep -q '^application/vnd\.sytue\.' <<<"$tipos"; then
+        mkdir -p "$caja/sytue-$b/share/mime/packages"
+        mime_office >"$caja/sytue-$b/share/mime/packages/sytue-office.xml"
+      fi
+      desktop_integracion "$dir" "$caja/sytue-$b/share/applications/$(basename "$entrada")" "$caja/sytue-$b/share"
     fi
-    desktop_integracion "$dir" "$caja/sytue-$b/share/applications/$(basename "$entrada")" "$caja/sytue-$b/share"
     rm -rf "$reempaque"
     ;;
   macos | ios | iossimulator)
@@ -4052,6 +4396,12 @@ XML
         manifiesto="$FYNE/xcode/$app/PrivacyInfo.xcprivacy"
         if [ -f "$manifiesto" ]; then
           cp "$manifiesto" "$recursos/PrivacyInfo.xcprivacy" || exit 1
+          # Sytue Office (`cmd-local`) no tiene cuenta ni recoge datos: conserva las APIs
+          # accedidas pero vacía NSPrivacyCollectedDataTypes para no contradecir su ficha.
+          if [ "${ARBOL:-cmd}" = cmd-local ]; then
+            /usr/libexec/PlistBuddy -c "Delete :NSPrivacyCollectedDataTypes" "$recursos/PrivacyInfo.xcprivacy" >/dev/null 2>&1 || true
+            /usr/libexec/PlistBuddy -c "Add :NSPrivacyCollectedDataTypes array" "$recursos/PrivacyInfo.xcprivacy" >/dev/null 2>&1 || true
+          fi
         else
           echo "::warning::$app: este tag no trae PrivacyInfo.xcprivacy (anterior a los manifiestos); se empaqueta sin él" >&2
         fi
@@ -4211,7 +4561,97 @@ XML
   # ejecutable, así que sin instalador las apps no se pueden llamar entre sí. El del
   # bundle (NSIS, se arma después del bucle) pone todas las suyas; aquí se deja el
   # ejecutable en la caja y lo que el instalador hace con él, al instalar y al quitar.
-  if [ "$plataforma" = windows ]; then
+  if [ "$plataforma" = windows ] && [ -n "$tienda_escritorio" ]; then
+    # MICROSOFT STORE (Win32) Y WINGET: un instalador NSIS por cada una de las
+    # siete apps, firmado con Azure Artifact Signing, silencioso (`/S`) y con su
+    # entrada ARP completa en HKCU (`DisplayName`, `Publisher`, `DisplayVersion`,
+    # `UninstallString`, `QuietUninstallString`) para que Store y WinGet lo reconozcan.
+    caja_t="$ESCENARIO/windows-tienda/$app"
+    mkdir -p "$caja_t"
+    cp "$destino" "$caja_t/$ejecutable.exe"
+    opengl32_diferida "$caja_t/$ejecutable.exe" || exit 1
+    esquemas_sec="$(esquemas_secciones "$dir")" || exit 1
+    desinstalar="Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\$appid"
+    publicado_t="$SALIDA/${PREFIJO}$app-$(sufijo windows-tienda)"
+    rm -f "$publicado_t"
+    firmar_desinstalador=""
+    if [ -n "$FIRMAR_WIN" ]; then
+      bash "$FIRMAR_WIN" firmar "$caja_t/$ejecutable.exe"
+      firmar_desinstalador="!uninstfinalize 'bash \"$FIRMAR_WIN\" firmar \"%1\"' = 0"
+    fi
+    nsi_t="$caja_t/app.nsi"
+    cat >"$nsi_t" <<NSI
+Unicode true
+!include "MUI2.nsh"
+!include "LogicLib.nsh"
+!include "FileFunc.nsh"
+RequestExecutionLevel user
+ManifestDPIAware true
+SetCompressor /SOLID lzma
+Name "$nombre"
+OutFile "$publicado_t"
+InstallDir "\$LOCALAPPDATA\\Programs\\$nombre"
+InstallDirRegKey HKCU "$desinstalar" "InstallLocation"
+BrandingText "Sytue"
+$firmar_desinstalador
+!define MUI_ABORTWARNING
+!insertmacro MUI_PAGE_DIRECTORY
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "English"
+!insertmacro MUI_LANGUAGE "Spanish"
+
+Section "Instalar"
+  SetOutPath "\$INSTDIR"
+  Delete "\$INSTDIR\\$ejecutable.exe.viejo"
+  Rename "\$INSTDIR\\$ejecutable.exe" "\$INSTDIR\\$ejecutable.exe.viejo"
+  File "/oname=$ejecutable.exe" "$caja_t/$ejecutable.exe"
+  Delete /REBOOTOK "\$INSTDIR\\$ejecutable.exe.viejo"
+  CreateShortCut "\$SMPROGRAMS\\$nombre.lnk" "\$INSTDIR\\$ejecutable.exe"
+$(for s in "$esquema" $esquemas_sec; do
+      printf '  WriteRegStr HKCU "Software\\Classes\\%s" "" "URL:%s"\n' "$s" "$nombre"
+      printf '  WriteRegStr HKCU "Software\\Classes\\%s" "URL Protocol" ""\n' "$s"
+      printf '  WriteRegStr HKCU "Software\\Classes\\%s\\DefaultIcon" "" "$INSTDIR\\%s.exe,0"\n' "$s" "$ejecutable"
+      printf '  WriteRegStr HKCU "Software\\Classes\\%s\\shell\\open\\command" "" %s\n' "$s" "'\"\$INSTDIR\\$ejecutable.exe\" \"%1\"'"
+    done)
+$(nsis_registro_app "$dir" "$appid" "$nombre" "$ejecutable" "$extensiones" "$esquemas_extra")
+  WriteRegStr HKCU "Software\\Classes\\AppUserModelId\\$appid" "DisplayName" "$nombre"
+$(nsis_mesa "$ESCENARIO/mesa")
+  WriteRegStr HKCU "$desinstalar" "DisplayName" "$nombre"
+  WriteRegStr HKCU "$desinstalar" "Publisher" "Sytue Projects, S.L."
+  WriteRegStr HKCU "$desinstalar" "DisplayIcon" "\$INSTDIR\\$ejecutable.exe,0"
+  WriteRegStr HKCU "$desinstalar" "UninstallString" '"\$INSTDIR\\Desinstalar.exe"'
+  WriteRegStr HKCU "$desinstalar" "QuietUninstallString" '"\$INSTDIR\\Desinstalar.exe" /S'
+  WriteRegStr HKCU "$desinstalar" "DisplayVersion" "$version"
+  WriteRegStr HKCU "$desinstalar" "InstallLocation" "\$INSTDIR"
+  WriteRegStr HKCU "$desinstalar" "URLInfoAbout" "https://sytue.eu"
+  WriteRegDWORD HKCU "$desinstalar" "NoModify" 1
+  WriteRegDWORD HKCU "$desinstalar" "NoRepair" 1
+  WriteUninstaller "\$INSTDIR\\Desinstalar.exe"
+SectionEnd
+
+Section "Uninstall"
+  Delete "\$INSTDIR\\$ejecutable.exe"
+  Delete "\$INSTDIR\\$ejecutable.exe.viejo"
+  Delete "\$SMPROGRAMS\\$nombre.lnk"
+$(for s in "$esquema" $esquemas_sec; do
+      printf '  DeleteRegKey HKCU "Software\\Classes\\%s"\n' "$s"
+    done)
+  DeleteRegKey HKCU "Software\\Classes\\AppUserModelId\\$appid"
+$(nsis_quitar_registro_app "$dir" "$appid" "$nombre" "$ejecutable" "$extensiones" "$esquemas_extra")
+$(nsis_quitar_mesa)
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+  Delete "\$INSTDIR\\Desinstalar.exe"
+  RMDir "\$INSTDIR"
+  DeleteRegKey HKCU "$desinstalar"
+SectionEnd
+NSI
+    makensis -V2 "$nsi_t"
+    [ -z "$FIRMAR_WIN" ] || bash "$FIRMAR_WIN" firmar "$publicado_t"
+    destino="$publicado_t"
+  elif [ "$plataforma" = windows ]; then
     cp "$destino" "$caja/$ejecutable.exe"
     # El que se publica es el que recompiló `fyne package`: se mira ese.
     opengl32_diferida "$caja/$ejecutable.exe" || exit 1
@@ -4245,9 +4685,7 @@ XML
   WriteRegStr HKCU "Software\\Classes\\$esquema" "URL Protocol" ""
   WriteRegStr HKCU "Software\\Classes\\$esquema\\DefaultIcon" "" "\$INSTDIR\\$ejecutable.exe,0"
   WriteRegStr HKCU "Software\\Classes\\$esquema\\shell\\open\\command" "" '"\$INSTDIR\\$ejecutable.exe" "%1"'
-$(nsis_abrir_con "$extensiones" "$appid" "$nombre" "$ejecutable")
-$(nsis_esquemas_extra "$esquemas_extra" "$appid" "$nombre" "$ejecutable")
-$(nsis_integracion "$dir" "$appid" "$nombre" "$ejecutable")
+$(nsis_registro_app "$dir" "$appid" "$nombre" "$ejecutable" "$extensiones" "$esquemas_extra")
   ; LA AUMID: una app sin paquete no puede enseñar toasts con un identificador que
   ; Windows no conoce, y los avisos (los de Fyne y los que llevan clic en
   ; apps/nucleo/sistema/escritorio) usan el de la app. Es lo que registra también
@@ -4260,9 +4698,7 @@ NSI
   Delete "\$SMPROGRAMS\\$nombre.lnk"
   DeleteRegKey HKCU "Software\\Classes\\$esquema"
   DeleteRegKey HKCU "Software\\Classes\\AppUserModelId\\$appid"
-$(nsis_quitar_abrir_con "$extensiones" "$appid" "$nombre")
-$(nsis_quitar_esquemas_extra "$esquemas_extra" "$appid" "$nombre")
-$(nsis_quitar_integracion "$dir" "$appid" "$nombre" "$ejecutable")
+$(nsis_quitar_registro_app "$dir" "$appid" "$nombre" "$ejecutable" "$extensiones" "$esquemas_extra")
 NSI
   fi
 
@@ -4299,6 +4735,8 @@ case "$plataforma" in linux | windows | macos)
   for caja in "$ESCENARIO"/bundles/*/; do
     # La Mac App Store no lleva bundles: su .pkg por app ya está en `dist/`.
     [ -z "$tienda" ] || break
+    # Las tiendas de Windows y Linux tampoco llevan bundles: cada app ya está en `dist/`.
+    [ -z "$tienda_escritorio" ] || break
     caja="${caja%/}"
     b="$(basename "$caja")"
     nb="$(nombre_bundle "$b")"
@@ -4306,6 +4744,80 @@ case "$plataforma" in linux | windows | macos)
     rm -rf "$publicado"
     case "$plataforma" in
     linux)
+      # Paquete nativo .deb para Ubuntu y Debian, con la misma disposición bajo /usr
+      # que instalar.sh aplica en su prefijo (binarios en /usr/bin, .desktop/iconos/MIME
+      # en /usr/share). Se construye antes de añadir instalar.sh para no incluirlo.
+      if command -v dpkg-deb >/dev/null 2>&1; then
+        deb_out="$SALIDA/sytue-$b-$(sufijo deb)"
+        deb_root="$(mktemp -d)"
+        mkdir -p "$deb_root/DEBIAN" "$deb_root/usr/bin" "$deb_root/usr/share/applications" "$deb_root/usr/share/pixmaps"
+        for exe in "$caja/sytue-$b"/bin/*; do
+          [ -f "$exe" ] || continue
+          install -m 0755 "$exe" "$deb_root/usr/bin/$(basename "$exe")"
+        done
+        for d in "$caja/sytue-$b"/share/applications/*.desktop; do
+          [ -f "$d" ] || continue
+          dn="$(basename "$d" .desktop)"
+          [ ! -f "$caja/sytue-$b/share/pixmaps/$dn.png" ] ||
+            install -m 0644 "$caja/sytue-$b/share/pixmaps/$dn.png" "$deb_root/usr/share/pixmaps/$dn.png"
+          sed -e 's|^Exec=|Exec=/usr/bin/|' -e "s|^Icon=.*|Icon=/usr/share/pixmaps/$dn.png|" "$d" \
+            >"$deb_root/usr/share/applications/$dn.desktop"
+          chmod 0644 "$deb_root/usr/share/applications/$dn.desktop"
+        done
+        for m in "$caja/sytue-$b"/share/kio/servicemenus/*.desktop; do
+          [ -f "$m" ] || continue
+          mn="$(basename "$m" .desktop)"
+          mkdir -p "$deb_root/usr/share/kio/servicemenus"
+          sed -e 's|^Exec=|Exec=/usr/bin/|' -e "s|^Icon=.*|Icon=/usr/share/pixmaps/$mn.png|" "$m" \
+            >"$deb_root/usr/share/kio/servicemenus/$mn.desktop"
+          chmod 0755 "$deb_root/usr/share/kio/servicemenus/$mn.desktop"
+        done
+        for sp in "$caja/sytue-$b"/share/krunner/dbusplugins/*.desktop "$caja/sytue-$b"/share/gnome-shell/search-providers/*.ini; do
+          [ -f "$sp" ] || continue
+          rel="${sp#"$caja/sytue-$b/"}"
+          mkdir -p "$deb_root/usr/$(dirname "$rel")"
+          sed 's|^Icon=\(.*\)|Icon=/usr/share/pixmaps/\1.png|' "$sp" >"$deb_root/usr/$rel"
+          chmod 0644 "$deb_root/usr/$rel"
+        done
+        for x in "$caja/sytue-$b"/share/mime/packages/*.xml; do
+          [ -f "$x" ] || continue
+          mkdir -p "$deb_root/usr/share/mime/packages"
+          install -m 0644 "$x" "$deb_root/usr/share/mime/packages/$(basename "$x")"
+        done
+        cat >"$deb_root/DEBIAN/control" <<CTL
+Package: sytue-$b
+Version: $version
+Section: utils
+Priority: optional
+Architecture: $arch
+Maintainer: Sytue Projects, S.L. <hola@sytue.eu>
+Homepage: https://sytue.eu
+Depends: libc6, libgl1, libx11-6, libxcursor1, libxrandr2, libxinerama1, libxi6, libxxf86vm1, libwayland-client0, libwayland-cursor0, libwayland-egl1, libxkbcommon0
+Recommends: wl-clipboard
+Description: $nb
+ Aplicaciones nativas de $nb para escritorio en Ubuntu y Debian.
+CTL
+        chmod 0644 "$deb_root/DEBIAN/control"
+        for hook in postinst postrm; do
+          cat >"$deb_root/DEBIAN/$hook" <<'HOOK'
+#!/bin/sh
+set -e
+if command -v update-desktop-database >/dev/null 2>&1; then
+  update-desktop-database -q /usr/share/applications || true
+fi
+if command -v update-mime-database >/dev/null 2>&1; then
+  update-mime-database /usr/share/mime >/dev/null 2>&1 || true
+fi
+HOOK
+          chmod 0755 "$deb_root/DEBIAN/$hook"
+        done
+        # En contenedores con umask 0000, mkdir crea directorios 0777 y dpkg-deb exige 0755..0775.
+        find "$deb_root" -type d -exec chmod 0755 {} +
+        rm -f "$deb_out"
+        dpkg-deb --root-owner-group --build "$deb_root" "$deb_out" >/dev/null
+        rm -rf "$deb_root"
+        echo "✓ $deb_out: $nb (.deb)"
+      fi
       # Una carpeta `sytue-<bundle>/` con bin/, share/ y el instalador: se descomprime
       # donde sea y `./instalar.sh` (o `sudo ./instalar.sh`) lo registra todo.
       instalar_sh "$nb" >"$caja/sytue-$b/instalar.sh"

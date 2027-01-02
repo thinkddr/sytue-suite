@@ -129,7 +129,8 @@ export function PublicNotebook({ locale, notebook, notes }: Props): JSX.Element 
           modo="abrir"
           params={notebook.crypto}
           onClose={() => setPidiendoClave(false)}
-          onKey={(key) => {
+          onKey={(key, _params, _destino, bytes) => {
+            bytes.fill(0); // de un cuaderno publicado no se recuerda nada
             void desbloquear(key);
           }}
         />

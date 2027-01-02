@@ -500,7 +500,7 @@ func TestEditorCifradoGuardaVersion(t *testing.T) {
 	if e.iaCargando {
 		t.Fatal("Sytue AI no edita una cifrada")
 	}
-	a.anyadirPaso(api.PasoReceta{Tipo: api.PasoGiro, Params: map[string]float64{"grados": 90}})
+	a.girarMarco(90)
 	a.guardarEdicion()
 	if a.ed != nil {
 		t.Fatal("guardada, el editor se cierra")

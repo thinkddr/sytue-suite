@@ -1,18 +1,22 @@
-Galeria i edytor zdjęć: oryginały na Dysku, zmiany jako przepis.
+Galeria zdjęć i nieniszczący edytor obrazów z warstwami i wektorami.
 
-• Oś czasu według miesięcy z wyszukiwaniem po nazwie.
-• Albumy z okładką; przeglądarka pełnoekranowa.
-• Edytor światła, koloru, obrotu, odbicia i kadrowania w czasie rzeczywistym.
-• Każda zmiana to przepis: oryginał pozostaje nietknięty.
-• Oś czasu pogrupowana według miesięcy, z wyszukiwaniem po nazwie i ostrymi miniaturami.
-• Albumy: tworzenie, zmiana nazwy, wybór okładki, dodawanie z przeglądarki i usuwanie.
-• Edytor z czterema suwakami (ekspozycja, kontrast, nasycenie, temperatura), obrotem i odbiciem.
-• Każda zmiana to przepis zapisany osobno: oryginał na Dysku nigdy się nie zmienia.
-• Eksport w pełnej rozdzielczości, renderowany na serwerze tymi samymi formułami co podgląd.
-• Kosz z przywracaniem.
-• Oryginały są na Twoim Sytue Drive; wersje pochodne to pamięć podręczna, którą można odtworzyć.
-• Dane EXIF odczytywane z samego pliku; wszystko w Unii Europejskiej.
-• Wielokrotny wybór według miesiąca: do nowego albumu, do kosza lub do pobrania za jednym razem.
-• Pokaz slajdów, pełny rozmiar, obrót z przeglądarki i kadrowanie ze stałymi proporcjami.
+• Oś czasu według dnia, miesiąca lub roku, albumy, porównywanie obok siebie i szyfrowana end-to-end galeria.
+• Nieniszczące warstwy, grupy, maski, tryby mieszania, efekty warstw, korekty i filtry na żywo.
+• Pełny retusz, skraplanie, malowanie własnymi pędzlami i ABR, siatka deformacji, projekcja 360° i pióro wektorowe.
+• Każda zmiana to przepis: oryginał w Drive pozostaje nietknięty, z rozgałęzioną historią i migawkami.
+• Oryginały w Twoim Sytue Drive, lokalny odczyt EXIF, pełna obsługa szyfrowanych end-to-end zdjęć i albumów oraz eksport w pełnej rozdzielczości.
+• Pełny stos warstw: zagnieżdżone grupy, maski przycinające, krycie, wszystkie tryby i zakresy tonalne mieszania, blokowanie, łączenie, kolory, szukanie, izolacja, stany i 10 efektów.
+• Pełne zaznaczenia: ramki, lassa (odręcz., wielokątne, magnetyczne), różdżka, pędzel, lokalne zaznaczanie obiektu i tła, wg koloru, światła, kanału lub warstwy, dopracowanie i eksport.
+• Nieniszczące maski: pędzel, gradienty wielopunktowe, jasność, kolor, kanał, pasmo częstotliwości, kształt warstwy i maski złożone — przesuwane, obracane i dopracowywane.
+• Korekty światła i koloru: ekspozycja, poziomy, krzywe, HSL, barwienie, mikser kanałów, kolor selektywny, mapa gradientu, tonowanie, punkt szarości, obiektyw, mapa normalnych, presety i 3D LUT (.cube, .3dl, .csp, .look).
+• Filtry na żywo: rozmycia (Gaussa, medianowe, bilateralne, punktowe, głębia ostrości), wyostrzanie, szum, kurz i rysy, usuwanie wzorów widmowych, oświetlenie, płaskorzeźba, raster, zniekształcenia, Voronoi, przemieszczenie i równania.
+• Pełny retusz: lokalne wypełnianie z uwzględnieniem zawartości, usuwanie skaz, łatka, klonowanie i korygowanie (skala, obrót, odbicie lub źródło z innego zdjęcia), rozmywanie, rozjaśnianie/ściemnianie, czerwone oczy, warstwy retuszu i separacja częstotliwości.
+• Skraplanie na siatce: przesuwanie, uwypuklanie, wklęsłość, wirowanie, turbulencja, klonowanie, rekonstrukcja i zamrażanie obszarów z regulacją siły i pędzla.
+• Warstwy malarskie: 32 pędzle, pędzel pikselowy, pędzel mieszający światło lub pigmenty, zamiana koloru, wypełnienie, gumki tła i koloru, pędzel historii, symetria, stabilizator i dwa kolory.
+• Edytor i kategorie własnych pędzli: twórz od zera, z obrazu lub zaznaczenia, importuj/eksportuj paczki .abr i rysuj z naciskiem, gumką i podwójnym stuknięciem na Apple Pencil, S Pen i rysikach.
+• Zmiana rozmiaru obrazu (7 algorytmów, w tym xBR i EPX do pixel artu, z DPI) i płótna; kadrowanie wg wymiaru, proporcji, zaznaczenia lub poza kadr z prowadnicami, odkrywaniem i prostowaniem linią.
+• Nieniszczące warstwy geometrii: siatka Béziera, perspektywa jedno- i dwupłaszczyznowa, pinezki i projekcja na żywo do edycji pochyłych powierzchni lub zdjęć 360° na wprost.
+• 25 parametrycznych kształtów wektorowych z edytowalnymi wymiarami, żywe kody QR, wypełnienia i obrysy jednolite lub gradientowe, linie przerywane, zakończenia, groty, profile nacisku i bloki tekstu.
+• Pióro i edycja węzłów Béziera (ostre, gładkie, automatyczne), nieniszczące kształty złożone oraz operacje logiczne (dodaj, odejmij, część wspólna, wyklucz, podziel i scal).
 
 Szyfrowanie w transmisji (TLS 1.3). Infrastruktura Sytue znajduje się w UE. Lokalizacja usług zewnętrznych zależy od ich dostawcy.

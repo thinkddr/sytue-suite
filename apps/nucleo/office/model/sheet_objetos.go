@@ -11,8 +11,8 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 )
 
-// Los OBJETOS de una hoja de Calcus —tablas con formato, minigráficos, gráficos y
-// segmentaciones— tal y como los guarda el editor (`SheetTable`, `Sparkline`,
+// Los OBJETOS de una hoja de Calcus —tablas con formato, minigráficos, gráficos,
+// segmentaciones y figuras— tal y como los guarda el editor (`SheetTable`, `Sparkline`,
 // `ChartSpec` y `Slicer` de `packages/office/src/editor/types.ts`). El servicio no los
 // interpreta al guardar (doc:sheet es un blob), pero sí al EXPORTAR a .xlsx/.ods y al
 // IMPORTAR de ellos: ahí se traducen a lo que entienden Excel y LibreOffice (tablas,
@@ -24,6 +24,14 @@ type objetosHoja struct {
 	Sparklines []sheetSparkline `json:"sparklines,omitempty"`
 	Charts     []sheetChart     `json:"charts,omitempty"`
 	Slicers    []sheetSlicer    `json:"slicers,omitempty"`
+	Figures    []sheetFigure    `json:"figures,omitempty"`
+	// sinFiguras: su dibujo traía algo que aquí no se guarda, solo al importar.
+	sinFiguras bool
+	// celdas son la fila y la columna (1-based) de las que cuelga cada gráfico y cada figura de
+	// un .ods, por su id: su posición se sabe cuando se conocen las medidas de la hoja.
+	celdas map[string][2]int
+	// capas es lo adelante que está cada uno de ellos.
+	capas map[string]int
 }
 
 type sheetTable struct {
@@ -61,29 +69,25 @@ type sheetChart struct {
 	XTitle        string   `json:"xTitle,omitempty"` //nolint:tagliatelle // el nombre lo fija el editor
 	YTitle        string   `json:"yTitle,omitempty"` //nolint:tagliatelle // el nombre lo fija el editor
 	Colors        []string `json:"colors,omitempty"`
-	// Trend es la línea de tendencia de cada serie (linear, avg, exp) y TrendPeriod, los
-	// puntos de la media móvil.
-	Trend       string `json:"trend,omitempty"`
-	TrendPeriod int    `json:"trendPeriod,omitempty"` //nolint:tagliatelle // el nombre lo fija el editor
+	analisisGrafico
+	// Totals son los puntos de una cascada que son un total; Bins, cuántos intervalos tiene un
+	// histograma (0, los que salgan); Pivot, la tabla dinámica de la hoja que pinta; y Sheet,
+	// la hoja de los datos si no es la suya.
+	Totals []int  `json:"totals,omitempty"`
+	Bins   int    `json:"bins,omitempty"`
+	Pivot  string `json:"pivot,omitempty"`
+	Sheet  string `json:"sheet,omitempty"`
 }
-
-// Los puntos de una media móvil: con uno sería la propia serie.
-const (
-	minPeriodo = 2
-	maxPeriodo = 99
-)
-
-var (
-	tendenciasXlsx   = map[string]string{"linear": "linear", "avg": "movingAvg", "exp": "exp"}
-	tendenciasDeXlsx = map[string]string{"linear": "linear", "movingAvg": "avg", "exp": "exp"}
-)
 
 type sheetSlicer struct {
 	ID  string `json:"id"`
 	Col int    `json:"col"`
 	// Pivot es la tabla dinámica que segmenta (y Col, un campo de su origen); vacío, el
 	// autofiltro de la hoja.
-	Pivot string   `json:"pivot,omitempty"`
+	Pivot string `json:"pivot,omitempty"`
+	// Dates es la unidad de tiempo de una escala (`years`, `quarters`, `months` o `days`);
+	// vacía, es la lista de valores.
+	Dates string   `json:"dates,omitempty"`
 	X     *float64 `json:"x,omitempty"`
 	Y     *float64 `json:"y,omitempty"`
 }
@@ -215,6 +219,7 @@ func nombresCabecera(crudos []string) []string {
 type serieRef struct {
 	nombre  *rango // nil si la serie no tiene cabecera
 	valores rango
+	tamano  *rango // el de cada burbuja
 }
 
 func seriesDeGrafico(r rango, porFilas bool, esTexto func(fila, col int) bool) (categorias *rango, series []serieRef) {

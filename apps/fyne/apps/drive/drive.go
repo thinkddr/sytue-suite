@@ -93,9 +93,9 @@ type Elemento struct {
 	Suma string
 }
 
-// DeCarpeta convierte una carpeta del cliente en un Elemento.
+// DeCarpeta convierte una carpeta del cliente en un Elemento, con su fecha en la hora de aquí.
 func DeCarpeta(f api.Folder) Elemento {
-	e := Elemento{ID: f.ID, Nombre: f.Name, Carpeta: true, Tamano: -1, Modificado: f.UpdatedAt, Ruta: f.Path}
+	e := Elemento{ID: f.ID, Nombre: f.Name, Carpeta: true, Tamano: -1, Modificado: f.UpdatedAt.Local(), Ruta: f.Path}
 	if f.ParentID != nil {
 		e.Padre = *f.ParentID
 	}
@@ -104,7 +104,7 @@ func DeCarpeta(f api.Folder) Elemento {
 
 // DeFichero convierte un fichero del cliente en un Elemento.
 func DeFichero(f api.File) Elemento {
-	return Elemento{ID: f.ID, Nombre: f.Name, Tamano: f.SizeBytes, Modificado: f.UpdatedAt, Ruta: f.Path, Etiqueta: f.Label, Tipo: f.ContentType, Padre: f.FolderID, Suma: f.Checksum}
+	return Elemento{ID: f.ID, Nombre: f.Name, Tamano: f.SizeBytes, Modificado: f.UpdatedAt.Local(), Ruta: f.Path, Etiqueta: f.Label, Tipo: f.ContentType, Padre: f.FolderID, Suma: f.Checksum}
 }
 
 // DeHijos aplana una página de contenido en la lista que pinta la pantalla: primero las
@@ -133,7 +133,7 @@ func DePapelera(p api.DriveTrash) []Elemento {
 		if retencion <= 0 || borrado == nil {
 			return time.Time{}
 		}
-		return borrado.Add(retencion)
+		return borrado.Add(retencion).Local()
 	}
 	seQueda := func(borrado *time.Time) bool { return retencion <= 0 && borrado != nil }
 	for _, f := range p.Folders {

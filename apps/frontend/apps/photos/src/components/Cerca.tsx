@@ -12,16 +12,15 @@
  */
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { Button, EmptyState, Icon } from '@sytue/ui';
+import { EmptyState } from '@sytue/ui';
 import type { SytueUser } from '@sytue/auth';
 import type { Locale } from '@sytue/i18n';
 import { cerca as pedirCerca, foto as pedirFoto, type Foto } from '../client/photosApi.js';
 import { useT } from '../i18n/index.js';
 import { RUTA } from '../lib/ruta.js';
 import { conAvisos, FalloDeCarga } from './Fallo.js';
-import { Marco, PAGINA } from './Marco.js';
+import { Cabecera, Marco, PAGINA } from './Marco.js';
 import { RejillaConVisor } from './RejillaConVisor.js';
-import { Nav } from './Nav.js';
 import { EsqueletoFilas } from './Esqueletos.js';
 
 /** Con avisos: la papelera de su visor se deshace desde uno. */
@@ -56,27 +55,29 @@ function PorAqui({
   useEffect(cargar, [id]);
 
   return (
-    <Marco user={user} hubBaseUrl={hubBaseUrl} locale={locale} title={t('nearby.title')}>
+    <Marco
+      user={user}
+      hubBaseUrl={hubBaseUrl}
+      locale={locale}
+      title={t('nav.photos')}
+      activa="photos"
+      cabecera={
+        <Cabecera
+          volver={{ href: RUTA, rotulo: t('similar.back') }}
+          titulo={t('nearby.title')}
+          // Las coordenadas de la foto de partida, que son la pregunta.
+          detalle={[
+            referencia?.location
+              ? `${referencia.location.lat.toFixed(4)}, ${referencia.location.lon.toFixed(4)}`
+              : null,
+            fotos ? t('gallery.photoCount', { count: fotos.length }) : null,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        />
+      }
+    >
       <div class={PAGINA}>
-        <Nav t={t} locale={locale} activa="photos" />
-        <header class="mb-4 flex flex-wrap items-center gap-3">
-          <Button href={RUTA} variant="ghost" size="sm" leadingIcon={<Icon name="chevronLeft" />}>
-            {t('similar.back')}
-          </Button>
-          <h1 class="truncate text-lg font-semibold">{t('nearby.title')}</h1>
-          {/* Las coordenadas de la foto de partida, que son la pregunta. */}
-          {referencia?.location ? (
-            <span class="text-text-muted text-sm tabular-nums">
-              {referencia.location.lat.toFixed(4)}, {referencia.location.lon.toFixed(4)}
-            </span>
-          ) : null}
-          {fotos ? (
-            <span class="text-text-muted text-sm">
-              {t('gallery.photoCount', { count: fotos.length })}
-            </span>
-          ) : null}
-        </header>
-
         {fallo !== null ? (
           <FalloDeCarga locale={locale} fallo={fallo} alReintentar={cargar} />
         ) : fotos === null ? (

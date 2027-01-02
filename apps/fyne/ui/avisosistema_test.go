@@ -7,7 +7,10 @@ import (
 	"strings"
 	"testing"
 
+	"fyne.io/fyne/v2"
+
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/sistema/escritorio"
 )
 
 // TestSoloInterrumpeLoQueDebe son las cuatro reglas del aviso del sistema, y las dos
@@ -136,5 +139,43 @@ func TestElIconoDeMailCuentaSuBuzon(t *testing.T) {
 	cero := 0
 	if got := insigniaDe("mail", items, 7, &cero); got != 0 {
 		t.Errorf("con el buzón leído, insigniaDe(mail) = %d; quiero 0", got)
+	}
+}
+
+type appAvisoPrueba struct {
+	fyne.App
+	meta    fyne.AppMetadata
+	avisado []*fyne.Notification
+}
+
+func (a *appAvisoPrueba) Metadata() fyne.AppMetadata            { return a.meta }
+func (a *appAvisoPrueba) SendNotification(n *fyne.Notification) { a.avisado = append(a.avisado, n) }
+
+// TestNotificarSistemaRellenaMetadatosYCaeEnRespaldo comprueba que NotificarSistema
+// completa los metadatos de la aplicación y cae en el aviso de Fyne cuando el nativo
+// no está disponible.
+func TestNotificarSistemaRellenaMetadatosYCaeEnRespaldo(t *testing.T) {
+	a := &appAvisoPrueba{
+		App:  fyne.CurrentApp(),
+		meta: fyne.AppMetadata{ID: "eu.sytue.mail", Name: "Sytue Mail", Custom: map[string]string{"esquema": "sytue-mail"}},
+	}
+
+	anterior := avisarSistema
+	t.Cleanup(func() { avisarSistema = anterior })
+
+	var visto escritorio.Aviso
+	avisarSistema = func(av escritorio.Aviso) error {
+		visto = av
+		return nil
+	}
+	NotificarSistema(a, escritorio.Aviso{Titulo: "Nuevo correo de Ana", Cuerpo: "Factura"})
+	if visto.ID != "eu.sytue.mail" || visto.Nombre != "Sytue Mail" || visto.Esquema != "sytue-mail" || len(a.avisado) != 0 {
+		t.Fatalf("aviso nativo inesperado: %+v, respaldo %d", visto, len(a.avisado))
+	}
+
+	avisarSistema = func(escritorio.Aviso) error { return escritorio.ErrNoDisponible }
+	NotificarSistema(a, escritorio.Aviso{Titulo: "Nuevo correo de Luis", Cuerpo: "Hola"})
+	if len(a.avisado) != 1 || a.avisado[0].Title != "Nuevo correo de Luis" || a.avisado[0].Content != "Hola" {
+		t.Fatalf("sin respaldo de Fyne tras ErrNoDisponible: %+v", a.avisado)
 	}
 }

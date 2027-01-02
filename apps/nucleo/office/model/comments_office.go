@@ -9,11 +9,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/xml"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Los COMENTARIOS de un documento no viven en su HTML: el HTML solo lleva el ancla
@@ -44,6 +45,9 @@ type ImportedComment struct {
 	Resolved bool   `json:"resolved,omitempty"`
 	// Cell es la celda de un comentario de una hoja (sheet_notas.go); solo en las raíces.
 	Cell *CeldaComentario `json:"cell,omitempty"`
+	// Slide es la diapositiva de uno de una presentación (slides_comentarios.go); también, solo en
+	// las raíces.
+	Slide string `json:"slide,omitempty"`
 }
 
 // commentText antepone la autoría original al cuerpo: «Nombre, fecha: texto».
@@ -96,6 +100,7 @@ func importedComments(raw []*rawComment) []ImportedComment {
 	for _, c := range raw {
 		ids[c.key] = c.id
 	}
+	delete(ids, "") // uno sin nombre no tiene respuestas: sería la respuesta de sí mismo
 	out := make([]ImportedComment, 0, len(raw))
 	for _, c := range raw {
 		body := strings.Join(c.paras, "\n")
@@ -319,7 +324,7 @@ type odfComments struct {
 	reading bool // leyendo el cuerpo de una anotación: su texto no es texto anclado
 }
 
-var reAnnotationEnd = regexp.MustCompile(`<office:annotation-end[^>]*\soffice:name="([^"]*)"`)
+var reAnnotationEnd = expresion.Perezosa(`<office:annotation-end[^>]*\soffice:name="([^"]*)"`)
 
 func newODFComments(content []byte) *odfComments {
 	c := &odfComments{byName: map[string]*rawComment{}, ends: map[string]bool{}, start: map[string]int{}}

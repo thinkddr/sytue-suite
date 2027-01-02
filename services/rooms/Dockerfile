@@ -20,20 +20,20 @@ RUN go mod download
 COPY . .
 
 # El núcleo de cliente que Rooms sirve en /api/v1/client-core/ (los WebAssembly de
-# apps/nucleo: vault y core para el cifrado E2E, office, mail y pdf, ya precomprimidos
+# apps/nucleo: vault y core para el cifrado E2E, office, mail, pdf y photos, precomprimidos
 # en brotli y gzip) lo genera UN guion, y este RUN
 # es solo su llamada: scripts/publicar-imagen-go.sh, que en la release no ejecuta esta
 # etapa, reconoce esta línea y ejecuta el mismo guion antes de cruzar el binario. Una
 # receta escrita aquí dentro se la saltaba y la v3.20.3 salió sin núcleo
 # (docs/operations.md#client-core-vacio). Cualquier otro RUN en esta etapa hace fallar
 # la publicación en vez de perderse.
-RUN scripts/client-core-assets.sh services/rooms/internal/http/client_core_assets
+RUN --mount=type=cache,target=/root/.cache/go-build scripts/client-core-assets.sh services/rooms/internal/http/client_core_assets
 
 ARG VERSION=dev
 # CGO desactivado -> binario estático apto para distroless/static.
 # `-tags imagen`: sin el núcleo de cliente generado el binario NO compila
 # (internal/http/client_core_embed_imagen.go); publicar-imagen-go.sh lee la etiqueta de aquí.
-RUN CGO_ENABLED=0 GOOS=linux go build \
+RUN --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=linux go build \
     -trimpath -tags imagen \
     -ldflags "-s -w -X git.sytue.eu/sytue/one/services/rooms/internal/config.Version=${VERSION}" \
     -o /out/rooms ./services/rooms/cmd/rooms

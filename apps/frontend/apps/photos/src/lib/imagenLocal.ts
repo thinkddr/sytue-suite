@@ -29,6 +29,12 @@ async function pintar(imagen: Blob, lado: number): Promise<HTMLCanvasElement> {
   }
 }
 
+/** Los píxeles de una imagen, reducida a `lado` como mucho. */
+export async function planoDeImagen(imagen: Blob, lado: number): Promise<ImageData> {
+  const c = await pintar(imagen, lado);
+  return c.getContext('2d')!.getImageData(0, 0, c.width, c.height);
+}
+
 async function comoBlob(c: HTMLCanvasElement, tipo: string, calidad?: number): Promise<Blob> {
   const b = await new Promise<Blob | null>((ok) => c.toBlob(ok, tipo, calidad));
   if (!b) throw new Error('imagen_no_convertida');
@@ -38,6 +44,18 @@ async function comoBlob(c: HTMLCanvasElement, tipo: string, calidad?: number): P
 /** La foto en JPEG con el lado mayor a `lado` como mucho. */
 export const reducir = async (imagen: Blob, lado: number): Promise<Blob> =>
   comoBlob(await pintar(imagen, lado), 'image/jpeg', 0.9);
+
+/**
+ * Lo que se le manda a Sytue AI de una foto de la bóveda (ADR 0098): el mismo tamaño que
+ * la miniatura que mira de las demás, en JPEG y en base64. El original no sale de aquí.
+ */
+export async function imagenParaIA(imagen: Blob): Promise<string> {
+  const bytes = new Uint8Array(await (await reducir(imagen, 512)).arrayBuffer());
+  let binario = '';
+  for (let i = 0; i < bytes.length; i += 8192)
+    binario += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return btoa(binario);
+}
 
 /** «IMG_1.heic» → «IMG_1 (2048).jpg»: el tamaño en el nombre, para no confundirla. */
 export function nombreReducido(nombre: string, lado: number, tipo = 'image/jpeg'): string {

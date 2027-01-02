@@ -74,7 +74,7 @@ func TestLosSubtotalesSumanComoEnLaWeb(t *testing.T) {
 	lz := NuevoLienzo(NuevoLibro())
 	lz.T = nil // las claves tal cual: el rótulo del total sale como su clave
 	for ref, v := range map[Celda]string{
-		{0, 0}: "Zona", {1, 0}: "Ventas", {0, 1}: "N", {1, 1}: "10", {0, 2}: "N", {1, 2}: "20", {0, 3}: "S", {1, 3}: "5",
+		{C: 0, F: 0}: "Zona", {C: 1, F: 0}: "Ventas", {C: 0, F: 1}: "N", {C: 1, F: 1}: "10", {C: 0, F: 2}: "N", {C: 1, F: 2}: "20", {C: 0, F: 3}: "S", {C: 1, F: 3}: "5",
 	} {
 		lz.Libro.CargarEn(0, ref.C, ref.F, v)
 	}
@@ -152,5 +152,32 @@ func TestElCanalonSePintaYSePulsa(t *testing.T) {
 		if lz.Libro.GruposFilas()[0].Collapsed {
 			t.Error("pulsar el «+» no abre el grupo")
 		}
+	}
+}
+
+// TestElResumenPasaAlOtroLado: cada eje por su cuenta, solo si tiene grupos, y se deshace.
+func TestElResumenPasaAlOtroLado(t *testing.T) {
+	l := NuevoLibro()
+	const filas, cols = `{"axis":"row","op":"side"}`, `{"axis":"col","op":"side"}`
+	if cambio, _ := l.Esquema(filas, 0, 0, 0, 0); cambio {
+		t.Error("sin grupos no hay resumen que pasar")
+	}
+	l.Esquema(`{"axis":"row","op":"group"}`, 0, 1, 0, 3)
+	if cambio, _ := l.Esquema(cols, 0, 0, 0, 0); cambio || l.LadoResumen() != nil {
+		t.Error("las columnas no tienen grupos")
+	}
+	l.Esquema(filas, 0, 0, 0, 0)
+	l.Esquema(`{"axis":"col","op":"group"}`, 1, 0, 2, 0)
+	l.Esquema(cols, 0, 0, 0, 0)
+	if d := l.LadoResumen(); !d.Arriba() || !d.Izquierda() {
+		t.Errorf("queda %+v", d)
+	}
+	l.Esquema(filas, 0, 0, 0, 0)
+	if d := l.LadoResumen(); d.Arriba() || !d.Izquierda() {
+		t.Errorf("al volver queda %+v", d)
+	}
+	l.Deshacer()
+	if !l.LadoResumen().Arriba() {
+		t.Error("deshacer no lo devuelve")
 	}
 }

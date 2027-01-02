@@ -6,6 +6,7 @@ package mail
 import (
 	"bytes"
 	"context"
+	"errors"
 	"image"
 	"image/png"
 	"testing"
@@ -22,11 +23,15 @@ import (
 type servicioConLogos struct {
 	*servicioFalso
 	logos   map[string][]byte
+	err     error
 	pedidos []string
 }
 
 func (s *servicioConLogos) SenderLogo(_ context.Context, d string) ([]byte, error) {
 	s.pedidos = append(s.pedidos, d)
+	if s.err != nil {
+		return nil, s.err
+	}
 	if p, ok := s.logos[d]; ok {
 		return p, nil
 	}
@@ -42,28 +47,36 @@ func pngPrueba(t *testing.T) []byte {
 	return b.Bytes()
 }
 
-// TestElLogoSePideUnaVezPorDominioYRepintaAlLlegar: la primera vez no hay logo y se
-// pide; al llegar se repinta UNA vez por tanda; un dominio sin logo no se vuelve a
-// pedir; y en Spam no se pinta ni se pide nada.
+// TestElLogoSePideUnaVezPorDominioYRepintaAlLlegar: normaliza subdominios de empresa al
+// dominio registrable, omite buzones personales sin gastar red, reintenta ante errores
+// transitorios, recuerda 404 (ErrSinLogo) y no pide nada en Spam.
 func TestElLogoSePideUnaVezPorDominioYRepintaAlLlegar(t *testing.T) {
-	s := &servicioConLogos{servicioFalso: servicioDeEjemplo(), logos: map[string][]byte{"corp.vodafone.es": pngPrueba(t)}}
+	s := &servicioConLogos{servicioFalso: servicioDeEjemplo(), logos: map[string][]byte{"vodafone.es": pngPrueba(t)}}
 	s.carpetas = append(s.carpetas, api.Mailbox{ID: "sp", Name: "Junk", Role: "junk"})
 	b, pendientes := buzonDePrueba(t, s)
 	b.Arrancar(context.Background())
 
+	// Error transitorio (sin red / 502): no envenena la caché y al recuperarse carga.
+	s.err = errors.New("temporal")
 	if b.LogoDe("vodafone@corp.vodafone.es") != nil {
-		t.Fatal("la primera vez el logo aún no ha llegado")
+		t.Fatal("con fallo temporal no puede haber logo")
 	}
+	s.err = nil
+
+	if b.LogoDe("vodafone@corp.vodafone.es") != nil {
+		t.Fatal("la primera petición exitosa devuelve nil mientras llega")
+	}
+	// Buzones personales gratuitos: no salen al servidor.
 	b.LogoDe("ana@gmail.com")
-	b.LogoDe("Otra@CORP.vodafone.es")
-	if len(s.pedidos) != 2 || s.pedidos[0] != "corp.vodafone.es" || s.pedidos[1] != "gmail.com" {
-		t.Fatalf("pedidos %q: uno por dominio, en minúsculas", s.pedidos)
+	// Otro subdominio de la misma empresa reutiliza la entrada de vodafone.es.
+	if b.LogoDe("Otra@MAIL.vodafone.es") == nil {
+		t.Fatal("otro subdominio de la misma empresa debe reutilizar el logo ya cargado")
 	}
-	if b.LogoDe("vodafone@corp.vodafone.es") == nil {
-		t.Fatal("el logo llegó y no se devuelve")
-	}
-	if b.LogoDe("ana@gmail.com") != nil || len(s.pedidos) != 2 {
-		t.Fatal("un dominio sin logo no se vuelve a pedir")
+	// Empresa sin logo (404): se pide una sola vez y se recuerda.
+	b.LogoDe("<info@sinlogo.es>")
+	b.LogoDe("soporte@mail.sinlogo.es")
+	if len(s.pedidos) != 3 || s.pedidos[0] != "vodafone.es" || s.pedidos[1] != "vodafone.es" || s.pedidos[2] != "sinlogo.es" {
+		t.Fatalf("pedidos %q: esperaba reintento de vodafone.es + un único pedido de sinlogo.es", s.pedidos)
 	}
 	repintados := 0
 	for _, f := range *pendientes {
@@ -71,12 +84,12 @@ func TestElLogoSePideUnaVezPorDominioYRepintaAlLlegar(t *testing.T) {
 			repintados++
 		}
 	}
-	if repintados < 1 || b.pendienteLogos != true {
+	if repintados < 1 || !b.pendienteLogos {
 		t.Fatalf("el repintado se agrupa: %d esperas, pendiente %v", repintados, b.pendienteLogos)
 	}
 
 	b.ElegirCarpeta(Carpeta{ID: "sp", Rol: "junk"})
-	if b.LogoDe("vodafone@corp.vodafone.es") != nil || b.LogoDe("x@nuevo.com") != nil || len(s.pedidos) != 2 {
+	if b.LogoDe("vodafone@corp.vodafone.es") != nil || b.LogoDe("x@nuevo.com") != nil || len(s.pedidos) != 3 {
 		t.Fatalf("en spam no hay logos ni se piden (pedidos %q)", s.pedidos)
 	}
 }
@@ -116,7 +129,7 @@ func TestLaFechaVaEnLaLineaDelRemitenteYElClipEnLaDelAsunto(t *testing.T) {
 	}
 	clip := r.clip.Objeto().Position()
 	asunto := r.asunto.Position()
-	if clip.X+TallaClip > derecha+0.5 || clip.Y < asunto.Y-4 || clip.Y > asunto.Y+8 {
+	if clip.X+14 > derecha+0.5 || clip.Y < asunto.Y-4 || clip.Y > asunto.Y+8 {
 		t.Errorf("el clip está en %v y el asunto en %v: va a la derecha de su línea", clip, asunto)
 	}
 	if got := AnchoTextoFila(400); derecha-asunto.X-got > 0.5 || got-(derecha-asunto.X) > 0.5 {

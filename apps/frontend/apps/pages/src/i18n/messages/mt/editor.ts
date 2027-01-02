@@ -14,19 +14,19 @@ export const editor = {
   'editor.conflict.cancel': 'Ikkanċella',
   'editor.conflict.overwrite': 'Ikteb fuq',
   'editor.conflict.reload': 'Erġa’ għabbi l-abbozz',
-  'editor.bases.insert': 'Tabella minn Sytue Bases',
+  'editor.bases.insert': 'Tabella minn Sytue Dashboards',
   'editor.bases.desc': 'Ir-rekords ta’ veduta, kif inhuma bħalissa',
-  'editor.bases.title': 'Tabella minn Sytue Bases',
+  'editor.bases.title': 'Tabella minn Sytue Dashboards',
   'editor.bases.prompt':
     'Waħħal it-token ta’ konnessjoni għall-qari biss mogħtija lil Sytue Webs. Id-data ta’ dik il-veduta ssir kontenut tas-sit u tkun pubblika ladarba tiġi ppubblikata.',
   'editor.bases.confirm': 'Ġib il-veduta',
   'editor.bases.invalid':
     'Dik il-konnessjoni mhijiex valida għal Sytue Webs: tista’ tkun revokata, skaduta, jew mogħtija lil prodott jew organizzazzjoni oħra.',
   'editor.bases.large':
-    'Il-veduta ma tidħolx f’tabella tas-sit (massimu ta’ 50 ringiela u 8 kolonni). Ċekkinha f’Sytue Bases.',
+    'Il-veduta ma tidħolx f’tabella tas-sit (massimu ta’ 50 ringiela u 8 kolonni). Ċekkinha f’Sytue Dashboards.',
   'editor.bases.forbidden':
-    'L-amministrazzjoni tal-organizzazzjoni biss tista’ ġġib data minn Sytue Bases f’sit.',
-  'editor.bases.generic': 'Ma setax jinqara minn Sytue Bases. Erġa’ pprova.',
+    'L-amministrazzjoni tal-organizzazzjoni biss tista’ ġġib data minn Sytue Dashboards f’sit.',
+  'editor.bases.generic': 'Ma setax jinqara minn Sytue Dashboards. Erġa’ pprova.',
   'editor.pages.title': 'Paġni tas-sit ({count})',
   'editor.pages.add': 'Żid',
   'editor.pages.new_title': 'Titlu tal-paġna l-ġdida',

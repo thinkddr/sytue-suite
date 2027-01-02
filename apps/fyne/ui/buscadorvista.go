@@ -31,7 +31,7 @@ func NuevoBuscador(marca string) *Entrada {
 // disponible. La ventana es la del lienzo del buscador; sin lienzo, cuenta como ancha.
 func AnchoBuscador(e fyne.CanvasObject, propio, disponible float32) float32 {
 	disponible = max(disponible, 0)
-	if c := lienzoDe(e); c != nil && c.Size().Width > 0 && c.Size().Width < CorteSM {
+	if c := lienzoDe(e); c != nil && AreaUtil(c).Width > 0 && AreaUtil(c).Width < CorteSM {
 		return disponible
 	}
 	return min(propio, disponible)

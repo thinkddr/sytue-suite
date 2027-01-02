@@ -25,4 +25,7 @@ func Ficheros(context.Context) []string { return nil }
 // PonerFicheros no puede en el teléfono ni en el navegador.
 func PonerFicheros(context.Context, []string) error { return ErrNoSePuede }
 
+// PDF no tiene ninguno en el teléfono ni en el navegador.
+func PDF(context.Context) (string, []byte, error) { return "", nil, ErrSinPDF }
+
 func copiarHTML(string, string) error { return ErrNoSePuede }

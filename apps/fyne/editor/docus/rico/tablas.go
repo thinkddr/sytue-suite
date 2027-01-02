@@ -5,7 +5,6 @@ package rico
 
 import (
 	"image/color"
-	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -13,6 +12,8 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 	"golang.org/x/text/language"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Las órdenes de tabla de `canvas/ordenes.ts`: ordenar por una columna, poner la cabecera y
@@ -68,6 +69,7 @@ func (d *Documento) OrdenarTabla(c *Celda, desc bool, tipo TipoDeOrden, cabecera
 	for _, i := range orden {
 		padre.InsertBefore(filas[i], ref)
 	}
+	repartirEstilo(c.Tabla.nodo)
 	return d.primeroDesde(c.nodo)
 }
 
@@ -205,7 +207,7 @@ func (d *Documento) TablaATexto(c *Celda, sep string) (Lugar, bool) {
 }
 
 // reBlancos es el blanco que HTML junta al pintar; el espacio duro no es de esos.
-var reBlancos = regexp.MustCompile(`[ \t\n\f\r]+`)
+var reBlancos = expresion.Perezosa(`[ \t\n\f\r]+`)
 
 // juntarBlancos deja cada racha de blancos del marcado en un espacio: el párrafo tabulado los
 // conserva y se verían.
@@ -376,7 +378,7 @@ func (e *Edicion) partirPor(sep rune) [][]*html.Node {
 		for b > a && blanco(e.runas[b-1]) {
 			b--
 		}
-		out = append(out, construir(e.runas[a:b], e.cadenas[a:b]))
+		out = append(out, construir(duros(e.runas[a:b]), e.cadenas[a:b]))
 		ini = i + 1
 	}
 	return out
@@ -421,6 +423,10 @@ func (t *Tabla) ConSusBordes() bool { return t != nil && declaracion(t.nodo, "bo
 // Propia es la caja que dice el `style` de la celda: sus bordes y su relleno. `rellena` dice
 // si lleva relleno propio.
 func (c *Celda) Propia() (caja Caja, rellena bool) {
-	caja.leer(atributo(c.nodo, "style"), estiloBase.Tamano)
-	return caja, declaracion(c.nodo, "padding") != ""
+	return c.caja(), declaracion(c.nodo, "padding") != ""
+}
+
+func (c *Celda) caja() (out Caja) {
+	out.leer(atributo(c.nodo, "style"), estiloBase.Tamano)
+	return out
 }

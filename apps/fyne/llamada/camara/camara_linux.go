@@ -130,6 +130,7 @@ type fuenteV4L2 struct {
 	formato uint32
 	ancho   int
 	alto    int
+	paso    int
 	cerrada bool
 }
 
@@ -151,6 +152,10 @@ func abrir(p Pedido) (Fuente, error) {
 	}
 	f := &fuenteV4L2{fd: fd}
 	if err := f.preparar(p); err != nil {
+		for _, m := range f.mapas {
+			_ = unix.Munmap(m)
+		}
+		f.mapas = nil
 		_ = unix.Close(fd)
 		return nil, err
 	}
@@ -171,7 +176,7 @@ func (f *fuenteV4L2) preparar(p Pedido) error {
 	if fmtv.Pix.PixelFormat != fourccYUYV && fmtv.Pix.PixelFormat != fourccMJPEG {
 		return fmt.Errorf("%w: ni YUYV ni MJPEG", ErrSinCamara)
 	}
-	f.formato, f.ancho, f.alto = fmtv.Pix.PixelFormat, int(fmtv.Pix.Width), int(fmtv.Pix.Height)
+	f.formato, f.ancho, f.alto, f.paso = fmtv.Pix.PixelFormat, int(fmtv.Pix.Width), int(fmtv.Pix.Height), int(fmtv.Pix.BytesPerLine)
 	if p.Fotogramas > 0 {
 		parm := v4l2StreamParm{Type: tipoCaptura, Numerator: 1, Denominator: uint32(p.Fotogramas)} //nolint:gosec // G115
 		_ = ioctl(f.fd, vidiocSParm, unsafe.Pointer(&parm))                                        // una petición: si no la admite, la suya
@@ -220,8 +225,17 @@ func (f *fuenteV4L2) Leer() (*image.YCbCr, bool) {
 		return nil, false
 	}
 	if f.formato == fourccYUYV {
-		if len(ultimo) < f.ancho*f.alto*2 {
+		fila := f.ancho * 2
+		paso := max(f.paso, fila)
+		if len(ultimo) < paso*f.alto {
 			return nil, false
+		}
+		if paso > fila {
+			compacto := make([]byte, fila*f.alto)
+			for y := range f.alto {
+				copy(compacto[y*fila:(y+1)*fila], ultimo[y*paso:y*paso+fila])
+			}
+			ultimo = compacto
 		}
 		return DeYUYV(ultimo, f.ancho, f.alto), true
 	}

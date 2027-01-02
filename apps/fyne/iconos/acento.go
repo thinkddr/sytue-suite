@@ -6,9 +6,10 @@ package iconos
 import (
 	"encoding/xml"
 	"math"
-	"regexp"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Qué se rellena de un glifo: el espejo de `subtrazosCerrados` y de `contorno` de
@@ -17,7 +18,7 @@ import (
 // acento. `TestLoQueSeRellenaEsLoDeLaWeb` pasa los mismos casos que el test de allí.
 
 // inicioSub es el `M x y` (o `m dx dy`) con el que empieza cada subtrazo.
-var inicioSub = regexp.MustCompile(`^([Mm])\s*(` + numeroSub + `)[\s,]*(` + numeroSub + `)[\s,]*`)
+var inicioSub = expresion.Perezosa(`^([Mm])\s*(` + numeroSub + `)[\s,]*(` + numeroSub + `)[\s,]*`)
 
 const numeroSub = `[-+]?(?:\d*\.\d+|\d+)`
 
@@ -92,7 +93,7 @@ func partirEnM(d string) []string {
 const radioPunto = 1.25
 
 // unPunto es un subtrazo que es solo un punto: `M x y h.01`.
-var unPunto = regexp.MustCompile(`^M\s*(` + numeroSub + `)[\s,]*(` + numeroSub + `)\s*h\.01$`)
+var unPunto = expresion.Perezosa(`^M\s*(` + numeroSub + `)[\s,]*(` + numeroSub + `)\s*h\.01$`)
 
 // puntos es `puntos` de Glifo.tsx: los puntos de un `d` —los de «…», las viñetas— como
 // círculos, para pintarlos macizos. Con el trazo de 1,5 px un tramo de longitud cero se

@@ -1,15 +1,18 @@
-Kanali, poruke i timski videopozivi na jednom mjestu.
+Šifrirani kanali, poruke i timski videopozivi na jednom mjestu.
 
-• Kanali po timu ili projektu.
-• Videopoziv ugrađen u svaki kanal.
-• Spominjanja i obavijesti objedinjeni u cijelom paketu.
-• Javni i privatni kanali u kategorijama; izravne poruke i grupe.
-• Niti, reakcije, spominjanja, prikvačene i spremljene poruke te skice.
-• Oblikovanje trakom „Aa” i prečacima: podebljano, kurziv, kod, citati, popisi i poveznice.
-• Privici, slike, GIF-ovi i prilagođeni emotikoni; datoteke iz Drivea.
-• Zakazani sastanci i poveznice za pozivnice.
+• Sveobuhvatno šifrirani kanali, izravne poruke i razgovori među organizacijama.
+• Videopozivi i glasovne poruke ugrađeni u svaki kanal.
+• Spominjanja, podsjetnici, spremljeni odgovori i objedinjene obavijesti paketa.
+• Javni i privatni kanali u kategorijama, izravne poruke, grupe i razgovori među organizacijama putem globalnog @korisničkog imena.
+• Sveobuhvatno šifrirane poruke na uređajima putem Matrixa, automatski otključane Sytue ID-om, uz automatski oporavak ključeva i čitanje bez interneta pri ponovnom povezivanju.
+• Niti, reakcije, citati, spominjanja, prikvačene i spremljene poruke, spremljeni odgovori, skice, podsjetnici, višestruki odabir i poništavanje brisanja.
+• Oblikovanje trakom „Aa” i prečacima: podebljano, kurziv, kod, citati, popisi, poveznice na #kanale i web-adrese.
+• Privici, slike sa zumiranjem, GIF-ovi i vlastiti emotikoni; dijelite datoteke iz Drivea ili spremajte šifrirane privitke izravno u Drive.
+• Zakazani sastanci, poveznice za pozivnice i vanjske veze (uključujući poveznice Google Meeta).
 • Botovi, webhookovi i integracije s drugim alatima.
-• Prisutnost i prilagođeni status; postavke obavijesti po kanalu.
-• Stvarno vrijeme preko WebSocketa, s ponovnim povezivanjem i bez izgubljenih poruka.
+• Kartice osoba (status, e-pošta, lokalno vrijeme, poruka, poziv), prisutnost, vlastiti status, obavijesti po kanalu, skriveni pretpregledi i postavke zvuka po uređaju.
+• Filtar kanala s nepročitanim porukama, zaseban prikaz Spominjanja i skok na bilo koji datum.
+• Stvarno vrijeme preko WebSocketa, s brzim ponovnim povezivanjem bez izgubljenih poruka.
+• Potpune izvorne aplikacije za računalo i mobitel sa sistemskim obavijestima.
 
 Šifrirano u prijenosu (TLS 1.3). Infrastruktura Sytuea nalazi se u EU-u. Lokacija vanjskih usluga ovisi o njihovu pružatelju.

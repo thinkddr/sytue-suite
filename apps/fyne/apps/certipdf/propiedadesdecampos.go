@@ -119,7 +119,7 @@ func separadoresDe(l i18n.Locale) int {
 // fechaDe es la fecha con cifras de cada idioma, la que da `Intl.DateTimeFormat`.
 func fechaDe(l i18n.Locale) string {
 	partes, entre := []string{"dd", "mm", "yyyy"}, "/"
-	switch l {
+	switch l { //nolint:exhaustive // `i18n.Default` es «en», que está; los demás llevan día, mes y año con barras
 	case "bg", "da", "de", "et", "fi", "is", "lv", "nb", "pl", "ro":
 		entre = "."
 	case "cs", "hr", "sk", "sl":

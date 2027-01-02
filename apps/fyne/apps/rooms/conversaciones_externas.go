@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,15 +17,23 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
-	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
+	"git.sytue.eu/sytue/one/apps/nucleo/cuentas/chat"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
 var proveedoresConversaciones = []struct{ id, nombre string }{
-	{"slack", "Slack"}, {"microsoft-teams", "Microsoft Teams"}, {"google-chat", "Google Chat"},
+	{"slack", "Slack"}, {"microsoft-teams", "Microsoft Teams"}, {"google-chat", "Google Chat"}, {"zoom", "Zoom"},
 }
 
 type conversacionExterna struct {
+	ayudaZoom                                                                  bool
+	servicioAviso                                                              string
+	archivos                                                                   []api.ArchivoFormulario
+	accesoCanales                                                              map[string]bool
+	video                                                                      bool
+	seleccion                                                                  api.ExternalChannelSelection
+	editarCanales                                                              *api.ExternalChannelSelection
+	libreta                                                                    libretaExterna
 	sa                                                                         *Sala
 	ctx                                                                        context.Context
 	cancel                                                                     context.CancelFunc
@@ -49,7 +58,7 @@ type conversacionExterna struct {
 	inciertasMeet                                                              map[string]bool
 	generacionMeet                                                             string
 	entrada                                                                    *ui.AreaTexto
-	enviarBoton                                                                *ui.Boton
+	enviarBoton, volverBoton                                                   *ui.Boton
 	version                                                                    uint64
 	siguienteLectura                                                           time.Time
 	temporizador                                                               *time.Timer
@@ -59,6 +68,35 @@ type conversacionExterna struct {
 // members. Provider text lives only in this dialog's RAM, outside native Rooms
 // messages, encrypted drafts, forwarding, search and notification bridges.
 func (sa *Sala) AbrirConversacionesExternas() {
+	ctx := sa.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	sa.abrirServicioExterno(ctx, "")
+}
+
+func (sa *Sala) AbrirServicioPorEnlace(destino api.DestinoServicioRooms) {
+	id := destino.Servicio
+	nombre := nombreServicioExterno(id)
+	if nombre == "" {
+		return
+	}
+	if !sa.arrancada {
+		sa.servicioPorEnlace = destino
+		return
+	}
+	if destino.Organizacion != "" && destino.Organizacion != sa.org() {
+		return
+	}
+	// Un aviso no cancela un consentimiento, un envío ni un borrador abierto.
+	if sa.cerrarConexionApps != nil {
+		sa.P.Avisar(ui.AvisoInfo, nombre+" · "+sa.P.T.T("notify.newMessage", nil))
+		return
+	}
+	sa.abrirServicioExterno(sa.ctx, id)
+}
+
+func (sa *Sala) abrirServicioExterno(ctx context.Context, id string) {
 	lienzo := fyne.CurrentApp().Driver().CanvasForObject(sa.P.Objeto())
 	if sa.CuentasApps == nil || lienzo == nil {
 		sa.P.Avisar(ui.AvisoPeligro, sa.P.T.T("appConnection.unavailable", nil))
@@ -67,12 +105,8 @@ func (sa *Sala) AbrirConversacionesExternas() {
 	if sa.cerrarConexionApps != nil {
 		sa.cerrarConexionApps()
 	}
-	ctx := sa.ctx
-	if ctx == nil {
-		ctx = context.Background()
-	}
 	ctx, cancel := context.WithCancel(ctx)
-	c := &conversacionExterna{sa: sa, ctx: ctx, cancel: cancel, lienzo: lienzo, proveedor: "slack", cargando: true}
+	c := &conversacionExterna{sa: sa, servicioAviso: id, ctx: ctx, cancel: cancel, lienzo: lienzo, proveedor: "slack", cargando: true}
 	if sa.GeneracionSesion != nil {
 		c.generacionMeet = sa.GeneracionSesion()
 	}
@@ -102,6 +136,7 @@ func (c *conversacionExterna) cerrar() {
 	c.entrada.PonerTexto("")
 	clear(c.mensajes)
 	clear(c.canales)
+	c.libreta = libretaExterna{}
 	c.mensajes, c.canales, c.cuentas.Items = nil, nil, nil
 	c.cuerpo.RemoveAll()
 	c.sa.cerrarConexionApps = nil
@@ -109,8 +144,12 @@ func (c *conversacionExterna) cerrar() {
 }
 
 func (c *conversacionExterna) nombre() string {
+	return nombreServicioExterno(c.proveedor)
+}
+
+func nombreServicioExterno(id string) string {
 	for _, p := range proveedoresConversaciones {
-		if p.id == c.proveedor {
+		if p.id == id {
 			return p.nombre
 		}
 	}
@@ -149,16 +188,25 @@ func (c *conversacionExterna) disponible() bool {
 	return estado.Available && !estado.DisabledByOrg
 }
 
-func nombreCuentaExterna(a api.ExternalChatAccount) string {
+func (c *conversacionExterna) nombreCuentaExterna(a api.ExternalChatAccount) string {
 	nombre := a.Name
 	if nombre == "" {
 		nombre = a.Provider
 	}
 	if a.WorkspaceName != "" {
-		return nombre + " · " + a.WorkspaceName
+		nombre += " · " + a.WorkspaceName
 	}
-	if a.AccountID != "" {
-		return nombre + " · " + a.AccountID
+	total, posicion := 0, 0
+	for _, item := range c.cuentas.Items {
+		if !item.PendingConsent && item.Provider == a.Provider && item.WorkspaceName == a.WorkspaceName && item.Name == a.Name {
+			total++
+			if item.InstanceID == a.InstanceID {
+				posicion = total
+			}
+		}
+	}
+	if total > 1 && posicion > 0 {
+		return nombre + " · " + strconv.Itoa(posicion)
 	}
 	return nombre
 }
@@ -179,6 +227,9 @@ func (c *conversacionExterna) cargarCuentas(instancia string) {
 		} else {
 			c.cuentas = datos
 			c.reconciliarMeet()
+			if c.abrirAviso() {
+				return
+			}
 			if c.esperada != "" {
 				for _, cuenta := range datos.Items {
 					if cuenta.InstanceID == c.esperada && cuenta.Provider == c.proveedor && cuenta.Connected {
@@ -192,6 +243,25 @@ func (c *conversacionExterna) cargarCuentas(instancia string) {
 		}
 		c.pintar()
 	})
+}
+
+func (c *conversacionExterna) abrirAviso() bool {
+	id := c.servicioAviso
+	c.servicioAviso = ""
+	if id == "" || c.estadoProveedor(id).DisabledByOrg {
+		return false
+	}
+	var cuentas []string
+	for _, a := range c.cuentas.Items {
+		if a.Connected && a.Provider == id {
+			cuentas = append(cuentas, a.InstanceID)
+		}
+	}
+	if len(cuentas) == 0 {
+		return false
+	}
+	c.elegirConversaciones(id, cuentas)
+	return true
 }
 
 func (c *conversacionExterna) autorizar() {
@@ -208,6 +278,10 @@ func (c *conversacionExterna) autorizarNueva() {
 }
 
 func (c *conversacionExterna) autorizarCuenta(instancia string) {
+	c.consentirCuenta(instancia, false)
+}
+
+func (c *conversacionExterna) consentirCuenta(instancia string, canales bool) {
 	if c.ocupado || c.sa.AutorizarConversaciones == nil || !c.disponible() {
 		return
 	}
@@ -215,6 +289,9 @@ func (c *conversacionExterna) autorizarCuenta(instancia string) {
 	c.pintar()
 	proveedor := c.proveedor
 	pedirEn(c.ctx, c.sa, func(ctx context.Context) (string, error) {
+		if canales {
+			return c.sa.AutorizarCanalesTeams(ctx, instancia)
+		}
 		return c.sa.AutorizarConversaciones(ctx, proveedor, instancia)
 	}, func(id string, err error) {
 		if c.cerrado {
@@ -249,6 +326,9 @@ func (c *conversacionExterna) cargarCanales(mas bool) {
 		cursor = c.cursorCanales
 	} else {
 		c.canales, c.cursorCanales, c.remoto = nil, "", ""
+		c.seleccion = api.ExternalChannelSelection{All: true}
+		c.filtro = ""
+		c.editarCanales = nil
 	}
 	c.paso, c.ocupado, c.errorClave = 2, true, ""
 	c.pintar()
@@ -260,21 +340,39 @@ func (c *conversacionExterna) cargarCanales(mas bool) {
 			return
 		}
 		c.ocupado = false
+		if instancia != c.instancia {
+			return
+		}
+		if !mas {
+			if c.accesoCanales == nil {
+				c.accesoCanales = make(map[string]bool)
+			}
+			c.accesoCanales[instancia] = err == nil
+		}
 		if err != nil {
-			c.errorClave = "appConnection.failed"
+			if mas {
+				c.errorClave = "appConnection.failed"
+			}
 		} else {
-			for _, item := range datos.Items {
-				if !slices.ContainsFunc(c.canales, func(x api.ExternalChatChannel) bool { return x.ID == item.ID }) {
-					c.canales = append(c.canales, item)
-				}
-			}
-			c.cursorCanales = datos.NextCursor
-			if len(c.canales) == 1 {
-				c.remoto = c.canales[0].ID
-			}
+			c.incorporarCanales(datos, mas)
 		}
 		c.pintar()
 	})
+}
+
+func (c *conversacionExterna) incorporarCanales(datos api.ExternalChatChannels, mas bool) {
+	if !mas && datos.Selection != nil {
+		c.seleccion = *datos.Selection
+	}
+	for _, item := range datos.Items {
+		if !slices.ContainsFunc(c.canales, func(x api.ExternalChatChannel) bool { return x.ID == item.ID }) {
+			c.canales = append(c.canales, item)
+		}
+	}
+	c.cursorCanales = datos.NextCursor
+	if len(c.canales) == 1 {
+		c.remoto = c.canales[0].ID
+	}
 }
 
 func (c *conversacionExterna) avanzar() {
@@ -295,7 +393,7 @@ func (c *conversacionExterna) avanzar() {
 			c.cargarCuentas("")
 		} else if cuenta := c.cuenta(); cuenta != nil && cuenta.Connected {
 			c.cargarCanales(false)
-		} else {
+		} else if c.requiereConsentimiento() {
 			c.autorizar()
 		}
 	case 2:
@@ -318,6 +416,8 @@ func (c *conversacionExterna) irAtras() {
 	if c.ocupado || c.cargando || c.paso <= 0 {
 		return
 	}
+	c.editarCanales = nil
+	c.libreta = libretaExterna{}
 	c.paso--
 	c.errorClave = ""
 	c.pintar()
@@ -343,9 +443,15 @@ func (c *conversacionExterna) pintar() {
 	}
 	t := c.sa.P.T
 	titulos := []string{t.T("appConnection.choose", nil), t.T("appConnection.authorize", nil), t.T("appConnection.channels", nil), t.T("appConnection.review", nil)}
+	if c.paso < 3 {
+		titulos = titulos[:3]
+	}
 	pasos := ui.NuevosPasos(titulos...)
 	pasos.Actual, pasos.Ventana = c.paso, c.lienzo.Size().Width
-	hijos := []fyne.CanvasObject{pasos, ui.NuevoRotulo(titulos[c.paso], tema.TextoLG, ui.SemiNegrita, "text")}
+	hijos := []fyne.CanvasObject{}
+	if c.paso > 0 {
+		hijos = append(hijos, pasos, container.NewBorder(nil, nil, avatarServicio(c.nombre()), nil, ui.NuevoRotulo(c.nombre(), tema.TextoLG, ui.SemiNegrita, "text")))
+	}
 	if c.errorClave != "" {
 		hijos = append(hijos, c.texto(t.T(c.errorClave, nil)), c.boton("action.retry", func() {
 			switch {
@@ -365,9 +471,19 @@ func (c *conversacionExterna) pintar() {
 	}
 	c.cuerpo.Objects = hijos
 	c.cuerpo.Refresh()
+	c.pie.Objects = c.accionesPaso()
+	c.pie.Refresh()
+	c.d.Refresh()
+}
+
+func (c *conversacionExterna) accionesPaso() []fyne.CanvasObject {
+	t := c.sa.P.T
 	cancelar := c.boton("action.cancel", c.cerrar)
 	cancelar.Inerte = false
 	botones := []fyne.CanvasObject{cancelar, layout.NewSpacer()}
+	if c.video {
+		botones = append(botones, c.boton("action.back", func() { c.video = false; c.libreta = libretaExterna{}; c.pintar() }))
+	}
 	if c.paso > 0 {
 		botones = append(botones, c.boton("action.back", c.irAtras))
 	}
@@ -376,7 +492,7 @@ func (c *conversacionExterna) pintar() {
 		clave = "external.open"
 	}
 	siguiente := c.boton(clave, c.avanzar)
-	siguiente.Inerte = siguiente.Inerte || c.estadoProveedor(c.proveedor).DisabledByOrg
+	siguiente.Inerte = siguiente.Inerte || c.estadoProveedor(c.proveedor).DisabledByOrg || c.faltaElegirCuenta()
 	if c.paso == 1 && c.esperada != "" {
 		siguiente.Texto = t.T("action.retry", nil)
 	}
@@ -387,15 +503,24 @@ func (c *conversacionExterna) pintar() {
 	if c.paso >= 2 {
 		siguiente.Inerte = siguiente.Inerte || c.canal() == nil
 	}
-	botones = append(botones, siguiente)
-	c.pie.Objects = botones
-	c.pie.Refresh()
-	c.d.Refresh()
+	if c.paso == 1 || c.paso == 3 {
+		botones = append(botones, siguiente.Con(ui.Primario, ui.TallaSM))
+	}
+	return botones
+}
+
+// Si hay cuentas, solo «Añadir cuenta» puede iniciar otra conexión.
+// Un primer consentimiento o reintentar un alta explícita siguen siendo válidos.
+func (c *conversacionExterna) faltaElegirCuenta() bool {
+	return c.paso == 1 && c.esperada == "" && c.pendiente == "" && c.cuenta() == nil &&
+		slices.ContainsFunc(c.cuentas.Items, func(a api.ExternalChatAccount) bool {
+			return a.Provider == c.proveedor && !a.PendingConsent && a.InstanceID != ""
+		})
 }
 
 func (c *conversacionExterna) requiereConsentimiento() bool {
 	cuenta := c.cuenta()
-	return c.paso == 1 && c.esperada == "" && (cuenta == nil || !cuenta.Connected)
+	return c.paso == 1 && c.esperada == "" && !c.faltaElegirCuenta() && (cuenta == nil || !cuenta.Connected)
 }
 
 func (c *conversacionExterna) pasoContenido() []fyne.CanvasObject {
@@ -403,80 +528,107 @@ func (c *conversacionExterna) pasoContenido() []fyne.CanvasObject {
 	hijos := []fyne.CanvasObject{}
 	switch c.paso {
 	case 0:
-		hijos = append(hijos, c.texto(t.T("external.body", nil)))
-		for _, p := range proveedoresConversaciones {
-			descripcion := ""
-			if c.estadoProveedor(p.id).DisabledByOrg {
-				descripcion = t.T("app.disabled", nil)
-			}
-			tarjeta := ui.NuevaTarjetaEleccion(p.nombre, descripcion, func() { c.proveedor, c.instancia, c.esperada, c.pendiente = p.id, "", "", ""; c.pintar() })
-			tarjeta.Elegida, tarjeta.Inerte, tarjeta.Ancho = c.proveedor == p.id, c.ocupado, max(180, min(520, c.lienzo.Size().Width-48))
-			hijos = append(hijos, tarjeta)
+		if c.video {
+			return c.bloqueMeet()
 		}
-		hijos = append(hijos, c.bloqueMeet()...)
+		return c.serviciosExternos()
 	case 1:
-		hijos = append(hijos, c.texto(t.T("appConnection.authorizeBody", i18n.Vars{"provider": c.nombre()})))
-		for _, cuenta := range c.cuentas.Items {
-			if cuenta.Provider != c.proveedor {
-				continue
-			}
-			tarjeta := ui.NuevaTarjetaEleccion(nombreCuentaExterna(cuenta), "", func() { c.instancia, c.esperada, c.pendiente = cuenta.InstanceID, "", ""; c.pintar() })
-			tarjeta.Elegida, tarjeta.Inerte, tarjeta.Ancho = cuenta.InstanceID == c.instancia, c.ocupado, max(180, min(520, c.lienzo.Size().Width-48))
-			hijos = append(hijos, tarjeta)
-		}
-		agregar := c.boton("external.addAccount", c.autorizarNueva)
-		agregar.Inerte = agregar.Inerte || !c.disponible() || c.sa.AutorizarConversaciones == nil
-		hijos = append(hijos, agregar)
-		if c.cuenta() != nil {
-			hijos = append(hijos, c.boton("integrations.bridgeDisconnect", c.confirmarDesconexion))
-		}
-		if c.estadoProveedor(c.proveedor).DisabledByOrg {
-			hijos = append(hijos, c.texto(t.T("app.disabled", nil)))
-		} else if !c.disponible() {
-			hijos = append(hijos, c.texto(t.T("external.unavailable", i18n.Vars{"provider": c.nombre()})))
-		}
+		return c.pasoCuentas()
 	case 2:
-		entrada := ui.NuevaEntrada(t.T("browse.searchPlaceholder", nil))
-		entrada.PonerTexto(c.filtro)
-		seleccion := container.New(ui.Columna{}, c.selectorCanal())
-		entrada.AlCambiar(func(s string) {
-			c.filtro = s
-			seleccion.Objects = []fyne.CanvasObject{c.selectorCanal()}
-			seleccion.Refresh()
-		})
-		hijos = append(hijos, campoCon(t.T("browse.searchPlaceholder", nil), entrada, ""), seleccion)
-		if c.cursorCanales != "" {
-			hijos = append(hijos, c.boton("action.loadMore", func() { c.cargarCanales(true) }))
-		}
-		if len(c.canales) == 0 && !c.ocupado {
-			hijos = append(hijos, c.texto(t.T("sidebar.noChannelsYet", nil)))
-		}
+		return c.pasoCanales()
 	case 3:
 		if cuenta, canal := c.cuenta(), c.canal(); cuenta != nil && canal != nil {
-			hijos = append(hijos, c.texto(nombreCuentaExterna(*cuenta)), c.texto(canal.Name), c.texto(t.T("external.protection", i18n.Vars{"provider": c.nombre()})))
+			hijos = append(hijos, c.texto(c.nombreCuentaExterna(*cuenta)), c.texto(canal.Name), c.texto(t.T("external.protection", i18n.Vars{"provider": c.nombre()})))
 		}
 	}
 	return hijos
 }
 
-func (c *conversacionExterna) selectorCanal() fyne.CanvasObject {
+func (c *conversacionExterna) pasoCanales() []fyne.CanvasObject {
 	t := c.sa.P.T
-	opciones := []string{""}
-	nombres := map[string]string{"": t.T("appConnection.chooseChannel", nil)}
-	for _, canal := range c.canales {
-		if c.filtro == "" || buscar.Contiene(canal.Name, c.filtro) {
-			opciones = append(opciones, canal.ID)
-			nombres[canal.ID] = canal.Name
+	var hijos []fyne.CanvasObject
+	if c.editarCanales == nil {
+		hijos = append(hijos, c.contactos(c.instancia, false)...)
+		if c.proveedor == "zoom" {
+			hijos = append(hijos, c.guiaZoom()...)
+		}
+		if c.proveedor == "microsoft-teams" && c.sa.AutorizarCanalesTeams != nil && slices.ContainsFunc(c.canales, func(ch api.ExternalChatChannel) bool { return ch.Kind == "channel" && !ch.Capabilities.Read }) {
+			hijos = append(hijos, c.boton("external.readChannels", func() { c.consentirCuenta(c.instancia, true) }))
 		}
 	}
-	selector := selectorDe(opciones, func(id string) string { return nombres[id] }, c.remoto, func(id string) { c.remoto = id; c.pintar() })
-	selector.Rotulo = t.T("appConnection.destination", i18n.Vars{"provider": c.nombre()})
-	return campoCon(selector.Rotulo, selector, "")
+	if ok, comprobada := c.accesoCanales[c.instancia]; comprobada && !ok {
+		if c.ocupado {
+			return append(hijos, c.texto(t.T("state.loading", nil)))
+		}
+		hijos = append(hijos, c.texto(t.T("external.chatUnavailable", i18n.Vars{"provider": c.nombre()})), c.boton("action.retry", func() { c.cargarCanales(false) }))
+		if c.disponible() && c.sa.AutorizarConversaciones != nil {
+			hijos = append(hijos, c.boton("external.addAccount", c.autorizarNueva))
+		}
+		return hijos
+	}
+	hijos = append(hijos, c.editarSeleccion()...)
+	entrada := ui.NuevaEntrada(t.T("browse.searchPlaceholder", nil))
+	entrada.PonerTexto(c.filtro)
+	seleccion := container.New(ui.Columna{}, c.selectorCanal())
+	entrada.AlCambiar(func(s string) {
+		c.filtro = s
+		seleccion.Objects = []fyne.CanvasObject{c.selectorCanal()}
+		seleccion.Refresh()
+	})
+	hijos = append(hijos, campoCon(t.T("browse.searchPlaceholder", nil), entrada, ""), seleccion)
+	if c.cursorCanales != "" {
+		hijos = append(hijos, c.boton("action.loadMore", func() { c.cargarCanales(true) }))
+	}
+	if len(c.canales) == 0 && !c.ocupado {
+		hijos = append(hijos, c.texto(t.T("sidebar.noChannelsYet", nil)))
+	}
+	return hijos
+}
+
+func (c *conversacionExterna) pasoCuentas() []fyne.CanvasObject {
+	t := c.sa.P.T
+	hijos := make([]fyne.CanvasObject, 1, len(c.cuentas.Items)+4)
+	hijos[0] = c.texto(t.T("appConnection.authorizeBody", i18n.Vars{"provider": c.nombre()}))
+	if c.proveedor == "zoom" {
+		hijos = append(hijos, c.texto(t.T("external.zoom.body", nil)))
+		hijos = append(hijos, c.guiaZoom()...)
+	}
+	hayCuentas := false
+	for _, cuenta := range c.cuentas.Items {
+		if cuenta.Provider != c.proveedor || cuenta.PendingConsent {
+			continue
+		}
+		hayCuentas = true
+		detalle := ""
+		if ok, comprobada := c.accesoCanales[cuenta.InstanceID]; comprobada && !ok {
+			detalle = t.T("appConnection.review", nil)
+		}
+		tarjeta := ui.NuevaTarjetaEleccion(c.nombreCuentaExterna(cuenta), detalle, func() {
+			c.instancia, c.esperada, c.pendiente = cuenta.InstanceID, "", ""
+			c.pintar()
+		})
+		tarjeta.Elegida, tarjeta.Inerte, tarjeta.Ancho = cuenta.InstanceID == c.instancia, c.ocupado, max(180, min(520, c.lienzo.Size().Width-48))
+		hijos = append(hijos, tarjeta)
+	}
+	if hayCuentas {
+		agregar := c.boton("external.addAccount", c.autorizarNueva)
+		agregar.Inerte = agregar.Inerte || !c.disponible() || c.sa.AutorizarConversaciones == nil
+		hijos = append(hijos, agregar)
+	}
+	if cuenta := c.cuenta(); cuenta != nil && !cuenta.PendingConsent {
+		hijos = append(hijos, c.boton("integrations.bridgeDisconnect", c.confirmarDesconexion))
+	}
+	if c.estadoProveedor(c.proveedor).DisabledByOrg {
+		hijos = append(hijos, c.texto(t.T("app.disabled", nil)))
+	} else if !c.disponible() {
+		hijos = append(hijos, c.texto(t.T("external.unavailable", i18n.Vars{"provider": c.nombre()})))
+	}
+	return hijos
 }
 
 func (c *conversacionExterna) confirmarDesconexion() {
 	cuenta := c.cuenta()
-	if c.ocupado || cuenta == nil {
+	if c.ocupado || cuenta == nil || cuenta.PendingConsent {
 		return
 	}
 	id := cuenta.InstanceID
@@ -512,9 +664,10 @@ func (c *conversacionExterna) escribir() {
 		return
 	}
 	texto := strings.TrimSpace(c.entrada.Texto())
-	if texto == "" || len([]rune(texto)) > 40000 {
+	if texto == "" && len(c.archivos) == 0 || len(c.archivos) > 0 && (!c.capacidades.Attachments || c.edicion != "") || len([]rune(texto)) > 40000 {
 		return
 	}
+	archivos := slices.Clone(c.archivos)
 	instancia, remoto, hilo, edicion := c.instancia, c.remoto, c.hilo, c.edicion
 	c.ocupado, c.errorClave = true, ""
 	c.pintar()
@@ -522,8 +675,11 @@ func (c *conversacionExterna) escribir() {
 		if edicion != "" {
 			return api.ExternalChatMessage{}, c.sa.CuentasApps.ExternalChatAction(ctx, instancia, api.ExternalChatAction{Action: "edit", RemoteID: remoto, MessageID: edicion, ThreadID: hilo, Text: texto})
 		}
+		if len(archivos) > 0 {
+			return c.sa.CuentasApps.ExternalChatUpload(ctx, instancia, api.ExternalChatWrite{RemoteID: remoto, ThreadID: hilo, Text: texto}, archivos)
+		}
 		return c.sa.CuentasApps.ExternalChatSend(ctx, instancia, api.ExternalChatWrite{RemoteID: remoto, Text: texto, ThreadID: hilo})
-	}, func(_ api.ExternalChatMessage, err error) {
+	}, func(sent api.ExternalChatMessage, err error) {
 		if c.cerrado {
 			return
 		}
@@ -535,6 +691,10 @@ func (c *conversacionExterna) escribir() {
 			c.pintar()
 			return
 		}
+		if !c.capacidades.Read && sent.ID != "" {
+			c.mensajes = append(c.mensajes, sent)
+		}
+		c.archivos = nil
 		c.entrada.PonerTexto("")
 		c.edicion = ""
 		c.leer(false, true)
@@ -575,6 +735,11 @@ func (c *conversacionExterna) programarLectura() {
 	c.temporizador = time.AfterFunc(demora, func() {
 		fyne.Do(func() {
 			if !c.cerrado && c.ctx.Err() == nil {
+				if c.sa.enFondo {
+					// En segundo plano los avisos consultan solo actividad.
+					c.programarLectura()
+					return
+				}
 				c.leer(false, false)
 			}
 		})
@@ -664,7 +829,7 @@ func mezclarMensajesExternos(anteriores, nuevos []api.ExternalChatMessage, mas, 
 }
 
 func (c *conversacionExterna) abrirHilo(id string) {
-	if c.ocupado || c.cargando || c.incierto {
+	if c.ocupado || c.cargando || c.incierto || len(c.archivos) > 0 || c.entrada.Texto() != "" {
 		return
 	}
 	c.hilo, c.edicion, c.cursor = id, "", ""
@@ -679,13 +844,17 @@ func (c *conversacionExterna) actualizarEnvio() {
 		return
 	}
 	n := len([]rune(strings.TrimSpace(c.entrada.Texto())))
-	c.enviarBoton.Inerte = c.ocupado || c.cargando || c.incierto || !c.capacidades.Send || n == 0 || n > 40000
+	if c.volverBoton != nil {
+		c.volverBoton.Inerte = c.ocupado || c.cargando || c.incierto || n > 0 || len(c.archivos) > 0
+		c.volverBoton.Refresh()
+	}
+	c.enviarBoton.Inerte = c.ocupado || c.cargando || c.incierto || !c.capacidades.Send || (n == 0 && len(c.archivos) == 0) || n > 40000 || (len(c.archivos) > 0 && !c.capacidades.Attachments)
 	c.enviarBoton.Refresh()
 }
 
 func (c *conversacionExterna) pintarLector() {
 	t := c.sa.P.T
-	hijos := []fyne.CanvasObject{c.texto(t.T("external.protection", i18n.Vars{"provider": c.nombre()}))}
+	hijos := []fyne.CanvasObject{container.NewBorder(nil, nil, simboloServicio(c.nombre(), 24), nil, c.texto(t.T("external.protection", i18n.Vars{"provider": c.nombre()})))}
 	if !c.capacidades.Read {
 		hijos = append(hijos, c.texto(t.T("external.sendOnly", i18n.Vars{"provider": c.nombre()})))
 	}
@@ -722,6 +891,7 @@ func (c *conversacionExterna) pintarLector() {
 	c.entrada.Inerte(c.ocupado || c.cargando || c.incierto || !c.capacidades.Send)
 	c.entrada.Refresh()
 	hijos = append(hijos, campoCon(rotulo, c.entrada, ""))
+	hijos = append(hijos, c.adjuntosExternos()...)
 	c.cuerpo.Objects = hijos
 	c.cuerpo.Refresh()
 	clave := "composer.send"
@@ -730,10 +900,9 @@ func (c *conversacionExterna) pintarLector() {
 	}
 	c.enviarBoton = c.boton(clave, c.escribir)
 	c.enviarBoton.Con(ui.Primario, ui.TallaMD)
+	c.volverBoton = c.boton("action.back", c.volverALista)
 	c.actualizarEnvio()
-	cerrar := c.boton("action.close", c.cerrar)
-	cerrar.Inerte = false
-	botones := []fyne.CanvasObject{cerrar, layout.NewSpacer()}
+	botones := []fyne.CanvasObject{c.volverBoton, layout.NewSpacer()}
 	if c.edicion != "" {
 		botones = append(botones, c.boton("action.cancel", func() { c.edicion = ""; c.entrada.PonerTexto(""); c.pintar() }))
 	}
@@ -746,10 +915,26 @@ func (c *conversacionExterna) pintarLector() {
 func (c *conversacionExterna) mensaje(m api.ExternalChatMessage) fyne.CanvasObject {
 	t := c.sa.P.T
 	autor := m.AuthorName
-	if autor == "" {
+	if m.Owned {
+		autor = t.T("meet.you", nil)
+	} else if autor == "" {
 		autor = m.AuthorID
 	}
 	hijos := []fyne.CanvasObject{c.texto(autor + " · " + RotuloFechaCompleta(c.sa.P.Locale, m.CreatedAt.Local())), c.texto(m.Text)}
+	for _, a := range m.Files {
+		hijos = append(hijos, c.archivoRecibido(m, a))
+	}
+	for _, raw := range chat.Invitaciones(m.Text) {
+		hijos = append(hijos, NuevaTarjetaEnlace(c.sa.P.T, api.RoomsUnfurl{URL: raw}, ProveedorDeReunion(raw), nil, func() {
+			if err := api.AbrirFuera(fyne.CurrentApp(), raw); err != nil {
+				c.errorClave = "meetings.joinFailed"
+				c.pintar()
+			}
+		}))
+	}
+	if strings.HasPrefix(m.ID, "upload-") {
+		return container.NewVBox(hijos...)
+	}
 	// Separate rows keep actions reachable at 320 px without horizontal scrolling.
 	if c.capacidades.Threads && c.hilo == "" {
 		b := c.boton("message.replyInThread", func() {
@@ -762,7 +947,7 @@ func (c *conversacionExterna) mensaje(m api.ExternalChatMessage) fyne.CanvasObje
 		b.Inerte = b.Inerte || c.incierto
 		hijos = append(hijos, b)
 	}
-	if m.Owned && c.capacidades.Edit {
+	if m.Owned && c.capacidades.Edit && len(c.archivos) == 0 {
 		b := c.boton("action.edit", func() { c.edicion = m.ID; c.entrada.PonerTexto(m.Text); c.pintar() })
 		b.Inerte = b.Inerte || c.incierto
 		hijos = append(hijos, b)

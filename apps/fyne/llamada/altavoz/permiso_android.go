@@ -19,21 +19,38 @@ static int sytuePedirMicro(uintptr_t envp, uintptr_t ctxp) {
 	JNIEnv *env = (JNIEnv *)envp;
 	jobject ctx = (jobject)ctxp;
 	if ((*env)->PushLocalFrame(env, 16) != 0) { (*env)->ExceptionClear(env); return 2; }
+	jclass cCtx = (*env)->GetObjectClass(env, ctx);
+	if (cCtx == NULL || (*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); (*env)->PopLocalFrame(env, NULL); return 2; }
+	jmethodID mComprobar = (*env)->GetMethodID(env, cCtx, "checkSelfPermission", "(Ljava/lang/String;)I");
+	if (mComprobar == NULL || (*env)->ExceptionCheck(env)) {
+		// Antes de API 23 no existe checkSelfPermission: los permisos se conceden al instalar.
+		(*env)->ExceptionClear(env);
+		(*env)->PopLocalFrame(env, NULL);
+		return 0;
+	}
 	jstring permiso = (*env)->NewStringUTF(env, "android.permission.RECORD_AUDIO");
-	jint concedido = (*env)->CallIntMethod(env, ctx,
-		(*env)->GetMethodID(env, (*env)->GetObjectClass(env, ctx), "checkSelfPermission", "(Ljava/lang/String;)I"),
-		permiso);
+	if (permiso == NULL || (*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); (*env)->PopLocalFrame(env, NULL); return 2; }
+	jint concedido = (*env)->CallIntMethod(env, ctx, mComprobar, permiso);
+	if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); (*env)->PopLocalFrame(env, NULL); return 2; }
 	int r = 0;
 	jclass cActividad = (*env)->FindClass(env, "android/app/Activity");
-	if ((*env)->ExceptionCheck(env)) {
+	if (cActividad == NULL || (*env)->ExceptionCheck(env)) {
 		(*env)->ExceptionClear(env);
 		r = 2;
 	} else if (concedido != 0 && (*env)->IsInstanceOf(env, ctx, cActividad)) {
-		jobjectArray lista = (*env)->NewObjectArray(env, 1, (*env)->FindClass(env, "java/lang/String"), permiso);
-		(*env)->CallVoidMethod(env, ctx,
-			(*env)->GetMethodID(env, cActividad, "requestPermissions", "([Ljava/lang/String;I)V"), lista, 7414);
-		r = (*env)->ExceptionCheck(env) ? 2 : 1;
-		(*env)->ExceptionClear(env);
+		jclass cString = (*env)->FindClass(env, "java/lang/String");
+		jmethodID mPedir = (*env)->GetMethodID(env, cActividad, "requestPermissions", "([Ljava/lang/String;I)V");
+		if (cString == NULL || mPedir == NULL || (*env)->ExceptionCheck(env)) {
+			(*env)->ExceptionClear(env);
+			r = 2;
+		} else {
+			jobjectArray lista = (*env)->NewObjectArray(env, 1, cString, permiso);
+			if (lista != NULL && !(*env)->ExceptionCheck(env)) {
+				(*env)->CallVoidMethod(env, ctx, mPedir, lista, 7414);
+			}
+			r = (*env)->ExceptionCheck(env) ? 2 : 1;
+			(*env)->ExceptionClear(env);
+		}
 	}
 	(*env)->PopLocalFrame(env, NULL);
 	return r;
@@ -51,10 +68,7 @@ import (
 // instalar: sin él AAudio graba silencio sin dar error. La respuesta es asíncrona; si se
 // niega, se entra solo a escuchar, como en la web.
 func PedirMicro() error {
-	if sistema.EnAndroid == nil {
-		return sistema.ErrSinJava
-	}
-	return sistema.EnAndroid(func(_, env, ctx uintptr) error {
+	return sistema.EjecutarEnAndroid(func(_, env, ctx uintptr) error {
 		if C.sytuePedirMicro(C.uintptr_t(env), C.uintptr_t(ctx)) == 2 {
 			return errors.New("altavoz: Android no ha dejado pedir el micrófono")
 		}

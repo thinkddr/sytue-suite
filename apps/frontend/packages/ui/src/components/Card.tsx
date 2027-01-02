@@ -32,11 +32,7 @@ const solidClass: Record<CardTone, string> = {
 };
 
 export interface CardProps extends HTMLAttributes<HTMLDivElement> {
-  /**
-   * Color de grupo del recurso. Pinta la tarjeta con `fill="solid"` y, en la forma
-   * «Marco», siempre que se pase: ahí las tarjetas de recurso son de color pleno
-   * (`.sytue-card-tone`, en tokens/appearance.css). Sin `tone`, la tarjeta es un panel.
-   */
+  /** Color de grupo del recurso: lo pinta `fill="solid"`. */
   tone?: CardTone;
   /**
    * `tinted` (por defecto) es la superficie blanca: el nombre se conserva por los
@@ -59,8 +55,6 @@ export function Card({
   children,
   ...rest
 }: CardProps): JSX.Element {
-  // El relleno y su tinta viajan como variables: la hoja decide si los pinta (Marco).
-  const recurso = tone !== undefined && fill !== 'solid' ? cardTone(tone) : null;
   return (
     <div
       class={cx(
@@ -68,7 +62,7 @@ export function Card({
         // ahí NO baja de su ancho mínimo de contenido salvo que se le diga. Es lo
         // que sacaba el panel de «Organizaciones» fuera de la pantalla hasta en un
         // Pixel 7 (412px): la rejilla medía por la fila más rígida de dentro.
-        'rounded-card marco:max-md:rounded-2xl min-w-0 border',
+        'rounded-card min-w-0 border',
         // Sobre el blanco con sombra la línea es la suave: la sombra ya dibuja el canto.
         // Esos colores van en `.sytue-card` (styles.css, `@layer components`) y NO como
         // utilidades: entre dos utilidades gana la que la hoja emite después, y Tailwind
@@ -78,7 +72,7 @@ export function Card({
         // anterior, cualquier utilidad de quien llama gana (banco de menus-traslucidos).
         fill === 'solid'
           ? cx('border-border', solidClass[tone ?? 'blue'])
-          : cx('sytue-card sytue-glass-surface', recurso?.class),
+          : 'sytue-card sytue-glass-surface',
         // `raised={false}` significa PLANA. Antes daba `--shadow-xs` igualmente,
         // así que la prop mentía en los 11 sitios que la piden plana; y en tema
         // oscuro esa sombra es negro al 6 % sobre grafito: invisible, pero se
@@ -88,33 +82,12 @@ export function Card({
       )}
       role={sectionLabel ? 'region' : undefined}
       aria-label={sectionLabel}
-      style={
-        recurso ? Object.assign({}, typeof style === 'object' ? style : null, recurso.style) : style
-      }
+      style={style}
       {...rest}
     >
       {children}
     </div>
   );
-}
-
-/**
- * Lo que hace de CUALQUIER elemento una tarjeta de recurso: la clase y las dos variables
- * (relleno y su tinta) que la hoja pinta en la forma «Marco» y deja estar en «Carril».
- * `Card` lo usa con su `tone`; lo que no es un `Card` —un enlace, la tesela de una
- * carpeta— lo reparte entre su `class` y su `style`. Dentro de un contenedor
- * `sytue-tiles`, además, esos elementos se disponen como teselas (appearance.css).
- */
-export function cardTone(tone: CardTone): { class: string; style: Record<string, string> } {
-  // `neutral` pinta con la familia grafito, como en `solidClass`.
-  const t = tone === 'neutral' ? 'slate' : tone;
-  return {
-    class: 'sytue-card-tone',
-    style: {
-      '--sytue-card-fill': `var(--sytue-card-solid-${t})`,
-      '--sytue-card-on-fill': `var(--sytue-on-card-solid-${t})`,
-    },
-  };
 }
 
 export interface CardIconProps {
@@ -129,11 +102,7 @@ export function CardIcon({ tone = 'blue', children, class: cls }: CardIconProps)
   return (
     <span
       aria-hidden="true"
-      class={cx(
-        'sytue-card-icon grid h-8 w-8 shrink-0 place-items-center rounded-md',
-        solidClass[tone],
-        cls,
-      )}
+      class={cx('grid h-8 w-8 shrink-0 place-items-center rounded-md', solidClass[tone], cls)}
     >
       {children}
     </span>

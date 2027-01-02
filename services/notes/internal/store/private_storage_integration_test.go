@@ -25,6 +25,7 @@ import (
 )
 
 func TestPrivateNotesSQLCapturesCompleteExactSourceAndFencesEveryLegacyWriter(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -202,6 +203,7 @@ func TestPrivateNotesSQLCapturesCompleteExactSourceAndFencesEveryLegacyWriter(t 
 }
 
 func TestPrivateNotesSQLPreflightRejectsUnsupportedDataWithoutFreezingOldApps(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	for _, kind := range []string{"shared", "attachment", "file-link", "incoming"} {
@@ -251,6 +253,7 @@ func TestPrivateNotesSQLPreflightRejectsUnsupportedDataWithoutFreezingOldApps(t 
 // con la clave de las capturas que dejó (un 23505 crudo) o, si la fusión ya las
 // borró, congelar como si nada. Con otra época se congela como siempre.
 func TestPrivateNotesNoReutilizaUnaEpocaSoltada(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

@@ -4,7 +4,6 @@
 package diapos
 
 import (
-	"cmp"
 	"errors"
 	"image/color"
 	"slices"
@@ -17,10 +16,14 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
+	"git.sytue.eu/sytue/one/apps/fyne/editor/dibujo"
+	"git.sytue.eu/sytue/one/apps/fyne/editor/docus"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/figuras"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/model"
 )
 
 // # El lienzo de Diapos en el cromo del editor
@@ -62,8 +65,6 @@ var (
 	anchoSelectorAccion  float32 = 148
 )
 
-var formasUI = editor.FormasUI
-
 // El h-9 de escritorio contiene un mando de 28; con el dedo la fila debe contener
 // los 44 completos más su borde, sin centrar un botón mayor en un recorte de 35.
 func altoMiniBarra() float32 { return ui.SueloTactil(AltoMiniBarra-tema.Borde) + tema.Borde }
@@ -91,6 +92,11 @@ var transiciones = []struct{ ID, Clave string }{
 	{"none", "slides.trans.none"},
 	{"fade", "slides.trans.fade"},
 	{"slide", "slides.trans.slide"},
+	{"wipe", "pdf.trans.wipe"},
+	{"cover", "pdf.trans.cover"},
+	{"uncover", "pdf.trans.uncover"},
+	{"split", "pdf.trans.split"},
+	{"box", "pdf.trans.box"},
 	{"morph", "slides.trans.morph"},
 }
 
@@ -125,7 +131,10 @@ type Editor struct {
 	// eligen, mueven, escriben, insertan y borran son las suyas (ver `objetivo`).
 	// diseno es el id del diseño activo dentro del modo patrón (`editingLayout`), o "".
 	patron bool
-	diseno string
+	// esquema dice si el carril enseña el texto de las diapositivas en vez de sus miniaturas
+	// (ver esquema_vista.go).
+	esquema bool
+	diseno  string
 	// selCon es el conector elegido (`selConn`): o cajas o un conector, nunca los dos.
 	selCon string
 	// aviso es la banda de lo que este lienzo no dibuja todavía; vacía si lo pinta todo.
@@ -138,12 +147,17 @@ type Editor struct {
 	Almacen Almacen
 
 	// Propietario dice si quien edita es el dueño de la presentación: solo él toca lo
-	// bloqueado (`esPropietario` de la web). Lo pone quien abre, ANTES de Cargar. La
-	// contraseña que también lo permite se presenta en la web: aquí no hay panel.
+	// bloqueado (`esPropietario` de la web), o quien presente la contraseña. Lo pone quien
+	// abre, ANTES de Cargar.
 	Propietario bool
+	// clave es la contraseña de la protección presentada en esta sesión (`claveRef`), y sobre
+	// lo tecleado que aún no tiene el servidor (proteger_panel.go). Ninguna de las dos entra en
+	// el modelo ni se guarda en el equipo.
+	clave string
+	sobre model.Proteccion
 	// base es el modelo tal como quedó tras el último cambio aceptado, para comparar lo
 	// bloqueado (`stateRef.current.model` de la web). Solo se lleva cuando hay algo que
-	// vigilar —protegida y sin ser el dueño—: copiar el modelo en cada letra de las notas
+	// vigilar —protegida y sin estar autorizado—: copiar el modelo en cada letra de las notas
 	// no se paga en las demás. ultimoAviso espacia el aviso de «bloqueado».
 	base        *Modelo
 	ultimoAviso time.Time
@@ -154,25 +168,45 @@ type Editor struct {
 	// pincel es el formato copiado de un objeto, armado para el siguiente (pincel.go).
 	pincel *pincel
 	// pendiente es el campo del panel de abajo con algo escrito sin guardar (aspecto.go).
-	pendiente *campoCorto
+	pendiente *editor.CampoCorto
+	// banda es la de «Editar patrón» con sus disposiciones, y claveBanda su forma (disenos.go).
+	banda      *bandaPatron
+	claveBanda string
+	// idiomaPista es lo escrito en «Idioma» del panel de subtítulos.
+	idiomaPista string
 	// busca es lo que el panel «Buscar» ha encontrado (buscar.go).
 	busca *buscador
+	// pases es el último diálogo de las presentaciones personalizadas (pases_dialogo.go).
+	pases *dialogoPases
+	// recorte es el último diálogo de recortar un medio por donde va (recortar.go).
+	recorte *dialogoRecorte
+	// reutiliza es el diálogo «Reutilizar diapositivas» abierto.
+	reutiliza *dialogoReutilizar
 
 	// AlCambiar se llama tras cada cambio al documento. Es de quien guarda: aquí no se
 	// sabe si el documento vive en el servicio o en un fichero.
 	AlCambiar func()
 
-	// ElegirImagen abre el selector de imágenes del sistema y devuelve los bytes del
-	// fichero elegido y si era JPEG. Lo pone quien monta la ventana; sin él, «Imagen»
-	// va apagado.
-	ElegirImagen func(listo func(datos []byte, jpeg bool))
+	// ElegirImagen abre el selector de imágenes del sistema. Lo pone quien monta la
+	// ventana; sin él, «Imagen» va apagado.
+	ElegirImagen editor.SelectorImagen
 	// ElegirMedio es el selector de audio y vídeo de «Subir fichero…»: el nombre, los
 	// bytes y si pasaba de MaxMedioIncrustado (entonces sin leerlo). Sin él, el botón va
 	// apagado.
 	ElegirMedio func(listo func(nombre string, datos []byte, grande bool))
+	// ElegirSubtitulos es el selector del .vtt de un medio; sin él, «Añadir» va apagado.
+	ElegirSubtitulos func(listo func(nombre string, datos []byte))
 
 	// Cast, si no es nil, ofrece «Presentar con Cast» (ver cast.go).
 	Cast *Cast
+	// Lanzar corre una petición fuera del hilo de la interfaz; nil, una rutina.
+	Lanzar func(func())
+	// AbrirMedio abre un vídeo o un audio dentro de la app; nil, el reproductor de la suite.
+	AbrirMedio AbreMedio
+	// Medios son los audios del documento, los de su narración; nil, se presenta sin voz.
+	Medios *Medios
+	// Otras son las presentaciones de la persona (ver reutilizar.go).
+	Otras *OtrasPresentaciones
 
 	// Programar, si no es nil, sustituye al reloj del folio de la caja que se escribe
 	// (el que repinta la cinta con el formato bajo el cursor): las pruebas lo ponen para
@@ -199,6 +233,8 @@ type Editor struct {
 	// (alt.go). Se crea una vez y se reutiliza en cada recomposición: así la mini-barra
 	// se puede rehacer mientras se escribe sin quitarle el foco ni el cursor.
 	alt campoAlt
+	// arreglos son los botones que corrigen algo en el panel de accesibilidad (accesibilidad.go).
+	arreglos []*editor.BotonPanel
 }
 
 var _ editor.Lienzo = (*Editor)(nil)
@@ -217,7 +253,7 @@ func NuevoEditor(ctx *editor.Contexto) *Editor {
 	e.escenario.Resaltes = e.busca.resaltes
 	e.escenario.AlTema = true
 	e.escenario.Rotulo = e.t
-	e.sombra = ui.NuevaSombra(tema.SombraMD, 0)
+	e.sombra = ui.NuevaSombraCon(editor.CapasSombraPagina, 0)
 	area := &areaDiapo{e: e}
 	e.capa = nuevaCapaEdicion(e)
 	e.desliz = container.NewScroll(container.New(area, e.sombra.Objeto(), e.escenario, e.capa))
@@ -240,6 +276,9 @@ func NuevoEditor(ctx *editor.Contexto) *Editor {
 		}
 		if ctx.PresentarInicio == nil {
 			ctx.PresentarInicio = e.PresentarDesdeElPrincipio
+		}
+		if ctx.PresentarPases == nil {
+			ctx.PresentarPases = e.AbrirPases
 		}
 		if ctx.Ensayar == nil {
 			ctx.Ensayar = func() { e.Ensayar() }
@@ -509,7 +548,9 @@ func (e *Editor) Elegir(i int) {
 
 // NuevaDiapositiva es `addSlide`: detrás de la activa, con título y cuerpo.
 func (e *Editor) NuevaDiapositiva() {
-	e.cambiar(func() { e.activa = e.m.InsertarTras(e.activa, NuevaDiapo(DispTituloCuerpo, e.t)) }, true)
+	e.cambiar(func() {
+		e.activa = e.m.InsertarTras(e.activa, e.m.NuevaDiapoCon(e.m.disenoPorDefecto(e.activa, e.t), e.t))
+	}, true)
 }
 
 // InsertarBloque es `insertarBloque`: la diapositiva de un bloque reutilizable, detrás de
@@ -578,8 +619,9 @@ func (e *Editor) Eliminar() {
 // Mover es `moveSlideTo`: la activa sigue siendo la misma diapositiva.
 func (e *Editor) Mover(desde, hasta int) {
 	e.cambiar(func() {
-		if e.m.Mover(desde, hasta) && desde == e.activa {
-			e.activa = hasta
+		activa := e.m.Diapos[e.activa].ID
+		if e.m.Mover(desde, hasta) {
+			e.seguir(activa)
 		}
 	}, true)
 }
@@ -597,11 +639,14 @@ func (e *Editor) PonerTamano(t *Tamano) { e.cambiar(func() { e.m.PonerTamano(t) 
 
 // Los paneles de debajo del escenario (`bottom`).
 const (
-	abajoNotas   = "notes"
-	abajoAnim    = "anim"
-	abajoGrafico = "chart"
-	abajoSmart   = "smartart"
-	abajoObjeto  = "object"
+	abajoNotas      = "notes"
+	abajoAnim       = "anim"
+	abajoGrafico    = "chart"
+	abajoSmart      = "smartart"
+	abajoObjeto     = "object"
+	abajoProteger   = "protect"
+	abajoTema       = "theme"
+	abajoSubtitulos = "subs"
 )
 
 // alternarAbajo abre ese panel o, si ya estaba abierto, lo cierra: los botones de la
@@ -639,9 +684,26 @@ func (e *Editor) NuevaCajaTexto() {
 	e.empujarCaja(nuevaCaja(30, 40, 40, 14, "<p>"+e.t("slides.textBox.sample")+"</p>"))
 }
 
+// Ecuacion abre su cuadro: para el cursor de la caja que se escribe o, sin ella, para una caja nueva con la
+// ecuación sola, como PowerPoint (`anadirEcuacion`).
+func (e *Editor) Ecuacion() {
+	if f := e.Folio(); f != nil {
+		f.AbrirEcuacion()
+		return
+	}
+	if c := fyne.CurrentApp().Driver().CanvasForObject(e.capa); c != nil && !e.ctx.SoloLectura {
+		docus.EcuacionSuelta(e.ctx, c, func(html string) {
+			e.empujarCaja(nuevaCaja(30, 40, 40, 20, `<p style="text-align:center">`+html+"</p>"))
+		})
+	}
+}
+
 // NuevoGrafico es `addChartBox`: barras con los datos de arranque de la web, elegido y
 // con el panel de sus datos abierto.
 func (e *Editor) NuevoGrafico() {
+	if e.soloTextoEnDiseno() {
+		return
+	}
 	c := nuevaCaja(20, 18, 60, 64, "")
 	c.Tipo = "chart"
 	c.Grafico = &Grafico{Tipo: "bar", Rejilla: [][]string{
@@ -669,6 +731,9 @@ func (e *Editor) recomponer() {
 	e.confirmarAltAjeno()
 	e.confirmarPendiente()
 	// Lo elegido que ya no existe —se borró, se deshizo, cambió la disposición— se suelta.
+	if e.diseno != "" && e.m.indiceDiseno(e.diseno) < 0 {
+		e.diseno = "" // deshacer «Nueva disposición» mientras se edita: queda el patrón
+	}
 	if e.sel != "" && e.m.caja(e.objetivo(), e.sel) == nil {
 		e.sel, e.extra = "", nil
 	}
@@ -683,7 +748,7 @@ func (e *Editor) recomponer() {
 
 	objs := []fyne.CanvasObject{e.miniBarraConFondo()}
 	if e.patron {
-		objs = append(objs, e.bandaPatron())
+		objs = append(objs, e.bandaDelPatron())
 	}
 	if e.aviso != "" {
 		objs = append(objs, cartel(e.aviso))
@@ -704,6 +769,16 @@ func (e *Editor) recomponer() {
 	e.desliz.Refresh() // el zoom cambia lo que mide el contenido desplazable
 }
 
+// FondoPie es lo que sigue bajo la barra de inicio: la mesa, o el panel de abajo si está
+// (editor.LienzoConPie).
+func (e *Editor) FondoPie() color.NRGBA {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	if e.panelAbajo() != nil {
+		return tema.Color("surface", v)
+	}
+	return colorLienzo(v)
+}
+
 func (e *Editor) miniBarraConFondo() fyne.CanvasObject {
 	return container.New(&bandaInferior{}, ui.NuevoLiso("surface"), ui.NuevoLiso("border"), e.deslizBarra)
 }
@@ -720,24 +795,16 @@ func (e *Editor) controlesMiniBarra() []fyne.CanvasObject {
 	}
 	d := e.m.Diapos[e.activa]
 
-	temas := make([]editor.Opcion, 0, len(temasSelector)+len(e.m.Temas))
-	for _, o := range temasSelector {
-		temas = append(temas, editor.Opcion{Valor: o.ID, Rotulo: e.t(o.Clave)})
-	}
-	// Los temas propios de la presentación, tras los de serie (se crean y se editan en la web).
-	for _, p := range e.m.Temas {
-		if _, ok := e.m.temaPropio(p.ID); ok {
-			temas = append(temas, editor.Opcion{Valor: p.ID, Rotulo: cmp.Or(p.Nombre, p.ID)})
-		}
-	}
-	selTema := editor.NuevoSelectorCinta(e.t("slides.theme"), AnchoSelectorTema, temas, e.m.Tema,
-		func(v string) { e.cambiar(func() { e.m.PonerTema(v) }, true) })
+	selTema := editor.NuevoSelectorCinta(e.t("slides.theme"), AnchoSelectorTema, e.opcionesTema(), e.m.Tema, e.ElegirTema)
 	selTema.Inerte = ro
 
 	objs := []fyne.CanvasObject{
 		boton(iconos.EdCajaTexto, "slides.textBox", false, ro, e.NuevaCajaTexto),
-		boton(iconos.EdGrafico, "data.chart.insert", false, ro, e.NuevoGrafico),
 	}
+	if e.DisenoEditado() != "" { // una disposición solo lleva marcadores y formas
+		return append(append(objs, editor.Divisor(), selTema), e.controlesSeleccion()...)
+	}
+	objs = append(objs, boton(iconos.EdGrafico, "data.chart.insert", false, ro, e.NuevoGrafico))
 	if e.patron {
 		// En el patrón: el número de página, y ni notas ni animaciones, ni fondo,
 		// transición u «ocultar patrón», que son de cada diapositiva.
@@ -749,6 +816,7 @@ func (e *Editor) controlesMiniBarra() []fyne.CanvasObject {
 		editor.Divisor(),
 		boton(iconos.EdComentario, "slides.notes", e.abajo == abajoNotas, false, e.AlternarNotas),
 		boton(iconos.EdFlecha, "slides.animations.hint", e.abajo == abajoAnim, false, func() { e.alternarAbajo(abajoAnim) }),
+		boton(iconos.EdCandado, "slides.protect", e.abajo == abajoProteger, false, func() { e.alternarAbajo(abajoProteger) }),
 		editor.Divisor(),
 		selTema,
 	)
@@ -839,6 +907,21 @@ func (e *Editor) controlesConector() []fyne.CanvasObject {
 	}
 }
 
+// botonesDePuntas son los de una línea: su punta del inicio y la del final, como en un conector.
+func (e *Editor) botonesDePuntas(c Caja) []fyne.CanvasObject {
+	boton := func(i iconos.Ed, clave string, activo, inicio bool) fyne.CanvasObject {
+		b := editor.NuevoBotonCinta(i, e.t(clave), func() {
+			e.cambiar(func() { e.m.AlternarPuntaDeLinea(e.objetivo(), c.ID, inicio) }, true)
+		})
+		b.Activo, b.Inerte = activo, e.ctx.SoloLectura
+		return b
+	}
+	return []fyne.CanvasObject{
+		boton(iconos.EdConRecto, "connector.arrowStart", cierto(c.PuntaInicio), true),
+		boton(iconos.EdFlecha, "connector.arrowEnd", c.Forma == "arrow", false),
+	}
+}
+
 // paletaRellenoForma es SHAPE_FILL_PALETTE: la de contenido con «sin relleno» en vez
 // del blanco puro.
 var paletaRellenoForma = func() []string {
@@ -867,43 +950,46 @@ func (e *Editor) controlesSeleccion() []fyne.CanvasObject {
 		return s
 	}
 	var objs []fyne.CanvasObject
-	switch p.Tipo {
-	case "image":
+	if conAlternativa(*p) {
 		objs = append(objs, editor.Divisor(), e.campoAltPara(*p))
+	}
+	switch p.Tipo {
 	case "shape":
 		objs = append(objs, editor.Divisor())
-		if p.Forma != "line" && p.Forma != "arrow" {
+		if !esLinea(*p) {
 			relleno := p.Relleno
 			if relleno == "" {
-				relleno = rellenoForma
+				relleno = dibujo.RellenoForma
 			}
 			m := editor.NuevaMuestraCinta(e.ctx, iconos.EdRect, e.t("shape.fill"), relleno, paletaRellenoForma,
 				func(c string) { aplicar(func() { e.m.PonerRelleno(e.objetivo(), id, c) }) })
-			m.Inerte = ro
-			objs = append(objs, m)
+			m.Inerte, m.Degradados = ro, true
+			objs = append(objs, editor.NuevoCambiarForma(e.ctx, p.Forma, ro,
+				func(forma string) { aplicar(func() { e.m.PonerForma(e.objetivo(), id, forma) }) }), m)
 		}
 		trazo := p.Trazo
 		if trazo == "" {
-			trazo = trazoForma
+			trazo = dibujo.TrazoForma
 		}
 		m := editor.NuevaMuestraCinta(e.ctx, iconos.EdLinea, e.t("shape.outline"), trazo, nil,
 			func(c string) { aplicar(func() { e.m.PonerTrazo(e.objetivo(), id, c) }) })
 		m.Inerte = ro
 		objs = append(objs, m)
+		if esLinea(*p) {
+			objs = append(objs, e.botonesDePuntas(*p)...)
+		}
+	case "media":
+		if !e.patron {
+			subs := editor.NuevoBotonCinta(iconos.EdLeyenda, e.t("slides.subs"), func() { e.alternarAbajo(abajoSubtitulos) })
+			subs.Activo = e.abajo == abajoSubtitulos
+			objs = append(objs, editor.Divisor(), subs)
+		}
 	case "chart":
 		if p.Grafico != nil {
-			ops := []editor.Opcion{
-				{Valor: "bar", Rotulo: e.t("chart.kind.bar")},
-				{Valor: "barh", Rotulo: e.t("chart.kind.hbar")},
-				{Valor: "line", Rotulo: e.t("chart.kind.line")},
-				{Valor: "area", Rotulo: e.t("chart.kind.area")},
-				{Valor: "pie", Rotulo: e.t("chart.kind.pie")},
-				{Valor: "doughnut", Rotulo: e.t("chart.kind.doughnut")},
-			}
 			datos := editor.NuevoBotonCinta(iconos.EdTabla, e.t("chart.editData"), func() { e.alternarAbajo(abajoGrafico) })
 			datos.Activo = e.abajo == abajoGrafico
 			objs = append(objs, editor.Divisor(),
-				selector("chart.type", anchoSelectorGrafico, ops, ClaseGrafico(p.Grafico),
+				selector("chart.type", anchoSelectorGrafico, editor.ClasesDeGrafico(e.ctx), figuras.ClaseGrafico(p.Grafico),
 					func(v string) { aplicar(func() { e.m.PonerTipoGrafico(e.objetivo(), id, v) }) }),
 				datos)
 		}
@@ -952,16 +1038,16 @@ func (e *Editor) opcionesAccion() []editor.Opcion {
 type disposicionDiapos struct{ e *Editor }
 
 func (disposicionDiapos) MinSize([]fyne.CanvasObject) fyne.Size {
-	return fyne.NewSize(AnchoCarrilDiapos+240, 160)
+	return fyne.NewSize(AnchoCarrilDiapos+240, 160) // con el esquema, el escenario cede
 }
 
 func (d disposicionDiapos) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	objs[0].Move(fyne.NewPos(0, 0))
-	tira := d.e.enTira()
-	if tira != d.e.carril.tira {
+	abajo, esquema := d.e.enTira(), d.e.verEsquema()
+	if tira := abajo && !esquema; tira != d.e.carril.tira {
 		d.e.carril.ponerTira(tira)
 	}
-	if d.e.compacto() {
+	if d.e.compacto() && !esquema {
 		objs[0].Hide()
 		objs[1].Move(fyne.NewPos(0, 0))
 		objs[1].Resize(t)
@@ -976,10 +1062,13 @@ func (d disposicionDiapos) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 			d.e.capa.enfocar()
 		}
 	}
-	if tira {
+	if abajo {
 		// Tira horizontal de diapositivas ABAJO en teléfono vertical (estilo OnlyOffice
 		// Presentations Mobile), dejando el escenario de la diapositiva centrado arriba.
 		alto := d.e.carril.altoTira(t.Width)
+		if esquema {
+			alto = t.Height * 2 / 5 // `max-md:h-2/5`
+		}
 		altoEscena := max(t.Height-alto, 0)
 		objs[1].Move(fyne.NewPos(0, 0))
 		objs[1].Resize(fyne.NewSize(t.Width, altoEscena))
@@ -987,9 +1076,10 @@ func (d disposicionDiapos) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 		objs[0].Resize(fyne.NewSize(t.Width, alto))
 		return
 	}
-	objs[0].Resize(fyne.NewSize(AnchoCarrilDiapos, t.Height))
-	objs[1].Move(fyne.NewPos(AnchoCarrilDiapos, 0))
-	objs[1].Resize(fyne.NewSize(max(t.Width-AnchoCarrilDiapos, 0), t.Height))
+	ancho := min(d.e.carril.ancho(), max(t.Width/2, AnchoCarrilDiapos))
+	objs[0].Resize(fyne.NewSize(ancho, t.Height))
+	objs[1].Move(fyne.NewPos(ancho, 0))
+	objs[1].Resize(fyne.NewSize(max(t.Width-ancho, 0), t.Height))
 }
 
 func (e *Editor) compacto() bool { return editor.CompactoHorizontal(e.raiz) }
@@ -998,8 +1088,8 @@ func (e *Editor) compacto() bool { return editor.CompactoHorizontal(e.raiz) }
 // (`max-md:hidden` en SlidesCanvas.tsx) porque sus controles viven en el dock y la cabecera.
 func (e *Editor) estrecho() bool {
 	tamano := e.raiz.Size()
-	if c := fyne.CurrentApp().Driver().CanvasForObject(e.raiz); c != nil && c.Size().Width > 0 {
-		tamano = c.Size()
+	if c := fyne.CurrentApp().Driver().CanvasForObject(e.raiz); c != nil && ui.AreaUtil(c).Width > 0 {
+		tamano = ui.AreaUtil(c)
 	}
 	return tamano.Width > 0 && tamano.Width < ui.CorteMD
 }
@@ -1185,18 +1275,26 @@ func (a *areaDiapo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 // pie con nueva, duplicar y eliminar.
 type carrilDiapos struct {
 	widget.BaseWidget
-	e      *Editor
-	pila   *fyne.Container
-	desliz *container.Scroll
-	pie    []fyne.CanvasObject
+	e *Editor
+	// esquema es lo que enseña en vez de las miniaturas con la vista de esquema.
+	esquema *panelEsquema
+	pila    *fyne.Container
+	desliz  *container.Scroll
+	pie     []fyne.CanvasObject
 	// tira dice si el carril es la tira horizontal de un teléfono.
 	tira bool
+	// plegadas son las secciones recogidas, por la diapositiva que las empieza; es de esta
+	// ventana y no del documento. `vista` es la activa que ya se enseñó: al ir a otra de una
+	// sección plegada se despliega, y plegar la de la activa, no.
+	plegadas map[string]bool
+	vista    string
 }
 
 func nuevoCarrilDiapos(e *Editor) *carrilDiapos {
 	c := &carrilDiapos{e: e}
 	c.pila = container.New(pila{tam: MedidaMiniatura(e.m)})
 	c.desliz = container.NewVScroll(c.pila)
+	c.esquema = nuevoPanelEsquema(e)
 	c.ExtendBaseWidget(c)
 	return c
 }
@@ -1205,15 +1303,40 @@ func nuevoCarrilDiapos(e *Editor) *carrilDiapos {
 func (c *carrilDiapos) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleContainer }
 
 func (c *carrilDiapos) rehacer() {
+	if c.e.verEsquema() {
+		c.esquema.rehacer()
+		c.desliz.Content = c.esquema.caja
+	} else {
+		c.miniaturas()
+		c.desliz.Content = c.pila
+	}
+	c.ponerTira(c.e.enTira() && !c.e.verEsquema())
+	c.botones()
+	c.Refresh()
+}
+
+// miniaturas son las del carril, con las cabeceras de sus secciones.
+func (c *carrilDiapos) miniaturas() {
 	e := c.e
 	ro := e.ctx.SoloLectura
-	minis := make([]fyne.CanvasObject, len(e.m.Diapos))
+	minis := make([]fyne.CanvasObject, 0, len(e.m.Diapos))
+	secciones := e.m.Secciones()
+	c.desplegarActiva(secciones)
+	k := -1
 	for i := range e.m.Diapos {
+		if k+1 < len(secciones) && secciones[k+1].Desde == i {
+			k++
+			minis = append(minis, c.cabecera(secciones, k, !ro && !e.patron))
+		}
+		if k >= 0 && c.plegadas[e.m.Diapos[secciones[k].Desde].ID] {
+			continue
+		}
 		t := NuevaMiniatura(e.m, i, e.Elegir)
 		t.Activa = i == e.activa
 		t.Horizontal = c.tira
 		if !ro {
 			t.AlMover = func(hasta int) { e.Mover(i, hasta) }
+			t.Destino = func(delta float32) int { return c.destino(t, delta) }
 			t.AlOcultar = func() { e.AlternarOculta(i) }
 			t.AlDuplicar = func() { e.Elegir(i); e.Duplicar() }
 		}
@@ -1221,11 +1344,15 @@ func (c *carrilDiapos) rehacer() {
 		t.Rotulo = func(clave string, n, total int) string {
 			return e.ctx.Traducir(clave, i18n.Vars{"n": n, "total": total})
 		}
-		minis[i] = t
+		minis = append(minis, t)
 	}
 	c.pila.Objects = minis
-	c.ponerTira(e.enTira())
+}
 
+// botones es el pie del carril: nueva, duplicar, ocultar y eliminar.
+func (c *carrilDiapos) botones() {
+	e := c.e
+	ro := e.ctx.SoloLectura
 	nueva := editor.NuevoBotonCinta(iconos.EdMas, e.t("slides.new"), e.NuevaDiapositiva)
 	dup := editor.NuevoBotonCinta(iconos.EdDiapoNueva, e.t("slides.duplicate"), e.Duplicar)
 	ocultar := editor.NuevoBotonCinta(iconos.EdEyeOff, e.t("slides.hideSlide"), func() { e.AlternarOculta(e.activa) })
@@ -1234,7 +1361,14 @@ func (c *carrilDiapos) rehacer() {
 	borrar := editor.NuevoBotonCinta(iconos.EdPapelera, e.t("slides.delete"), e.Eliminar)
 	nueva.Inerte, dup.Inerte, borrar.Inerte = ro, ro, ro || len(e.m.Diapos) <= 1
 	c.pie = []fyne.CanvasObject{nueva, dup, ocultar, borrar}
-	c.Refresh()
+}
+
+// ancho es el del carril en columna.
+func (c *carrilDiapos) ancho() float32 {
+	if c.e.verEsquema() {
+		return AnchoEsquema
+	}
+	return AnchoCarrilDiapos
 }
 
 // ponerTira cambia el carril entre columna y tira de teléfono.
@@ -1278,7 +1412,7 @@ func anchoPieTira() float32 { return ladoPieTira() + 2*tema.Espacio(1) + tema.Bo
 
 func (c *carrilDiapos) MinSize() fyne.Size {
 	c.ExtendBaseWidget(c)
-	return fyne.NewSize(AnchoCarrilDiapos, AnchoMiniatura)
+	return fyne.NewSize(c.ancho(), AnchoMiniatura)
 }
 
 func (c *carrilDiapos) CreateRenderer() fyne.WidgetRenderer {
@@ -1310,42 +1444,48 @@ func (r *carrilRenderer) Layout(t fyne.Size) {
 		r.layoutTira(t, ladoPieTira())
 		return
 	}
-	anchoPie := float32(len(r.c.pie))*lado + float32(max(len(r.c.pie)-1, 0))*p1
-	dentro := t.Width - tema.Borde // `border-r` dentro de los 160
+	pie := r.c.pie
+	dentro, y0 := t.Width-tema.Borde, float32(0) // `border-r` dentro de los 160
 	r.borde.Move(fyne.NewPos(dentro, 0))
 	r.borde.Resize(fyne.NewSize(tema.Borde, t.Height))
-	filas, porFila := 1, len(r.c.pie)
-	if anchoPie > dentro && len(r.c.pie) > 2 {
-		filas, porFila = 2, (len(r.c.pie)+1)/2
+	if len(pie) > 0 && r.c.e.enTira() { // el esquema de un teléfono: debajo del escenario, y con «nueva» solo
+		dentro, y0 = t.Width, tema.Borde
+		r.borde.Move(fyne.NewPos(0, 0))
+		r.borde.Resize(fyne.NewSize(t.Width, tema.Borde))
+		for _, b := range pie[1:] {
+			b.Hide()
+		}
+		pie = pie[:1]
+	}
+	anchoPie := float32(len(pie))*lado + float32(max(len(pie)-1, 0))*p1
+	filas, porFila := 1, len(pie)
+	if anchoPie > dentro && len(pie) > 2 {
+		filas, porFila = 2, (len(pie)+1)/2
 	}
 	altoPie := AltoPieCarril + (lado - editor.LadoBotonCinta) + float32(filas-1)*(lado+p1)
-	arriba := max(t.Height-altoPie, 0)
-	r.c.desliz.Move(fyne.NewPos(0, 0))
-	r.c.desliz.Resize(fyne.NewSize(dentro, arriba))
+	arriba := max(t.Height-altoPie, y0)
+	if r.c.e.verEsquema() && r.c.esquema.ancho != dentro {
+		r.c.esquema.medir(dentro)
+	}
+	r.c.desliz.Move(fyne.NewPos(0, y0))
+	r.c.desliz.Resize(fyne.NewSize(dentro, arriba-y0))
 	r.lineaP.Move(fyne.NewPos(0, arriba))
 	r.lineaP.Resize(fyne.NewSize(dentro, tema.Borde))
-	r.colocarPieCarril(dentro, arriba+tema.Borde+p1, lado, p1, filas, porFila)
+	r.colocarPieCarril(pie, dentro, arriba+tema.Borde+p1, lado, p1, porFila)
 }
 
 // colocarPieCarril centra los botones del pie en una fila, o en 2×2 cuando las dianas
 // táctiles de 44 px desbordarían el carril lateral de 160 px.
-func (r *carrilRenderer) colocarPieCarril(dentro, y0, lado, p1 float32, filas, porFila int) {
-	for f := range filas {
-		desde := f * porFila
-		hasta := min(desde+porFila, len(r.c.pie))
-		n := hasta - desde
-		if n <= 0 {
-			continue
-		}
-		anchoFila := float32(n)*lado + float32(n-1)*p1
-		x := (dentro - anchoFila) / 2
-		y := y0 + float32(f)*(lado+p1)
-		for _, b := range r.c.pie[desde:hasta] {
+func (r *carrilRenderer) colocarPieCarril(pie []fyne.CanvasObject, dentro, y, lado, p1 float32, porFila int) {
+	for fila := range slices.Chunk(pie, max(porFila, 1)) {
+		x := (dentro - float32(len(fila))*lado - float32(len(fila)-1)*p1) / 2
+		for _, b := range fila {
 			b.Show()
 			b.Move(fyne.NewPos(x, y))
 			b.Resize(fyne.NewSize(lado, lado))
 			x += lado + p1
 		}
+		y += lado + p1
 	}
 }
 
@@ -1532,97 +1672,3 @@ func (banda) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 // colorLienzo es `--editor-canvas-bg`: el fondo sobre el que flota el papel. No es un
 // token de la paleta compartida, es del editor, y lo define [editor.ColorMesa].
 func colorLienzo(v tema.Variante) color.NRGBA { return editor.ColorMesa(v) }
-
-// ---- «Editar patrón» ----
-
-// bandaPatron es el aviso bajo la mini-barra mientras se edita el patrón: `bg-selected
-// border-b px-3 py-1 flex items-center justify-between gap-3`, con el texto `text-xs`
-// —que envuelve si no cabe— y «Cerrar patrón».
-type bandaPatron struct {
-	widget.BaseWidget
-	texto  string
-	cerrar *botonPanel
-}
-
-func (e *Editor) bandaPatron() *bandaPatron {
-	cerrar := nuevoBotonPanel(iconos.EdTic, e.t("slides.master.close"), e.t("slides.master.close"), e.CerrarPatron)
-	cerrar.Contorno = true
-	// Los campos van por variable, como en la web: el interpolador no vuelve a leer lo
-	// que sustituye, así que «{n}» llega literal al rótulo.
-	b := &bandaPatron{
-		texto:  e.ctx.Traducir("slides.master.banner", i18n.Vars{"fieldN": "{n}", "fieldTotal": "{total}"}),
-		cerrar: cerrar,
-	}
-	b.ExtendBaseWidget(b)
-	return b
-}
-
-func (b *bandaPatron) lineas(ancho float32) []string {
-	cabe := ancho - 2*tema.Espacio(3) - tema.Espacio(3) - b.cerrar.MinSize().Width
-	return ui.Lineas(b.texto, tema.TextoXS, ui.Normal, max(cabe, 1))
-}
-
-// alto es el de la banda con ese ancho: `py-1`, lo más alto entre el texto y el botón,
-// y el borde.
-func (b *bandaPatron) alto(ancho float32) float32 {
-	n := float32(len(b.lineas(ancho)))
-	return 2*tema.Espacio(1) + max(n*tema.TextoXS.Linea, b.cerrar.MinSize().Height) + tema.Borde
-}
-
-func (b *bandaPatron) MinSize() fyne.Size {
-	b.ExtendBaseWidget(b)
-	return fyne.NewSize(1, b.alto(b.Size().Width))
-}
-
-func (b *bandaPatron) CreateRenderer() fyne.WidgetRenderer {
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	return &bandaPatronRenderer{
-		b:     b,
-		fondo: canvas.NewRectangle(tema.Color("selected", v)),
-		borde: canvas.NewRectangle(tema.Color("border", v)),
-	}
-}
-
-type bandaPatronRenderer struct {
-	b            *bandaPatron
-	fondo, borde *canvas.Rectangle
-	lineas       []*canvas.Text
-}
-
-func (r *bandaPatronRenderer) Layout(t fyne.Size) {
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r.fondo.Resize(t)
-	r.borde.Move(fyne.NewPos(0, t.Height-tema.Borde))
-	r.borde.Resize(fyne.NewSize(t.Width, tema.Borde))
-	dentro := t.Height - 2*tema.Espacio(1) - tema.Borde
-	ls := r.b.lineas(t.Width)
-	y := tema.Espacio(1) + (dentro-float32(len(ls))*tema.TextoXS.Linea)/2
-	r.lineas = r.lineas[:0]
-	for _, l := range ls {
-		tx := ui.Texto(l, tema.TextoXS, ui.Normal, tema.Color("text", v))
-		ui.ColocarTexto(tx, tema.TextoXS, tema.Espacio(3), y)
-		r.lineas = append(r.lineas, tx)
-		y += tema.TextoXS.Linea
-	}
-	m := r.b.cerrar.MinSize()
-	r.b.cerrar.Move(fyne.NewPos(t.Width-tema.Espacio(3)-m.Width, tema.Espacio(1)+(dentro-m.Height)/2))
-	r.b.cerrar.Resize(m)
-}
-
-func (r *bandaPatronRenderer) MinSize() fyne.Size { return r.b.MinSize() }
-func (r *bandaPatronRenderer) Objects() []fyne.CanvasObject {
-	objs := []fyne.CanvasObject{r.fondo, r.borde}
-	for _, l := range r.lineas {
-		objs = append(objs, l)
-	}
-	return append(objs, r.b.cerrar)
-}
-
-func (r *bandaPatronRenderer) Refresh() {
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r.fondo.FillColor = tema.Color("selected", v)
-	r.borde.FillColor = tema.Color("border", v)
-	r.Layout(r.b.Size())
-	canvas.Refresh(r.b)
-}
-func (r *bandaPatronRenderer) Destroy() {}

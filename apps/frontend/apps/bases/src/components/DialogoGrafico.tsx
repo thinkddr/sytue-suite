@@ -9,7 +9,8 @@
  */
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { EmptyState, FieldGroup, Modal, Select, Skeleton } from '@sytue/ui';
+import { Analisis } from './Analisis.js';
+import { Button, EmptyState, FieldGroup, Modal, Select, Skeleton } from '@sytue/ui';
 import type { BasesField, BasesReading, BasesRecord } from '@sytue/api-clients/bases';
 import type { T } from '../i18n/index.js';
 import { cliente, mensajeDeError } from '../lib/api.js';
@@ -26,6 +27,8 @@ import { SIN_VALOR } from '../lib/vistas.js';
 export function DialogoGrafico(p: {
   t: T;
   tabla: string;
+  analisis?: boolean;
+  locale?: string;
   campos: BasesField[];
   /** Lo que se está viendo: la vista, la búsqueda y el orden del momento. */
   lectura: BasesReading;
@@ -41,70 +44,118 @@ export function DialogoGrafico(p: {
   );
   const [suma, setSuma] = useState<BasesField | null>(null);
   const [datos, setDatos] = useState<{ registros: BasesRecord[]; parcial: boolean } | null>(null);
+  const [cargando, cargar] = useState(true);
+  const [version, actualizar] = useState(0);
   const [error, setError] = useState('');
   // La lectura llega como objeto nuevo en cada pintada; el diálogo cuenta la de al abrirse.
   const [lectura] = useState(p.lectura);
 
   useEffect(() => {
     let vivo = true;
+    cargar(true);
+    setError('');
     todosLosRegistros(cliente(), tabla, lectura, TOPE_GRAFICO, () => !vivo)
       .then((d) => {
         if (vivo) setDatos(d);
       })
       .catch((e: unknown) => {
         if (vivo) setError(mensajeDeError(e, t));
+      })
+      .finally(() => {
+        if (vivo) cargar(false);
       });
     return () => {
       vivo = false;
     };
-  }, [tabla, lectura, t]);
+  }, [tabla, lectura, t, version]);
 
-  const barras = reparto && datos ? barrasDe(reparto, suma, datos.registros) : [];
+  const barras = !p.analisis && reparto && datos ? barrasDe(reparto, suma, datos.registros) : [];
   // Con sumas negativas la barra mide su tamaño y la cifra lleva el signo.
   const mayor = Math.max(...barras.map((b) => Math.abs(b.n)), 0);
 
   return (
-    <Modal open onClose={p.onCerrar} title={t('chart.title')} size="lg">
+    <Modal
+      open
+      onClose={p.onCerrar}
+      title={t(p.analisis ? 'chart.analysis' : 'chart.title')}
+      size="lg"
+    >
       <div class="flex flex-col gap-4">
-        <div class="grid gap-3 sm:grid-cols-2">
-          <FieldGroup label={t('view.groupBy')} htmlFor="grafico-reparto">
-            <Select
-              id="grafico-reparto"
-              value={reparto?.id ?? ''}
-              onChange={(e) => setReparto(repartibles.find((c) => c.id === e.currentTarget.value))}
+        {p.analisis ? null : (
+          <div class="grid gap-3 sm:grid-cols-2">
+            <FieldGroup label={t('view.groupBy')} htmlFor="grafico-reparto">
+              <Select
+                id="grafico-reparto"
+                value={reparto?.id ?? ''}
+                onChange={(e) =>
+                  setReparto(repartibles.find((c) => c.id === e.currentTarget.value))
+                }
+              >
+                {repartibles.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </Select>
+            </FieldGroup>
+            <FieldGroup label={t('chart.measure')} htmlFor="grafico-medida">
+              <Select
+                id="grafico-medida"
+                value={suma?.id ?? ''}
+                onChange={(e) =>
+                  setSuma(sumables.find((c) => c.id === e.currentTarget.value) ?? null)
+                }
+              >
+                <option value="">{t('chart.count')}</option>
+                {sumables.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {t('chart.sumOf', { name: c.name })}
+                  </option>
+                ))}
+              </Select>
+            </FieldGroup>
+          </div>
+        )}
+        {error || datos ? (
+          <div class="flex items-center justify-between gap-2">
+            <p role="status" class="text-text-muted text-xs">
+              {datos
+                ? t(datos.parcial ? 'chart.partial' : 'summary.count', {
+                    n: datos.registros.length,
+                  })
+                : ''}
+            </p>
+            <Button
+              size="sm"
+              variant="ghost"
+              loading={cargando}
+              onClick={() => {
+                actualizar((v) => v + 1);
+              }}
             >
-              {repartibles.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
-          </FieldGroup>
-          <FieldGroup label={t('chart.measure')} htmlFor="grafico-medida">
-            <Select
-              id="grafico-medida"
-              value={suma?.id ?? ''}
-              onChange={(e) =>
-                setSuma(sumables.find((c) => c.id === e.currentTarget.value) ?? null)
-              }
-            >
-              <option value="">{t('chart.count')}</option>
-              {sumables.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {t('chart.sumOf', { name: c.name })}
-                </option>
-              ))}
-            </Select>
-          </FieldGroup>
-        </div>
+              {t(error ? 'report.retry' : 'data.refresh')}
+            </Button>
+          </div>
+        ) : null}
         {error ? (
           <p role="alert" class="text-danger-text text-sm">
             {error}
           </p>
-        ) : !datos ? (
-          <Skeleton height="10rem" />
+        ) : null}
+        {!datos ? (
+          error ? null : (
+            <Skeleton height="10rem" />
+          )
         ) : datos.registros.length === 0 ? (
           <EmptyState compact title={t('grid.empty')} />
+        ) : p.analisis ? (
+          <Analisis
+            t={t}
+            campos={p.campos}
+            registros={datos.registros}
+            parcial={datos.parcial}
+            locale={p.locale ?? 'en'}
+          />
         ) : (
           <>
             <ul class="flex flex-col gap-2" aria-label={reparto?.name}>
@@ -132,9 +183,6 @@ export function DialogoGrafico(p: {
               })}
             </ul>
             <p class="text-text-muted text-xs" role="status">
-              {datos.parcial
-                ? t('chart.partial', { n: datos.registros.length })
-                : t('summary.count', { n: datos.registros.length })}
               {reparto?.kind === 'multiselect' ? ` ${t('chart.multi')}` : ''}
             </p>
           </>

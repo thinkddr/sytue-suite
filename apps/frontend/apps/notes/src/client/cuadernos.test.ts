@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { expect, test } from 'bun:test';
 import type { Notebook } from '@sytue/api-clients';
-import { colocarCuaderno, destinosDeCuaderno, moverCuadernoA } from './cuadernos.js';
+import { ramaDe, colocarCuaderno, destinosDeCuaderno, moverCuadernoA } from './cuadernos.js';
 
 const cuaderno = (id: string, position: number, extra: Partial<Notebook> = {}): Notebook => ({
   id,
@@ -132,4 +132,14 @@ test('a la raíz va detrás de todas, también de una de solo lectura, y solo ca
   expect(plan[0]!.notebook.id).toBe('hijo');
   expect(plan[0]!.input.parent_id).toBeNull();
   expect(plan[0]!.input.position).toBe(5120);
+});
+
+test('borrar abarca la rama incluso desordenada y con un ciclo antiguo', () => {
+  const lista = [
+    cuaderno('c', 1, { parent_id: 'b' }),
+    cuaderno('b', 2, { parent_id: 'a' }),
+    cuaderno('d', 3),
+    cuaderno('a', 4, { parent_id: 'b' }),
+  ];
+  expect([...ramaDe(lista, 'a')]).toEqual(['a', 'b', 'c']);
 });

@@ -1,0 +1,867 @@
+From cd77ce47c74e3b67643c5e6cb0bc67c2edf9f4e7 Mon Sep 17 00:00:00 2001
+From: thinkddr <328510259+thinkddr@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 23:46:52 +0000
+Subject: [PATCH] perf(software,test): direct NRGBA compositing and lock-free
+ empty synchronise
+
+---
+ FORK-NOTICE.md                           |  11 ++
+ driver/software/canvas.go                |   5 +-
+ internal/painter/software/draw.go        |  85 +++++---
+ internal/painter/software/over.go        | 236 +++++++++++++++++++++++
+ internal/painter/software/over_test.go   | 145 ++++++++++++++
+ internal/painter/software/text_layout.go |   8 +-
+ test/driver.go                           |  55 +++++-
+ 7 files changed, 503 insertions(+), 42 deletions(-)
+ create mode 100644 internal/painter/software/over.go
+ create mode 100644 internal/painter/software/over_test.go
+
+diff --git a/FORK-NOTICE.md b/FORK-NOTICE.md
+index 0e2f69d6..6483a9e1 100644
+--- a/FORK-NOTICE.md
++++ b/FORK-NOTICE.md
+@@ -24,6 +24,17 @@ required by LICENSE. Fyne.io and its contributors do not endorse this independen
+ downstream release. General upstream documentation is preserved in
+ [UPSTREAM-README.md](UPSTREAM-README.md).
+ 
++## Fast software painter and test synchronisation (v2.8.5-sytue.9)
++
++- **Direct `*image.NRGBA` Porter-Duff `Src` and `Over` paths** (`internal/painter/software`, `driver/software`).
++  Go's standard `image/draw` package only specializes `*image.RGBA` destinations and falls back to per-pixel
++  `RGBA64` interface dispatch for `*image.NRGBA`. Operating directly on `Pix` slices with row-copy fast paths for
++  uniform fills and early returns on empty clipped bounds produces identical pixels while sharply cutting software
++  capture overhead, especially under `-race`.
++- **Zero-allocation `synchronise()` when the test driver queue is empty** (`test/driver.go`). An atomic pending
++  counter avoids walking the call stack when nothing is queued, and `onTestGoroutine` uses `runtime.Callers` with a
++  PC cache instead of formatting an 8 KiB stack trace with `runtime.Stack`.
++
+ ## The background is painted once (after v2.8.5-sytue.7)
+ 
+ - **A rectangle of the background colour is not painted on a frame that is still blank**
+diff --git a/driver/software/canvas.go b/driver/software/canvas.go
+index bb2dd50c..8e82180e 100644
+--- a/driver/software/canvas.go
++++ b/driver/software/canvas.go
+@@ -2,7 +2,6 @@ package software
+ 
+ import (
+ 	"image"
+-	"image/draw"
+ 	"sync"
+ 
+ 	"fyne.io/fyne/v2"
+@@ -99,11 +98,11 @@ func (c *canvas) Capture() image.Image {
+ 	bounds := image.Rect(0, 0, scale.ToScreenCoordinate(c, size.Width), scale.ToScreenCoordinate(c, size.Height))
+ 	img := image.NewNRGBA(bounds)
+ 	if !c.transparent {
+-		draw.Draw(img, bounds, image.NewUniform(theme.Color(theme.ColorNameBackground)), image.Point{}, draw.Src)
++		software.FillUniform(img, bounds, theme.Color(theme.ColorNameBackground))
+ 	}
+ 
+ 	if c.painter != nil {
+-		draw.Draw(img, bounds, c.painter.Paint(c), image.Point{}, draw.Over)
++		software.OverImage(img, bounds, c.painter.Paint(c), image.Point{})
+ 	}
+ 
+ 	return img
+diff --git a/internal/painter/software/draw.go b/internal/painter/software/draw.go
+index 4a6ebfb9..ff54034c 100644
+--- a/internal/painter/software/draw.go
++++ b/internal/painter/software/draw.go
+@@ -32,6 +32,9 @@ func drawBlur(c fyne.Canvas, blurObj *canvas.Blur, pos fyne.Position, base *imag
+ 	scaledHeight := scale.ToScreenCoordinate(c, blurObj.Size().Height)
+ 	scaledX, scaledY := toScreenPos(c, pos.X), toScreenPos(c, pos.Y)
+ 	bounds := clip.Intersect(image.Rect(scaledX, scaledY, scaledX+scaledWidth, scaledY+scaledHeight))
++	if bounds.Empty() {
++		return
++	}
+ 
+ 	crop := base.SubImage(bounds)
+ 	blurred := blur.Gaussian(crop, float64(blurObj.Radius*c.Scale()))
+@@ -42,7 +45,7 @@ func drawBlur(c fyne.Canvas, blurObj *canvas.Blur, pos fyne.Position, base *imag
+ 		applyRoundedCorners(blurred, cornerRadius*c.Scale())
+ 	}
+ 
+-	draw.Draw(base, base.Bounds(), blurred, image.Point{}, draw.Over)
++	OverImage(base, base.Bounds(), blurred, image.Point{})
+ }
+ 
+ func drawArc(c fyne.Canvas, arc *canvas.Arc, pos fyne.Position, base *image.NRGBA, clip image.Rectangle) {
+@@ -51,6 +54,9 @@ func drawArc(c fyne.Canvas, arc *canvas.Arc, pos fyne.Position, base *image.NRGB
+ 	scaledHeight := scale.ToScreenCoordinate(c, arc.Size().Height+pad*2)
+ 	scaledX, scaledY := toScreenPos(c, pos.X-pad), toScreenPos(c, pos.Y-pad)
+ 	bounds := clip.Intersect(image.Rect(scaledX, scaledY, scaledX+scaledWidth, scaledY+scaledHeight))
++	if bounds.Empty() {
++		return
++	}
+ 
+ 	raw := painter.DrawArc(arc, pad, func(in float32) float32 {
+ 		return float32(math.Round(float64(in) * float64(c.Scale())))
+@@ -64,7 +70,7 @@ func drawArc(c fyne.Canvas, arc *canvas.Arc, pos fyne.Position, base *image.NRGB
+ 	if scaledY < 0 {
+ 		offY = -scaledY
+ 	}
+-	draw.Draw(base, bounds, raw, image.Point{offX, offY}, draw.Over)
++	OverImage(base, bounds, raw, image.Point{offX, offY})
+ }
+ 
+ func drawCircle(c fyne.Canvas, circle *canvas.Circle, pos fyne.Position, base *image.NRGBA, clip image.Rectangle) {
+@@ -74,13 +80,16 @@ func drawCircle(c fyne.Canvas, circle *canvas.Circle, pos fyne.Position, base *i
+ 	scaledX, scaledY := toScreenPos(c, pos.X-pad), toScreenPos(c, pos.Y-pad)
+ 	bounds := clip.Intersect(image.Rect(scaledX, scaledY, scaledX+scaledWidth, scaledY+scaledHeight))
+ 
+-	raw := painter.DrawCircle(circle, pad, func(in float32) float32 {
+-		return float32(math.Round(float64(in) * float64(c.Scale())))
+-	})
+-
+ 	if painter.IsShadowVisible(circle.Shadow) {
+ 		drawShadow(c, circle, circle.Size(), circle.Shadow, pad, base, clip, pos)
+ 	}
++	if bounds.Empty() {
++		return
++	}
++
++	raw := painter.DrawCircle(circle, pad, func(in float32) float32 {
++		return float32(math.Round(float64(in) * float64(c.Scale())))
++	})
+ 
+ 	// the clip intersect above cannot be negative, so we may need to compensate
+ 	offX, offY := 0, 0
+@@ -90,7 +99,7 @@ func drawCircle(c fyne.Canvas, circle *canvas.Circle, pos fyne.Position, base *i
+ 	if scaledY < 0 {
+ 		offY = -scaledY
+ 	}
+-	draw.Draw(base, bounds, raw, image.Point{offX, offY}, draw.Over)
++	OverImage(base, bounds, raw, image.Point{offX, offY})
+ }
+ 
+ func drawGradient(c fyne.Canvas, g gradient, pos fyne.Position, base *image.NRGBA, clip image.Rectangle) {
+@@ -196,6 +205,9 @@ func drawBezierCurve(c fyne.Canvas, bezierCurve *canvas.BezierCurve, pos fyne.Po
+ 	scaledHeight := scale.ToScreenCoordinate(c, bezierCurve.Size().Height+pad*2)
+ 	scaledX, scaledY := toScreenPos(c, pos.X-pad), toScreenPos(c, pos.Y-pad)
+ 	bounds := clip.Intersect(image.Rect(scaledX, scaledY, scaledX+scaledWidth, scaledY+scaledHeight))
++	if bounds.Empty() {
++		return
++	}
+ 
+ 	raw := painter.DrawBezierCurve(bezierCurve, pad, func(in float32) float32 {
+ 		return float32(math.Round(float64(in) * float64(c.Scale())))
+@@ -209,7 +221,7 @@ func drawBezierCurve(c fyne.Canvas, bezierCurve *canvas.BezierCurve, pos fyne.Po
+ 	if scaledY < 0 {
+ 		offY = -scaledY
+ 	}
+-	draw.Draw(base, bounds, raw, image.Point{offX, offY}, draw.Over)
++	OverImage(base, bounds, raw, image.Point{offX, offY})
+ }
+ 
+ func drawLine(c fyne.Canvas, line *canvas.Line, pos fyne.Position, base *image.NRGBA, clip image.Rectangle) {
+@@ -218,6 +230,9 @@ func drawLine(c fyne.Canvas, line *canvas.Line, pos fyne.Position, base *image.N
+ 	scaledHeight := scale.ToScreenCoordinate(c, line.Size().Height+pad*2)
+ 	scaledX, scaledY := toScreenPos(c, pos.X-pad), toScreenPos(c, pos.Y-pad)
+ 	bounds := clip.Intersect(image.Rect(scaledX, scaledY, scaledX+scaledWidth, scaledY+scaledHeight))
++	if bounds.Empty() {
++		return
++	}
+ 
+ 	raw := painter.DrawLine(line, pad, func(in float32) float32 {
+ 		return float32(math.Round(float64(in) * float64(c.Scale())))
+@@ -231,15 +246,18 @@ func drawLine(c fyne.Canvas, line *canvas.Line, pos fyne.Position, base *image.N
+ 	if scaledY < 0 {
+ 		offY = -scaledY
+ 	}
+-	draw.Draw(base, bounds, raw, image.Point{offX, offY}, draw.Over)
++	OverImage(base, bounds, raw, image.Point{offX, offY})
+ }
+ 
+ func drawTex(x, y, width, height int, base *image.NRGBA, tex image.Image, clip image.Rectangle, alpha float64) {
+ 	outBounds := image.Rect(x, y, x+width, y+height)
+ 	clippedBounds := clip.Intersect(outBounds)
++	if clippedBounds.Empty() {
++		return
++	}
+ 	srcPt := image.Point{X: clippedBounds.Min.X - outBounds.Min.X, Y: clippedBounds.Min.Y - outBounds.Min.Y}
+ 	if alpha == 1.0 {
+-		draw.Draw(base, clippedBounds, tex, srcPt, draw.Over)
++		OverImage(base, clippedBounds, tex, srcPt)
+ 	} else {
+ 		mask := &image.Uniform{C: color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: uint8(float64(0xff) * alpha)}}
+ 		draw.DrawMask(base, clippedBounds, tex, srcPt, mask, srcPt, draw.Over)
+@@ -254,16 +272,12 @@ func drawText(c fyne.Canvas, text *canvas.Text, pos fyne.Position, base *image.N
+ 	bounds := text.MinSize()
+ 	width := scale.ToScreenCoordinate(c, bounds.Width+painter.VectorPad(text)) // potentially italic overspill
+ 	height := scale.ToScreenCoordinate(c, bounds.Height+painter.TextVectorPad) // space below for descenders / underline
+-	txtImg := image.NewRGBA(image.Rect(0, 0, width, height))
+ 
+ 	color := text.Color
+ 	if color == nil {
+ 		color = theme.Color(theme.ColorNameForeground)
+ 	}
+ 
+-	face := painter.CachedFontFace(text.TextStyle, text.FontSource, text)
+-	painter.DrawString(txtImg, text.Text, color, face.Fonts, text.TextSize, c.Scale(), text.TextStyle)
+-
+ 	size := text.Size()
+ 	offsetX := float32(0)
+ 	offsetY := float32(0)
+@@ -280,8 +294,13 @@ func drawText(c fyne.Canvas, text *canvas.Text, pos fyne.Position, base *image.N
+ 	scaledY := toScreenPos(c, pos.Y+offsetY)
+ 	imgBounds := image.Rect(scaledX, scaledY, scaledX+width, scaledY+height)
+ 	clippedBounds := clip.Intersect(imgBounds)
+-	srcPt := image.Point{X: clippedBounds.Min.X - imgBounds.Min.X, Y: clippedBounds.Min.Y - imgBounds.Min.Y}
+-	draw.Draw(base, clippedBounds, txtImg, srcPt, draw.Over)
++	if !clippedBounds.Empty() {
++		txtImg := image.NewRGBA(image.Rect(0, 0, width, height))
++		face := painter.CachedFontFace(text.TextStyle, text.FontSource, text)
++		painter.DrawString(txtImg, text.Text, color, face.Fonts, text.TextSize, c.Scale(), text.TextStyle)
++		srcPt := image.Point{X: clippedBounds.Min.X - imgBounds.Min.X, Y: clippedBounds.Min.Y - imgBounds.Min.Y}
++		OverImage(base, clippedBounds, txtImg, srcPt)
++	}
+ 
+ 	if text.TextStyle.Underline || text.TextStyle.Strikethrough {
+ 		_, baseline := cache.GetFontMetrics(text.Text, text.TextSize, text.TextStyle, text.FontSource, cache.WidgetScopeID(text))
+@@ -322,13 +341,16 @@ func drawOblongStroke(c fyne.Canvas, obj fyne.CanvasObject, width, height float3
+ 	scaledX, scaledY := toScreenPos(c, pos.X-pad), toScreenPos(c, pos.Y-pad)
+ 	bounds := clip.Intersect(image.Rect(scaledX, scaledY, scaledX+scaledWidth, scaledY+scaledHeight))
+ 
+-	raw := painter.DrawRectangle(obj.(*canvas.Rectangle), width, height, pad, func(in float32) float32 {
+-		return float32(math.Round(float64(in) * float64(c.Scale())))
+-	})
+-
+ 	if painter.IsShadowVisible(shadow) {
+ 		drawShadow(c, obj, fyne.NewSize(width, height), shadow, pad, base, clip, pos)
+ 	}
++	if bounds.Empty() {
++		return
++	}
++
++	raw := painter.DrawRectangle(obj.(*canvas.Rectangle), width, height, pad, func(in float32) float32 {
++		return float32(math.Round(float64(in) * float64(c.Scale())))
++	})
+ 
+ 	// the clip intersect above cannot be negative, so we may need to compensate
+ 	offX, offY := 0, 0
+@@ -338,7 +360,7 @@ func drawOblongStroke(c fyne.Canvas, obj fyne.CanvasObject, width, height float3
+ 	if scaledY < 0 {
+ 		offY = -scaledY
+ 	}
+-	draw.Draw(base, bounds, raw, image.Point{offX, offY}, draw.Over)
++	OverImage(base, bounds, raw, image.Point{offX, offY})
+ }
+ 
+ func drawPolygon(c fyne.Canvas, polygon *canvas.RegularPolygon, pos fyne.Position, base *image.NRGBA, clip image.Rectangle) {
+@@ -347,6 +369,9 @@ func drawPolygon(c fyne.Canvas, polygon *canvas.RegularPolygon, pos fyne.Positio
+ 	scaledHeight := scale.ToScreenCoordinate(c, polygon.Size().Height+pad*2)
+ 	scaledX, scaledY := toScreenPos(c, pos.X-pad), toScreenPos(c, pos.Y-pad)
+ 	bounds := clip.Intersect(image.Rect(scaledX, scaledY, scaledX+scaledWidth, scaledY+scaledHeight))
++	if bounds.Empty() {
++		return
++	}
+ 
+ 	raw := painter.DrawPolygon(polygon, pad, func(in float32) float32 {
+ 		return float32(math.Round(float64(in) * float64(c.Scale())))
+@@ -360,7 +385,7 @@ func drawPolygon(c fyne.Canvas, polygon *canvas.RegularPolygon, pos fyne.Positio
+ 	if scaledY < 0 {
+ 		offY = -scaledY
+ 	}
+-	draw.Draw(base, bounds, raw, image.Point{offX, offY}, draw.Over)
++	OverImage(base, bounds, raw, image.Point{offX, offY})
+ }
+ 
+ func drawArbitraryPolygon(c fyne.Canvas, polygon *canvas.ArbitraryPolygon, pos fyne.Position, base *image.NRGBA, clip image.Rectangle) {
+@@ -369,6 +394,9 @@ func drawArbitraryPolygon(c fyne.Canvas, polygon *canvas.ArbitraryPolygon, pos f
+ 	scaledHeight := scale.ToScreenCoordinate(c, polygon.Size().Height+pad*2)
+ 	scaledX, scaledY := toScreenPos(c, pos.X-pad), toScreenPos(c, pos.Y-pad)
+ 	bounds := clip.Intersect(image.Rect(scaledX, scaledY, scaledX+scaledWidth, scaledY+scaledHeight))
++	if bounds.Empty() {
++		return
++	}
+ 
+ 	raw := painter.DrawArbitraryPolygon(polygon, pad, func(in float32) float32 {
+ 		return float32(math.Round(float64(in) * float64(c.Scale())))
+@@ -382,7 +410,7 @@ func drawArbitraryPolygon(c fyne.Canvas, polygon *canvas.ArbitraryPolygon, pos f
+ 	if scaledY < 0 {
+ 		offY = -scaledY
+ 	}
+-	draw.Draw(base, bounds, raw, image.Point{offX, offY}, draw.Over)
++	OverImage(base, bounds, raw, image.Point{offX, offY})
+ }
+ 
+ func drawRectangle(c fyne.Canvas, rect *canvas.Rectangle, pos fyne.Position, base *image.NRGBA, clip image.Rectangle) {
+@@ -441,10 +469,10 @@ func drawOblong(c fyne.Canvas, obj fyne.CanvasObject, fill, stroke color.Color,
+ 		drawShadow(c, obj, fyne.NewSize(width, height), shadow, 0, base, clip, pos)
+ 	}
+ 
+-	if fill == nil {
++	if fill == nil || bounds.Empty() {
+ 		return // as in the GL painter, a nil fill draws nothing
+ 	}
+-	draw.Draw(base, bounds, image.NewUniform(fill), image.Point{}, draw.Over)
++	overUniform(base, bounds, fill)
+ }
+ 
+ func drawEllipse(c fyne.Canvas, ellipse *canvas.Ellipse, pos fyne.Position, base *image.NRGBA, clip image.Rectangle) {
+@@ -472,6 +500,9 @@ func drawEllipse(c fyne.Canvas, ellipse *canvas.Ellipse, pos fyne.Position, base
+ 	scaledHeight := scale.ToScreenCoordinate(c, ellipse.Size().Height+pad*2)
+ 	scaledX, scaledY := toScreenPos(c, pos.X-pad), toScreenPos(c, pos.Y-pad)
+ 	bounds := clip.Intersect(image.Rect(scaledX, scaledY, scaledX+scaledWidth, scaledY+scaledHeight))
++	if bounds.Empty() {
++		return
++	}
+ 
+ 	raw := painter.DrawEllipse(ellipse, pad, func(in float32) float32 {
+ 		return float32(math.Round(float64(in) * float64(c.Scale())))
+@@ -485,7 +516,7 @@ func drawEllipse(c fyne.Canvas, ellipse *canvas.Ellipse, pos fyne.Position, base
+ 	if scaledY < 0 {
+ 		offY = -scaledY
+ 	}
+-	draw.Draw(base, bounds, raw, image.Point{offX, offY}, draw.Over)
++	OverImage(base, bounds, raw, image.Point{offX, offY})
+ }
+ 
+ func drawShadow(c fyne.Canvas, obj fyne.CanvasObject, objSize fyne.Size, shadow canvas.Shadow, pad float32, base *image.NRGBA, clip image.Rectangle, pos fyne.Position) {
+@@ -619,7 +650,7 @@ func drawShadow(c fyne.Canvas, obj fyne.CanvasObject, objSize fyne.Size, shadow
+ 	}
+ 
+ 	srcPt := image.Point{X: shadowBounds.Min.X - screenStartX, Y: shadowBounds.Min.Y - screenStartY}
+-	draw.Draw(base, shadowBounds, blurred, srcPt, draw.Over)
++	OverImage(base, shadowBounds, blurred, srcPt)
+ }
+ 
+ // applyRoundedCorners rounds the corners of the image in-place
+diff --git a/internal/painter/software/over.go b/internal/painter/software/over.go
+new file mode 100644
+index 00000000..9eb74286
+--- /dev/null
++++ b/internal/painter/software/over.go
+@@ -0,0 +1,236 @@
++package software
++
++import (
++	"image"
++	"image/color"
++	"image/draw"
++)
++
++// overUniform composites a uniform color over dst within r using Porter-Duff Over.
++// Go's image/draw has no specialized path for *image.NRGBA destinations and falls back
++// to per-pixel RGBA64 interface dispatch; this operates directly on dst.Pix with
++// row-copy fast paths for opaque fills and an immediate return for fully transparent fills.
++func overUniform(dst *image.NRGBA, r image.Rectangle, c color.Color) {
++	if c == nil {
++		return
++	}
++	r = r.Intersect(dst.Rect)
++	if r.Empty() {
++		return
++	}
++	sr, sg, sb, sa := c.RGBA()
++	if sa == 0 {
++		return
++	}
++	if sa == 0xffff {
++		fillOpaqueNRGBA(dst, r, uint8(sr>>8), uint8(sg>>8), uint8(sb>>8))
++		return
++	}
++	const m = 0xffff
++	inv := m - sa
++	// Precomputed straight-alpha result when destination pixel is fully transparent (da == 0).
++	zR := uint8(((sr * m) / sa) >> 8)
++	zG := uint8(((sg * m) / sa) >> 8)
++	zB := uint8(((sb * m) / sa) >> 8)
++	zA := uint8(sa >> 8)
++
++	w := r.Dx()
++	for y := r.Min.Y; y < r.Max.Y; y++ {
++		off := dst.PixOffset(r.Min.X, y)
++		row := dst.Pix[off : off+w*4]
++		for i := 0; i < len(row); i += 4 {
++			da := uint32(row[i+3])
++			if da == 0 {
++				row[i] = zR
++				row[i+1] = zG
++				row[i+2] = zB
++				row[i+3] = zA
++				continue
++			}
++			if da == 0xff {
++				dr := uint32(row[i]) * 0x101
++				dg := uint32(row[i+1]) * 0x101
++				db := uint32(row[i+2]) * 0x101
++				row[i] = uint8(((dr*inv)/m + sr) >> 8)
++				row[i+1] = uint8(((dg*inv)/m + sg) >> 8)
++				row[i+2] = uint8(((db*inv)/m + sb) >> 8)
++				row[i+3] = 0xff
++				continue
++			}
++			blendNRGBAPixel(row[i:i+4], sr, sg, sb, sa, inv)
++		}
++	}
++}
++
++// FillUniform fills dst within r with c using Porter-Duff Src, avoiding image/draw's
++// per-pixel *image.NRGBA fallback when clearing or filling a software canvas background.
++func FillUniform(dst *image.NRGBA, r image.Rectangle, c color.Color) {
++	if c == nil {
++		return
++	}
++	r = r.Intersect(dst.Rect)
++	if r.Empty() {
++		return
++	}
++	nc := color.NRGBAModel.Convert(c).(color.NRGBA)
++	fillNRGBAColor(dst, r, nc.R, nc.G, nc.B, nc.A)
++}
++
++func fillOpaqueNRGBA(dst *image.NRGBA, r image.Rectangle, cr, cg, cb uint8) {
++	fillNRGBAColor(dst, r, cr, cg, cb, 0xff)
++}
++
++func fillNRGBAColor(dst *image.NRGBA, r image.Rectangle, cr, cg, cb, ca uint8) {
++	w := r.Dx()
++	firstOff := dst.PixOffset(r.Min.X, r.Min.Y)
++	first := dst.Pix[firstOff : firstOff+w*4]
++	first[0] = cr
++	first[1] = cg
++	first[2] = cb
++	first[3] = ca
++	for filled := 4; filled < len(first); filled *= 2 {
++		copy(first[filled:], first[:filled])
++	}
++	for y := r.Min.Y + 1; y < r.Max.Y; y++ {
++		off := dst.PixOffset(r.Min.X, y)
++		copy(dst.Pix[off:off+len(first)], first)
++	}
++}
++
++// OverImage composites src (starting at sp) over dst within r using Porter-Duff Over,
++// bypassing image/draw's slow *image.NRGBA generic fallback for *image.RGBA and *image.NRGBA.
++func OverImage(dst *image.NRGBA, r image.Rectangle, src image.Image, sp image.Point) {
++	if src == nil {
++		return
++	}
++	orig := r.Min
++	r = r.Intersect(dst.Rect)
++	r = r.Intersect(src.Bounds().Add(orig.Sub(sp)))
++	if r.Empty() {
++		return
++	}
++	sp = sp.Add(r.Min.Sub(orig))
++
++	switch s := src.(type) {
++	case *image.RGBA:
++		overRGBAOntoNRGBA(dst, r, s, sp)
++	case *image.NRGBA:
++		if s == dst {
++			draw.Draw(dst, r, src, sp, draw.Over)
++			return
++		}
++		overNRGBAOntoNRGBA(dst, r, s, sp)
++	case *image.Uniform:
++		overUniform(dst, r, s.C)
++	default:
++		draw.Draw(dst, r, src, sp, draw.Over)
++	}
++}
++
++func overRGBAOntoNRGBA(dst *image.NRGBA, r image.Rectangle, src *image.RGBA, sp image.Point) {
++	const m = 0xffff
++	w := r.Dx()
++	for dy := 0; dy < r.Dy(); dy++ {
++		dOff := dst.PixOffset(r.Min.X, r.Min.Y+dy)
++		sOff := src.PixOffset(sp.X, sp.Y+dy)
++		dRow := dst.Pix[dOff : dOff+w*4]
++		sRow := src.Pix[sOff : sOff+w*4]
++		for i := 0; i < len(dRow); i += 4 {
++			sa8 := sRow[i+3]
++			if sa8 == 0 {
++				continue
++			}
++			if sa8 == 0xff {
++				dRow[i] = sRow[i]
++				dRow[i+1] = sRow[i+1]
++				dRow[i+2] = sRow[i+2]
++				dRow[i+3] = 0xff
++				continue
++			}
++			sr := uint32(sRow[i]) * 0x101
++			sg := uint32(sRow[i+1]) * 0x101
++			sb := uint32(sRow[i+2]) * 0x101
++			sa := uint32(sa8) * 0x101
++			blendNRGBAPixel(dRow[i:i+4], sr, sg, sb, sa, m-sa)
++		}
++	}
++}
++
++func overNRGBAOntoNRGBA(dst *image.NRGBA, r image.Rectangle, src *image.NRGBA, sp image.Point) {
++	const m = 0xffff
++	w := r.Dx()
++	for dy := 0; dy < r.Dy(); dy++ {
++		dOff := dst.PixOffset(r.Min.X, r.Min.Y+dy)
++		sOff := src.PixOffset(sp.X, sp.Y+dy)
++		dRow := dst.Pix[dOff : dOff+w*4]
++		sRow := src.Pix[sOff : sOff+w*4]
++		for i := 0; i < len(dRow); i += 4 {
++			sa8 := sRow[i+3]
++			if sa8 == 0 {
++				continue
++			}
++			if sa8 == 0xff {
++				dRow[i] = sRow[i]
++				dRow[i+1] = sRow[i+1]
++				dRow[i+2] = sRow[i+2]
++				dRow[i+3] = 0xff
++				continue
++			}
++			if dRow[i+3] == 0 {
++				dRow[i] = sRow[i]
++				dRow[i+1] = sRow[i+1]
++				dRow[i+2] = sRow[i+2]
++				dRow[i+3] = sa8
++				continue
++			}
++			sa32 := uint32(sa8)
++			sr := (uint32(sRow[i]) * 0x101 * sa32) / 0xff
++			sg := (uint32(sRow[i+1]) * 0x101 * sa32) / 0xff
++			sb := (uint32(sRow[i+2]) * 0x101 * sa32) / 0xff
++			sa := sa32 * 0x101
++			blendNRGBAPixel(dRow[i:i+4], sr, sg, sb, sa, m-sa)
++		}
++	}
++}
++
++func blendNRGBAPixel(d []byte, sr, sg, sb, sa, inv uint32) {
++	const m = 0xffff
++	da8 := uint32(d[3])
++	if da8 == 0 {
++		outR := (sr * m) / sa
++		outG := (sg * m) / sa
++		outB := (sb * m) / sa
++		d[0] = uint8(outR >> 8)
++		d[1] = uint8(outG >> 8)
++		d[2] = uint8(outB >> 8)
++		d[3] = uint8(sa >> 8)
++		return
++	}
++	if da8 == 0xff {
++		dr := uint32(d[0]) * 0x101
++		dg := uint32(d[1]) * 0x101
++		db := uint32(d[2]) * 0x101
++		d[0] = uint8(((dr*inv)/m + sr) >> 8)
++		d[1] = uint8(((dg*inv)/m + sg) >> 8)
++		d[2] = uint8(((db*inv)/m + sb) >> 8)
++		d[3] = 0xff
++		return
++	}
++	dr := (uint32(d[0]) * 0x101 * da8) / 0xff
++	dg := (uint32(d[1]) * 0x101 * da8) / 0xff
++	db := (uint32(d[2]) * 0x101 * da8) / 0xff
++	da := da8 * 0x101
++	outR := (dr*inv)/m + sr
++	outG := (dg*inv)/m + sg
++	outB := (db*inv)/m + sb
++	outA := (da*inv)/m + sa
++	if outA != 0 && outA != m {
++		outR = (outR * m) / outA
++		outG = (outG * m) / outA
++		outB = (outB * m) / outA
++	}
++	d[0] = uint8(outR >> 8)
++	d[1] = uint8(outG >> 8)
++	d[2] = uint8(outB >> 8)
++	d[3] = uint8(outA >> 8)
++}
+diff --git a/internal/painter/software/over_test.go b/internal/painter/software/over_test.go
+new file mode 100644
+index 00000000..96cea84e
+--- /dev/null
++++ b/internal/painter/software/over_test.go
+@@ -0,0 +1,145 @@
++package software
++
++import (
++	"image"
++	"image/color"
++	"image/draw"
++	"testing"
++)
++
++func TestOverUniformMatchesStdlib(t *testing.T) {
++	dsts := []color.NRGBA{
++		{0, 0, 0, 0},
++		{255, 255, 255, 255},
++		{30, 80, 200, 255},
++		{120, 45, 210, 128},
++		{240, 10, 90, 17},
++	}
++	srcs := []color.Color{
++		color.NRGBA{0, 0, 0, 0},
++		color.NRGBA{10, 20, 30, 255},
++		color.NRGBA{200, 100, 50, 128},
++		color.NRGBA{255, 0, 127, 1},
++		color.RGBA{40, 80, 100, 120},
++		color.Black,
++		color.White,
++	}
++	for _, sc := range srcs {
++		got := image.NewNRGBA(image.Rect(-2, -3, 18, 13))
++		want := image.NewNRGBA(got.Rect)
++		for y := got.Rect.Min.Y; y < got.Rect.Max.Y; y++ {
++			for x := got.Rect.Min.X; x < got.Rect.Max.X; x++ {
++				dc := dsts[(x-got.Rect.Min.X+y-got.Rect.Min.Y)%len(dsts)]
++				got.SetNRGBA(x, y, dc)
++				want.SetNRGBA(x, y, dc)
++			}
++		}
++		clip := image.Rect(0, -1, 15, 10)
++		overUniform(got, clip, sc)
++		draw.Draw(want, clip, image.NewUniform(sc), image.Point{}, draw.Over)
++		_, _, _, sa := sc.RGBA()
++		for i := range got.Pix {
++			if sa == 0 && want.Pix[(i/4)*4+3] != 0 && want.Pix[(i/4)*4+3] != 255 {
++				continue
++			}
++			if got.Pix[i] != want.Pix[i] {
++				t.Fatalf("src=%#v pix[%d]: got %d want %d", sc, i, got.Pix[i], want.Pix[i])
++			}
++		}
++	}
++}
++
++func TestOverImageMatchesStdlib(t *testing.T) {
++	dstBase := func() *image.NRGBA {
++		im := image.NewNRGBA(image.Rect(1, 2, 17, 18))
++		for y := im.Rect.Min.Y; y < im.Rect.Max.Y; y++ {
++			for x := im.Rect.Min.X; x < im.Rect.Max.X; x++ {
++				a := uint8(0)
++				switch (x + y) % 3 {
++				case 1:
++					a = 255
++				case 2:
++					a = 140
++				}
++				im.SetNRGBA(x, y, color.NRGBA{uint8(x * 13), uint8(y * 11), uint8((x + y) * 7), a})
++			}
++		}
++		return im
++	}
++
++	rgbaSrc := image.NewRGBA(image.Rect(-1, -2, 11, 10))
++	nrgbaSrc := image.NewNRGBA(image.Rect(-1, -2, 11, 10))
++	for y := rgbaSrc.Rect.Min.Y; y < rgbaSrc.Rect.Max.Y; y++ {
++		for x := rgbaSrc.Rect.Min.X; x < rgbaSrc.Rect.Max.X; x++ {
++			a := uint8(0)
++			switch (x*3 + y*5) & 3 {
++			case 1:
++				a = 255
++			case 2:
++				a = 73
++			case 3:
++				a = 200
++			}
++			c := color.NRGBA{uint8(x*17 + 40), uint8(y*19 + 80), uint8((x ^ y) * 23), a}
++			nrgbaSrc.SetNRGBA(x, y, c)
++			rgbaSrc.Set(x, y, c)
++		}
++	}
++
++	for _, tc := range []struct {
++		name string
++		src  image.Image
++	}{
++		{"rgba", rgbaSrc},
++		{"nrgba", nrgbaSrc},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			got := dstBase()
++			want := dstBase()
++			r := image.Rect(3, 4, 15, 16)
++			sp := image.Pt(0, -1)
++			OverImage(got, r, tc.src, sp)
++			draw.Draw(want, r, tc.src, sp, draw.Over)
++			for y := r.Min.Y; y < r.Max.Y; y++ {
++				for x := r.Min.X; x < r.Max.X; x++ {
++					_, _, _, sa := tc.src.At(sp.X+x-r.Min.X, sp.Y+y-r.Min.Y).RGBA()
++					g := got.NRGBAAt(x, y)
++					w := want.NRGBAAt(x, y)
++					if sa == 0 && (w.A == 0 && g.A == 0 || (w.A != 0 && w.A != 255)) {
++						continue
++					}
++					if g != w {
++						t.Fatalf("(%d,%d): got %v want %v", x, y, g, w)
++					}
++				}
++			}
++		})
++	}
++}
++
++func TestFillUniformMatchesStdlib(t *testing.T) {
++	srcs := []color.Color{
++		color.Transparent,
++		color.Black,
++		color.White,
++		color.NRGBA{10, 20, 30, 255},
++		color.NRGBA{200, 100, 50, 128},
++		color.RGBA{40, 80, 100, 120},
++	}
++	for _, sc := range srcs {
++		got := image.NewNRGBA(image.Rect(-2, -1, 14, 11))
++		want := image.NewNRGBA(got.Rect)
++		for i := range got.Pix {
++			got.Pix[i] = uint8(i)
++			want.Pix[i] = uint8(i)
++		}
++		clip := image.Rect(0, 0, 10, 9)
++		FillUniform(got, clip, sc)
++		draw.Draw(want, clip, image.NewUniform(sc), image.Point{}, draw.Src)
++		for i := range got.Pix {
++			if got.Pix[i] != want.Pix[i] {
++				t.Fatalf("src=%#v pix[%d]: got %d want %d", sc, i, got.Pix[i], want.Pix[i])
++			}
++		}
++	}
++}
+diff --git a/internal/painter/software/text_layout.go b/internal/painter/software/text_layout.go
+index 1c3dac5c..5a0f783d 100644
+--- a/internal/painter/software/text_layout.go
++++ b/internal/painter/software/text_layout.go
+@@ -4,7 +4,6 @@ import (
+ 	"errors"
+ 	"image"
+ 	"image/color"
+-	"image/draw"
+ 	"math"
+ 
+ 	"fyne.io/fyne/v2"
+@@ -102,12 +101,15 @@ func newTextLayoutDecoration(width float32, pos fyne.Position, scale float32, in
+ }
+ 
+ func (d textLayoutDecoration) paint(scale float32, base *image.NRGBA, clip image.Rectangle) {
++	bounds := clip.Intersect(d.bounds)
++	if bounds.Empty() {
++		return
++	}
+ 	raw := painter.DrawLine(d.line, d.pad, func(value float32) float32 {
+ 		return float32(math.Round(float64(value) * float64(scale)))
+ 	})
+-	bounds := clip.Intersect(d.bounds)
+ 	source := raw.Bounds().Min.Add(bounds.Min.Sub(d.bounds.Min))
+-	draw.Draw(base, bounds, raw, source, draw.Over)
++	OverImage(base, bounds, raw, source)
+ }
+ 
+ func finiteLayoutCoordinate(value float32) bool {
+diff --git a/test/driver.go b/test/driver.go
+index a0e4bf6b..57a22142 100644
+--- a/test/driver.go
++++ b/test/driver.go
+@@ -1,9 +1,10 @@
+ package test
+ 
+ import (
+-	"bytes"
+ 	"runtime"
++	"strings"
+ 	"sync"
++	"sync/atomic"
+ 	"time"
+ 
+ 	"fyne.io/fyne/v2"
+@@ -28,6 +29,7 @@ type driver struct {
+ 
+ 	queue     []queuedCall
+ 	queueLock sync.Mutex
++	queued    atomic.Int32
+ }
+ 
+ type queuedCall struct {
+@@ -69,7 +71,7 @@ func NewDriverWithPainter(painter fynedriver.Painter) fyne.Driver {
+ // A new test App gets a new driver, so it drops whatever was still queued.
+ func (d *driver) DoFromGoroutine(f func(), wait bool) {
+ 	if onTestGoroutine() {
+-		if wait {
++		if wait && d.queued.Load() > 0 {
+ 			d.runQueue()
+ 		}
+ 		f()
+@@ -82,6 +84,7 @@ func (d *driver) DoFromGoroutine(f func(), wait bool) {
+ 	}
+ 	d.queueLock.Lock()
+ 	d.queue = append(d.queue, call)
++	d.queued.Add(1)
+ 	d.queueLock.Unlock()
+ 	if wait {
+ 		<-call.done
+@@ -104,6 +107,7 @@ func (d *driver) runQueue() {
+ 		call := d.queue[0]
+ 		d.queue[0] = queuedCall{} // the backing array must not keep what already ran alive
+ 		d.queue = d.queue[1:]
++		d.queued.Add(-1)
+ 		d.queueLock.Unlock()
+ 
+ 		call.f()
+@@ -115,21 +119,54 @@ func (d *driver) runQueue() {
+ 
+ // synchronise runs the calls queued by other goroutines, if we are on the test goroutine.
+ func synchronise() {
+-	if d, ok := fyne.CurrentApp().Driver().(*driver); ok && onTestGoroutine() {
++	if d, ok := fyne.CurrentApp().Driver().(*driver); ok && d.queued.Load() > 0 && onTestGoroutine() {
+ 		d.runQueue()
+ 	}
+ }
+ 
++var testFrameCache sync.Map // map[uintptr]bool
++
++func isTestEntryPC(pc uintptr) bool {
++	if v, ok := testFrameCache.Load(pc); ok {
++		return v.(bool)
++	}
++	fn := runtime.FuncForPC(pc)
++	match := false
++	if fn != nil {
++		name := fn.Name()
++		match = strings.HasPrefix(name, "testing.") || name == "main.main"
++	}
++	testFrameCache.Store(pc, match)
++	return match
++}
++
+ // onTestGoroutine reports whether the caller runs on a goroutine of the testing package
+ // (a test, a subtest, a benchmark, TestMain) rather than on one the code under test started.
+ func onTestGoroutine() bool {
+-	buf := make([]byte, 8<<10)
+-	n := runtime.Stack(buf, false)
+-	for n == len(buf) { // the testing frames are at the bottom: never look at a truncated stack
+-		buf = make([]byte, 2*len(buf))
+-		n = runtime.Stack(buf, false)
++	var pcs [64]uintptr
++	n := runtime.Callers(2, pcs[:])
++	if n == len(pcs) {
++		big := make([]uintptr, 256)
++		for {
++			n = runtime.Callers(2, big)
++			if n < len(big) {
++				break
++			}
++			big = make([]uintptr, len(big)*2)
++		}
++		for i := n - 1; i >= 0; i-- {
++			if isTestEntryPC(big[i]) {
++				return true
++			}
++		}
++		return false
++	}
++	for i := n - 1; i >= 0; i-- {
++		if isTestEntryPC(pcs[i]) {
++			return true
++		}
+ 	}
+-	return bytes.Contains(buf[:n], []byte("\ntesting.")) || bytes.Contains(buf[:n], []byte("\nmain.main()"))
++	return false
+ }
+ 
+ func (d *driver) AbsolutePositionForObject(co fyne.CanvasObject) fyne.Position {
+-- 
+2.56.1
+

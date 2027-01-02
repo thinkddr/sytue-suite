@@ -4,7 +4,8 @@
 package mail
 
 import (
-	"regexp"
+	"cmp"
+	"net/mail"
 	"slices"
 	"strings"
 
@@ -15,6 +16,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // # El campo de direcciones (`AddressField.tsx`, en su variante `desnudo`)
@@ -42,7 +44,7 @@ const (
 	minAltoCampos  float32 = 9 * 0.25 * tema.Rem
 )
 
-var formaDeCorreo = regexp.MustCompile(`^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$`)
+var formaDeCorreo = expresion.Perezosa(`^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$`)
 
 // partirFuera parte por los separadores que no van entre comillas: «"Pérez, Ana"
 // <ana@acme.eu>» es una dirección. Una comilla sin su pareja es una letra más.
@@ -90,16 +92,57 @@ func leerFicha(f string) (nombre, correo string) {
 	return "", strings.TrimSpace(f)
 }
 
+// conNombre es la ficha de una dirección, al revés que leerFicha. Lo que partiría la lista
+// —«Pérez, Ana»— va entre comillas, y las del nombre se quitan.
+func conNombre(nombre, correo string) string {
+	nombre = strings.TrimSpace(strings.ReplaceAll(nombre, `"`, ""))
+	switch {
+	case nombre == "":
+		return correo
+	case strings.ContainsAny(nombre, ",;"):
+		nombre = `"` + nombre + `"`
+	}
+	return nombre + " <" + correo + ">"
+}
+
+// destinatariosDe lee un campo para enviarlo: una dirección que no lo es, es un error. El
+// nombre vale como venga («GitLab [Equipo]»): quien lo escribe en la cabecera lo entrecomilla.
+func destinatariosDe(campo string) ([]mail.Address, error) {
+	var out []mail.Address
+	for _, f := range fichasDe(campo) {
+		nombre, correo := leerFicha(f)
+		a, err := mail.ParseAddress(correo)
+		if err != nil {
+			return nil, errDireccion
+		}
+		out = append(out, mail.Address{Name: cmp.Or(nombre, a.Name), Address: a.Address})
+	}
+	return out, nil
+}
+
+// nombresDe son los de esos campos por su dirección en minúsculas (`eml.Salida.Nombres`).
+func nombresDe(campos ...string) map[string]string {
+	out := map[string]string{}
+	for _, campo := range campos {
+		for _, f := range fichasDe(campo) {
+			if nombre, correo := leerFicha(f); nombre != "" {
+				out[strings.ToLower(correo)] = nombre
+			}
+		}
+	}
+	return out
+}
+
 // CampoDirecciones es el campo de Para, CC y CCO.
 type CampoDirecciones struct {
 	widget.BaseWidget
 	// Valor es lo escrito, fichas incluidas.
 	Valor string
 	// RotuloQuitar escribe el nombre accesible del aspa de una ficha, y AvisoNoValida
-	// es el `title` de una ficha que no tiene forma de correo. Ya traducidos.
+	// es lo que dice una ficha que no tiene forma de correo. Ya traducidos.
 	RotuloQuitar  func(nombre string) string
 	AvisoNoValida string
-	// AvisoRepetida es lo que se añade al nombre accesible de una que está también en otro
+	// AvisoRepetida es lo que se añade a lo que dice una que está también en otro
 	// campo; Otras son las de los demás campos, y AlRepetida avisa de que una no se ha
 	// añadido porque ya estaba en este.
 	AvisoRepetida string
@@ -113,10 +156,14 @@ type CampoDirecciones struct {
 	// pone el buzón (`sugeridor`), que espera y descarta las respuestas viejas.
 	Buscar func(q string)
 
-	editor   *ui.EditorPlano
-	marca    string
-	fichas   []*fichaDireccion
-	enfocado bool
+	// pistas es dónde salen los letreros de las fichas, si quien aloja el campo da un sitio.
+	pistas *fyne.Container
+
+	editor    *ui.EditorPlano
+	marca     string
+	fichas    []*fichaDireccion
+	enfocado  bool
+	bloqueado bool
 
 	// AlSugerir recibe el panel de sugerencias para colocarlo, o nil para quitarlo.
 	AlSugerir func(panel fyne.CanvasObject)
@@ -167,9 +214,25 @@ func NuevoCampoDirecciones(marca string) *CampoDirecciones {
 	return c
 }
 
+// Bloquear impide tocar las direcciones (un envío preparado sin confirmar no cambia).
+func (c *CampoDirecciones) Bloquear(si bool) {
+	if c.bloqueado == si {
+		return
+	}
+	c.bloqueado = si
+	c.editor.SoloLectura(si)
+	if si {
+		c.cerrarSugerencias()
+	}
+	c.Refresh()
+}
+
 // pegar reparte en fichas una lista de un correo o de una hoja de cálculo. Una palabra
 // suelta, o algo pegado en medio de lo escrito, es texto como siempre.
 func (c *CampoDirecciones) pegar(texto string) bool {
+	if c.bloqueado {
+		return true
+	}
 	nuevas := PartirPegado(texto)
 	if _, actual := PartirDirecciones(c.Valor); strings.TrimSpace(actual) != "" ||
 		!slices.ContainsFunc(nuevas, func(f string) bool { return formaDeCorreo.MatchString(correoDe(f)) }) {
@@ -177,6 +240,25 @@ func (c *CampoDirecciones) pegar(texto string) bool {
 	}
 	c.anadir(nuevas, "")
 	return true
+}
+
+// soltar recibe texto arrastrado sobre el campo de direcciones: si cae en la caja del
+// editor lo suelta ahí, y si cae sobre las fichas o el resto del campo lo suelta en el
+// editor (cerrando direcciones en fichas como al pegar).
+func (c *CampoDirecciones) soltar(texto string, pos fyne.Position) bool {
+	if c.bloqueado || texto == "" || !c.Visible() {
+		return false
+	}
+	d := fyne.CurrentApp().Driver()
+	a, t := d.AbsolutePositionForObject(c), c.Size()
+	if pos.X < a.X || pos.Y < a.Y || pos.X >= a.X+t.Width || pos.Y >= a.Y+t.Height {
+		return false
+	}
+	if ui.SoltarEnCampo(c.editor, texto, pos) {
+		return true
+	}
+	ea, et := d.AbsolutePositionForObject(c.editor), c.editor.Size()
+	return ui.SoltarEnCampo(c.editor, texto, ea.AddXY(et.Width/2, et.Height/2))
 }
 
 // anadir cierra esas fichas, menos las que ya están en este campo, y deja `resto` a medio
@@ -237,6 +319,9 @@ func (c *CampoDirecciones) cambiar(v string) {
 // teclear recibe el texto del campo: si lleva un separador, lo de antes se cierra en
 // fichas (que es lo que la web hace al pulsar la coma).
 func (c *CampoDirecciones) teclear(texto string) {
+	if c.bloqueado {
+		return
+	}
 	if nuevas, actual := PartirDirecciones(texto); len(partirFuera(texto, ",;")) > 1 {
 		c.anadir(nuevas, actual)
 	} else {
@@ -249,6 +334,9 @@ func (c *CampoDirecciones) teclear(texto string) {
 // tecla es Intro, que cierra la ficha, y el borrado con el campo vacío, que abre la
 // última.
 func (c *CampoDirecciones) tecla(k *fyne.KeyEvent) bool {
+	if c.bloqueado {
+		return false
+	}
 	if c.teclaSugerencias(k) {
 		return true
 	}
@@ -277,12 +365,18 @@ func (c *CampoDirecciones) tecla(k *fyne.KeyEvent) bool {
 
 // cerrarActual es `fijar`: lo escrito pasa a ser una ficha.
 func (c *CampoDirecciones) cerrarActual() {
+	if c.bloqueado {
+		return
+	}
 	if _, actual := PartirDirecciones(c.Valor); strings.TrimSpace(actual) != "" {
 		c.anadir([]string{strings.TrimSpace(actual)}, "")
 	}
 }
 
 func (c *CampoDirecciones) quitar(i int) {
+	if c.bloqueado {
+		return
+	}
 	fichas, actual := PartirDirecciones(c.Valor)
 	if i < 0 || i >= len(fichas) {
 		return
@@ -300,8 +394,8 @@ func (c *CampoDirecciones) colocar(ancho float32, poner bool) float32 {
 			x, y = 0, y+altoFicha+huecoFicha
 		}
 		if poner {
-			f.Move(fyne.NewPos(x, y))
-			f.Resize(fyne.NewSize(w, altoFicha))
+			f.pista.Move(fyne.NewPos(x, y))
+			f.pista.Resize(fyne.NewSize(w, altoFicha))
 		}
 		x += w + huecoFicha
 	}
@@ -314,7 +408,7 @@ func (c *CampoDirecciones) colocar(ancho float32, poner bool) float32 {
 		// Centrado como bloque en el `min-h-9` (`items-center`).
 		dy := (total - alto) / 2
 		for _, f := range c.fichas {
-			f.Move(f.Position().AddXY(0, dy))
+			f.pista.Move(f.pista.Position().AddXY(0, dy))
 		}
 		fa := c.editor.AltoFuente()
 		c.editor.Colocar(fyne.NewPos(x, dy+y+(altoFicha-fa)/2), fyne.NewSize(max(ancho-x, 0), fa))
@@ -353,6 +447,9 @@ func (r *campoDireccionesRenderer) Refresh() {
 	c := r.c
 	fichas, _ := PartirDirecciones(c.Valor)
 	if len(fichas) != len(c.fichas) {
+		for _, f := range c.fichas {
+			f.pista.Cerrar()
+		}
 		c.fichas = c.fichas[:0]
 		for i := range fichas {
 			f := nuevaFichaDireccion(c, i)
@@ -363,7 +460,8 @@ func (r *campoDireccionesRenderer) Refresh() {
 	for i, f := range c.fichas {
 		f.Texto = fichas[i]
 		f.Refresh()
-		r.objetos = append(r.objetos, f)
+		f.pista.Rotulo = f.titulo()
+		r.objetos = append(r.objetos, f.pista)
 	}
 	r.objetos = append(r.objetos, c.editor.Objeto())
 	// La marca de agua solo se ve sin fichas: con una ya puesta, «nombre@dominio.eu»
@@ -385,6 +483,9 @@ type fichaDireccion struct {
 	campo  *CampoDirecciones
 	indice int
 	aspa   *ui.BotonIcono
+	// pista dice la dirección, que la ficha recorta o cambia por el nombre, o qué le pasa.
+	// Sale por debajo: por arriba, el diálogo recortaría la de «Para».
+	pista *ui.Pista
 }
 
 func nuevaFichaDireccion(c *CampoDirecciones, i int) *fichaDireccion {
@@ -394,6 +495,8 @@ func nuevaFichaDireccion(c *CampoDirecciones, i int) *fichaDireccion {
 	f.aspa.Lado, f.aspa.TamIcono, f.aspa.Radio = ladoAspaFicha(), glifoAspaFicha, tema.Forma("radius-control")
 	f.aspa.SinSuelo = true // no es un IconButton: con el dedo, su `pointer-coarse:h-7`
 	f.aspa.Trazo, f.aspa.TrazoEncima, f.aspa.FondoEncima = "text", "", "border"
+	f.pista = ui.NuevaPista("", f)
+	f.pista.Abajo, f.pista.Portal = true, c.pistas
 	f.ExtendBaseWidget(f)
 	return f
 }
@@ -418,6 +521,18 @@ func (f *fichaDireccion) repetida() bool {
 	yo := correoDe(f.Texto)
 	return f.campo.Otras != nil && f.valida() &&
 		slices.ContainsFunc(f.campo.Otras(), func(o string) bool { return correoDe(o) == yo })
+}
+
+// titulo es el `title` de la ficha.
+func (f *fichaDireccion) titulo() string {
+	_, correo := leerFicha(f.Texto)
+	switch {
+	case !f.valida():
+		return f.campo.AvisoNoValida
+	case f.repetida():
+		return correo + ". " + f.campo.AvisoRepetida
+	}
+	return correo
 }
 
 func (f *fichaDireccion) rotulo() string {
@@ -480,6 +595,7 @@ func (r *fichaRenderer) Refresh() {
 	r.caja.Pintar(relleno, borde)
 	r.texto.Color = tema.Color(tinta, v)
 	r.f.aspa.Trazo = tinta
+	r.f.aspa.Inerte = r.f.campo.bloqueado
 	if c := r.f.campo; c.RotuloQuitar != nil {
 		r.f.aspa.Rotulo = c.RotuloQuitar(r.f.rotulo())
 		if repetida {

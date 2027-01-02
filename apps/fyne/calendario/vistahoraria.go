@@ -6,7 +6,6 @@ package calendario
 import (
 	"image/color"
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,13 +17,15 @@ import (
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/widget"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 )
 
-// Las vistas de SEMANA y DÍA: `TimeGrid.tsx`. El eje de 0 a 24 a la izquierda; cada
+// Las vistas de SEMANA y DÍA: `TimeGrid.tsx`. En el teléfono la semana es el mes compacto y
+// el día lleva esta rejilla bajo su hoja (vistadiacompacta.go). El eje de 0 a 24 a la izquierda; cada
 // evento colocado por su hora y dimensionado por su duración, los que se solapan lado a
 // lado; la franja de «todo el día» arriba, la línea de la hora actual y el arrastre para
 // CREAR (pintando el rango), MOVER (también de día, en la semana) y REDIMENSIONAR (desde
@@ -90,7 +91,7 @@ var AnchoEje = tema.Espacio(14)
 func escalonTight(e tema.Escalon) tema.Escalon { return tema.Escalon{Tam: e.Tam, Linea: e.Tam * 1.25} }
 
 // cifrasDeHora son las de «03:07 p. m.», sin la mitad del día.
-var cifrasDeHora = regexp.MustCompile(`\d+\D\d+`)
+var cifrasDeHora = expresion.Perezosa(`\d+\D\d+`)
 
 // lineaBase es dónde cae la línea base DENTRO de la caja de línea de un escalón, la
 // misma que pinta `ui.ColocarTexto`. Sirve para `items-baseline`. Siempre en
@@ -106,11 +107,14 @@ func alMinuto(dia time.Time, minuto int, loc *time.Location) time.Time {
 	return time.Date(d.Year(), d.Month(), d.Day(), 0, minuto, 0, 0, loc)
 }
 
-// minutoActual es `currentMinutes`.
-func minutoActual(loc *time.Location) int {
-	n := time.Now().In(loc)
+// minutoActual es `currentMinutes`, con el reloj de la pantalla.
+func (p *Pantalla) minutoActual() int {
+	n := p.ahora()
 	return n.Hour()*60 + n.Minute()
 }
+
+// esHoy es `isToday`, con el reloj de la pantalla.
+func (p *Pantalla) esHoy(dia time.Time) bool { return mismoDia(dia, p.ahora()) }
 
 // diasHorarios son los días de la vista: los de la semana, los de Ajustes desde el del
 // cursor o el del cursor.
@@ -157,8 +161,13 @@ type disposicionHoraria struct {
 	// todoElDia es el rótulo «Todo el día» ya partido en las líneas que caben en el
 	// `w-14` del eje. Vacío si no hay franja.
 	todoElDia []string
-	// zona es la segunda del eje de horas (Ajustes); nil, ninguna.
-	zona *time.Location
+	// zona es la segunda del eje de horas (Ajustes); nil, ninguna. ciudad es su nombre, en
+	// una o dos líneas.
+	zona   *time.Location
+	ciudad []string
+	// telefono es el día del teléfono (vistadiacompacta.go): sin fila de días ni imantado,
+	// que ya los da la hoja, y con lo que ocupa el día entero en la franja.
+	telefono bool
 }
 
 // eje es el ancho de los ejes de horas: el de siempre y, delante, el de la otra zona.
@@ -218,10 +227,16 @@ func (h horaDelEje) colocar(x, y float32) {
 }
 
 func (p *Pantalla) disponerHorario(dias []time.Time) disposicionHoraria {
+	return p.disponer(dias, p.Eventos, false)
+}
+
+func (p *Pantalla) disponer(dias []time.Time, eventos []Ocurrencia, telefono bool) disposicionHoraria {
 	loc := p.zona()
-	d := disposicionHoraria{dias: dias, bloques: make([][]Bloque[Ocurrencia], len(dias)), zona: p.zonaExtra()}
+	d := disposicionHoraria{
+		dias: dias, bloques: make([][]Bloque[Ocurrencia], len(dias)), zona: p.zonaExtra(), telefono: telefono,
+	}
 	var barras []Barra[Ocurrencia]
-	for _, o := range p.Eventos {
+	for _, o := range eventos {
 		ini, fin := ocurrenciaInstantes(o, loc)
 		if o.Event.AllDay {
 			if desde, hasta, ok := Tramar(dias, ini, fin, loc); ok {
@@ -230,7 +245,14 @@ func (p *Pantalla) disponerHorario(dias []time.Time) disposicionHoraria {
 			continue
 		}
 		for i, dia := range dias {
-			if iv, ok := MinutosDelDia(ini, fin, dia, loc); ok {
+			iv, ok := MinutosDelDia(ini, fin, dia, loc)
+			switch {
+			case !ok:
+			case telefono && CubreElDia(iv):
+				// Lo que ocupa el día entero va a la franja: aquí sería una columna de 24
+				// horas que estrecha a todas las demás.
+				barras = append(barras, Barra[Ocurrencia]{Item: o, Desde: i, Hasta: i})
+			default:
 				d.bloques[i] = append(d.bloques[i], Bloque[Ocurrencia]{Item: o, Intervalo: iv})
 			}
 		}
@@ -245,7 +267,41 @@ func (p *Pantalla) disponerHorario(dias []time.Time) disposicionHoraria {
 		d.todoElDia = ui.LineasDe(ui.NuevoParrafoConTinta(p.t("event.allDay", nil), tema.Texto2XS, ui.Normal, color.NRGBA{}),
 			AnchoEje-2*espacio1p5)
 	}
+	if d.zona != nil {
+		lineas := ui.LineasDe(ui.NuevoParrafoConTinta(ciudadDeZona(d.zona.String()), tema.Texto2XS, ui.Normal, color.NRGBA{}),
+			AnchoEje-2*espacio1p5)
+		d.ciudad = lineas[:min(len(lineas), 2)]
+	}
 	return d
+}
+
+// animarHorario arranca (o mantiene en vuelo) la transición horizontal de las rejillas
+// horarias al cambiar de periodo dentro de la misma vista: por semana en VistaSemana, por
+// día en VistaDias y VistaDia (tanto escritorio como el día del teléfono).
+func (p *Pantalla) animarHorario(vista Vista, movil bool, cab *cabeceraHoraria, cuerpo *cuerpoHorario) {
+	p.horarioUsado = true
+	p.cabHorarioAct, p.cuerpoHorarioAc = cab, cuerpo
+	dir := 0
+	if p.horarioEnUso && p.horarioVista == vista && p.horarioMovil == movil {
+		if vista == VistaSemana {
+			dir = direccionSemana(p.horarioCursor, p.Cursor, p.zona())
+		} else {
+			dir = direccionDia(p.horarioCursor, p.Cursor, p.zona())
+		}
+	} else if p.horarioEnUso {
+		p.transHorario.parar()
+	}
+	p.horarioVista, p.horarioMovil, p.horarioCursor, p.horarioEnUso = vista, movil, p.Cursor, true
+	if dir != 0 {
+		p.transHorario.iniciar(dir, DesplazamientoMes, func() {
+			if c := p.cabHorarioAct; c != nil {
+				c.recolocar()
+			}
+			if b := p.cuerpoHorarioAc; b != nil {
+				b.recolocar()
+			}
+		})
+	}
 }
 
 // vistaHoraria monta la cabecera de días, la franja y el cuerpo desplazable.
@@ -253,6 +309,7 @@ func (p *Pantalla) vistaHoraria() fyne.CanvasObject {
 	d := p.disponerHorario(p.diasHorarios())
 	cab := nuevaCabeceraHoraria(p, d)
 	cuerpo := nuevoCuerpoHorario(p, d)
+	p.animarHorario(p.Vista, false, cab, p.cuerpoHorario)
 	canalon := CanalonBarra
 	if ui.EsTactil() {
 		canalon = 0
@@ -265,21 +322,16 @@ func (p *Pantalla) vistaHoraria() fyne.CanvasObject {
 	// el desplazamiento, que por eso vive en la pantalla y no aquí.
 	if !p.scrollPuesto {
 		foco := (p.ajustes().InicioLaboral - 1) * 60
-		if slices.ContainsFunc(d.dias, esHoy) {
-			foco = minutoActual(p.zona())
+		if slices.ContainsFunc(d.dias, p.esHoy) {
+			foco = p.minutoActual()
 		}
 		p.scrollHorario, p.scrollPuesto = max(0, float32(foco-60)*PxPorMinuto-AireEncuadre), true
 	}
 	desplazar.Offset = fyne.NewPos(0, p.scrollHorario)
 	desplazar.OnScrolled = func(pos fyne.Position) { p.scrollHorario = pos.Y }
-	refrescoCab := p.Refresco
-	refrescoCab.Arriba = func() bool { return true }
-	refrescoRejilla := p.Refresco
-	refrescoRejilla.Arriba = func() bool { return desplazar.Offset.Y <= 0.5 }
 	return container.NewStack(ui.NuevoFondoAlPie("surface"),
 		container.New(&bajoCabeceraHoraria{cab: cab, canalon: canalon},
-			ui.RefrescarAlTirar(container.New(ui.Margen{Der: canalon}, cab), &refrescoCab),
-			ui.RefrescarAlTirar(conScroll, &refrescoRejilla)))
+			container.New(ui.Margen{Der: canalon}, cab), conScroll))
 }
 
 // ---- La cabecera: días y franja de «todo el día» ----
@@ -296,26 +348,45 @@ func AltoFilaDias() float32 {
 
 // AltoFranja es la fila de «todo el día»: lo más alto entre el rótulo (que parte en
 // líneas dentro de su `w-14`, con `leading-tight`) y las filas de barras con su
-// relleno, más el `border-b`. Cero si no hay.
+// relleno, más el `border-b`. Cero si no hay. En el teléfono, sin fila de días, la ciudad
+// de la segunda zona va también aquí: sin ella serían dos ejes de horas sin nombre.
 func AltoFranja(d disposicionHoraria) float32 {
-	if len(d.franja) == 0 {
-		return 0
+	var barras, texto, ciudad float32
+	if len(d.franja) > 0 {
+		barras = float32(Filas(d.franja))*PasoBarra + 2*RellenoFranja
+		texto = float32(len(d.todoElDia))*escalonTight(tema.Texto2XS).Linea + 2*espacio1p5
 	}
-	barras := float32(Filas(d.franja))*PasoBarra + 2*RellenoFranja
-	texto := float32(len(d.todoElDia))*escalonTight(tema.Texto2XS).Linea + 2*espacio1p5
-	return max(barras, texto) + tema.Borde
+	if d.telefono && len(d.ciudad) > 0 {
+		ciudad = float32(len(d.ciudad))*escalonTight(tema.Texto2XS).Linea + 2*espacio1
+	}
+	if alto := max(barras, texto, ciudad); alto > 0 {
+		return alto + tema.Borde
+	}
+	return 0
 }
 
 // MedidaCabeceraHoraria es el mínimo de la cabecera entera con los días en una línea.
 // AltoPara calcula el alto que corresponde a su ancho actual.
 func MedidaCabeceraHoraria(d disposicionHoraria) float32 {
+	if d.telefono {
+		return AltoFranja(d)
+	}
 	return AltoFilaDias() + AltoFranja(d)
 }
 
 type cabeceraHoraria struct {
 	widget.BaseWidget
-	p *Pantalla
-	d disposicionHoraria
+	p        *Pantalla
+	d        disposicionHoraria
+	renderer *cabeceraHorariaRenderer
+}
+
+// recolocar actualiza el desplazamiento de transición sin reconstruir la cabecera.
+func (c *cabeceraHoraria) recolocar() {
+	if r := c.renderer; r != nil {
+		r.Layout(c.Size())
+		canvas.Refresh(c)
+	}
 }
 
 // La consulta de contenedor de TimeGrid apila el nombre y el número bajo 110 px
@@ -339,6 +410,9 @@ func (c *cabeceraHoraria) apilar(ancho float32) bool {
 }
 
 func (c *cabeceraHoraria) altoFila(ancho float32) float32 {
+	if c.d.telefono {
+		return 0
+	}
 	contenido := AltoFilaDias() - tema.Borde
 	if c.apilar(ancho) {
 		contenido = 2*espacio2 + tema.TextoXS.Linea + max(tema.TextoSM.Linea, LadoNumeroDia) + espacio0p5
@@ -374,12 +448,81 @@ func nuevaCabeceraHoraria(p *Pantalla, d disposicionHoraria) *cabeceraHoraria {
 
 func (c *cabeceraHoraria) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	p, l := c.p, c.p.locale()
-	r := &cabeceraHorariaRenderer{c: c, fondo: canvas.NewRectangle(tema.Color("surface", v))}
+	velo := canvas.NewRectangle(color.NRGBA{})
+	velo.Hide()
+	fondoEje := canvas.NewRectangle(color.NRGBA{})
+	fondoEje.Hide()
+	r := &cabeceraHorariaRenderer{
+		c:        c,
+		fondo:    canvas.NewRectangle(tema.Color("surface", v)),
+		velo:     velo,
+		fondoEje: fondoEje,
+	}
+	c.renderer = r
 	r.objetos = []fyne.CanvasObject{r.fondo}
+	if !c.d.telefono {
+		r.ponerDias(v)
+	}
+	r.ponerFranja(v)
+	// El velo atenúa columnas y barras al cambiar de periodo; fondoEje oculta lo que entra
+	// bajo el eje de la izquierda para que el imantado, la ciudad y «Todo el día» queden fijos.
+	r.objetos = append(r.objetos, r.velo, r.fondoEje)
+	if r.iman != nil {
+		r.objetos = append(r.objetos, r.iman)
+	}
+	if r.semanaIso != nil {
+		r.objetos = append(r.objetos, r.semanaIso)
+	}
+	for _, linea := range c.d.ciudad {
+		tx := ui.Texto("", tema.Texto2XS, ui.Normal, tema.Color("text-subtle", v))
+		ui.Truncar(tx, linea, tema.Texto2XS, ui.Normal, AnchoEje-2*espacio1p5)
+		r.ciudad = append(r.ciudad, tx)
+		r.objetos = append(r.objetos, tx)
+	}
+	for _, tx := range r.rotulo {
+		r.objetos = append(r.objetos, tx)
+	}
+	if r.filete != nil {
+		r.objetos = append(r.objetos, r.filete)
+	}
+	if r.fileteFranja != nil {
+		r.objetos = append(r.objetos, r.fileteFranja)
+	}
+	return r
+}
+
+type colDia struct {
+	hoy     bool
+	finde   bool
+	fondo   *canvas.Rectangle
+	circulo *canvas.Rectangle
+	semana  *ui.Versal
+	inicial *ui.Versal
+	numero  *canvas.Text
+	raya    *canvas.Rectangle // el `border-l`, salvo en la primera
+	abre    *abreDia          // la columna como botón que abre su día; nil en el día
+}
+
+type cabeceraHorariaRenderer struct {
+	c                    *cabeceraHoraria
+	fondo                *canvas.Rectangle
+	velo, fondoEje       *canvas.Rectangle
+	cols                 []*colDia
+	iman                 *botonIman
+	semanaIso            *canvas.Text   // el número de semana bajo el imantado, si se pide
+	ciudad               []*canvas.Text // la de la segunda zona, encima de su eje
+	filete, fileteFranja *canvas.Rectangle
+	rotulo               []*canvas.Text
+	barras               []*barraEvento
+	objetos              []fyne.CanvasObject
+}
+
+// ponerDias crea la fila de los días, con el imantado en su esquina.
+func (r *cabeceraHorariaRenderer) ponerDias(v tema.Variante) {
+	c, p, l := r.c, r.c.p, r.c.p.locale()
 	nombres, iniciales := i18n.WeekdaysShort(l), i18n.WeekdaysNarrow(l)
 	for _, dia := range c.d.dias {
-		hoy := esHoy(dia)
+		hoy := p.esHoy(dia)
 		finde := esFinDeSemana(dia)
 		tintaDia := "text-subtle"
 		tintaNum := "text"
@@ -419,83 +562,100 @@ func (c *cabeceraHoraria) CreateRenderer() fyne.WidgetRenderer {
 	}
 	r.iman = nuevoBotonIman(p)
 	r.filete = canvas.NewRectangle(tema.Color("border", v))
-	r.objetos = append(r.objetos, r.iman, r.filete)
 	// Número de semana ISO bajo el imantado (`numeroSemana` de la web), solo en la semana.
 	if p.ajustes().NumeroSemana && p.Vista == VistaSemana && len(c.d.dias) > 0 {
 		n := numeroSemana(c.d.dias[0])
 		r.semanaIso = ui.Texto(strconv.Itoa(n), tema.Texto2XS, ui.Normal, tema.Color("text-subtle", v))
-		r.objetos = append(r.objetos, r.semanaIso)
 	}
-	if c.d.zona != nil {
-		p := ui.NuevoParrafoConTinta(ciudadDeZona(c.d.zona.String()), tema.Texto2XS, ui.Normal, color.NRGBA{})
-		lineas := ui.LineasDe(p, AnchoEje-2*espacio1p5)
-		for _, linea := range lineas[:min(len(lineas), 2)] {
-			tx := ui.Texto("", tema.Texto2XS, ui.Normal, tema.Color("text-subtle", v))
-			ui.Truncar(tx, linea, tema.Texto2XS, ui.Normal, AnchoEje-2*espacio1p5)
-			r.ciudad = append(r.ciudad, tx)
-			r.objetos = append(r.objetos, tx)
-		}
-	}
-	if len(c.d.franja) > 0 {
-		for _, linea := range c.d.todoElDia {
-			tx := ui.Texto(linea, tema.Texto2XS, ui.Normal, tema.Color("text-subtle", v))
-			r.rotulo = append(r.rotulo, tx)
-			r.objetos = append(r.objetos, tx)
-		}
-		for _, t := range c.d.franja {
-			b := nuevaBarraEvento(t, resumenDe(t.Item, p.t("event.untitled", nil)),
-				conRechazo(resumenDe(t.Item, p.t("event.untitled", nil)), t.Item, p.t("guests.status.declined", nil)), p.AlAbrirEvento)
-			r.barras = append(r.barras, b)
-			r.objetos = append(r.objetos, b)
-		}
-		r.fileteFranja = canvas.NewRectangle(tema.Color("border", v))
-		r.objetos = append(r.objetos, r.fileteFranja)
-	}
-	return r
 }
 
-type colDia struct {
-	hoy     bool
-	finde   bool
-	fondo   *canvas.Rectangle
-	circulo *canvas.Rectangle
-	semana  *ui.Versal
-	inicial *ui.Versal
-	numero  *canvas.Text
-	raya    *canvas.Rectangle // el `border-l`, salvo en la primera
-	abre    *abreDia          // la columna como botón que abre su día; nil en el día
+// ponerFranja crea la franja de «todo el día», si la hay.
+func (r *cabeceraHorariaRenderer) ponerFranja(v tema.Variante) {
+	d, p := r.c.d, r.c.p
+	if AltoFranja(d) == 0 {
+		return
+	}
+	for _, linea := range d.todoElDia {
+		tx := ui.Texto(linea, tema.Texto2XS, ui.Normal, tema.Color("text-subtle", v))
+		r.rotulo = append(r.rotulo, tx)
+	}
+	for _, t := range d.franja {
+		titulo := resumenDe(t.Item, p.t("event.untitled", nil))
+		b := nuevaBarraEvento(t, titulo, conRechazo(titulo, t.Item, p.t("guests.status.declined", nil)), p.AlAbrirEvento)
+		r.barras = append(r.barras, b)
+		r.objetos = append(r.objetos, b)
+	}
+	r.fileteFranja = canvas.NewRectangle(tema.Color("border", v))
 }
 
-type cabeceraHorariaRenderer struct {
-	c                    *cabeceraHoraria
-	fondo                *canvas.Rectangle
-	cols                 []*colDia
-	iman                 *botonIman
-	semanaIso            *canvas.Text   // el número de semana bajo el imantado, si se pide
-	ciudad               []*canvas.Text // la de la segunda zona, encima de su eje
-	filete, fileteFranja *canvas.Rectangle
-	rotulo               []*canvas.Text
-	barras               []*barraEvento
-	objetos              []fyne.CanvasObject
-}
+// IsClip recorta el desplazamiento horizontal del cambio de periodo (`overflow-x-clip`).
+func (r *cabeceraHorariaRenderer) IsClip() {}
 
 func (r *cabeceraHorariaRenderer) MinSize() fyne.Size {
 	return fyne.NewSize(0, MedidaCabeceraHoraria(r.c.d))
 }
 func (r *cabeceraHorariaRenderer) Objects() []fyne.CanvasObject { return r.objetos }
-func (r *cabeceraHorariaRenderer) Destroy()                     {}
-func (r *cabeceraHorariaRenderer) Refresh()                     { canvas.Refresh(r.c) }
+func (r *cabeceraHorariaRenderer) Destroy() {
+	if r.c.renderer == r {
+		r.c.renderer = nil
+	}
+}
+func (r *cabeceraHorariaRenderer) Refresh() { canvas.Refresh(r.c) }
 
 func (r *cabeceraHorariaRenderer) Layout(t fyne.Size) {
 	r.fondo.Resize(t)
-	fila := r.c.altoFila(t.Width)
+	fila, alto := r.c.altoFila(t.Width), AltoFranja(r.c.d)
+	eje := r.c.d.eje()
+	dx := r.c.p.transHorario.dx()
+	// La ciudad de la otra zona, abajo de su columna, donde empiezan sus horas.
+	pie := fila
+	if r.c.d.telefono {
+		pie = alto
+	}
+	e := escalonTight(tema.Texto2XS)
+	for i, tx := range r.ciudad {
+		w := ui.Medir(tx.Text, tema.Texto2XS, ui.Normal).Width
+		ui.ColocarTexto(tx, e, AnchoEje-espacio1p5-w, pie-tema.Borde-espacio1-float32(len(r.ciudad)-i)*e.Linea)
+	}
+	if !r.c.d.telefono {
+		r.colocarFilaDias(t, fila, dx)
+	}
+	if r.fileteFranja != nil {
+		for i, tx := range r.rotulo {
+			w := ui.Medir(tx.Text, tema.Texto2XS, ui.Normal).Width
+			ui.ColocarTexto(tx, e, eje-espacio1p5-w, fila+espacio1p5+float32(i)*e.Linea)
+		}
+		for _, b := range r.barras {
+			colocarBarra(b, b.t, eje+dx, fila+RellenoFranja+float32(b.t.Fila)*PasoBarra, max(t.Width-eje, 0), len(r.c.d.dias))
+		}
+		r.fileteFranja.Move(fyne.NewPos(0, fila+alto-tema.Borde))
+		r.fileteFranja.Resize(fyne.NewSize(t.Width, tema.Borde))
+	}
+	if alfa := r.c.p.transHorario.alfaVelo(); alfa > 0 {
+		sup := tema.Color("surface", tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
+		r.fondoEje.FillColor = sup
+		r.fondoEje.Move(fyne.NewPos(0, 0))
+		r.fondoEje.Resize(fyne.NewSize(eje, t.Height))
+		r.fondoEje.Show()
+		r.velo.FillColor = colorConAlfa(sup, alfa)
+		r.velo.Move(fyne.NewPos(eje, 0))
+		r.velo.Resize(fyne.NewSize(max(t.Width-eje, 0), t.Height))
+		r.velo.Show()
+	} else {
+		r.fondoEje.Hide()
+		r.velo.Hide()
+	}
+}
+
+// colocarFilaDias coloca los días, el imantado de la esquina y el filete de debajo.
+func (r *cabeceraHorariaRenderer) colocarFilaDias(t fyne.Size, fila, dx float32) {
 	apilar := r.c.apilar(t.Width)
 	rejilla := ui.Rejilla{Fijas: len(r.cols)}
 	eje := r.c.d.eje()
 	util := max(t.Width-eje, 0)
 	ancho := rejilla.AnchoColumna(util)
 	for i, col := range r.cols {
-		x := eje + rejilla.X(util, i)
+		x := eje + rejilla.X(util, i) + dx
 		col.fondo.Move(fyne.NewPos(x, 0))
 		col.fondo.Resize(fyne.NewSize(ancho, fila-tema.Borde))
 		col.raya.Hidden = i == 0
@@ -520,29 +680,8 @@ func (r *cabeceraHorariaRenderer) Layout(t fyne.Size) {
 		r.semanaIso.Move(fyne.NewPos(eje-AnchoEje+(AnchoEje-n.Width)/2, y+m.Height))
 		r.semanaIso.Resize(n)
 	}
-	// La ciudad de la otra zona, abajo de su columna, donde empiezan sus horas.
-	for i, tx := range r.ciudad {
-		e := escalonTight(tema.Texto2XS)
-		w := ui.Medir(tx.Text, tema.Texto2XS, ui.Normal).Width
-		ui.ColocarTexto(tx, e, AnchoEje-espacio1p5-w, fila-tema.Borde-espacio1-float32(len(r.ciudad)-i)*e.Linea)
-	}
 	r.filete.Move(fyne.NewPos(0, fila-tema.Borde))
 	r.filete.Resize(fyne.NewSize(t.Width, tema.Borde))
-
-	if r.fileteFranja == nil {
-		return
-	}
-	alto := AltoFranja(r.c.d)
-	e := escalonTight(tema.Texto2XS)
-	for i, tx := range r.rotulo {
-		w := ui.Medir(tx.Text, tema.Texto2XS, ui.Normal).Width
-		ui.ColocarTexto(tx, e, eje-espacio1p5-w, fila+espacio1p5+float32(i)*e.Linea)
-	}
-	for _, b := range r.barras {
-		colocarBarra(b, b.t, eje, fila+RellenoFranja+float32(b.t.Fila)*PasoBarra, util, len(r.cols))
-	}
-	r.fileteFranja.Move(fyne.NewPos(0, fila+alto-tema.Borde))
-	r.fileteFranja.Resize(fyne.NewSize(t.Width, tema.Borde))
 }
 
 func (r *cabeceraHorariaRenderer) colocarDia(col *colDia, x, ancho, altoFila float32, apilar bool) {
@@ -591,6 +730,8 @@ func (r *cabeceraHorariaRenderer) colocarDia(col *colDia, x, ancho, altoFila flo
 type botonIman struct {
 	widget.BaseWidget
 	p *Pantalla
+	// titulo es `grid.snapTitle`: «15 min» a secas no dice de qué son.
+	titulo alPasar
 
 	encima, enfocado bool
 }
@@ -602,7 +743,7 @@ var (
 )
 
 func nuevoBotonIman(p *Pantalla) *botonIman {
-	b := &botonIman{p: p}
+	b := &botonIman{p: p, titulo: alPasar{Abajo: true}}
 	b.ExtendBaseWidget(b)
 	return b
 }
@@ -613,6 +754,7 @@ func (b *botonIman) rotulo() string {
 
 // Tapped alterna 15 ↔ 30. Solo cambia cómo se imanta el arrastre siguiente.
 func (b *botonIman) Tapped(*fyne.PointEvent) {
+	b.titulo.cerrar()
 	if b.p.paso() == PasoIman {
 		b.p.pasoIman = PasoIman30
 	} else {
@@ -686,6 +828,7 @@ func (r *botonImanRenderer) Refresh() {
 	r.fondo.Refresh()
 	r.texto.Refresh()
 	r.aro.Ver(r.b.enfocado)
+	r.objetos = r.b.titulo.poner(r.objetos, r.b.encima, r.b.p.t("grid.snapTitle", i18n.Vars{"count": r.b.p.paso()}), r.b.Size())
 }
 
 // ---- El cuerpo: eje, columnas, bloques y arrastre ----
@@ -736,11 +879,27 @@ type cuerpoHorario struct {
 	renderer *cuerpoRenderer
 	// arrastrable es el envoltorio de escritorio, si lo hay.
 	arrastrable *cuerpoArrastrable
+	// propio es el widget externo colgado en el árbol (cuerpoHorario, cuerpoArrastrable o
+	// cuerpoDeslizable), para que recolocar refresque el objeto real sin reconstruirlo.
+	propio fyne.CanvasObject
+}
+
+// recolocar actualiza el desplazamiento de transición sin reconstruir el cuerpo.
+func (c *cuerpoHorario) recolocar() {
+	if r := c.renderer; r != nil {
+		r.Layout(c.Size())
+		if c.propio != nil {
+			canvas.Refresh(c.propio)
+		} else {
+			canvas.Refresh(c)
+		}
+	}
 }
 
 // cuerpoArrastrable es el cuerpo en ESCRITORIO: además de pulsarse, se arrastra. En un
 // teléfono deslizar tiene que DESPLAZAR la rejilla —es lo que hace el navegador, que se
-// queda el gesto y manda `pointercancel`—, así que allí el cuerpo no es arrastrable.
+// queda el gesto y manda `pointercancel`—, así que allí el cuerpo no es arrastrable. El día
+// del teléfono sí recibe el dedo, pero para pasar de día (`cuerpoDeslizable`).
 type cuerpoArrastrable struct{ cuerpoHorario }
 
 var (
@@ -749,14 +908,24 @@ var (
 )
 
 func nuevoCuerpoHorario(p *Pantalla, d disposicionHoraria) fyne.CanvasObject {
+	ahora := p.minutoActual()
+	if ui.EsTactil() && d.telefono {
+		c := &cuerpoDeslizable{cuerpoHorario: cuerpoHorario{p: p, d: d, ahora: ahora}}
+		c.propio = c
+		c.ExtendBaseWidget(c)
+		p.cuerpoHorario, p.gestoHoras = &c.cuerpoHorario, &c.gesto
+		return c
+	}
 	if ui.EsTactil() {
-		c := &cuerpoHorario{p: p, d: d, ahora: minutoActual(p.zona())}
+		c := &cuerpoHorario{p: p, d: d, ahora: ahora}
+		c.propio = c
 		c.ExtendBaseWidget(c)
 		p.cuerpoHorario = c
 		return c
 	}
-	c := &cuerpoArrastrable{cuerpoHorario{p: p, d: d, ahora: minutoActual(p.zona())}}
+	c := &cuerpoArrastrable{cuerpoHorario{p: p, d: d, ahora: ahora}}
 	c.arrastrable = c
+	c.propio = c
 	c.ExtendBaseWidget(c)
 	p.cuerpoHorario = &c.cuerpoHorario
 	return c
@@ -783,13 +952,20 @@ func (c *cuerpoHorario) localizar(p fyne.Position) (dia int, minuto float64) {
 // Tapped es el clic sin arrastre en una columna vacía: un evento de una hora que
 // empieza en el cuarto (o la media) más cercano.
 func (c *cuerpoHorario) Tapped(e *fyne.PointEvent) {
-	if e.Position.X < c.d.eje() || c.p.AlCrearRango == nil {
+	if e.Position.X < c.d.eje() {
 		return
 	}
 	dia, m := c.localizar(e.Position)
-	lo := Imantar(m, c.p.paso())
+	c.crearDesde(dia, Imantar(m, c.p.paso()), e.AbsolutePosition)
+}
+
+// crearDesde pide crear en ese hueco, con la duración de los ajustes.
+func (c *cuerpoHorario) crearDesde(dia, lo int, pos fyne.Position) {
+	if c.p.AlCrearRango == nil {
+		return
+	}
 	loc := c.p.zona()
-	c.p.ancla = &anclaHueco{pos: e.AbsolutePosition}
+	c.p.ancla = &anclaHueco{pos: pos}
 	c.p.AlCrearRango(alMinuto(c.d.dias[dia], lo, loc), alMinuto(c.d.dias[dia], min(MinutosDia, lo+c.p.ajustes().Duracion), loc))
 }
 
@@ -827,6 +1003,7 @@ func (c *cuerpoArrastrable) Dragged(e *fyne.DragEvent) {
 		dia, m := c.localizar(ini)
 		c.arr = &arrastre{gesto: gestoCrear, dia: dia}
 		if b, ok := c.bloqueEn(ini); ok && !b.bl.Item.SoloLectura {
+			b.alPasar.cerrar()
 			a := &arrastre{dia: b.dia, o: b.bl.Item, desde: b.bl.Desde, col: b.bl.Col, cols: b.bl.Cols, bloque: b}
 			if b.Size().Height >= AltoConAsa && ini.Y >= b.Position().Y+b.Size().Height-AltoAsa {
 				a.gesto, a.hasta = gestoEstirar, b.bl.Hasta
@@ -908,10 +1085,14 @@ func (c *cuerpoArrastrable) CancelarArrastre() {
 
 func (c *cuerpoHorario) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r := &cuerpoRenderer{c: c}
+	velo := canvas.NewRectangle(color.NRGBA{})
+	velo.Hide()
+	fondoEje := canvas.NewRectangle(color.NRGBA{})
+	fondoEje.Hide()
+	r := &cuerpoRenderer{c: c, velo: velo, fondoEje: fondoEje}
 	// El segundo eje se calcula sobre hoy si está a la vista: el cambio de hora de las dos
 	// zonas no cae el mismo día, y lo que importa es qué hora es allí ahora.
-	diaDeZona := c.d.dias[max(0, slices.IndexFunc(c.d.dias, esHoy))]
+	diaDeZona := c.d.dias[max(0, slices.IndexFunc(c.d.dias, c.p.esHoy))]
 	for h := 1; h < 24; h++ {
 		r.horas = append(r.horas, nuevaHoraDelEje(horaEje(c.p.locale(), h), v))
 		if c.d.zona != nil {
@@ -922,7 +1103,7 @@ func (c *cuerpoHorario) CreateRenderer() fyne.WidgetRenderer {
 	for _, dia := range c.d.dias {
 		var fc color.NRGBA
 		switch {
-		case esHoy(dia):
+		case c.p.esHoy(dia):
 			fc = colorColumnaHoy(v)
 		case esFinDeSemana(dia):
 			fc = colorFinDeSemana(v)
@@ -947,7 +1128,9 @@ func (c *cuerpoHorario) CreateRenderer() fyne.WidgetRenderer {
 	sinTitulo := c.p.t("event.untitled", nil)
 	for i, bl := range c.d.bloques {
 		for _, b := range bl {
-			r.bloques = append(r.bloques, nuevoBloqueHorario(c.p, b, i, sinTitulo))
+			bh := nuevoBloqueHorario(c.p, b, i, sinTitulo)
+			bh.enTelefono = c.d.telefono
+			r.bloques = append(r.bloques, bh)
 		}
 	}
 	r.fantasma = nuevoBloqueFantasma()
@@ -1007,6 +1190,7 @@ type cuerpoRenderer struct {
 	puntoAro       *canvas.Rectangle
 	punto          *canvas.Rectangle
 	linea          *canvas.Rectangle
+	velo, fondoEje *canvas.Rectangle
 	horaAhoraFondo *canvas.Rectangle
 	horaAhoraTexto *canvas.Text
 	objetos        []fyne.CanvasObject
@@ -1035,20 +1219,27 @@ func (r *cuerpoRenderer) rehacer() {
 	for _, l := range r.rayas {
 		r.objetos = append(r.objetos, l)
 	}
+	for _, b := range r.bloques {
+		r.objetos = append(r.objetos, b)
+	}
+	// Velo sobre la región horaria y máscara sobre el eje izquierdo; encima quedan las
+	// horas fijas y la pastilla de la hora actual.
+	r.objetos = append(r.objetos, r.fantasma, r.borrador, r.linea, r.puntoAro, r.punto, r.velo, r.fondoEje)
 	for _, h := range slices.Concat(r.horas, r.horasZona) {
 		for _, t := range h {
 			r.objetos = append(r.objetos, t)
 		}
 	}
-	for _, b := range r.bloques {
-		r.objetos = append(r.objetos, b)
-	}
-	r.objetos = append(r.objetos, r.fantasma, r.borrador, r.linea, r.puntoAro, r.punto, r.horaAhoraFondo, r.horaAhoraTexto)
+	r.objetos = append(r.objetos, r.horaAhoraFondo, r.horaAhoraTexto)
 }
 
 func (r *cuerpoRenderer) MinSize() fyne.Size           { return r.c.MinSize() }
 func (r *cuerpoRenderer) Objects() []fyne.CanvasObject { return r.objetos }
-func (r *cuerpoRenderer) Destroy()                     {}
+func (r *cuerpoRenderer) Destroy() {
+	if r.c.renderer == r {
+		r.c.renderer = nil
+	}
+}
 
 // colocarFueraDeJornada coloca las franjas atenuadas de antes y después de la jornada.
 // Va aparte para que Layout no pase del límite de complejidad del lint.
@@ -1065,12 +1256,31 @@ func (r *cuerpoRenderer) colocarFueraDeJornada(util, alto float32) {
 	}
 }
 
+// colocarVelo sitúa el velo de entrada y la máscara del eje izquierdo durante la transición.
+func (r *cuerpoRenderer) colocarVelo(eje, util, alto float32) {
+	if alfa := r.c.p.transHorario.alfaVelo(); alfa > 0 {
+		sup := tema.Color("surface", tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
+		r.fondoEje.FillColor = sup
+		r.fondoEje.Move(fyne.NewPos(0, 0))
+		r.fondoEje.Resize(fyne.NewSize(eje, alto))
+		r.fondoEje.Show()
+		r.velo.FillColor = colorConAlfa(sup, alfa)
+		r.velo.Move(fyne.NewPos(eje, 0))
+		r.velo.Resize(fyne.NewSize(util, alto))
+		r.velo.Show()
+		return
+	}
+	r.fondoEje.Hide()
+	r.velo.Hide()
+}
+
 // Layout coloca eje, líneas, bloques y lo que se esté arrastrando.
 func (r *cuerpoRenderer) Layout(t fyne.Size) {
 	c := r.c
 	rejilla, util, ancho := c.geometria()
 	eje := c.d.eje()
-	x0 := func(dia int) float32 { return eje + rejilla.X(util, dia) }
+	dx := c.p.transHorario.dx()
+	x0 := func(dia int) float32 { return eje + rejilla.X(util, dia) + dx }
 	for i, h := range r.horas {
 		h.colocar(eje-espacio1p5, float32(i+1)*HoraPx)
 	}
@@ -1111,6 +1321,7 @@ func (r *cuerpoRenderer) Layout(t fyne.Size) {
 	loc := c.p.zona()
 	r.colocarArrastre(x0, ancho, loc)
 	r.colocarHoraActual(t, x0, ancho, loc)
+	r.colocarVelo(eje, util, t.Height)
 }
 
 func (r *cuerpoRenderer) colocarArrastre(x0 func(int) float32, ancho float32, loc *time.Location) {
@@ -1175,7 +1386,7 @@ func (r *cuerpoRenderer) colocarHoraActual(t fyne.Size, x0 func(int) float32, an
 	hayHoy := false
 	yAhora := float32(c.ahora) * PxPorMinuto
 	for i, dia := range c.d.dias {
-		if !esHoy(dia) {
+		if !c.p.esHoy(dia) {
 			continue
 		}
 		hayHoy = true
@@ -1238,7 +1449,7 @@ func (r *cuerpoRenderer) Refresh() {
 	for i, f := range r.fondosCol {
 		var fc color.NRGBA
 		switch {
-		case esHoy(r.c.d.dias[i]):
+		case r.c.p.esHoy(r.c.d.dias[i]):
 			fc = colorColumnaHoy(v)
 		case esFinDeSemana(r.c.d.dias[i]):
 			fc = colorFinDeSemana(v)
@@ -1271,6 +1482,6 @@ func (r *cuerpoRenderer) Refresh() {
 
 // Ahora mueve la línea roja al minuto actual: la llama el reloj de la App cada minuto.
 func (c *cuerpoHorario) Ahora() {
-	c.ahora = minutoActual(c.p.zona())
+	c.ahora = c.p.minutoActual()
 	c.Refresh()
 }

@@ -6,7 +6,6 @@ package notes
 import (
 	"cmp"
 	"image/color"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,6 +23,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Los comandos de «/» (client/comandos.ts de la web, con la misma lista en el mismo
@@ -41,7 +41,7 @@ import (
 
 // comando es una entrada del menú: su orden, su rótulo, los alias que valen en
 // cualquier idioma («/h1», «/todo», «/---») y la pista de la derecha: el atajo de
-// Markdown que hace lo mismo al escribir («#», «- », «[ ]»…) o, si no lo hay, su alias.
+// Markdown que hace lo mismo al escribir («#», «- », «[ ]»…), si lo hay.
 type comando struct {
 	id, clave string
 	alias     []string
@@ -50,8 +50,12 @@ type comando struct {
 	icono     iconos.Icono
 	// puntos añade «…» al rótulo: el comando abre algo más (el selector de símbolos).
 	puntos bool
-	// desc, si la hay, es la clave de lo que hace, para quien lo oye.
+	// desc es la clave de la línea que dice qué hace, bajo el nombre.
 	desc string
+	// tinte es el color del dibujo, en los paneles: el del panel que ponen.
+	tinte string
+	// propio: `clave` y `desc` son de textosDibujo y no del catálogo de la web, que no lo tiene.
+	propio bool
 	// dato es el que escribe en una plantilla (plantillas.go): «date» pone `{{date}}`.
 	dato string
 }
@@ -59,64 +63,60 @@ type comando struct {
 // comandos son los de «/», en el orden del menú: el párrafo y los bloques, y luego lo
 // que se inserta.
 var comandos = []comando{
-	{id: "p", clave: "editor.paragraph", alias: []string{"p", "text"}, icono: iconos.Texto},
-	{id: "h1", clave: "editor.heading1", alias: []string{"h1", "#"}, pista: "#", glifo: TituloD},
-	{id: "h2", clave: "editor.heading2", alias: []string{"h2", "##"}, pista: "##", glifo: TituloD},
-	{id: "h3", clave: "editor.heading3", alias: []string{"h3", "###"}, pista: "###", glifo: TituloD},
-	{id: "vinetas", clave: "editor.bulletList", alias: []string{"ul", "list", "-"}, pista: "-", glifo: VinetasD},
-	{id: "numeros", clave: "editor.numberedList", alias: []string{"ol", "1."}, pista: "1.", glifo: NumerosD},
-	{id: "tarea", clave: "editor.taskList", alias: []string{"todo", "task", "[]"}, pista: "[ ]", glifo: TareaD},
-	{id: "decision", clave: "editor.decision", alias: []string{"decision"}, glifo: DecisionD},
-	{id: "cita", clave: "editor.quote", alias: []string{"quote", ">"}, pista: ">", glifo: CitaD},
-	{id: "codigo", clave: "editor.codeBlock", alias: []string{"code", "```"}, pista: "```", icono: iconos.Codigo},
-	{id: "tabla", clave: "editor.table", alias: []string{"table"}, glifo: TablaD},
-	{id: "columnas2", clave: "editor.columns2", alias: []string{"columns", "layout", "2"}, glifo: ColumnasD},
-	{id: "columnas3", clave: "editor.columns3", alias: []string{"columns", "layout", "3"}, glifo: ColumnasD},
-	{id: "imagen", clave: "editor.image", alias: []string{"image", "img", "picture"}, icono: iconos.Imagen, puntos: true},
-	{id: "archivo", clave: "editor.file", alias: []string{"file", "attach"}, glifo: FicheroD, puntos: true},
-	{id: "regla", clave: "editor.divider", alias: []string{"hr", "divider", "---"}, pista: "---", icono: iconos.Menos},
-	{id: "panel_info", clave: "editor.panelInfo", alias: []string{"info", "panel"}, icono: iconos.Informacion},
-	{id: "panel_nota", clave: "editor.panelNote", alias: []string{"note", "panel"}, icono: iconos.Lapiz},
-	{id: "panel_exito", clave: "editor.panelSuccess", alias: []string{"success", "panel"}, icono: iconos.Tic},
-	{id: "panel_aviso", clave: "editor.panelWarning", alias: []string{"warning", "panel"}, icono: iconos.Aviso},
-	{id: "panel_error", clave: "editor.panelError", alias: []string{"error", "panel"}, icono: iconos.Peligro},
-	{id: "expandir", clave: "editor.expand", alias: []string{"expand", "details"}, icono: iconos.ChevronAbajo},
-	{id: "estado", clave: "editor.status", alias: []string{"status", "lozenge"}, glifo: EstadoD, puntos: true},
-	{id: "fecha", clave: "editor.date", alias: []string{"date", "time"}, icono: iconos.Calendario, puntos: true},
-	{id: "hoy", clave: "editor.today", alias: []string{"today"}, icono: iconos.Reloj},
-	{id: "enlace", clave: "editor.linkNote", alias: []string{"link", "[["}, pista: "[[", glifo: NotaD},
+	{id: "p", clave: "editor.paragraph", desc: "editor.paragraphDesc", alias: []string{"p", "text"}, icono: iconos.Texto},
+	{id: "h1", clave: "editor.heading1", desc: "editor.h1Desc", alias: []string{"h1", "#"}, pista: "#", glifo: TituloD},
+	{id: "h2", clave: "editor.heading2", desc: "editor.h2Desc", alias: []string{"h2", "##"}, pista: "##", glifo: TituloD},
+	{id: "h3", clave: "editor.heading3", desc: "editor.h3Desc", alias: []string{"h3", "###"}, pista: "###", glifo: TituloD},
+	{id: "vinetas", clave: "editor.bulletList", desc: "editor.bulletListDesc", alias: []string{"ul", "list", "-"}, pista: "-", glifo: VinetasD},
+	{id: "numeros", clave: "editor.numberedList", desc: "editor.numberedListDesc", alias: []string{"ol", "1."}, pista: "1.", glifo: NumerosD},
+	{id: "tarea", clave: "editor.taskList", desc: "editor.taskListDesc", alias: []string{"todo", "task", "[]"}, pista: "[ ]", glifo: TareaD},
+	{id: "decision", clave: "editor.decision", desc: "editor.decisionDesc", alias: []string{"decision", "<>"}, glifo: DecisionD},
+	{id: "cita", clave: "editor.quote", desc: "editor.quoteDesc", alias: []string{"quote", ">"}, pista: ">", glifo: CitaD},
+	{id: "codigo", clave: "editor.codeBlock", desc: "editor.codeBlockDesc", alias: []string{"code", "```"}, pista: "```", icono: iconos.Codigo},
+	{id: "panel_info", clave: "editor.panelInfo", desc: "editor.panelDesc", alias: []string{"info", "panel"}, icono: iconos.Informacion, tinte: "info-text"},
+	{id: "panel_nota", clave: "editor.panelNote", desc: "editor.panelDesc", alias: []string{"note", "panel"}, icono: iconos.Lapiz, tinte: "violet-text"},
+	{id: "panel_exito", clave: "editor.panelSuccess", desc: "editor.panelDesc", alias: []string{"success", "panel"}, icono: iconos.Tic, tinte: "success-text"},
+	{id: "panel_aviso", clave: "editor.panelWarning", desc: "editor.panelDesc", alias: []string{"warning", "panel"}, icono: iconos.Aviso, tinte: "warning-text"},
+	{id: "panel_error", clave: "editor.panelError", desc: "editor.panelDesc", alias: []string{"error", "panel"}, icono: iconos.Peligro, tinte: "danger-text"},
+	{id: "expandir", clave: "editor.expand", desc: "editor.expandDesc", alias: []string{"expand", "details", "toggle"}, icono: iconos.ChevronAbajo},
+	{id: "tabla", clave: "editor.table", desc: "editor.tableDesc", alias: []string{"table"}, glifo: TablaD},
+	{id: "columnas2", clave: "editor.columns2", desc: "editor.columnsDesc", alias: []string{"columns", "layout", "2"}, glifo: ColumnasD},
+	{id: "columnas3", clave: "editor.columns3", desc: "editor.columnsDesc", alias: []string{"columns", "layout", "3"}, glifo: ColumnasD},
+	{id: "imagen", clave: "editor.image", desc: "editor.imageDesc", alias: []string{"image", "img", "picture"}, icono: iconos.Imagen, puntos: true},
+	{id: "dibujo", clave: textoDibujo, desc: textoQueHace, propio: true, alias: []string{"draw", "sketch", "ink"}, icono: iconos.Lapiz, puntos: true},
+	{id: "archivo", clave: "editor.file", desc: "editor.fileDesc", alias: []string{"file", "attach"}, glifo: FicheroD, puntos: true},
+	{id: "regla", clave: "editor.divider", desc: "editor.hrDesc", alias: []string{"hr", "divider", "---"}, pista: "---", icono: iconos.Menos},
+	{id: "estado", clave: "editor.status", desc: "editor.statusDesc", alias: []string{"status", "lozenge"}, glifo: EstadoD, puntos: true},
+	{id: "fecha", clave: "editor.date", desc: "editor.dateDesc", alias: []string{"date", "time"}, icono: iconos.Calendario, puntos: true},
+	{id: "hoy", clave: "editor.today", desc: "editor.todayDesc", alias: []string{"today", "now"}, icono: iconos.Reloj},
+	{id: "enlace", clave: "editor.linkNote", desc: "editor.linkNoteDesc", alias: []string{"link", "note", "[["}, pista: "[[", glifo: NotaD},
 	{id: "indice", clave: "note.outline", desc: "editor.tocDesc", alias: []string{"toc", "outline", "index"}, glifo: VinetasD},
-	{id: "mencion", clave: "editor.mention", alias: []string{"mention", "@"}, pista: "@", glifo: ArrobaD},
-	{id: "simbolo", clave: "editor.symbols", alias: []string{"symbol", "char"}, glifo: SimboloD, puntos: true},
-	{id: "emoji", clave: "editor.emoji", alias: []string{"emoji", ":"}, pista: ":", glifo: CaritaD, puntos: true},
+	{id: "mencion", clave: "editor.mention", desc: "editor.mentionDesc", alias: []string{"mention", "@"}, pista: "@", glifo: ArrobaD},
+	{id: "simbolo", clave: "editor.symbols", desc: "editor.symbolsDesc", alias: []string{"symbol", "char"}, glifo: SimboloD, puntos: true},
+	{id: "emoji", clave: "editor.emoji", desc: "editor.emojiDesc", alias: []string{"emoji", ":"}, pista: ":", glifo: CaritaD, puntos: true},
 	{id: "dato", clave: "template.varDate", desc: "template.varDesc", alias: []string{"date", "{{"}, dato: "date", pista: "{{date}}", icono: iconos.Calendario},
 	{id: "dato", clave: "template.varTime", desc: "template.varDesc", alias: []string{"time", "{{"}, dato: "time", pista: "{{time}}", icono: iconos.Reloj},
 	{id: "dato", clave: "template.varWeekday", desc: "template.varDesc", alias: []string{"weekday", "{{"}, dato: "weekday", pista: "{{weekday}}", icono: iconos.Calendario},
 	{id: "dato", clave: "template.varNotebook", desc: "template.varDesc", alias: []string{"notebook", "{{"}, dato: "notebook", pista: "{{notebook}}", glifo: NotaD},
 }
 
-// pistaComando es lo que se lee a la derecha de un comando.
-func pistaComando(c comando) string {
-	if c.pista != "" {
-		return c.pista
-	}
-	return "/" + c.alias[0]
-}
-
 // maxSinResultados es lo que se deja escribir tras «/» sin que nada case antes de cerrar
 // el menú: «/xyz» todavía puede estar buscando un comando; una palabra entera, no.
 const maxSinResultados = 6
 
-// filasMenuCmd son las filas que se ven del menú a la vez.
+// filasMenuCmd son las filas que se ven a la vez de los menús de una línea por fila; el de
+// los bloques lleva dos y va por alto (`max-h-80`).
 const filasMenuCmd = 8
 
 // maxConsultaBarra es el tope de lo que se escribe tras la barra: más ya no es un comando.
 const maxConsultaBarra = 20
 
-var reBarra = regexp.MustCompile(`(?:^|\s)/([^\s/]*)$`)
+var reBarra = expresion.Perezosa(`(?:^|\s)/((?:[^\s/](?:[^\s/]| [^\s/])* ?)?)$`)
 
 // consultaDeBarra es `consultaDeBarra` de la web: si el texto antes del cursor acaba en
-// una barra que abre el menú, lo escrito tras ella (quizá nada).
+// una barra que abre el menú, lo escrito tras ella (quizá nada). Admite espacios simples
+// en medio («/título 1», «/lista numerada») y cierra tras «/ », dos espacios, otra barra
+// o un salto.
 func consultaDeBarra(antes string) (string, bool) {
 	m := reBarra.FindStringSubmatch(strings.ReplaceAll(antes, "\u00a0", " "))
 	if len(m) < 2 || len([]rune(m[1])) > maxConsultaBarra {
@@ -125,9 +125,9 @@ func consultaDeBarra(antes string) (string, bool) {
 	return m[1], true
 }
 
-// filtrarComandos son los que deja la consulta: por el rótulo en el idioma de la app o
-// por el principio de un alias, con la regla de búsqueda de la suite.
-func filtrarComandos(q string, rotulo func(comando) string) []comando {
+// filtrarComandos son los que deja la consulta: por el rótulo o la descripción en el idioma
+// de la app, o por el principio de un alias, con la regla de búsqueda de la suite.
+func filtrarComandos(q string, rotulo, desc func(comando) string) []comando {
 	q = strings.TrimSpace(q)
 	if q == "" {
 		return comandos
@@ -135,7 +135,7 @@ func filtrarComandos(q string, rotulo func(comando) string) []comando {
 	pq := buscar.Plegar(q)
 	var out []comando
 	for _, c := range comandos {
-		ok := buscar.Contiene(rotulo(c), q)
+		ok := buscar.Contiene(rotulo(c), q) || buscar.Contiene(desc(c), q)
 		for _, a := range c.alias {
 			ok = ok || strings.HasPrefix(buscar.Plegar(a), pq)
 		}
@@ -150,7 +150,7 @@ func filtrarComandos(q string, rotulo func(comando) string) []comando {
 // cabe; más largo ya no es buscarla.
 const maxConsultaEnlace = 60
 
-var reEnlace = regexp.MustCompile(`\[\[([^\[\]\n]*)$`)
+var reEnlace = expresion.Perezosa(`\[\[([^\[\]\n]*)$`)
 
 // consultaDeEnlace es `consultaDeEnlace` de la web: si el texto antes del cursor acaba en
 // un `[[` sin cerrar, lo escrito tras los corchetes (quizá nada). Vale en cualquier sitio
@@ -166,7 +166,7 @@ func consultaDeEnlace(antes string) (string, bool) {
 
 // reHashtagAntes es el `reHashtag` que se está escribiendo: hace falta una letra detrás del
 // `#`, así que «# » de un título no abre nada.
-var reHashtagAntes = regexp.MustCompile(`(?:^|[^\p{L}\p{N}_&/#])#(\p{L}[\p{L}\p{N}_-]*)$`)
+var reHashtagAntes = expresion.Perezosa(`(?:^|[^\p{L}\p{N}_&/#])#(\p{L}[\p{L}\p{N}_-]*)$`)
 
 // maxHashtagsMenu son los que ofrece «#».
 const maxHashtagsMenu = 10
@@ -231,8 +231,10 @@ type sugerencia struct {
 	// rotulo es lo que se lee; dentro, el título dentro de la nota, tras «›»; detalle, a
 	// la derecha y en gris: el atajo del comando, el cuaderno, el correo.
 	rotulo, dentro, detalle string
-	// desc no se pinta: la oye quien no ve el dibujo.
+	// desc va debajo del rótulo, en gris: qué hace el comando.
 	desc string
+	// tinte es el color del dibujo; vacío, el de siempre.
+	tinte string
 	// grupo es al que pertenece (este cuaderno, otros cuadernos).
 	grupo  string
 	elegir func()
@@ -240,17 +242,27 @@ type sugerencia struct {
 
 func (e *EditorNota) rotuloComando(c comando) string {
 	if c.puntos {
-		return e.tr.T(c.clave, nil) + "…"
+		return e.textoComando(c, c.clave) + "…"
 	}
-	return e.tr.T(c.clave, nil)
+	return e.textoComando(c, c.clave)
 }
 
-// descComando es lo que hace, si su nombre no lo dice.
-func (e *EditorNota) descComando(c comando) string {
-	if c.desc == "" {
-		return ""
+func (e *EditorNota) textoComando(c comando, clave string) string {
+	if c.propio {
+		return textosDibujo.En(e.tr.Locale(), clave)
 	}
-	return e.tr.T(c.desc, nil)
+	return e.tr.T(clave, nil)
+}
+
+// descComando es la línea que dice qué hace.
+func (e *EditorNota) descComando(c comando) string { return e.textoComando(c, c.desc) }
+
+// filaComando es su fila en los dos menús, el de «/» y el de «+».
+func (e *EditorNota) filaComando(c comando, elegir func()) sugerencia {
+	return sugerencia{
+		glifo: c.glifo, icono: c.icono, tinte: c.tinte, rotulo: e.rotuloComando(c),
+		detalle: c.pista, desc: e.descComando(c), elegir: elegir,
+	}
 }
 
 // comandoDisponible dice si un comando tiene sentido en este editor: «Enlazar una nota»
@@ -263,6 +275,8 @@ func (e *EditorNota) comandoDisponible(c comando) bool {
 		return e.gente != nil
 	case "imagen", "archivo":
 		return e.AlAdjuntar != nil
+	case "dibujo":
+		return e.AlDibujar != nil
 	case "indice":
 		return e.URLPropia != nil
 	case "dato":
@@ -281,7 +295,7 @@ type disparo struct {
 
 // disparoEnCursor es el disparador («/», «[[» o «@») que hay justo antes del cursor.
 func (e *EditorNota) disparoEnCursor() (disparo, bool) {
-	if e.haySeleccion() || len(e.doc.Bloques) == 0 {
+	if e.DeCorreo || e.haySeleccion() || len(e.doc.Bloques) == 0 {
 		return disparo{}, false
 	}
 	b := e.bloqueActual()
@@ -370,14 +384,10 @@ func (e *EditorNota) sugerencias(m *menuComandos) []sugerencia {
 	var out []sugerencia
 	switch m.tipo {
 	case menuCmd:
-		for _, c := range filtrarComandos(m.q, e.rotuloComando) {
-			if !e.comandoDisponible(c) {
-				continue
+		for _, c := range filtrarComandos(m.q, e.rotuloComando, e.descComando) {
+			if e.comandoDisponible(c) {
+				out = append(out, e.filaComando(c, func() { e.ejecutarComando(c) }))
 			}
-			out = append(out, sugerencia{
-				glifo: c.glifo, icono: c.icono, rotulo: e.rotuloComando(c), detalle: pistaComando(c), desc: e.descComando(c),
-				elegir: func() { e.ejecutarComando(c) },
-			})
 		}
 	case menuNota:
 		for _, o := range e.enlaces.opciones() {
@@ -425,8 +435,8 @@ func (e *EditorNota) sugerencias(m *menuComandos) []sugerencia {
 	return out
 }
 
-// armarMenu rehace las filas del menú con la activa marcada: `p-1`, `w-60` el de los
-// bloques y `w-72` los otros dos; filas `px-2.5 py-1.5 text-sm gap-2` con el dibujo de 15
+// armarMenu rehace las filas del menú con la activa marcada: `p-1`, `w-80` el de los
+// bloques —con lo que hace cada uno debajo— y `w-72` los otros dos; filas `px-2.5 py-1.5 text-sm gap-2` con el dibujo de 15
 // en su caja de 20 y el detalle en `sytue-meta`; el rótulo de cada grupo sobre su primera
 // fila; y en `[[`, «buscando…» o «ninguna coincide» al pie.
 func (e *EditorNota) armarMenu() {
@@ -438,8 +448,12 @@ func (e *EditorNota) armarMenu() {
 	if m.tipo != menuCmd {
 		ancho = anchoMenuSug
 	}
+	// `max-w-[calc(100vw-16px)]`: en un teléfono estrecho no se sale de la pantalla.
+	if a := anchoVentana([]fyne.CanvasObject{e.zona}); a > 0 {
+		ancho = min(ancho, a-tema.Espacio(4)-2*(tema.Espacio(1)+tema.Borde))
+	}
 	// Todas las filas, con el rótulo de cada grupo sobre la primera de él; se ven como
-	// mucho ocho (el `max-h-72` de la web) y el resto se alcanza desplazando la lista —con
+	// mucho ocho (`altoMenuCmd` en el de los bloques) y el resto se alcanza desplazando la lista —con
 	// el dedo, con la rueda o con las flechas, que la llevan hasta la activa—.
 	filas := make([]fyne.CanvasObject, 0, len(sug)+3)
 	var y, yActiva, altoActiva, altoFila float32
@@ -477,7 +491,11 @@ func (e *EditorNota) armarMenu() {
 	tope := canvas.NewRectangle(color.NRGBA{})
 	tope.SetMinSize(fyne.NewSize(ancho, 0))
 	var lista fyne.CanvasObject = container.New(ui.Columna{}, append(filas, tope)...)
-	if visible := float32(filasMenuCmd) * altoFila; len(sug) > filasMenuCmd {
+	visible, desborda := float32(filasMenuCmd)*altoFila, len(sug) > filasMenuCmd
+	if m.tipo == menuCmd {
+		visible, desborda = altoMenuCmd, y > altoMenuCmd
+	}
+	if desborda {
 		total := lista.MinSize().Height
 		m.desplazado = min(max(m.desplazado, yActiva+altoActiva-visible), yActiva, max(total-visible, 0))
 		m.desplazado = max(m.desplazado, 0)
@@ -565,9 +583,9 @@ func (e *EditorNota) aplicarComando(c comando) {
 	case "hoy":
 		e.insertarHoy()
 	case "fecha":
-		e.abrirFecha(e.anclaCursor())
+		e.desplegar(func() { e.abrirFecha(e.anclaCursor()) })
 	case "estado":
-		e.abrirEstado(e.anclaCursor())
+		e.desplegar(func() { e.abrirEstado(e.anclaCursor()) })
 	case "decision":
 		e.hacer(func() { e.doc.AlternarDecisiones(a, b) })
 	case "panel_info", "panel_nota", "panel_exito", "panel_aviso", "panel_error":
@@ -585,27 +603,33 @@ func (e *EditorNota) aplicarComando(c comando) {
 		e.escribir("{{" + c.dato + "}}")
 		e.escribiendo = false
 	case "simbolo":
-		e.abrirSimbolos(e.anclaCursor())
+		e.desplegar(func() { e.abrirSimbolos(e.anclaCursor()) })
 	case "emoji":
-		e.abrirEmoji(e.anclaCursor())
-	case "columnas2", "columnas3":
-		n := 2
-		if c.id == "columnas3" {
-			n = 3
-		}
-		e.hacer(func() {
-			if e.haySeleccion() {
-				e.cur = e.doc.Borrar(a, b)
-			}
-			e.cur = e.doc.InsertarColumnas(e.cur, n)
-			e.ancla = e.cur
-		})
+		e.desplegar(func() { e.abrirEmoji(e.anclaCursor()) })
+	case "columnas2":
+		e.insertarColumnas(2)
+	case "columnas3":
+		e.insertarColumnas(3)
 	case "imagen", "archivo":
 		llamar1(e.AlAdjuntar, c.id == "imagen")
+	case "dibujo":
+		llamar0(e.AlDibujar)
 	default: // tarea, vinetas, numeros, regla y tabla se llaman igual que su orden
 		e.Orden(c.id, "")
 	}
 	e.Refresh()
+}
+
+// insertarColumnas pone ese número de columnas, pisando lo seleccionado.
+func (e *EditorNota) insertarColumnas(n int) {
+	a, b := e.seleccion()
+	e.hacer(func() {
+		if e.haySeleccion() {
+			e.cur = e.doc.Borrar(a, b)
+		}
+		e.cur = e.doc.InsertarColumnas(e.cur, n)
+		e.ancla = e.cur
+	})
 }
 
 // ahoraEditor es el reloj de «Fecha de hoy»; las pruebas lo fijan.
@@ -638,7 +662,7 @@ func (e *EditorNota) insertarEspecial(texto string, especial Tramo) {
 // enlaces.
 func (e *EditorNota) empezarEnlace() {
 	if e.enlaces == nil {
-		llamar1(e.AlEnlazar, e.disparadorDe("enlace"))
+		e.desplegar(func() { llamar1(e.AlEnlazar, e.disparadorDe("enlace")) })
 		return
 	}
 	e.escribiendo = false
@@ -682,6 +706,9 @@ type filaSugerencia struct {
 	activa   bool
 	ancho    float32
 	v        tema.Variante
+	// conMarco es la fila de «+»: el dibujo en su recuadro de 32, el nombre en negrita
+	// media y el atajo a la altura del nombre.
+	conMarco bool
 }
 
 var (
@@ -727,14 +754,17 @@ func (f *filaSugerencia) MouseIn(*desktop.MouseEvent) {
 func (f *filaSugerencia) MouseMoved(*desktop.MouseEvent) {}
 func (f *filaSugerencia) MouseOut()                      {}
 
-// Medidas de la fila (`px-2.5 py-1.5 gap-2`, caja del dibujo `h-5 w-5`), y el ancho de las
-// listas: `w-60` la de los bloques y `w-72` las otras dos, sin su `p-1` ni su borde.
+// Medidas de la fila (`px-2.5 py-1.5 gap-2`, caja del dibujo `h-5 w-5`; `h-8 w-8` la de
+// «+»), el ancho de las listas —`w-80` la de los bloques y `w-72` las otras dos— y el alto
+// de la de los bloques (`max-h-80`), sin su `p-1` ni su borde.
 var (
 	pxFilaCmd    = tema.Espacio(2.5)
 	pyFilaCmd    = tema.Espacio(1.5)
 	huecoFilaCmd = tema.Espacio(2)
 	cajaDibCmd   = tema.Espacio(5)
-	anchoMenuCmd = tema.Espacio(60) - 2*(tema.Espacio(1)+tema.Borde)
+	marcoDibCmd  = tema.Espacio(8)
+	anchoMenuCmd = tema.Espacio(80) - 2*(tema.Espacio(1)+tema.Borde)
+	altoMenuCmd  = tema.Espacio(80) - 2*(tema.Espacio(1)+tema.Borde)
 	anchoMenuSug = tema.Espacio(72) - 2*(tema.Espacio(1)+tema.Borde)
 )
 
@@ -744,62 +774,96 @@ func (f *filaSugerencia) CreateRenderer() fyne.WidgetRenderer {
 	if f.activa {
 		fondo.FillColor = tema.Color("menu-selected", f.v)
 	}
+	tinte, peso := cmp.Or(f.s.tinte, "text-muted"), ui.Normal
+	marco := canvas.NewRectangle(color.NRGBA{})
+	if f.conMarco {
+		peso = ui.Medio
+		marco.FillColor, marco.StrokeColor = tema.Color("surface", f.v), tema.Color("border", f.v)
+		marco.StrokeWidth, marco.CornerRadius = tema.Borde, tema.RadioMD
+	}
 	var dib fyne.CanvasObject
 	switch {
 	case f.s.emoji != "":
 		dib = ui.TextoConCara(f.s.emoji, tema.TextoBase, caraEmoji(), tema.Color("text", f.v))
 	case f.s.glifo != "":
-		dib = Glifo(f.s.glifo, GlifoAccion, "text-muted", f.v)
+		dib = Glifo(f.s.glifo, GlifoAccion, tinte, f.v)
 	default:
-		dib = Icono(f.s.icono, GlifoAccion, "text-muted", f.v)
+		dib = Icono(f.s.icono, GlifoAccion, tinte, f.v)
 	}
 	return &filaSugerenciaRenderer{
-		f: f, fondo: fondo, dib: dib,
-		texto:   ui.Texto(f.s.rotulo, tema.TextoSM, ui.Normal, tema.Color("text", f.v)),
+		f: f, fondo: fondo, marco: marco, dib: dib, peso: peso,
+		texto:   ui.Texto(f.s.rotulo, tema.TextoSM, peso, tema.Color("text", f.v)),
 		dentro:  ui.Texto("", tema.TextoSM, ui.Normal, tema.Color("text-muted", f.v)),
 		detalle: ui.Texto(f.s.detalle, tema.TextoXS, ui.Normal, tema.Color("text-subtle", f.v)),
+		desc:    ui.Texto(f.s.desc, tema.TextoXS, ui.Normal, tema.Color("text-muted", f.v)),
 	}
 }
 
 type filaSugerenciaRenderer struct {
-	f                      *filaSugerencia
-	fondo                  *canvas.Rectangle
-	dib                    fyne.CanvasObject
-	texto, dentro, detalle *canvas.Text
+	f                            *filaSugerencia
+	fondo, marco                 *canvas.Rectangle
+	dib                          fyne.CanvasObject
+	peso                         ui.Peso
+	texto, dentro, detalle, desc *canvas.Text
 }
 
-// MinSize: `py-1.5` alrededor de la línea; con el dedo, 44 de alto.
+// caja es el lado de la caja del dibujo.
+func (r *filaSugerenciaRenderer) caja() float32 {
+	if r.f.conMarco {
+		return marcoDibCmd
+	}
+	return cajaDibCmd
+}
+
+// altoTexto es el del rótulo y, debajo, lo que hace.
+func (r *filaSugerenciaRenderer) altoTexto() float32 {
+	if r.f.s.desc == "" {
+		return tema.TextoSM.Linea
+	}
+	return tema.TextoSM.Linea + tema.TextoXS.Linea
+}
+
+// MinSize: `py-1.5` alrededor de lo más alto, el texto o el dibujo; con el dedo, 44 de alto.
 func (r *filaSugerenciaRenderer) MinSize() fyne.Size {
-	return fyne.NewSize(r.f.ancho, ui.SueloTactil(max(tema.TextoSM.Linea, cajaDibCmd)+2*pyFilaCmd))
+	return fyne.NewSize(r.f.ancho, ui.SueloTactil(max(r.altoTexto(), r.caja())+2*pyFilaCmd))
 }
 
 func (r *filaSugerenciaRenderer) Objects() []fyne.CanvasObject {
-	return []fyne.CanvasObject{r.fondo, r.dib, r.texto, r.dentro, r.detalle}
+	return []fyne.CanvasObject{r.fondo, r.marco, r.dib, r.texto, r.dentro, r.detalle, r.desc}
 }
 func (r *filaSugerenciaRenderer) Destroy() {}
 func (r *filaSugerenciaRenderer) Refresh() {}
 
 func (r *filaSugerenciaRenderer) Layout(t fyne.Size) {
-	s := r.f.s
+	s, caja := r.f.s, r.caja()
 	r.fondo.Resize(t)
-	r.dib.Move(fyne.NewPos(pxFilaCmd+(cajaDibCmd-GlifoAccion)/2, (t.Height-GlifoAccion)/2))
+	y := (t.Height - r.altoTexto()) / 2
+	// El dibujo y el atajo, centrados en la fila; en la de «+», arriba con el nombre.
+	yCaja, yDetalle := (t.Height-caja)/2, (t.Height-tema.TextoXS.Linea)/2
+	if r.f.conMarco {
+		yCaja, yDetalle = y, y+tema.Espacio(0.5)
+	}
+	r.marco.Move(fyne.NewPos(pxFilaCmd, yCaja))
+	r.marco.Resize(fyne.NewSquareSize(caja))
+	r.dib.Move(fyne.NewPos(pxFilaCmd+(caja-GlifoAccion)/2, yCaja+(caja-GlifoAccion)/2))
 	r.dib.Resize(fyne.NewSquareSize(GlifoAccion))
 	// El detalle a la derecha, `max-w-[45%] truncate`.
 	anchoDetalle := float32(0)
 	if s.detalle != "" {
 		anchoDetalle = ui.Truncar(r.detalle, s.detalle, tema.TextoXS, ui.Normal, 0.45*t.Width)
-		ui.ColocarTexto(r.detalle, tema.TextoXS, t.Width-pxFilaCmd-anchoDetalle, (t.Height-tema.TextoXS.Linea)/2)
+		ui.ColocarTexto(r.detalle, tema.TextoXS, t.Width-pxFilaCmd-anchoDetalle, yDetalle)
 		anchoDetalle += huecoFilaCmd
 	}
 	// El rótulo y, en gris, « › título», recortados juntos (`dosTonos`).
-	x := pxFilaCmd + cajaDibCmd + huecoFilaCmd
+	x := pxFilaCmd + caja + huecoFilaCmd
 	cabe := max(t.Width-x-anchoDetalle-pxFilaCmd, 0)
-	y := (t.Height - tema.TextoSM.Linea) / 2
-	ancho := ui.Truncar(r.texto, s.rotulo, tema.TextoSM, ui.Normal, cabe)
+	ancho := ui.Truncar(r.texto, s.rotulo, tema.TextoSM, r.peso, cabe)
 	ui.ColocarTexto(r.texto, tema.TextoSM, x, y)
 	r.dentro.Text = ""
 	if s.dentro != "" && r.texto.Text == s.rotulo {
 		ui.Truncar(r.dentro, " › "+s.dentro, tema.TextoSM, ui.Normal, cabe-ancho)
 	}
 	ui.ColocarTexto(r.dentro, tema.TextoSM, x+ancho, y)
+	ui.Truncar(r.desc, s.desc, tema.TextoXS, ui.Normal, cabe)
+	ui.ColocarTexto(r.desc, tema.TextoXS, x, y+tema.TextoSM.Linea)
 }

@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -60,6 +61,8 @@ type falso struct {
 	// Con quién se comparte la base y los enlaces públicos de sus formularios.
 	permisos []m
 	enlaces  []m
+	// conexiones son las de solo lectura, con su token solo al crearlas.
+	conexiones []m
 	// comentarios son los de todos los registros, en orden.
 	comentarios []m
 }
@@ -431,6 +434,29 @@ func (f *falso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		nada()
 	case clave == "GET groups/1":
 		di(m{"groups": []string{"ventas", "direccion"}})
+	case clave == "GET bases/3" && x[2] == "connections":
+		di(append([]m{}, f.conexiones...))
+	case clave == "POST tables/3" && x[2] == "connections":
+		c := m{
+			"id": fmt.Sprintf("c%d", f.n), "table_id": x[1], "view_id": pedido["view_id"], "name": pedido["name"], "consumer": pedido["consumer"],
+			"version": 1, "reads": 0, "expires_at": time.Now().AddDate(0, 0, 90).Format(time.RFC3339),
+		}
+		if c["view_id"] == nil {
+			delete(c, "view_id")
+		}
+		f.conexiones = append(f.conexiones, c)
+		con := m{"token": "tok-1"}
+		maps.Copy(con, c)
+		di(con)
+	case clave == "POST connections/3" && x[2] == "rotate":
+		di(m{"version": 2, "token": "tok-2"})
+	case clave == "DELETE connections/2":
+		for _, c := range f.conexiones {
+			if c["id"] == x[1] {
+				c["revoked_at"] = "2026-10-05T10:00:00Z"
+			}
+		}
+		nada()
 	case clave == "GET views/3" && x[2] == "form-links":
 		di(append([]m{}, f.enlaces...))
 	case clave == "POST views/3" && x[2] == "form-links":
@@ -792,7 +818,7 @@ func TestAnadirYBorrarRegistros(t *testing.T) {
 	if n := len(f.peticiones("PUT")); n != 0 || len(w.Canvas().Overlays().List()) != 0 {
 		t.Fatalf("guardar una ficha sin cambios escribe (%d) o no se cierra", n)
 	}
-	pulsar(t, w, "Fila 2")
+	pulsar(t, w, "Abrir la fila 2")
 	pulsar(t, w, "Borrar la fila 2")
 	if got := textos(w); !strings.Contains(got, "¿Borrar este registro?") || f.vio("DELETE /records/r002") {
 		t.Fatalf("borrar un registro pregunta antes:\n%s", got)
@@ -900,14 +926,14 @@ func TestQuienSoloLeeNoEdita(t *testing.T) {
 			t.Errorf("un lector ve %s", no)
 		}
 	}
-	// El «⋯» de la tabla, a un lector, solo le da lo que no escribe: el gráfico, los totales
+	// El «⋯» de la tabla, a un lector, solo le da acciones de lectura, como el análisis, el gráfico, los totales
 	// y la hoja de atajos.
-	if acciones := elementosDe(t, w, "Personas"); !slices.Equal(acciones, []string{"Gráfico", "Ver totales", "Atajos de teclado"}) {
+	if acciones := elementosDe(t, w, "Personas"); !slices.Equal(acciones, []string{"Análisis", "Gráfico", "Ver totales", "Atajos de teclado"}) {
 		t.Errorf("un lector tiene en el menú de la tabla %v", acciones)
 	}
 	cerrarMenus(w)
 	// La ficha se abre también para leer: sin campos que escribir ni botón de borrar.
-	pulsar(t, w, "Fila 1")
+	pulsar(t, w, "Abrir la fila 1")
 	capturar(t, w, "ficha-lector")
 	if got := textos(w); !strings.Contains(got, "Persona 1") || strings.Contains(got, "[Borrar la fila 1]") || strings.Contains(got, "[Guardar]") {
 		t.Errorf("la ficha de un lector no es solo de lectura:\n%s", got)

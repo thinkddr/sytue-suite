@@ -38,6 +38,7 @@ func caLogin(t *testing.T, l *liveServer, email string) (int, bool) {
 }
 
 func TestConditionalAccess_BlockAndBreakGlass(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "ca-block", Name: "CA Block"})
 	if err != nil {
@@ -65,6 +66,7 @@ func TestConditionalAccess_BlockAndBreakGlass(t *testing.T) {
 }
 
 func TestConditionalAccess_RequireMFA(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "ca-mfa", Name: "CA MFA"})
 	if err != nil {

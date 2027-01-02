@@ -6,13 +6,14 @@
  * a videollamada en la vista Agenda.
  */
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
-import { afterEach, expect, test } from 'bun:test';
+import { afterAll, afterEach, expect, test } from 'bun:test';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { CalendarGrid, type GridEvent } from './CalendarGrid.js';
 import { siguienteEventoHoy } from './CalendarApp.js';
 
-if (typeof document === 'undefined') GlobalRegistrator.register();
+const registrado = typeof document === 'undefined';
+if (registrado) GlobalRegistrator.register();
 
 const hosts: HTMLElement[] = [];
 afterEach(() => {
@@ -20,6 +21,9 @@ afterEach(() => {
     render(null, h);
     h.remove();
   }
+});
+afterAll(async () => {
+  if (registrado) await GlobalRegistrator.unregister();
 });
 
 test('siguienteEventoHoy prioriza el evento en curso o más próximo de hoy', () => {

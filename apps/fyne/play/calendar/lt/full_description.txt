@@ -1,19 +1,22 @@
 CalDAV kalendorius, susietas su visu rinkiniu.
 
-• Dienos, savaitės ir mėnesio rodiniai.
-• Pasikartojantys įvykiai ir priminimai.
-• Įvykių kūrimas tiesiai iš laiško programoje Mail.
+• Dienos, kelių dienų, savaitės, mėnesio ir darbotvarkės rodiniai su antra laiko juosta.
+• Pasikartojantys įvykiai, persidengimo įspėjimai, bendras užimtumas ir sistemos priminimai.
+• Kurkite įvykius tiesiai iš laiško programoje Mail arba iš užrašo.
 • Veikia su bet kuria CalDAV kliento programa.
-• Mėnesio, savaitės, dienos ir darbotvarkės rodiniai su mažu kalendoriumi ir „Šiandien“.
-• Kasdienis, kassavaitinis ar kasmėnesinis kartojimas su pabaiga; redaguoti tik šį, šį ir paskesnius arba visus.
-• Priminimai kiekvienam įvykiui ir pranešimai rinkinyje.
-• Kvietimai su atsakymu (dalyvausiu, galbūt, ne) ir stebėsena.
-• „Rasti laiką“, laisvą visiems pakviestiems asmenims.
-• Rezervuojamos patalpos ir ištekliai su užimtumu.
-• Bendrinami kalendoriai su teisėmis ir su jumis bendrinami kalendoriai.
-• Išorinių kalendorių (ICS) prenumerata ir keli spalvomis pažymėti kalendoriai.
-• Įvykio kūrimas iš Mail laiško arba iš užrašo.
-• Veikia su bet kuria CalDAV kliento programa: Apple Calendar, Thunderbird ir kitomis.
-• Įvykio dubliavimas arba kopijavimas į jūsų kalendorių ir atsisiuntimas .ics formatu asmenims už Sytue ribų.
+• Mėnesio, savaitės, pasirinktinis 2–6 dienų, dienos ir darbotvarkės rodiniai su mini mėnesio taškais, „Šiandien“, 12/24 val. formatu, pasirenkama pirmąja savaitės diena ir automatiniu atnaujinimu.
+• Antroji laiko juosta, rodoma greta jūsų pagrindinės darbotvarkės.
+• Lankstus kartojimasis (kasdien, kas savaitę, kas mėnesį kas N arba pagal vietą mėnesyje); redaguokite tik šį, šį ir vėlesnius arba visus.
+• Įvykių priminimai su atidėjimu, tiesioginis mygtukas „Prisijungti prie susitikimo“ ir sistemos įspėjimai net uždarius programą (taip pat bendrintuose kalendoriuose).
+• Kvietimai su atsakymais (dalyvausiu, galbūt, ne), kelių pakviestų asmenų įklijavimas su Contacts automatiniu užbaigimu ir atmestų įvykių slėpimas.
+• „Rasti laisvą laiką“ tarp pakviestų asmenų, laisvas/užimtas būsena, persidengimo įspėjimai ir bendrinamas užimtumas.
+• Rezervuojamos salės ir ištekliai su užimtumu realiuoju laiku.
+• Bendrinami kalendoriai su leidimais, kalendorių rinkiniai, numatytasis kalendorius ir su jumis bendrinti kalendoriai.
+• Išorinių kalendorių prenumerata (ICS), .ics failų importavimas, keli spalvomis pažymėti kalendoriai ir atskirų įvykių spalvos.
+• Įvykių šablonai, greitas kūrimas, trukmės parinktys, spustelėjamos nuorodos ir įvykių kūrimas tiesiai iš Mail ar Notepads.
+• Įvykio dubliavimas arba kopijavimas į kitą dieną ar kalendorių ir eksportavimas kaip .ics arba į sistemos kalendorių.
+• Spausdinkite savo darbotvarkę arba išsaugokite ją kaip PDF.
+• Veikia su bet kuria CalDAV programa: Apple Calendar, Thunderbird ir kitomis.
+• Eilė be ryšio ir sistemos kalendoriaus valdikliai kompiuteryje ir mobiliuosiuose įrenginiuose.
 
 Šifruojama perduodant (TLS 1.3). „Sytue“ infrastruktūra yra ES. Išorinių paslaugų vieta priklauso nuo jų teikėjo.

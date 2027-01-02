@@ -6,6 +6,10 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const ga: AppCatalog<typeof en> = {
+  'notebook.review': 'Forbhreathnú ar an leabhar nótaí',
+  'notebook.titles': 'Teidil dhúblacha',
+  'notebook.bodies': 'Téacs dúblach',
+  'notebook.untagged': 'Gan chlibeanna',
   'tasks.title': 'Tascanna',
   'tasks.cancelled': 'Curtha ar ceal',
   'tasks.empty.open': 'Níl aon tascanna ar feitheamh',
@@ -145,7 +149,7 @@ export const ga: AppCatalog<typeof en> = {
   'notebook.title': 'Ainm',
   'layout.label': 'Leagan amach',
   'layout.tree': 'Crann',
-  'layout.tree.hint': 'Nótaí mar chrann ar chlé, an nóta ar dheis. An réamhshocrú.',
+  'layout.tree.hint': 'Nótaí mar chrann ar chlé, an nóta ar dheis.',
   'tree.rename': 'Athainmnigh',
   'tree.newInside': 'Nóta nua istigh',
   'tree.unnest': 'Bog amach as a thuismitheoir',

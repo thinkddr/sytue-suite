@@ -33,11 +33,14 @@ func marcoDe(t *testing.T, e *Editor, id string) *marcoCaja {
 	return nil
 }
 
-func asaDe(t *testing.T, e *Editor, redimensionar bool) *asa {
+func asaDe(t *testing.T, e *Editor, gesto gestoCaja) *asa {
 	t.Helper()
 	for _, o := range test.WidgetRenderer(e.capa).Objects() {
-		if a, ok := o.(*asa); ok && a.redimensionar == redimensionar {
+		if a, ok := o.(*asa); ok && a.gesto == gesto {
 			return a
+		}
+		if a, ok := o.(*asaAmarilla); ok && a.gesto == gesto {
+			return &a.asa
 		}
 	}
 	t.Fatal("la primaria no tiene sus tiradores")
@@ -59,9 +62,9 @@ func TestSeEligeSeMueveYSeBorra(t *testing.T) {
 	if e.sel != "f" {
 		t.Fatalf("pulsar la forma no la elige (sel = %q)", e.sel)
 	}
-	// Divisor, relleno, borde, divisor y «Al hacer clic».
-	if got := len(e.miniBarra.Objects) - antes; got != 5 {
-		t.Errorf("la mini-barra gana %d controles con una forma elegida y son 5", got)
+	// Divisor, «Cambiar forma», relleno, borde, divisor y «Al hacer clic».
+	if got := len(e.miniBarra.Objects) - antes; got != 6 {
+		t.Errorf("la mini-barra gana %d controles con una forma elegida y son 6", got)
 	}
 
 	k := e.escenario.Escala
@@ -118,13 +121,13 @@ func TestElTextoSeMuevePorSuBarra(t *testing.T) {
 	if c := e.m.caja(0, "t"); !casi(c.X, 10) {
 		t.Errorf("arrastrar el cuerpo de un texto lo ha movido a x = %v", c.X)
 	}
-	a := asaDe(t, e, false)
+	a := asaDe(t, e, gestoMover)
 	a.Dragged(&fyne.DragEvent{Dragged: fyne.Delta{DX: 96 * k}})
 	a.DragEnd()
 	if c := e.m.caja(0, "t"); !casi(c.X, 20) {
 		t.Errorf("la barra de mover deja el texto en x = %v y tocaba 20", c.X)
 	}
-	r := asaDe(t, e, true)
+	r := asaDe(t, e, gestoTamano)
 	r.Dragged(&fyne.DragEvent{Dragged: fyne.Delta{DX: -1000 * k, DY: 0}})
 	r.DragEnd()
 	if c := e.m.caja(0, "t"); !casi(c.W, 4) {

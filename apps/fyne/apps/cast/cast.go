@@ -21,6 +21,7 @@ package cast
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -175,6 +176,16 @@ func textoDeFallo(v Vista, err error) string {
 		return e.Message()
 	}
 	return v.Traduce("error.connection")
+}
+
+// textoDeEsto es textoDeFallo para lo que tiene su propia frase: sin red, sin sesión o sin
+// permiso se dice eso; lo demás, que no se ha podido hacer `clave`, y no «revisa la conexión».
+func textoDeEsto(v Vista, err error, clave string) string {
+	var e *api.Error
+	if errors.As(err, &e) && e.Status != http.StatusUnauthorized && e.Status != http.StatusForbidden {
+		return v.Traduce(clave)
+	}
+	return textoDeFallo(v, err)
 }
 
 // ---- Formatos ----

@@ -228,3 +228,88 @@ func TestPDFTextBlocksOverHTTP(t *testing.T) {
 		t.Fatal("a missing block is not the server's fault", response.Code, response.Body)
 	}
 }
+
+func TestPDFPageScaleAndInterlacedPNGOverHTTP(t *testing.T) {
+	writer := pdfsimple.Nuevo()
+	writer.Texto("scale test", "F1", 12)
+	raw := writer.Bytes()
+
+	// op=escala-pagina escribe /VP y Summary lo devuelve.
+	res := httptest.NewRecorder()
+	(&Handler{}).pdfEditar(res, formOperationRequest(t, raw, map[string]string{
+		"op":     "escala-pagina",
+		"pagina": "1",
+		"escala": `{"escala":100,"unidad":"m","nombre":"Planta"}`,
+	}, nil))
+	if res.Code != http.StatusOK {
+		t.Fatalf("escala-pagina: %d %s", res.Code, res.Body.String())
+	}
+	doc, err := domain.LeerPDF(res.Body.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	paginas, _ := domain.Summary(doc, 0)["paginas"].([]domain.PageIndex)
+	if len(paginas) != 1 || paginas[0].Escala != 100 || len(paginas[0].Escalas) != 1 || paginas[0].Escalas[0].Nombre != "Planta" {
+		t.Fatalf("Summary paginas = %+v", paginas)
+	}
+
+	// op=exportar con formato=png y entrelazado=true devuelve PNG Adam7 (byte 28 == 1).
+	exp := httptest.NewRecorder()
+	(&Handler{}).pdfEditar(exp, formOperationRequest(t, raw, map[string]string{
+		"op":       "exportar",
+		"paginas":  "1",
+		"exportar": `{"formato":"png","ppp":72,"entrelazado":true}`,
+	}, nil))
+	if exp.Code != http.StatusOK || exp.Header().Get("Content-Type") != "image/png" {
+		t.Fatalf("exportar png entrelazado: %d %v %s", exp.Code, exp.Header(), exp.Body.String())
+	}
+	pngBytes := exp.Body.Bytes()
+	if len(pngBytes) < 33 || pngBytes[28] != 1 {
+		t.Fatalf("PNG no es Adam7: len=%d byte28=%d", len(pngBytes), pngBytes[28])
+	}
+	if _, err := png.Decode(bytes.NewReader(pngBytes)); err != nil {
+		t.Fatalf("png.Decode: %v", err)
+	}
+}
+
+func TestPDFEditHTTPPathPointsAndTextClippedObject(t *testing.T) {
+	// Crear una plantilla rayado (contiene líneas vectoriales) y verificar `op=objetos` → `trazado` → `op=imagen`.
+	raw, err := domain.CrearDesdePlantillaPDF(domain.OpcionesPlantilla{Plantilla: "rayado"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resObjs := httptest.NewRecorder()
+	(&Handler{}).pdfEditar(resObjs, formOperationRequest(t, raw, map[string]string{"op": "objetos", "paginas": "1"}, nil))
+	if resObjs.Code != http.StatusOK {
+		t.Fatalf("op=objetos: %d %s", resObjs.Code, resObjs.Body)
+	}
+	var listado struct {
+		Objetos []domain.ObjetoDePagina `json:"objetos"`
+	}
+	if err := json.Unmarshal(resObjs.Body.Bytes(), &listado); err != nil || len(listado.Objetos) == 0 || len(listado.Objetos[0].Trazado) < 2 {
+		t.Fatalf("objetos sin trazado: %+v (%v)", listado.Objetos, err)
+	}
+	primero := listado.Objetos[0]
+	editado := append([]domain.SegmentoDeTrazado(nil), primero.Trazado...)
+	editado[1] = domain.SegmentoDeTrazado{Op: "l", Puntos: [][2]float64{{300, editado[1].Puntos[0][1]}}}
+	cambioJSON, err := json.Marshal(domain.CambioDeObjeto{
+		Pagina:  0,
+		IDs:     []string{primero.ID},
+		Trazado: editado,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resEdit := httptest.NewRecorder()
+	(&Handler{}).pdfEditar(resEdit, formOperationRequest(t, raw, map[string]string{"op": "imagen", "cambio": string(cambioJSON)}, nil))
+	if resEdit.Code != http.StatusOK {
+		t.Fatalf("op=imagen con trazado: %d %s", resEdit.Code, resEdit.Body)
+	}
+	doc, err := domain.LeerPDF(resEdit.Body.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if despues := doc.ObjetosDeLasPaginas([]int{0}); len(despues) == 0 || len(despues[0].Trazado) < 2 || despues[0].Trazado[1].Puntos[0][0] != 300 {
+		t.Fatalf("trazado tras editar por HTTP = %+v", despues[0].Trazado)
+	}
+}

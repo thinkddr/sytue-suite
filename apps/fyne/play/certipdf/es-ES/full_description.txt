@@ -1,17 +1,21 @@
-El PDF, de principio a fin, en tu navegador.
+El PDF, de principio a fin, en tu navegador y en las apps nativas.
 
-• Resaltar, subrayar, comentar y dibujar sobre el documento.
-• Formularios: rellena campos o crea los tuyos.
-• Combinar, extraer, girar, numerar y poner marcas de agua.
-• Panel de firmas, censura definitiva y documentos protegidos con contraseña.
-• Visor rápido con índice, miniaturas, búsqueda y zoom a página o a anchura.
-• Anotaciones: resaltar, subrayar, tachar, comentar, dibujar, formas, flechas y sellos.
-• Cuadros de texto, medidas y recortes de zona.
-• Formularios: rellena los campos existentes o añade los tuyos.
-• Panel de firmas del documento.
+• Lee a gusto, resalta, comenta, dibuja, mide y compara documentos.
+• Firma con tu certificado, pide firmas fuera y comprueba su revocación.
+• Organizador visual de páginas: combinar, dividir, intercalar, folleto, recortar y marcas de agua.
+• Formularios, censura definitiva, OCR, contraseñas y soporte completo en la bóveda.
+• Visor rápido con índice, miniaturas, búsqueda resaltada, volver al punto anterior, retomar donde lo dejaste, papel nocturno y sepia, desplazamiento automático y modo presentación.
+• Anotaciones: resaltar, subrayar, tachar, comentarios en hilo, dibujo a mano, formas, flechas, sellos propios y controles de color, relleno y opacidad.
+• Cuadros de texto, medidas de distancia y área, recortes de zona y extracción de imágenes.
+• Formularios: rellena los campos existentes o crea y edita los tuyos.
+• Firma digital: firma con el certificado de tu sistema (incluido sello cualificado) y pide firmas a personas de dentro o fuera de tu organización.
+• Panel de verificación de firmas con comprobación opcional de revocación (OCSP/CRL) y lista de confianza de la UE.
 • Censura definitiva: lo marcado desaparece del fichero, no solo de la vista.
-• Páginas: combinar, extraer, eliminar, girar, numerar (también Bates), encabezados y pies.
-• Marca de agua, fondo y metadatos editables.
-• Documentos protegidos con contraseña y permisos.
+• Organizador visual de páginas: combinar, dividir en ficheros, extraer, eliminar, reordenar, girar, intercalar, partir páginas dobles, varias por hoja y folleto.
+• Recorte visual o eliminación automática de márgenes blancos, numeración (también Bates), encabezados, pies, marcas de agua, fondos y metadatos editables.
+• Comparación lado a lado de dos PDF e impresión selectiva de páginas concretas.
+• Capa de texto OCR para buscar en documentos escaneados (cuando tu organización activa Sytue AI).
+• Documentos protegidos con contraseña y permisos granulares.
+• Soporte completo en el dispositivo para PDF de tu bóveda cifrada de Drive: proteger, censurar, firmar, comparar y certificar sin salir del equipo.
 
 Cifrado en tránsito (TLS 1.3). La infraestructura de Sytue está en la UE. Los servicios externos siguen la ubicación de su proveedor.

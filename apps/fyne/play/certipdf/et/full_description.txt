@@ -1,17 +1,21 @@
-PDF algusest lõpuni, teie brauseris.
+PDF algusest lõpuni teie brauseris ja natiivsetes rakendustes.
 
-• Esiletõstmine, allajoonimine, kommentaarid ja joonistamine dokumendil.
-• Vormid: väljade täitmine või oma vormide loomine.
-• Ühendamine, eraldamine, pööramine, nummerdamine ja vesimärk.
-• Allkirjapaneel, jäädav varjamine ja parooliga kaitstud dokumendid.
-• Kiire vaatur liigenduse, pisipiltide, otsingu ja lehe või laiuse järgi suumimisega.
-• Märkused: esiletõstmine, allajoonimine, läbikriipsutus, kommentaarid, joonistus, kujundid, nooled ja templid.
-• Tekstikastid, mõõtmised ja alade hetktõmmised.
-• Vormid: olemasolevate väljade täitmine või oma väljade lisamine.
-• Dokumendi allkirjapaneel.
-• Jäädav varjamine: märgitud sisu kaob failist, mitte ainult vaatest.
-• Leheküljed: ühendamine, eraldamine, kustutamine, pööramine, nummerdamine (ka Bates), päised ja jalused.
-• Vesimärk, taust ja muudetavad metaandmed.
-• Parooliga kaitstud dokumendid ja õigused.
+• Mugav lugemine, esiletõstmine, kommentaarid, joonistus, mõõtmine ja võrdlus.
+• Allkirjastage oma sertifikaadiga, küsige väliseid allkirju ja kontrollige tühistamist.
+• Visuaalne lehekorraldaja: ühendamine, tükeldamine, vaheldamine, brošüür, kärpimine ja vesimärk.
+• Vormid, jäädav varjamine, OCR, paroolid ja täielik seadmepõhine hoidlatugi.
+• Kiire vaatur liigenduse, pisipiltide, esiletõstetud otsingu, eelmisse kohta naasmise, poolelijäänud kohast jätkamise, tumeda ja seepiapaberi režiimi, automaatse kerimise ja esitlusrežiimiga.
+• Märkused: esiletõstmine, allajoonimine, läbikriipsutus, lõimitud kommentaarid, vabakäejoonistus, kujundid, nooled, kohandatud templid ning joone, täite ja läbipaistmatuse juhtelemendid.
+• Tekstiväljad, kauguse ja pindala mõõtmine, piirkonna hetktõmmised ja piltide eraldamine.
+• Vormid: olemasolevate väljade täitmine või oma vormide loomine ja muutmine.
+• Digiallkirjad: allkirjastamine teie süsteemi sertifikaadiga (sh kvalifitseeritud templid) ja allkirjade küsimine organisatsioonist seest või väljast.
+• Allkirjade kontrollimise paneel valikulise OCSP/CRL-tühistamiskontrolli ja ELi usaldusnimekirja toega.
+• Jäädav varjamine: märgitud sisu kaob failist endast, mitte ainult ekraanivaatest.
+• Visuaalne lehekorraldaja: ühendamine, failideks tükeldamine, eraldamine, kustutamine, ümberjärjestamine, pööramine, vaheldamine, topeltlehtede poolitamine, mitu lehte lehel ja brošüüripaigutus.
+• Visuaalne kärpimine või valgete veeriste automaatne eemaldamine, lehenummerdus (sh Bates), päised, jalused, vesimärgid, taustad ja muudetavad metaandmed.
+• Kahe PDF-i kõrvuti võrdlemine ja valitud lehtede valikuline printimine.
+• OCR-tekstikiht skannitud PDF-idest otsimiseks (kui teie organisatsioon on lubanud Sytue AI).
+• Parooliga kaitstud dokumendid ja detailsed õigused.
+• Täielik seadmepõhine tugi teie krüptitud Drive’i hoidlas olevatele PDF-idele: kaitsmine, varjamine, allkirjastamine, võrdlemine ja sertifitseerimine seadmest lahkumata.
 
 Krüpteeritud edastamisel (TLS 1.3). Sytue taristu asub ELis. Väliste teenuste asukoht sõltub nende pakkujast.

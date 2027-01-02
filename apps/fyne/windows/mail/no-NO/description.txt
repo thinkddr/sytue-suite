@@ -1,0 +1,23 @@
+Privat, europeisk e-post over JMAP — uten sporing og uten reklame.
+
+• En rask innboks med tråder, etiketter, filtre, utsettelse og lagrede søk.
+• Koble til eksterne kontoer (Gmail, Outlook, Yahoo, iCloud, IMAP og POP3).
+• Valgfritt postkvantekryptert hvelv, vedlegg fra Drive og lenker til Calendar.
+• Kryptert under overføring (TLS 1.3). Sytues infrastruktur er i EU. Plasseringen av eksterne tjenester avhenger av leverandøren deres.
+• Samtaletråder med lesing, svar, videresending som vedlegg, søk inne i tråden og utskrift av hele tråden.
+• Mapper, fargede etiketter, viktige avsendere, lagrede og nylige søk samt operatorer (from:, has:attachment, is:unread…).
+• Automatiske regler ved mottak eller på eksisterende e-post, utsettelse, demping av tråder, festing av samtaler og oppfølgingspåminnelser.
+• Planlagt sending (inkludert send nå), «Angre sending», send og arkiver samt frakoblet sendekø.
+• Flere signaturer, lagrede svarmaler, avsenderaliaser og automatisk fraværssvar.
+• Delte og delegerte postbokser med rettigheter til å lese og sende.
+• Redigering med formatert tekst, Drive-vedlegg uten å kopiere filer, nedskalering av bilder, dra-og-slipp og advarsel ved eksterne mottakere.
+• Eksternt innhold blokkert som standard, sporingsteller, advarsel mot villedende lenker og avmelding fra e-postlister med ett klikk.
+• Avsenderautentisering (SPF, DKIM, DMARC) og signert e-post (PGP og S/MIME) kontrollert og merket; visning av rå hoder og original .eml.
+• Valgfri postboks i det postkvantekrypterte hvelvet med fulle søkeoperatorer, regler og Drive-integrasjon.
+• Eksterne kontoer inne i Mail: koble til Gmail, Outlook, Yahoo, iCloud, IMAP og POP3 ved siden av Sytue-postboksen din.
+• Tilgang også fra Thunderbird, Outlook, Apple Mail eller telefonen, med app-passord.
+• Forhåndsvisning av vedlegg uten nedlasting, last ned alle vedlegg som ZIP og kopier bekreftelseskoder med ett klikk.
+• Mottakere som brikker med Contacts ett klikk unna, automatisk blindkopi ved mange mottakere og advarsel hvis du skriver «vedlagt» uten å legge ved noe.
+• Orden i innboksen: rydd opp i all e-post fra en avsender, se hva som tar mest plass og flytt eller last ned i bolker.
+
+Kryptert under overføring (TLS 1.3). Sytues infrastruktur er i EU. Plasseringen av eksterne tjenester avhenger av leverandøren deres.

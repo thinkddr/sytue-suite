@@ -13,6 +13,7 @@ import (
 // contestó packages/formula/scripts/mascaras.ts, con los dos separadores y en los idiomas de
 // una fecha.
 func TestLasMascarasSonLasDeLaWeb(t *testing.T) {
+	t.Parallel()
 	crudo, err := os.ReadFile("testdata/mascaras.json")
 	if err != nil {
 		t.Fatal(err)

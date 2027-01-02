@@ -54,6 +54,7 @@ func protegidaAjenasT(t *testing.T, protVentas mj) *simP {
 // citan, y las del rango editable de ana aunque escriba otra persona: es el
 // desplazamiento, no una edición.
 func TestFormulasBloqueadasSiguenALaHojaQueSeMueve(t *testing.T) {
+	t.Parallel()
 	casos := []struct {
 		nombre     string
 		protVentas mj
@@ -90,6 +91,7 @@ func TestFormulasBloqueadasSiguenALaHojaQueSeMueve(t *testing.T) {
 
 // Lo que no es exactamente un desplazamiento sigue vetado.
 func TestFormulasBloqueadasNoSeReescribenAMano(t *testing.T) {
+	t.Parallel()
 	con := func(cambios mj) mj {
 		out := mj{}
 		maps.Copy(out, resumenMovidoT)
@@ -123,6 +125,7 @@ func TestFormulasBloqueadasNoSeReescribenAMano(t *testing.T) {
 // Las propias referencias de la hoja protegida no se explican con otra hoja: `=A9` no
 // sigue a «Ventas».
 func TestFormulasPropiasNoSeMuevenPorOtraHoja(t *testing.T) {
+	t.Parallel()
 	s := protegidaAjenasT(t, nil)
 	r := mj{}
 	maps.Copy(r, resumenMovidoT)
@@ -176,6 +179,7 @@ func saturacionT(muchas int, protResumen mj) (antes, despues mj) {
 // con 30 000 celdas). El presupuesto es de trabajo, que no depende de la máquina: unas
 // pocas pasadas por la hoja; y el tiempo, con holgura para una máquina cargada.
 func TestProteccionAjenasNoSeSatura(t *testing.T) {
+	t.Parallel()
 	const muchas = 30000
 	for _, c := range []struct {
 		nombre string
@@ -208,6 +212,7 @@ func TestProteccionAjenasNoSeSatura(t *testing.T) {
 // Una inserción de verdad en una hoja grande se sigue aceptando, y sin rehacer la hoja
 // más de una vez.
 func TestProteccionAjenasGrandeSeAcepta(t *testing.T) {
+	t.Parallel()
 	const n = 3000
 	ventas, ventasMov, cel, mov := mj{}, mj{}, mj{}, mj{}
 	for k := 1; k <= n; k++ {
@@ -243,6 +248,7 @@ func TestProteccionAjenasGrandeSeAcepta(t *testing.T) {
 // candidatos; la búsqueda no los rechaza por ser muchos: los filtra reescribiendo cada
 // celda una vez por efecto distinto (unos cientos de reescrituras).
 func TestProteccionAjenasMuchasReferenciasSeAceptan(t *testing.T) {
+	t.Parallel()
 	cel, mov := mj{}, mj{}
 	for k := 1; k <= 200; k++ {
 		cel[fmt.Sprintf("A%d", k)] = fmt.Sprintf("=SUM(Ventas!B%d:C%d)", 7*k, 7*k+3)
@@ -280,6 +286,7 @@ func BenchmarkProteccionAjenasSaturada(b *testing.B) {
 // Una gemela ya no se puede crear (hojas_gemelas.go), pero un libro de antes puede
 // traerla: aquí la tiene desde que se protegió.
 func TestProteccionAjenasGemelaEnMayusculas(t *testing.T) {
+	t.Parallel()
 	soloBorrar := mj{"hasPassword": true, "deleteRows": true} // insertar filas, no
 	libro := func(protVentas mj, gemela bool, a1 string) mj {
 		hojas := []mj{
@@ -342,6 +349,7 @@ func dosResumenesT(a1, b1 string) mj {
 // suyo, ni en el mismo guardado ni en guardados distintos (la que no cambia tiene que
 // seguir valiendo con el que se alega).
 func TestProteccionAjenasUnMismoDesplazamiento(t *testing.T) {
+	t.Parallel()
 	casos := []struct {
 		nombre           string
 		antes1, antes2   string
@@ -384,6 +392,7 @@ func TestProteccionAjenasUnMismoDesplazamiento(t *testing.T) {
 
 // Una referencia a otro libro no se mueve nunca: no se acepta como desplazamiento.
 func TestProteccionAjenasOtroLibro(t *testing.T) {
+	t.Parallel()
 	libro := func(a1 string) mj {
 		return libroT(hojaT("Ventas", mj{"B4": "10"}, nil), hojaT("Resumen", mj{"A1": a1}, mj{"protect": mj{"hasPassword": true}}))
 	}

@@ -4,12 +4,9 @@
 package rooms
 
 import (
-	"cmp"
 	"context"
 	"slices"
 	"strings"
-	"sync"
-	"time"
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -213,22 +210,7 @@ func (sa *Sala) cargarMenciones() {
 		canales = append(canales, c.ID)
 	}
 	pedir(sa, func(ctx context.Context) ([]api.RoomsMessage, error) {
-		var mu sync.Mutex
-		var todos []api.RoomsMessage
-		var fallo error
-		_, mal := ui.EnTandas(canales, func(id string) error {
-			ms, err := sa.S.Messages(ctx, id, time.Time{}, PorPagina)
-			mu.Lock()
-			defer mu.Unlock()
-			todos = append(todos, ms...)
-			fallo = cmp.Or(fallo, err)
-			return err
-		}, ui.EnParalelo)
-		// Sin un solo canal leído, «no hay menciones» sería mentira.
-		if len(canales) > 0 && len(mal) == len(canales) {
-			return nil, fallo
-		}
-		return todos, nil
+		return sa.ultimasPaginas(ctx, canales)
 	}, func(ms []api.RoomsMessage, err error) {
 		if vista != sa.vistaLista {
 			return

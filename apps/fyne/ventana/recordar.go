@@ -44,6 +44,11 @@ const (
 	anchoAsa = 120
 	// ladoMinimo: por debajo, lo guardado no es de una ventana de verdad.
 	ladoMinimo = 80
+	// casiEntera: la ventana que ocupa esta parte del ancho y del alto del monitor ya no se
+	// distingue de una maximizada.
+	casiEntera = 0.95
+	// restaurada es la parte del monitor que ocupa esa ventana al dejar de estarlo.
+	restaurada = 0.8
 )
 
 // colocar dice dónde se abre una ventana que se quedó en `guardada`, con los monitores de
@@ -60,7 +65,26 @@ func colocar(guardada Marco, monitores []Rect) (Marco, bool) {
 		m.Situada = false // sin saber dónde hay sitio, la pone el sistema
 		return m, true
 	}
-	mejor, tiene := monitores[0], 0
+	mejor, tiene := suMonitor(m, monitores)
+	ancho, alto := mejor.unidades()
+	cabe := m.Ancho <= ancho && m.Alto <= alto
+	m.Ancho, m.Alto = min(m.Ancho, ancho), min(m.Alto, alto)
+	if !m.Situada || (cabe && tiene > 0 && seCoge(guardada, monitores)) {
+		return m, true
+	}
+	if tiene == 0 {
+		return mejor.centrar(m), true
+	}
+	an, al, tit := mejor.pixeles(m.Ancho), mejor.pixeles(m.Alto), mejor.pixeles(altoTitulo)
+	m.X = min(max(m.X, mejor.X), mejor.X+mejor.Ancho-an)
+	m.Y = min(max(m.Y, mejor.Y+tit), mejor.Y+mejor.Alto-al)
+	return m, true
+}
+
+// suMonitor es el monitor que más ventana tiene, y cuánta; si ninguno tiene nada o no se
+// sabe dónde está la ventana, el principal y cero.
+func suMonitor(m Marco, monitores []Rect) (mejor Rect, tiene int) {
+	mejor = monitores[0]
 	if m.Situada {
 		for _, r := range monitores {
 			if s := r.comun(m); s > tiene {
@@ -68,21 +92,56 @@ func colocar(guardada Marco, monitores []Rect) (Marco, bool) {
 			}
 		}
 	}
-	ancho, alto := mejor.unidades()
-	cabe := m.Ancho <= ancho && m.Alto <= alto
-	m.Ancho, m.Alto = min(m.Ancho, ancho), min(m.Alto, alto)
-	if !m.Situada || (cabe && tiene > 0 && seCoge(guardada, monitores)) {
-		return m, true
+	return mejor, tiene
+}
+
+// llena dice si la ventana ocupa casi todo su monitor. macOS no siempre la da entonces por
+// maximizada: la que se agranda con «Rellenar» (el menú del botón verde, arrastrarla al
+// borde de arriba o, según los ajustes, el doble clic en la barra de título) no lo está.
+func llena(m Marco, monitores []Rect) bool {
+	if len(monitores) == 0 {
+		return false
 	}
-	an, al, tit := mejor.pixeles(m.Ancho), mejor.pixeles(m.Alto), mejor.pixeles(altoTitulo)
-	if tiene > 0 {
-		m.X = min(max(m.X, mejor.X), mejor.X+mejor.Ancho-an)
-		m.Y = min(max(m.Y, mejor.Y+tit), mejor.Y+mejor.Alto-al)
-	} else {
-		m.X = mejor.X + (mejor.Ancho-an)/2
-		m.Y = mejor.Y + tit + (mejor.Alto-tit-al)/2
+	r, _ := suMonitor(m, monitores)
+	ancho, alto := r.unidades()
+	return m.Ancho >= ancho*casiEntera && m.Alto >= alto*casiEntera
+}
+
+// conVuelta le da a la ventana un tamaño al que volver al dejar de estar maximizada. La que
+// llena el monitor se abre maximizada, que se ve igual, y restaurada mide menos.
+//
+// Sin esto, el doble clic en la barra de título no hacía nada en macOS en la ventana que se
+// abría así: porque 1280×800 no cabía en la pantalla, o porque se guardó «rellenada».
+func conVuelta(m Marco, monitores []Rect) Marco {
+	if !llena(m, monitores) {
+		return m
 	}
-	return m, true
+	r, _ := suMonitor(m, monitores)
+	ancho, alto := r.unidades()
+	m.Ancho, m.Alto, m.Maximizada = ancho*restaurada, alto*restaurada, true
+	if m.Situada {
+		m = r.centrar(m)
+	}
+	return m
+}
+
+// deFabrica es cómo se abre una ventana de tamaño `t` que nadie ha movido: recortada al
+// monitor principal si no cabe.
+func deFabrica(t fyne.Size, monitores []Rect) Marco {
+	m := Marco{Ancho: t.Width, Alto: t.Height}
+	if len(monitores) > 0 {
+		ancho, alto := monitores[0].unidades()
+		m.Ancho, m.Alto = min(m.Ancho, ancho), min(m.Alto, alto)
+	}
+	return conVuelta(m, monitores)
+}
+
+// centrar pone la ventana en medio del monitor, contando su título.
+func (r Rect) centrar(m Marco) Marco {
+	tit := r.pixeles(altoTitulo)
+	m.X = r.X + (r.Ancho-r.pixeles(m.Ancho))/2
+	m.Y = r.Y + tit + (r.Alto-tit-r.pixeles(m.Alto))/2
+	return m
 }
 
 // unidades es la ventana más grande que cabe, con su título.
@@ -122,6 +181,7 @@ func seCoge(m Marco, monitores []Rect) bool {
 // recordada es una ventana que se recuerda.
 type recordada struct {
 	clave string
+	donde string // la preferencia en que se guarda
 	// ultima es lo último que se sabe de ella (al principio, lo guardado o lo de por
 	// defecto) y escrita lo que hay en las preferencias.
 	ultima, escrita Marco
@@ -137,15 +197,19 @@ var recordadas = map[fyne.Window]*recordada{}
 // `porDefecto`. Va en el sitio de `w.Resize`, antes de enseñarla. Se guarda al perder el
 // foco y al cerrarla. En el móvil no hay ventana que mover y solo pone el tamaño.
 func Recordar(w fyne.Window, clave string, porDefecto fyne.Size) {
-	r := &recordada{clave: clave, ultima: Marco{Ancho: porDefecto.Width, Alto: porDefecto.Height}}
 	if a := fyne.CurrentApp(); a == nil || a.Driver().Device().IsMobile() {
 		w.Resize(porDefecto)
 		return
 	}
+	pantallas := monitores(w)
+	r := &recordada{clave: clave, donde: preferencia(clave), ultima: deFabrica(porDefecto, pantallas)}
+	if v, ok := w.(interface{ DeApp() string }); ok && v.DeApp() != "" {
+		r.donde += "_" + v.DeApp() // varias apps en un binario (conjunto)
+	}
 	recordadas[w] = r
-	_ = json.Unmarshal([]byte(fyne.CurrentApp().Preferences().String(preferencia(clave))), &r.escrita)
-	if m, ok := colocar(r.escrita, monitores(w)); ok {
-		r.ultima, r.repuesta = m, true
+	_ = json.Unmarshal([]byte(fyne.CurrentApp().Preferences().String(r.donde)), &r.escrita)
+	if m, ok := colocar(r.escrita, pantallas); ok {
+		r.ultima, r.repuesta = conVuelta(m, pantallas), true
 	}
 	w.Resize(fyne.NewSize(r.ultima.Ancho, r.ultima.Alto))
 	if d, ok := w.(desktop.Window); ok && r.ultima.Situada {
@@ -163,7 +227,8 @@ func PorDefecto(w fyne.Window, t fyne.Size) {
 		return
 	}
 	if r != nil {
-		r.ultima.Ancho, r.ultima.Alto = t.Width, t.Height
+		r.ultima = deFabrica(t, monitores(w))
+		t = fyne.NewSize(r.ultima.Ancho, r.ultima.Alto)
 	}
 	w.Resize(t)
 }
@@ -186,7 +251,7 @@ func guardar(w fyne.Window) {
 	if !ok || w.FullScreen() {
 		return
 	}
-	r.ultima = quedaAsi(r.ultima, ahora)
+	r.ultima = quedaAsi(r.ultima, ahora, monitores(w))
 	if r.ultima == r.escrita {
 		return
 	}
@@ -195,13 +260,14 @@ func guardar(w fyne.Window) {
 		return
 	}
 	r.escrita = r.ultima
-	fyne.CurrentApp().Preferences().SetString(preferencia(r.clave), string(datos))
+	fyne.CurrentApp().Preferences().SetString(r.donde, string(datos))
 }
 
-// quedaAsi es lo que se guarda: de una maximizada, solo que lo está. Sus medidas son las
-// del monitor, y con ellas «Restaurar» la dejaría igual de grande.
-func quedaAsi(antes, ahora Marco) Marco {
-	if ahora.Maximizada {
+// quedaAsi es lo que se guarda: de una maximizada, o de una que llena el monitor, solo que
+// lo está. Sus medidas son las del monitor, y con ellas «Restaurar» la dejaría igual de
+// grande.
+func quedaAsi(antes, ahora Marco, monitores []Rect) Marco {
+	if ahora.Maximizada || llena(ahora, monitores) {
 		antes.Maximizada = true
 		return antes
 	}

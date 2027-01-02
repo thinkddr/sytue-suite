@@ -12,7 +12,7 @@ import (
 )
 
 // Con «reducir movimiento» no hay animación de entrada que recoloque el cuerpo: salía con
-// ancho 0, más abajo y sin el aro.
+// ancho 0 y más abajo.
 func TestElCuerpoRecienAbiertoOcupaSuSitio(t *testing.T) {
 	ui.SinMovimiento = true
 	t.Cleanup(func() { ui.SinMovimiento = false })
@@ -24,7 +24,7 @@ func TestElCuerpoRecienAbiertoOcupaSuSitio(t *testing.T) {
 	if !es {
 		t.Fatal("la zona no es un objeto")
 	}
-	if quiero := r.cuerpo.Size().Width - 2*anilloCuerpo; zona.Size().Width != quiero || zona.Position().Y != anilloCuerpo {
-		t.Fatalf("zona en %v con %v; quería %v de ancho y %v arriba", zona.Position(), zona.Size(), quiero, anilloCuerpo)
+	if quiero := r.cuerpo.Size().Width; quiero == 0 || zona.Size().Width != quiero || zona.Position().Y != 0 {
+		t.Fatalf("zona en %v con %v; quería %v de ancho y arriba del todo", zona.Position(), zona.Size(), quiero)
 	}
 }

@@ -60,6 +60,7 @@ func celdasDe(t *testing.T, content string) map[string]string {
 }
 
 func TestImportarXlsxConNotasHilosYEnlaces(t *testing.T) {
+	t.Parallel()
 	res, err := ImportWithComments("ventas.xlsx", libroXlsxComentado(t))
 	if err != nil {
 		t.Fatal(err)
@@ -134,6 +135,7 @@ func libroOdsComentado(t *testing.T) []byte {
 }
 
 func TestImportarOdsConAnotacionesYEnlaces(t *testing.T) {
+	t.Parallel()
 	res, err := ImportWithComments("libro.ods", libroOdsComentado(t))
 	if err != nil {
 		t.Fatal(err)
@@ -177,6 +179,7 @@ func comentariosDeHoja() []Comment {
 const libroComentado = `{"active":0,"sheets":[{"id":"h1","name":"Datos","rowIds":[{"id":"n1"},{"id":"t0"},{"id":"t1"}],"rowBase":2,"cells":{"A1":"Título","B3":"10"}}]}`
 
 func TestExportarXlsxConNotasYVolver(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:sheet", libroComentado)
 	data, _, _, err := ExportWithComments(KindSpreadsheet, "Libro", s, FormatOOXML, comentariosDeHoja())
 	if err != nil {
@@ -187,7 +190,7 @@ func TestExportarXlsxConNotasYVolver(t *testing.T) {
 	if !strings.Contains(notas, `<comment ref="B3" authorId="0">`) || !strings.Contains(notas, "Bea: Sí &amp; &lt;bien&gt;") {
 		t.Errorf("notas = %s", notas)
 	}
-	for _, no := range []string{"Hecho", "Fila borrada", "De texto"} {
+	for _, no := range []string{"Fila borrada", "De texto"} {
 		if strings.Contains(notas, no) {
 			t.Errorf("la nota %q no tenía que salir: %s", no, notas)
 		}
@@ -228,10 +231,13 @@ func TestExportarXlsxConNotasYVolver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Comments) != 2 {
+	if len(res.Comments) != 3 {
 		t.Fatalf("comentarios de vuelta = %+v", res.Comments)
 	}
-	c, r := res.Comments[0], res.Comments[1]
+	c, r, hecho := res.Comments[0], res.Comments[1], res.Comments[2]
+	if hecho.Body != "Hecho" || !hecho.Resolved || hecho.Cell == nil || c.Resolved {
+		t.Errorf("el resuelto de vuelta = %+v", hecho)
+	}
 	if c.Cell == nil || c.Cell.Text != "B3" || c.Author != "Ana" || c.Body != "¿Seguro?" || c.Date != "2026-04-01T12:00:00.00" {
 		t.Errorf("de vuelta = %+v (%+v)", c, c.Cell)
 	}
@@ -254,25 +260,28 @@ func TestExportarXlsxConNotasYVolver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Comments) != 1 || res.Comments[0].Author != "" || res.Comments[0].Body != "Ana: ¿Seguro?\n\nBea: Sí & <bien>" {
+	if len(res.Comments) != 2 || res.Comments[0].Author != "" || res.Comments[0].Body != "Ana: ¿Seguro?\n\nBea: Sí & <bien>" {
 		t.Fatalf("nota clásica de vuelta = %+v", res.Comments)
 	}
 }
 
 // Dos hilos en la misma celda: Excel admite uno, así que el segundo cuelga del primero.
 func TestHilosXlsxDosEnLaMismaCelda(t *testing.T) {
+	t.Parallel()
 	m := &sheetModel{Sheets: []sheetData{{ID: "h1", Name: "Datos", Cells: map[string]string{}}}}
 	cs := []Comment{
 		{ID: "a", AuthorName: "Ana", Anchor: json.RawMessage(`{"hoja":"h1","fila":"t0","col":"t0"}`), Body: "uno"},
+		{ID: "r", AuthorName: "Eva", Anchor: json.RawMessage(`{"hoja":"h1","fila":"t0","col":"t0"}`), Body: "hecho", Resolved: true},
 		{ID: "b", AuthorName: "Bea", Anchor: json.RawMessage(`{"hoja":"h1","fila":"t0","col":"t0"}`), Body: "dos"},
 	}
-	notas := notasDeComentarios(m, cs)
+	notas := notasDeComentarios(m, cs, true) // el resuelto no: su celda tiene otros abiertos
 	if len(notas[0]) != 1 || len(notas[0][0].hilo) != 2 || notas[0][0].hilo[1].padre != notas[0][0].hilo[0].clave {
 		t.Fatalf("notas = %+v", notas)
 	}
 }
 
 func TestExportarOdsConNotasYVolver(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:sheet", libroComentado)
 	data, _, _, err := ExportWithComments(KindSpreadsheet, "Libro", s, FormatODF, comentariosDeHoja())
 	if err != nil {
@@ -296,6 +305,7 @@ func TestExportarOdsConNotasYVolver(t *testing.T) {
 
 // Una nota en una celda vacía la hace existir en el .ods (si no, no hay dónde colgarla).
 func TestNotaEnCeldaVaciaOds(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:sheet", `{"active":0,"sheets":[{"name":"Hoja1","cells":{"A1":"x"}}]}`)
 	cs := []Comment{{ID: "c", AuthorName: "Ana", Anchor: json.RawMessage(`{"hoja":"h:Hoja1","fila":"t1","col":"t2","text":"C2"}`), Body: "aquí"}}
 	data, _, _, err := ExportWithComments(KindSpreadsheet, "x", s, FormatODF, cs)
@@ -309,6 +319,7 @@ func TestNotaEnCeldaVaciaOds(t *testing.T) {
 }
 
 func TestFormulaDeEnlace(t *testing.T) {
+	t.Parallel()
 	casos := []struct{ destino, texto, quiero string }{
 		{"https://a.eu/?q=\"x\"", "Ver", `=HYPERLINK("https://a.eu/?q=""x""","Ver")`},
 		{"mailto:hola@sytue.eu", "", `=HYPERLINK("mailto:hola@sytue.eu")`},
@@ -331,6 +342,7 @@ func TestFormulaDeEnlace(t *testing.T) {
 // Un hipervínculo de rango enorme (el rango sale del fichero y ParseA1 no lo acota) se aplica
 // a las celdas que hay sin recorrer cada posición.
 func TestEnlaceDeRangoEnormeNoRecorreLaHoja(t *testing.T) {
+	t.Parallel()
 	sd := sheetData{Cells: map[string]string{"B2": "Ir", "C3": "<b>Otra</b>"}}
 	enlaces := []enlaceXlsx{
 		{Ref: "A1:XFD1048576", Location: "Hoja2!A1"},
@@ -355,6 +367,7 @@ func TestEnlaceDeRangoEnormeNoRecorreLaHoja(t *testing.T) {
 }
 
 func TestIndiceDeAnclaComoLaWeb(t *testing.T) {
+	t.Parallel()
 	ids := []anclaEje{{"n1"}, {"t0"}, {"t1"}}
 	casos := map[string]int{"n1": 0, "t0": 1, "t1": 2, "t2": 3, "t9": 10, "t-1": -1, "x": -1}
 	for id, w := range casos {
@@ -373,6 +386,7 @@ func TestIndiceDeAnclaComoLaWeb(t *testing.T) {
 // tienen que volver a su celda. (Calc 24.2 no lee el autor de una nota de .xlsx: la deja como
 // «Unknown Author» con el «Ana:» dentro del texto, y así vuelve.)
 func TestNotasYEnlacesQueEscribeCalc(t *testing.T) {
+	t.Parallel()
 	for _, f := range []string{"notas-lo-de-xlsx.xlsx", "notas-lo-de-xlsx.ods", "notas-lo-de-ods.xlsx", "notas-lo-de-ods.ods"} {
 		datos, err := os.ReadFile("testdata/calcus/" + f)
 		if err != nil {
@@ -402,6 +416,7 @@ func TestNotasYEnlacesQueEscribeCalc(t *testing.T) {
 }
 
 func TestSeparadorArgumentos(t *testing.T) {
+	t.Parallel()
 	casos := []struct{ en, ooxml, odf string }{
 		{`IF(A1>0;1;2)`, `IF(A1>0,1,2)`, `IF(A1>0;1;2)`},
 		{`IF(A1="a,b;c",1,2)`, `IF(A1="a,b;c",1,2)`, `IF(A1="a,b;c";1;2)`},
@@ -425,6 +440,7 @@ func TestSeparadorArgumentos(t *testing.T) {
 // Una matriz constante sale en el .ods con la sintaxis de OpenFormula («;» entre columnas y «|»
 // entre filas), que es la que Calc entiende, y vuelve al editor con la de Excel.
 func TestMatricesConstantesOdsIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	const libro = `{"active":0,"sheets":[{"name":"Hoja1","cells":{"A1":"=SUM({1,2;3,4})","A2":"=INDEX({\"x;y\",\"z\";1,2},2,1)"}}]}`
 	data, ext := exportarHoja(t, libro, FormatODF)
 	content := zipParts(t, data)["content.xml"]
@@ -445,6 +461,7 @@ func TestMatricesConstantesOdsIdaYVuelta(t *testing.T) {
 // Una hoja con más de 1024 notas toma más de un bloque de ids de formas VML, y la hoja siguiente
 // empieza tras ellos: un id repetido entre hojas hace que Excel pida reparar el libro.
 func TestNotasXlsxNoRepitenIdsDeForma(t *testing.T) {
+	t.Parallel()
 	notas := func(n int) []notaCelda {
 		out := make([]notaCelda, n)
 		for i := range out {

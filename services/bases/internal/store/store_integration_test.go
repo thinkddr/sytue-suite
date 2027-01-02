@@ -87,12 +87,14 @@ func (e *entorno) registro(a domain.Actor, tabla string, d map[string]json.RawMe
 
 // El esquema cumple las dos reglas de la suite, comprobadas por catálogo.
 func TestEsquema(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	pgtest.ExigirRLSForzada(t, h, nil)
 	pgtest.ExigirPoliticaDeFusion(t, h)
 }
 
 func TestAislamientoEntreOrganizaciones(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	r := e.registro(ana, e.tabl.ID, dato(e.txt.ID, `"Ana"`))
 
@@ -133,6 +135,7 @@ func TestAislamientoEntreOrganizaciones(t *testing.T) {
 // Las claves foráneas compuestas son lo que impide un enlace entre organizaciones
 // aunque el código se equivocara: la comprobación de una FK se salta la RLS.
 func TestClaveForaneaCompuestaImpideEnlaceEntreOrganizaciones(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	rAcme := e.registro(ana, e.tabl.ID, dato(e.txt.ID, `"Ana"`))
 	bg, _ := e.s.CrearBase(e.ctx, gus, "Suya", "")
@@ -167,6 +170,7 @@ func TestClaveForaneaCompuestaImpideEnlaceEntreOrganizaciones(t *testing.T) {
 }
 
 func TestACL(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	r := e.registro(ana, e.tabl.ID, dato(e.txt.ID, `"Ana"`))
 
@@ -257,6 +261,7 @@ func TestACL(t *testing.T) {
 }
 
 func TestEnlacesYBorradoSeguro(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	pedidos, err := e.s.CrearTabla(e.ctx, ana, e.base.ID, "Pedidos")
 	e.ok(err)
@@ -303,6 +308,7 @@ func TestEnlacesYBorradoSeguro(t *testing.T) {
 }
 
 func TestRegistrosValidacionConflictoYAuditoria(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	r := e.registro(ana, e.tabl.ID, dato(e.txt.ID, `"Ana"`, e.num.ID, `10`))
 
@@ -351,6 +357,7 @@ func TestRegistrosValidacionConflictoYAuditoria(t *testing.T) {
 }
 
 func TestVistasYFiltros(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	sel, err := e.s.CrearCampo(e.ctx, ana, e.tabl.ID, domain.EntradaCampo{Name: "Estado", Kind: domain.TipoSeleccion, Choices: []string{"nuevo", "hecho"}})
 	e.ok(err)
@@ -416,6 +423,7 @@ func TestVistasYFiltros(t *testing.T) {
 }
 
 func TestImportarYExportar(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	csv := "Nombre,Importe,Alta\nAna,12.5,2026-01-02\nBea,,2026-02-03\n=2+2,7,2026-03-04\n"
 	tb, err := domain.LeerCSV(strings.NewReader(csv))
@@ -451,6 +459,7 @@ func TestImportarYExportar(t *testing.T) {
 }
 
 func TestLimites(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	for i := 2; i <= domain.MaxTablasPorBase; i++ {
 		_, err := e.s.CrearTabla(e.ctx, ana, e.base.ID, "T")
@@ -467,6 +476,7 @@ func TestLimites(t *testing.T) {
 }
 
 func TestBorrarBaseSeLlevaTodoYDejaLaTraza(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	pedidos, _ := e.s.CrearTabla(e.ctx, ana, e.base.ID, "Pedidos")
 	cli, _ := e.s.CrearCampo(e.ctx, ana, pedidos.ID, domain.EntradaCampo{Name: "C", Kind: domain.TipoRelacion, LinkTableID: e.tabl.ID})
@@ -490,6 +500,7 @@ func TestBorrarBaseSeLlevaTodoYDejaLaTraza(t *testing.T) {
 // tabla en el orden del catálogo, con `app.merge`. Con las claves compuestas inmediatas
 // la primera tabla hija rompía; diferidas (migración 0004), todo se mueve y cuadra.
 func TestLaFusionDeOrganizacionesMueveTodasLasTablas(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	pedidos, _ := e.s.CrearTabla(e.ctx, ana, e.base.ID, "Pedidos")
 	cli, _ := e.s.CrearCampo(e.ctx, ana, pedidos.ID, domain.EntradaCampo{Name: "C", Kind: domain.TipoRelacion, LinkTableID: e.tabl.ID})

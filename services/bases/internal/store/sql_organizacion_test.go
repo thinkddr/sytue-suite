@@ -29,6 +29,7 @@ func TestElSQLLlevaLaOrganizacion(t *testing.T) {
 			// Colas de mantenimiento en segundo plano.
 			"adjuntos.go:PurgarAdjuntos":       "la purga de adjuntos recorre la cola de todas las organizaciones",
 			"formulas.go:RecalcularPendientes": "el recálculo de fórmulas recorre la cola de todas las organizaciones",
+			"refresco.go:RefrescosPendientes":  "el bucle de refrescos busca qué tablas tocan, de todas las organizaciones",
 		},
 	})
 }

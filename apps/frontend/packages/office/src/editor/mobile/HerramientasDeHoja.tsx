@@ -24,8 +24,13 @@ export interface HojaMovilProps {
 const DE_CELDA: readonly { cmd: SheetCommand; icon: EditorIconName }[] = [
   { cmd: 'pastespecial', icon: 'pasteSpecial' },
   { cmd: 'formatPainter', icon: 'formatPainter' },
+  { cmd: 'quickanalysis', icon: 'quickAnalysis' },
   { cmd: 'sortmulti', icon: 'sortMulti' },
   { cmd: 'series', icon: 'series' },
+  { cmd: 'flashfill', icon: 'flashFill' },
+  { cmd: 'consolidate', icon: 'consolidate' },
+  { cmd: 'advfilter', icon: 'advFilter' },
+  { cmd: 'forecast', icon: 'forecast' },
   { cmd: 'checkbox', icon: 'checkbox' },
   { cmd: 'colstats', icon: 'colStats' },
   { cmd: 'gotospecial', icon: 'pointer' },
@@ -89,11 +94,21 @@ export function HerramientasDeHoja({ parte, ctx, close }: HojaMovilProps): JSX.E
         <SectionLabel>{t('group.show')}</SectionLabel>
         {interruptor('showformulas', st?.showFormulas ?? false)}
         {interruptor('crosshair', st?.crosshair ?? false)}
+        {interruptor('watch', st?.watching ?? false)}
+        {interruptor('split', st?.split ?? false)}
         {interruptor('gridlines', st?.gridlines ?? true)}
         {interruptor('headings', st?.headings ?? true)}
+        {interruptor('breakview', st?.breakView ?? false)}
+        {interruptor('rowbreak', st?.breaks.row ?? false)}
+        {interruptor('colbreak', st?.breaks.col ?? false)}
         <div class="grid grid-cols-2 gap-2">
           {ficha('hidesheet', 'eye', !st?.canHideSheet)}
           {ficha('showsheet', 'eye', !st?.hiddenSheets.length)}
+          {ficha('pagesetup', 'pageSetup')}
+          {ficha('headerfooter', 'header')}
+          {ficha('clearbreaks', 'clearBreaks', !st?.breaks.any)}
+          {ficha('print', 'print', ctx.connection === 'offline')}
+          {ficha('printselection', 'printSelection', ctx.connection === 'offline')}
         </div>
       </div>
       <div>
@@ -102,6 +117,7 @@ export function HerramientasDeHoja({ parte, ctx, close }: HojaMovilProps): JSX.E
           {ficha('traceprec', 'tracePrecedents')}
           {ficha('tracedep', 'traceDependents')}
           {ficha('traceclear', 'traceClear', !st?.tracing)}
+          {ficha('evalformula', 'evaluate')}
         </div>
       </div>
     </>

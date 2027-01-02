@@ -282,7 +282,7 @@ function RootToastProvider({ children }: { children: ComponentChildren }): JSX.E
                 type="button"
                 onClick={() => dismiss(t.id)}
                 aria-label={tr('ui.dismissNotification')}
-                class="text-text-subtle hover:bg-bg-subtle hover:text-text sytue-focus-ring rounded-control marco:rounded-full mt-1 inline-flex h-7 w-7 shrink-0 items-center justify-center self-start transition-colors pointer-coarse:-mx-2 pointer-coarse:mt-0 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
+                class="text-text-subtle hover:bg-bg-subtle hover:text-text sytue-focus-ring rounded-control mt-1 inline-flex h-7 w-7 shrink-0 items-center justify-center self-start transition-colors pointer-coarse:-mx-2 pointer-coarse:mt-0 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
               >
                 <Icon name="close" size={16} />
               </button>

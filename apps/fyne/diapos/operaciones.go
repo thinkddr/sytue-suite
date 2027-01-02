@@ -131,7 +131,7 @@ func (m *Modelo) Duplicar(i int) (int, error) {
 	}
 	src := m.Diapos[i]
 	copia := src
-	copia.ID = uuid()
+	copia.ID, copia.Seccion = uuid(), "" // la sección empieza en la original
 	ids := make(map[string]string, len(src.Cajas))
 	copia.Cajas = make([]Caja, len(src.Cajas))
 	for k, c := range src.Cajas {
@@ -170,19 +170,7 @@ func (m *Modelo) Eliminar(i int) bool {
 	if len(m.Diapos) <= 1 || !m.valida(i) {
 		return false
 	}
-	m.Diapos = slices.Delete(m.Diapos, i, i+1)
-	return true
-}
-
-// Mover es `reorderSlides`: lleva la diapositiva `desde` a la posición `hasta`.
-// Devuelve si ha cambiado algo.
-func (m *Modelo) Mover(desde, hasta int) bool {
-	if !m.valida(desde) || !m.valida(hasta) || desde == hasta {
-		return false
-	}
-	d := m.Diapos[desde]
-	m.Diapos = slices.Delete(m.Diapos, desde, desde+1)
-	m.Diapos = slices.Insert(m.Diapos, hasta, d)
+	m.quitarDiapo(i)
 	return true
 }
 
@@ -190,7 +178,8 @@ func (m *Modelo) Mover(desde, hasta int) bool {
 // en las cajas de la plantilla, y lo que no es texto (imagen, forma, gráfico…) se
 // conserva tal cual detrás. Cambiar la disposición no puede destruir una imagen.
 func (m *Modelo) AplicarDisposicion(i int, disp string, t func(string) string) {
-	if !m.valida(i) {
+	d := m.diseno(disp, t)
+	if !m.valida(i) || d == nil {
 		return
 	}
 	var textos, resto []Caja
@@ -201,14 +190,14 @@ func (m *Modelo) AplicarDisposicion(i int, disp string, t func(string) string) {
 			resto = append(resto, c)
 		}
 	}
-	nuevas := cajasDe(disp, t)
+	nuevas := marcadoresDe(*d)
 	for k := range nuevas {
 		if k < len(textos) {
 			nuevas[k].HTML = textos[k].HTML
 		}
 	}
 	// El reflujo puede tirar cajas de texto animadas: se renumera como la web.
-	m.Diapos[i].Cajas = NormalizarOrden(append(nuevas, resto...))
+	m.Diapos[i].Cajas, m.Diapos[i].Diseno = NormalizarOrden(append(nuevas, resto...)), d.ID
 }
 
 // temasValidos son los `id` de SLIDE_THEMES.
@@ -240,9 +229,7 @@ func (m *Modelo) PonerTransicion(i int, tr string) {
 	if !m.valida(i) {
 		return
 	}
-	switch tr {
-	case "fade", "slide", "morph":
-	default:
+	if !slices.ContainsFunc(transiciones, func(o struct{ ID, Clave string }) bool { return o.ID == tr }) {
 		tr = "none"
 	}
 	m.Diapos[i].Transicion = tr

@@ -1,11 +1,11 @@
-Tablas enlazadas para llevar clientes, pedidos o existencias, con permisos y registro de cada cambio.
+Datos externos, tablas enlazadas e informes interactivos, con permisos y registro de cambios.
 
-• Clientes, pedidos o existencias en tablas enlazadas, sin saber nada de bases de datos.
-• Se comparte con tu organización con el rol que decidas.
-• Cada cambio queda registrado: quién lo hizo y qué valía antes.
-• Tus datos se quedan en la UE y los exportas cuando quieras.
-• Tablas con campos de texto, número, fecha, casilla, elección única y elección múltiple.
+• Permisos por rol, registro de cada cambio y exportación abierta: tus datos se quedan en la UE.
+• Tablas con campos tipados (texto, número, fecha, casilla, elección única/múltiple, adjunto, valoración) y campos calculados con fórmulas.
 • Relaciones entre tablas: enlaza un pedido con su cliente y la base de datos no deja romper el vínculo.
+• Vistas guardadas en rejilla, tablero, galería y gráfico, con ordenación múltiple, filtros de fecha relativos, grupos plegables, color de fila y totales por columna.
+• Conexiones de solo lectura con token revocable para consultar tablas y vistas desde Sytue Calcus y Sytue Webs.
 • Permisos por base y por tabla: propietario, editor, comentarista y lector.
+• Registro de cada cambio: quién, qué registro y campo, antes y después.
 
 Cifrado en tránsito (TLS 1.3). La infraestructura de Sytue está en la UE. Los servicios externos siguen la ubicación de su proveedor.

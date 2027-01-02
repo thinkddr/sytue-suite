@@ -345,6 +345,7 @@ func resumen(cuentas map[string]int) string {
 }
 
 func TestElMotorContestaLoMismoQueElDeLaWeb(t *testing.T) {
+	t.Parallel()
 	datos, err := os.ReadFile("testdata/trazas.json")
 	if err != nil {
 		t.Fatal(err)

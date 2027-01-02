@@ -45,7 +45,7 @@ func TestLaMarcaCierraLaNativaSinActualizar(t *testing.T) {
 		if laAbre := soloClaves(h, anterior); laAbre != (x.Sale == 0) {
 			t.Errorf("%s: la nativa anterior la abre para escribir: %v", x.Nota, laAbre)
 		}
-		if marca := string(h["forma"]); marca != map[int]string{0: "", 2: "2"}[x.Sale] {
+		if marca := string(h["forma"]); marca != map[int]string{0: "", 2: "2", 3: "3", 4: "4"}[x.Sale] {
 			t.Errorf("%s: forma %q, quiere %d", x.Nota, marca, x.Sale)
 		}
 	}
@@ -81,8 +81,8 @@ func TestLaMarcaSeVaConElUltimoCampo(t *testing.T) {
 // número. Lo que no es un número tampoco se sabe qué quiere decir.
 func TestUnaFormaMasNuevaSeAbreEnSoloLectura(t *testing.T) {
 	for forma, abre := range map[string]bool{
-		`1`: true, `2`: true, `2.0`: true,
-		`3`: false, `2.5`: false, `"2"`: false, `true`: false, `null`: false, `[2]`: false,
+		`1`: true, `2`: true, `2.0`: true, `3`: true, `4`: true, `4.0`: true,
+		`5`: false, `4.5`: false, `"3"`: false, `true`: false, `null`: false, `[3]`: false,
 	} {
 		lz := lienzoTraducido(t)
 		if g := lz.Cargar(deLaHoja(json.RawMessage(`{"cells":{"A1":"1"}}`), `"forma":`+forma+`,`)); g != abre {

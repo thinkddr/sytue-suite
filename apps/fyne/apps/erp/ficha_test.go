@@ -174,7 +174,7 @@ func TestLaFichaColocaDondeLaWeb(t *testing.T) {
 		{ID: "h1", Tipo: "creado", Nombre: "Grace Hopper", CreadoEn: editadoArnes()},
 	}
 	p.Repintar()
-	guardarPNG(t, w.Canvas().Capture(), "erp-ficha.png")
+	capturarPNG(t, w, "erp-ficha.png")
 
 	f.ancho = AnchoFicha
 	// Lo medido en la web es de antes de «Crear rectificativa» y de anterior y siguiente, que
@@ -224,7 +224,7 @@ func TestLaFichaColocaDondeLaWeb(t *testing.T) {
 	w.Resize(fyne.NewSize(390, 710))
 	p.Ventana = fyne.NewSize(390, 710)
 	p.Repintar()
-	guardarPNG(t, w.Canvas().Capture(), "erp-ficha-movil.png")
+	capturarPNG(t, w, "erp-ficha-movil.png")
 }
 
 // El JSX real de2026-10-04 reserva una fila completa al título y otra a la ayuda.
@@ -266,23 +266,23 @@ func editadoArnes() time.Time {
 func TestLaListaEnSusTresFormas(t *testing.T) {
 	p, w := pantallaArnes(t, fyne.NewSize(1280, 710))
 	defer w.Close()
-	guardarPNG(t, w.Canvas().Capture(), "erp-lista-tabla.png")
+	capturarPNG(t, w, "erp-lista-tabla.png")
 	p.lista.Modo = ModoTarjetas
 	p.Repintar()
-	guardarPNG(t, w.Canvas().Capture(), "erp-lista-tarjetas.png")
+	capturarPNG(t, w, "erp-lista-tarjetas.png")
 	if got := altoTarjeta(3); got < 196.7 || got > 197.3 {
 		t.Errorf("una tarjeta con tres campos mide %.2f; la web 197", got)
 	}
 	p.lista.Modo = ModoTabla
 	p.lista.Marcadas = map[string]bool{"f1": true, "f3": true}
 	p.Repintar()
-	guardarPNG(t, w.Canvas().Capture(), "erp-lista-lote.png")
+	capturarPNG(t, w, "erp-lista-lote.png")
 
 	p.lista.Marcadas = map[string]bool{}
 	w.Resize(fyne.NewSize(390, 710))
 	p.Ventana = fyne.NewSize(390, 710)
 	p.Repintar()
-	guardarPNG(t, w.Canvas().Capture(), "erp-lista-movil.png")
+	capturarPNG(t, w, "erp-lista-movil.png")
 }
 
 // TestElDineroViajaEnCentimos: `aCentimos` y `aCuerpo` de la web. Es lo único de la

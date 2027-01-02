@@ -39,6 +39,7 @@ func oneConnectionMailStore(ctx context.Context, t *testing.T, h *pgtest.Harness
 }
 
 func TestPrivateInboundAdmissionSerializesFreezeAndUsesOneConnection(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx, cancel := context.WithTimeout(tenantCtx("acme"), 15*time.Second)
 	defer cancel()
@@ -97,6 +98,7 @@ func TestPrivateInboundAdmissionSerializesFreezeAndUsesOneConnection(t *testing.
 }
 
 func TestPrivateInboundPlanCommitsBeforeBodyAndContainsNoEnvelope(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx, cancel := context.WithTimeout(tenantCtx("acme"), 15*time.Second)
 	defer cancel()

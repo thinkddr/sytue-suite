@@ -31,7 +31,15 @@ type fabricaCuerpo func(c *editor.Contexto, f *Folio, cerrar func()) fyne.Canvas
 
 // botonCuerpo es un botón de la cinta que abre uno en un desplegable.
 func botonCuerpo(c *editor.Contexto, i iconos.Ed, clave string, cuerpo fabricaCuerpo) *editor.BotonCinta {
+	return botonCuerpoDe(c, folioPuesto(c), i, clave, cuerpo)
+}
+
+func folioPuesto(c *editor.Contexto) *Folio {
 	f, _ := c.Lienzo.(*Folio)
+	return f
+}
+
+func botonCuerpoDe(c *editor.Contexto, f *Folio, i iconos.Ed, clave string, cuerpo fabricaCuerpo) *editor.BotonCinta {
 	b := editor.NuevoBotonEmergente(i, c.Traducir(clave), func(cerrar func()) fyne.CanvasObject { return cuerpo(c, f, cerrar) })
 	b.Inerte = c.SoloLectura || f == nil
 	return b
@@ -463,7 +471,7 @@ func cuerpoSimbolos(c *editor.Contexto, _ *Folio, cerrar func()) fyne.CanvasObje
 				x := casan[i]
 				fichas = append(fichas, botonDeCaracter(c, x, func() { poner(x) }))
 			}
-			var reparto fyne.Layout = &envuelta{ancho: AnchoCuerpo}
+			var reparto fyne.Layout = editor.Envuelta{Ancho: AnchoCuerpo}
 			if g == "espacios" {
 				reparto = ui.Columna{}
 			}
@@ -611,8 +619,30 @@ func cuerpoLista(c *editor.Contexto, f *Folio, cerrar func()) fyne.CanvasObject 
 
 // ---- el número de página ----
 
+func apagar(e *ui.Entrada, si bool) {
+	if si {
+		e.Disable()
+		return
+	}
+	e.Enable()
+}
+
 func cuerpoNumeroPagina(c *editor.Contexto, f *Folio, cerrar func()) fyne.CanvasObject {
 	actual, hay := f.doc.FormatoDePagina()
+	// La sección que no es la primera tiene su formato, y su cuenta puede seguir la de la anterior.
+	i := f.seccionDelCursor()
+	sigue := false
+	if i > 0 {
+		s := &f.secciones[i]
+		if s.ConNumero() {
+			actual.Formato = s.Formato()
+		}
+		if sigue = s.Desde == nil; sigue {
+			actual.Desde = 1
+		} else {
+			actual.Desde = *s.Desde
+		}
+	}
 	formato, desde := actual.Formato, strconv.Itoa(actual.Desde)
 	fichas := make([]*editor.BotonPequeno, len(rico.FormatosPagina))
 	for i, id := range rico.FormatosPagina {
@@ -629,28 +659,77 @@ func cuerpoNumeroPagina(c *editor.Contexto, f *Folio, cerrar func()) fyne.Canvas
 	var boton *ui.Boton
 	aplicar := func() {
 		n, vale := enteroDe(desde, 0)
-		if !vale {
+		if !vale && !sigue {
 			return
 		}
 		cerrar()
 		if !hay { // sin número en el documento, se pone uno en el cursor y se le da el formato
 			c.Mandar(editor.InsertarNumeroPagina, c.Traducir("status.pageOf"))
 		}
-		c.Mandar(editor.FormatoNumeroPagina, rico.FormatoPagina{Formato: formato, Desde: n}.Valor())
+		if sigue {
+			c.Mandar(editor.FormatoNumeroPagina, formato+" sigue")
+			return
+		}
+		c.Mandar(editor.FormatoNumeroPagina, formato+" "+strconv.Itoa(n))
+	}
+	revisar := func() {
+		_, vale := enteroDe(desde, 0)
+		campo.Invalida, boton.Inerte = !vale && !sigue, !vale && !sigue
+		apagar(campo, sigue)
+		campo.Refresh()
+		boton.Refresh()
 	}
 	campo = campoCuerpo("", desde, func(s string) {
 		desde = s
-		_, vale := enteroDe(s, 0)
-		campo.Invalida, boton.Inerte = !vale, !vale
-		campo.Refresh()
-		boton.Refresh()
+		revisar()
 	}, aplicar)
+	apagar(campo, sigue)
 	clave := "action.insert"
 	if hay {
 		clave = "action.apply"
 	}
 	boton = ui.NuevoBoton(c.Traducir(clave), aplicar).Con(ui.Primario, ui.TallaSM)
-	o, _ := formulario(rejilla(2, fichas...), rotulado(c.Traducir("list.startAt"), campo), boton)
+	filas := []fyne.CanvasObject{rejilla(2, fichas...)}
+	if i > 0 {
+		filas = append(filas, casillaDe(c.Traducir("list.continue"), sigue, func(v bool) {
+			sigue = v
+			revisar()
+		}))
+	}
+	o, _ := formulario(append(filas, rotulado(c.Traducir("list.startAt"), campo), boton)...)
+	return o
+}
+
+// ---- el salto de sección ----
+
+// cuerpoSaltoDeSeccion es dónde empieza la sección nueva, que se abre en el cursor.
+func cuerpoSaltoDeSeccion(c *editor.Contexto, _ *Folio, cerrar func()) fyne.CanvasObject {
+	saltos := [][2]string{{"pagina", "layout.sectionBreak.next"}, {"impar", "layout.sectionBreak.odd"}, {"par", "layout.sectionBreak.even"}}
+	filas := make([]fyne.CanvasObject, 0, len(saltos))
+	for _, s := range saltos {
+		filas = append(filas, filaDeAccion(c.Traducir(s[1]), func() {
+			cerrar()
+			c.Mandar(editor.SaltoDeSeccion, s[0])
+		}))
+	}
+	o, _ := formulario(container.New(ui.Columna{}, filas...))
+	return o
+}
+
+// cuerpoSeccionMovil es el del teléfono: lleva además los tres interruptores de los encabezados, que
+// en la cinta están en Insertar.
+func cuerpoSeccionMovil(c *editor.Contexto, f *Folio, cerrar func()) fyne.CanvasObject {
+	e := f.estadoDeSeccion()
+	filas := []fyne.CanvasObject{cuerpoSaltoDeSeccion(c, f, cerrar), rayaDeCuerpo()}
+	poner := func(clave string, puesta bool, orden editor.Comando) {
+		filas = append(filas, casillaDe(c.Traducir(clave), puesta, func(bool) { c.Mandar(orden, "") }))
+	}
+	poner("insert.differentFirstPage", e.primera, editor.PrimeraPaginaDistinta)
+	poner("sheet.hf.evenDiff", e.pares, editor.PaginasParesDistintas)
+	if e.i > 0 {
+		poner("insert.linkHeaders", e.vinculada, editor.VincularAlAnterior)
+	}
+	o, _ := formulario(filas...)
 	return o
 }
 

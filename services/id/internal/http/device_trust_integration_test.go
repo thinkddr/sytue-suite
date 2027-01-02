@@ -42,6 +42,7 @@ func claimDelJWT(t *testing.T, raw, nombre string) any {
 // es `none`; al marcarlo de confianza, el siguiente refresco dice `standard`; al
 // revocarlo, el siguiente vuelve a `none`.
 func TestDeviceTrustDeExtremoAExtremo(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, adminTok := l.orgAdmin(t, "confianza", "admin@confianza.example")
 	const redirectURI = "https://tercero.example/oauth/callback"
@@ -134,6 +135,7 @@ func TestDeviceTrustDeExtremoAExtremo(t *testing.T) {
 // TestElLoginAtaLaSesionASuDispositivo: el login real (contraseña) registra el
 // dispositivo y deja la sesión atada a él, que es de donde sale el claim.
 func TestElLoginAtaLaSesionASuDispositivo(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "atada", Name: "Atada"})
 	if err != nil {

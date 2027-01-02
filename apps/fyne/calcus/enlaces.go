@@ -4,12 +4,12 @@
 package calcus
 
 import (
-	"regexp"
 	"strings"
 
 	"fyne.io/fyne/v2"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/htmltext"
 )
 
@@ -21,7 +21,7 @@ import (
 
 // pistaEnlace es el corte barato antes de mirar la celda: el pintor pregunta por cada
 // celda visible en cada pintado.
-var pistaEnlace = regexp.MustCompile(`(?i)hyperlink|https?:|mailto:`)
+var pistaEnlace = expresion.Perezosa(`(?i)hyperlink|https?:|mailto:`)
 
 // hrefSeguro es el enlace que se puede abrir para un texto, o "" si no es uno permitido.
 func hrefSeguro(texto string) string { return htmltext.HrefSeguro(texto) }
@@ -59,12 +59,14 @@ func (r *Rejilla) AbrirEnlace(c, f int) bool {
 	if href == "" {
 		return false
 	}
+	r.abrirDestino(href)
+	return true
+}
+
+func (r *Rejilla) abrirDestino(href string) {
 	if r.AlAbrirEnlace != nil {
 		r.AlAbrirEnlace(href)
-		return true
-	}
-	if a := fyne.CurrentApp(); a != nil {
+	} else if a := fyne.CurrentApp(); a != nil {
 		_ = abrirEnlace(a, href)
 	}
-	return true
 }

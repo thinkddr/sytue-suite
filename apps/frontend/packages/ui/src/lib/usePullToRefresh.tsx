@@ -10,8 +10,7 @@
  * Solo captura el gesto cuando:
  *   · hay un único dedo,
  *   · ninguna superposición modal o menú está abierta, ni el cajón de navegación del
- *     teléfono (`.sytue-drawer-in`), ni otro control tiene ya el dedo
- *     (`[data-gesto-en-curso]`: el asa del mes del teléfono mientras se arrastra),
+ *     teléfono (`.sytue-drawer-in`),
  *   · el toque no nace en un campo editable, barra horizontal (`data-scroll-x`),
  *     barra de herramientas, lienzo o editor (`data-suelo-tactil`), y
  *   · toda caja desplazable entre el dedo y el contenedor está ya arriba del todo
@@ -21,6 +20,9 @@
  * Al soltar tras superar `UMBRAL_ACTUALIZAR`, ejecuta `alActualizar` si se indicó o
  * despacha `CustomEvent('sytue:refresh', { cancelable: true })` en `window` (con
  * recarga limpia de la página si ninguna isla lo absorbe con `preventDefault()`).
+ *
+ * Con `activo: false` no escucha nada: es lo que pide una app cuyo dedo en vertical ya
+ * hace otra cosa (Calendar, `pullToRefresh={false}` en `AppShell`).
  */
 import type { JSX, RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -36,7 +38,7 @@ export const INICIO_GESTO_REFRESCO = 12;
 export const UMBRAL_ACTUALIZAR = 72;
 
 const ZONAS_EXCLUIDAS =
-  'input, textarea, select, [contenteditable="true"], [data-scroll-x], [data-sin-refresco], [data-suelo-tactil], [role="toolbar"], [role="slider"], [role="separator"], canvas, .touch-none';
+  'input, textarea, select, [contenteditable="true"], [data-scroll-x], [data-suelo-tactil], [role="toolbar"], [role="slider"], [role="separator"], canvas, .touch-none';
 
 export interface EstadoRefrescoTactil {
   /** Recorrido vertical capturado desde el punto de enganche (px). */
@@ -46,6 +48,8 @@ export interface EstadoRefrescoTactil {
 }
 
 export interface OpcionesRefrescoTactil {
+  /** `false` apaga el gesto entero: ni escucha ni enseña el disco. Por defecto, `true`. */
+  activo?: boolean;
   /** Acción explícita al actualizar; si se omite, emite `sytue:refresh` / recarga. */
   alActualizar?: () => void | Promise<unknown>;
   /** Sustituye `window.location.reload()` (para pruebas sin navegación real). */
@@ -90,19 +94,15 @@ export function hayDesplazamientoVerticalPrevio(
 function hayCapaModalAbierta(): boolean {
   if (haySuperposicionAbierta()) return true;
   if (typeof document === 'undefined') return false;
-  // El cajón abierto tapa la hoja, y un gesto ajeno en curso es de quien lo reclamó
-  // primero: un segundo dedo en la lista no lo convierte en un refresco.
-  return (
-    document.querySelector(
-      '[role="alertdialog"], dialog[open], .sytue-drawer-in, [data-gesto-en-curso]',
-    ) !== null
-  );
+  // El cajón abierto tapa la hoja.
+  return document.querySelector('[role="alertdialog"], dialog[open], .sytue-drawer-in') !== null;
 }
 
 export function usePullToRefresh(
   contenedorRef: RefObject<HTMLElement | null>,
   opciones?: OpcionesRefrescoTactil,
 ): EstadoRefrescoTactil {
+  const activo = opciones?.activo ?? true;
   const [recorrido, setRecorrido] = useState(0);
   const [actualizando, setActualizando] = useState(false);
   const actualizandoRef = useUltimo(actualizando);
@@ -120,7 +120,7 @@ export function usePullToRefresh(
 
   useEffect(() => {
     const el = contenedorRef.current;
-    if (!el || typeof window === 'undefined') return;
+    if (!activo || !el || typeof window === 'undefined') return;
 
     let vivo = true;
     let temporizador: ReturnType<typeof setTimeout> | undefined;
@@ -249,7 +249,7 @@ export function usePullToRefresh(
       el.removeEventListener('touchend', alTerminar);
       el.removeEventListener('touchcancel', limpiarGesto);
     };
-  }, [contenedorRef, actualizandoRef, alActualizarRef, recargarRef]);
+  }, [activo, contenedorRef, actualizandoRef, alActualizarRef, recargarRef]);
 
   return { recorrido, actualizando };
 }

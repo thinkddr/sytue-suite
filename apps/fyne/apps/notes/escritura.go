@@ -5,10 +5,8 @@ package notes
 
 import (
 	"cmp"
-	"context"
 	"errors"
 	"net/url"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -25,6 +23,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/notas"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
@@ -57,6 +56,9 @@ type sesionEdicion struct {
 	bloqueoBorrador bool
 	durable         *notas.DraftReceipt
 	esperaDurable   bool
+	// sobre es la versión de la que salió un borrador recuperado, si no es la que se ve: se
+	// guarda contra ella, para que el servicio diga que choca (guardado.go).
+	sobre time.Time
 	// enCurso son los guardados de esta sesión que todavía no han vuelto (trasGuardar).
 	enCurso sync.WaitGroup
 	// fallido es que el último guardado no ha llegado.
@@ -102,7 +104,7 @@ func (p *Pantalla) abrirEditor(n Nota) {
 	}
 	doc := n.Doc
 	if recuperado {
-		doc = Leer(borrador.EditorHTML())
+		doc = LeerNota(borrador.EditorHTML())
 	}
 	ed := NuevoEditorNota(p.tr, doc, p.tr.T("note.placeholder", nil))
 	ed.AutoformatoEnLinea = true
@@ -117,7 +119,11 @@ func (p *Pantalla) abrirEditor(n Nota) {
 		s.borrador = &borrador
 		s.bloqueoBorrador = borrador.Blocked
 		s.durable = receipt
+		if v := borrador.ExpectedUpdatedAt; !v.IsZero() && !v.Equal(n.Crudo.UpdatedAt) && !p.versiones.conocida(n.ID, v) {
+			s.sobre = v
+		}
 	}
+	delete(p.aplazados, n.ID)
 	ed.AlCambiar = func(html string) { p.alEscribir(s, html) }
 	ed.AlTerminar = p.cerrarEditor
 	ed.conservaEdicion = p.barra.conservaEdicion
@@ -125,6 +131,9 @@ func (p *Pantalla) abrirEditor(n Nota) {
 	// Imágenes y ficheros dentro del texto (adjuntos_cuerpo.go): se guardan como adjuntos
 	// de la nota y se pintan con los que tenga AHORA.
 	ed.AlAdjuntar = func(imagen bool) { p.adjuntarEnCuerpo(n.ID, ed, imagen) }
+	ed.AlDibujar = func() { p.dibujarEnCuerpo(n.ID, ed) }
+	ed.EsDibujo = func(src string) bool { _, _, ok := p.dibujoDe(src); return ok }
+	ed.AlEditarDibujo = func(src string) { p.editarDibujo(n.ID, ed, src) }
 	ed.AlPegarImagen = func() { p.pegarImagenEnCuerpo(n.ID, ed) }
 	ed.Imagenes = imagenesDeAdjuntos(func() []Adjunto {
 		actual, _ := p.nota(n.ID)
@@ -183,6 +192,7 @@ func (p *Pantalla) abrirEditor(n Nota) {
 	if p.vida().work == nil && p.Asistir != nil {
 		ed.ConAsistente(p.Asistir, string(p.loc))
 	}
+	ed.ponerCursorEn(p.lienzo.pulsado)
 	p.edicion = s
 	if receipt != nil {
 		ctx, _ := p.contextoTrabajo()
@@ -218,6 +228,7 @@ func (p *Pantalla) alEscribir(s *sesionEdicion, html string) {
 		p.fallo("note.saveFailed", err)
 	}
 	s.html = html
+	p.apuntes++
 	if s.reloj != nil {
 		s.reloj.Stop()
 	}
@@ -229,9 +240,25 @@ func (p *Pantalla) alEscribir(s *sesionEdicion, html string) {
 	if s.sucioDesde.IsZero() {
 		s.sucioDesde = ahora
 	}
-	s.reloj = time.AfterFunc(EsperaDeAutoguardado(s.sucioDesde, ahora), func() {
-		p.enHilo(func() { p.guardarEdicion(s) })
+	var reloj *time.Timer
+	reloj = time.AfterFunc(EsperaDeAutoguardado(s.sucioDesde, ahora), func() {
+		p.enHilo(func() {
+			if s.reloj == reloj { // si no, ya se ha mandado mientras llegaba aquí
+				p.guardarEdicion(s)
+			}
+		})
 	})
+	s.reloj = reloj
+}
+
+// mandado apunta que `html` ya ha salido, y con él lo que iba a guardar el autoguardado: si se
+// quedaba armado, lo mandaba otra vez cuando el primero fallaba, a mitad de cerrar la ventana.
+func (s *sesionEdicion) mandado(html string) {
+	s.guardado, s.sucioDesde = html, time.Time{}
+	if s.reloj != nil {
+		s.reloj.Stop()
+		s.reloj = nil
+	}
 }
 
 // guardarEdicion manda lo escrito si ha cambiado desde lo último que se mandó, con los
@@ -257,33 +284,52 @@ func (p *Pantalla) guardarEdicion(s *sesionEdicion) {
 		return
 	}
 	html, antes := s.html, s.guardado
-	s.guardado, s.sucioDesde = html, time.Time{}
 	pa := Parche{Contenido: &html}
 	if s.compartida {
 		if n, ok := p.compartida(s.nota); ok {
 			pa.Enlaces = enlacesSincronizados(n.Note, s.editor.Documento(), p.AppURL)
 		}
-		nota := s.nota
-		p.lanzar(func() error { return p.guardarCompartida(nota, pa) })
+		s.mandado(html)
+		p.guardarEnCurso(s, antes, p.prepararCompartida(s.nota, pa))
 		return
 	}
 	if n, ok := p.nota(s.nota); ok && !p.activo.Cifrado {
 		pa.Enlaces = enlacesSincronizados(n.Crudo, s.editor.Documento(), p.AppURL)
 	}
-	nota, fusion := s.nota, s.fusion
+	var d *borradorEdicion
+	id, fusion := "", s.fusion
 	if p.Almacen != nil && s.borradorID != "" {
-		id := s.borradorID
+		id, d = s.borradorID, s.borrador
+	}
+	// Se pinta YA, en este mismo gesto: si lo siguiente es cambiar de cuaderno o borrar la
+	// nota, después ya no estaría aquí para pintarla y lo escrito se perdía sin decirlo.
+	g, err := p.pintarCambio(s.nota, pa, d)
+	if err != nil && (id == "" || !errors.Is(err, errNotaFuera)) {
+		s.fallido.Store(true)
+		if !p.migrando {
+			p.decirPorQueNo(err)
+		}
+		if errors.Is(err, errNotaFuera) {
+			p.fallo("note.saveFailed", err)
+		}
+		return // sigue sin guardar: lo reintentan la tecla siguiente y el cierre del editor
+	}
+	s.mandado(html)
+	if id == "" {
 		p.guardarEnCurso(s, antes, func() error {
-			ctx, cancel := p.ctx()
-			defer cancel()
-			return p.enviarEdicionConfirmada(ctx, id, func(ctx context.Context, d borradorEdicion, acknowledge func(context.Context, api.Note) error) (api.Note, error) {
-				html := d.EditorHTML()
-				return p.editarConEntradaConfirmada(ctx, nota, Parche{Contenido: &html, Enlaces: d.Input.Links}, true, fusion, &d.Input, acknowledge)
-			})
+			ctx, cancelar := p.ctx()
+			defer cancelar()
+			_, err := p.mandarPintado(ctx, g, true, fusion)
+			return err
 		})
 		return
 	}
-	p.guardarEnCurso(s, antes, func() error { return p.editarCon(nota, pa, true, fusion) })
+	p.anunciarEnvio(id, g)
+	p.guardarEnCurso(s, antes, func() error {
+		ctx, cancelar := p.ctx()
+		defer cancelar()
+		return p.mandarBorrador(ctx, id, g, true, fusion)
+	})
 }
 
 // guardarEnCurso lanza un guardado de la sesión, contado mientras no vuelve. Si falla, lo
@@ -295,8 +341,11 @@ func (p *Pantalla) guardarEnCurso(s *sesionEdicion, antes string, f func() error
 	if !p.iniciar(func() {
 		defer s.enCurso.Done()
 		err := f()
+		if errors.Is(err, errDescartado) {
+			err = nil
+		}
 		s.fallido.Store(err != nil)
-		if err != nil {
+		if err != nil && !errors.Is(err, errEnConflicto) {
 			p.enHilo(func() {
 				if s.guardado == mandado && p.conflicto == nil {
 					s.guardado = antes
@@ -445,13 +494,17 @@ func enlacesSincronizados(n api.Note, d *Documento, appURL func(string) string) 
 		}
 	}
 	vistos := map[string]bool{}
-	for _, b := range d.Bloques {
+	for _, b := range d.leidos() {
 		var href, rotulo string
 		cerrar := func() {
 			// Un índice de la propia nota no es algo que la apunte.
 			if _, nota, _, ok := destinoInterno(href, appURL); ok && nota != n.ID && !vistos[nota] {
 				vistos[nota] = true
-				out = append(out, api.NoteLink{TargetKind: "note", TargetID: nota, Label: strings.TrimSpace(rotulo), URL: href})
+				l := api.NoteLink{TargetKind: "note", TargetID: nota, Label: strings.TrimSpace(rotulo)}
+				if esWeb(href) {
+					l.URL = href // la de la edición local no es una web, y no se admite
+				}
+				out = append(out, l)
 			}
 			href, rotulo = "", ""
 		}
@@ -526,9 +579,9 @@ type titulo struct {
 var (
 	// RE2 no tiene retrorreferencias: se casa cualquier cierre y se comprueba que sea
 	// el del mismo nivel.
-	reTitulo    = regexp.MustCompile(`(?is)<h([1-6])(?:\s[^>]*)?>(.*?)</h([1-6])>`)
-	reEtiqueta  = regexp.MustCompile(`<[^>]*>`)
-	reNoSlug    = regexp.MustCompile(`[^a-z0-9]+`)
+	reTitulo    = expresion.Perezosa(`(?is)<h([1-6])(?:\s[^>]*)?>(.*?)</h([1-6])>`)
+	reEtiqueta  = expresion.Perezosa(`<[^>]*>`)
+	reNoSlug    = expresion.Perezosa(`[^a-z0-9]+`)
 	entidadesTx = strings.NewReplacer("&amp;", "&", "&lt;", "<", "&gt;", ">", "&quot;", `"`, "&#39;", "'", "&nbsp;", " ")
 )
 

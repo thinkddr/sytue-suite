@@ -176,7 +176,7 @@ export function Table<Row>({
                   )}
                 >
                   {selectable ? (
-                    <td class="px-3 py-[calc(0.625rem+var(--sytue-row-grow))]">
+                    <td class="px-3 py-2.5">
                       <Checkbox
                         checked={selected}
                         onChange={() => onToggleRow?.(key)}
@@ -189,9 +189,7 @@ export function Table<Row>({
                     <td
                       key={col.key}
                       class={cx(
-                        // El alto de la fila es de FORMA: `--sytue-row-grow` suma 1 px
-                        // arriba y abajo en «Marco» y nada en «Carril».
-                        'text-text px-3 py-[calc(0.625rem+var(--sytue-row-grow))]',
+                        'text-text px-3 py-2.5',
                         alignClass[col.align ?? 'start'],
                         col.align === 'end' && 'tabular-nums',
                       )}

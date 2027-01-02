@@ -4,10 +4,12 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"net/url"
 	"strconv"
+	"sync"
 )
 
 // Directorio es la puerta de Sytue ID para pasar de un correo a una persona de la PROPIA
@@ -41,6 +43,33 @@ func (d *Directorio) PorID(ctx context.Context, id string) (Persona, error) {
 	return PostJSON[Persona](ctx, d.c, "/directory:resolve", map[string]string{"user_id": id})
 }
 
+// maxNombres es cuántas personas distintas resuelve [Directorio.Nombres] de una vez: el
+// directorio va una a una (`MAX_PERSONAS` de `api/audit.ts`).
+const maxNombres = 50
+
+// Nombres son los de esas personas por su `sub` —o su correo, si no tienen nombre—. Las
+// que el directorio no conoce no salen: quien pinta ya sabe qué poner sin nombre.
+func (d *Directorio) Nombres(ctx context.Context, ids []string) map[string]string {
+	ids = ids[:min(len(ids), maxNombres)]
+	nombres := make([]string, len(ids))
+	var wg sync.WaitGroup
+	for i, id := range ids {
+		wg.Go(func() {
+			if p, err := d.PorID(ctx, id); err == nil {
+				nombres[i] = cmp.Or(p.Nombre, p.Email)
+			}
+		})
+	}
+	wg.Wait()
+	out := map[string]string{}
+	for i, n := range nombres {
+		if n != "" {
+			out[ids[i]] = n
+		}
+	}
+	return out
+}
+
 // Miembro es una persona de la agenda de la organización (`GET /directory`), con TODAS
 // las direcciones en las que recibe dentro de Sytue —su buzón y sus alias— y no solo la
 // principal: a quien se invita desde fuera, `email` es el de la invitación.
@@ -56,8 +85,43 @@ type Miembro struct {
 // Agenda es la primera página de la agenda de la organización, de hasta `limite`
 // personas (el servicio admite 500).
 func (d *Directorio) Agenda(ctx context.Context, limite int) ([]Miembro, error) {
+	ms, _, err := d.pagina(ctx, limite, "")
+	return ms, err
+}
+
+// Las páginas que sigue AgendaEntera: 10 de 500, las mismas que `/api/directorio` de Rooms.
+const (
+	paginaAgenda  = 500
+	paginasAgenda = 10
+)
+
+// AgendaEntera sigue las páginas de la agenda hasta el tope, para que en una organización
+// mediana nadie se quede sin su ficha.
+func (d *Directorio) AgendaEntera(ctx context.Context) ([]Miembro, error) {
+	var todos []Miembro
+	cursor := ""
+	for range paginasAgenda {
+		ms, siguiente, err := d.pagina(ctx, paginaAgenda, cursor)
+		if err != nil {
+			return nil, err
+		}
+		todos = append(todos, ms...)
+		if siguiente == "" {
+			break
+		}
+		cursor = siguiente
+	}
+	return todos, nil
+}
+
+func (d *Directorio) pagina(ctx context.Context, limite int, cursor string) (ms []Miembro, siguiente string, err error) {
+	q := url.Values{"limit": {strconv.Itoa(limite)}}
+	if cursor != "" {
+		q.Set("cursor", cursor)
+	}
 	r, err := JSON[struct {
-		Items []Miembro `json:"items"`
-	}](ctx, d.c, Request{Path: "/directory", Query: url.Values{"limit": {strconv.Itoa(limite)}}})
-	return r.Items, err
+		Items     []Miembro `json:"items"`
+		Siguiente string    `json:"nextCursor"` //nolint:tagliatelle // lo emite Sytue ID así
+	}](ctx, d.c, Request{Path: "/directory", Query: q})
+	return r.Items, r.Siguiente, err
 }

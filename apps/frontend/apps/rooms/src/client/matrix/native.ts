@@ -47,6 +47,28 @@ export function matrixNativeReturn(input: unknown, state: string): string {
     throw new MatrixSecurityError('identity');
   return url.href;
 }
+/**
+ * Targets for returning from the browser to a native app after completing the
+ * async accept POST. On Android, Chrome blocks automatic `location.replace` to
+ * custom schemes (`sytue-rooms://…`) without a recent user gesture, so `auto`
+ * uses the `intent://…#Intent;scheme=…;end` form (matching Sytue ID's relay),
+ * while `manual` keeps the custom-scheme URL for the explicit fallback link.
+ */
+export function matrixNativeReturnTargets(
+  destination: string,
+  userAgent = '',
+): { auto: string; manual: string } {
+  const match = /^([a-z][a-z0-9+.-]*):\/\/([^#]*)$/i.exec(destination);
+  const scheme = match?.[1];
+  const rest = match?.[2];
+  if (!scheme || rest === undefined || /^https?$/i.test(scheme) || !/\bAndroid\b/.test(userAgent)) {
+    return { auto: destination, manual: destination };
+  }
+  return {
+    auto: `intent://${rest}#Intent;scheme=${scheme};end`,
+    manual: destination,
+  };
+}
 /** Browser session is established before Synapse issues this one-use token. */
 export async function completeMatrixNative(): Promise<string> {
   const url = new URL(window.location.href);

@@ -235,3 +235,43 @@ test('lo eliminado se olvida en el equipo y en las demás pestañas', async () =
   expect(m.sueltas).toHaveLength(1);
   await nueva.closeAndDrain();
 });
+
+test('si el servidor devuelve source_retained se propaga, y un valor inválido se rechaza', async () => {
+  const m = montaje();
+  const vault = await m.abrir();
+  const repo = vault.storage();
+  const uno = await publicar(repo, 'uno', 'x');
+  const dos = await publicar(repo, 'dos', 'y');
+  const v1 = await repo.erasureVersion();
+  await repo.catalog();
+  m.h.setEraseAnswer(() =>
+    Response.json({
+      version: v1.version + 1,
+      commits: [{ event_id: '$pqe_99', vault_id: vault.vaultId, seq: 99, payload: {} }],
+      records: 1,
+      blobs: 0,
+      source_retained: 3,
+    }),
+  );
+  const res = await repo.erase(v1, {
+    objects: [{ object: uno.object, parents: [uno.index], metadata: '{"kind":"prueba"}' }],
+    contents: [await repo.erasable(uno.object, uno.pointer)],
+    source: [{ kind: 'file', id: 'f1' }],
+  });
+  expect(res).toEqual({ version: v1.version + 1, sourceRetained: 3 });
+
+  m.h.setEraseAnswer(() =>
+    Response.json({
+      version: v1.version + 2,
+      commits: [{ event_id: '$pqe_100', vault_id: vault.vaultId, seq: 100, payload: {} }],
+      records: 1,
+      blobs: 0,
+      source_retained: -1,
+    }),
+  );
+  await expect(borrar(repo, dos)).rejects.toMatchObject({
+    reason: 'unavailable',
+    check: 'erase_answer',
+  });
+  await vault.closeAndDrain();
+});

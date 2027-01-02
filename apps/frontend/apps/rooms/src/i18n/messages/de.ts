@@ -15,10 +15,27 @@ import type { en } from './en.js';
 
 export const de: AppCatalog<typeof en> = {
   'matrix.notYetEncrypted': 'In Ende-zu-Ende-verschlüsselten Unterhaltungen noch nicht verfügbar.',
-  'external.title': 'Externe Kanäle',
+  'external.title': 'Verbundene Apps',
   'external.body':
-    'In Slack, Teams und Google Chat lesen und antworten. Der Anbieter verarbeitet diese Nachrichten; sie sind nicht durch Rooms Ende-zu-Ende verschlüsselt.',
+    'In Slack, Zoom, Teams und Google Chat lesen und antworten. Der Anbieter verarbeitet diese Nachrichten; sie sind nicht durch Rooms Ende-zu-Ende verschlüsselt.',
+  'external.linked': 'Konto verknüpft',
+  'external.chatUnavailable':
+    'Die Unterhaltungen konnten nicht geladen werden. Prüfen Sie, ob Ihr Konto Zugriff auf {provider} hat, oder fügen Sie ein anderes Konto hinzu.',
   'external.addAccount': 'Konto hinzufügen',
+  'external.readChannels': 'Lesen von Kanälen erlauben',
+  'external.allChannels': 'Alle Kanäle',
+  'external.zoom.assistance': 'Hilfe und Support',
+  'external.zoom.help': 'Zoom in Rooms',
+  'external.zoom.start':
+    'Sie benötigen ein Zoom-Konto. Wählen Sie unter den verbundenen Apps Zoom für Direktnachrichten oder Videokonferenzen. Melden Sie sich an und erlauben Sie Sytue One den Zugriff.',
+  'external.zoom.use':
+    'Öffnen Sie einen Kontakt oder Kanal, um eine Nachricht zu senden oder Dateien anzuhängen. Rooms zeigt die Chats der letzten 28 Tage. Zoom verarbeitet Nachrichten und Dateien.',
+  'external.zoom.support':
+    'Nennen Sie uns den betroffenen Schritt und Ihr Gerät. Lassen Sie Passwörter und private Nachrichten weg.',
+  'external.zoom.body':
+    'Erstellen Sie mit Ihrem eigenen Zoom-Konto einen Zoom-Link und teilen Sie ihn, wo Sie wollen.',
+  'external.zoom.unknown':
+    'Das Meeting wurde möglicherweise erstellt. Prüfen Sie Zoom, bevor Sie ein weiteres erstellen.',
   'external.unavailable': 'Die Verbindung mit {provider} ist noch nicht eingerichtet.',
   'external.open': 'Unterhaltung öffnen',
   'external.protection': '{provider} · ohne Ende-zu-Ende-Verschlüsselung durch Rooms',

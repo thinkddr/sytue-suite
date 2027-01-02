@@ -26,7 +26,7 @@ func TestMain(m *testing.M) {
 	// El día del arnés: sus facturas aún no han vencido, como cuando se midieron.
 	ahora = func() time.Time { return time.Date(2026, 9, 23, 12, 0, 0, 0, time.UTC) }
 	test.NewApp().Settings().SetTheme(tema.Sytue{})
-	tema.FormaDeLosGuardianes()
+	tema.SistemaDeLosGuardianes()
 	os.Exit(m.Run())
 }
 
@@ -468,6 +468,14 @@ func guardarPNG(t *testing.T, img image.Image, nombre string) {
 	}
 }
 
+func capturarPNG(t *testing.T, w fyne.Window, nombre string) {
+	t.Helper()
+	if os.Getenv("SYTUE_PNG") == "" {
+		return
+	}
+	guardarPNG(t, w.Canvas().Capture(), nombre)
+}
+
 // TestLaPantallaEnteraSePinta monta la aplicación con el pintor de software —sin CGO y
 // sin servidor gráfico— y guarda el PNG para MIRARLO. Comprueba además lo que un
 // dibujo en blanco no delata solo: que el carril está donde toca y que hay tinta.
@@ -522,7 +530,7 @@ func TestLaListaConFilasSePinta(t *testing.T) {
 	w := test.NewWindow(p.Objeto())
 	defer w.Close()
 	w.Resize(fyne.NewSize(1280, 744))
-	guardarPNG(t, w.Canvas().Capture(), "erp-lista.png")
+	capturarPNG(t, w, "erp-lista.png")
 
 	textos := textosDe(p.Objeto())
 	// El acumulado va en euros, no en céntimos: es el número que más caro sale mal.

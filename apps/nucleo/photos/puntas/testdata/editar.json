@@ -1,0 +1,1514 @@
+[
+ {
+  "que": "un número",
+  "punta": {},
+  "orden": "params",
+  "cual": 0,
+  "params": {
+   "separa": 0.25
+  },
+  "queda": {
+   "params": {
+    "separa": 0.25
+   }
+  }
+ },
+ {
+  "que": "en una de dentro",
+  "punta": {
+   "params": {
+    "angulo": 20,
+    "separa": 0.3
+   },
+   "dibujos": [
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "hoja"
+    }
+   ],
+   "varia": [
+    {
+     "que": "tamanyo",
+     "con": "presion",
+     "cuanto": 1
+    },
+    {
+     "que": "flujo",
+     "con": "azar",
+     "cuanto": 0.5
+    }
+   ],
+   "otras": [
+    {
+     "params": {
+      "escala": 0.5
+     }
+    },
+    {
+     "params": {
+      "detras": 1,
+      "escala": 2
+     },
+     "mezcla": "multiplicar"
+    }
+   ]
+  },
+  "orden": "params",
+  "cual": 2,
+  "params": {
+   "escala": 1,
+   "mismopaso": 1
+  },
+  "queda": {
+   "params": {
+    "angulo": 20,
+    "separa": 0.3
+   },
+   "dibujos": [
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "hoja"
+    }
+   ],
+   "varia": [
+    {
+     "que": "tamanyo",
+     "con": "presion",
+     "cuanto": 1
+    },
+    {
+     "que": "flujo",
+     "con": "azar",
+     "cuanto": 0.5
+    }
+   ],
+   "otras": [
+    {
+     "params": {
+      "escala": 0.5
+     }
+    },
+    {
+     "params": {
+      "detras": 1,
+      "mismopaso": 1
+     },
+     "mezcla": "multiplicar"
+    }
+   ]
+  }
+ },
+ {
+  "que": "con el valor de siempre no se escribe",
+  "punta": {
+   "params": {
+    "redondez": 0.4,
+    "separa": 0.3
+   }
+  },
+  "orden": "params",
+  "cual": 0,
+  "params": {
+   "redondez": 1,
+   "separa": 0
+  },
+  "queda": {}
+ },
+ {
+  "que": "redondeado",
+  "punta": {},
+  "orden": "params",
+  "cual": 0,
+  "params": {
+   "angulo": 12.345678
+  },
+  "queda": {
+   "params": {
+    "angulo": 12.3457
+   }
+  }
+ },
+ {
+  "que": "sin borde mojado no hay curva",
+  "punta": {
+   "params": {
+    "separa": 0.1
+   },
+   "mojado": [
+    0,
+    0,
+    1,
+    1
+   ]
+  },
+  "orden": "params",
+  "cual": 0,
+  "params": {
+   "mojado": 0
+  },
+  "queda": {
+   "params": {
+    "separa": 0.1
+   }
+  }
+ },
+ {
+  "que": "otra cosa deja la curva",
+  "punta": {
+   "mojado": [
+    0,
+    0,
+    1,
+    1
+   ]
+  },
+  "orden": "params",
+  "cual": 0,
+  "params": {
+   "separa": 0.1
+  },
+  "queda": {
+   "params": {
+    "separa": 0.1
+   },
+   "mojado": [
+    0,
+    0,
+    1,
+    1
+   ]
+  }
+ },
+ {
+  "que": "de qué depende algo",
+  "punta": {},
+  "orden": "varia",
+  "cual": 0,
+  "varia": {
+   "que": "angulo",
+   "con": "direccion",
+   "cuanto": 1
+  },
+  "queda": {
+   "varia": [
+    {
+     "que": "angulo",
+     "con": "direccion",
+     "cuanto": 1
+    }
+   ]
+  }
+ },
+ {
+  "que": "cambiarlo, en su sitio",
+  "punta": {
+   "params": {
+    "angulo": 20,
+    "separa": 0.3
+   },
+   "dibujos": [
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "hoja"
+    }
+   ],
+   "varia": [
+    {
+     "que": "tamanyo",
+     "con": "presion",
+     "cuanto": 1
+    },
+    {
+     "que": "flujo",
+     "con": "azar",
+     "cuanto": 0.5
+    }
+   ],
+   "otras": [
+    {
+     "params": {
+      "escala": 0.5
+     }
+    },
+    {
+     "params": {
+      "detras": 1,
+      "escala": 2
+     },
+     "mezcla": "multiplicar"
+    }
+   ]
+  },
+  "orden": "varia",
+  "cual": 0,
+  "varia": {
+   "que": "tamanyo",
+   "con": "velocidad",
+   "cuanto": 0.4,
+   "curva": [
+    0,
+    1,
+    1,
+    0
+   ]
+  },
+  "queda": {
+   "params": {
+    "angulo": 20,
+    "separa": 0.3
+   },
+   "dibujos": [
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "hoja"
+    }
+   ],
+   "varia": [
+    {
+     "que": "tamanyo",
+     "con": "velocidad",
+     "cuanto": 0.4,
+     "curva": [
+      0,
+      1,
+      1,
+      0
+     ]
+    },
+    {
+     "que": "flujo",
+     "con": "azar",
+     "cuanto": 0.5
+    }
+   ],
+   "otras": [
+    {
+     "params": {
+      "escala": 0.5
+     }
+    },
+    {
+     "params": {
+      "detras": 1,
+      "escala": 2
+     },
+     "mezcla": "multiplicar"
+    }
+   ]
+  }
+ },
+ {
+  "que": "de nada",
+  "punta": {
+   "params": {
+    "angulo": 20,
+    "separa": 0.3
+   },
+   "dibujos": [
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "hoja"
+    }
+   ],
+   "varia": [
+    {
+     "que": "tamanyo",
+     "con": "presion",
+     "cuanto": 1
+    },
+    {
+     "que": "flujo",
+     "con": "azar",
+     "cuanto": 0.5
+    }
+   ],
+   "otras": [
+    {
+     "params": {
+      "escala": 0.5
+     }
+    },
+    {
+     "params": {
+      "detras": 1,
+      "escala": 2
+     },
+     "mezcla": "multiplicar"
+    }
+   ]
+  },
+  "orden": "varia",
+  "cual": 0,
+  "varia": {
+   "que": "tamanyo",
+   "con": "",
+   "cuanto": 0
+  },
+  "queda": {
+   "params": {
+    "angulo": 20,
+    "separa": 0.3
+   },
+   "dibujos": [
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "hoja"
+    }
+   ],
+   "varia": [
+    {
+     "que": "flujo",
+     "con": "azar",
+     "cuanto": 0.5
+    }
+   ],
+   "otras": [
+    {
+     "params": {
+      "escala": 0.5
+     }
+    },
+    {
+     "params": {
+      "detras": 1,
+      "escala": 2
+     },
+     "mezcla": "multiplicar"
+    }
+   ]
+  }
+ },
+ {
+  "que": "de nada, la única",
+  "punta": {
+   "varia": [
+    {
+     "que": "x",
+     "con": "azar",
+     "cuanto": 1
+    }
+   ]
+  },
+  "orden": "varia",
+  "cual": 0,
+  "varia": {
+   "que": "x",
+   "con": "",
+   "cuanto": 0
+  },
+  "queda": {}
+ },
+ {
+  "que": "de una de dentro",
+  "punta": {
+   "params": {
+    "angulo": 20,
+    "separa": 0.3
+   },
+   "dibujos": [
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "hoja"
+    }
+   ],
+   "varia": [
+    {
+     "que": "tamanyo",
+     "con": "presion",
+     "cuanto": 1
+    },
+    {
+     "que": "flujo",
+     "con": "azar",
+     "cuanto": 0.5
+    }
+   ],
+   "otras": [
+    {
+     "params": {
+      "escala": 0.5
+     }
+    },
+    {
+     "params": {
+      "detras": 1,
+      "escala": 2
+     },
+     "mezcla": "multiplicar"
+    }
+   ]
+  },
+  "orden": "varia",
+  "cual": 1,
+  "varia": {
+   "que": "luz",
+   "con": "ciclo",
+   "cuanto": 1
+  },
+  "queda": {
+   "params": {
+    "angulo": 20,
+    "separa": 0.3
+   },
+   "dibujos": [
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "hoja"
+    }
+   ],
+   "varia": [
+    {
+     "que": "tamanyo",
+     "con": "presion",
+     "cuanto": 1
+    },
+    {
+     "que": "flujo",
+     "con": "azar",
+     "cuanto": 0.5
+    }
+   ],
+   "otras": [
+    {
+     "params": {
+      "escala": 0.5
+     },
+     "varia": [
+      {
+       "que": "luz",
+       "con": "ciclo",
+       "cuanto": 1
+      }
+     ]
+    },
+    {
+     "params": {
+      "detras": 1,
+      "escala": 2
+     },
+     "mezcla": "multiplicar"
+    }
+   ]
+  }
+ },
+ {
+  "que": "la curva del borde",
+  "punta": {
+   "params": {
+    "mojado": 1
+   }
+  },
+  "orden": "mojado",
+  "cual": 0,
+  "curva": [
+   0,
+   0,
+   0.5,
+   1,
+   1,
+   0.4
+  ],
+  "queda": {
+   "mojado": [
+    0,
+    0,
+    0.5,
+    1,
+    1,
+    0.4
+   ]
+  }
+ },
+ {
+  "que": "cómo cae una de dentro",
+  "punta": {
+   "params": {
+    "angulo": 20,
+    "separa": 0.3
+   },
+   "dibujos": [
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "hoja"
+    }
+   ],
+   "varia": [
+    {
+     "que": "tamanyo",
+     "con": "presion",
+     "cuanto": 1
+    },
+    {
+     "que": "flujo",
+     "con": "azar",
+     "cuanto": 0.5
+    }
+   ],
+   "otras": [
+    {
+     "params": {
+      "escala": 0.5
+     }
+    },
+    {
+     "params": {
+      "detras": 1,
+      "escala": 2
+     },
+     "mezcla": "multiplicar"
+    }
+   ]
+  },
+  "orden": "mezcla",
+  "cual": 1,
+  "texto": "trama",
+  "queda": {
+   "params": {
+    "angulo": 20,
+    "separa": 0.3
+   },
+   "dibujos": [
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "hoja"
+    }
+   ],
+   "varia": [
+    {
+     "que": "tamanyo",
+     "con": "presion",
+     "cuanto": 1
+    },
+    {
+     "que": "flujo",
+     "con": "azar",
+     "cuanto": 0.5
+    }
+   ],
+   "otras": [
+    {
+     "params": {
+      "escala": 0.5
+     },
+     "mezcla": "trama"
+    },
+    {
+     "params": {
+      "detras": 1,
+      "escala": 2
+     },
+     "mezcla": "multiplicar"
+    }
+   ]
+  }
+ },
+ {
+  "que": "como siempre",
+  "punta": {
+   "params": {
+    "angulo": 20,
+    "separa": 0.3
+   },
+   "dibujos": [
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "hoja"
+    }
+   ],
+   "varia": [
+    {
+     "que": "tamanyo",
+     "con": "presion",
+     "cuanto": 1
+    },
+    {
+     "que": "flujo",
+     "con": "azar",
+     "cuanto": 0.5
+    }
+   ],
+   "otras": [
+    {
+     "params": {
+      "escala": 0.5
+     }
+    },
+    {
+     "params": {
+      "detras": 1,
+      "escala": 2
+     },
+     "mezcla": "multiplicar"
+    }
+   ]
+  },
+  "orden": "mezcla",
+  "cual": 2,
+  "queda": {
+   "params": {
+    "angulo": 20,
+    "separa": 0.3
+   },
+   "dibujos": [
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "hoja"
+    }
+   ],
+   "varia": [
+    {
+     "que": "tamanyo",
+     "con": "presion",
+     "cuanto": 1
+    },
+    {
+     "que": "flujo",
+     "con": "azar",
+     "cuanto": 0.5
+    }
+   ],
+   "otras": [
+    {
+     "params": {
+      "escala": 0.5
+     }
+    },
+    {
+     "params": {
+      "detras": 1,
+      "escala": 2
+     }
+    }
+   ]
+  }
+ },
+ {
+  "que": "la principal no cae sobre ninguna",
+  "punta": {
+   "params": {
+    "angulo": 20,
+    "separa": 0.3
+   },
+   "dibujos": [
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "hoja"
+    }
+   ],
+   "varia": [
+    {
+     "que": "tamanyo",
+     "con": "presion",
+     "cuanto": 1
+    },
+    {
+     "que": "flujo",
+     "con": "azar",
+     "cuanto": 0.5
+    }
+   ],
+   "otras": [
+    {
+     "params": {
+      "escala": 0.5
+     }
+    },
+    {
+     "params": {
+      "detras": 1,
+      "escala": 2
+     },
+     "mezcla": "multiplicar"
+    }
+   ]
+  },
+  "orden": "mezcla",
+  "cual": 0,
+  "texto": "trama",
+  "queda": {
+   "params": {
+    "angulo": 20,
+    "separa": 0.3
+   },
+   "dibujos": [
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "hoja"
+    }
+   ],
+   "varia": [
+    {
+     "que": "tamanyo",
+     "con": "presion",
+     "cuanto": 1
+    },
+    {
+     "que": "flujo",
+     "con": "azar",
+     "cuanto": 0.5
+    }
+   ],
+   "otras": [
+    {
+     "params": {
+      "escala": 0.5
+     }
+    },
+    {
+     "params": {
+      "detras": 1,
+      "escala": 2
+     },
+     "mezcla": "multiplicar"
+    }
+   ]
+  }
+ },
+ {
+  "que": "otra dentro",
+  "punta": {},
+  "orden": "otra",
+  "cual": 0,
+  "queda": {
+   "otras": [
+    {
+     "params": {
+      "escala": 0.5
+     }
+    }
+   ]
+  }
+ },
+ {
+  "que": "no caben más",
+  "punta": {
+   "otras": [
+    {},
+    {},
+    {},
+    {}
+   ]
+  },
+  "orden": "otra",
+  "cual": 0,
+  "queda": {
+   "otras": [
+    {},
+    {},
+    {},
+    {}
+   ]
+  }
+ },
+ {
+  "que": "una menos",
+  "punta": {
+   "params": {
+    "angulo": 20,
+    "separa": 0.3
+   },
+   "dibujos": [
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "hoja"
+    }
+   ],
+   "varia": [
+    {
+     "que": "tamanyo",
+     "con": "presion",
+     "cuanto": 1
+    },
+    {
+     "que": "flujo",
+     "con": "azar",
+     "cuanto": 0.5
+    }
+   ],
+   "otras": [
+    {
+     "params": {
+      "escala": 0.5
+     }
+    },
+    {
+     "params": {
+      "detras": 1,
+      "escala": 2
+     },
+     "mezcla": "multiplicar"
+    }
+   ]
+  },
+  "orden": "sinOtra",
+  "cual": 1,
+  "queda": {
+   "params": {
+    "angulo": 20,
+    "separa": 0.3
+   },
+   "dibujos": [
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "hoja"
+    }
+   ],
+   "varia": [
+    {
+     "que": "tamanyo",
+     "con": "presion",
+     "cuanto": 1
+    },
+    {
+     "que": "flujo",
+     "con": "azar",
+     "cuanto": 0.5
+    }
+   ],
+   "otras": [
+    {
+     "params": {
+      "detras": 1,
+      "escala": 2
+     },
+     "mezcla": "multiplicar"
+    }
+   ]
+  }
+ },
+ {
+  "que": "la última",
+  "punta": {
+   "otras": [
+    {}
+   ]
+  },
+  "orden": "sinOtra",
+  "cual": 1,
+  "queda": {}
+ },
+ {
+  "que": "la principal no se quita",
+  "punta": {
+   "params": {
+    "angulo": 20,
+    "separa": 0.3
+   },
+   "dibujos": [
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "hoja"
+    }
+   ],
+   "varia": [
+    {
+     "que": "tamanyo",
+     "con": "presion",
+     "cuanto": 1
+    },
+    {
+     "que": "flujo",
+     "con": "azar",
+     "cuanto": 0.5
+    }
+   ],
+   "otras": [
+    {
+     "params": {
+      "escala": 0.5
+     }
+    },
+    {
+     "params": {
+      "detras": 1,
+      "escala": 2
+     },
+     "mezcla": "multiplicar"
+    }
+   ]
+  },
+  "orden": "sinOtra",
+  "cual": 0,
+  "queda": {
+   "params": {
+    "angulo": 20,
+    "separa": 0.3
+   },
+   "dibujos": [
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "hoja"
+    }
+   ],
+   "varia": [
+    {
+     "que": "tamanyo",
+     "con": "presion",
+     "cuanto": 1
+    },
+    {
+     "que": "flujo",
+     "con": "azar",
+     "cuanto": 0.5
+    }
+   ],
+   "otras": [
+    {
+     "params": {
+      "escala": 0.5
+     }
+    },
+    {
+     "params": {
+      "detras": 1,
+      "escala": 2
+     },
+     "mezcla": "multiplicar"
+    }
+   ]
+  }
+ },
+ {
+  "que": "la primera forma se separa",
+  "punta": {},
+  "orden": "serie",
+  "cual": 0,
+  "texto": "estrella",
+  "queda": {
+   "params": {
+    "separa": 0.2
+   },
+   "dibujos": [
+    {
+     "serie": "estrella"
+    }
+   ]
+  }
+ },
+ {
+  "que": "si ya estaba separada, no",
+  "punta": {
+   "params": {
+    "separa": 0.5
+   }
+  },
+  "orden": "serie",
+  "cual": 0,
+  "texto": "estrella",
+  "queda": {
+   "params": {
+    "separa": 0.5
+   },
+   "dibujos": [
+    {
+     "serie": "estrella"
+    }
+   ]
+  }
+ },
+ {
+  "que": "otra forma",
+  "punta": {
+   "dibujos": [
+    {
+     "serie": "tiza"
+    }
+   ]
+  },
+  "orden": "serie",
+  "cual": 0,
+  "texto": "hoja",
+  "queda": {
+   "dibujos": [
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "hoja"
+    }
+   ]
+  }
+ },
+ {
+  "que": "a una de dentro",
+  "punta": {
+   "params": {
+    "angulo": 20,
+    "separa": 0.3
+   },
+   "dibujos": [
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "hoja"
+    }
+   ],
+   "varia": [
+    {
+     "que": "tamanyo",
+     "con": "presion",
+     "cuanto": 1
+    },
+    {
+     "que": "flujo",
+     "con": "azar",
+     "cuanto": 0.5
+    }
+   ],
+   "otras": [
+    {
+     "params": {
+      "escala": 0.5
+     }
+    },
+    {
+     "params": {
+      "detras": 1,
+      "escala": 2
+     },
+     "mezcla": "multiplicar"
+    }
+   ]
+  },
+  "orden": "serie",
+  "cual": 1,
+  "texto": "copo",
+  "queda": {
+   "params": {
+    "angulo": 20,
+    "separa": 0.3
+   },
+   "dibujos": [
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "hoja"
+    }
+   ],
+   "varia": [
+    {
+     "que": "tamanyo",
+     "con": "presion",
+     "cuanto": 1
+    },
+    {
+     "que": "flujo",
+     "con": "azar",
+     "cuanto": 0.5
+    }
+   ],
+   "otras": [
+    {
+     "params": {
+      "escala": 0.5,
+      "separa": 0.2
+     },
+     "dibujos": [
+      {
+       "serie": "copo"
+      }
+     ]
+    },
+    {
+     "params": {
+      "detras": 1,
+      "escala": 2
+     },
+     "mezcla": "multiplicar"
+    }
+   ]
+  }
+ },
+ {
+  "que": "no caben más formas",
+  "punta": {
+   "dibujos": [
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "tiza"
+    }
+   ]
+  },
+  "orden": "serie",
+  "cual": 0,
+  "texto": "hoja",
+  "queda": {
+   "dibujos": [
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "tiza"
+    }
+   ]
+  }
+ },
+ {
+  "que": "una forma menos",
+  "punta": {
+   "params": {
+    "angulo": 20,
+    "separa": 0.3
+   },
+   "dibujos": [
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "hoja"
+    }
+   ],
+   "varia": [
+    {
+     "que": "tamanyo",
+     "con": "presion",
+     "cuanto": 1
+    },
+    {
+     "que": "flujo",
+     "con": "azar",
+     "cuanto": 0.5
+    }
+   ],
+   "otras": [
+    {
+     "params": {
+      "escala": 0.5
+     }
+    },
+    {
+     "params": {
+      "detras": 1,
+      "escala": 2
+     },
+     "mezcla": "multiplicar"
+    }
+   ]
+  },
+  "orden": "sinDibujo",
+  "cual": 0,
+  "i": 1,
+  "queda": {
+   "params": {
+    "angulo": 20,
+    "separa": 0.3
+   },
+   "dibujos": [
+    {
+     "serie": "tiza"
+    }
+   ],
+   "varia": [
+    {
+     "que": "tamanyo",
+     "con": "presion",
+     "cuanto": 1
+    },
+    {
+     "que": "flujo",
+     "con": "azar",
+     "cuanto": 0.5
+    }
+   ],
+   "otras": [
+    {
+     "params": {
+      "escala": 0.5
+     }
+    },
+    {
+     "params": {
+      "detras": 1,
+      "escala": 2
+     },
+     "mezcla": "multiplicar"
+    }
+   ]
+  }
+ },
+ {
+  "que": "la única",
+  "punta": {
+   "dibujos": [
+    {
+     "serie": "tiza"
+    }
+   ]
+  },
+  "orden": "sinDibujo",
+  "cual": 0,
+  "queda": {}
+ },
+ {
+  "que": "la que no está",
+  "punta": {
+   "params": {
+    "angulo": 20,
+    "separa": 0.3
+   },
+   "dibujos": [
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "hoja"
+    }
+   ],
+   "varia": [
+    {
+     "que": "tamanyo",
+     "con": "presion",
+     "cuanto": 1
+    },
+    {
+     "que": "flujo",
+     "con": "azar",
+     "cuanto": 0.5
+    }
+   ],
+   "otras": [
+    {
+     "params": {
+      "escala": 0.5
+     }
+    },
+    {
+     "params": {
+      "detras": 1,
+      "escala": 2
+     },
+     "mezcla": "multiplicar"
+    }
+   ]
+  },
+  "orden": "sinDibujo",
+  "cual": 1,
+  "queda": {
+   "params": {
+    "angulo": 20,
+    "separa": 0.3
+   },
+   "dibujos": [
+    {
+     "serie": "tiza"
+    },
+    {
+     "serie": "hoja"
+    }
+   ],
+   "varia": [
+    {
+     "que": "tamanyo",
+     "con": "presion",
+     "cuanto": 1
+    },
+    {
+     "que": "flujo",
+     "con": "azar",
+     "cuanto": 0.5
+    }
+   ],
+   "otras": [
+    {
+     "params": {
+      "escala": 0.5
+     }
+    },
+    {
+     "params": {
+      "detras": 1,
+      "escala": 2
+     },
+     "mezcla": "multiplicar"
+    }
+   ]
+  }
+ },
+ {
+  "que": "un papel",
+  "punta": {},
+  "orden": "papel",
+  "cual": 0,
+  "texto": "lienzo",
+  "queda": {
+   "params": {
+    "texmodo": 2
+   },
+   "textura": {
+    "serie": "lienzo"
+   }
+  }
+ },
+ {
+  "que": "otro papel",
+  "punta": {
+   "params": {
+    "texescala": 2,
+    "texmodo": 1
+   },
+   "textura": {
+    "serie": "grano"
+   }
+  },
+  "orden": "papel",
+  "cual": 0,
+  "texto": "papel",
+  "queda": {
+   "params": {
+    "texescala": 2,
+    "texmodo": 1
+   },
+   "textura": {
+    "serie": "papel"
+   }
+  }
+ },
+ {
+  "que": "sin papel",
+  "punta": {
+   "params": {
+    "separa": 0.1,
+    "texescala": 2,
+    "texinvertida": 1,
+    "texmodo": 1
+   },
+   "textura": {
+    "serie": "grano"
+   }
+  },
+  "orden": "papel",
+  "cual": 0,
+  "queda": {
+   "params": {
+    "separa": 0.1
+   }
+  }
+ },
+ {
+  "que": "la dureza de una de dentro, aunque sea cero",
+  "punta": {
+   "otras": [
+    {
+     "params": {
+      "escala": 0.5
+     }
+    }
+   ]
+  },
+  "orden": "params",
+  "cual": 1,
+  "params": {
+   "dureza": 0
+  },
+  "queda": {
+   "otras": [
+    {
+     "params": {
+      "dureza": 0,
+      "escala": 0.5
+     }
+    }
+   ]
+  }
+ }
+]

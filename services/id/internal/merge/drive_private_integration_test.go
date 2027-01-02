@@ -19,6 +19,7 @@ import (
 )
 
 func TestMoveServiceDriveLegacyDoesNotRecreateSourceOwnerWhileMovingFolders(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, drivedb.Migrations, drivedb.MigrationsDir)
 	ctx := context.Background()
 	admin := h.PoolSinRLS(t)
@@ -46,6 +47,7 @@ func TestMoveServiceDriveLegacyDoesNotRecreateSourceOwnerWhileMovingFolders(t *t
 }
 
 func TestMoveServiceDriveFrozenScopeAbortsAtomically(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, drivedb.Migrations, drivedb.MigrationsDir)
 	ctx := context.Background()
 	admin := h.PoolSinRLS(t)

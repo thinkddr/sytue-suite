@@ -1,0 +1,24 @@
+Jegyzetfüzetek, napló, teendők és tollas rajzolás — titkosítva, offline is.
+
+• Egymásba ágyazott jegyzetfüzetek, napló, egységes teendők és szabad, oszlopos vagy listanézet.
+• Blokkszerkesztő, tollas rajzolás és hivatkozások a Drive, Docus, Calendar, Rooms és más jegyzetek elemeire.
+• Végpontok közötti titkosítás: a kulcsa soha nem hagyja el az eszközét.
+• Offline rögzítés és teljes kontroll afelől, mi kerül a programcsomag keresésébe.
+• Egymásba ágyazott jegyzetfüzetek ikonnal, színnel, kedvencekkel és archívummal; négy nézet: szabad vászon, oszlopok, lista és címketábla.
+• Napi napló napi, heti és havi nézettel, „Ezen a napon” korábbi évekből, beágyazott Calendar-napirenddel és gyorsrögzítési szintaxissal.
+• Egységes Teendők nézet minden jegyzetfüzetből (függőben, kész, törölt, szundi, átvitel alfeladatokkal) és ismétlődő emlékeztetők zárt alkalmazásnál is.
+• Gazdag blokkszerkesztő „/” és „+” menükkel: kiemelések, összecsukható szakaszok, állapotjelvények, döntések, dátumok, oszlopok, színezett kód, képek és fájlok.
+• Szabadkézi rajzolás bármely jegyzetben Apple Pencil, S Pen és más digitális tollakkal (nyomás, radír, dupla koppintás), szerkeszthető vonásokkal PNG-ben mentve.
+• Tizenkét jegyzettípus: szöveg, teendők, hivatkozások, szín, kép, valamint élő hivatkozások a Drive, Docus, Calendar, Rooms és más jegyzetek elemeire.
+• Wiki-stílusú „[[” jegyzethivatkozások, „@” említések, visszahivatkozások, beágyazott Markdown, „=” gyorsszámítás, emojiválasztó („:”) és fogantyúk blokkok rendezéséhez vagy átalakításához.
+• Rendezhető táblázatok fejléccel, összesítővel, cellaegyesítéssel és CSV-másolással/beillesztéssel, valamint a szerkesztő megnyitása nélkül pipálható jelölőnégyzetek.
+• Zavartalan írás: olvasási szélesség, fókuszmód, szószámcél, tartalomjegyzék, olvasási idő, keresés és csere jegyzetben vagy jegyzetfüzetben, és egyéni sablonok.
+• Jegyzeteszközök: jegyzetek egyesítése, felosztás címsorok szerint, jelölőnégyzetek teendővé alakítása, verziók összehasonlítása, jegyzetek védelme és másolás Markdownként.
+• Láthatóság jegyzetfüzetenként: privát, személyes, szervezeti vagy nyilvános hivatkozás.
+• Végpontok közötti titkosítás az érzékeny jegyzetfüzetekhez, zökkenőmentesen feloldva a Sytue ID-val, plusz tétlenségi zárolás: a Sytue nem tudja elolvasni őket.
+• Ön dönti el, mely jegyzetfüzetek kerülnek a programcsomag keresésébe, szűrőkkel és legutóbbi keresésekkel.
+• Teljes jegyzetfüzet vagy egyetlen jegyzet exportálása HTML, PDF, Markdown és más formátumba; biztonsági mentések importálása.
+• Jegyzet megosztása Rooms-csatornán, jegyzetek létrehozása ráejtéssel vagy beillesztéssel, és jegyzetfüzetek áthelyezése vagy duplikálása.
+• Teljes offline rögzítési várólista és a megnyitott jegyzetfüzetek olvasása.
+
+Titkosítás átvitel közben (TLS 1.3). A Sytue infrastruktúrája az EU-ban található. A külső szolgáltatások helye a szolgáltatójuktól függ.

@@ -17,7 +17,6 @@ import {
   THEME_COLORS,
   Tooltip,
   TopBarButton,
-  THEME_FORMAS,
   themeColorSwatch,
   useTheme,
   useToast,
@@ -62,7 +61,7 @@ interface MyOrg {
 const APARIENCIAS = ['light', 'translucent', 'dark', 'system'] as const;
 
 /**
- * Un grupo de opciones excluyentes con su etiqueta: la apariencia, el color y la forma.
+ * Un grupo de opciones excluyentes con su etiqueta: la apariencia y el color.
  * El grupo es el `SegmentedControl` pequeño de `@sytue/ui` (radios con flechas).
  */
 function Segmentado<T extends string>({
@@ -349,8 +348,7 @@ function MensajeDeEstado({
 
 export function AccountMenu({ circular = false }: { circular?: boolean } = {}): JSX.Element {
   const { user, hub, currentApp } = useShell();
-  const { mode, setMode, colorChoice, orgColor, setColor, formaChoice, orgForma, setForma } =
-    useTheme();
+  const { mode, setMode, colorChoice, orgColor, setColor } = useTheme();
   // Una cuenta personal no tiene organización que fije nada: no se le ofrece seguirla.
   const conOrg = user.orgKind !== 'personal';
   const { notify } = useToast();
@@ -478,8 +476,7 @@ export function AccountMenu({ circular = false }: { circular?: boolean } = {}): 
                 control. Con 24 queda el mismo aire dentro de la caja que tiene el
                 logo en el otro extremo de la barra —medido: 24,5px del cristal a la
                 izquierda contra 21 a la derecha, y ahora los dos a 24,x—. */}
-            {/* `sytue-aro-carril`: cuando la barra es de color (en «Marco» siempre; en
-                «Carril», en <768px), el disco de la persona va directo sobre él y puede ser
+            {/* `sytue-aro-carril`: cuando la barra es de color (en <768px), el disco de la persona va directo sobre él y puede ser
                 de su mismo tono. El aro lo pone tokens/appearance.css, que es quien sabe
                 cuándo la barra es de color. */}
             <Avatar
@@ -617,18 +614,6 @@ export function AccountMenu({ circular = false }: { circular?: boolean } = {}): 
             rotulo={(c) => t(`account.color.${c}`)}
             rotuloOrg={t('account.followOrg')}
             muestra={themeColorSwatch}
-            conOrg={conOrg}
-          />
-          {/* Y la forma, el tercer eje: «Marco», la de la casa, o «Carril»
-              (docs/design.md §1.0.1, «forma-marco»). */}
-          <SegmentadoDeEje
-            etiqueta={t('account.forma')}
-            valores={THEME_FORMAS}
-            elegido={formaChoice}
-            deLaOrg={orgForma}
-            elegir={setForma}
-            rotulo={(f) => t(`account.forma.${f}`)}
-            rotuloOrg={t('account.followOrg')}
             conOrg={conOrg}
           />
           <LanguageSelect />

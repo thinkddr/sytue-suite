@@ -13,6 +13,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 )
@@ -28,19 +29,17 @@ import (
 // La barra de la suite (`BarraSuite`) va FUERA del armazón, encima: la monta cada `main`
 // con `Montar`, así que el armazón empieza en y = 0 de lo que queda debajo.
 //
-// El panel crece por escalones con la ventana, como en la hoja: 280 hasta 1535, 336
-// (`2xl:w-96`) desde 1536 y 364 (`min-[1920px]:w-[26rem]`) desde 1920. Más ancho antes
-// dejaría el detalle en 640 px en un portátil de 1280.
+// El panel mide lo mismo en cualquier ventana, como `ResizablePanel` de la web, y la
+// persona lo cambia arrastrando su canto. Hasta el 2026-12-29 crecía por escalones (320,
+// 384 y 416), que eran los de la hoja antes de que el panel se pudiera arrastrar.
 const (
 	// Estrecho es el `md` de la hoja: por debajo, el menú es un cajón y la lista y el
 	// detalle se turnan la pantalla.
 	Estrecho float32 = 768
-	// AnchoPanelBase es `md:w-80`: 320 con el rem de 16.
-	AnchoPanelBase = 20 * tema.Rem
-	// AnchoPanel2XL es `2xl:w-96`, desde 1536.
-	AnchoPanel2XL = 24 * tema.Rem
-	// AnchoPanelAncho es `min-[1920px]:w-[26rem]`.
-	AnchoPanelAncho = 26 * tema.Rem
+	// AnchoPanel es el del panel de lista: los 280 de `useState(280)` en
+	// ResizablePanel.tsx y el pelo de 1 px del separador, que en la web va aparte y aquí es
+	// el filete del panel. El detalle empieza en el mismo píxel en las dos.
+	AnchoPanel = 280 + tema.Borde
 	// AnchoPanelMinimo es el ancho mínimo del panel de lista (180 px, como en la web).
 	AnchoPanelMinimo float32 = 180
 	// AnchoSeparadorPanel es el área de agarre del separador (6 px, como en la web); lo
@@ -52,17 +51,6 @@ const (
 	// del cajón en pantallas estrechas (56 px = 3,5 rem).
 	MargenCajonMovil float32 = 56
 )
-
-// AnchoPanel es el escalón que le toca al panel de lista con esa anchura de ventana.
-func AnchoPanel(ventana float32) float32 {
-	switch {
-	case ventana >= 1920:
-		return AnchoPanelAncho
-	case ventana >= 1536: // el `2xl` de la hoja, que va en px y no en el rem de la suite
-		return AnchoPanel2XL
-	}
-	return AnchoPanelBase
-}
 
 // MargenContenido es el `p-6` del contenido restringido.
 var MargenContenido = tema.Espacio(6)
@@ -104,7 +92,7 @@ type Armazon struct {
 	// AlVolver es el `onBack` de la barra móvil que pone el armazón: sin él, en
 	// estrecho y con el detalle abierto no hay botón de volver, como en la web.
 	AlVolver func()
-	// SinBarraMovil es para la app que en Carril lleva su propio botón del cajón dentro del
+	// SinBarraMovil es para la app que lleva su propio botón del cajón dentro del
 	// contenido, como el ERP (`#erp-cajon-boton`, «el único mando de navegación que hay
 	// por debajo de 768 px»): sin esto salían dos hamburguesas, la de la barra del
 	// armazón y la suya (visto en una ventana real el 2026-09-27).
@@ -115,7 +103,7 @@ type Armazon struct {
 	// (`display: none`). Con él, el Menu es SIEMPRE cajón, y conserva su fondo.
 	Carril fyne.CanvasObject
 	// AnchoPanelPersonalizado es el ancho manual del panel (si > 0).
-	// Si es 0, usa AnchoPanel(ventana) o el guardado en preferencias.
+	// Si es 0, usa AnchoPanel o el guardado en preferencias.
 	AnchoPanelPersonalizado float32
 	// ClavePreferenciaPanel es la clave en preferencias donde se persiste el ancho
 	// del panel (por ejemplo "sytue.mail.panel-width").
@@ -166,7 +154,7 @@ func (a *Armazon) anchoPanelActual() float32 {
 			}
 		}
 	}
-	return AnchoPanel(a.Size().Width)
+	return AnchoPanel
 }
 
 func (a *Armazon) anchoHoja() float32 {
@@ -208,7 +196,7 @@ func (a *Armazon) guardarAnchoPreferencia() {
 }
 
 func (a *Armazon) restablecerAnchoPanel() {
-	a.anchoPanel = AnchoPanel(a.Size().Width)
+	a.anchoPanel = AnchoPanel
 	a.AnchoPanelPersonalizado = 0
 	if a.ClavePreferenciaPanel != "" {
 		if p := fyne.CurrentApp().Preferences(); p != nil {
@@ -221,6 +209,7 @@ func (a *Armazon) restablecerAnchoPanel() {
 func (a *Armazon) separadorPanel() *Separador {
 	if a.separador == nil {
 		a.separador = nuevoSeparadorPanel(a)
+		DejarSubirTeclas(a.separador) // solo usa las flechas: las letras son de la app
 	}
 	return a.separador
 }
@@ -283,7 +272,7 @@ func (a *Armazon) moverCajonEnVivo() {
 	progreso := min(max((ancho+posX)/ancho, 0), 1)
 	desde := a.Menu.Position().Y // bajo la barra única, si la hay (colocarNavegacion)
 	a.Menu.Move(fyne.NewPos(posX, desde))
-	r.ponerFondoCajon(true, t.Width)
+	r.ponerFondoCajon(true)
 	r.colocarAdornosCajon(posX, desde, ancho, t.Height-desde+pieDelCajon(a), progreso, true)
 	a.refrescarFlotantes()
 }
@@ -628,7 +617,7 @@ func MedidaArmazon(a *Armazon) fyne.Size {
 		ancho += a.Menu.MinSize().Width
 	}
 	if a.Panel != nil {
-		ancho += AnchoPanelBase
+		ancho += AnchoPanel
 	}
 	return fyne.NewSize(ancho, 0)
 }
@@ -649,10 +638,7 @@ func (a *Armazon) CreateRenderer() fyne.WidgetRenderer {
 		sombraCajon: sombra,
 		base:        canvas.NewRectangle(color.NRGBA{}),
 		bordeCajon:  borde,
-		marco:       nuevoMarco(),
-		fondoCajon:  nuevoFondoMarco(),
 	}
-	r.fondoCajon.esconder()
 	a.r = r
 	if a.Panel != nil && a.Contenido != nil {
 		r.separador = a.separadorPanel()
@@ -672,19 +658,15 @@ type armazonRenderer struct {
 	// color sobre `neutral-50` (`nav.bg-sidebar` por debajo de 768, appearance.css).
 	base       *canvas.Rectangle
 	bordeCajon *canvas.Rectangle
-	fondoCajon *fondoMarco
-	// marco es la forma «Marco»: el color continuo detrás del menú y la hoja en la que
-	// van el panel y el contenido (ver marco.go). En Carril no se ve.
-	marco     *marco
-	separador *Separador
-	objetos   []fyne.CanvasObject
+	separador  *Separador
+	objetos    []fyne.CanvasObject
 }
 
-// rehacer compone el árbol visual en orden de profundidad: marco y hoja abajo, contenido
+// rehacer compone el árbol visual en orden de profundidad: el lienzo abajo, el contenido
 // en medio, y el cajón con su velo, sombra y filete por encima.
 func (r *armazonRenderer) rehacer() {
 	a := r.a
-	r.objetos = append([]fyne.CanvasObject{r.fondo}, r.marco.detras()...)
+	r.objetos = []fyne.CanvasObject{r.fondo}
 	if barra := a.barraMovil(); barra != nil {
 		r.objetos = append(r.objetos, barra)
 	}
@@ -699,76 +681,26 @@ func (r *armazonRenderer) rehacer() {
 		}
 		r.objetos = append(r.objetos, r.separador)
 	}
-	// Las máscaras de la hoja y su sombra, DESPUÉS de lo que va dentro de ella y antes
-	// del menú, que va fuera.
-	r.objetos = append(r.objetos, r.marco.delante()...)
 	if a.Carril != nil { // bajo el velo: el cajón abierto lo tapa, como en la web
 		r.objetos = append(r.objetos, a.Carril)
 	}
 	if a.Menu != nil {
-		r.objetos = append(r.objetos, r.velo, r.sombraCajon.Objeto(), r.base)
-		r.objetos = append(r.objetos, r.fondoCajon.objetos()...)
-		r.objetos = append(r.objetos, a.Menu, r.bordeCajon)
+		r.objetos = append(r.objetos, r.velo, r.sombraCajon.Objeto(), r.base, a.Menu, r.bordeCajon)
 	}
 }
 
-// separacionHoja es lo que la hoja de Marco se separa del borde de la ventana
-// (`--sytue-sheet-gap`): nada en Carril, y nada en estrecho, donde va a sangre.
-func (a *Armazon) separacionHoja(estrecha bool) float32 {
-	if estrecha || !tema.EsMarco() {
-		return 0
-	}
-	return tema.Forma("sheet-gap")
-}
-
-// colocarMarco pinta la forma Marco: el color continuo detrás de todo y la hoja desde
-// `x` —donde acaba el menú— hasta lo que se separa del borde. En Carril lo quita y deja
-// el lienzo de siempre. El menú deja ver el marco tanto fijo como en el cajón: en
-// este último, fondoCajon conserva ese mismo fondo por encima del velo.
-func (r *armazonRenderer) colocarMarco(t fyne.Size, x, arriba, separa float32, estrecha bool) {
-	enMarco := tema.EsMarco()
-	sinFondo := enMarco
-	if l := lateralEn(r.a.Menu); l != nil && l.SinFondo != sinFondo {
-		l.SinFondo = sinFondo
-		l.Refresh()
-	}
-	if !enMarco {
-		r.fondo.Show()
-		r.marco.esconder()
-		return
-	}
-	r.fondo.Hide()
+// ponerFondoCajon pone el suelo opaco bajo el menú, que en el traslúcido es un velo.
+func (r *armazonRenderer) ponerFondoCajon(conCajon bool) {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	hoja := fyne.NewSize(max(t.Width-x-separa, 0), max(t.Height-arriba-separa, 0))
-	if estrecha {
-		hoja.Height += pieDelCajon(r.a)
-	}
-	r.marco.colocar(fyne.NewPos(0, 0), t, fyne.NewPos(x, arriba), hoja, estrecha, v)
-}
-
-// ponerFondoCajon conserva la continuidad de Marco bajo el menú transparente. Sólo
-// pinta el tramo visible: al arrastrar, el color queda anclado a la ventana. Carril
-// mantiene su suelo opaco bajo el sidebar translúcido.
-func (r *armazonRenderer) ponerFondoCajon(conCajon bool, anchoVentana float32) {
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	enMarco := tema.EsMarco()
-	pos, tam := r.a.Menu.Position(), r.a.Menu.Size()
-	x := max(pos.X, 0)
-	visible := max(tam.Width+min(pos.X, 0), 0)
+	tam := r.a.Menu.Size()
 	pie := pieDelCajon(r.a)
 	if conCajon {
 		tam.Height += pie
 	}
-	if conCajon && enMarco && visible > 0 {
-		r.fondoCajon.pintarTramo(v, x, visible, anchoVentana)
-		r.fondoCajon.colocar(fyne.NewPos(x, pos.Y), fyne.NewSize(visible, tam.Height))
-	} else {
-		r.fondoCajon.esconder()
-	}
 	// Un carril opaco solo necesita la base para el pie: el menú de una app acaba donde sus
 	// mandos, y hasta el borde de la pantalla sigue su suelo.
 	suelo := tema.Color("sidebar-bg", v)
-	esconder(r.base, !conCajon || enMarco || (suelo.A == 0xff && pie == 0))
+	esconder(r.base, !conCajon || (suelo.A == 0xff && pie == 0))
 	if suelo.A != 0xff {
 		suelo = tema.Color("neutral-50", v)
 	}
@@ -798,17 +730,17 @@ func (r *armazonRenderer) Layout(t fyne.Size) {
 		a.detalleVisto = d
 		defer a.refrescarFlotantes()
 	}
-	// En Marco el panel y el contenido van en la HOJA, que se separa del borde derecho y
-	// del de abajo (el `margin` de `.sytue-sheet`) y, sin menú a su izquierda, también de ese.
-	// En estrecho llega al borde y conserva las cuatro esquinas.
-	separa := a.separacionHoja(estrecha)
-
 	esCajon := estrecha || a.Carril != nil
 	if !esCajon {
 		a.cerrarCajonEnAncho()
 	}
 	arriba := a.colocarBarraMovil(t, estrecha)
-	alto := max(t.Height-arriba-separa, 0)
+	if a.Size() != t {
+		// Avisado por la barra móvil, el montaje de la suite acaba de darle otro sitio, y ya
+		// se ha colocado en él: seguir con la medida vieja dejaba una franja vacía abajo.
+		return
+	}
+	alto := max(t.Height-arriba, 0)
 
 	// Con la barra única o cabecera limpia el armazón empieza arriba del todo y su barra ES
 	// la de la suite: el cajón y el velo arrancan DEBAJO de ella (`BAJO_LA_TOPBAR`).
@@ -816,9 +748,7 @@ func (r *armazonRenderer) Layout(t fyne.Size) {
 	if b, es := a.barraMovil().(*BarraMovil); es && (b.enSuite || b.ReservaDer > 0) {
 		desde = arriba
 	}
-	x := r.colocarNavegacion(t, separa, estrecha, esCajon, desde)
-
-	r.colocarMarco(t, x, arriba, separa, estrecha)
+	x := r.colocarNavegacion(t, estrecha, esCajon, desde)
 
 	verDetalle := a.Panel == nil || !estrecha || a.DetalleAbierto
 	x = r.colocarPanel(t, x, arriba, alto, estrecha, verDetalle)
@@ -826,7 +756,7 @@ func (r *armazonRenderer) Layout(t fyne.Size) {
 		return
 	}
 	esconder(a.Contenido, !verDetalle)
-	ancho := max(t.Width-x-separa, 0)
+	ancho := max(t.Width-x, 0)
 	if !a.Restringido {
 		a.Contenido.Move(fyne.NewPos(x, arriba))
 		a.Contenido.Resize(fyne.NewSize(ancho, alto))
@@ -958,9 +888,9 @@ func (r *armazonRenderer) colocarPanel(t fyne.Size, x, arriba, alto float32, est
 
 // colocarNavegacion pone el carril de iconos y el menú —fijo a la izquierda o cajón sobre
 // su velo— y devuelve dónde empieza lo que va a su derecha.
-func (r *armazonRenderer) colocarNavegacion(t fyne.Size, separa float32, estrecha, esCajon bool, desde float32) float32 {
+func (r *armazonRenderer) colocarNavegacion(t fyne.Size, estrecha, esCajon bool, desde float32) float32 {
 	a := r.a
-	x := separa
+	x := float32(0)
 	if a.Carril != nil {
 		esconder(a.Carril, estrecha)
 		if !estrecha {
@@ -988,7 +918,7 @@ func (r *armazonRenderer) colocarNavegacion(t fyne.Size, separa float32, estrech
 		a.Menu.Move(fyne.NewPos(posX, desde))
 		a.Menu.Resize(fyne.NewSize(ancho, t.Height-desde))
 	}
-	r.ponerFondoCajon(conCajon, t.Width)
+	r.ponerFondoCajon(conCajon)
 	progreso := float32(0)
 	if conCajon && ancho > 0 {
 		progreso = min(max((ancho+posX)/ancho, 0), 1)
@@ -1055,4 +985,50 @@ func (r *armazonRenderer) Refresh() {
 		r.separador.Refresh()
 	}
 	r.Layout(r.a.Size())
+}
+
+// armazonEn busca un Armazon dentro de `o`, bajando por los contenedores. Lo usa
+// `BarraSuite.Montar` para saber si la app trae el suyo.
+//
+// ponytail: baja por contenedores y desplazamientos, no por los hijos de un widget
+// propio. Las nueve apps con armazón lo cuelgan de un contenedor de la raíz.
+func armazonEn(o fyne.CanvasObject) *Armazon {
+	if o == nil || !o.Visible() {
+		return nil
+	}
+	switch v := o.(type) {
+	case *Armazon:
+		return v
+	case *raizGestos:
+		return armazonEn(v.content)
+	case *listaActualizable:
+		return armazonEn(v.content)
+	case *fyne.Container:
+		for _, h := range v.Objects {
+			if a := armazonEn(h); a != nil {
+				return a
+			}
+		}
+	case *container.Scroll:
+		return armazonEn(v.Content)
+	}
+	return nil
+}
+
+// lateralEn busca el menú lateral de la suite dentro de lo que una app cuelga como
+// menú del armazón: a veces es el `Lateral` y a veces va dentro de un desplazamiento.
+func lateralEn(o fyne.CanvasObject) *Lateral {
+	switch v := o.(type) {
+	case *Lateral:
+		return v
+	case *fyne.Container:
+		for _, h := range v.Objects {
+			if l := lateralEn(h); l != nil {
+				return l
+			}
+		}
+	case *container.Scroll:
+		return lateralEn(v.Content)
+	}
+	return nil
 }

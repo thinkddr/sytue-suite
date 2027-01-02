@@ -38,6 +38,7 @@ import {
 } from '@sytue/ui';
 import { formatDateTime, translate, type Locale } from '@sytue/i18n';
 import { driveFileUrl } from '@sytue/config';
+import { AvisoIACifrada } from '@sytue/shell/vault';
 import {
   anyadirAlAlbum,
   crearAlbum,
@@ -57,6 +58,7 @@ import {
 import { girada } from '../editor/ajustes.js';
 import { saltoVisor, type PosicionVisor } from '../lib/posicionVisor.js';
 import { accionDelVisor, gruposDeAtajos } from '../lib/atajos.js';
+import { descargar, descargarBlob } from '../lib/descargar.js';
 import {
   conEtiqueta,
   conPropuestas,
@@ -66,6 +68,7 @@ import {
 } from '../lib/etiquetas.js';
 import {
   copiarImagen,
+  imagenParaIA,
   nombreReducido,
   REDUCIDAS,
   reducir,
@@ -75,6 +78,7 @@ import { megapixeles, tipoDeFoto, useToma } from '../lib/fichaDeFoto.js';
 import { textoDeToma } from '../lib/toma.js';
 import { ordenDelPase, siguienteDelPase } from '../lib/pase.js';
 import { RecetasEnLote, type RecetaCambiada } from '../lib/recetasEnLote.js';
+import { Marcable } from './MenuDeOpciones.js';
 import { SEGUNDOS_PASE, useVista, type Pase } from '../lib/vista.js';
 import { CAMPO_TACTIL } from '../lib/tactil.js';
 import { RUTA, rutaDelEditor } from '../lib/ruta.js';
@@ -148,19 +152,6 @@ function irAlAncla(img: HTMLElement | null, c: HTMLElement | null): void {
 }
 
 /**
- * Descarga por un enlace efímero. La exportación trae su nombre en `Content-Disposition`;
- * una variante o una foto descifrada en memoria no, y hay que dárselo.
- */
-export function descargar(url: string, nombre = ''): void {
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = nombre;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-}
-
-/**
  * LA FICHA SE PUEDE ESTIRAR, Y SE RECUERDA.
  *
  * Nacía con 18rem —252 px— y dentro hay una descripción escrita por el asistente
@@ -185,17 +176,11 @@ export function leerMedida({ clave, min, max, defecto }: typeof FICHA_ANCHO): nu
   return Number.isFinite(n) && n > 0 ? Math.min(Math.max(n, min), max) : defecto;
 }
 
-/** Descarga algo que ya está en memoria y suelta su URL cuando el navegador la ha leído. */
-export function descargarBlob(blob: Blob, nombre: string): void {
-  const url = URL.createObjectURL(blob);
-  descargar(url, nombre);
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
-
 /**
  * De dónde sale una foto que el servidor no puede ver (la galería cifrada). Con ella, el
- * visor no pide nada fuera del dispositivo y esconde lo que necesita al servidor: girar,
- * describir, las parecidas y preguntar.
+ * visor no pide nada fuera del dispositivo por su cuenta y esconde lo que necesita al
+ * servidor: girar, describir y las parecidas. Preguntar está: lo manda la persona, con la
+ * foto reducida y el aviso de que sale del cifrado (ADR 0098).
  */
 export interface FuentePrivada {
   /** La foto descifrada en memoria; sin ella, aún se está descifrando. */
@@ -870,54 +855,69 @@ export function Visor({
                   </IconButton>
                 )}
               >
-                {privada ? (
-                  <>
-                    <MenuItem
-                      icon={<Icon name="plus" size={16} />}
-                      onClick={() => privada.onNuevoAlbum(ref.current)}
-                    >
-                      {t('gallery.encrypted.newAlbum')}
-                    </MenuItem>
-                    {privada.albumes.length > 0 ? <MenuSeparator /> : null}
-                    {privada.albumes.map((a) => (
-                      <Marcable
-                        key={a.id}
-                        puesta={a.dentro}
-                        onClick={() => privada.onAlbum(a.id, !a.dentro)}
+                {(cerrar) =>
+                  privada ? (
+                    <>
+                      <MenuItem
+                        icon={<Icon name="plus" size={16} />}
+                        onClick={() => {
+                          cerrar();
+                          privada.onNuevoAlbum(ref.current);
+                        }}
                       >
-                        {a.titulo}
-                      </Marcable>
-                    ))}
-                  </>
-                ) : (
-                  <>
-                    <MenuItem
-                      icon={<Icon name="plus" size={16} />}
-                      onClick={() => void anyadirAUnoNuevo()}
-                    >
-                      {t('gallery.newAlbum')}
-                    </MenuItem>
-                    {deMenu.estado || deMenu.albumes?.length ? <MenuSeparator /> : null}
-                    {deMenu.estado ? (
-                      <EstadoDeAlbumes
-                        t={t}
-                        locale={locale}
-                        estado={deMenu.estado}
-                        alReintentar={deMenu.cargar}
-                      />
-                    ) : null}
-                    {(deMenu.albumes ?? []).map((a) => (
-                      <MenuItem key={a.id} onClick={() => void anyadir(a)}>
-                        {a.compartidoPor ? `${a.title} · ${a.compartidoPor}` : a.title}
+                        {t('gallery.encrypted.newAlbum')}
                       </MenuItem>
-                    ))}
-                  </>
-                )}
+                      {privada.albumes.length > 0 ? <MenuSeparator /> : null}
+                      {privada.albumes.map((a) => (
+                        <Marcable
+                          key={a.id}
+                          puesta={a.dentro}
+                          onClick={() => privada.onAlbum(a.id, !a.dentro)}
+                        >
+                          {a.titulo}
+                        </Marcable>
+                      ))}
+                    </>
+                  ) : (
+                    <>
+                      <MenuItem
+                        icon={<Icon name="plus" size={16} />}
+                        onClick={() => {
+                          cerrar();
+                          void anyadirAUnoNuevo();
+                        }}
+                      >
+                        {t('gallery.newAlbum')}
+                      </MenuItem>
+                      {deMenu.estado || deMenu.albumes?.length ? <MenuSeparator /> : null}
+                      {deMenu.estado ? (
+                        <EstadoDeAlbumes
+                          t={t}
+                          locale={locale}
+                          estado={deMenu.estado}
+                          alReintentar={deMenu.cargar}
+                        />
+                      ) : null}
+                      {(deMenu.albumes ?? []).map((a) => (
+                        <MenuItem
+                          key={a.id}
+                          onClick={() => {
+                            cerrar();
+                            void anyadir(a);
+                          }}
+                        >
+                          {a.compartidoPor ? `${a.title} · ${a.compartidoPor}` : a.title}
+                        </MenuItem>
+                      ))}
+                    </>
+                  )
+                }
               </Dropdown>
               {/* Descargar en el formato que haga falta: JPEG para compartir, PNG sin
               pérdida para seguir editando fuera. La receta se aplica en el servidor
               con las mismas fórmulas que la vista previa. */}
               <Dropdown
+                cierraAlElegir
                 label={t('viewer.download')}
                 align="end"
                 trigger={(props) => (
@@ -1051,6 +1051,7 @@ export function Visor({
                 <Icon name="info" />
               </IconButton>
               <Dropdown
+                cierraAlElegir
                 label={t('viewer.canvasBackground')}
                 align="end"
                 trigger={(props) => (
@@ -1297,7 +1298,7 @@ export function Visor({
                 {privada ? (
                   <p class="text-text-muted flex items-start gap-2 text-xs">
                     <Icon name="lock" size={14} class="mt-0.5 shrink-0" />
-                    {t('gallery.encrypted.note')}
+                    {t('viewer.encryptedNote')}
                   </p>
                 ) : null}
                 {/* Sección destacada: Descripción y etiquetas (Sytue AI) */}
@@ -1445,7 +1446,15 @@ export function Visor({
                   ))}
                 </dl>
 
-                {privada ? null : <PreguntarPorLaFoto key={foto.id} id={foto.id} t={t} />}
+                {privada && !privada.original ? null : (
+                  <PreguntarPorLaFoto
+                    key={foto.id}
+                    id={foto.id}
+                    original={privada?.original}
+                    locale={locale}
+                    t={t}
+                  />
+                )}
               </aside>
             </>
           ) : null}
@@ -1468,24 +1477,6 @@ export function Visor({
         {posicion && onIr ? ` ${t('viewer.shortcutsJump')}` : null}
       </p>
     </dialog>
-  );
-}
-
-/** Una opción de un menú que está puesta o no. */
-export function Marcable({
-  puesta,
-  onClick,
-  children,
-}: {
-  puesta: boolean;
-  onClick: () => void;
-  children: ComponentChildren;
-}): JSX.Element {
-  return (
-    <MenuItem role="menuitemcheckbox" aria-checked={puesta} onClick={onClick}>
-      <span class="min-w-0 flex-1 truncate">{children}</span>
-      <Icon name="check" size={14} class={cx('text-primary shrink-0', !puesta && 'invisible')} />
-    </MenuItem>
   );
 }
 
@@ -1634,7 +1625,18 @@ function EtiquetasDeLaFoto({
  * es como se hace una pregunta; con un `onClick` habría que reimplementar esa
  * tecla, y peor.
  */
-function PreguntarPorLaFoto({ id, t }: { id: string; t: ReturnType<typeof useT> }): JSX.Element {
+function PreguntarPorLaFoto({
+  id,
+  original,
+  locale,
+  t,
+}: {
+  id: string;
+  /** La foto descifrada, si es de la bóveda: el servidor no puede abrirla por su id. */
+  original?: Blob | undefined;
+  locale: Locale;
+  t: ReturnType<typeof useT>;
+}): JSX.Element {
   const campo = useId();
   const [pregunta, setPregunta] = useState('');
   const [respuesta, setRespuesta] = useState('');
@@ -1647,7 +1649,8 @@ function PreguntarPorLaFoto({ id, t }: { id: string; t: ReturnType<typeof useT> 
     setPensando(true);
     setRespuesta('');
     try {
-      setRespuesta(await preguntarFoto(id, texto));
+      const foto = original ? { imagen: await imagenParaIA(original) } : { id };
+      setRespuesta(await preguntarFoto(foto, texto));
     } catch (err) {
       setRespuesta(
         String(err).includes('ai_not_configured')
@@ -1682,6 +1685,7 @@ function PreguntarPorLaFoto({ id, t }: { id: string; t: ReturnType<typeof useT> 
         {pensando ? t('viewer.describing') : respuesta}
       </p>
       <p class="text-text-muted mt-2 text-xs">{t('viewer.askNotSaved')}</p>
+      {original ? <AvisoIACifrada locale={locale} class="mt-2" /> : null}
     </form>
   );
 }

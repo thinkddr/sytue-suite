@@ -30,6 +30,7 @@ import {
   useToast,
 } from '@sytue/ui';
 import type { Locale } from '@sytue/i18n';
+import { useSesionCaida } from '@sytue/shell';
 import { useT, type ConsoleMessageKey as MessageKey, type T } from '../i18n/index.js';
 import { r } from '../lib/rutas.js';
 
@@ -201,6 +202,7 @@ function Aviso({ codigo, t }: { codigo: number; t: T }): JSX.Element {
 
 function Cola({ servicio, locale, t }: { servicio: Servicio; locale: Locale; t: T }): JSX.Element {
   const toast = useToast();
+  const sesion = useSesionCaida({ locale, enOtraPestana: false });
   const [estado, setEstado] = useState<Estado>('open');
   const [filas, setFilas] = useState<Fila[] | number | null>(null);
   const [vuelta, setVuelta] = useState(0);
@@ -220,12 +222,17 @@ function Cola({ servicio, locale, t }: { servicio: Servicio; locale: Locale; t: 
   async function aplicar(): Promise<void> {
     if (!pendiente) return;
     setEnviando(true);
+    let cerrar = true;
     try {
-      const res = await fetch(resolverRuta(servicio, pendiente.fila.id), {
+      const res = await sesion.mandar(resolverRuta(servicio, pendiente.fila.id), {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ action: pendiente.accion }),
       });
+      if (!res) {
+        cerrar = false;
+        return;
+      }
       toast.notify(
         res.ok
           ? { title: t('mod.toast.done'), tone: 'success' }
@@ -235,8 +242,10 @@ function Cola({ servicio, locale, t }: { servicio: Servicio; locale: Locale; t: 
       toast.notify({ title: t('mod.toast.failed'), tone: 'danger' });
     } finally {
       setEnviando(false);
-      setPendiente(null);
-      setVuelta((n) => n + 1);
+      if (cerrar) {
+        setPendiente(null);
+        setVuelta((n) => n + 1);
+      }
     }
   }
 
@@ -312,7 +321,10 @@ function Cola({ servicio, locale, t }: { servicio: Servicio; locale: Locale; t: 
                         <Button
                           key={a}
                           variant={a === 'dismiss' || a === 'dismissed' ? 'secondary' : 'danger'}
-                          onClick={() => setPendiente({ fila: f, accion: a })}
+                          onClick={() => {
+                            sesion.olvidar();
+                            setPendiente({ fila: f, accion: a });
+                          }}
                         >
                           {rotulo(a)}
                         </Button>
@@ -335,7 +347,10 @@ function Cola({ servicio, locale, t }: { servicio: Servicio; locale: Locale; t: 
       </CardBody>
       <ConfirmDialog
         open={pendiente !== null}
-        onClose={() => setPendiente(null)}
+        onClose={() => {
+          sesion.olvidar();
+          setPendiente(null);
+        }}
         onConfirm={() => void aplicar()}
         title={t('mod.confirm.title', { action: pendiente ? rotulo(pendiente.accion) : '' })}
         confirmLabel={pendiente ? rotulo(pendiente.accion) : ''}
@@ -343,6 +358,7 @@ function Cola({ servicio, locale, t }: { servicio: Servicio; locale: Locale; t: 
         confirmDisabled={enviando}
       >
         <p class="sy-hint">{t('mod.confirm.body', { org: pendiente?.fila.org ?? '' })}</p>
+        {sesion.aviso}
       </ConfirmDialog>
     </Card>
   );

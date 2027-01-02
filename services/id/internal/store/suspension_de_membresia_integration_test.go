@@ -25,6 +25,7 @@ import (
 //
 // Sin ver en rojo: necesita Postgres, que en este entorno no hay.
 func TestLa0138MarcaLasCuentasYaBloqueadas(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st, ctx := store.New(h.Pool), context.Background()
 	conn, err := pgx.Connect(ctx, h.DSN)

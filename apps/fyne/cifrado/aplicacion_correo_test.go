@@ -180,6 +180,7 @@ func (p *puertaCorreoFalsa) IniciarVaciando(ctx context.Context) {
 	p.vida, p.vaciando = ctx, true
 }
 func (p *puertaCorreoFalsa) NotificarClave() { p.notificaciones++ }
+func (p *puertaCorreoFalsa) CancelarEspera() {}
 func (p *puertaCorreoFalsa) Cerrar()         { p.cerrada = true }
 
 type recursosCorreoFalsos struct {

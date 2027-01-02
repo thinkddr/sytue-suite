@@ -1,0 +1,2252 @@
+{
+ "nuevos": {
+  "cuadrado": {
+   "nombre": "",
+   "radio": 0.03,
+   "dureza": 1,
+   "punta": {
+    "params": {
+     "cuadrada": 1
+    }
+   }
+  },
+  "imagen": {
+   "nombre": "",
+   "radio": 0.05,
+   "dureza": 1,
+   "punta": {
+    "params": {
+     "separa": 0.25
+    }
+   }
+  },
+  "redondo": {
+   "nombre": "",
+   "radio": 0.03,
+   "dureza": 0,
+   "punta": {}
+  }
+ },
+ "partida": [
+  {
+   "id": "c1",
+   "nombre": "Mis pinceles",
+   "creada": 300,
+   "pinceles": [
+    {
+     "id": "a",
+     "nombre": "Uno",
+     "radio": 0.03,
+     "dureza": 0.5,
+     "punta": {}
+    },
+    {
+     "id": "b",
+     "nombre": "Dos",
+     "radio": 0.03,
+     "dureza": 0.5,
+     "punta": {
+      "params": {
+       "separa": 0.2
+      },
+      "dibujos": [
+       {
+        "serie": "tiza"
+       }
+      ]
+     },
+     "mezcla": "multiplicar",
+     "con": "borrar"
+    },
+    {
+     "id": "c",
+     "nombre": "Tres",
+     "radio": 0.03,
+     "dureza": 0.5,
+     "punta": {}
+    }
+   ]
+  },
+  {
+   "id": "c2",
+   "nombre": "Árboles",
+   "creada": 100,
+   "pinceles": [
+    {
+     "id": "d",
+     "nombre": "Hoja",
+     "radio": 0.03,
+     "dureza": 0.5,
+     "punta": {}
+    }
+   ]
+  },
+  {
+   "id": "c3",
+   "nombre": "nubes",
+   "creada": 200,
+   "pinceles": []
+  }
+ ],
+ "leidas": [
+  {
+   "que": "nada guardado",
+   "guardada": null,
+   "queda": []
+  },
+  {
+   "que": "lo que no es una lista",
+   "guardada": {
+    "a": 1
+   },
+   "queda": []
+  },
+  {
+   "que": "una entera",
+   "guardada": [
+    {
+     "id": "c1",
+     "nombre": "Mis pinceles",
+     "creada": 300,
+     "pinceles": [
+      {
+       "id": "a",
+       "nombre": "Uno",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "id": "b",
+       "nombre": "Dos",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {
+        "dibujos": [
+         {
+          "serie": "tiza"
+         }
+        ],
+        "params": {
+         "separa": 0.2
+        }
+       },
+       "mezcla": "multiplicar",
+       "con": "borrar"
+      },
+      {
+       "id": "c",
+       "nombre": "Tres",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "nombre": "Árboles",
+     "creada": 100,
+     "pinceles": [
+      {
+       "id": "d",
+       "nombre": "Hoja",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c3",
+     "nombre": "nubes",
+     "creada": 200,
+     "pinceles": []
+    }
+   ],
+   "queda": [
+    {
+     "id": "c1",
+     "nombre": "Mis pinceles",
+     "creada": 300,
+     "pinceles": [
+      {
+       "id": "a",
+       "nombre": "Uno",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "id": "b",
+       "nombre": "Dos",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {
+        "params": {
+         "separa": 0.2
+        },
+        "dibujos": [
+         {
+          "serie": "tiza"
+         }
+        ]
+       },
+       "mezcla": "multiplicar",
+       "con": "borrar"
+      },
+      {
+       "id": "c",
+       "nombre": "Tres",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "nombre": "Árboles",
+     "creada": 100,
+     "pinceles": [
+      {
+       "id": "d",
+       "nombre": "Hoja",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c3",
+     "nombre": "nubes",
+     "creada": 200,
+     "pinceles": []
+    }
+   ]
+  },
+  {
+   "que": "lo que no se entiende, fuera",
+   "guardada": [
+    {
+     "id": "",
+     "nombre": "Sin id"
+    },
+    {
+     "id": "x",
+     "nombre": "  "
+    },
+    {
+     "id": "y",
+     "nombre": " Con\ttabulador "
+    },
+    {
+     "id": "y",
+     "nombre": "Repetida"
+    },
+    {
+     "id": "z",
+     "nombre": "Con de todo",
+     "creada": 5,
+     "pinceles": [
+      {
+       "id": "bien",
+       "nombre": "Bien",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "nombre": "sin id",
+       "punta": {}
+      },
+      {
+       "id": "mal",
+       "nombre": "Mal",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {
+        "params": {
+         "nada": 1
+        }
+       }
+      },
+      {
+       "id": "lejos",
+       "nombre": "Se sale",
+       "radio": 9,
+       "dureza": -2,
+       "punta": {},
+       "mezcla": "inventada",
+       "con": "nada"
+      },
+      {
+       "id": "pelado",
+       "nombre": "Pelado"
+      }
+     ]
+    }
+   ],
+   "queda": [
+    {
+     "id": "y",
+     "nombre": "Con tabulador",
+     "creada": 0,
+     "pinceles": []
+    },
+    {
+     "id": "z",
+     "nombre": "Con de todo",
+     "creada": 5,
+     "pinceles": [
+      {
+       "id": "bien",
+       "nombre": "Bien",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "id": "lejos",
+       "nombre": "Se sale",
+       "radio": 0.5,
+       "dureza": 0,
+       "punta": {}
+      },
+      {
+       "id": "pelado",
+       "nombre": "Pelado",
+       "radio": 0.0005,
+       "dureza": 0,
+       "punta": {}
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "ordenes": [
+  {
+   "que": "una clase nueva",
+   "orden": "conClase",
+   "nombre": "Tinta",
+   "queda": [
+    {
+     "id": "c1",
+     "nombre": "Mis pinceles",
+     "creada": 300,
+     "pinceles": [
+      {
+       "id": "a",
+       "nombre": "Uno",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "id": "b",
+       "nombre": "Dos",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {
+        "params": {
+         "separa": 0.2
+        },
+        "dibujos": [
+         {
+          "serie": "tiza"
+         }
+        ]
+       },
+       "mezcla": "multiplicar",
+       "con": "borrar"
+      },
+      {
+       "id": "c",
+       "nombre": "Tres",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "nombre": "Árboles",
+     "creada": 100,
+     "pinceles": [
+      {
+       "id": "d",
+       "nombre": "Hoja",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c3",
+     "nombre": "nubes",
+     "creada": 200,
+     "pinceles": []
+    },
+    {
+     "id": "c9",
+     "nombre": "Tinta",
+     "creada": 900,
+     "pinceles": []
+    }
+   ]
+  },
+  {
+   "que": "otra con un nombre que ya está",
+   "orden": "conClase",
+   "nombre": "Árboles",
+   "queda": [
+    {
+     "id": "c1",
+     "nombre": "Mis pinceles",
+     "creada": 300,
+     "pinceles": [
+      {
+       "id": "a",
+       "nombre": "Uno",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "id": "b",
+       "nombre": "Dos",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {
+        "params": {
+         "separa": 0.2
+        },
+        "dibujos": [
+         {
+          "serie": "tiza"
+         }
+        ]
+       },
+       "mezcla": "multiplicar",
+       "con": "borrar"
+      },
+      {
+       "id": "c",
+       "nombre": "Tres",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "nombre": "Árboles",
+     "creada": 100,
+     "pinceles": [
+      {
+       "id": "d",
+       "nombre": "Hoja",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c3",
+     "nombre": "nubes",
+     "creada": 200,
+     "pinceles": []
+    },
+    {
+     "id": "c9",
+     "nombre": "Árboles 2",
+     "creada": 900,
+     "pinceles": []
+    }
+   ]
+  },
+  {
+   "que": "sin nombre no hay clase",
+   "orden": "conClase",
+   "nombre": "   ",
+   "queda": [
+    {
+     "id": "c1",
+     "nombre": "Mis pinceles",
+     "creada": 300,
+     "pinceles": [
+      {
+       "id": "a",
+       "nombre": "Uno",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "id": "b",
+       "nombre": "Dos",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {
+        "params": {
+         "separa": 0.2
+        },
+        "dibujos": [
+         {
+          "serie": "tiza"
+         }
+        ]
+       },
+       "mezcla": "multiplicar",
+       "con": "borrar"
+      },
+      {
+       "id": "c",
+       "nombre": "Tres",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "nombre": "Árboles",
+     "creada": 100,
+     "pinceles": [
+      {
+       "id": "d",
+       "nombre": "Hoja",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c3",
+     "nombre": "nubes",
+     "creada": 200,
+     "pinceles": []
+    }
+   ]
+  },
+  {
+   "que": "cambiarle el nombre",
+   "orden": "renombrada",
+   "nombre": "Bosque",
+   "clase": "c2",
+   "queda": [
+    {
+     "id": "c1",
+     "nombre": "Mis pinceles",
+     "creada": 300,
+     "pinceles": [
+      {
+       "id": "a",
+       "nombre": "Uno",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "id": "b",
+       "nombre": "Dos",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {
+        "params": {
+         "separa": 0.2
+        },
+        "dibujos": [
+         {
+          "serie": "tiza"
+         }
+        ]
+       },
+       "mezcla": "multiplicar",
+       "con": "borrar"
+      },
+      {
+       "id": "c",
+       "nombre": "Tres",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "nombre": "Bosque",
+     "creada": 100,
+     "pinceles": [
+      {
+       "id": "d",
+       "nombre": "Hoja",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c3",
+     "nombre": "nubes",
+     "creada": 200,
+     "pinceles": []
+    }
+   ]
+  },
+  {
+   "que": "ponerle el de otra",
+   "orden": "renombrada",
+   "nombre": "nubes",
+   "clase": "c2",
+   "queda": [
+    {
+     "id": "c1",
+     "nombre": "Mis pinceles",
+     "creada": 300,
+     "pinceles": [
+      {
+       "id": "a",
+       "nombre": "Uno",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "id": "b",
+       "nombre": "Dos",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {
+        "params": {
+         "separa": 0.2
+        },
+        "dibujos": [
+         {
+          "serie": "tiza"
+         }
+        ]
+       },
+       "mezcla": "multiplicar",
+       "con": "borrar"
+      },
+      {
+       "id": "c",
+       "nombre": "Tres",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "nombre": "nubes 2",
+     "creada": 100,
+     "pinceles": [
+      {
+       "id": "d",
+       "nombre": "Hoja",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c3",
+     "nombre": "nubes",
+     "creada": 200,
+     "pinceles": []
+    }
+   ]
+  },
+  {
+   "que": "dejarle el suyo",
+   "orden": "renombrada",
+   "nombre": "Árboles",
+   "clase": "c2",
+   "queda": [
+    {
+     "id": "c1",
+     "nombre": "Mis pinceles",
+     "creada": 300,
+     "pinceles": [
+      {
+       "id": "a",
+       "nombre": "Uno",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "id": "b",
+       "nombre": "Dos",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {
+        "params": {
+         "separa": 0.2
+        },
+        "dibujos": [
+         {
+          "serie": "tiza"
+         }
+        ]
+       },
+       "mezcla": "multiplicar",
+       "con": "borrar"
+      },
+      {
+       "id": "c",
+       "nombre": "Tres",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "nombre": "Árboles",
+     "creada": 100,
+     "pinceles": [
+      {
+       "id": "d",
+       "nombre": "Hoja",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c3",
+     "nombre": "nubes",
+     "creada": 200,
+     "pinceles": []
+    }
+   ]
+  },
+  {
+   "que": "quitarle el nombre no se puede",
+   "orden": "renombrada",
+   "nombre": " ",
+   "clase": "c2",
+   "queda": [
+    {
+     "id": "c1",
+     "nombre": "Mis pinceles",
+     "creada": 300,
+     "pinceles": [
+      {
+       "id": "a",
+       "nombre": "Uno",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "id": "b",
+       "nombre": "Dos",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {
+        "params": {
+         "separa": 0.2
+        },
+        "dibujos": [
+         {
+          "serie": "tiza"
+         }
+        ]
+       },
+       "mezcla": "multiplicar",
+       "con": "borrar"
+      },
+      {
+       "id": "c",
+       "nombre": "Tres",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "nombre": "Árboles",
+     "creada": 100,
+     "pinceles": [
+      {
+       "id": "d",
+       "nombre": "Hoja",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c3",
+     "nombre": "nubes",
+     "creada": 200,
+     "pinceles": []
+    }
+   ]
+  },
+  {
+   "que": "una detrás de otra",
+   "orden": "conClase",
+   "nombre": "Mis pinceles",
+   "tras": "c1",
+   "queda": [
+    {
+     "id": "c1",
+     "nombre": "Mis pinceles",
+     "creada": 300,
+     "pinceles": [
+      {
+       "id": "a",
+       "nombre": "Uno",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "id": "b",
+       "nombre": "Dos",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {
+        "params": {
+         "separa": 0.2
+        },
+        "dibujos": [
+         {
+          "serie": "tiza"
+         }
+        ]
+       },
+       "mezcla": "multiplicar",
+       "con": "borrar"
+      },
+      {
+       "id": "c",
+       "nombre": "Tres",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c9",
+     "nombre": "Mis pinceles 2",
+     "creada": 900,
+     "pinceles": []
+    },
+    {
+     "id": "c2",
+     "nombre": "Árboles",
+     "creada": 100,
+     "pinceles": [
+      {
+       "id": "d",
+       "nombre": "Hoja",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c3",
+     "nombre": "nubes",
+     "creada": 200,
+     "pinceles": []
+    }
+   ]
+  },
+  {
+   "que": "detrás de la que no está: al final",
+   "orden": "conClase",
+   "nombre": "Tinta",
+   "tras": "c7",
+   "queda": [
+    {
+     "id": "c1",
+     "nombre": "Mis pinceles",
+     "creada": 300,
+     "pinceles": [
+      {
+       "id": "a",
+       "nombre": "Uno",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "id": "b",
+       "nombre": "Dos",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {
+        "params": {
+         "separa": 0.2
+        },
+        "dibujos": [
+         {
+          "serie": "tiza"
+         }
+        ]
+       },
+       "mezcla": "multiplicar",
+       "con": "borrar"
+      },
+      {
+       "id": "c",
+       "nombre": "Tres",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "nombre": "Árboles",
+     "creada": 100,
+     "pinceles": [
+      {
+       "id": "d",
+       "nombre": "Hoja",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c3",
+     "nombre": "nubes",
+     "creada": 200,
+     "pinceles": []
+    },
+    {
+     "id": "c9",
+     "nombre": "Tinta",
+     "creada": 900,
+     "pinceles": []
+    }
+   ]
+  },
+  {
+   "que": "quitarla",
+   "orden": "sinClase",
+   "clase": "c1",
+   "queda": [
+    {
+     "id": "c2",
+     "nombre": "Árboles",
+     "creada": 100,
+     "pinceles": [
+      {
+       "id": "d",
+       "nombre": "Hoja",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c3",
+     "nombre": "nubes",
+     "creada": 200,
+     "pinceles": []
+    }
+   ]
+  },
+  {
+   "que": "por nombre",
+   "orden": "porNombre",
+   "queda": [
+    {
+     "id": "c2",
+     "nombre": "Árboles",
+     "creada": 100,
+     "pinceles": [
+      {
+       "id": "d",
+       "nombre": "Hoja",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c1",
+     "nombre": "Mis pinceles",
+     "creada": 300,
+     "pinceles": [
+      {
+       "id": "a",
+       "nombre": "Uno",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "id": "b",
+       "nombre": "Dos",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {
+        "params": {
+         "separa": 0.2
+        },
+        "dibujos": [
+         {
+          "serie": "tiza"
+         }
+        ]
+       },
+       "mezcla": "multiplicar",
+       "con": "borrar"
+      },
+      {
+       "id": "c",
+       "nombre": "Tres",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c3",
+     "nombre": "nubes",
+     "creada": 200,
+     "pinceles": []
+    }
+   ]
+  },
+  {
+   "que": "por fecha",
+   "orden": "porFecha",
+   "queda": [
+    {
+     "id": "c2",
+     "nombre": "Árboles",
+     "creada": 100,
+     "pinceles": [
+      {
+       "id": "d",
+       "nombre": "Hoja",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c3",
+     "nombre": "nubes",
+     "creada": 200,
+     "pinceles": []
+    },
+    {
+     "id": "c1",
+     "nombre": "Mis pinceles",
+     "creada": 300,
+     "pinceles": [
+      {
+       "id": "a",
+       "nombre": "Uno",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "id": "b",
+       "nombre": "Dos",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {
+        "params": {
+         "separa": 0.2
+        },
+        "dibujos": [
+         {
+          "serie": "tiza"
+         }
+        ]
+       },
+       "mezcla": "multiplicar",
+       "con": "borrar"
+      },
+      {
+       "id": "c",
+       "nombre": "Tres",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "que": "dos detrás de uno",
+   "orden": "conPinceles",
+   "clase": "c1",
+   "tras": "a",
+   "pincel": {
+    "nombre": "  Nuevo ",
+    "radio": 0.2,
+    "dureza": 1,
+    "punta": {
+     "params": {
+      "cuadrada": 1
+     }
+    }
+   },
+   "queda": [
+    {
+     "id": "c1",
+     "nombre": "Mis pinceles",
+     "creada": 300,
+     "pinceles": [
+      {
+       "id": "a",
+       "nombre": "Uno",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "id": "n1",
+       "nombre": "  Nuevo ",
+       "radio": 0.2,
+       "dureza": 1,
+       "punta": {
+        "params": {
+         "cuadrada": 1
+        }
+       }
+      },
+      {
+       "id": "n2",
+       "nombre": "  Nuevo ",
+       "radio": 0.2,
+       "dureza": 1,
+       "punta": {
+        "params": {
+         "cuadrada": 1
+        }
+       }
+      },
+      {
+       "id": "b",
+       "nombre": "Dos",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {
+        "params": {
+         "separa": 0.2
+        },
+        "dibujos": [
+         {
+          "serie": "tiza"
+         }
+        ]
+       },
+       "mezcla": "multiplicar",
+       "con": "borrar"
+      },
+      {
+       "id": "c",
+       "nombre": "Tres",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "nombre": "Árboles",
+     "creada": 100,
+     "pinceles": [
+      {
+       "id": "d",
+       "nombre": "Hoja",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c3",
+     "nombre": "nubes",
+     "creada": 200,
+     "pinceles": []
+    }
+   ]
+  },
+  {
+   "que": "detrás de uno que no es de ahí: al final",
+   "orden": "conPinceles",
+   "clase": "c1",
+   "tras": "d",
+   "pincel": {
+    "nombre": "  Nuevo ",
+    "radio": 0.2,
+    "dureza": 1,
+    "punta": {
+     "params": {
+      "cuadrada": 1
+     }
+    }
+   },
+   "queda": [
+    {
+     "id": "c1",
+     "nombre": "Mis pinceles",
+     "creada": 300,
+     "pinceles": [
+      {
+       "id": "a",
+       "nombre": "Uno",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "id": "b",
+       "nombre": "Dos",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {
+        "params": {
+         "separa": 0.2
+        },
+        "dibujos": [
+         {
+          "serie": "tiza"
+         }
+        ]
+       },
+       "mezcla": "multiplicar",
+       "con": "borrar"
+      },
+      {
+       "id": "c",
+       "nombre": "Tres",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "id": "n1",
+       "nombre": "  Nuevo ",
+       "radio": 0.2,
+       "dureza": 1,
+       "punta": {
+        "params": {
+         "cuadrada": 1
+        }
+       }
+      },
+      {
+       "id": "n2",
+       "nombre": "  Nuevo ",
+       "radio": 0.2,
+       "dureza": 1,
+       "punta": {
+        "params": {
+         "cuadrada": 1
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "nombre": "Árboles",
+     "creada": 100,
+     "pinceles": [
+      {
+       "id": "d",
+       "nombre": "Hoja",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c3",
+     "nombre": "nubes",
+     "creada": 200,
+     "pinceles": []
+    }
+   ]
+  },
+  {
+   "que": "cambiar uno",
+   "orden": "cambiado",
+   "id": "b",
+   "pincel": {
+    "nombre": "  Nuevo ",
+    "radio": 0.2,
+    "dureza": 1,
+    "punta": {
+     "params": {
+      "cuadrada": 1
+     }
+    }
+   },
+   "queda": [
+    {
+     "id": "c1",
+     "nombre": "Mis pinceles",
+     "creada": 300,
+     "pinceles": [
+      {
+       "id": "a",
+       "nombre": "Uno",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "id": "b",
+       "nombre": "Nuevo",
+       "radio": 0.2,
+       "dureza": 1,
+       "punta": {
+        "params": {
+         "cuadrada": 1
+        }
+       }
+      },
+      {
+       "id": "c",
+       "nombre": "Tres",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "nombre": "Árboles",
+     "creada": 100,
+     "pinceles": [
+      {
+       "id": "d",
+       "nombre": "Hoja",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c3",
+     "nombre": "nubes",
+     "creada": 200,
+     "pinceles": []
+    }
+   ]
+  },
+  {
+   "que": "cambiar el que no está",
+   "orden": "cambiado",
+   "id": "nadie",
+   "pincel": {
+    "nombre": "  Nuevo ",
+    "radio": 0.2,
+    "dureza": 1,
+    "punta": {
+     "params": {
+      "cuadrada": 1
+     }
+    }
+   },
+   "queda": [
+    {
+     "id": "c1",
+     "nombre": "Mis pinceles",
+     "creada": 300,
+     "pinceles": [
+      {
+       "id": "a",
+       "nombre": "Uno",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "id": "b",
+       "nombre": "Dos",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {
+        "params": {
+         "separa": 0.2
+        },
+        "dibujos": [
+         {
+          "serie": "tiza"
+         }
+        ]
+       },
+       "mezcla": "multiplicar",
+       "con": "borrar"
+      },
+      {
+       "id": "c",
+       "nombre": "Tres",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "nombre": "Árboles",
+     "creada": 100,
+     "pinceles": [
+      {
+       "id": "d",
+       "nombre": "Hoja",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c3",
+     "nombre": "nubes",
+     "creada": 200,
+     "pinceles": []
+    }
+   ]
+  },
+  {
+   "que": "quitar uno",
+   "orden": "sinPincel",
+   "id": "b",
+   "queda": [
+    {
+     "id": "c1",
+     "nombre": "Mis pinceles",
+     "creada": 300,
+     "pinceles": [
+      {
+       "id": "a",
+       "nombre": "Uno",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "id": "c",
+       "nombre": "Tres",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "nombre": "Árboles",
+     "creada": 100,
+     "pinceles": [
+      {
+       "id": "d",
+       "nombre": "Hoja",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c3",
+     "nombre": "nubes",
+     "creada": 200,
+     "pinceles": []
+    }
+   ]
+  },
+  {
+   "que": "llevarlo a otra",
+   "orden": "llevado",
+   "id": "b",
+   "clase": "c2",
+   "queda": [
+    {
+     "id": "c1",
+     "nombre": "Mis pinceles",
+     "creada": 300,
+     "pinceles": [
+      {
+       "id": "a",
+       "nombre": "Uno",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "id": "c",
+       "nombre": "Tres",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "nombre": "Árboles",
+     "creada": 100,
+     "pinceles": [
+      {
+       "id": "d",
+       "nombre": "Hoja",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "id": "b",
+       "nombre": "Dos",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {
+        "params": {
+         "separa": 0.2
+        },
+        "dibujos": [
+         {
+          "serie": "tiza"
+         }
+        ]
+       },
+       "mezcla": "multiplicar",
+       "con": "borrar"
+      }
+     ]
+    },
+    {
+     "id": "c3",
+     "nombre": "nubes",
+     "creada": 200,
+     "pinceles": []
+    }
+   ]
+  },
+  {
+   "que": "copiarlo a otra",
+   "orden": "llevado",
+   "id": "b",
+   "clase": "c2",
+   "copia": "b2",
+   "queda": [
+    {
+     "id": "c1",
+     "nombre": "Mis pinceles",
+     "creada": 300,
+     "pinceles": [
+      {
+       "id": "a",
+       "nombre": "Uno",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "id": "b",
+       "nombre": "Dos",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {
+        "params": {
+         "separa": 0.2
+        },
+        "dibujos": [
+         {
+          "serie": "tiza"
+         }
+        ]
+       },
+       "mezcla": "multiplicar",
+       "con": "borrar"
+      },
+      {
+       "id": "c",
+       "nombre": "Tres",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "nombre": "Árboles",
+     "creada": 100,
+     "pinceles": [
+      {
+       "id": "d",
+       "nombre": "Hoja",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "id": "b2",
+       "nombre": "Dos",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {
+        "params": {
+         "separa": 0.2
+        },
+        "dibujos": [
+         {
+          "serie": "tiza"
+         }
+        ]
+       },
+       "mezcla": "multiplicar",
+       "con": "borrar"
+      }
+     ]
+    },
+    {
+     "id": "c3",
+     "nombre": "nubes",
+     "creada": 200,
+     "pinceles": []
+    }
+   ]
+  },
+  {
+   "que": "copiarlo a la suya",
+   "orden": "llevado",
+   "id": "b",
+   "clase": "c1",
+   "copia": "b2",
+   "queda": [
+    {
+     "id": "c1",
+     "nombre": "Mis pinceles",
+     "creada": 300,
+     "pinceles": [
+      {
+       "id": "a",
+       "nombre": "Uno",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "id": "b",
+       "nombre": "Dos",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {
+        "params": {
+         "separa": 0.2
+        },
+        "dibujos": [
+         {
+          "serie": "tiza"
+         }
+        ]
+       },
+       "mezcla": "multiplicar",
+       "con": "borrar"
+      },
+      {
+       "id": "c",
+       "nombre": "Tres",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "id": "b2",
+       "nombre": "Dos",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {
+        "params": {
+         "separa": 0.2
+        },
+        "dibujos": [
+         {
+          "serie": "tiza"
+         }
+        ]
+       },
+       "mezcla": "multiplicar",
+       "con": "borrar"
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "nombre": "Árboles",
+     "creada": 100,
+     "pinceles": [
+      {
+       "id": "d",
+       "nombre": "Hoja",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c3",
+     "nombre": "nubes",
+     "creada": 200,
+     "pinceles": []
+    }
+   ]
+  },
+  {
+   "que": "llevarlo a la suya lo deja donde está",
+   "orden": "llevado",
+   "id": "a",
+   "clase": "c1",
+   "queda": [
+    {
+     "id": "c1",
+     "nombre": "Mis pinceles",
+     "creada": 300,
+     "pinceles": [
+      {
+       "id": "a",
+       "nombre": "Uno",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "id": "b",
+       "nombre": "Dos",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {
+        "params": {
+         "separa": 0.2
+        },
+        "dibujos": [
+         {
+          "serie": "tiza"
+         }
+        ]
+       },
+       "mezcla": "multiplicar",
+       "con": "borrar"
+      },
+      {
+       "id": "c",
+       "nombre": "Tres",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "nombre": "Árboles",
+     "creada": 100,
+     "pinceles": [
+      {
+       "id": "d",
+       "nombre": "Hoja",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c3",
+     "nombre": "nubes",
+     "creada": 200,
+     "pinceles": []
+    }
+   ]
+  },
+  {
+   "que": "llevarlo a donde no hay clase",
+   "orden": "llevado",
+   "id": "a",
+   "clase": "c7",
+   "queda": [
+    {
+     "id": "c1",
+     "nombre": "Mis pinceles",
+     "creada": 300,
+     "pinceles": [
+      {
+       "id": "a",
+       "nombre": "Uno",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "id": "b",
+       "nombre": "Dos",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {
+        "params": {
+         "separa": 0.2
+        },
+        "dibujos": [
+         {
+          "serie": "tiza"
+         }
+        ]
+       },
+       "mezcla": "multiplicar",
+       "con": "borrar"
+      },
+      {
+       "id": "c",
+       "nombre": "Tres",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "nombre": "Árboles",
+     "creada": 100,
+     "pinceles": [
+      {
+       "id": "d",
+       "nombre": "Hoja",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c3",
+     "nombre": "nubes",
+     "creada": 200,
+     "pinceles": []
+    }
+   ]
+  },
+  {
+   "que": "traer un fichero",
+   "orden": "deFichero",
+   "clase": "c3",
+   "fichero": {
+    "version": 1,
+    "nombre": "X",
+    "pinceles": [
+     {
+      "nombre": "Con nombre",
+      "radio": 0.1,
+      "dureza": 1,
+      "punta": {}
+     },
+     {
+      "nombre": "",
+      "radio": 0.1,
+      "dureza": 1,
+      "punta": {},
+      "con": "pintar"
+     }
+    ]
+   },
+   "queda": [
+    {
+     "id": "c1",
+     "nombre": "Mis pinceles",
+     "creada": 300,
+     "pinceles": [
+      {
+       "id": "a",
+       "nombre": "Uno",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "id": "b",
+       "nombre": "Dos",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {
+        "params": {
+         "separa": 0.2
+        },
+        "dibujos": [
+         {
+          "serie": "tiza"
+         }
+        ]
+       },
+       "mezcla": "multiplicar",
+       "con": "borrar"
+      },
+      {
+       "id": "c",
+       "nombre": "Tres",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "nombre": "Árboles",
+     "creada": 100,
+     "pinceles": [
+      {
+       "id": "d",
+       "nombre": "Hoja",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c3",
+     "nombre": "nubes",
+     "creada": 200,
+     "pinceles": [
+      {
+       "id": "n1",
+       "nombre": "Con nombre",
+       "radio": 0.1,
+       "dureza": 1,
+       "punta": {}
+      },
+      {
+       "id": "n2",
+       "nombre": "Pincel 2",
+       "radio": 0.1,
+       "dureza": 1,
+       "punta": {},
+       "con": "pintar"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "que": "uno nuevo, donde se está",
+   "orden": "conPincel",
+   "clase": "c2",
+   "tras": "d",
+   "pincel": {
+    "nombre": "Nuevo",
+    "radio": 0.2,
+    "dureza": 1,
+    "punta": {
+     "params": {
+      "cuadrada": 1
+     }
+    }
+   },
+   "queda": [
+    {
+     "id": "c1",
+     "nombre": "Mis pinceles",
+     "creada": 300,
+     "pinceles": [
+      {
+       "id": "a",
+       "nombre": "Uno",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "id": "b",
+       "nombre": "Dos",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {
+        "params": {
+         "separa": 0.2
+        },
+        "dibujos": [
+         {
+          "serie": "tiza"
+         }
+        ]
+       },
+       "mezcla": "multiplicar",
+       "con": "borrar"
+      },
+      {
+       "id": "c",
+       "nombre": "Tres",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "nombre": "Árboles",
+     "creada": 100,
+     "pinceles": [
+      {
+       "id": "d",
+       "nombre": "Hoja",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "id": "n1",
+       "nombre": "Nuevo",
+       "radio": 0.2,
+       "dureza": 1,
+       "punta": {
+        "params": {
+         "cuadrada": 1
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": "c3",
+     "nombre": "nubes",
+     "creada": 200,
+     "pinceles": []
+    }
+   ]
+  },
+  {
+   "que": "desde una clase que no es suya",
+   "orden": "conPincel",
+   "clase": "basicos",
+   "pincel": {
+    "nombre": "Nuevo",
+    "radio": 0.2,
+    "dureza": 1,
+    "punta": {
+     "params": {
+      "cuadrada": 1
+     }
+    }
+   },
+   "queda": [
+    {
+     "id": "c1",
+     "nombre": "Mis pinceles",
+     "creada": 300,
+     "pinceles": [
+      {
+       "id": "a",
+       "nombre": "Uno",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "id": "b",
+       "nombre": "Dos",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {
+        "params": {
+         "separa": 0.2
+        },
+        "dibujos": [
+         {
+          "serie": "tiza"
+         }
+        ]
+       },
+       "mezcla": "multiplicar",
+       "con": "borrar"
+      },
+      {
+       "id": "c",
+       "nombre": "Tres",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "id": "n1",
+       "nombre": "Nuevo",
+       "radio": 0.2,
+       "dureza": 1,
+       "punta": {
+        "params": {
+         "cuadrada": 1
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "nombre": "Árboles",
+     "creada": 100,
+     "pinceles": [
+      {
+       "id": "d",
+       "nombre": "Hoja",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c3",
+     "nombre": "nubes",
+     "creada": 200,
+     "pinceles": []
+    }
+   ]
+  },
+  {
+   "que": "el primero estrena clase",
+   "orden": "enNinguna",
+   "clase": "basicos",
+   "pincel": {
+    "nombre": "Nuevo",
+    "radio": 0.2,
+    "dureza": 1,
+    "punta": {
+     "params": {
+      "cuadrada": 1
+     }
+    }
+   },
+   "queda": [
+    {
+     "id": "c9",
+     "nombre": "Mis pinceles",
+     "creada": 900,
+     "pinceles": [
+      {
+       "id": "n1",
+       "nombre": "Nuevo",
+       "radio": 0.2,
+       "dureza": 1,
+       "punta": {
+        "params": {
+         "cuadrada": 1
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "que": "devolver lo quitado",
+   "orden": "devuelta",
+   "queda": [
+    {
+     "id": "c1",
+     "nombre": "Mis pinceles",
+     "creada": 300,
+     "pinceles": [
+      {
+       "id": "a",
+       "nombre": "Uno",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      },
+      {
+       "id": "b",
+       "nombre": "Dos",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {
+        "params": {
+         "separa": 0.2
+        },
+        "dibujos": [
+         {
+          "serie": "tiza"
+         }
+        ]
+       },
+       "mezcla": "multiplicar",
+       "con": "borrar"
+      },
+      {
+       "id": "c",
+       "nombre": "Tres",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "nombre": "Árboles",
+     "creada": 100,
+     "pinceles": [
+      {
+       "id": "d",
+       "nombre": "Hoja",
+       "radio": 0.03,
+       "dureza": 0.5,
+       "punta": {}
+      }
+     ]
+    },
+    {
+     "id": "c3",
+     "nombre": "Cielo",
+     "creada": 200,
+     "pinceles": []
+    }
+   ]
+  }
+ ]
+}

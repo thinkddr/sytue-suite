@@ -34,6 +34,7 @@ func facturaDe(reg api.ERPRegistro, campoBase, campoIVA string, lineas []dominio
 		ID: reg.ID, Numero: reg.Ref, Fecha: texto("fecha"), Vencimiento: texto("vencimiento"), Notas: texto("notas"),
 		Estado: reg.Estado, Tipo: texto("tipo_factura"), RegimenIVA: texto("regimen_iva"),
 		Base: base, IVA: iva, Lineas: lineas, Rectificativa: texto("rectifica") != "",
+		MedioPago: texto("medio_pago"),
 	}
 }
 

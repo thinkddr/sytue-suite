@@ -71,6 +71,10 @@ const (
 	// al verificar un PDF que no lo trae: solo con [Portero.PuntualFirmado], y solo si
 	// la persona lo encendió en Ajustes de CertiPDF (ADR 0093).
 	Revocacion Proposito = "revocacion"
+	// Novedades es mirar si hay una versión nueva en la página pública de releases: cada
+	// día si la persona lo enciende en Ajustes → Acerca de, y si no solo con
+	// [Portero.Puntual], cuando pulsa «Buscar actualizaciones».
+	Novedades Proposito = "novedades"
 )
 
 // Destino es un sitio al que se puede ir, y por qué.

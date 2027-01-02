@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"image/png"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -30,7 +31,7 @@ const escala float32 = 2
 func TestMain(m *testing.M) {
 	a := test.NewApp()
 	a.Settings().SetTheme(tema.Sytue{})
-	tema.FormaDeLosGuardianes()
+	tema.SistemaDeLosGuardianes()
 	código := m.Run()
 	a.Quit()
 	os.Exit(código)
@@ -537,5 +538,63 @@ func TestLaCintaMovilMantieneUnaFilaVisible(t *testing.T) {
 	wm.Resize(fyne.NewSize(1280, 800))
 	if !m.cinta.Visible() || m.cinta.Size().Height != AltoCinta() {
 		t.Error("en escritorio el Marco muestra la cinta a su altura")
+	}
+}
+
+// TestLaCabeceraDeEscritorioVaEnElOrdenDeLaWeb: `EditorHeader.tsx` de izquierda a derecha, sin pisarse:
+// deshacer, rehacer y presentar junto a la marca —la hoja, sin ellos—; por debajo de `lg`, Descargar en el
+// icono y sin Comentarios ni inspector; y un título largo encoge antes de pisar a nadie.
+func TestLaCabeceraDeEscritorioVaEnElOrdenDeLaWeb(t *testing.T) {
+	test.NewTempApp(t)
+	for _, tipo := range []Tipo{Documento, Hoja, Presentacion} {
+		ctx := &Contexto{
+			Tipo: tipo, Titulo: strings.Repeat("Propuesta de servicio ", 6), Estado: Listo, Compartir: func(fyne.CanvasObject) {},
+			T: func(k string, _ i18n.Vars) string { return k },
+		}
+		c := NuevaCabecera(ctx, func() {})
+		r := test.WidgetRenderer(c).(*cabeceraRenderer)
+		for _, ancho := range []float32{768, 900, 1024, 1440} {
+			c.Resize(fyne.NewSize(ancho, AltoCabecera))
+			orden := []fyne.CanvasObject{c.volver, c.filete}
+			if tipo != Hoja {
+				orden = append(orden, c.deshacer, c.rehacer)
+			}
+			if tipo == Presentacion {
+				orden = append(orden, c.presentar)
+			}
+			if tipo != Hoja {
+				orden = append(orden, c.filete2)
+			}
+			orden = append(orden, c.titulo, c.chip)
+			if ancho >= ui.CorteLG {
+				orden = append(orden, c.comentarios, c.inspector)
+			}
+			orden = append(orden, c.compartir, c.descargar)
+			fin := float32(0)
+			for i, o := range orden {
+				if !o.Visible() || o.Position().X < fin {
+					t.Errorf("tipo %v a %g: el %d (%T) visible %v en %g y el anterior acaba en %g", tipo, ancho, i, o, o.Visible(), o.Position().X, fin)
+				}
+				fin = o.Position().X + o.Size().Width
+			}
+			if fin > ancho-MargenCabecera+.5 {
+				t.Errorf("tipo %v a %g: se sale, acaba en %g", tipo, ancho, fin)
+			}
+			vistos := 0
+			for _, o := range r.Objects() {
+				if b, ok := o.(*BotonCinta); ok && b.Visible() {
+					vistos++
+				}
+			}
+			quiero := 0
+			for _, o := range orden {
+				if _, ok := o.(*BotonCinta); ok {
+					quiero++
+				}
+			}
+			if vistos != quiero || c.descargar.SoloIcono != (ancho < ui.CorteLG) {
+				t.Errorf("tipo %v a %g: %d botones y se esperaban %d; Descargar en el icono: %v", tipo, ancho, vistos, quiero, c.descargar.SoloIcono)
+			}
+		}
 	}
 }

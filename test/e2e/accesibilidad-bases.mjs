@@ -26,8 +26,8 @@
 //      el listón de `accesibilidad-office.mjs`); una celda de la rejilla, 24 × 24 (2.5.8: es
 //      contenido, como la celda de una hoja).
 //   8. PANTALLAS ENTERAS (`/bases/dev/app`: las islas reales con el marco, y la API
-//      contestada aquí con `page.route`): lista de bases, una base abierta, su tablero y el
-//      diálogo de compartir. axe, lector, táctil, Tab con foco visible y zoom al 200 %.
+//      contestada aquí con `page.route`): lista de bases, una base abierta, su tablero,
+//      los diálogos de compartir y de obtener datos, y los informes mirándolos y editándolos. axe, lector, táctil, Tab con foco visible y zoom al 200 %.
 //      SUMAR UNA PANTALLA NUEVA ES UNA LÍNEA en `PANTALLAS` (y, si pide datos nuevos, su
 //      respuesta en `simularApi`).
 //   7. Tablero Kanban y formulario público (`/bases/dev/vistas`): axe, táctil, mover una
@@ -73,6 +73,11 @@ const PANTALLAS = [
   { id: 'base-tablero', ruta: '/dev/app?que=base', espera: '[role="grid"]', vista: `Por estado · ${es['view.kind.kanban']}`, luego: 'section[aria-label] li [data-bases-card-menu]' },
   { id: 'compartir', ruta: '/dev/app?que=base', espera: '[role="grid"]', abrir: [es['share.open']], luego: '[role="dialog"]' },
   { id: 'scripts', ruta: '/dev/app?que=base', espera: '[role="grid"]', menuBase: es['scripts.open'], luego: '[role="dialog"] textarea' },
+  { id: 'datos', ruta: '/dev/app?que=base', espera: '[role="grid"]', menuTabla: es['data.get'], luego: '[role="dialog"] h2', muestra: true },
+  { id: 'informes', ruta: '/dev/app?que=informes', espera: 'main li a[href*="/informes/"]', muestra: true },
+  { id: 'informe', ruta: '/dev/app?que=informe', espera: '[data-visual="barras"] svg path', muestra: true },
+  // Por debajo de 768 px no se edita: ahí `edit=1` enseña el informe, como sin él.
+  { id: 'informe-editar', ruta: '/dev/app?que=informe&edit=1', espera: '[data-visual="barras"] svg path', elegirVisual: 'barras', muestra: true },
 ];
 
 /* ---------- API de mentira para las pantallas enteras ---------- */
@@ -95,6 +100,43 @@ const REGISTROS_API = [
   registro(2, { nombre: 'Taller Bea', importe: 85.5, estado: 'hecho' }),
   registro(3, { nombre: 'Cleo y Gus' }),
 ];
+// Un informe con un objeto de cada familia, y lo que contesta el servicio a cada uno.
+const visual = (id, type, x, y, w, h, mas = {}) => ({ id, type, x, y, w, h, table: T1, options: {}, ...mas });
+const SUMA = { field: 'importe', agg: 'sum' };
+const INFORME_API = {
+  id: '00000000-0000-4000-8000-0000000000a1', base_id: B1, name: 'Cierre del trimestre', rev: 1,
+  created_by: 'demo-user', created_at: FECHA, updated_at: FECHA,
+  content: {
+    pages: [
+      {
+        id: 'p1', name: 'Resumen',
+        visuals: [
+          visual('titulo', 'text', 0, 0, 44, 4, { table: undefined, options: { text: 'Cierre del trimestre', size: 'title' } }),
+          visual('cifra', 'card', 46, 0, 18, 7, { values: [SUMA] }),
+          visual('barras', 'column', 0, 4, 30, 15, { category: { field: 'estado' }, values: [SUMA] }),
+          visual('apiladas', 'bar', 31, 7, 33, 12, { category: { field: 'nombre' }, series: { field: 'estado' }, values: [SUMA], options: { stack: 'stacked' } }),
+          visual('linea', 'line', 0, 19, 30, 17, { category: { field: 'nombre' }, values: [SUMA, { agg: 'count' }] }),
+          visual('anillo', 'donut', 31, 19, 17, 17, { category: { field: 'estado' }, values: [SUMA] }),
+          visual('zonas', 'slicer', 49, 19, 15, 8, { category: { field: 'estado' } }),
+          visual('tabla', 'table', 49, 27, 15, 9, { columns: ['nombre', 'importe'] }),
+        ],
+      },
+      { id: 'p2', name: 'Detalle', visuals: [] },
+    ],
+  },
+};
+const RESPUESTAS_API = {
+  cifra: [[1205.5]],
+  barras: [['nuevo', 520], ['en curso', 310.5], ['hecho', 375]],
+  apiladas: [
+    ['Panadería Aurora', 'nuevo', 320], ['Panadería Aurora', 'hecho', 175],
+    ['Taller Bea', 'nuevo', 200], ['Taller Bea', 'en curso', 310.5], ['Cleo y Gus', 'hecho', 200],
+  ],
+  linea: [['Panadería Aurora', 495, 4], ['Taller Bea', 510.5, 7], ['Cleo y Gus', 200, 2]],
+  anillo: [['nuevo', 520], ['en curso', 310.5], ['hecho', 375]],
+  zonas: [['nuevo'], ['en curso'], ['hecho']],
+  tabla: [['Panadería Aurora', 120], ['Taller Bea', 85.5], ['Cleo y Gus', null]],
+};
 // Chromium puede saltarse page.route al convertir una navegación en descarga
 // (microsoft/playwright#27575/#27638). El origen visitado sirve el attachment
 // directamente; el resto se reenvía al Astro efímero, incluido su HMR.
@@ -195,6 +237,11 @@ async function simularApi(page, { rol = 'owner', vistasExtra = 0 } = {}) {
     const url = new URL(route.request().url());
     const camino = url.pathname.split('/api/')[1] ?? '';
     const method = route.request().method();
+    // Preguntar por los datos de un informe no cambia nada: es un POST por lo que ocupa.
+    if (camino === `bases/${B1}/query`) {
+      const { queries } = route.request().postDataJSON();
+      return json(route, { results: queries.map((q) => ({ id: q.id, rows: RESPUESTAS_API[q.id] ?? [] })) });
+    }
     if (method !== 'GET') {
       datos.mutaciones.push({ method, camino });
       if (method === 'DELETE' && camino === `tables/${T1}`) tablaBorrada = true;
@@ -206,6 +253,12 @@ async function simularApi(page, { rol = 'owner', vistasExtra = 0 } = {}) {
       return json(route, {});
     }
     if (camino === 'bases') return json(route, [base(B1, 'Clientes y pedidos', rol), base('00000000-0000-4000-8000-0000000000b2', 'Inventario', 'viewer')]);
+    if (camino === `bases/${B1}/reports`) return json(route, { reports: [INFORME_API] });
+    if (camino.startsWith(`bases/${B1}/reports/`)) return json(route, INFORME_API);
+    if (camino === `bases/${B1}/sources`)
+      return json(route, {
+        sources: [{ id: '00000000-0000-4000-8000-0000000000a2', base_id: B1, name: 'Contabilidad', kind: 'postgres', config: { host: 'db.ejemplo.test', port: 5432, database: 'conta', user: 'lector', sslmode: 'verify-full' }, has_credentials: true, created_at: FECHA, updated_at: FECHA }],
+      });
     if (/^bases\/[^/]+$/.test(camino)) return json(route, base(B1, 'Clientes y pedidos', rol));
     if (camino.endsWith('/tables')) return json(route, tablaBorrada ? [] : [{ id: T1, base_id: B1, name: 'Clientes', position: 0, role: rol, fields: CAMPOS_API }]);
     if (camino.endsWith('/records')) return json(route, { fields: CAMPOS_API, records: [...REGISTROS_API, ...datos.creados], role: rol });
@@ -575,6 +628,12 @@ async function abrirPantalla(browser, p, ancho, esquema) {
     await menuBase(page).click();
     await page.getByRole('menuitem', { name: p.menuBase, exact: true }).click();
   }
+  if (p.menuTabla) {
+    await menuTabla(page).click();
+    await page.getByRole('menuitem', { name: p.menuTabla, exact: true }).click();
+  }
+  if (p.elegirVisual && ancho.w >= 768)
+    await page.locator(`[data-visual="${p.elegirVisual}"] > button`).click();
   for (const nombre of p.abrir ?? []) await page.getByRole('button', { name: nombre, exact: true }).first().click();
   if (p.luego) await page.waitForSelector(p.luego, { timeout: 15000 });
   await page.waitForTimeout(300);
@@ -673,11 +732,9 @@ async function gestionCompacta(page, datos, ctx) {
   await page.keyboard.press('End');
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('Enter');
-  await page.waitForFunction(
-    (id) =>
-      document.getElementById(id)?.getAttribute('aria-label')?.includes('Vista del equipo 12'),
-    await selector.getAttribute('id'),
-  );
+  await page
+    .getByRole('button', { name: new RegExp(`^${es['view.list']}:.*Vista del equipo 12`) })
+    .waitFor();
   if (!(await selector.evaluate((el) => el === document.activeElement)))
     falla('teclado', ctx, 'elegir vista no devuelve el foco al selector');
   await selector.click();
@@ -779,184 +836,208 @@ try {
   origenFixture.host = `127.0.0.1:${servidorFixture.address().port}`;
   BASE = origenFixture.href.replace(/\/$/, '');
   browser = await chromium.launch();
+  const concurrencia = Math.max(1, Number(process.env.BASES_CONCURRENCIA) || 3);
+  async function correrPool(tareas) {
+    let i = 0;
+    await Promise.all(
+      Array.from({ length: Math.min(concurrencia, tareas.length) }, async () => {
+        while (i < tareas.length) await tareas[i++]();
+      }),
+    );
+  }
+  // Calentamiento único de las rutas dev de astro antes de lanzar 3 contextos a la vez.
+  await Promise.all(
+    ['/dev/app?que=lista', '/dev/rejilla?lang=es', '/dev/vistas?que=tablero&lang=es'].map(async (r) => {
+      const p = await browser.newPage();
+      await simularApi(p);
+      await p.goto(`${BASE}${r}`, { waitUntil: 'domcontentloaded', timeout: 120000 }).catch(() => undefined);
+      await p.close();
+    }),
+  );
+
+  const tareas = [];
   // Pantallas enteras: la lista, la base, su tablero y compartir, con el marco.
   for (const p of PANTALLAS) {
     for (const ancho of [...ANCHOS, { w: 640, h: 400, movil: false, zoom: true }]) {
       for (const esquema of ESQUEMAS) {
-        const ctx = `${p.id} ${ancho.zoom ? 'zoom200' : `${ancho.w}px`} ${esquema}`;
-        Object.assign(caso(ctx), { screen: p.id, width: ancho.w, height: ancho.h, theme: esquema });
-        let abierta;
-        try {
-          abierta = await abrirPantalla(browser, p, ancho, esquema);
-        } catch (e) {
-          falla('lector', ctx, `la pantalla no llega a pintarse: ${String(e.message).slice(0, 160)}`);
-          continue;
-        }
-        const { c, page, errores, datos } = abierta;
-        const antes = fallos.length;
-        try { await contenidoEnPrimeraPantalla(page, p, ancho, ctx); }
-        catch (e) { falla('densidad', ctx, String(e.message).slice(0, 240)); }
-        if (p.id === 'lista' && ancho.movil) {
-          const desalineadas = await page.locator('section[aria-labelledby="lista-bases"] li a').evaluateAll((enlaces) => enlaces.filter((a) => Math.abs(a.getBoundingClientRect().width - a.parentElement.getBoundingClientRect().width) > 1).length);
-          if (desalineadas) falla('densidad', ctx, 'las tarjetas no ocupan el mismo ancho de la lista');
-        }
-        if (['lista', 'base', 'base-tablero'].includes(p.id) && [320, 390, 1280].includes(ancho.w)) {
-          await page.screenshot({ path: `${OUT}/muestra-${p.id}-${ancho.w}-${esquema}.png` });
-        }
-        await pasarAxe(page, ctx);
-        const desborda = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-        if (desborda) falla('zoom', ctx, 'la página desborda de lado');
-        if (esquema === 'light') await lectorDePantalla(page, ctx);
-        if (ancho.movil && esquema === 'light') await tactil(page, ctx);
-        if (ancho.w === 1280 && esquema === 'light') await tabulacion(page, ctx);
-        if (p.id === 'base' && ancho.movil && esquema === 'light') {
-          try { await gestionCompacta(page, datos, ctx); }
-          catch (e) { falla('gestión', ctx, String(e.message).slice(0, 240)); }
-        }
-        if (p.id === 'base' && ancho.w === 1280 && esquema === 'light') {
+        tareas.push(async () => {
+          const ctx = `${p.id} ${ancho.zoom ? 'zoom200' : `${ancho.w}px`} ${esquema}`;
+          Object.assign(caso(ctx), { screen: p.id, width: ancho.w, height: ancho.h, theme: esquema });
+          let abierta;
           try {
-            for (const formato of ['csv', 'json']) await descargarExportacion(page, formato, ctx);
-            ok(ctx, 'descargas CSV y JSON reales también en escritorio');
-          } catch (e) { falla('gestión', ctx, String(e.message).slice(0, 240)); }
-        }
-        if (errores.length) falla('lector', ctx, `errores de página: ${errores.slice(0, 2).join(' | ')}`);
-        if (fallos.length > antes) await page.screenshot({ path: `${OUT}/${ctx.replace(/ /g, '-')}.png` });
-        await c.close();
+            abierta = await abrirPantalla(browser, p, ancho, esquema);
+          } catch (e) {
+            falla('lector', ctx, `la pantalla no llega a pintarse: ${String(e.message).slice(0, 160)}`);
+            return;
+          }
+          const { c, page, errores, datos } = abierta;
+          const antes = caso(ctx).failures.length;
+          try { await contenidoEnPrimeraPantalla(page, p, ancho, ctx); }
+          catch (e) { falla('densidad', ctx, String(e.message).slice(0, 240)); }
+          if (p.id === 'lista' && ancho.movil) {
+            const desalineadas = await page.locator('section[aria-labelledby="lista-bases"] li a').evaluateAll((enlaces) => enlaces.filter((a) => Math.abs(a.getBoundingClientRect().width - a.parentElement.getBoundingClientRect().width) > 1).length);
+            if (desalineadas) falla('densidad', ctx, 'las tarjetas no ocupan el mismo ancho de la lista');
+          }
+          if ((p.muestra || ['lista', 'base', 'base-tablero'].includes(p.id)) && [320, 390, 1280].includes(ancho.w)) {
+            await page.screenshot({ path: `${OUT}/muestra-${p.id}-${ancho.w}-${esquema}.png` });
+          }
+          await pasarAxe(page, ctx);
+          const desborda = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+          if (desborda) falla('zoom', ctx, 'la página desborda de lado');
+          if (esquema === 'light') await lectorDePantalla(page, ctx);
+          if (ancho.movil && esquema === 'light') await tactil(page, ctx);
+          if (ancho.w === 1280 && esquema === 'light') await tabulacion(page, ctx);
+          if (p.id === 'base' && ancho.movil && esquema === 'light') {
+            try { await gestionCompacta(page, datos, ctx); }
+            catch (e) { falla('gestión', ctx, String(e.message).slice(0, 240)); }
+          }
+          if (p.id === 'base' && ancho.w === 1280 && esquema === 'light') {
+            try {
+              for (const formato of ['csv', 'json']) await descargarExportacion(page, formato, ctx);
+              ok(ctx, 'descargas CSV y JSON reales también en escritorio');
+            } catch (e) { falla('gestión', ctx, String(e.message).slice(0, 240)); }
+          }
+          if (errores.length) falla('lector', ctx, `errores de página: ${errores.slice(0, 2).join(' | ')}`);
+          if (caso(ctx).failures.length > antes) await page.screenshot({ path: `${OUT}/${ctx.replace(/ /g, '-')}.png` });
+          await c.close();
+        });
       }
     }
   }
 
   for (const ancho of ANCHOS) {
     for (const esquema of ESQUEMAS) {
-      const ctx = `${ancho.w}px ${esquema}`;
-      const { ctx: c, page } = await abrir(browser, ancho, esquema);
-      await pasarAxe(page, ctx);
-      await lector(page, ctx);
-      if (ancho.movil) await tactil(page, ctx);
-      if (ancho.w === 1280 && esquema === 'light') await teclado(page, ctx);
-      // Con el diálogo de varios abierto (selección múltiple) también.
-      await celda(page, 1, 5).focus();
-      await page.keyboard.press('Enter');
-      await page.waitForSelector('[role="dialog"]', { timeout: 5000 }).catch(() => undefined);
-      if ((await page.locator('[role="dialog"]').count()) === 0) falla('teclado', ctx, 'la selección múltiple no abre su diálogo');
-      else {
-        // El diálogo entra con una transición de opacidad: medido a medio aparecer, axe ve
-        // el botón primario mezclado con el fondo y da un contraste que no es el suyo.
-        await page.waitForTimeout(400);
-        await pasarAxe(page, `${ctx} (diálogo)`);
-      }
-      if (fallos.length) await page.screenshot({ path: `${OUT}/${ancho.w}-${esquema}.png`, fullPage: true });
-      await c.close();
+      tareas.push(async () => {
+        const ctx = `${ancho.w}px ${esquema}`;
+        const { ctx: c, page } = await abrir(browser, ancho, esquema);
+        await pasarAxe(page, ctx);
+        await lector(page, ctx);
+        if (ancho.movil) await tactil(page, ctx);
+        if (ancho.w === 1280 && esquema === 'light') await teclado(page, ctx);
+        // Con el diálogo de varios abierto (selección múltiple) también.
+        await celda(page, 1, 5).focus();
+        await page.keyboard.press('Enter');
+        await page.waitForSelector('[role="dialog"]', { timeout: 5000 }).catch(() => undefined);
+        if ((await page.locator('[role="dialog"]').count()) === 0) falla('teclado', ctx, 'la selección múltiple no abre su diálogo');
+        else {
+          // El diálogo entra con una transición de opacidad: medido a medio aparecer, axe ve
+          // el botón primario mezclado con el fondo y da un contraste que no es el suyo.
+          await page.waitForTimeout(400);
+          await pasarAxe(page, `${ctx} (diálogo)`);
+        }
+        if (caso(ctx).failures.length > 0 || caso(`${ctx} (diálogo)`).failures.length > 0)
+          await page.screenshot({ path: `${OUT}/${ancho.w}-${esquema}.png`, fullPage: true });
+        await c.close();
+      });
     }
   }
   // Tablero Kanban y formulario público (bancos de pruebas de `dev/vistas`).
   for (const ancho of ANCHOS) {
     for (const esquema of ESQUEMAS) {
       for (const que of ['tablero', 'formulario']) {
-        const ctx = `${que} ${ancho.w}px ${esquema}`;
-        const c = await browser.newContext({
-          viewport: { width: ancho.w, height: ancho.h },
-          colorScheme: esquema,
-          hasTouch: ancho.movil,
-          isMobile: ancho.movil,
-        });
-        await prepareFixtureTheme(c, esquema);
-        const page = await c.newPage();
-        await page.goto(`${BASE}/dev/vistas?que=${que}&lang=${IDIOMA}`, { waitUntil: 'networkidle' });
-        await page.waitForSelector(que === 'tablero' ? 'section[aria-label]' : 'form', { timeout: 60000 });
-        await assertFixtureTheme(page, esquema);
-        await pasarAxe(page, ctx);
-        if (ancho.movil) await tactil(page, ctx);
-        const desborda = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
-        if (desborda) falla('zoom', ctx, 'la página desborda de lado');
-        if (que === 'tablero' && ancho.w === 1280 && esquema === 'light') {
-          // Sin arrastrar: el menú de la tarjeta ofrece «Mover a» cada otra columna.
-          const cuenta = async () => page.locator('section[aria-label]').nth(1).locator('li').count();
-          const antes = await cuenta();
-          const menu = page.locator('section[aria-label]').first().locator('[data-bases-card-menu]').first();
-          await menu.focus();
-          const f = await focoVisible(page);
-          if (!f.ok) falla('teclado', ctx, 'el menú de la tarjeta no muestra foco visible');
-          await page.keyboard.press('Enter');
-          const mover = es['board.moveToColumn'].split('{name}')[0];
-          await page
-            .getByRole('menuitem')
-            .filter({ hasText: new RegExp(`^${mover}`) })
-            .first()
-            .click();
-          await page.waitForTimeout(200);
-          if ((await cuenta()) !== antes + 1) falla('teclado', ctx, 'mover una tarjeta desde su menú no la cambia de columna');
-          else ok(ctx, 'la tarjeta se mueve sin arrastrar');
-          if (!(await page.locator('[role="status"]').first().innerText()).trim()) falla('lector', ctx, 'mover una tarjeta no se anuncia');
-          const origen = page.locator('[data-bases-column="en curso"]');
-          const destino = page.locator('[data-bases-column="hecho"]');
-          const asa = origen.locator('li button').first();
-          const desde = await asa.boundingBox();
-          const hasta = await destino.boundingBox();
-          if (!desde || !hasta) falla('arrastre', ctx, 'falta el asa o su destino');
-          else {
-            const empezar = async () => {
-              await page.mouse.move(desde.x + desde.width / 2, desde.y + desde.height / 2);
-              await page.mouse.down();
-              await page.mouse.move(hasta.x + hasta.width / 2, hasta.y + 60, { steps: 8 });
-            };
-            await empezar();
-            await page.keyboard.press('Escape');
-            await page.mouse.up();
-            if (await origen.locator('li').count() !== antes + 1) falla('arrastre', ctx, 'Escape ha guardado el movimiento');
-            const enDestino = await destino.locator('li').count();
-            await empezar();
-            await page.mouse.up();
-            await page.waitForFunction((n) => document.querySelector('[data-bases-column="hecho"]')?.querySelectorAll('li').length === n, enDestino + 1);
-            ok(ctx, 'el asa mueve al soltar y Escape conserva la columna');
+        tareas.push(async () => {
+          const ctx = `${que} ${ancho.w}px ${esquema}`;
+          const c = await browser.newContext({
+            viewport: { width: ancho.w, height: ancho.h },
+            colorScheme: esquema,
+            hasTouch: ancho.movil,
+            isMobile: ancho.movil,
+          });
+          await prepareFixtureTheme(c, esquema);
+          const page = await c.newPage();
+          await page.goto(`${BASE}/dev/vistas?que=${que}&lang=${IDIOMA}`, { waitUntil: 'networkidle' });
+          await page.waitForSelector(que === 'tablero' ? 'section[aria-label]' : 'form', { timeout: 60000 });
+          await assertFixtureTheme(page, esquema);
+          await pasarAxe(page, ctx);
+          if (ancho.movil) await tactil(page, ctx);
+          const desborda = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
+          if (desborda) falla('zoom', ctx, 'la página desborda de lado');
+          if (que === 'tablero' && ancho.w === 1280 && esquema === 'light') {
+            // Sin arrastrar: el menú de la tarjeta ofrece «Mover a» cada otra columna.
+            const cuenta = async () => page.locator('section[aria-label]').nth(1).locator('li').count();
+            const antes = await cuenta();
+            const menu = page.locator('section[aria-label]').first().locator('[data-bases-card-menu]').first();
+            await menu.focus();
+            const f = await focoVisible(page);
+            if (!f.ok) falla('teclado', ctx, 'el menú de la tarjeta no muestra foco visible');
+            await page.keyboard.press('Enter');
+            const mover = es['board.moveToColumn'].split('{name}')[0];
+            await page
+              .getByRole('menuitem')
+              .filter({ hasText: new RegExp(`^${mover}`) })
+              .first()
+              .click();
+            await page.waitForTimeout(200);
+            if ((await cuenta()) !== antes + 1) falla('teclado', ctx, 'mover una tarjeta desde su menú no la cambia de columna');
+            else ok(ctx, 'la tarjeta se mueve sin arrastrar');
+            if (!(await page.locator('[role="status"]').first().innerText()).trim()) falla('lector', ctx, 'mover una tarjeta no se anuncia');
+            const origen = page.locator('[data-bases-column="en curso"]');
+            const destino = page.locator('[data-bases-column="hecho"]');
+            const asa = origen.locator('li button').first();
+            const desde = await asa.boundingBox();
+            const hasta = await destino.boundingBox();
+            if (!desde || !hasta) falla('arrastre', ctx, 'falta el asa o su destino');
+            else {
+              const empezar = async () => {
+                await page.mouse.move(desde.x + desde.width / 2, desde.y + desde.height / 2);
+                await page.mouse.down();
+                await page.mouse.move(hasta.x + hasta.width / 2, hasta.y + 60, { steps: 8 });
+              };
+              await empezar();
+              await page.keyboard.press('Escape');
+              await page.mouse.up();
+              if (await origen.locator('li').count() !== antes + 1) falla('arrastre', ctx, 'Escape ha guardado el movimiento');
+              const enDestino = await destino.locator('li').count();
+              await empezar();
+              await page.mouse.up();
+              await page.waitForFunction((n) => document.querySelector('[data-bases-column="hecho"]')?.querySelectorAll('li').length === n, enDestino + 1);
+              ok(ctx, 'el asa mueve al soltar y Escape conserva la columna');
+            }
           }
-        }
-        if (que === 'formulario' && ancho.w === 1280 && esquema === 'light') {
-          // Cada control tiene etiqueta y un envío vacío se explica sin perder lo escrito.
-          const sinNombre = await page.evaluate(() =>
-            [...document.querySelectorAll('form input, form select')].filter((e) => !(e.labels?.length || e.getAttribute('aria-label'))).length,
-          );
-          if (sinNombre) falla('lector', ctx, `${sinNombre} controles del formulario sin etiqueta`);
-          await page.locator('form button[type=submit]').click();
-          await page.waitForTimeout(200);
-          if ((await page.locator('[role="alert"]').count()) === 0) falla('lector', ctx, 'un envío vacío no avisa');
-          else ok(ctx, 'el envío vacío avisa con role=alert');
-        }
-        await c.close();
+          if (que === 'formulario' && ancho.w === 1280 && esquema === 'light') {
+            // Cada control tiene etiqueta y un envío vacío se explica sin perder lo escrito.
+            const sinNombre = await page.evaluate(() =>
+              [...document.querySelectorAll('form input, form select')].filter((e) => !(e.labels?.length || e.getAttribute('aria-label'))).length,
+            );
+            if (sinNombre) falla('lector', ctx, `${sinNombre} controles del formulario sin etiqueta`);
+            await page.locator('form button[type=submit]').click();
+            await page.waitForTimeout(200);
+            if ((await page.locator('[role="alert"]').count()) === 0) falla('lector', ctx, 'un envío vacío no avisa');
+            else ok(ctx, 'el envío vacío avisa con role=alert');
+          }
+          await c.close();
+        });
       }
     }
   }
   // Zoom al 200 %: a 1280 px de ventana son 640 px CSS.
-  {
+  tareas.push(async () => {
     const { ctx: c, page } = await abrir(browser, { w: 640, h: 800, movil: false }, 'light');
     const desborda = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
     if (desborda) falla('zoom', '200 %', 'la página desborda de lado');
     else ok('200 %', 'sin desbordamiento de la página');
     await c.close();
-  }
+  });
   // Solo lectura: sin editor ni borrar.
-  {
+  tareas.push(async () => {
     const { ctx: c, page } = await abrir(browser, ANCHOS[0], 'light', '&lectura=1');
     await celda(page, 0, 0).focus();
     await page.keyboard.press('Enter');
     if ((await page.locator('#ed-0-0').count()) !== 0) falla('lectura', 'solo lectura', 'se abre un editor en solo lectura');
-    // La cabecera de fila lleva «Abrir el registro» y «Comentar», que un lector sí tiene:
-    // lo que no puede aparecer es «Borrar la fila N», así que se busca eso y no «un botón».
     const borrar = new RegExp(`^${es['grid.deleteRecord'].replace('{n}', '').trim()}`);
     if ((await page.getByRole('button', { name: borrar }).count()) > 0) falla('lectura', 'solo lectura', 'hay botones de borrar en solo lectura');
     await c.close();
-  }
+  });
   // La gestión compacta respeta el rol real de la base y de su tabla.
-  {
+  tareas.push(async () => {
     const { c, page } = await abrirPantalla(browser, { id: 'base-lector', ruta: '/dev/app?que=base', espera: '[role="grid"]', rol: 'viewer' }, ANCHOS[1], 'light');
     for (const clave of ['share.open', 'grid.addRecord']) {
       if (await page.getByRole('button', { name: es[clave], exact: true }).count()) falla('lectura', 'menús', `${clave} aparece para un lector`);
     }
-    // Cada ausencia se comprueba con el menú ya abierto: contar antes de que se pinte
-    // daría cero siempre, y un Escape anterior a su apertura no lo cerraría.
     const abrirMenu = async (disparador) => {
       await disparador.click();
       await page.getByRole('menu').waitFor();
+      await page.waitForFunction(() => document.activeElement?.getAttribute('role') === 'menuitem');
     };
     const cerrarMenu = async () => {
       await page.keyboard.press('Escape');
@@ -982,7 +1063,9 @@ try {
       if (await page.getByRole('menuitem', { name: es[clave], exact: true }).count()) falla('lectura', 'menús', `${clave} aparece para un lector`);
     }
     await c.close();
-  }
+  });
+
+  await correrPool(tareas);
 } catch (error) {
   // Sólo contexto sintético: sin cabeceras, credenciales, entorno ni cuerpos de red.
   falla('arnés', 'fatal', String(error.message).slice(0, 400));

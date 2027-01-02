@@ -1,18 +1,24 @@
-Carnete care cuprind orice: text, fișiere, evenimente, documente întregi.
+Carnete, jurnal, sarcini și desen cu creionul — criptate și offline.
 
-• Carnete imbricate, pe o pânză liberă, în coloane sau ca listă.
-• Notițe de orice fel: text, sarcini, linkuri, fișiere, evenimente din Calendar, documente din Docs.
-• Dumneavoastră decideți ce intră în căutare — și ce nu intră niciodată.
-• Carnete imbricate cu pictogramă și culoare; trei aspecte: liber, coloane și listă.
-• Douăsprezece tipuri de notițe: text, sarcini, linkuri, culoare, imagine și referințe către Drive, Docus, Calendar, Rooms și alte notițe.
-• Un editor cu formatare (aldin, liste, linkuri) care salvează la ieșire.
-• Etichete, fixare, duplicare, mutare între carnete, grupare și tragere pe pânză.
+• Carnete imbricate, jurnal zilnic, sarcini unificate și vizualizări liberă, pe coloane sau listă.
+• Editor pe blocuri, desen cu creionul și legături către Drive, Docus, Calendar, Rooms și alte notițe.
+• Criptare end-to-end: cheia dumneavoastră nu părăsește niciodată dispozitivul.
+• Captură offline și control total asupra a ceea ce intră în căutarea suitei.
+• Carnete imbricate cu pictogramă, culoare, favorite și arhivă; patru vizualizări: pânză liberă, coloane, listă și panou pe etichete.
+• Jurnal zilnic pe zi, săptămână și lună, „În această zi” din anii anteriori, agenda Calendar integrată și sintaxă de captură rapidă.
+• Vizualizare unificată Sarcini din toate carnetele (în așteptare, finalizate, anulate, amânare, reportare cu subsarcini) și mementouri recurente active chiar cu aplicația închisă.
+• Editor pe blocuri cu meniuri „/” și „+”: casete evidențiate, secțiuni pliabile, etichete de stare, decizii, date, coloane, cod evidențiat, imagini și fișiere.
+• Desen liber în orice notiță cu Apple Pencil, S Pen și alte creioane digitale (presiune, radieră și dublă atingere), salvat ca PNG cu linii editabile.
+• Douăsprezece tipuri de notițe: text, sarcini, linkuri, culoare, imagine și referințe vii către Drive, Docus, Calendar, Rooms și alte notițe.
+• Linkuri wiki „[[” între notițe, mențiuni „@”, linkuri inverse, Markdown în linie, calcul rapid „=”, selector de emoji („:”) și mânere pentru reordonarea sau conversia blocurilor.
+• Tabele sortabile cu rânduri de antet, totaluri, celule îmbinate și copiere/lipire CSV, plus casete bifabile fără deschiderea editorului.
+• Scriere concentrată: lățime de citire, mod concentrare, obiectiv de cuvinte, cuprins, timp de citire, căutare și înlocuire în notiță sau carnet și șabloane proprii.
+• Instrumente pentru notițe: îmbinarea notițelor, împărțirea după titluri, conversia casetelor în sarcini, compararea versiunilor, protejarea notițelor și copierea ca Markdown.
 • Vizibilitate pe carnet: privat, personal, organizație sau link public.
-• Dumneavoastră decideți ce carnete intră în căutarea suitei.
-• Linkuri inverse: vedeți ce notițe trimit la aceasta.
-• Exportul unui carnet întreg în HTML, PDF, Markdown și altele; importul de copii.
-• Partajarea unei notițe într-un canal Rooms; plasare sau lipire pentru a crea notițe.
-• Tabele în editor și scurtături Markdown în timp ce scrieți: „- ”, „# ”, „> ” și „```”.
-• Mutarea unei notițe în alt carnet, exportul unei singure notițe și sortarea carnetului după preferință.
+• Criptare end-to-end pentru carnetele sensibile, deblocată automat cu Sytue ID, plus blocare la inactivitate: Sytue nu le poate citi.
+• Dumneavoastră decideți ce carnete intră în căutarea suitei, cu filtre și căutări recente.
+• Exportați un carnet întreg sau o singură notiță în HTML, PDF, Markdown și altele; importați copii de siguranță.
+• Partajați o notiță într-un canal Rooms, trageți sau lipiți pentru a crea notițe și mutați sau duplicați carnete.
+• Coadă completă de captură offline și citirea carnetelor deschise.
 
 Criptare în tranzit (TLS 1.3). Infrastructura Sytue se află în UE. Locația serviciilor externe depinde de furnizorul lor.

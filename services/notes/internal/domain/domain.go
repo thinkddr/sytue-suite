@@ -74,6 +74,7 @@ const (
 	PermisoEditar             = model.PermisoEditar
 	EncryptedNoteWriteVersion = model.EncryptedNoteWriteVersion
 	MaxEncryptedNoteCipher    = model.MaxEncryptedNoteCipher
+	MaxNoteContent            = model.MaxNoteContent
 	MaxNoteRequestBody        = model.MaxNoteRequestBody
 )
 

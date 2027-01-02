@@ -392,12 +392,12 @@ export const zoomDe = (porCiento: number): number => (porCiento / 100) * PIXELES
 
 /** Una ventana puede quedar más estrecha que su margen. */
 export const ZOOM_MINIMO = 0.15;
-export const ZOOM_MAXIMO = 8;
+export const ZOOM_MAXIMO = zoomDe(6400);
 /** Lo que se acerca o se aleja de una vez. */
 export const PASO_DE_ZOOM = zoomDe(10);
 export const acotarZoom = (z: number): number => Math.min(ZOOM_MAXIMO, Math.max(ZOOM_MINIMO, z));
 /** Los que se ofrecen, en tanto por ciento. */
-export const ZOOMS = [50, 75, 100, 125, 150, 200, 400] as const;
+export const ZOOMS = [50, 75, 100, 125, 150, 200, 400, 800, 1600, 3200, 6400] as const;
 
 export interface Sitio {
   documento: string;
@@ -437,31 +437,6 @@ export function leerSitios(v: unknown): Sitio[] {
 
 /** A cuánto baja sola la página, en píxeles por segundo. */
 export const VELOCIDADES_DE_BAJADA = [12, 24, 40, 64, 100] as const;
-
-/* --- Leer en voz alta ----------------------------------------------------- */
-
-/**
- * El texto, en trozos que se dicen de una vez. Pausar es callar y seguir es repetir el
- * trozo: la voz de un sistema no sabe pararse a medias, y la de Chromium se corta sola
- * en los textos largos.
- */
-export function frasesDe(texto: string): string[] {
-  const out: string[] = [];
-  let frase = '';
-  for (const palabra of texto.split(/\s+/)) {
-    if (palabra === '') continue;
-    frase = frase === '' ? palabra : `${frase} ${palabra}`;
-    const largo = Array.from(frase).length;
-    if (largo >= 240 || (largo >= 80 && /[.!?…:;]$/.test(palabra))) {
-      out.push(frase);
-      frase = '';
-    }
-  }
-  if (frase !== '') out.push(frase);
-  return out;
-}
-
-export const VELOCIDADES_DE_VOZ = [0.75, 1, 1.25, 1.5, 2] as const;
 
 /* --- Sellos --------------------------------------------------------------- */
 

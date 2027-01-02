@@ -14,6 +14,7 @@
 import type { Slide } from '../types';
 import { animStepCount, hiddenMask, nextShown, presentAdvance } from './anim';
 import { avanceDe, con } from './estilo';
+import { pasosGrabados } from './narracion';
 
 /** Los segundos que se ofrecen para el avance automático; 0 es «a mano». */
 export const SEGUNDOS_AVANCE = [0, 5, 10, 20, 30, 60] as const;
@@ -67,6 +68,16 @@ export function alternarPausa(c: Cronometro, ahora: number): Cronometro {
     : { inicio: c.inicio + (ahora - c.pausa), pausa: null };
 }
 
+/** Duración transcurrida (ms) → «M:SS» o «H:MM:SS» para los relojes del visor. Negativa,
+ *  0:00. Pura. */
+export function fmtElapsed(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const s = String(total % 60).padStart(2, '0');
+  const m = Math.floor(total / 60) % 60;
+  const h = Math.floor(total / 3600);
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
+}
+
 /**
  * «Descargar las notas del orador»: cada diapositiva con su título («Diapositiva 3») y
  * sus notas debajo, separadas por una línea en blanco; las líneas sin el blanco del final
@@ -97,22 +108,28 @@ export const hayEnsayo = (slides: readonly Slide[]): boolean =>
 /**
  * Lo que toca hacer sola a una presentación en la posición {slide, step}: esperar `ms` e ir
  * a la posición siguiente, o null si se queda ahí. Con segundos fijos es un bucle; con los
- * tiempos ensayados cada diapositiva dura lo suyo —repartido entre sus animaciones—, una sin
- * tiempo espera a la persona, y al acabar no se vuelve a empezar.
+ * tiempos ensayados cada diapositiva dura lo suyo, una sin tiempo espera a la persona, y al
+ * acabar no se vuelve a empezar. Sus animaciones salen cuando salieron al grabar la voz —`en` es
+ * ese momento de la voz— o, si no se sabe, repartidas por igual.
  */
 export function pasoAutomatico(
   slides: Slide[],
   slide: number,
   step: number,
   avance: number,
-): { ms: number; slide: number; step: number } | null {
+): { ms: number; slide: number; step: number; en?: number } | null {
   if (avance > 0) return { ms: avance * 1000, ...avanceAutomatico(slides, slide, step) };
   const s = slides[slide];
   const propio = avance === TIEMPOS_ENSAYADOS && s ? avanceDe(s) : undefined;
   if (propio === undefined || !s) return null;
   const sig = presentAdvance(slides, slide, step, 1);
   if (sig.slide === slide && sig.step === step) return null;
-  return { ms: Math.round((propio * 1000) / (animStepCount(s) + 1)), ...sig };
+  const pasos = pasosGrabados(s);
+  if (!pasos) return { ms: Math.round((propio * 1000) / (animStepCount(s) + 1)), ...sig };
+  const desde = pasos[step - 1] ?? 0;
+  const en = pasos[step];
+  if (en === undefined) return { ms: Math.max(0, Math.round(propio * 1000) - desde), ...sig };
+  return { ms: en - desde, ...sig, ...(en > 0 ? { en } : {}) };
 }
 
 /** Un ensayo en marcha: en qué diapositiva se está, desde cuándo y lo que lleva cada una. */
@@ -127,6 +144,25 @@ export interface Ensayo {
 export function pasarEnsayo(e: Ensayo, id: string, ahora: number): Ensayo {
   const lleva = (e.ms[e.id] ?? 0) + Math.max(0, ahora - e.desde);
   return { id, desde: ahora, ms: { ...e.ms, [e.id]: lleva } };
+}
+
+/** Con qué se cuenta lo que se está en la diapositiva `i`: su id y, si la presentación la repite
+ *  (slides/pases.ts), qué vez es. */
+export function claveDeEnsayo(slides: readonly Slide[], i: number): string {
+  const id = slides[i]?.id ?? '';
+  const vez = slides.slice(0, i).filter((s) => s.id === id).length;
+  return vez === 0 ? id : `${id}\n${vez + 1}`;
+}
+
+/** Lo que ha estado cada diapositiva. De una que sale varias veces, la vez más larga: es lo que
+ *  hace falta para que ninguna se quede corta. */
+export function tiemposPorDiapo(ms: Readonly<Record<string, number>>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [clave, v] of Object.entries(ms)) {
+    const id = clave.split('\n', 1)[0]!;
+    out[id] = Math.max(out[id] ?? 0, v);
+  }
+  return out;
 }
 
 /** Los tiempos del ensayo escritos en sus diapositivas, en segundos con una décima. Las que

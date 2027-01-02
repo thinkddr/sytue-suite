@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"net/url"
 	"reflect"
+
+	officemodel "git.sytue.eu/sytue/one/apps/nucleo/office/model"
 )
 
 // Guardado por parches de hojas y presentaciones: en vez del modelo entero se manda lo que
@@ -211,6 +213,11 @@ func mandarParche(ctx context.Context, c *Client, id, clave, base, valor, opID s
 	cambios, err := Diferencias(base, valor)
 	if err != nil {
 		return parcheGuardado{}, err
+	}
+	if len(cambios) == 0 && len(officemodel.ProteccionDe(ctx).Nuevas) > 0 {
+		// Solo cambia la contraseña de la protección, que va fuera del modelo: sin operaciones
+		// no habría nada que mandar y se perdería. El registro entero la lleva.
+		return parcheGuardado{}, errNoExpresable
 	}
 	if len(cambios) == 0 {
 		return parcheGuardado{SinEfecto: true, Valor: valor, Seq: baseSeq}, nil

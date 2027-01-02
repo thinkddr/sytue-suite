@@ -126,7 +126,7 @@ func TestLaListaQueCargaPintaLaFormaDeLaTabla(t *testing.T) {
 	cerca(t, "el cuerpo que carga", alto, AltoEsqueletoLista)
 	w := test.NewWindow(o)
 	w.Resize(fyne.NewSize(900, alto+20))
-	guardarPNG(t, w.Canvas().Capture(), "erp-lista-cargando.png")
+	capturarPNG(t, w, "erp-lista-cargando.png")
 	w.Close()
 	n, ruedas, grupos := esqueletosDe(o)
 	if ruedas != 0 {
@@ -171,7 +171,7 @@ func TestLaPortadaQueCargaPintaLosIndicadores(t *testing.T) {
 	portada := b.Objeto(tema.Claro)
 	w := test.NewWindow(portada)
 	w.Resize(fyne.NewSize(1000, 240))
-	guardarPNG(t, w.Canvas().Capture(), "erp-portada-cargando.png")
+	capturarPNG(t, w, "erp-portada-cargando.png")
 	w.Close()
 	n, ruedas, grupos := esqueletosDe(portada)
 	if ruedas != 0 || n != 3*3 || len(grupos) != 1 {

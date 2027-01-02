@@ -142,14 +142,20 @@ static void sytuePonerMenuAhora(NSDictionary *t, NSArray *acciones) {
 	if (barra.numberOfItems == 0) {
 		return;
 	}
+	static BOOL metodosAnadidos = NO;
 	if (sytueMenu == nil) {
 		sytueMenu = [SytueMenu new];
 		sytuePuestas = [NSMutableArray new];
+	}
+	if (!metodosAnadidos && [NSApp delegate] != nil) {
 		Class c = [[NSApp delegate] class];
-		class_addMethod(c, @selector(cut:), (IMP)sytueCortarEn, "v@:@");
-		class_addMethod(c, @selector(copy:), (IMP)sytueCopiarEn, "v@:@");
-		class_addMethod(c, @selector(paste:), (IMP)sytuePegarEn, "v@:@");
-		class_addMethod(c, @selector(selectAll:), (IMP)sytueSeleccionarEn, "v@:@");
+		if (c != Nil) {
+			class_addMethod(c, @selector(cut:), (IMP)sytueCortarEn, "v@:@");
+			class_addMethod(c, @selector(copy:), (IMP)sytueCopiarEn, "v@:@");
+			class_addMethod(c, @selector(paste:), (IMP)sytuePegarEn, "v@:@");
+			class_addMethod(c, @selector(selectAll:), (IMP)sytueSeleccionarEn, "v@:@");
+			metodosAnadidos = YES;
+		}
 	}
 	for (NSMenuItem *i in sytuePuestas) {
 		[i.menu removeItem:i];
@@ -171,7 +177,9 @@ static void sytuePonerMenuAhora(NSDictionary *t, NSArray *acciones) {
 	sytueInsertar(barra, edicion, ventana);
 	sytueInsertar(barra, archivo, ventana);
 	NSMenu *m = [[[NSMenu alloc] initWithTitle:t[@"ayuda"]] autorelease];
-	[m addItem:sytueNuestra(t[@"atajos"], sytueAtajos, @"")];
+	if ([t[@"atajos"] length] > 0) {
+		[m addItem:sytueNuestra(t[@"atajos"], sytueAtajos, @"")];
+	}
 	NSMenuItem *ayuda = sytueEntrada(t[@"ayuda"], NULL, @"");
 	ayuda.submenu = m;
 	sytueInsertar(barra, ayuda, barra.numberOfItems);

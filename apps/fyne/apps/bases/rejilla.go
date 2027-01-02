@@ -16,6 +16,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/bases/copiatabla"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -104,14 +105,17 @@ type rejilla struct {
 	AlPegar func(desde celda, texto string)
 	// AlAbrir abre la ficha del registro: el botón de cada fila, también para quien lee.
 	AlAbrir func(r api.BasesRecord)
+	// AlComentar abre los comentarios del registro: el otro botón de cada fila.
+	AlComentar func(r api.BasesRecord)
+	// AlNuevoCampo añade un campo: el «+» del final de la cabecera, solo del propietario.
+	AlNuevoCampo func()
 	// AlCampo hace algo con un campo desde el menú ▾ de su cabecera. Solo para quien
 	// puede cambiar el esquema (el propietario): sin él no hay menú, y la cabecera mide
 	// solo su texto.
 	AlCampo func(accion accionCampo, campo api.BasesField)
 	// AlMoverCampo pone `campo` en el sitio de `destino` (el menú ▾ y Alt+← / Alt+→ sobre
-	// una celda de esa columna). Solo con AlCampo y cuando la rejilla enseña el orden de la
-	// tabla. Arrastrar la cabecera, como en la web, no: la rejilla tendría que ser
-	// Draggable y en un teléfono el dedo ya no desplazaría la tabla.
+	// una celda de esa columna, o arrastrar su cabecera con el ratón). Solo con AlCampo y
+	// cuando la rejilla enseña el orden de la tabla.
 	AlMoverCampo func(campo, destino api.BasesField)
 	// AlMover avisa de que el foco ha cambiado de celda, con su caja dentro de la
 	// rejilla, para que quien desplaza la deje a la vista.
@@ -166,7 +170,11 @@ type rejilla struct {
 	Aviso string
 	// resaltada recuadra la rejilla mientras hay ficheros encima: se pueden soltar ahí.
 	resaltada bool
-	r         *rejillaRenderer
+	// fijas es dónde se han quedado la cabecera (Y) y la primera columna (X) al desplazar, y
+	// destino, el campo sobre el que se arrastra una cabecera (rejilla_fija.go).
+	fijas   fyne.Position
+	destino string
+	r       *rejillaRenderer
 }
 
 // Resaltar enciende o apaga el recuadro de «suelta aquí».
@@ -317,24 +325,11 @@ func (g *rejilla) menuDelEsquema(col int, c api.BasesField) []fyne.CanvasObject 
 }
 
 // moverCampo lleva la columna `col` un puesto hacia `paso` (-1 izquierda, +1 derecha).
-// El foco va con ella, y se dice adónde ha ido (el `role="status"` de la web).
-func (g *rejilla) moverCampo(col, paso int) {
-	destino := col + paso
-	if g.AlMoverCampo == nil || col < 0 || col >= len(g.Campos) || destino < 0 || destino >= len(g.Campos) {
-		return
-	}
-	c := g.Campos[col]
-	g.AlMoverCampo(c, g.Campos[destino])
-	if g.foco.col == col {
-		g.foco.col = destino
-	}
-	g.Aviso = g.t("field.moved", i18n.Vars{"name": c.Name, "n": destino + 1})
-	g.Refresh()
-}
+func (g *rejilla) moverCampo(col, paso int) { g.llevarCampo(col, col+paso) }
 
 // cabezaEn es la columna de la cabecera que hay en ese punto, si hay menú de campos.
 func (g *rejilla) cabezaEn(p fyne.Position) (int, bool) {
-	if !g.conMenu() || g.r == nil || p.Y < 0 || p.Y >= g.altoCab() {
+	if !g.conMenu() || g.r == nil || p.Y < g.fijas.Y || p.Y >= g.fijas.Y+g.altoCab() {
 		return 0, false
 	}
 	return g.r.columnaEn(p.X)
@@ -374,14 +369,8 @@ func conChips(campo api.BasesField) bool {
 func (g *rejilla) piezas(r api.BasesRecord, campo api.BasesField) []pieza {
 	var out []pieza
 	switch campo.Kind {
-	case api.BasesKindSelect:
-		if v, _ := r.Data[campo.ID].(string); v != "" {
-			out = append(out, g.piezaDeOpcion(campo, v))
-		}
-	case api.BasesKindMultiselect:
-		for _, v := range cadenasDe(r.Data[campo.ID]) {
-			out = append(out, g.piezaDeOpcion(campo, v))
-		}
+	case api.BasesKindSelect, api.BasesKindMultiselect:
+		out = piezasDeOpciones(g.t, r, campo)
 	case api.BasesKindLink:
 		for _, e := range nombresDeEnlace(r, campo, g.Etiquetas) {
 			out = append(out, pieza{e, ui.InsigniaPrimaria})
@@ -394,13 +383,27 @@ func (g *rejilla) piezas(r api.BasesRecord, campo api.BasesField) []pieza {
 	return out
 }
 
-// piezaDeOpcion es el chip de una opción. Una que ya no es del campo (la retiraron) se
-// conserva en el registro: va en gris y lo dice con texto, como InsigniaOpcion.tsx.
-func (g *rejilla) piezaDeOpcion(campo api.BasesField, v string) pieza {
-	if !slices.Contains(campo.Choices, v) {
-		return pieza{v + " · " + g.t("field.retiredOption"), ui.InsigniaNeutra}
+// piezasDeOpciones son los chips de una elección, única o múltiple. Una opción que ya no es
+// del campo (la retiraron) se conserva en el registro: va en gris y lo dice con texto, como
+// InsigniaOpcion.tsx.
+func piezasDeOpciones(t func(string, ...i18n.Vars) string, r api.BasesRecord, campo api.BasesField) []pieza {
+	var elegidas []string
+	switch campo.Kind {
+	case api.BasesKindSelect:
+		if v, _ := r.Data[campo.ID].(string); v != "" {
+			elegidas = []string{v}
+		}
+	case api.BasesKindMultiselect:
+		elegidas = copiatabla.Cadenas(r.Data[campo.ID])
 	}
-	return pieza{v, tonoDeOpcion(campo, v)}
+	out := make([]pieza, len(elegidas))
+	for i, v := range elegidas {
+		out[i] = pieza{v, tonoDeOpcion(campo, v)}
+		if !slices.Contains(campo.Choices, v) {
+			out[i] = pieza{v + " · " + t("field.retiredOption"), ui.InsigniaNeutra}
+		}
+	}
+	return out
 }
 
 // enfocar mueve el foco a una celda y lo dice.
@@ -409,10 +412,9 @@ func (g *rejilla) enfocar(c celda) {
 	g.Refresh()
 	if g.AlMover != nil && g.r != nil {
 		pos, tam := g.r.cajaDe(c)
-		if c.col == 0 { // con la primera columna se ve también la de los números de fila
-			pos.X, tam.Width = 0, tam.Width+pos.X
-		}
-		if c.fila == 0 { // y con la primera fila, la cabecera
+		// Con su hueco para lo que se queda fijo encima: la cabecera y la primera columna.
+		pos, tam = pos.SubtractXY(g.r.ancho0, g.altoCab()), tam.AddWidthHeight(g.r.ancho0, g.altoCab())
+		if c.fila == 0 { // y con la primera fila, la cabecera de su grupo
 			pos.Y, tam.Height = 0, tam.Height+pos.Y
 		}
 		g.AlMover(pos, tam)
@@ -588,7 +590,7 @@ func (g *rejilla) Tapped(ev *fyne.PointEvent) {
 		return
 	}
 	// El número de una fila es parte de su casilla, como el `<label>` de la web.
-	if fila, _ := g.enY(ev.Position.Y); fila >= 0 && g.AlMarcar != nil && g.r != nil && ev.Position.X < g.r.ancho0 {
+	if fila, _ := g.enY(ev.Position.Y); fila >= 0 && g.AlMarcar != nil && g.r != nil && ev.Position.X < g.fijas.X+g.r.ancho0 {
 		g.AlMarcar(fila, g.mayus())
 		return
 	}
@@ -608,12 +610,26 @@ func (g *rejilla) Tapped(ev *fyne.PointEvent) {
 	}
 }
 
-// TappedSecondary es el clic derecho (o la pulsación larga) sobre una cabecera: su menú,
-// como en cualquier hoja de cálculo.
+// TappedSecondary es el clic derecho (o la pulsación larga): sobre una cabecera abre su
+// menú de columna; sobre una fila de registros marca o desmarca esa fila para operar en lote.
 func (g *rejilla) TappedSecondary(ev *fyne.PointEvent) {
+	if ev == nil {
+		return
+	}
 	if col, ok := g.cabezaEn(ev.Position); ok && (!g.editando || g.confirmar(true)) {
 		g.menuCampo(col)
+		return
 	}
+	if g.AlMarcar != nil && !g.editando {
+		if fila, _ := g.enY(ev.Position.Y); fila >= 0 {
+			g.AlMarcar(fila, false)
+		}
+	}
+}
+
+// MantenerDisponible dice al filtro móvil si la rejilla admite selección de filas o menú de columna.
+func (g *rejilla) MantenerDisponible() bool {
+	return !g.editando && (g.AlMarcar != nil || g.conMenu())
 }
 
 // DoubleTapped edita la celda, como el `onDblClick` de la web.

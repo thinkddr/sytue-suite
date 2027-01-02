@@ -290,7 +290,7 @@
   "error.code.fourEyes": "Vous ne pouvez pas approuver un document que vous avez créé ou dont vous avez demandé l’approbation.",
   "error.code.importNotSimulable": "Ce fichier ne peut pas être prévisualisé : seules les importations CSV peuvent être simulées.",
   "error.code.invalidAction": "Cette action ne peut pas s’appliquer à plusieurs enregistrements à la fois.",
-  "error.code.invalidBasesConnection": "Cette connexion Sytue Bases n’est pas valable pour l’ERP : elle a peut-être été révoquée, a expiré ou appartient à un autre produit ou à une autre organisation.",
+  "error.code.invalidBasesConnection": "Cette connexion Sytue Dashboards n’est pas valable pour l’ERP : elle a peut-être été révoquée, a expiré ou appartient à un autre produit ou à une autre organisation.",
   "error.code.invalidCsv": "Impossible de lire le fichier en tant que CSV.",
   "error.code.invalidIds": "Sélectionnez au maximum 500 enregistrements à exporter.",
   "error.code.invalidReport": "Ce rapport n’est pas valide.",

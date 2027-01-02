@@ -113,3 +113,23 @@ func TestFlatEsElTextoDeLaNota(t *testing.T) {
 		}
 	}
 }
+
+// TestElBloqueQueEmpiezaVaEnSuLinea: el editor deja el primer renglón suelto y los demás en un
+// `<div>` cada uno, como cualquier contenteditable. Lo que abre un bloque empieza línea; dentro
+// de una viñeta, o recién empezada la línea, no añade otra.
+//
+// VISTO EN ROJO (2026-12-27): «Comprar panLlamar al casero» en el resumen de una nota buscada.
+func TestElBloqueQueEmpiezaVaEnSuLinea(t *testing.T) {
+	for html, quiero := range map[string]string{
+		`Comprar pan<div>Llamar al casero</div><div>Pagar</div>`:                              "Comprar pan\nLlamar al casero\nPagar",
+		`Lista: <ul><li>una</li><li><p>dos</p></li></ul>`:                                     "Lista:\n• una\n• dos",
+		`<div><p>a</p><p>b</p></div>`:                                                         "a\nb",
+		`Título<h2>Apartado</h2>texto<blockquote><p>cita</p></blockquote>`:                    "Título\nApartado\ntexto\ncita",
+		`<table><tr><td>Pan</td><td>2 €</td></tr><tr><td>Leche</td><td>1 €</td></tr></table>`: "Pan 2 €\nLeche 1 €",
+		`<p>una <b>negrita</b> y <a href="x">enlace</a></p>`:                                  "una negrita y enlace",
+	} {
+		if got := Text(html); got != quiero {
+			t.Errorf("Text(%q)\n  = %q\nquiero %q", html, got, quiero)
+		}
+	}
+}

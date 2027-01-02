@@ -346,10 +346,13 @@ func (d *Doc) dibujarCelda(c *celdaLay, desde, hasta int, ysup, alto float64) {
 		}
 		fmt.Fprintf(b, "q 0.55 G 0.5 w %s %s %s %s re S Q\n", ftoa(c.x), ftoa(ysup-alto), ftoa(c.ancho), ftoa(alto))
 	})
-	y := ysup - padCelda
-	inner := c.ancho - 2*padCelda
-	for _, it := range c.items[desde:hasta] {
-		x := c.x + padCelda
+	d.dibujarItems(c.items[desde:hasta], c.x+padCelda, ysup-padCelda, c.ancho-2*padCelda)
+}
+
+// dibujarItems pinta líneas e imágenes de arriba abajo desde y, en una columna que empieza en izq.
+func (d *Doc) dibujarItems(items []item, izq, y, inner float64) {
+	for _, it := range items {
+		x := izq
 		if it.img != nil {
 			switch it.img.alinea {
 			case Izquierda:

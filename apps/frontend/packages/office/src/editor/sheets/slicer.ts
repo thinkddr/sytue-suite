@@ -10,7 +10,9 @@
  * Self-test: packages/office/test/sheets-slicer.test.ts (bun test).
  */
 import type { Slicer } from '../types';
-import type { PivotDef, PivotFieldRef } from './pivot';
+import { pivotWithDates } from './escalaTiempo';
+import { CHART_POS_MAX } from './format';
+import { PIVOT_DATES, type PivotDate, type PivotDef, type PivotFieldRef } from './pivot';
 import { MAX_COLS } from './rejilla';
 
 export interface SlicerEntry {
@@ -60,9 +62,6 @@ export function excludedFromSelection(
   return unique.filter((v) => !sel.has(v));
 }
 
-/** Tope de x/y de la tarjeta sobre la rejilla (igual criterio que CHART_POS_MAX). */
-const POS_MAX = 2200;
-
 /** Slicer saneado desde datos no confiables (persistencia o comando); null si no
  *  vale. `col` debe caer en la rejilla; x/y se acotan como las tarjetas de gráfico.
  *  Un id ausente se regenera (docs editados a mano). */
@@ -76,10 +75,11 @@ export function sanitizeSlicer(raw: unknown): Slicer | null {
     col,
   };
   if (typeof s.x === 'number' && Number.isFinite(s.x))
-    out.x = Math.min(POS_MAX, Math.max(0, Math.round(s.x)));
+    out.x = Math.min(CHART_POS_MAX, Math.max(0, Math.round(s.x)));
   if (typeof s.y === 'number' && Number.isFinite(s.y))
-    out.y = Math.min(POS_MAX, Math.max(0, Math.round(s.y)));
+    out.y = Math.min(CHART_POS_MAX, Math.max(0, Math.round(s.y)));
   if (typeof s.pivot === 'string' && s.pivot !== '') out.pivot = s.pivot;
+  if (PIVOT_DATES.includes(s.dates as PivotDate)) out.dates = s.dates as PivotDate;
   return out;
 }
 
@@ -96,9 +96,14 @@ export function pivotSlicerRef(pv: PivotDef, field: number): PivotFieldRef {
 }
 
 /** La tabla con la selección de una segmentación: el campo oculta `hidden` (vacío =
- *  todo a la vista) en TODOS los sitios en que está, que es como Excel lo comparte con
- *  la lista de elementos del campo. Si no está en la tabla, va en su filtro oculto. */
+ *  todo a la vista) en TODOS los sitios en que está con la agrupación que enseña la
+ *  segmentación, que es como Excel lo comparte con la lista de elementos del campo; las otras
+ *  (los meses, si segmenta los años) se quedan con sus ocultos. Si no está en la tabla, va en
+ *  su filtro oculto. */
 export function pivotWithHidden<T extends PivotDef>(pv: T, field: number, hidden: string[]): T {
+  const uso = pivotSlicerRef(pv, field);
+  const suyo = (r: PivotFieldRef): boolean =>
+    r.field === field && r.date === uso.date && !r.bin === !uso.bin && !r.groups === !uso.groups;
   const conHidden = (r: PivotFieldRef): PivotFieldRef => {
     const out: PivotFieldRef = { ...r };
     if (hidden.length > 0) out.hidden = [...hidden];
@@ -106,7 +111,7 @@ export function pivotWithHidden<T extends PivotDef>(pv: T, field: number, hidden
     return out;
   };
   const poner = (refs: PivotFieldRef[]): PivotFieldRef[] =>
-    refs.map((r) => (r.field === field ? conHidden(r) : r));
+    refs.map((r) => (suyo(r) ? conHidden(r) : r));
   const out: T = { ...pv, rows: poner(pv.rows), cols: poner(pv.cols) };
   if (pv.filters) out.filters = poner(pv.filters);
   const enTabla = [...(pv.filters ?? []), ...pv.rows, ...pv.cols].some((r) => r.field === field);
@@ -138,7 +143,16 @@ export function pivotOnSlicerRemoval<T extends PivotDef & { name: string }>(
   isProtected: boolean,
 ): T | 'protected' | null {
   const pv = sl?.pivot ? pivots?.find((p) => p.name === sl.pivot) : undefined;
-  const sin = pv && sl ? pivotWithoutHiddenFilter(pv, sl.col) : null;
+  // El tramo de una escala de tiempo tampoco lo enseña nada más, esté o no el campo en la tabla.
+  const conTramo = pv?.dateFilters?.some((f) => f.field === sl?.col);
+  const sin =
+    !pv || !sl
+      ? null
+      : !sl.dates
+        ? pivotWithoutHiddenFilter(pv, sl.col)
+        : conTramo
+          ? pivotWithDates(pv, sl.col, null)
+          : null;
   if (!sin) return null;
   return isProtected ? 'protected' : sin;
 }

@@ -47,6 +47,7 @@ import {
   aSvg,
   buscar,
   cajaMundo,
+  colorMedio,
   desagrupar,
   distribuirNodos,
   eliminarCapa,
@@ -69,6 +70,7 @@ import type {
   Nodo,
   Punto,
   Rect,
+  TipoForma,
   ZOrderOp,
 } from '@sytue/escena';
 import { useT } from '../context';
@@ -76,7 +78,12 @@ import type { DocsKey } from '../../i18n';
 import { descargar } from '../dibujo';
 import { ComentarDibujo } from './ComentarDibujo';
 import type { DestinoComentario } from './ComentarDibujo';
+import { GaleriaFormas } from '../GaleriaFormas';
+import { claveDeForma, formaDe } from '../formas';
 import { EditorIcon } from '../icons';
+import { TiradoresForma } from '../TiradoresForma';
+import { Degradados } from '../ribbon/Degradados';
+import { RibbonPopover } from '../ribbon/emergente';
 import type { EditorIconName } from '../icons';
 import {
   confirmar,
@@ -124,18 +131,6 @@ const ORDENES: { id: ZOrderOp; clave: DocsKey }[] = [
   { id: 'backward', clave: 'slides.order.backward' },
   { id: 'back', clave: 'slides.order.back' },
 ];
-
-const CLAVE_FORMA: Record<string, DocsKey> = {
-  rect: 'slides.shape.rect',
-  ellipse: 'slides.shape.ellipse',
-  triangle: 'slides.shape.triangle',
-  diamond: 'slides.shape.diamond',
-  pentagon: 'slides.shape.pentagon',
-  hexagon: 'slides.shape.hexagon',
-  star: 'slides.shape.star',
-  cylinder: 'slides.shape.cylinder',
-  callout: 'slides.shape.callout',
-};
 
 const TRAZADOS: { id: 'straight' | 'elbow' | 'curved'; clave: DocsKey }[] = [
   { id: 'straight', clave: 'slides.connector.straight' },
@@ -252,7 +247,7 @@ export function DibujoEditor({
   const rotuloTipo = (n: Nodo): string => {
     switch (n.tipo) {
       case 'forma':
-        return t(CLAVE_FORMA[n.forma] ?? 'slides.shape.rect');
+        return t(claveDeForma(n.forma));
       case 'texto':
         return t('drawing.tool.text');
       case 'linea':
@@ -271,7 +266,8 @@ export function DibujoEditor({
 
   /** Rótulo del tipo de la herramienta («Rectángulo»): la base del nombre de un objeto nuevo. */
   const rotuloHerr = (h: HerramientaObjeto): string => {
-    const clave = HERRAMIENTAS.find((x) => x.id === h)?.clave ?? 'drawing.tool.text';
+    const clave =
+      HERRAMIENTAS.find((x) => x.id === h)?.clave ?? formaDe(h)?.labelKey ?? 'drawing.tool.text';
     return t(clave);
   };
 
@@ -909,6 +905,14 @@ export function DibujoEditor({
                 onCambio={(v) => estiloColor(id, 'relleno', v)}
               />
             )}
+            {n.tipo === 'texto' || !cerrada ? null : (
+              <div class="order-last col-span-2 min-w-0">
+                <Degradados
+                  valor={n.estilo?.relleno ?? ''}
+                  onPick={(v) => estiloColor(id, 'relleno', v)}
+                />
+              </div>
+            )}
             {n.tipo === 'texto' ? (
               <ColorCampo
                 etiqueta={t('drawing.prop.textColor')}
@@ -1103,6 +1107,19 @@ export function DibujoEditor({
                 <EditorIcon name={h.icono} size="md" />
               </button>
             ))}
+            <RibbonPopover
+              icon="chevronDown"
+              label={t('slides.shape.more')}
+              render={({ close }) => (
+                <GaleriaFormas
+                  activa={herr}
+                  onElegir={(id) => {
+                    setHerr(id === 'line' ? 'linea' : id === 'arrow' ? 'flecha' : id);
+                    close();
+                  }}
+                />
+              )}
+            />
             <span class="bg-border mx-1 h-5 w-px" aria-hidden="true" />
             <button
               type="button"
@@ -1300,6 +1317,30 @@ export function DibujoEditor({
                     />
                   )}
                 </svg>
+                {conAsas && unico?.nodo.tipo === 'forma' && (
+                  <div
+                    class="pointer-events-none absolute"
+                    style={{
+                      left: `${conAsas.x * escalaPx}px`,
+                      top: `${conAsas.y * escalaPx}px`,
+                    }}
+                  >
+                    {/* Ya en px de pantalla: los ajustes son proporciones y dan lo mismo. */}
+                    <TiradoresForma
+                      b={{ shape: unico.nodo.forma }}
+                      w={conAsas.w * escalaPx}
+                      h={conAsas.h * escalaPx}
+                      escala={1}
+                      onCambiar={(forma, fin) => {
+                        const nueva = actualizarNodo(hist.presente, unico.nodo.id, (n) =>
+                          n.tipo === 'forma' ? { ...n, forma: forma as TipoForma } : n,
+                        );
+                        if (fin) aplicar(nueva);
+                        else setBorrador(nueva);
+                      }}
+                    />
+                  </div>
+                )}
               </div>
               <div class="sr-only" role="status" aria-live="polite">
                 {aviso}
@@ -1526,7 +1567,7 @@ function ColorCampo({
           type="color"
           aria-label={etiqueta}
           class="border-border h-6 w-8 cursor-pointer rounded-sm border bg-transparent p-0"
-          value={valor ?? '#000000'}
+          value={colorMedio(valor ?? '#000000').toLowerCase()}
           onInput={(e) => onCambio(e.currentTarget.value)}
         />
         <button

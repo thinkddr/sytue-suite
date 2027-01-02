@@ -20,7 +20,7 @@
 // QUÉ APPS HAY LO DICE EL ÁRBOL (tools/internal/catalogo): cada
 // `apps/fyne/cmd/<app>/FyneApp.toml` menos la demo. En las tiendas de Apple, una app
 // que va DENTRO de otra (`conjunto_apple` del FyneApp.toml del anfitrión: Docus,
-// Notes, Drive… en Sytue One) no tiene target de app ni esquema; sus extensiones siguen
+// Calcus, Cast… en Sytue One) no tiene target de app ni esquema; sus extensiones siguen
 // aquí para el .dmg de Developer ID, y el anfitrión lleva su nombre de tienda, sus
 // derechos y documentos unidos (empaquetar.sh) y una extensión de widgets con los de
 // sus secciones (`<app>-widgets-conjunto`). Lo que sale de aquí no se edita a mano: se

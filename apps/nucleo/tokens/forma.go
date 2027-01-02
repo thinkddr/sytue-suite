@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // temaCSS es la copia de `apps/frontend/packages/config/src/theme.css`, que es donde la
@@ -26,23 +28,16 @@ type Medida struct {
 	Unidad string
 }
 
-// formas son las medidas de cada forma, ya resueltas: [0] Marco, [1] Carril. Al arrancar
+// medidas son las medidas de la forma, ya resueltas. Al arrancar
 // no se leen de la hoja: van generadas en formas_generadas.go, como las paletas (ver
 // hoja.go), y solo se lee theme.css si lo generado no es de estas hojas.
-var formas = leerFormas()
+var medidas = leerMedidas()
 
-// MedidaDeForma devuelve el token de forma `nombre` —"radius-control", "sheet-gap",
-// "nav-pad", "title-weight"…, sin su `--` ni su `sytue-`— en la forma que esté en vigor
-// (ver ElegirForma). Un nombre que no existe entra en pánico, como Color.
-func MedidaDeForma(nombre string) Medida { return MedidaEnForma(nombre, EsCarril()) }
-
-// MedidaEnForma es MedidaDeForma para una forma concreta.
-func MedidaEnForma(nombre string, carril bool) Medida {
-	i := 0
-	if carril {
-		i = 1
-	}
-	m, ok := formas[i][nombre]
+// MedidaDeForma devuelve el token de forma `nombre` —"radius-control", "nav-pad",
+// "title-weight"…, sin su `--` ni su `sytue-`—. Un nombre que no existe entra en pánico,
+// como Color.
+func MedidaDeForma(nombre string) Medida {
+	m, ok := medidas[nombre]
 	if !ok {
 		panic("tokens: no existe el token de forma " + nombre)
 	}
@@ -50,67 +45,39 @@ func MedidaEnForma(nombre string, carril bool) Medida {
 }
 
 var (
-	reDeclCualquiera = perezosa(`--([a-z0-9-]+)\s*:\s*([^;{}]+);`)
-	reVarCualquiera  = perezosa(`^var\(--([a-z0-9-]+)\)$`)
-	reMedida         = perezosa(`^(-?\d*\.?\d+)(px|rem)?$`)
+	reDeclCualquiera = expresion.Perezosa(`--([a-z0-9-]+)\s*:\s*([^;{}]+);`)
+	reVarCualquiera  = expresion.Perezosa(`^var\(--([a-z0-9-]+)\)$`)
+	reMedida         = expresion.Perezosa(`^(-?\d*\.?\d+)(px|rem)?$`)
 )
 
 // medidasDeForma son los tokens de forma que las nativas pintan: si la hoja deja de
 // declarar uno, el binario no arranca.
 var medidasDeForma = []string{
-	"radius-control", "radius-nav", "radius-card", "radius-row", "radius-sheet",
-	"sheet-gap", "nav-pad", "nav-indicator", "nav-active-weight", "rail-indicator",
-	"row-grow", "row-inset", "row-bar",
+	"radius-control", "radius-nav", "radius-card",
+	"nav-pad", "nav-indicator", "nav-active-weight", "row-bar",
 	"title-weight", "subtitle-weight", "title-scale",
 }
 
-// La regla que pone los títulos de la hoja en Marco. No es un bloque de tokens sino una
-// regla de clase de appearance.css, y es la única de la que se leen medidas: los
-// títulos solo cambian DENTRO de la hoja, y en las nativas todo el contenido lo está.
-const hojaDeMarco = ":root:not([data-forma='carril']) .sytue-sheet"
-
-// mustFormas lee las medidas de las dos formas.
-//
-// Marco es la hoja sin atributo: lo que theme.css declara en sus bloques de primer nivel
-// (`@theme` y `:root`), más lo que appearance.css cambia dentro de la hoja. Carril es
-// eso mismo con `[data-forma='carril']` encima. Los bloques dentro de un `@media` de
-// ancho no cuentan: que la hoja vaya a sangre en estrecho lo decide quien la coloca.
-func mustFormas(tema, apariencia string) [2]map[string]Medida {
-	base, carril := map[string]string{}, map[string]string{}
+// mustMedidas lee las medidas de la forma: lo que theme.css declara en sus bloques de
+// primer nivel (`@theme` y `:root`). Los bloques dentro de un `@media` no cuentan.
+func mustMedidas(tema string) map[string]Medida {
+	base := map[string]string{}
 	for _, b := range bloquesDe(tema) {
-		switch {
-		case len(b.ruta) == 1 && (b.ruta[0] == ":root" || strings.HasPrefix(b.ruta[0], "@theme")):
+		if len(b.ruta) == 1 && (b.ruta[0] == ":root" || strings.HasPrefix(b.ruta[0], "@theme")) {
 			declarar(base, b.cuerpo)
-		case len(b.ruta) == 1 && b.ruta[0] == "[data-forma='carril']":
-			declarar(carril, b.cuerpo)
 		}
 	}
-	marco := map[string]string{}
-	for _, b := range bloquesDe(apariencia) {
-		if b.ruta[len(b.ruta)-1] == hojaDeMarco && (len(b.ruta) == 1 || b.ruta[0] == "@media screen") {
-			declarar(marco, b.cuerpo)
-		}
-	}
-	var out [2]map[string]Medida
-	for i, encima := range []map[string]string{marco, carril} {
-		out[i] = map[string]Medida{}
-		for nombre := range base {
-			valor, ok := encima[nombre]
-			if !ok {
-				valor = base[nombre]
-			}
-			// Solo lo que es una medida: theme.css declara también colores, fuentes y
-			// sombras, que no son de aquí.
-			if m, ok := medida(valor, base); ok {
-				out[i][strings.TrimPrefix(nombre, "sytue-")] = m
-			}
+	out := map[string]Medida{}
+	for nombre, valor := range base {
+		// Solo lo que es una medida: theme.css declara también colores, fuentes y
+		// sombras, que no son de aquí.
+		if m, ok := medida(valor, base); ok {
+			out[strings.TrimPrefix(nombre, "sytue-")] = m
 		}
 	}
 	for _, nombre := range medidasDeForma {
-		for i := range out {
-			if _, ok := out[i][nombre]; !ok {
-				panic(fmt.Sprintf("tokens: theme.css ya no declara el token de forma %s", nombre))
-			}
+		if _, ok := out[nombre]; !ok {
+			panic(fmt.Sprintf("tokens: theme.css ya no declara el token de forma %s", nombre))
 		}
 	}
 	return out
@@ -118,7 +85,7 @@ func mustFormas(tema, apariencia string) [2]map[string]Medida {
 
 // declarar apunta las custom properties de un bloque; la última gana, como en CSS.
 func declarar(en map[string]string, cuerpo string) {
-	for _, m := range reDeclCualquiera().FindAllStringSubmatch(cuerpo, -1) {
+	for _, m := range reDeclCualquiera.FindAllStringSubmatch(cuerpo, -1) {
 		en[m[1]] = strings.TrimSpace(m[2])
 	}
 }
@@ -126,13 +93,13 @@ func declarar(en map[string]string, cuerpo string) {
 // medida lee un valor de la hoja como número con unidad, siguiendo un `var()` si lo es.
 func medida(valor string, base map[string]string) (Medida, bool) {
 	for range 4 { // un var() que apunta a otro, como mucho unas pocas veces
-		m := reVarCualquiera().FindStringSubmatch(valor)
+		m := reVarCualquiera.FindStringSubmatch(valor)
 		if m == nil {
 			break
 		}
 		valor = base[m[1]]
 	}
-	m := reMedida().FindStringSubmatch(valor)
+	m := reMedida.FindStringSubmatch(valor)
 	if m == nil {
 		return Medida{}, false
 	}
@@ -169,7 +136,7 @@ func bloquesDe(css string) []bloque {
 			if len(cuerpos) > 0 {
 				cuerpos[len(cuerpos)-1].WriteString(antes)
 			}
-			ruta = append(ruta, reEspacios().ReplaceAllString(strings.TrimSpace(selector), " "))
+			ruta = append(ruta, reEspacios.ReplaceAllString(strings.TrimSpace(selector), " "))
 			cuerpos = append(cuerpos, &strings.Builder{})
 			desde = i + 1
 		case '}':

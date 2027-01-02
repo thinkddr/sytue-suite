@@ -73,6 +73,7 @@ func empaquetarArbolDePrueba(t *testing.T, app string) string {
 // El original lo hacía sobre el FyneApp.toml del Hub en el árbol, y lo restauraba si el
 // guion no lo hacía; aquí, sobre una copia (empaquetarArbolDePrueba).
 func TestEmpaquetarNoReescribeElFyneAppToml(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "linux" {
 		t.Skip("el empaquetado de Linux solo se ejecuta en Linux, como en el original")
 	}

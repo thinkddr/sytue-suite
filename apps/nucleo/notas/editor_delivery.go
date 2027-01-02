@@ -129,6 +129,82 @@ func (w *LocalWork) FinishEditorDelivery(ctx context.Context, delivery EditorDel
 	})
 }
 
+// DropEditorDelivery forgets a request the store refused outright: a stale base means
+// it was NOT applied and never will be. Replaying it would be refused forever and hold
+// back every later save of the note. The editor source itself stays in the journal.
+func (w *LocalWork) DropEditorDelivery(ctx context.Context, delivery EditorDelivery) error {
+	if !delivery.valid(w.scope) {
+		return ErrEditorDraft
+	}
+	w.writes.Lock()
+	defer w.writes.Unlock()
+	return w.journal.Exclusive(ctx, w.Owner(), EspacioBorradores, delivery.Key(), func() error {
+		var current EditorDelivery
+		found, err := w.journal.Read(w.Owner(), EspacioBorradores, delivery.Key(), &current)
+		if err != nil || !found {
+			return err
+		}
+		if !current.valid(w.scope) || current.Key() != delivery.Key() || !current.AcceptedAt.IsZero() {
+			return ErrEditorDraft // accepted: only FinishEditorDelivery may remove it
+		}
+		return w.journal.Delete(w.Owner(), EspacioBorradores, current.Key())
+	})
+}
+
+// DiscardEditor removes every source of one note that the person chose to give up:
+// what is queued in RAM, the durable drafts and the requests not yet accepted. Without
+// it, a discarded text comes back when the note is reopened.
+func (w *LocalWork) DiscardEditor(ctx context.Context, note, notebook string) error {
+	w.writes.Lock()
+	defer w.writes.Unlock()
+	var receipts []draftAdmission
+	var releases []func()
+	w.queueMu.Lock()
+	for id, slot := range w.editors {
+		if slot.latest.NoteID != note || slot.latest.NotebookID != notebook {
+			continue
+		}
+		receipts = append(receipts, slot.admissions...)
+		releases = append(releases, slot.release)
+		delete(w.editors, id) // its writer finds no slot and stops
+	}
+	w.queueMu.Unlock()
+	for _, admission := range receipts {
+		admission.receipt.finish(false, false, ErrEditorSuperseded)
+	}
+	for _, release := range releases {
+		release()
+	}
+	records, err := w.journal.List(w.Owner(), EspacioBorradores)
+	if err != nil {
+		return err
+	}
+	for _, record := range records {
+		var draft EditorDraft
+		switch {
+		case strings.HasPrefix(record.ID, EditorDeliveryPrefix):
+			var delivery EditorDelivery
+			if json.Unmarshal(record.Value, &delivery) != nil || !delivery.AcceptedAt.IsZero() {
+				continue
+			}
+			draft = delivery.Draft
+		case strings.HasPrefix(record.ID, "edicion:"):
+			if json.Unmarshal(record.Value, &draft) != nil {
+				continue
+			}
+		default:
+			continue
+		}
+		if draft.NoteID != note || draft.NotebookID != notebook {
+			continue
+		}
+		if err := w.write(ctx, localKey{namespace: EspacioBorradores, id: record.ID}, nil); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (w *LocalWork) EditorDeliveries(ctx context.Context, id string) ([]EditorDelivery, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err

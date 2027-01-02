@@ -28,6 +28,7 @@ import (
 // worker, sí. Es entrega al menos una vez: se reintenta aunque el destino ya la
 // tuviera.
 func TestUnaFilaColgadaVuelveALaColaYNoBloqueaLaBoveda(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("mail-colgada")

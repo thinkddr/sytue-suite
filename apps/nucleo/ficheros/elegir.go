@@ -12,7 +12,27 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"testing"
 )
+
+// lanzarEnPruebas deja que una prueba lance un programa SUYO. Sin él, un `go test` no abre
+// nada: los espías de cada app se quitan al acabar la prueba, y la rutina que aún imprimía o
+// revelaba llegaba al `open` de verdad, con el visor de PDF y el Finder saltándole en la
+// cara a quien usa el equipo (2026-12-27).
+var lanzarEnPruebas bool
+
+// salidaDelSelector corre el selector del sistema —abrir, carpeta, guardar o aplicación— y
+// devuelve lo que escribe. Es el ÚNICO sitio que lo hace, para que la guarda de las pruebas
+// no se olvide en ninguno: con ella solo en [lanzar], cada `go test` del editor dejaba en
+// pantalla un «Abrir» del Finder que no había pedido nadie (2026-12-28).
+//
+// Sin plazo: la persona puede tardar lo que quiera en elegir.
+func salidaDelSelector(orden string, args ...string) ([]byte, error) {
+	if testing.Testing() && !lanzarEnPruebas {
+		return nil, ErrNoDisponible
+	}
+	return exec.CommandContext(context.Background(), orden, args...).Output() //nolint:gosec // G204: la orden es fija por sistema; título y nombre no pasan por un intérprete (en PowerShell van en Base64)
+}
 
 // ExtensionesImagen son las que el selector de fotos deja elegir: las que syphotos
 // indexa. Es el `accept="image/*"` de la web traído a extensiones, que es lo que
@@ -116,8 +136,7 @@ func ElegirConTipos(titulo string, extensiones ...string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Sin plazo: la persona puede tardar lo que quiera en elegir.
-	salida, err := exec.CommandContext(context.Background(), orden, args...).Output() //nolint:gosec // G204: la orden es fija por sistema y los argumentos no llevan nada de fuera salvo el título, que no pasa por un intérprete
+	salida, err := salidaDelSelector(orden, args...)
 	if _, ok := errors.AsType[*exec.ExitError](err); ok {
 		// Los tres selectores salen con código distinto de cero al CANCELAR.
 		return nil, nil
@@ -154,7 +173,7 @@ func ElegirCarpeta(titulo string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	salida, err := exec.CommandContext(context.Background(), orden, args...).Output() //nolint:gosec // G204: la orden es fija por sistema y el título no pasa por un intérprete
+	salida, err := salidaDelSelector(orden, args...)
 	if _, ok := errors.AsType[*exec.ExitError](err); ok {
 		return "", nil // cancelar
 	}

@@ -30,6 +30,7 @@ import (
 // En Cast, desde 0018 (D8, ADR 0091), retenido es solo lo que la bóveda se llevó:
 // un bloqueo que no está en la instantánea de la época vigente ya no se valla.
 func TestBorrarPersonaConLaFuenteCongelada(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	congelar := func(t *testing.T, admin *pg.Pool, tabla, owner string) {
 		t.Helper()

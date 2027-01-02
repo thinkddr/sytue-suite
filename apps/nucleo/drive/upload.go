@@ -170,6 +170,148 @@ func (r *Repository) uploadIntent(ctx context.Context, request uploadRequest, st
 	return key, nil
 }
 
+// PendingUpload describes an unfinished file upload retained in this device's
+// encrypted journal. SizeBytes lets native Drive match or distinguish pending
+// uploads that share a file name (mirroring web's SubidaPendiente), while
+// SizeKnown separates a 0-byte file from an older or damaged journal entry
+// whose size could not be read.
+type PendingUpload struct {
+	ID          string `json:"id"`
+	Folder      string `json:"folder,omitempty"`
+	Name        string `json:"name,omitempty"`
+	ContentType string `json:"content_type,omitempty"`
+	SizeBytes   int64  `json:"size_bytes"`
+	SizeKnown   bool   `json:"size_known"`
+}
+
+// PendingUploadError associates a per-upload failure during ResumeUploads with
+// the pending upload metadata (including file size) that remained in the journal.
+// Unwrap preserves errors.Is and errors.As compatibility with existing callers.
+type PendingUploadError struct {
+	Upload PendingUpload
+	Err    error
+}
+
+func (e *PendingUploadError) Error() string {
+	if e == nil || e.Err == nil {
+		return ""
+	}
+	return e.Err.Error()
+}
+
+func (e *PendingUploadError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.Err
+}
+
+// PendingUploads lists unfinished uploads retained in this device's encrypted
+// journal, including each file's size when known. Like Pending, it remains
+// readable after Drain without acquiring a session write lease.
+func (r *Repository) PendingUploads(ctx context.Context) ([]PendingUpload, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	rows, err := r.cfg.Journal.List(r.owner(), migrationNamespace)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		for _, row := range rows {
+			clear(row.Value)
+		}
+	}()
+	out := make([]PendingUpload, 0, len(rows))
+	for _, row := range rows {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if !strings.HasPrefix(row.ID, "upload_") {
+			clear(row.Value)
+			continue
+		}
+		entry, ok := pendingUploadFromRow(r.cfg.Scope, row.ID, row.Value)
+		clear(row.Value)
+		if ok {
+			out = append(out, entry)
+		}
+	}
+	slices.SortFunc(out, func(a, b PendingUpload) int { return strings.Compare(a.ID, b.ID) })
+	return out, ctx.Err()
+}
+
+// UploadRetained reports whether the encrypted journal currently retains an
+// unfinished upload for this exact folder, name, content type, size, and optional
+// replaced file expectation, without decrypting pending bodies.
+func (r *Repository) UploadRetained(ctx context.Context, folder, name, contentType string, size int64, original *api.File) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	if contentType == "" {
+		contentType = "application/octet-stream"
+	}
+	request := uploadRequest{Folder: folder, Name: strings.TrimSpace(name), ContentType: contentType, SizeBytes: size}
+	if original != nil {
+		request.Expected = &uploadExpectation{ID: original.ID, Version: original.Version, Checksum: strings.ToLower(original.Checksum)}
+	}
+	ids, err := r.cfg.Journal.RecordIDs(r.owner(), migrationNamespace)
+	if err != nil {
+		return false, err
+	}
+	return slices.Contains(ids, "upload_"+request.identity()), ctx.Err()
+}
+
+type pendingUploadDoc struct {
+	Scope    storage.Scope `json:"scope"`
+	Creation *struct {
+		Item struct {
+			ParentID    string `json:"parent_id"`
+			Name        string `json:"name"`
+			ContentType string `json:"content_type"`
+			SizeBytes   *int64 `json:"size_bytes"`
+		} `json:"item"`
+		Raw    []byte `json:"raw"`
+		Staged *struct {
+			SizeBytes *int64 `json:"size_bytes"`
+		} `json:"staged"`
+	} `json:"creation"`
+}
+
+// pendingUploadFromRow extracts pending upload metadata from a raw journal entry.
+// Older entries missing an explicit size field degrade gracefully (SizeKnown=false)
+// or derive size from the staged file / raw payload when available.
+func pendingUploadFromRow(scope storage.Scope, id string, raw []byte) (PendingUpload, bool) {
+	var doc pendingUploadDoc
+	if json.Unmarshal(raw, &doc) != nil || doc.Creation == nil {
+		return PendingUpload{ID: id}, true
+	}
+	defer clear(doc.Creation.Raw)
+	if doc.Scope != (storage.Scope{}) && doc.Scope != scope {
+		return PendingUpload{}, false
+	}
+	entry := PendingUpload{
+		ID:          id,
+		Folder:      doc.Creation.Item.ParentID,
+		Name:        doc.Creation.Item.Name,
+		ContentType: doc.Creation.Item.ContentType,
+	}
+	switch {
+	case doc.Creation.Staged != nil && doc.Creation.Staged.SizeBytes != nil && *doc.Creation.Staged.SizeBytes >= 0:
+		entry.SizeBytes, entry.SizeKnown = *doc.Creation.Staged.SizeBytes, true
+	case doc.Creation.Item.SizeBytes != nil && *doc.Creation.Item.SizeBytes >= 0:
+		entry.SizeBytes, entry.SizeKnown = *doc.Creation.Item.SizeBytes, true
+	case len(doc.Creation.Raw) > 0:
+		var payload struct {
+			SizeBytes *int64 `json:"size_bytes"`
+		}
+		if json.Unmarshal(doc.Creation.Raw, &payload) == nil && payload.SizeBytes != nil && *payload.SizeBytes >= 0 {
+			entry.SizeBytes, entry.SizeKnown = *payload.SizeBytes, true
+		}
+	}
+	return entry, true
+}
+
 // ResumeUploads needs only the retained encrypted input, not an open OS picker
 // or the original path. The caller owns scheduling and cancellation with its
 // verified device lifecycle. One invalid decoded intent does not block unrelated jobs;
@@ -280,6 +422,13 @@ var _ api.DriveUploadDiscarder = (*Repository)(nil)
 // resumeUpload termina una subida a medias. Dice `false` si no había nada que terminar: ya
 // se había publicado, y después se cambió.
 func (r *Repository) resumeUpload(ctx context.Context, row offline.Record) (api.File, bool, error) {
+	pending, _ := pendingUploadFromRow(r.cfg.Scope, row.ID, row.Value)
+	wrap := func(err error) error {
+		if err == nil {
+			return nil
+		}
+		return &PendingUploadError{Upload: pending, Err: err}
+	}
 	var work rowWork
 	defer func() {
 		if work.Creation != nil {
@@ -287,29 +436,30 @@ func (r *Repository) resumeUpload(ctx context.Context, row offline.Record) (api.
 		}
 	}()
 	if json.Unmarshal(row.Value, &work) != nil || work.Creation == nil || work.Creation.Staged == nil {
-		return api.File{}, false, ErrSource
+		return api.File{}, false, wrap(ErrSource)
 	}
 	item := work.Creation.Item
 	request := uploadRequest{Folder: item.ParentID, Name: item.Name, ContentType: item.ContentType, SizeBytes: item.SizeBytes, Expected: work.Creation.Expected}
 	input := request.identity()
 	if row.ID != "upload_"+input || work.Creation.InputSHA256 != input {
-		return api.File{}, false, ErrSource
+		return api.File{}, false, wrap(ErrSource)
 	}
 	key := row.ID
 	// Una versión nueva de un fichero que después cambió se publica junto a la otra, y la
 	// escritura las une (forks.go): ni se pisa ni se queda para siempre.
 	if work.Creation.From == (storage.Reference{}) {
 		if r.superseded(work) {
-			return api.File{}, false, r.abandon(key, work)
+			return api.File{}, false, wrap(r.abandon(key, work))
 		}
 		var err error
 		if key, request, err = r.placeUpload(ctx, key, &work, request); err != nil {
-			return api.File{}, false, err
+			return api.File{}, false, wrap(err)
 		}
+		pending.ID, pending.Folder, pending.Name = key, request.Folder, request.Name
 	}
 	file, err := r.finishUpload(ctx, key, &work, request)
 	if err != nil {
-		return file, false, err
+		return file, false, wrap(err)
 	}
 	return r.landedFile(ctx, file, request.Folder), true, nil
 }

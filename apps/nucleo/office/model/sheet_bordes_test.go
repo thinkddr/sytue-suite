@@ -12,6 +12,7 @@ import (
 // Excel y vuelven a .xlsx y a .ods. Antes solo llegaba que había borde (fino y del color del
 // editor), y una regla que solo cambiaba la letra («en rojo si es negativo») se perdía entera.
 func TestBordesYLetraCondicional(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{
 		"xl/workbook.xml": `<workbook ` + nsHoja + `><sheets><sheet name="A" sheetId="1" r:id="r1"/></sheets></workbook>`,
 		"xl/_rels/workbook.xml.rels": `<Relationships ` + nsRels + `><Relationship Id="r1" Type="` + tipoR + `worksheet" Target="worksheets/sheet1.xml"/>` +

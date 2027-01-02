@@ -12,41 +12,195 @@
       "pasos": ["exposicion:1", "giro:90"],
       "ordenes": ["deshacer", "rehacer"],
       "quedan": ["exposicion:1", "giro:90"],
+      "deshacibles": 2,
       "rehacibles": 0
     },
     {
-      "nombre": "un cambio nuevo tira lo deshecho",
+      "nombre": "un cambio nuevo esconde lo deshecho",
       "pasos": ["exposicion:1", "giro:90"],
       "ordenes": ["deshacer", "contraste:0.5", "rehacer"],
       "quedan": ["exposicion:1", "contraste:0.5"],
+      "deshacibles": 2,
       "rehacibles": 0
     },
     {
-      "nombre": "restablecer se rehace paso a paso, en su orden",
-      "pasos": ["exposicion:1", "giro:90", "saturacion:0.2"],
-      "ordenes": ["restablecer", "rehacer", "rehacer"],
+      "nombre": "y desde donde se cambió se vuelve a lo deshecho",
+      "pasos": ["exposicion:1", "giro:90"],
+      "ordenes": ["deshacer", "contraste:0.5", "otro:2"],
       "quedan": ["exposicion:1", "giro:90"],
+      "deshacibles": 2,
+      "rehacibles": 0
+    },
+    {
+      "nombre": "otra vez, y vuelve lo nuevo",
+      "pasos": ["exposicion:1", "giro:90"],
+      "ordenes": ["deshacer", "contraste:0.5", "otro:2", "otro:2"],
+      "quedan": ["exposicion:1", "contraste:0.5"],
+      "deshacibles": 2,
+      "rehacibles": 0
+    },
+    {
+      "nombre": "de más de dos futuros, el siguiente",
+      "pasos": ["exposicion:1"],
+      "ordenes": [
+        "contraste:0.5",
+        "deshacer",
+        "sombras:0.5",
+        "deshacer",
+        "luces:0.5",
+        "otro:2",
+        "otro:2"
+      ],
+      "quedan": ["exposicion:1", "sombras:0.5"],
+      "deshacibles": 2,
+      "rehacibles": 0
+    },
+    {
+      "nombre": "cambiar de futuro sin estar en él no mueve la foto",
+      "pasos": ["exposicion:1", "giro:90"],
+      "ordenes": ["deshacer", "contraste:0.5", "deshacer", "otro:2"],
+      "quedan": ["exposicion:1"],
+      "deshacibles": 1,
       "rehacibles": 1
+    },
+    {
+      "nombre": "ni desde más atrás",
+      "pasos": ["exposicion:1", "giro:90"],
+      "ordenes": [
+        "deshacer",
+        "contraste:0.5",
+        "ir:1",
+        "otro:2",
+        "rehacer",
+        "rehacer"
+      ],
+      "quedan": ["exposicion:1", "giro:90"],
+      "deshacibles": 2,
+      "rehacibles": 0
+    },
+    {
+      "nombre": "con un solo futuro no hay otro",
+      "pasos": ["exposicion:1", "giro:90"],
+      "ordenes": ["ir:1", "otro:2", "otro:1"],
+      "quedan": [],
+      "deshacibles": 0,
+      "rehacibles": 2
+    },
+    {
+      "nombre": "ir a un momento de otro futuro lo pone a la vista",
+      "pasos": ["exposicion:1", "giro:90"],
+      "ordenes": [
+        "deshacer",
+        "contraste:0.5",
+        "sombras:0.5",
+        "ir:3",
+        "deshacer",
+        "rehacer"
+      ],
+      "quedan": ["exposicion:1", "giro:90"],
+      "deshacibles": 2,
+      "rehacibles": 0
+    },
+    {
+      "nombre": "ir a uno que no está no hace nada",
+      "pasos": ["exposicion:1"],
+      "ordenes": ["ir:7"],
+      "quedan": ["exposicion:1"],
+      "deshacibles": 1,
+      "rehacibles": 0
+    },
+    {
+      "nombre": "mover un deslizador es un solo cambio",
+      "pasos": ["exposicion:1"],
+      "ordenes": ["contraste:0.1", "contraste:0.3", "deshacer"],
+      "quedan": ["exposicion:1"],
+      "deshacibles": 1,
+      "rehacibles": 1
+    },
+    {
+      "nombre": "también el que ya estaba",
+      "pasos": ["exposicion:1"],
+      "ordenes": ["exposicion:2", "exposicion:3", "deshacer"],
+      "quedan": ["exposicion:1"],
+      "deshacibles": 1,
+      "rehacibles": 1
+    },
+    {
+      "nombre": "dejarlo donde estaba es no haberlo movido",
+      "pasos": ["exposicion:1"],
+      "ordenes": ["contraste:0.1", "contraste:0"],
+      "quedan": ["exposicion:1"],
+      "deshacibles": 1,
+      "rehacibles": 0
+    },
+    {
+      "nombre": "y vuelve lo que se había deshecho",
+      "pasos": ["exposicion:1", "giro:90"],
+      "ordenes": ["deshacer", "contraste:0.1", "contraste:0"],
+      "quedan": ["exposicion:1"],
+      "deshacibles": 1,
+      "rehacibles": 1
+    },
+    {
+      "nombre": "desde atrás, moverlo es otro cambio",
+      "pasos": [],
+      "ordenes": [
+        "contraste:0.1",
+        "sombras:0.5",
+        "deshacer",
+        "contraste:0.3",
+        "deshacer"
+      ],
+      "quedan": ["contraste:0.1"],
+      "deshacibles": 1,
+      "rehacibles": 1
+    },
+    {
+      "nombre": "restablecer es un cambio más",
+      "pasos": ["exposicion:1", "giro:90", "saturacion:0.2"],
+      "ordenes": ["restablecer"],
+      "quedan": [],
+      "deshacibles": 4,
+      "rehacibles": 0
+    },
+    {
+      "nombre": "y se deshace de una vez",
+      "pasos": ["exposicion:1", "giro:90", "saturacion:0.2"],
+      "ordenes": ["restablecer", "deshacer"],
+      "quedan": ["exposicion:1", "giro:90", "saturacion:0.2"],
+      "deshacibles": 3,
+      "rehacibles": 1
+    },
+    {
+      "nombre": "sin nada que restablecer no pasa nada",
+      "pasos": [],
+      "ordenes": ["restablecer"],
+      "quedan": [],
+      "deshacibles": 0,
+      "rehacibles": 0
     },
     {
       "nombre": "sin nada que deshacer no pasa nada",
       "pasos": [],
       "ordenes": ["deshacer", "rehacer"],
       "quedan": [],
+      "deshacibles": 0,
       "rehacibles": 0
     },
     {
-      "nombre": "enderezar cambia en su sitio y a cero se quita",
+      "nombre": "enderezar cambia en su sitio",
       "pasos": ["giro:90", "enderezar:5", "exposicion:1"],
       "ordenes": ["enderezar:-3"],
       "quedan": ["giro:90", "enderezar:-3", "exposicion:1"],
+      "deshacibles": 4,
       "rehacibles": 0
     },
     {
-      "nombre": "enderezar a cero",
+      "nombre": "y a cero se quita",
       "pasos": ["enderezar:5", "exposicion:1"],
       "ordenes": ["enderezar:0"],
       "quedan": ["exposicion:1"],
+      "deshacibles": 3,
       "rehacibles": 0
     }
   ],

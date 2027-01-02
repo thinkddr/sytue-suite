@@ -93,6 +93,15 @@ func NuevaTarjeta(titulo string, cuerpo fyne.CanvasObject) *Tarjeta {
 	return t
 }
 
+// PanelPlano conserva la superficie del tema en vigor, también cuando el
+// sistema la comunica después de abrir la ventana. El contenido se mide
+// al ancho disponible dentro del margen.
+func PanelPlano(m Margen, cuerpo fyne.CanvasObject) *fyne.Container {
+	fondo := NuevaTarjeta("", nil)
+	fondo.Plana = true
+	return (&EnCaja{Fondo: fondo, Margen: m}).Contenedor(cuerpo)
+}
+
 // AltoCabecera es lo que ocupa la cabecera de una tarjeta con título, línea incluida.
 // Con el título vacío es 0.
 func AltoCabecera(titulo string) float32 {
@@ -150,9 +159,8 @@ func (t *Tarjeta) rolFondo() string {
 		}
 		return "card-solid-" + string(tono)
 	}
-	// Una tarjeta que dice su tono (`Card` con `tone`) es NEUTRA, como las demás, en las
-	// dos formas: el color del recurso va solo en su icono (`CardIcon`, TonoSolido). Fue
-	// de color pleno en Marco hasta el ADR 0092 (`.sytue-card-tone` de appearance.css).
+	// Una tarjeta que dice su tono (`Card` con `tone`) es NEUTRA, como las demás: el color
+	// del recurso va solo en su icono (`CardIcon`, TonoSolido; ADR 0092).
 	return fondoPanel
 }
 
@@ -191,7 +199,7 @@ func (t *Tarjeta) borde(v tema.Variante) color.NRGBA {
 	return BordeSobre(t.rolBorde(), t.rolFondo(), v)
 }
 
-// radioTarjeta es `rounded-card`: 8 en las dos formas; se lee del token de la forma.
+// radioTarjeta es `rounded-card`: 8.
 func radioTarjeta() float32 { return tema.Forma("radius-card") }
 
 // ColorTexto devuelve la tinta del título y de los cuerpos que quieran seguir el
@@ -314,6 +322,7 @@ func (r *tarjetaRenderer) Refresh() {
 		r.linea.FillColor = r.t.colorFilete(v)
 		r.linea.Refresh()
 	}
+	refrescarHijos([]fyne.CanvasObject{r.t.Cuerpo})
 }
 
 // TonoSolido son los dos colores de `CardIcon`: el relleno SÓLIDO del color de grupo y

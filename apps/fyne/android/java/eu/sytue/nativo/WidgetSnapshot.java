@@ -12,6 +12,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -132,7 +133,8 @@ public final class WidgetSnapshot {
     /**
      * Lo que el lector comprueba FUERA del snapshot (widgets.Entorno en Go): la época
      * actual, la marca con que se confirmó, la marca de sesión actual, si hay un cierre
-     * (`*.cerrada`) y el bloqueo de la suite.
+     * (`*.cerrada`) y el bloqueo de la suite. O, sin cuenta, la época de este equipo
+     * (`equipo.epoca`): si la hay manda ella y lo de la sesión no cuenta.
      */
     public static final class Entorno {
         public final String epoca;
@@ -140,17 +142,37 @@ public final class WidgetSnapshot {
         public final String marca;
         public final boolean cerrada;
         public final boolean bloqueo;
+        public final String equipo;
+
+        /** El de un equipo sin cuenta: solo su época. */
+        public static Entorno sinCuenta(String equipo) {
+            return new Entorno("", "", "", false, false, equipo);
+        }
 
         public Entorno(String epoca, String confirmada, String marca, boolean cerrada, boolean bloqueo) {
+            this(epoca, confirmada, marca, cerrada, bloqueo, "");
+        }
+
+        public Entorno(String epoca, String confirmada, String marca, boolean cerrada, boolean bloqueo,
+                String equipo) {
             this.epoca = epoca == null ? "" : epoca;
             this.confirmada = confirmada == null ? "" : confirmada;
             this.marca = marca == null ? "" : marca;
             this.cerrada = cerrada;
             this.bloqueo = bloqueo;
+            this.equipo = equipo == null ? "" : equipo;
+        }
+
+        /** La única época cuyos snapshots se pueden enseñar; "" si ninguno. */
+        public String generacion() {
+            if (!equipo.isEmpty()) {
+                return equipo;
+            }
+            return !bloqueo && !cerrada && !marca.isEmpty() && confirmada.equals(marca) ? epoca : "";
         }
 
         public boolean permite() {
-            return !bloqueo && !cerrada && !epoca.isEmpty() && !marca.isEmpty() && confirmada.equals(marca);
+            return !generacion().isEmpty();
         }
     }
 
@@ -163,6 +185,8 @@ public final class WidgetSnapshot {
     public final List<Counter> counters;
     public final List<Item> items;
     public final CalendarGrid calendar;
+    /** `calendar_next`: la rejilla del mes que viene, si el snapshot puede seguir a la vista en él. */
+    public final CalendarGrid calendarNext;
     /**
      * `app_only`: lo publicado salió del repositorio privado, que solo se relee con la app
      * abierta (Snapshot.SoloConLaApp en Go). Ya rancio, el widget lo dice (pideAbrir).
@@ -182,6 +206,12 @@ public final class WidgetSnapshot {
     public WidgetSnapshot(long version, String product, String generation, long updatedAt,
             long expiresAt, boolean active, List<Counter> counters, List<Item> items, CalendarGrid calendar,
             boolean soloConLaApp) {
+        this(version, product, generation, updatedAt, expiresAt, active, counters, items, calendar, null, soloConLaApp);
+    }
+
+    public WidgetSnapshot(long version, String product, String generation, long updatedAt,
+            long expiresAt, boolean active, List<Counter> counters, List<Item> items, CalendarGrid calendar,
+            CalendarGrid calendarNext, boolean soloConLaApp) {
         this.soloConLaApp = soloConLaApp;
         this.version = version;
         this.product = product;
@@ -194,6 +224,7 @@ public final class WidgetSnapshot {
         this.items = items == null ? Collections.emptyList()
                 : Collections.unmodifiableList(new ArrayList<>(items));
         this.calendar = calendar;
+        this.calendarNext = calendarNext;
     }
 
     public static int daysInMonth(int year, int month) {
@@ -319,7 +350,7 @@ public final class WidgetSnapshot {
         if (entorno == null || !entorno.permite() || !active || version != VERSION || product == null
                 || !product.equals(expectedProduct)
                 || generation == null || generation.isEmpty() || generation.length() > 128
-                || !generation.equals(entorno.epoca) || updatedAt <= 0 || updatedAt > now + 5
+                || !generation.equals(entorno.generacion()) || updatedAt <= 0 || updatedAt > now + 5
                 || expiresAt <= now || expiresAt <= updatedAt || expiresAt - updatedAt > MAX_AGE
                 || counters.size() > 12 || items.size() > MAX_ITEMS) {
             return false;
@@ -346,35 +377,40 @@ public final class WidgetSnapshot {
                 return false;
             }
         }
-        if (calendar != null) {
-            if (calendar.year < 1970 || calendar.year > 2200 || calendar.month < 1 || calendar.month > 12) {
+        return rejillaValida(calendar) && rejillaValida(calendarNext);
+    }
+
+    private static boolean rejillaValida(CalendarGrid calendar) {
+        if (calendar == null) {
+            return true;
+        }
+        if (calendar.year < 1970 || calendar.year > 2200 || calendar.month < 1 || calendar.month > 12) {
+            return false;
+        }
+        int maxDay = daysInMonth(calendar.year, calendar.month);
+        if (calendar.busyDays.size() > 31 || calendar.dayColors.size() > 31) {
+            return false;
+        }
+        int previous = 0;
+        for (Integer day : calendar.busyDays) {
+            if (day == null || day < 1 || day > maxDay || day <= previous) {
                 return false;
             }
-            int maxDay = daysInMonth(calendar.year, calendar.month);
-            if (calendar.busyDays.size() > 31 || calendar.dayColors.size() > 31) {
+            previous = day;
+        }
+        for (Map.Entry<String, String> entry : calendar.dayColors.entrySet()) {
+            String key = entry.getKey();
+            String color = entry.getValue();
+            if (key == null || !isHexColor(color)) {
                 return false;
             }
-            int previous = 0;
-            for (Integer day : calendar.busyDays) {
-                if (day == null || day < 1 || day > maxDay || day <= previous) {
+            try {
+                int day = Integer.parseInt(key);
+                if (!Integer.toString(day).equals(key) || day < 1 || day > maxDay) {
                     return false;
                 }
-                previous = day;
-            }
-            for (Map.Entry<String, String> entry : calendar.dayColors.entrySet()) {
-                String key = entry.getKey();
-                String color = entry.getValue();
-                if (key == null || !isHexColor(color)) {
-                    return false;
-                }
-                try {
-                    int day = Integer.parseInt(key);
-                    if (!Integer.toString(day).equals(key) || day < 1 || day > maxDay) {
-                        return false;
-                    }
-                } catch (NumberFormatException ignored) {
-                    return false;
-                }
+            } catch (NumberFormatException ignored) {
+                return false;
             }
         }
         return true;
@@ -420,19 +456,251 @@ public final class WidgetSnapshot {
         return local.getTimeInMillis() / 1000L;
     }
 
-    /** El mismo snapshot con solo los elementos vigentes a `now` (solo cambia en Calendar). */
+    /**
+     * Lo que se enseña a `now`: los contadores que siguen valiendo (contadorVigente), la
+     * rejilla del mes en curso (rejilla) y, en Calendar, los eventos que no han terminado, por
+     * día y, dentro del día, primero lo que tiene hora (widgets.Vigentes en Go, donde está el
+     * porqué). Lo que empezó antes de hoy cuenta como de hoy.
+     */
     public WidgetSnapshot conVigentes(long now, TimeZone zona) {
-        if (!"calendar".equals(product)) {
-            return this;
-        }
-        List<Item> quedan = new ArrayList<>();
-        for (Item item : items) {
-            if (vigente(item, now, zona)) {
-                quedan.add(item);
+        List<Counter> cuentas = new ArrayList<>();
+        for (Counter c : counters) {
+            if (contadorVigente(c.kind, updatedAt, now, zona)) {
+                cuentas.add(c);
             }
         }
-        return new WidgetSnapshot(version, product, generation, updatedAt, expiresAt, active, counters, quedan, calendar,
-                soloConLaApp);
+        List<Item> quedan = items;
+        if ("calendar".equals(product)) {
+            quedan = new ArrayList<>();
+            for (Item item : items) {
+                if (vigente(item, now, zona)) {
+                    quedan.add(item);
+                }
+            }
+            long hoy = diaCivil(now, zona);
+            Collections.sort(quedan, (a, b) -> {
+                int orden = Long.compare(Math.max(dia(a, zona), hoy), Math.max(dia(b, zona), hoy));
+                orden = orden != 0 ? orden : Boolean.compare(largo(a), largo(b));
+                orden = orden != 0 ? orden : Long.compare(a.startAt, b.startAt);
+                return orden != 0 ? orden : Long.compare(a.endAt, b.endAt);
+            });
+        }
+        return new WidgetSnapshot(version, product, generation, updatedAt, expiresAt, active, cuentas, quedan,
+                rejilla(now, zona), soloConLaApp);
+    }
+
+    /**
+     * Los avisos del sistema que cambian lo pintado sin que nadie publique: la hora, la zona
+     * y el idioma. Los declara el receptor (tools/android-widgets) y están entre los pocos
+     * que Android entrega a un manifiesto; el cambio de claro a oscuro, no (Widgets.pintar).
+     */
+    static boolean cambiaLoPintado(String accion) {
+        return "android.intent.action.TIME_SET".equals(accion)
+                || "android.intent.action.TIMEZONE_CHANGED".equals(accion)
+                || "android.intent.action.LOCALE_CHANGED".equals(accion);
+    }
+
+    /**
+     * El contador de la cabecera: solo lo que pide algo a quien mira (sin leer o pendiente).
+     * Un total suelto —«12» en Calendar, «340» en Photos— no dice de qué es. null si no hay.
+     */
+    Counter insignia() {
+        for (Counter c : counters) {
+            if (("unread".equals(c.kind) || "pending".equals(c.kind)) && c.value > 0) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    /** Si la rejilla del mes de `now` dice que hoy hay algo. */
+    boolean hoyConEventos(long now, TimeZone zona) {
+        CalendarGrid mes = rejilla(now, zona);
+        Calendar hoy = Calendar.getInstance(zona, Locale.ROOT);
+        hoy.setTimeInMillis(now * 1000L);
+        return mes != null && mes.busyDays.contains(hoy.get(Calendar.DAY_OF_MONTH));
+    }
+
+    /**
+     * Las insignias que son un marcador y no un texto: la clave de su rótulo, "" si no se
+     * enseña (la carpeta de Drive ya lleva su icono) o null si la insignia va tal cual.
+     */
+    static String marcador(String insignia) {
+        switch (insignia) {
+            case "LIVE":
+                return "live";
+            case "FIRMAR":
+                return "to_sign";
+            case "DIR":
+                return "";
+            default:
+                return null;
+        }
+    }
+
+    /** Con solo la cuota, hasta un cuerpo de una fila puede mostrar la barra completa. */
+    static boolean mostrarCuota(float alto, boolean soloCuota) {
+        return alto >= (soloCuota ? 20f : 44f);
+    }
+
+    static String cuotaLeida(String titulo, long porcentaje, Locale locale) {
+        return leido(titulo, java.text.NumberFormat.getPercentInstance(locale).format(porcentaje / 100.0));
+    }
+
+    /** Un tercio del espacio corresponde a la etiqueta derecha como máximo.
+     * Se descuenta también el relleno de la cápsula y el hueco delante de ella. */
+    static float anchoInsignia(float disponible, float escala) {
+        return Math.max(0f, Math.min(58f * escala, disponible / 3f - 14f * escala));
+    }
+
+    /** Conserva las marcas combinantes del nombre incluso si el contacto usa NFD. */
+    static String inicial(String nombre, Locale idioma) {
+        String texto = nombre == null ? "" : nombre.trim();
+        if (texto.isEmpty()) {
+            return "•";
+        }
+        java.text.BreakIterator letras = java.text.BreakIterator.getCharacterInstance(idioma);
+        letras.setText(texto);
+        return texto.substring(0, letras.next()).toUpperCase(idioma);
+    }
+
+    /** Reparte hasta tres contadores en dos pisos si el lanzador deja más alto que ancho. */
+    static int columnas(int cuantos, float ancho, float alto) {
+        int n = Math.min(3, cuantos);
+        if (n <= 1) {
+            return n;
+        }
+        int caben = Math.max(1, (int) ((ancho + 6) / 78));
+        int filas = Math.max(1, (int) ((alto + 6) / 40));
+        return Math.min(n, Math.max(caben, (n + filas - 1) / filas));
+    }
+
+    /** Las filas son imágenes. A diferencia del título en sp, necesitan
+     * aplicar la preferencia del usuario sin sobrepasar su alto real. */
+    static float escalaTexto(float letra, float altoFila, boolean dosLineas) {
+        float limite = altoFila / (dosLineas ? 26f : 17f);
+        return Math.max(1f, Math.min(letra, Math.min(1.5f, limite)));
+    }
+
+    /** En meses de seis semanas el punto debe dejar libre la cifra del día. */
+    static float radioEvento(float altoFila, float anchoDia, float escala, boolean compacto) {
+        float deseado = Math.max(1f, (compacto ? 1.5f : 1.9f) * escala);
+        return Math.min(deseado, Math.min(altoFila * 0.095f, anchoDia * 0.16f));
+    }
+
+    /** Tinta legible sobre colores arbitrarios de agendas y aplicaciones.
+     * Compara el contraste con blanco y negro en luminancia lineal sRGB. */
+    static int tintaSobre(int color) {
+        double luz = 0.2126 * canal(color >> 16) + 0.7152 * canal(color >> 8) + 0.0722 * canal(color);
+        return luz > 0.179 ? 0xff000000 : 0xffffffff;
+    }
+
+    private static double canal(int valor) {
+        double c = (valor & 255) / 255.0;
+        return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    }
+
+    /** El texto que lee TalkBack: las partes que hay, sin repetir ninguna. */
+    static String leido(String... partes) {
+        StringBuilder texto = new StringBuilder();
+        for (String parte : new LinkedHashSet<>(Arrays.asList(partes))) {
+            if (parte != null && !parte.isEmpty()) {
+                texto.append(texto.length() == 0 ? "" : ", ").append(parte);
+            }
+        }
+        return texto.toString();
+    }
+
+    /** El hueco entre filas (`layout_marginTop` de cada una en sytue_widget.xml), en dp. */
+    static final int HUECO_FILA = 3;
+    /** El alto de la barra de almacenamiento encima de las filas, en dp. */
+    static final int ALTO_BARRA = 22;
+    /** Las imágenes de fila del layout: debajo (o solas) y al lado de la rejilla. */
+    static final int FILAS = 5;
+    static final int FILAS_AL_LADO = 3;
+    /** Por debajo de este alto, los números de una rejilla del mes no se leen. */
+    static final int ALTO_MINIMO_REJILLA = 80;
+
+    /**
+     * El alto que le queda al cuerpo en un widget de `alto` dp, según sytue_widget.xml: 24 de
+     * relleno, la cabecera (el icono, 20, o el título de 14 sp), «Actualizado» (2 y una línea
+     * de 11 sp), 8 de márgenes y el pie (32). Con 68 fijos, que era la cuenta de antes,
+     * sobraba una fila y se encogía contra el pie.
+     */
+    static int altoDelCuerpo(int alto, boolean actualizado, boolean pie, float letra) {
+        float fuera = 24 + Math.max(20f, 18.6f * letra) + (actualizado ? 2 + 14.6f * letra : 0) + 8 + (pie ? 32 : 0);
+        return Math.max(24 + HUECO_FILA, (int) (alto - fuera));
+    }
+
+    /**
+     * Si cabe el pie («Abrir» y la acción): no, si con él no quedan dos filas. Tocar el
+     * widget ya abre la app.
+     */
+    static boolean cabeElPie(int alto, boolean actualizado, float letra) {
+        return altoDelCuerpo(alto, actualizado, true, letra) >= 2 * (24 + HUECO_FILA);
+    }
+
+    /** Cómo se reparte el cuerpo entre la rejilla, la barra y las filas; todo en dp. */
+    static final class Reparto {
+        final boolean alLado, debajo, barra;
+        final int altoFila, filas, altoRejilla;
+
+        Reparto(boolean alLado, boolean debajo, boolean barra, int altoFila, int filas, int altoRejilla) {
+            this.alLado = alLado;
+            this.debajo = debajo;
+            this.barra = barra;
+            this.altoFila = altoFila;
+            this.filas = filas;
+            this.altoRejilla = altoRejilla;
+        }
+    }
+
+    /**
+     * En Calendar, la rejilla al lado de las filas en el mediano y encima en el grande; en el
+     * pequeño, o si no se leería, solo filas. En los demás, la barra de almacenamiento, si la
+     * hay y cabe, y filas. Tantas como quepan enteras, y al menos una.
+     */
+    static Reparto repartir(boolean calendario, boolean almacen, int cuantas, int ancho, int alto) {
+        boolean alLado = calendario && ancho >= 215 && alto >= ALTO_MINIMO_REJILLA && alto < 195;
+        boolean debajo = calendario && alto >= 195;
+        boolean barra = !calendario && almacen && alto >= ALTO_BARRA + 24 + HUECO_FILA;
+        int altoFila = alLado ? (alto >= 3 * 33 ? 30 : 26) : debajo ? 32 : alto < 80 ? 24 : !calendario && alto >= 150 ? 34 : 30;
+        int disponible = alto - (debajo ? 96 : barra ? ALTO_BARRA : 0);
+        int maximo = alLado ? FILAS_AL_LADO : debajo ? 4 : FILAS;
+        int filas = Math.max(1, Math.min(Math.min(maximo, cuantas), disponible / (altoFila + HUECO_FILA)));
+        return new Reparto(alLado, debajo, barra, altoFila, filas,
+                alLado ? alto : debajo ? alto - filas * (altoFila + HUECO_FILA) : 0);
+    }
+
+    /** Snapshot.ContadoresVigentes: los eventos de hoy (`events`) solo valen el día en que se publicaron. */
+    static boolean contadorVigente(String kind, long updatedAt, long now, TimeZone zona) {
+        return !"events".equals(kind) || diaCivil(updatedAt, zona) == diaCivil(now, zona);
+    }
+
+    /** Snapshot.Rejilla: la del mes de `now`, sea la publicada o la siguiente; null si ninguna. */
+    CalendarGrid rejilla(long now, TimeZone zona) {
+        Calendar hoy = Calendar.getInstance(zona, Locale.ROOT);
+        hoy.setTimeInMillis(now * 1000L);
+        for (CalendarGrid g : new CalendarGrid[] {calendar, calendarNext}) {
+            if (g != null && g.year == hoy.get(Calendar.YEAR) && g.month == hoy.get(Calendar.MONTH) + 1) {
+                return g;
+            }
+        }
+        return null;
+    }
+
+    /** Item.Largo: de día completo, de 24 h o más, o sin fecha. */
+    static boolean largo(Item item) {
+        return item.allDay || item.startAt == 0 || item.endAt - item.startAt >= 86400;
+    }
+
+    /** El día en que empieza, contado desde 1970; el de uno de día completo es flotante (UTC). */
+    private static long dia(Item item, TimeZone zona) {
+        return item.allDay ? Math.floorDiv(item.startAt, 86400L) : diaCivil(item.startAt, zona);
+    }
+
+    private static long diaCivil(long epoch, TimeZone zona) {
+        return Math.floorDiv(epoch + zona.getOffset(epoch * 1000L) / 1000L, 86400L);
     }
 
     /**
@@ -591,7 +859,7 @@ public final class WidgetSnapshot {
                     it.startAt, it.endAt, it.allDay, false, true, it.route, it.ref, it.action));
         }
         return new WidgetSnapshot(version, product, generation, updatedAt, expiresAt, active, counters, filas, calendar,
-                soloConLaApp);
+                calendarNext, soloConLaApp);
     }
 
     // ---- El lienzo diseñado con Fyne (ADR 0096) ----

@@ -21,6 +21,7 @@ import (
 // contrato; y lo que el juicio da por bueno es verdad: los consentimientos con
 // consumidor o con propósito del origen ya no se quedan atrás.
 func TestRoomsSinRestrictivasQueEscondanFilasALaFusion(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, roomsdb.Migrations, roomsdb.MigrationsDir)
 	pgtest.ExigirPoliticaDeFusion(t, h)
 	ctx := t.Context()
@@ -57,6 +58,7 @@ func TestRoomsSinRestrictivasQueEscondanFilasALaFusion(t *testing.T) {
 // nada. Antes la política de la tabla no dejaba leerla al ensayo, la fusión pasaba
 // y la publicación se quedaba en la organización retirada.
 func TestRoomsPublicacionDelOrigenBloquea(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, roomsdb.Migrations, roomsdb.MigrationsDir)
 	ctx := t.Context()
 	if err := h.PoolSinRLS(t).InTx(ctx, func(tx pgx.Tx) error {

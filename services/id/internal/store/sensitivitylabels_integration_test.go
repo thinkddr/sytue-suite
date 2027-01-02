@@ -17,6 +17,7 @@ import (
 // CRUD de la taxonomía de etiquetas contra Postgres real + AISLAMIENTO POR ORG: una
 // etiqueta de otra organización no se lista, ni se lee, ni se edita, ni se borra.
 func TestSensitivityLabelsCRUDAndOrgIsolation(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 
 	acme, err := st.CreateOrg(ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})

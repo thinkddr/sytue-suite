@@ -85,7 +85,7 @@ func TestLaCuadriculaAlPresentar(t *testing.T) {
 			t.Error("la cuadrícula enseña las notas")
 		}
 	}
-	guarda(t, "cuadricula.png", w.Canvas().Capture())
+	guardaLienzo(t, "cuadricula.png", w.Canvas())
 
 	// Las flechas son suyas y no pasan de diapositiva; Intro abre la elegida.
 	p.Tecla(fyne.KeyRight)
@@ -195,7 +195,7 @@ func TestElLapizAlPresentar(t *testing.T) {
 	if diferencia(limpia, w) < 200 {
 		t.Error("el trazo no se ve")
 	}
-	guarda(t, "lapiz.png", w.Canvas().Capture())
+	guardaLienzo(t, "lapiz.png", w.Canvas())
 
 	// Cada diapositiva tiene los suyos, y un trazo a medias no sigue en la siguiente.
 	capa[0].Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{Position: fyne.NewPos(5, 5)}})
@@ -329,7 +329,7 @@ func TestEnsayarGuardaLosTiemposEnUnPaso(t *testing.T) {
 		e, _, _ := montar(t, contenido)
 		antes := e.Serializar()
 		ahora := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
-		p := NuevaPresentacion(e.m, e.primeraVisible(), e.ctx.T)
+		p := NuevaPresentacion(e.m, e.m.primeraVisible(), e.ctx.T)
 		p.Ahora = func() time.Time { return ahora }
 		w := test.NewTempWindow(t, p)
 		w.Resize(fyne.NewSize(960, 540))
@@ -346,7 +346,7 @@ func TestEnsayarGuardaLosTiemposEnUnPaso(t *testing.T) {
 		if !strings.Contains(p.r.cuenta.Text, "0:09") {
 			t.Errorf("el contador dice %q", p.r.cuenta.Text)
 		}
-		guarda(t, "ensayo.png", w.Canvas().Capture())
+		guardaLienzo(t, "ensayo.png", w.Canvas())
 		p.Tecla(fyne.KeyEscape)
 		p.terminar() // al cerrarse la ventana: no pregunta otra vez
 		// El lienzo de pruebas es siempre el de la última ventana; de verdad, el del editor.
@@ -399,11 +399,11 @@ func TestLasDuracionesPropiasSeReproducen(t *testing.T) {
 
 func TestPresentarDesdeElPrincipioYDesdeAqui(t *testing.T) {
 	e, _, _ := montar(t, strings.Replace(paraPresentar, `"notes":"notas secretas"`, `"hidden":true`, 1))
-	if i := e.primeraVisible(); i != 2 {
+	if i := e.m.primeraVisible(); i != 2 {
 		t.Errorf("empieza por la %d y las dos primeras están ocultas", i+1)
 	}
 	e, _, _ = montar(t, `{"slides":[{"id":"a","boxes":[],"hidden":true}]}`)
-	if i := e.primeraVisible(); i != 0 {
+	if i := e.m.primeraVisible(); i != 0 {
 		t.Errorf("con todas ocultas empieza por la %d", i+1)
 	}
 }
@@ -442,7 +442,7 @@ func TestLasFichasDelObjetoEnElTelefono(t *testing.T) {
 		t.Error("el botón del dock no abre el panel")
 	}
 	w.Content().Refresh()
-	if a := e.panel.Size(); a.Width > 390 || a.Height > altoMaxPanel+1 {
+	if a := e.panel.Size(); a.Width > 390 || a.Height > editor.AltoMaxPanel+1 {
 		t.Errorf("el panel mide %v", a)
 	}
 }
@@ -452,14 +452,15 @@ func TestLaHojaMasDelTelefonoPresentaYEnsaya(t *testing.T) {
 	defer ui.TactilDePrueba(true)()
 	e, ctx, w := montar(t, tresCajas)
 	w.Resize(fyne.NewSize(390, 740))
-	if ctx.PresentarInicio == nil || ctx.Ensayar == nil {
+	if ctx.PresentarInicio == nil || ctx.PresentarPases == nil || ctx.Ensayar == nil {
 		t.Fatal("el editor no pone cómo presentar desde el principio ni cómo ensayar")
 	}
 	var hecho []string
 	ctx.Presentar = func() { hecho = append(hecho, "aqui") }
 	ctx.PresentarInicio = func() { hecho = append(hecho, "inicio") }
+	ctx.PresentarPases = func() { hecho = append(hecho, "pases") }
 	ctx.Ensayar = func() { hecho = append(hecho, "ensayo") }
-	for _, clave := range []string{"slides.present.fromHere", "slides.present.fromStart", "slides.rehearse"} {
+	for _, clave := range []string{"slides.present.fromHere", "slides.present.fromStart", "slides.shows", "slides.rehearse"} {
 		dock := buscarEn[*editor.DockMovil](w)
 		dock.AbrirHojaMas()
 		i := slices.IndexFunc(buscar[*editor.BotonFichaMovil](w.Canvas().Overlays().Top()), func(b *editor.BotonFichaMovil) bool {
@@ -470,7 +471,7 @@ func TestLaHojaMasDelTelefonoPresentaYEnsaya(t *testing.T) {
 		}
 		test.Tap(buscar[*editor.BotonFichaMovil](w.Canvas().Overlays().Top())[i])
 	}
-	if !slices.Equal(hecho, []string{"aqui", "inicio", "ensayo"}) {
+	if !slices.Equal(hecho, []string{"aqui", "inicio", "pases", "ensayo"}) {
 		t.Errorf("las fichas hacen %v", hecho)
 	}
 }

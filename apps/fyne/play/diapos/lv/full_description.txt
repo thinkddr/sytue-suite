@@ -1,16 +1,20 @@
 Stāstiet stāstu; slaids tur līdzi.
 
-• Prezentāciju motīvi ar jūsu organizācijas identitāti.
-• Runātāja skats ar piezīmēm un nākamo slaidu.
-• Attēli, formas, diagrammas un SmartArt.
+• Pielāgoti motīvi, izkārtojumi un slaidu šabloni ar jūsu organizācijas zīmolu.
+• Runātāja skats ar piezīmēm, lāzerrādītāju, tiešraides pildspalvu un straumēšanu caur Cast.
+• 62 formas, vektoru apvienošana, efekti, diagrammas, SmartArt un vienādojumi.
 • Eksports uz ODP, PPTX un PDF; PowerPoint failu atvēršana.
-• Motīvi un paletes atbilstoši jūsu organizācijas zīmolam.
-• Audekls ar formām, attēliem, diagrammām, SmartArt un savienotājiem.
-• Prezentēšana pilnekrāna režīmā ar runātāja skatu un piezīmēm.
-• Sadarbība reāllaikā ar klātbūtni un komentāriem.
-• Slaidi ar foniem, plakātiem un izkārtojumiem.
-• Eksports uz ODP, PPTX un PDF.
-• PowerPoint failu atvēršana no Drive.
-• Automātiska saglabāšana ar versijām.
+• Pielāgoti motīvi un paletes ar jūsu organizācijas zīmolu, pielāgoti slaidu izkārtojumi, šablona rediģēšana un kontrasta brīdinājumi.
+• 62 Office formas ar dzeltenajiem punktiem, formu apvienošana un brīvrokas zīmēšana, gradienti, SmartArt, diagrammas, savienotāji un vienādojumi.
+• Vizuālie efekti formām, attēliem un tekstam: ārējās un iekšējās ēnas, mirdzums, mīkstās malas, atspulgs, slīpums, teksta efekti, apgriešana/aizstāšana un spilgtums/kontrasts/pārkrāsošana.
+• 24 stilu tabulu galerija, nosauktas sadaļas slaidu joslā, struktūras skats un slaidu atkārtota izmantošana no citām prezentācijām ar sadaļām un komentāriem.
+• Iegults video un audio ar apgriešanu lietotnē, daudzvalodu WebVTT subtitri un balss ierunāšana katram slaidam.
+• Pielāgotas slaidrādes, laika mēģinājumi, animācijas un pārejas (slaucīšana, pārklāšana, atklāšana, sadalīšana, kaste) ar ilgumu un aizkavi.
+• Tiešraides prezentācija caur Sytue Cast, ieplānojot straumi un sinhronizējot aktīvo slaidu.
+• Sadarbība reāllaikā ar klātbūtni, slaidam piesaistīti komentāri, visas prezentācijas atsaukšana/atkārtošana un zvani tieši no prezentācijas.
+• Slaidu, objektu vai šablona aizsardzība pret rediģēšanu ar paroli vai bez tās.
+• Pieejamības pārbaudītājs slaidiem un šablonam, meklēšana un aizstāšana runātāja piezīmēs un izdales materiālu vai piezīmju lappušu drukāšana.
+• Eksports uz ODP, PPTX un PDF; PowerPoint un Impress failu atvēršana no Drive.
+• Automātiska saglabāšana ar pilnu versiju vēsturi.
 
 Šifrēts pārsūtīšanas laikā (TLS 1.3). Sytue infrastruktūra atrodas ES. Ārējo pakalpojumu atrašanās vieta ir atkarīga no to sniedzēja.

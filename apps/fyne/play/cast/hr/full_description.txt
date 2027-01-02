@@ -1,17 +1,20 @@
 Vaši videozapisi i vaši prijenosi uživo, na zahtjev i u stvarnom vremenu, bez napuštanja Europe.
 
-• Prenesite videozapis i transkodira se u više kvaliteta za svaki zaslon.
-• Emitirajte uživo iz programa za emitiranje, iz preglednika ili iz aplikacije.
+• Prenesite videozapis, odaberite kvalitete transkodiranja i pretvorite ga u 8 formata.
+• Emitirajte uživo iz programa, preglednika ili aplikacije — ili snimajte i režite bez mreže.
 • Četiri razine vidljivosti: javno, neuvršteno, organizacija ili određene osobe.
-• Chat uživo i komentari, s osnovnom moderacijom od strane onoga tko objavljuje.
-• Prenesite videozapise do 8 GiB; original se čuva.
-• Prijenos uživo iz programa za emitiranje putem RTMP-a, s ključem prijenosa po osobi.
-• Uživo iz preglednika ili aplikacije: kamera i mikrofon. Dijeljenje zaslona u podržanim preglednicima, stolnim sustavima i Androidu; nije dostupno u aplikaciji za iOS/iPadOS.
-• Snimke prijenosa uživo automatski postaju videozapisi na zahtjev.
-• Javna naslovnica i kanal za svaku organizaciju, s mogućnošću indeksiranja.
+• Poglavlja, titlovi, bilješke s minutom, chat uživo i moderirani komentari.
+• Prenesite videozapise do 8 GiB s redom čekanja i napretkom, uz izbor kvaliteta transkodiranja i procjenu prostora dok se original čuva.
+• Preuzmite original ili pretvorite videozapise u MP4, WebM, MOV, MKV, GIF, MP3, M4A ili Opus.
+• Poglavlja na traci napretka, klikabilne vremenske oznake, korak po sličicu, ponavljanje isječka, spremanje ili kopiranje kadra i dijeljenje od određene minute.
+• Prijenos uživo iz programa za emitiranje putem RTMP-a, s osobnim ključem prijenosa koji se može zamijeniti u bilo kojem trenutku.
+• Emitirajte uživo iz preglednika ili aplikacije uz odabir kamere/mikrofona i mjerač razine, ili snimite bez emitiranja i skratite prije objave.
+• Dijeljenje zaslona u podržanim preglednicima, stolnim sustavima i Androidu; snimke prijenosa uživo automatski postaju videozapisi na zahtjev.
+• Javna naslovnica i indeksibilan kanal za svaku organizaciju.
 • Neuvrštene poveznice, videozapisi samo za organizaciju ili pristup određenim osobama po @korisničkom imenu.
-• Chat uživo i komentari u nitima, koje moderiraju onaj tko objavljuje i administracija organizacije.
-• Pohrana se računa u vašu kvotu u Sytue Driveu; sve u Europskoj uniji.
+• Chat uživo i komentari u nitima s vremenskom oznakom (pretraživi i sortirljivi), koje moderiraju osoba koja objavljuje i administracija organizacije.
+• Alati osobne zbirke: nastavak gledanja, popis „Gledaj kasnije”, privatne bilješke s minutom, uređivač poglavlja i skupno upravljanje videozapisima.
+• Pohrana se računa u vašu kvotu Sytue Drivea; sve u Europskoj uniji.
 • „Prenesi u Cast” iz Sytue Drivea: kopija videozapisa ide u Cast, a datoteka ostaje u Driveu.
 
 Šifrirano u prijenosu (TLS 1.3). Infrastruktura Sytuea nalazi se u EU-u. Lokacija vanjskih usluga ovisi o njihovu pružatelju.

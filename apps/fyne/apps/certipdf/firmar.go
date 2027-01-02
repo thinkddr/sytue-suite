@@ -83,6 +83,8 @@ type dialogoFirmar struct {
 	lanzada, errorOficial, subiendo bool
 	// sistema es la firma con el certificado del sistema (firmasistema.go).
 	sistema firmaSistema
+	// sello es quién sellará lo que se firme aquí (firmasello.go).
+	sello selloDelServicio
 	// recordar es la casilla «Recordar mi firma»; guardada, que la cuenta ya tenía una al
 	// abrir el diálogo (desmarcar la casilla y firmar la olvida).
 	recordar, guardada bool
@@ -434,6 +436,9 @@ func (d *dialogoFirmar) conCertificado(ancho float32) fyne.CanvasObject {
 	// La autoridad de sellado de la edición local vale para las dos firmas con certificado.
 	if a.p.SelloDeTiempo != nil {
 		partes = append(partes, d.selloLocal(ancho))
+	}
+	if s := d.notaDelSello(ancho); s != nil {
+		partes = append(partes, s)
 	}
 	return container.New(ui.Columna{Hueco: tema.Espacio(3)}, partes...)
 }

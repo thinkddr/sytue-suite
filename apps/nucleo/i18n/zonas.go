@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -19,16 +20,16 @@ import (
 //go:embed zonas.json
 var zonasJSON []byte
 
-var zonas = func() []string {
+var zonas = sync.OnceValue(func() []string {
 	var z []string
 	if err := json.Unmarshal(zonasJSON, &z); err != nil {
 		panic("i18n: zonas.json: " + err.Error())
 	}
 	return z
-}()
+})
 
 // ZonasHorarias es `listTimeZones()`.
-func ZonasHorarias() []string { return zonas }
+func ZonasHorarias() []string { return zonas() }
 
 // EtiquetaZona es `zoneLabel`: «Europe/Madrid (GMT+02:00)», con el desfase de la zona en
 // el instante `en`. Una zona que el sistema no conoce sale sin desfase.

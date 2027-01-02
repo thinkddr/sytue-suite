@@ -1,0 +1,22 @@
+Photo gallery and non-destructive image editor with layers and vectors.
+
+• Timeline by day, month or year, albums, side-by-side comparison and end-to-end encrypted gallery.
+• Non-destructive layers, groups, masks, blend modes, layer effects, adjustments and live filters.
+• Full retouching, Liquify, painting with custom and ABR brushes, mesh warp, 360° projection and vector pen.
+• Every edit is a recipe: the original in Drive is never touched, with branching history and snapshots.
+• Originals live in your Sytue Drive, EXIF data is read locally, end-to-end encrypted photos and albums work seamlessly, and export runs at full resolution.
+• Full layer stack: nested groups, clipping masks, opacity, all blend modes, tonal blend ranges, lock, link, colour tags, search, isolate, layer states and 10 layer effects.
+• Complete selections: marquee, freehand/polygonal/magnetic lasso, magic wand, selection brush, on-device subject and object selection, by colour, light, channel or layer, refine brush, save and export.
+• Non-destructive masks: brush, multi-stop gradients, luminosity, colour, channel, frequency band, layer shape and composite masks — movable, rotatable and refinable.
+• Light and colour adjustments: exposure, levels, curves, HSL per colour, recolour, channel mixer, selective colour, gradient map, split toning, grey point, lens correction, normal map, presets and 3D LUTs (.cube, .3dl, .csp, .look import and export).
+• Live filters: Gaussian, median, bilateral, point and depth-of-field blurs, sharpen, detail and noise, dust and scratches, spectral pattern removal, lighting, emboss, halftone, distort, Voronoi, displace and custom equations.
+• Complete retouching: on-device content-aware fill, blemish removal, patch, clone and heal (with scale, rotation, flip or source from another photo), smudge, tonal dodge/burn, red-eye, dedicated retouch layers and frequency separation.
+• Mesh-based Liquify: push, bloat, pinch, twirl, turbulence, clone, reconstruct and freeze areas with custom strength and brush profile.
+• Painting layers with 32 built-in brushes, pixel brush, light or pigment colour-mixing brush, colour replacement, flood fill, background and colour erasers, undo brush, symmetry, stabiliser and dual colours.
+• Custom brush editor and categories: build brushes from scratch, an image or a selection, import/export .abr brush packs, and draw with pressure, eraser and double-tap on Apple Pencil, S Pen and styluses.
+• Image resize (7 resampling algorithms, including pixel-art xBR and EPX, with DPI) and canvas resize; crop to exact size, ratio, selection or outside the frame with guides, reveal-cropped and straighten by line.
+• Non-destructive geometry layers: Bézier mesh warp, single- and dual-plane perspective, anchor pins, and live projection to edit angled surfaces or 360° photos head-on.
+• 25 parametric vector shapes with editable dimensions, live QR codes, solid and gradient fills and strokes, dashed lines, caps, arrowheads, pressure profiles and text blocks.
+• Pen tool and Bézier node editing (sharp, smooth and automatic nodes), plus non-destructive compound shapes and boolean operations (add, subtract, intersect, exclude, divide and merge).
+
+Encrypted in transit (TLS 1.3). Sytue’s infrastructure is in the EU. The location of external services depends on their provider.

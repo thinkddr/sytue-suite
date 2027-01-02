@@ -1,16 +1,22 @@
-Editing collaborativo in tempo reale
+Documenti con co-editing in tempo reale, impaginazione completa e formati aperti.
 
-• Tutto salvato nel tuo Drive europeo.
-• Modifica collaborativa in tempo reale, con presenza e senza pestarsi i piedi.
-• Una barra a schede: Home, Inserisci, Riferimenti, Lettere e Revisione.
-• Tabelle, immagini, forme, SmartArt, grafici, simboli e filigrane.
-• Riferimenti: indice, note a piè di pagina, citazioni e bibliografia.
-• Lettere: stampa unione per lettere ed etichette.
-• Commenti in thread, revisione delle modifiche e versioni.
-• Assistente IA opzionale per riscrivere, tradurre o riassumere, solo se la tua organizzazione lo attiva.
-• Esporta in ODT, DOCX e PDF; apre i file Word da Drive.
-• Intestazioni, piè di pagina, numerazione e blocchi riutilizzabili.
-• Salvataggio automatico nel tuo Drive europeo, con cronologia.
-• Scarica dalla pagina iniziale in PDF, HTML, Markdown, OpenDocument o Microsoft Office.
+• Scrivi a più mani, con presenza dal vivo, commenti in thread e revisioni.
+• Stili personalizzati, sezioni di pagina, equazioni, disegni e riferimenti.
+• Modelli dell’organizzazione, temi di marca ed esportazione accessibile PDF/UA-1.
+• Apri file Word e OpenDocument; tutto salvato nel tuo Drive europeo.
+• Modifica collaborativa in tempo reale con presenza dal vivo, pannello Attività e chiamate vocali o video direttamente dal documento.
+• Barra multifunzione a schede: Home, Inserisci, Layout, Riferimenti, Lettere e Revisione.
+• Stili di paragrafo e carattere personalizzati, maiuscoletto, spaziatura caratteri, bordi e sfondo, stili di sottolineatura, barrato doppio ed effetti di testo.
+• Impaginazione completa: sezioni con formato e margini propri, intestazioni e piè di pagina prima/pari, copertine, capolettera, numeri di riga, sillabazione automatica e segni invisibili (¶).
+• Editor vettoriale di disegni, 62 forme Office (28 con maniglie gialle e sfumature), SmartArt, grafici, caselle di testo con disposizione testo e luminosità/contrasto/ricolora sulle immagini.
+• Tabelle con galleria di 24 stili, ordinamento, conversione testo-tabella e tabella-testo, più report Power BI incorporati.
+• Editor di equazioni, segnalibri, collegamenti interni, struttura comprimibile, sommari, indici di figure e tabelle, note a piè di pagina e citazioni MLA, Chicago, ISO 690 e IEEE.
+• Lettere: stampa unione per lettere, buste ed etichette.
+• Commenti in thread, revisioni, confronto affiancato di due versioni e sezioni protette per persona.
+• Modelli di organizzazione con versioni, blocchi riutilizzabili, temi di marca aggiornabili in un clic e link pubblici con password e scadenza.
+• Assistente IA opzionale per riscrivere, tradurre o riassumere, solo se attivato dalla tua organizzazione.
+• Esporta in ODT, DOCX, PDF/UA-1 accessibile, HTML e Markdown; apri file Word e OpenDocument da Drive.
+• Intestazioni, piè di pagina, numerazione personalizzata, simboli e filigrane.
+• Salvataggio automatico nel tuo Drive europeo, con cronologia completa delle versioni.
 
 Cifratura in transito (TLS 1.3). L’infrastruttura di Sytue si trova nell’UE. La posizione dei servizi esterni dipende dal loro fornitore.

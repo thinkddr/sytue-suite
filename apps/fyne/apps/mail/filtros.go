@@ -109,12 +109,12 @@ func (c ConteosFiltro) de(f FiltroRapido) int {
 }
 
 // Las medidas de la franja (`MessageList.tsx`):
-// `border-border-subtle flex flex-nowrap items-center gap-1 overflow-x-auto border-b px-4 py-1.5`
+// `border-border-subtle flex flex-nowrap items-center gap-1.5 overflow-x-auto border-b px-4 py-1.5`
 // con píldoras `rounded-control h-7 px-2.5 gap-1.5 text-xs` (`pointer-coarse:min-h-11 px-3`),
 // sin borde y con relleno `bg-selected` cuando están activas.
 const (
 	rellenoFiltros     float32 = 1.5 * 0.25 * tema.Rem // py-1.5 (6)
-	huecoFiltros       float32 = 1 * 0.25 * tema.Rem   // gap-1 (4)
+	huecoFiltros       float32 = 1.5 * 0.25 * tema.Rem // gap-1.5 (6)
 	altoBotonFiltro    float32 = 7 * 0.25 * tema.Rem   // h-7 (28)
 	margenFiltroEscrit float32 = 2.5 * 0.25 * tema.Rem // px-2.5 (10)
 	margenFiltroTactil float32 = 3 * 0.25 * tema.Rem   // pointer-coarse:px-3 (12)
@@ -191,8 +191,7 @@ func (b *botonFiltro) FocusGained() {
 	}
 }
 
-// radioBotonFiltro es `rounded-control` en las dos formas: en Marco fue una píldora hasta
-// el 2026-12-20 (docs/design.md §4.3).
+// radioBotonFiltro es `rounded-control` (docs/design.md §4.3).
 func radioBotonFiltro() float32 {
 	return tema.Forma("radius-control")
 }
@@ -205,7 +204,7 @@ func (b *botonFiltro) CreateRenderer() fyne.WidgetRenderer {
 	r := &botonFiltroRenderer{
 		b:      b,
 		fondo:  fondo,
-		aro:    ui.NuevoAroCon("focus-ring", radio, ui.SinHueco, v),
+		aro:    ui.NuevoAroCon("focus-ring", radio, ui.SinHueco, v).Abierto(),
 		rotulo: ui.Texto(b.Texto, tema.TextoXS, ui.Medio, tema.Color("text-muted", v)),
 		cuenta: ui.Texto("", escalonCuentaFiltro, ui.Normal, tema.Color("text-subtle", v)),
 	}
@@ -361,7 +360,7 @@ func (b *Buzon) ElegirFiltro(f FiltroRapido) {
 	b.P.Bandeja.Marcadas, b.ancla = map[string]bool{}, -1
 	b.cursorAtajo = 0
 	b.paginasFiltro = 0
-	if e := b.P.Bandeja.Estado; e != Listo && e != Vacio {
+	if !b.hayLista() {
 		b.P.Bandeja.Refresh()
 		return
 	}

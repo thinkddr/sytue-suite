@@ -243,10 +243,9 @@ func (h *Handlers) ServiceLogs(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, r, http.StatusOK, map[string]any{"lines": out})
 }
 
-// RestartApp reinicia las instancias de la producción activa del proyecto.
-//
-// Devuelve cuántas se reiniciaron: cero es una respuesta legítima —no hay nada
-// corriendo— y el panel lo dice tal cual en vez de fingir que hizo algo.
+// RestartApp pide reiniciar en rodaje las instancias de la producción activa del
+// proyecto (encolado vía outbox para cloud-controller). Devuelve el número
+// efectivo de instancias; 404 si no hay producción activa, 409 si está pausado.
 func (h *Handlers) RestartApp(w http.ResponseWriter, r *http.Request) {
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {

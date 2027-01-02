@@ -75,8 +75,15 @@ type LectorAutoridad interface {
 // proponer vaciar, sin saber qué hay podría dejar a alguien sin el correo que ya
 // tiene: por eso cualquier duda es CorreoDudoso y nunca un error.
 func ElegirAlmacenCorreo(ctx context.Context, rooms LectorAutoridad, scope storage.Scope) AlmacenCorreo {
+	almacen, _ := ElegirAlmacenCorreoConAutoridad(ctx, rooms, scope)
+	return almacen
+}
+
+// ElegirAlmacenCorreoConAutoridad devuelve además la autoridad leída de Rooms cuando
+// confirmó CorreoEnBoveda, para que NuevoCorreoBoveda la reutilice sin repetir la llamada.
+func ElegirAlmacenCorreoConAutoridad(ctx context.Context, rooms LectorAutoridad, scope storage.Scope) (AlmacenCorreo, *matrixproof.Authority) {
 	if rooms == nil || scope.Product != "mail" || scope.Tenant == "" || !scope.Valid() {
-		return CorreoDudoso
+		return CorreoDudoso, nil
 	}
 	authority, err := rooms.MatrixStorageAuthority(ctx, scope)
 	if err != nil {
@@ -84,18 +91,18 @@ func ElegirAlmacenCorreo(ctx context.Context, rooms LectorAutoridad, scope stora
 		switch {
 		case !errors.As(err, &failure):
 		case failure.Status == http.StatusConflict && failure.Code() == codeRootEnrollmentRequired:
-			return CorreoEnBoveda
+			return CorreoEnBoveda, nil
 		case failure.Status == http.StatusConflict && failure.Code() == codeMatrixRetired:
-			return CorreoRetirado
+			return CorreoRetirado, nil
 		case failure.Status == http.StatusForbidden && failure.Code() == codeAccessDenied:
-			return CorreoSinAcceso
+			return CorreoSinAcceso, nil
 		}
-		return CorreoDudoso
+		return CorreoDudoso, nil
 	}
 	if vaultproof.IsAuthority(authority) {
-		return CorreoEnBoveda
+		return CorreoEnBoveda, &authority
 	}
-	return CorreoEnMatrix
+	return CorreoEnMatrix, nil
 }
 
 // destinoCorreo es lo que el anfitrión hace con una cuenta (`DestinoCorreo` de la
@@ -161,6 +168,9 @@ func elegirDestinoCorreo(almacen AlmacenCorreo, traspasoPedido, seguirConMatrix,
 // CorreoBovedaConfig son los servicios del correo de una cuenta (Suite.URL).
 type CorreoBovedaConfig struct {
 	MailURL, DriveURL, RoomsURL string
+	// Authority, si ya se leyó en ElegirAlmacenCorreoConAutoridad, evita repetir
+	// GET /matrix/storage/mail/authority; si no cuadra con la bóveda, se relee en vivo.
+	Authority *matrixproof.Authority
 }
 
 // RepositorioCorreoBoveda es el correo privado de una cuenta sobre la bóveda: el
@@ -188,12 +198,18 @@ func NuevoCorreoBoveda(ctx context.Context, recursos *RecursosBoveda, cfg Correo
 	}
 	scope := recursos.PrivateStorageScope()
 	rooms := api.NewRooms(cfg.RoomsURL, recursos.HTTP(), nil)
-	authority, err := rooms.MatrixStorageAuthority(ctx, scope)
-	if err != nil {
-		return nil, err
-	}
-	if err := device.RequireStorageAuthority(authority); err != nil {
-		return nil, err
+	var authority matrixproof.Authority
+	if cfg.Authority != nil && device.RequireStorageAuthority(*cfg.Authority) == nil {
+		authority = *cfg.Authority
+	} else {
+		var err error
+		authority, err = rooms.MatrixStorageAuthority(ctx, scope)
+		if err != nil {
+			return nil, err
+		}
+		if err := device.RequireStorageAuthority(authority); err != nil {
+			return nil, err
+		}
 	}
 	gateway := api.NewDrive(cfg.DriveURL, recursos.HTTP(), nil)
 	source := api.NewMail(cfg.MailURL, recursos.HTTP(), nil)

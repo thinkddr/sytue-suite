@@ -59,7 +59,7 @@ func TestMostrarSoloUnCalendarioOTodos(t *testing.T) {
 		return ok && f.Nombre == "Personal"
 	}).(*FilaCalendario); fila != nil {
 		a.menuCalendario(mio, fila)
-		guardar(t, w.Canvas().Capture(), "menu-solo-este")
+		capturarCanvas(t, w, "menu-solo-este")
 		ui.Descartar(w.Canvas())
 	}
 	if got := a.Almacen.Leer(ClaveOcultos); got != `["suyo"]` {

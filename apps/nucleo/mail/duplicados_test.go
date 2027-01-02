@@ -115,6 +115,7 @@ func (f *importFixture) buzonDeLaFuente(t *testing.T) {
 // aún no había apuntado ya tenía dos cabezas, y la importación se paraba en
 // `proyecciones.contenido.conflicto` en cada apertura. Vista en rojo sin unirDuplicados.
 func TestImportarConUnaProyeccionPublicadaDosVecesTermina(t *testing.T) {
+	t.Parallel()
 	for _, corte := range []int{13, 14, 15} {
 		t.Run(strconv.Itoa(corte), func(t *testing.T) {
 			f := setupImport(t)
@@ -153,6 +154,7 @@ func TestImportarConUnaProyeccionPublicadaDosVecesTermina(t *testing.T) {
 // en el diario, una cabeza de más —de una proyección o de un archivo— dejaba la
 // importación en `cabezas.conflicto` para siempre. Vista en rojo sin unirDuplicados.
 func TestImportarConCabezasDeMasDeOtroImportadorTermina(t *testing.T) {
+	t.Parallel()
 	casos := []struct{ nombre, typ, id string }{
 		{"proyeccion", "mailbox", "inbox"},
 		{"mensaje", "message", "live"},
@@ -197,6 +199,7 @@ func TestImportarConCabezasDeMasDeOtroImportadorTermina(t *testing.T) {
 // del mismo mensaje y cada uno su proyección, las proyecciones no son idénticas: cada
 // una apunta a su archivo. Son la misma, y la importación termina con una sola.
 func TestImportarConLaProyeccionYElArchivoDeOtroImportadorTermina(t *testing.T) {
+	t.Parallel()
 	f := setupImport(t)
 	f.crypto.perderIndiceEn = 16
 	if err := f.repo.ImportRetainedSource(t.Context(), f.source); err == nil {
@@ -233,6 +236,7 @@ func TestImportarConLaProyeccionYElArchivoDeOtroImportadorTermina(t *testing.T) 
 // Lo que NO es la misma publicación sigue siendo conflicto, y el motivo dice cuál:
 // la importación nunca se mezcla con datos de otro ni elige entre dos versiones.
 func TestImportarConOtroContenidoSigueSiendoConflicto(t *testing.T) {
+	t.Parallel()
 	casos := []struct {
 		nombre, typ, id string
 		payload         string
@@ -285,6 +289,7 @@ func TestImportarConOtroContenidoSigueSiendoConflicto(t *testing.T) {
 // en uso con un documento de dos cabezas, y cada listado era un conflicto. Al abrir
 // se unen. Vista en rojo sin unirDuplicados en Initialize.
 func TestAbrirUneLoQueUnImportadorAtrasadoPublicoDespues(t *testing.T) {
+	t.Parallel()
 	f := setupImport(t)
 	if err := f.repo.ImportRetainedSource(t.Context(), f.source); err != nil {
 		t.Fatal(err)
@@ -314,6 +319,7 @@ func TestAbrirUneLoQueUnImportadorAtrasadoPublicoDespues(t *testing.T) {
 // Unir es determinista: quien repite la unión publica exactamente lo mismo y no
 // vuelve a bifurcar (dos dispositivos reparando a la vez).
 func TestUnirDosVecesPublicaLoMismo(t *testing.T) {
+	t.Parallel()
 	f := setupImport(t)
 	if err := f.repo.ImportRetainedSource(t.Context(), f.source); err != nil {
 		t.Fatal(err)
@@ -381,6 +387,7 @@ func (e *espiaDelCerrojo) PutStorageObjectAt(ctx context.Context, target storage
 // de antes de que el primero publicara, y al entrar publicaba lo mismo otra vez: así
 // nacían las dos cabezas. Vista en rojo con la lectura fuera del cerrojo.
 func TestLaImportacionLeeElCatalogoConElCerrojoCogido(t *testing.T) {
+	t.Parallel()
 	f := setupImport(t)
 	f.repo.Close()
 	otro, err := offline.OpenWithSecrets(f.path, f.secrets)

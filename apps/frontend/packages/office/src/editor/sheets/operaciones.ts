@@ -20,9 +20,13 @@ import {
   type EstiloCelda,
   type OrdenBorde,
 } from './formatoHoja';
+import type { CeldaConsolidada } from './consolidar';
+import { escribirTexto } from './edicion';
+import { LETRA_DE_ESTILO, sinLetraPropia } from './tramos';
 import {
   A1,
   escapeHtml,
+  formatCellValue,
   isFormula,
   mergeCellStyle,
   parseCell,
@@ -45,6 +49,7 @@ import {
   valoresDeSerie,
   type OrdenSerie,
 } from './serie';
+import { columnasDeOrigen, rellenoRapido, zonaDeDatos } from './rapido';
 import { MAX_COLS, MAX_ROWS } from './rejilla';
 import { withText } from './search';
 
@@ -161,7 +166,9 @@ export function ponerEstiloDeCelda(
       b.estilo(ref, conEstiloDeCelda(s.styles?.[ref], e));
       const html = s.cells[ref];
       if (html) {
-        b.celda(ref, renderCellHtml({ ...parseCell(html), b: DEFINICION_ESTILO[e].b, i: false }));
+        const letra = { b: DEFINICION_ESTILO[e].b, i: false };
+        const sinTrozos = sinLetraPropia(html, { ...LETRA_DE_ESTILO, ...letra });
+        b.celda(ref, renderCellHtml({ ...parseCell(sinTrozos), ...letra }));
       }
     }
   }
@@ -307,6 +314,28 @@ export function moverFilas(
   return b.hoja();
 }
 
+/** Lo mismo con las columnas: ordenar de izquierda a derecha. */
+export function moverColumnas(
+  s: SheetData,
+  rc: RangeRect,
+  orden: readonly number[],
+  destinos: readonly number[],
+): SheetData {
+  const b = borrador(s);
+  orden.forEach((de, i) => {
+    const a = destinos[i]!;
+    if (de === a) return;
+    for (let r = rc.r1; r <= rc.r2; r++) {
+      const x = A1(de, r);
+      const y = A1(a, r);
+      b.celda(y, shiftCellHtml(s.cells[x] ?? '', a - de, 0, s.name));
+      b.formato(y, s.formats?.[x]);
+      b.estilo(y, s.styles?.[x]);
+    }
+  });
+  return b.hoja();
+}
+
 /** Deja en el rango solo las filas de `quedan`, arriba y en su orden, y vacía el resto. */
 export function dejarFilas(s: SheetData, rc: RangeRect, quedan: readonly number[]): SheetData {
   const b = borrador(
@@ -401,6 +430,127 @@ export function rellenarSerie(
   if (hechas === 0) return { error: 'seed' };
   if (hayCombinadas(s, rect)) return { error: 'merged' };
   return { hoja: b.hoja(), rect };
+}
+
+/* ---------- Relleno rápido ---------- */
+
+/**
+ * Rellena la columna de `sel` con el patrón de lo ya escrito en ella (`rapido.ts`), en la zona
+ * de datos de la celda o en las `filas` elegidas. `ver` es lo que se lee en una celda: el
+ * patrón sale de lo que se ve, y lo que sale se escribe como si se tecleara.
+ */
+export function rellenarRapido(
+  s: SheetData,
+  sel: { c: number; r: number },
+  filas: { r1: number; r2: number } | null,
+  valor: Valor,
+  ver: (c: number, r: number) => string,
+  filaOculta: Salta = nadie,
+): { hoja: SheetData; rect: RangeRect; n: number } | { error: 'none' | 'merged' } {
+  const zona = zonaDeDatos((c, r) => (s.cells[A1(c, r)] ?? '') !== '', sel.c, sel.r);
+  const rect = { c1: sel.c, c2: sel.c, r1: filas?.r1 ?? zona.r1, r2: filas?.r2 ?? zona.r2 };
+  if (hayCombinadas(s, rect)) return { error: 'merged' };
+  const cols = columnasDeOrigen(zona, sel.c);
+  const visibles: number[] = [];
+  for (let r = rect.r1; r <= rect.r2; r++) if (!filaOculta(r)) visibles.push(r);
+  const datos = visibles.map((r) => ({
+    origen: cols.map((c) => ver(c, r)),
+    ejemplo: ver(sel.c, r),
+  }));
+  const sale = rellenoRapido(datos);
+  if (!sale) return { error: 'none' };
+  // De unos ejemplos que son texto sale texto: «007» no es un siete.
+  const texto = visibles.every((r) => typeof valor(sel.c, r) === 'string');
+  const b = borrador(s);
+  let n = 0;
+  for (const [i, t] of sale.entries()) {
+    if (t === '') continue;
+    const ref = A1(sel.c, visibles[i]!);
+    const antes = s.cells[ref] ?? '';
+    const e =
+      texto || t.startsWith('=')
+        ? { html: withText(antes, textoForzado(t)) }
+        : escribirTexto(t, antes, s.formats?.[ref]);
+    b.celda(ref, e.html);
+    if ('formato' in e) b.formato(ref, e.formato);
+    n++;
+  }
+  return { hoja: b.hoja(), rect, n };
+}
+
+/* ---------- Consolidar ---------- */
+
+/**
+ * Escribe la tabla consolidada con su esquina en `en`, con el formato de número de donde sale
+ * cada celda. `calcular` da lo que vale una de sus fórmulas, si no se dejan enlazadas.
+ */
+export function ponerConsolidado(
+  s: SheetData,
+  tabla: readonly (readonly CeldaConsolidada[])[],
+  en: { c: number; r: number },
+  formatoDe: (de: NonNullable<CeldaConsolidada['de']>) => NumFmt | undefined,
+  calcular: ((formula: string) => CellValue) | null,
+): { hoja: SheetData; rect: RangeRect } | { error: 'room' | 'merged' } {
+  const ancho = Math.max(0, ...tabla.map((f) => f.length));
+  const rect = { c1: en.c, r1: en.r, c2: en.c + ancho - 1, r2: en.r + tabla.length - 1 };
+  if (rect.c2 >= MAX_COLS || rect.r2 >= MAX_ROWS) return { error: 'room' };
+  if (hayCombinadas(s, rect)) return { error: 'merged' };
+  const b = borrador(s);
+  for (const [i, fila] of tabla.entries())
+    for (const [j, celda] of fila.entries()) {
+      const ref = A1(en.c + j, en.r + i);
+      let texto = celda.texto;
+      if (calcular && texto.startsWith('=')) {
+        const v = calcular(texto);
+        texto = typeof v === 'string' ? textoForzado(v) : formatCellValue(v);
+      }
+      b.celda(ref, withText(s.cells[ref] ?? '', texto));
+      if (celda.de) b.formato(ref, formatoDe(celda.de));
+    }
+  return { hoja: b.hoja(), rect };
+}
+
+/* ---------- Filtro avanzado ---------- */
+
+/**
+ * Copia a `en` las filas elegidas de unos datos, con su formato y con los valores de sus fórmulas.
+ * Los encabezados se escriben si no los había, y lo que siguiera debajo de una copia anterior se
+ * vacía. `de` es la hoja de los datos y `s` la del destino, que pueden ser la misma.
+ */
+export function ponerFiltrado(
+  s: SheetData,
+  de: SheetData,
+  datos: { c1: number; r1: number },
+  filas: readonly number[],
+  cols: readonly number[],
+  en: { c: number; r: number },
+  valor: (c: number, r: number) => CellValue,
+): { hoja: SheetData; rect: RangeRect } | { error: 'room' | 'merged' } {
+  const rect = { c1: en.c, r1: en.r, c2: en.c + cols.length - 1, r2: en.r + filas.length };
+  if (rect.c2 >= MAX_COLS || rect.r2 >= MAX_ROWS) return { error: 'room' };
+  let fin = rect.r2;
+  while (cols.some((_, i) => (s.cells[A1(en.c + i, fin + 1)] ?? '') !== '')) fin++;
+  if (hayCombinadas(s, { ...rect, r2: fin })) return { error: 'merged' };
+  const b = borrador(s);
+  const conTitulos = (s.cells[A1(en.c, en.r)] ?? '') !== '';
+  for (const [j, col] of cols.entries()) {
+    for (const [i, r] of [datos.r1, ...filas].entries()) {
+      if (i === 0 && conTitulos) continue;
+      const [desde, ref] = [A1(datos.c1 + col, r), A1(en.c + j, en.r + i)];
+      const html = de.cells[desde] ?? '';
+      const v = isFormula(html) ? valor(datos.c1 + col, r) : '';
+      b.celda(
+        ref,
+        isFormula(html)
+          ? withText(html, typeof v === 'string' ? textoForzado(v) : formatCellValue(v))
+          : html,
+      );
+      b.formato(ref, de.formats?.[desde]);
+      b.estilo(ref, estiloCopiado(de.styles?.[desde], s.styles?.[ref]));
+    }
+    for (let r = rect.r2 + 1; r <= fin; r++) b.celda(A1(en.c + j, r), '');
+  }
+  return { hoja: b.hoja(), rect: { ...rect, r2: fin } };
 }
 
 /* ---------- Casillas ---------- */

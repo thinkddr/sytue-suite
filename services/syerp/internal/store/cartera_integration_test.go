@@ -20,6 +20,7 @@ import (
 // con los cinco tramos siempre; las pagadas, los borradores y las de otra organización
 // no cuentan.
 func TestAntiguedadDeCobros(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -59,6 +60,7 @@ func TestAntiguedadDeCobros(t *testing.T) {
 
 // El estado de cuenta suma a los dos lados del contacto y lista primero lo abierto.
 func TestEstadoDeCuenta(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -101,6 +103,7 @@ func TestEstadoDeCuenta(t *testing.T) {
 // Bajo mínimo: suma las existencias de todos los almacenes y deja fuera lo que llega o
 // no tiene mínimo.
 func TestProductosBajoMinimo(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -130,6 +133,7 @@ func TestProductosBajoMinimo(t *testing.T) {
 // El mayor arrastra el saldo de antes del período y deja en cada apunte el saldo
 // acumulado; las estadísticas de una lista filtrada suman solo lo filtrado.
 func TestMayorYEstadisticasFiltradas(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

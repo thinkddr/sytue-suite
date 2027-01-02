@@ -97,7 +97,7 @@ func (s *Store) ImportNotebook(
 			}
 		}
 	}
-	creado, err := s.CreateNotebook(ctx, sub, entrada)
+	creado, err := s.createNotebookConFechas(ctx, sub, entrada, nb.CreatedAt, nb.UpdatedAt)
 	if err != nil {
 		return domain.Notebook{}, 0, 0, err
 	}
@@ -110,7 +110,13 @@ func (s *Store) ImportNotebook(
 			descartadas++
 			continue
 		}
-		if _, err := s.CreateNote(ctx, creado.ID, sub, in); err != nil {
+		fechas := fechasNota{
+			creado:      n.CreatedAt,
+			actualizado: n.UpdatedAt,
+			hecha:       n.CheckedAt,
+			cancelada:   n.CancelledAt,
+		}
+		if _, err := s.createNoteConFechas(ctx, creado.ID, sub, in, fechas); err != nil {
 			descartadas++
 			continue
 		}

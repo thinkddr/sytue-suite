@@ -301,7 +301,7 @@ export const et: AppCatalog<typeof en> = {
   'files.doc.created': 'Dokument on loodud.',
   'files.doc.createdWhere': 'Leiate selle külgribal jaotisest „Dokumendid“.',
   'files.doc.failed': 'Dokumenti ei õnnestunud luua.',
-  'files.new.bases': 'Sytue Basesi vaade',
+  'files.new.bases': 'Sytue Dashboardsi vaade',
   'files.bases.prompt':
     'Kleepige Sytue Drive’ile antud kirjutuskaitstud ühenduse tunnus. Vaade salvestatakse sellesse kausta CSV-failina.',
   'files.bases.confirm': 'Ekspordi siia',
@@ -560,6 +560,8 @@ export const et: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'Selle kaustas on juba üksus nimega „{name}“.',
   'trash.restoreFailed': 'Taastamine ebaõnnestus.',
   'trash.purged': '„{name}“ on jäädavalt kustutatud.',
+  'trash.purgeSourceRetained':
+    'Server hoiab endiselt osa vanast koopiast alles (näiteks kui see on jagatud või muutus pärast krüptimist).',
   'trash.purgeDenied': '„{name}“ ei saa kustutada',
   'trash.purgeFailed': 'Kustutamine ebaõnnestus.',
   'trash.emptyAll': 'Tühjenda prügikast',

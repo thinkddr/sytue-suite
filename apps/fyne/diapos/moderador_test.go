@@ -104,7 +104,7 @@ func TestLaVistaDelModeradorEsLaDeLaWeb(t *testing.T) {
 	if pos, tam := r.terminar.Position(), r.terminar.Size(); pos.X+tam.Width != 1020 || pos.Y != 674 {
 		t.Errorf("«Terminar» en %v con %v", pos, tam)
 	}
-	guarda(t, "moderador.png", w.Canvas().Capture())
+	guardaLienzo(t, "moderador.png", w.Canvas())
 
 	p.Ir(3, 0)
 	mod.Refresh()
@@ -114,7 +114,7 @@ func TestLaVistaDelModeradorEsLaDeLaWeb(t *testing.T) {
 	if len(r.notas) != 1 || r.notas[0].Text != "Sin notas para esta diapositiva." {
 		t.Errorf("sin notas se lee %v", r.notas)
 	}
-	guarda(t, "moderador-fin.png", w.Canvas().Capture())
+	guardaLienzo(t, "moderador-fin.png", w.Canvas())
 
 	test.Tap(r.anterior)
 	if p.Diapo != 2 {

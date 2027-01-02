@@ -8,12 +8,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -315,6 +318,37 @@ func TestCastMediaLeePorRangos(t *testing.T) {
 	quiero := []string{"HEAD ", "GET bytes=0-1048575", "GET bytes=2500003-2999999"}
 	if strings.Join(rangos, "|") != strings.Join(quiero, "|") {
 		t.Errorf("rangos pedidos %q y se esperaban %q", rangos, quiero)
+	}
+}
+
+// TestCastMediaSigueTrasUnCorte: si la conexión se rompe a mitad de un tramo, leer otra vez
+// lo pide desde donde se quedó en vez de seguir con la rota.
+func TestCastMediaSigueTrasUnCorte(t *testing.T) {
+	datos := bytes.Repeat([]byte("0123456789"), 1000)
+	var peticiones atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && peticiones.Add(1) == 1 {
+			w.Header().Set("Content-Range", fmt.Sprintf("bytes 0-%d/%d", len(datos)-1, len(datos)))
+			w.Header().Set("Content-Length", strconv.Itoa(len(datos)))
+			w.WriteHeader(http.StatusPartialContent)
+			_, _ = w.Write(datos[:4000])
+			panic(http.ErrAbortHandler) // la red se cae
+		}
+		http.ServeContent(w, r, "720p.webm", time.Time{}, bytes.NewReader(datos))
+	}))
+	defer srv.Close()
+	m, err := NewCast(srv.URL, nil, nil).Media(context.Background(), "/media/v1/tok/webm/720p.webm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = m.Close() }()
+	primero, err := io.ReadAll(m)
+	if err == nil || len(primero) == 0 {
+		t.Fatalf("el corte no se nota: %d bytes, %v", len(primero), err)
+	}
+	resto, err := io.ReadAll(m)
+	if err != nil || !bytes.Equal(append(primero, resto...), datos) {
+		t.Errorf("tras el corte se leen %d + %d bytes de %d: %v", len(primero), len(resto), len(datos), err)
 	}
 }
 

@@ -89,45 +89,44 @@ func TestElColorSeComparteYSeRecuperaAlAbrir(t *testing.T) {
 	}
 }
 
-// TestLaFormaYLosDefectosDeLaOrganizacion: la forma es el tercer eje y viaja como el
-// tema y el color. Y lo que la persona NO ha elegido lo dice su organización, que llega
-// con la sesión (reclamos `org_color` y `org_forma`): manda la persona, después la
-// organización y después el color de cada app y Marco, como en la web.
+// TestElColorPorDefectoLoPoneLaOrganizacion: lo que la persona NO ha elegido lo dice su
+// organización, que llega con la sesión (reclamo `org_color`): manda la persona, después
+// la organización y después el color de cada app, como en la web.
 //
-// VISTO EN ROJO sin mirar la sesión en `apariencia`: con la organización en cobalto y
-// Carril, quien no ha elegido nada sigue viendo petróleo y Marco.
-func TestLaFormaYLosDefectosDeLaOrganizacion(t *testing.T) {
+// VISTO EN ROJO sin mirar la sesión en `apariencia`: con la organización en cobalto,
+// quien no ha elegido nada sigue viendo petróleo.
+func TestElColorPorDefectoLoPoneLaOrganizacion(t *testing.T) {
 	tema.ElegirApp("")
 	aparte(t)
-	t.Cleanup(func() { tema.Elegir(""); tema.ElegirColor(""); tema.ElegirForma("") })
+	t.Cleanup(func() { tema.Elegir(""); tema.ElegirColor("") })
 	a := test.NewApp()
 	defer a.Quit()
 	s := Abrir(a, "sytue.eu")
 	deLaCasa := tema.Color("primary", tema.Claro)
-	if e := s.Estado(); e.Color != "app" || e.ColorOrg != "app" || e.ColorPropio != "" || e.Forma != "" || !tema.EsMarco() {
-		t.Fatalf("sin elección y sin sesión tiene que verse el color de cada app y Marco: %+v, marco=%v", e, tema.EsMarco())
+	if e := s.Estado(); e.Color != "app" || e.ColorOrg != "app" || e.ColorPropio != "" {
+		t.Fatalf("sin elección y sin sesión tiene que verse el color de cada app: %+v", e)
 	}
-	// La organización dice cobalto y Carril; la persona no ha elegido.
-	s.Sesion.PonerApariencia("cobalto", "carril")
+	// La organización dice cobalto; la persona no ha elegido.
+	s.Sesion.PonerColorDeOrg("cobalto")
 	s.aplicar(ajustes.Leer())
-	if e := s.Estado(); e.Color != "cobalto" || e.Forma != "carril" || tema.EsMarco() || tema.Color("primary", tema.Claro) == deLaCasa {
-		t.Fatalf("lo de la organización no se aplica a quien no ha elegido: %+v, marco=%v", e, tema.EsMarco())
+	if e := s.Estado(); e.Color != "cobalto" || tema.Color("primary", tema.Claro) == deLaCasa {
+		t.Fatalf("lo de la organización no se aplica a quien no ha elegido: %+v", e)
 	}
 	// La persona elige: manda sobre su organización, también para volver a lo de la casa.
-	if err := s.Poner(func(aj *ajustes.Ajustes) { aj.Color, aj.Forma = "petroleo", "marco" }); err != nil {
+	if err := s.Poner(func(aj *ajustes.Ajustes) { aj.Color = "petroleo" }); err != nil {
 		t.Fatal(err)
 	}
-	if e := s.Estado(); e.Color != "petroleo" || e.Forma != "marco" || !tema.EsMarco() || tema.Color("primary", tema.Claro) != deLaCasa {
-		t.Errorf("la elección de la persona no manda sobre la de su organización: %+v, marco=%v", e, tema.EsMarco())
+	if e := s.Estado(); e.Color != "petroleo" || tema.Color("primary", tema.Claro) != deLaCasa {
+		t.Errorf("la elección de la persona no manda sobre la de su organización: %+v", e)
 	}
 	// Y otra app lo recibe por los ajustes compartidos.
 	otra := Abrir(a, "sytue.eu")
-	if err := otra.Poner(func(aj *ajustes.Ajustes) { aj.Forma = "carril" }); err != nil {
+	if err := otra.Poner(func(aj *ajustes.Ajustes) { aj.Color = "cobalto" }); err != nil {
 		t.Fatal(err)
 	}
 	s.aplicar(ajustes.Leer())
-	if e := s.Estado(); e.Forma != "carril" || tema.EsMarco() {
-		t.Errorf("la forma elegida en otra app no llega: %+v", e)
+	if e := s.Estado(); e.Color != "cobalto" {
+		t.Errorf("el color elegido en otra app no llega: %+v", e)
 	}
 }
 
@@ -148,7 +147,7 @@ func TestElColorDeCadaAppEsElPredeterminadoSinGuardarEleccion(t *testing.T) {
 	if ajustes.Leer().Color != "" {
 		t.Error("el valor predeterminado se ha guardado como una elección de la persona")
 	}
-	s.Sesion.PonerApariencia("petroleo", "")
+	s.Sesion.PonerColorDeOrg("petroleo")
 	s.aplicar(ajustes.Leer())
 	if e := s.Estado(); e.Color != "petroleo" || e.ColorPropio != "" || tema.Color("primary", tema.Claro) != deLaCasa {
 		t.Fatalf("el petróleo explícito de la organización se ha perdido: %+v", e)

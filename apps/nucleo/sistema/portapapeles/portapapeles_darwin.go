@@ -15,7 +15,7 @@ package portapapeles
 // sytue_html_mac lee el HTML del portapapeles `nombre` (NULL, el general): `public.html`,
 // y si solo trae el archivo web de Safari, el HTML de su recurso principal. Devuelve los
 // bytes (malloc) y deja su tamaño en *tam; NULL si no hay.
-static unsigned char *sytue_html_mac(const char *nombre, long *tam) {
+static unsigned char *sytue_html_mac(const char *nombre, long maximo, long *tam) {
 	*tam = 0;
 	@autoreleasepool {
 		NSPasteboard *pb = nombre ? [NSPasteboard pasteboardWithName:[NSString stringWithUTF8String:nombre]]
@@ -34,8 +34,9 @@ static unsigned char *sytue_html_mac(const char *nombre, long *tam) {
 				}
 			}
 		}
-		if (datos == nil || datos.length == 0) return NULL;
+		if (datos == nil || datos.length == 0 || (maximo > 0 && datos.length > (NSUInteger)maximo)) return NULL;
 		unsigned char *out = malloc(datos.length);
+		if (out == NULL) return NULL;
 		memcpy(out, datos.bytes, datos.length);
 		*tam = (long)datos.length;
 		return out;
@@ -59,13 +60,10 @@ func leerMac(nombre string) ([]byte, error) {
 		defer C.free(unsafe.Pointer(cn))
 	}
 	var tam C.long
-	p := C.sytue_html_mac(cn, &tam)
+	p := C.sytue_html_mac(cn, C.long(MaxHTML*2), &tam)
 	if p == nil {
 		return nil, ErrSinHTML
 	}
 	defer C.free(unsafe.Pointer(p))
-	if int64(tam) > MaxHTML*2 {
-		return nil, ErrSinHTML
-	}
 	return C.GoBytes(unsafe.Pointer(p), C.int(tam)), nil
 }

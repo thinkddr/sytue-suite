@@ -28,6 +28,8 @@ import {
   revealCommentCell,
   subscribeSheetState,
 } from '../sheets/mando';
+import { leerAnclaDiapo } from '../slides/anclaDiapo';
+import { dispatchSlidesMobileAction, getDiapositivas, subscribeSlidesMeta } from '../slides/mando';
 
 const HL_ANCHOR = 'sytue-comment-anchor';
 
@@ -193,7 +195,7 @@ export function CommentsPanel({ ctx }: { ctx: EditorContext }): JSX.Element {
       return;
     }
     const root = getEditorRoot();
-    if (root === null) return;
+    if (root === null || diapoDe(comment) !== null) return;
     let range: Range | null = null;
     const markId = anchorMark(comment.anchor);
     if (markId !== null) {
@@ -235,6 +237,26 @@ export function CommentsPanel({ ctx }: { ctx: EditorContext }): JSX.Element {
     const a = celdaDe(comment);
     if (a !== null && !revealCommentCell(a))
       notify({ tone: 'warning', title: t('comments.cellGone') });
+  };
+  // Lo mismo con la diapositiva de cada hilo de una presentación: su número es el de hoy.
+  useEffect(
+    () =>
+      ctx.kind === 'presentation'
+        ? subscribeSlidesMeta(() => setVersionHoja((v) => v + 1))
+        : undefined,
+    [ctx.kind],
+  );
+  /** La diapositiva de un hilo (slides/anclaDiapo.ts) y su sitio, o null si no tiene o ya no
+   *  está: entonces queda el rótulo citado. */
+  const diapoDe = (comment: CommentItem): { id: string; n: number } | null => {
+    const id = ctx.kind === 'presentation' ? leerAnclaDiapo(comment.anchor)?.slide : undefined;
+    const n = getDiapositivas().findIndex((s) => s.id === id) + 1;
+    return id !== undefined && n > 0 ? { id, n } : null;
+  };
+  /** En un teléfono el panel ocupa la pantalla entera: se quita para ver la diapositiva. */
+  const irADiapo = (id: string): void => {
+    if (window.matchMedia('(max-width: 767px)').matches) ctx.setUi({ panel: null });
+    dispatchSlidesMobileAction('ir', id);
   };
   const hideAnchor = (): void => {
     setEditorHighlight(HL_ANCHOR, []);
@@ -280,6 +302,15 @@ export function CommentsPanel({ ctx }: { ctx: EditorContext }): JSX.Element {
                     onClick={() => irACelda(comment)}
                   >
                     {t('comments.cell', { ref: refDeCelda(celdaDe(comment)!) })}
+                  </Button>
+                ) : diapoDe(comment) !== null ? (
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    class={`${TEXT_BTN_INICIO} mt-1`}
+                    onClick={() => irADiapo(diapoDe(comment)!.id)}
+                  >
+                    {t('slides.number', { n: diapoDe(comment)!.n })}
                   </Button>
                 ) : anchorText(comment.anchor) !== null ? (
                   <p class="border-primary/50 text-text-muted mt-1 border-l-2 pl-2 text-xs italic">

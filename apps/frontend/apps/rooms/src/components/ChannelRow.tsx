@@ -120,7 +120,7 @@ export function ChannelRow({
             // el tono de «ítem en reposo» del carril y un peso menos, NO opacidad: con
             // `opacity-60` sobre toda la fila el nombre se quedaba por debajo de 3:1. El
             // par lo mide contraste-paleta.test.ts («Carril: ítem en reposo», ≥4,5:1).
-            // El canal activo, con el peso de «estás aquí» de la forma (negrita en «Marco»).
+            // El canal activo, con el peso de «estás aquí».
             unread > 0 && !muted
               ? 'font-semibold'
               : muted

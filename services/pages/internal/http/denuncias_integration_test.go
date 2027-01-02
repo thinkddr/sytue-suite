@@ -26,6 +26,7 @@ import (
 // solución no vale dos veces, y el buzón de abuso recibe un aviso por sitio y hora: el
 // store dice cuántas lleva el sitio en la última hora y solo la primera avisa.
 func TestUnaDenunciaExigeSuRetoYAvisaUnaVezPorHora(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := context.Background()
 	super := h.PoolSinRLS(t)

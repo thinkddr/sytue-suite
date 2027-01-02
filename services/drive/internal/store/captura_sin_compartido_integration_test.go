@@ -168,6 +168,7 @@ func peticionDe(filas map[string]storage.LegacySourceRow, recurso uuid.UUID) boo
 }
 
 func TestCapturaSinCompartidoDejaFueraLoCompartidoYLoAjeno(t *testing.T) {
+	t.Parallel()
 	_, st, alicia, root, suelto := privateDriveFixture(t)
 	e := montarEscenarioCompartido(alicia, t, st, root, suelto)
 	st.CapturarSinCompartido(true)
@@ -258,6 +259,7 @@ func TestCapturaSinCompartidoDejaFueraLoCompartidoYLoAjeno(t *testing.T) {
 // Apagada (lo de siempre) se captura todo lo personal, compartido o no, y la
 // petición sobre lo ajeno: la fase 2 no cambia nada hasta que se enciende.
 func TestCapturaConCompartidoEsLaDeSiempre(t *testing.T) {
+	t.Parallel()
 	_, st, alicia, root, suelto := privateDriveFixture(t)
 	e := montarEscenarioCompartido(alicia, t, st, root, suelto)
 	epoch := uuid.New()
@@ -297,6 +299,7 @@ func fuera(ctx context.Context, t *testing.T, st *store.Store, kind string, id u
 // vallado, y no se crea nada nuevo fuera de lo compartido ni se mueve a donde no lo
 // esté: la base decide con la misma regla que la puerta (FueraDeLaCaptura).
 func TestFase2LaDuenaGestionaLoQueNoSeCapturo(t *testing.T) {
+	t.Parallel()
 	_, st, alicia, root, suelto := privateDriveFixture(t)
 	e := montarEscenarioCompartido(alicia, t, st, root, suelto)
 	st.CapturarSinCompartido(true)
@@ -392,6 +395,7 @@ func TestFase2LaDuenaGestionaLoQueNoSeCapturo(t *testing.T) {
 // Apagada, la época no lleva el apunte: lo compartido se capturó, la valla de la
 // 0047 vuelve a cerrarlo al dejar de compartir y la puerta no exime nada.
 func TestFase1NoEximeNadaDeLaValla(t *testing.T) {
+	t.Parallel()
 	_, st, alicia, root, suelto := privateDriveFixture(t)
 	e := montarEscenarioCompartido(alicia, t, st, root, suelto)
 	if _, err := st.BeginPrivateStorageMigration(alicia, uuid.New()); err != nil {
@@ -410,6 +414,7 @@ func TestFase1NoEximeNadaDeLaValla(t *testing.T) {
 // El apunte solo vale para la época vigente: al soltarla, la puerta deja de eximir,
 // y la retirada lo limpia sin tocar el de la época que la sustituye.
 func TestElApunteSinCompartidoSeVaConSuEpoca(t *testing.T) {
+	t.Parallel()
 	_, st, alicia, root, suelto := privateDriveFixture(t)
 	e := montarEscenarioCompartido(alicia, t, st, root, suelto)
 	st.CapturarSinCompartido(true)

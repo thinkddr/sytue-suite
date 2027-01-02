@@ -1,0 +1,20 @@
+Filer og samarbeid under ditt eget merke.
+
+• Last opp, organiser og del med kontrollerte lenker (tillatelser og utløp).
+• Klientbasert postkvantekryptert hvelv som låses opp med Sytue ID.
+• Koble til ekstern lagring: Google Drive, OneDrive, S3, WebDAV eller NAS-en din.
+• S3-lagring i europeiske regioner, med innebygde visninger og PDF-verktøy.
+• Min disk, teamdisker, delt med meg, festede mapper, nylige, favoritter og søkbar papirkurv med massegjenoppretting.
+• Delingslenker med to nivåer (se eller redigere), passord og utløp, pluss sensitivitetsetiketter som blokkerer offentlige lenker der de ikke hører hjemme.
+• Versjonshistorikk med gjenoppretting og sammenligning av versjoner side om side.
+• Innebygde visninger uten nedlasting: bilder med zoom, rotasjon og lysbildefremvisning, formatert Markdown, CSV-tabeller, PDF-er og forhåndsvisning/utpakking av ZIP.
+• Opprett og rediger rene tekstfiler på stedet, eller åpne kontordokumenter i Docus, Calcus, Diapos og CertiPDF.
+• Organiser PDF-sider direkte fra Drive: velg, endre rekkefølge, slett, roter, nummerer, vannmerke, topptekster og bunntekster.
+• Klientbasert postkvantekryptert hvelv (age-MLKEM768-X25519), låst opp én gang med Sytue ID og delt i hele pakken.
+• Koble til din egen lagring: Google Drive, Microsoft OneDrive, S3-bøtter, WebDAV eller en lokal NAS over en Sytue-tunnel.
+• Lagringsverktøy: filtrer på filtype, mappestørrelser, duplikatsøk, hva som tar mest plass og CSV-eksport av mappeoversikter.
+• Del til en kanal i Rooms, legg ved i Mail uten å kopiere filen eller kopier en video rett til Sytue Cast.
+• S3-lagring i europeiske regioner, med kvoten alltid synlig.
+• Frakoblet kø i den native appen og søk i hele pakken.
+
+Kryptert under overføring (TLS 1.3). Sytues infrastruktur er i EU. Plasseringen av eksterne tjenester avhenger av leverandøren deres.

@@ -23,8 +23,8 @@ import (
 // `mail/bandeja.ancho.json`, sin la topbar —que en nativo no existe—:
 //
 //	menú       0 → 260
-//	panel    260 → 580   (`md:w-80`: 320, con 319 dentro por su filete)
-//	detalle  580 → 1280  (700)
+//	panel    260 → 541   (280 de ResizablePanel.tsx y el pelo de su separador)
+//	detalle  541 → 1280  (739)
 func TestElArmazonRepiteElEsqueletoDeMail(t *testing.T) {
 	menu := NuevoLateral("Navegación principal", nil)
 	panel, detalle := iconoFalso(), iconoFalso()
@@ -41,8 +41,8 @@ func TestElArmazonRepiteElEsqueletoDeMail(t *testing.T) {
 		x, w float32
 	}{
 		{"el menú", menu, 0, 260},
-		{"el panel", panel, 260, 320},
-		{"el detalle", detalle, 580, 700},
+		{"el panel", panel, 260, 281},
+		{"el detalle", detalle, 541, 739},
 	} {
 		if got := c.o.Position().X; got != c.x {
 			t.Errorf("%s empieza en x=%v y las clases de AppShell lo ponen en %v", c.que, got, c.x)
@@ -56,17 +56,19 @@ func TestElArmazonRepiteElEsqueletoDeMail(t *testing.T) {
 	}
 }
 
-// TestElPanelCrecePorEscalones son los tres anchos de la hoja: `md:w-80` hasta 1535,
-// `2xl:w-96` desde 1536 y `w-[26rem]` desde 1920. Con el rem de 16 son 320, 384 y 416.
-//
-// Los escalones existen para que el detalle no se quede en 640 px en un portátil de
-// 1280; darle el ancho grande antes de tiempo es justo lo que se quería evitar.
-func TestElPanelCrecePorEscalones(t *testing.T) {
-	for _, c := range []struct{ ventana, ancho float32 }{
-		{1280, 320}, {1535, 320}, {1536, 384}, {1919, 384}, {1920, 416}, {2560, 416},
-	} {
-		if got := AnchoPanel(c.ventana); got != c.ancho {
-			t.Errorf("a %v de ventana el panel mide %v y su escalón son %v", c.ventana, got, c.ancho)
+// TestElPanelMideLoMismoEnCualquierVentana: `ResizablePanel` de la web arranca en 280 y no
+// crece con la ventana; quien lo quiera más ancho arrastra su canto, y el doble clic lo
+// devuelve a 280. Aquí crecía a 384 y a 416 en las pantallas grandes.
+func TestElPanelMideLoMismoEnCualquierVentana(t *testing.T) {
+	for _, ventana := range []float32{1024, 1280, 1536, 1920, 2560} {
+		panel := iconoFalso()
+		a := NuevoArmazon(iconoFalso())
+		a.Menu, a.Panel = NuevoLateral("Navegación principal", nil), panel
+		a.Resize(fyne.NewSize(ventana, 744))
+		_ = test.WidgetRenderer(a)
+		a.Refresh()
+		if got := panel.Size().Width; got != 281 {
+			t.Errorf("a %v de ventana el panel mide %v, con su filete, y la web 281", ventana, got)
 		}
 	}
 }
@@ -322,8 +324,6 @@ func TestElCajonEntraDesdeLaIzquierda(t *testing.T) {
 // traer un carril con alfa: entonces este test falla en su primera comprobación, que es
 // donde hay que decidir.
 func TestElCajonVaSobreUnCarrilOpaco(t *testing.T) {
-	tema.ElegirForma("carril")
-	t.Cleanup(tema.FormaDeLosGuardianes)
 	t.Cleanup(func() { tema.Elegir("") })
 	for _, variante := range []string{"claro", "oscuro", "traslucido"} {
 		tema.Elegir(variante)
@@ -367,8 +367,8 @@ func TestSeparadorPanelRedimensionable(t *testing.T) {
 		t.Errorf("el cursor del separador debe ser HResizeCursor, obtuve %v", sep.Cursor())
 	}
 
-	// Posición inicial: menú 260, panel 320 -> separador centrado en 580 (x=580 - AnchoSeparadorPanel/2)
-	xEsperado := float32(580 - AnchoSeparadorPanel/2)
+	// Posición inicial: menú 260 y panel 281: separador centrado en 541
+	xEsperado := 260 + AnchoPanel - AnchoSeparadorPanel/2
 	if sep.Position().X != xEsperado {
 		t.Errorf("separador en x=%v, esperado %v", sep.Position().X, xEsperado)
 	}
@@ -379,11 +379,11 @@ func TestSeparadorPanelRedimensionable(t *testing.T) {
 		Dragged:  fyne.Delta{DX: 50, DY: 0},
 	})
 	sep.DragEnd()
-	if panel.Size().Width != 370 {
-		t.Errorf("tras arrastrar +50, el panel debe medir 370, mide %v", panel.Size().Width)
+	if panel.Size().Width != 331 {
+		t.Errorf("tras arrastrar +50, el panel debe medir 331, mide %v", panel.Size().Width)
 	}
-	if detalle.Position().X != 260+370 {
-		t.Errorf("tras arrastrar +50, el detalle debe empezar en %v, empieza en %v", 260+370, detalle.Position().X)
+	if detalle.Position().X != 260+331 {
+		t.Errorf("tras arrastrar +50, el detalle debe empezar en %v, empieza en %v", 260+331, detalle.Position().X)
 	}
 
 	// 2. Acotación al mínimo (AnchoPanelMinimo = 180)
@@ -409,18 +409,18 @@ func TestSeparadorPanelRedimensionable(t *testing.T) {
 
 	// 4. Doble clic para restablecer ancho por defecto
 	sep.DoubleTapped(&fyne.PointEvent{})
-	if panel.Size().Width != 320 {
-		t.Errorf("tras doble clic el panel debe volver a 320, mide %v", panel.Size().Width)
+	if panel.Size().Width != 281 {
+		t.Errorf("tras doble clic el panel debe volver a 281, mide %v", panel.Size().Width)
 	}
 
 	// 5. Teclado: flechas izquierda/derecha, Home, End
 	sep.TypedKey(&fyne.KeyEvent{Name: fyne.KeyRight})
-	if panel.Size().Width != 320+24 {
-		t.Errorf("tras flecha derecha el panel debe medir 344, mide %v", panel.Size().Width)
+	if panel.Size().Width != 281+24 {
+		t.Errorf("tras flecha derecha el panel debe medir 305, mide %v", panel.Size().Width)
 	}
 	sep.TypedKey(&fyne.KeyEvent{Name: fyne.KeyLeft})
-	if panel.Size().Width != 320 {
-		t.Errorf("tras flecha izquierda el panel debe medir 320, mide %v", panel.Size().Width)
+	if panel.Size().Width != 281 {
+		t.Errorf("tras flecha izquierda el panel debe medir 281, mide %v", panel.Size().Width)
 	}
 	sep.TypedKey(&fyne.KeyEvent{Name: fyne.KeyHome})
 	if panel.Size().Width != AnchoPanelMinimo {

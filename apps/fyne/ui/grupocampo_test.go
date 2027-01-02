@@ -107,3 +107,29 @@ func TestLaAyudaDeUnCampoParteEnSuAncho(t *testing.T) {
 		t.Errorf("la ayuda mide %v de alto y pinta %d líneas (%v)", h, lineas, quiero)
 	}
 }
+
+// TestElErrorDeUnCampoParteEnSuAncho: como la ayuda. Era un rótulo de una línea, y en el
+// teléfono el final de un error largo —los de «Obtener datos externos» de Calcus— quedaba
+// fuera del diálogo.
+func TestElErrorDeUnCampoParteEnSuAncho(t *testing.T) {
+	aviso := "No se ha podido leer la dirección: comprueba que empieza por https:// y que la página se puede abrir sin contraseña."
+	campo := NuevaEntrada("")
+	g := GrupoCampo("Dirección", false, campo, "", aviso)
+	if w, quiero := g.MinSize().Width, max(campo.MinSize().Width, g.Objects[0].MinSize().Width); w > quiero+0.5 {
+		t.Errorf("el grupo pide %v de ancho y su rótulo y su campo %v: el error lo ensancha", w, quiero)
+	}
+	const ancho = 300
+	alto := AltoA(g, ancho)
+	g.Resize(fyne.NewSize(ancho, alto))
+	lineas := len(Repartir(aviso, tema.TextoXS, Normal, ancho-sangriaError))
+	if lineas < 2 {
+		t.Fatalf("a %v el error cabe en una línea: el caso ya no se da", ancho)
+	}
+	p := g.Objects[len(g.Objects)-1]
+	if p.Position().Y+p.Size().Height > alto+0.5 {
+		t.Errorf("el error ocupa %v desde %v en un grupo de %v×%v", p.Size(), p.Position(), ancho, alto)
+	}
+	if h, quiero := p.Size().Height, float32(lineas)*tema.TextoXS.Linea; h < quiero-0.5 {
+		t.Errorf("el error mide %v de alto y pinta %d líneas (%v)", h, lineas, quiero)
+	}
+}

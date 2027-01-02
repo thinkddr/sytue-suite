@@ -24,6 +24,7 @@ import (
 )
 
 func TestCuotaSumaLoDeclaradoPorOtrasApps(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

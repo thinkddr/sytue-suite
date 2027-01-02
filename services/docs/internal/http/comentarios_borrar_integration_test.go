@@ -18,6 +18,7 @@ import (
 // Va contra PostgreSQL porque la regla vive en la sentencia del almacén. Los comentarios
 // de un fichero de Word los guarda, a su nombre, quien importa: son de esa persona.
 func TestBorrarComentariosPorRol(t *testing.T) {
+	t.Parallel()
 	e := nuevoEscenarioPermisos(t, domain.KindDocument)
 	e.conceder("otra", domain.RoleCommenter)
 

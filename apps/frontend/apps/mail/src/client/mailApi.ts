@@ -739,6 +739,14 @@ export function responderInvitacion(
   return postJson('/api/invitacion', { emailId, partstat });
 }
 
+/** Lo mismo con el correo en la bóveda: el iCalendar lo ha leído este dispositivo. */
+export function contestarInvitacionLeida(
+  ics: string,
+  partstat: 'ACCEPTED' | 'TENTATIVE' | 'DECLINED',
+): Promise<{ uid: string; partstat: string; replySent: boolean }> {
+  return postJson('/api/invitacion', { ics, partstat });
+}
+
 export function getMessageBody(emailId: string): Promise<MessageBody> {
   return getJson(`/api/body?emailId=${encodeURIComponent(emailId)}`);
 }

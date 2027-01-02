@@ -29,6 +29,7 @@ import (
 // verifiers. Megolm wire and AcceptedEvent source are synthetic here; the real
 // origin/homeserver transport is a separate required activation proof.
 func TestOfficeResourceBootstrapDurablePlanSlotsAndAtomicActivation(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	st := store.New(h.Pool)
 	f := resourcetest.New(t, true)

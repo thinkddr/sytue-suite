@@ -18,8 +18,8 @@ import (
 
 // EL MENÚ «+» DE LA BARRA Y SUS SELECTORES: insertar con el ratón lo mismo que «/» con el
 // teclado. Es el MISMO catálogo (`comandos`, en el mismo orden): un panel con la caja de
-// buscar arriba y las filas debajo —icono, nombre y, a la derecha, el atajo que lo
-// escribe—, que se recorren con las flechas, Intro elige y Escape cierra devolviendo el
+// buscar arriba y las filas debajo —icono, nombre, qué hace y, a la derecha, el atajo que
+// lo escribe—, que se recorren con las flechas, Intro elige y Escape cierra devolviendo el
 // foco al cuerpo.
 //
 // Y los tres selectores pequeños de lo que se inserta con datos: el de una etiqueta de
@@ -30,9 +30,9 @@ import (
 // menuInsertar abre «+» colgando de `disparador`.
 func (e *EditorNota) menuInsertar(disparador fyne.CanvasObject) {
 	var em *ui.Emergente
-	campo := ui.NuevaEntrada(e.tr.T("picker.search", nil)).Con(ui.CampoSM)
+	campo := ui.NuevaEntrada(e.tr.T("editor.insertSearch", nil)).Con(ui.CampoSM)
 	campo.Rotulo = e.tr.T("editor.insert", nil)
-	campo.Ancho, campo.Busqueda = anchoMenuSug, true
+	campo.Ancho, campo.Busqueda = anchoMenuCmd, true
 	lista := container.NewStack()
 	activa := 0
 	var visibles []comando
@@ -58,8 +58,8 @@ func (e *EditorNota) menuInsertar(disparador fyne.CanvasObject) {
 		activa = min(activa, max(len(visibles)-1, 0))
 		filas := make([]fyne.CanvasObject, 0, len(visibles)+1)
 		for i, c := range visibles {
-			s := sugerencia{glifo: c.glifo, icono: c.icono, rotulo: e.rotuloComando(c), detalle: pistaComando(c), desc: e.descComando(c), elegir: func() { elegir(c) }}
-			f := nuevaFilaSugerencia(e, s, i, i == activa, anchoMenuSug, v)
+			f := nuevaFilaSugerencia(e, e.filaComando(c, func() { elegir(c) }), i, i == activa, anchoMenuCmd, v)
+			f.conMarco = true
 			f.alEncima = func() {
 				if activa != i {
 					activa = i
@@ -74,8 +74,8 @@ func (e *EditorNota) menuInsertar(disparador fyne.CanvasObject) {
 		}
 		col := container.New(ui.Columna{}, filas...)
 		d := container.NewVScroll(col)
-		alto := min(col.MinSize().Height, float32(filasMenuCmd)*ui.SueloTactil(max(tema.TextoSM.Linea, cajaDibCmd)+2*pyFilaCmd))
-		d.SetMinSize(fyne.NewSize(anchoMenuSug, alto))
+		alto := min(col.MinSize().Height, altoMenuCmd)
+		d.SetMinSize(fyne.NewSize(anchoMenuCmd, alto))
 		var altoFila float32
 		if revelar && len(visibles) > 0 {
 			altoFila = filas[0].MinSize().Height
@@ -122,7 +122,7 @@ func (e *EditorNota) menuInsertar(disparador fyne.CanvasObject) {
 // comandosParaInsertar añade a `dst` los comandos del catálogo que casan con `filtro` y
 // se pueden usar donde está el cursor, en el orden del catálogo.
 func (e *EditorNota) comandosParaInsertar(dst []comando, filtro string) []comando {
-	for _, c := range filtrarComandos(filtro, e.rotuloComando) {
+	for _, c := range filtrarComandos(filtro, e.rotuloComando, e.descComando) {
 		if e.comandoDisponible(c) {
 			dst = append(dst, c)
 		}

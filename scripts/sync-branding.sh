@@ -13,9 +13,12 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 #
 # Es la misma exigencia que tenían los iconos del escritorio de Wails: no es una
 # dependencia nueva de la cadena, es la que ya se usaba para los iconos nativos.
+# shellcheck source=scripts/lib-portabilidad.sh
+source "$root/scripts/lib-portabilidad.sh"
+magick_con_rsvg || true
 command -v magick >/dev/null || {
   echo "Falta ImageMagick (magick): sin él no se pueden regenerar los favicon.ico." >&2
-  echo "  brew install imagemagick" >&2
+  echo "  brew install imagemagick-full" >&2
   exit 1
 }
 ui="$root/apps/frontend/packages/ui/src/assets"
@@ -58,6 +61,10 @@ done
 # `www` es el sitio de MARCA, no un producto: lleva el logotipo de la casa (grafito
 # y laton), que es distinto de los quince colores de producto.
 apps="$root/apps/frontend/apps"
+# Los símbolos de los servicios externos se incluyen en ambos clientes, sin
+# consultar un CDN al mostrar una cuenta, contacto o canal.
+mkdir -p "$apps/rooms/public/servicios"
+cp -f "$root"/apps/fyne/apps/rooms/servicios/*.svg "$apps/rooms/public/servicios/"
 
 # EL .ico NO ES NOSTALGIA. El SVG lo declara el HTML y basta para un navegador
 # que lo parsea; pero cuando algo pide `/favicon.ico` a pelo —previsualizacion de
@@ -195,10 +202,10 @@ bun "$root/scripts/sync-ui-standalone.ts"
 # Los clientes nativos leen la MISMA hoja (apps/nucleo/tokens la interpreta al arrancar). La copia
 # existe porque go:embed no sale de su módulo; un test la compara con esta fuente.
 cp -f "$root"/branding/tokens/colors.css "$root/apps/nucleo/tokens/"
-# Y la hoja de la forma, que trae el carril de color del menú lateral: las nativas la
+# Y appearance.css, que trae el carril de color del menú lateral: las nativas la
 # leen encima de colors.css, en el mismo orden en que la carga la web.
 cp -f "$root"/branding/tokens/appearance.css "$root/apps/nucleo/tokens/"
-# Y las MEDIDAS de la forma (radios, rellenos, pesos), que la web declara en theme.css,
+# Y las MEDIDAS (radios, rellenos, pesos), que la web declara en theme.css,
 # en su bloque «Tokens de forma». Esa hoja nace en el paquete de configuración del
 # frontend, no en branding/: la copia va en ese sentido, y otro test la compara.
 cp -f "$root"/apps/frontend/packages/config/src/theme.css "$root/apps/nucleo/tokens/"

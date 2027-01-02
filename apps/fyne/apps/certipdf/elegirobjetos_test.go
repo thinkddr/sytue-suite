@@ -75,7 +75,7 @@ func (x *probador) llevar(a, b, hastaA, hastaB float32) []string {
 }
 
 func (x *probador) con(ids ...string) *marcoMovil {
-	x.p.elegirObjetos(&x.p.objetos, elegidos{0, ids})
+	x.p.elegirObjetos(&x.p.objetos, elegidos{pagina: 0, ids: ids})
 	return x.h().marco
 }
 

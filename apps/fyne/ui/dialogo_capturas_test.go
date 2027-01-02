@@ -25,8 +25,7 @@ func TestCapturasDeLosDialogos(t *testing.T) {
 	if os.Getenv("SYTUE_CAPTURA_DIALOGOS") == "" {
 		t.Skip("sin SYTUE_CAPTURA_DIALOGOS")
 	}
-	tema.ElegirForma("carril")
-	t.Cleanup(func() { tema.ElegirForma(""); tema.Elegir("") })
+	t.Cleanup(func() { tema.Elegir("") })
 	for _, tam := range []struct {
 		nombre  string
 		ventana fyne.Size

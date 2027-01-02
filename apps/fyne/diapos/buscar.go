@@ -4,7 +4,6 @@
 package diapos
 
 import (
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -12,6 +11,8 @@ import (
 	"fyne.io/fyne/v2"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/ecuacion"
 )
 
 // # Buscar y reemplazar en toda la presentación
@@ -28,10 +29,10 @@ import (
 var (
 	// reCorte son las etiquetas que cortan el texto: lo de antes y lo de después no son la
 	// misma línea.
-	reCorte = regexp.MustCompile(`(?i)^</?(?:p|div|h[1-6]|li|ul|ol|table|thead|tbody|tfoot|tr|td|th|blockquote|pre|br|hr)\b`)
-	reTrozo = regexp.MustCompile(`<(?:"[^"]*"|'[^']*'|[^>"'])*>|[^<]+|<`)
+	reCorte = expresion.Perezosa(`(?i)^</?(?:p|div|h[1-6]|li|ul|ol|table|thead|tbody|tfoot|tr|td|th|blockquote|pre|br|hr)\b`)
+	reTrozo = expresion.Perezosa(`<(?:"[^"]*"|'[^']*'|[^>"'])*>|[^<]+|<`)
 	// reEntidad son las que se entienden; las demás se quedan como están.
-	reEntidad = regexp.MustCompile(`(?i)&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]+);`)
+	reEntidad = expresion.Perezosa(`(?i)&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]+);`)
 )
 
 var entidades = map[string]string{"amp": "&", "lt": "<", "gt": ">", "quot": `"`, "apos": "'", "nbsp": "\u00a0"}
@@ -94,8 +95,10 @@ func sustituirEnHTML(h string, desde, hasta int, por string) string {
 	var b strings.Builder
 	puesto := false
 	trozos, _ := trocearHTML(h)
-	for _, t := range trozos {
-		if !t.texto || t.en >= hasta || t.en+len(t.letras) <= desde {
+	for i, t := range trozos {
+		// Lo que se lee de una ecuación sale de su LaTeX: se queda como está.
+		enEcuacion := i > 0 && strings.Contains(trozos[i-1].crudo, ecuacion.Atributo)
+		if !t.texto || enEcuacion || t.en >= hasta || t.en+len(t.letras) <= desde {
 			b.WriteString(t.crudo)
 			continue
 		}
@@ -253,10 +256,13 @@ var (
 )
 
 // panelesDe es el `Paneles` del contexto: «Buscar» sobre la presentación —se monta una vez,
-// para que lo tecleado se conserve al cerrar y abrir— y lo demás, de `otros`.
+// para que lo tecleado se conserve al cerrar y abrir—, la accesibilidad y lo demás, de `otros`.
 func panelesDe(e *Editor, otros func(editor.Panel) fyne.CanvasObject) func(editor.Panel) fyne.CanvasObject {
 	var panel *editor.Buscador
 	return func(p editor.Panel) fyne.CanvasObject {
+		if p == editor.PanelAccesibilidad {
+			return e.PanelAccesibilidad()
+		}
 		if p != editor.PanelBuscar {
 			if otros == nil {
 				return nil
@@ -386,7 +392,7 @@ func (b *buscador) resaltes(i int) map[string]string {
 // fijo dice si el hallazgo está en algo bloqueado para quien edita.
 func (b *buscador) fijo(h Hallazgo) bool {
 	m := b.e.m
-	if b.e.Propietario || !m.valida(h.Diapo) {
+	if b.e.autorizado() || !m.valida(h.Diapo) {
 		return false
 	}
 	return m.DiapoBloqueada(m.Diapos[h.Diapo].ID) || (h.Caja != "" && m.CajaBloqueada(h.Caja))

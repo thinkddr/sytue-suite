@@ -37,7 +37,7 @@ func TestDispositivosUsaSistemaYConsentimiento(t *testing.T) {
 		if r.apps.Inerte != true {
 			t.Fatal("la conexión OAuth requiere permisos de la cuenta")
 		}
-		guardar(t, w.Canvas().Capture(), "dispositivos-nativo-"+fmtAncho(ancho))
+		capturarCanvas(t, w, "dispositivos-nativo-"+fmtAncho(ancho))
 	}
 	r.drive.Tapped(nil)
 	if aperturas != 1 {

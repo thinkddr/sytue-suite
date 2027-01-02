@@ -6,6 +6,10 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const sk: AppCatalog<typeof en> = {
+  'notebook.review': 'Prehľad zápisníka',
+  'notebook.titles': 'Duplicitné názvy',
+  'notebook.bodies': 'Duplicitný text',
+  'notebook.untagged': 'Bez štítkov',
   'tasks.title': 'Úlohy',
   'tasks.cancelled': 'Zrušené',
   'tasks.empty.open': 'Žiadne nesplnené úlohy',
@@ -157,7 +161,7 @@ export const sk: AppCatalog<typeof en> = {
   'notebook.title': 'Názov',
   'layout.label': 'Rozloženie',
   'layout.tree': 'Strom',
-  'layout.tree.hint': 'Poznámky ako strom vľavo, poznámka vpravo. Predvolené.',
+  'layout.tree.hint': 'Poznámky ako strom vľavo, poznámka vpravo.',
   'tree.rename': 'Premenovať',
   'tree.newInside': 'Nová poznámka vnútri',
   'tree.unnest': 'Vybrať z nadradenej',

@@ -12,10 +12,11 @@
 #   <directorio>/office/         office ← apps/nucleo/cmd/office-wasm
 #   <directorio>/mail/           mail   ← apps/nucleo/cmd/mail-wasm
 #   <directorio>/pdf/            pdf    ← apps/nucleo/cmd/pdf-wasm  (PDF de la bóveda, ADR 0086)
+#   <directorio>/photos/         photos ← apps/nucleo/cmd/photos-wasm (el editor de Photos, ADR 0106)
 #
 # cada uno con core.wasm, wasm_exec.js y GO-LICENSE, y core.wasm y wasm_exec.js
 # también PRECOMPRIMIDOS: `.br` (brotli 11) y `.gz` (gzip 9) al lado, que Rooms sirve
-# según el Accept-Encoding (tools/precomprimir). Brotli 11 de ~90 MB de wasm tarda un
+# según el Accept-Encoding (tools/precomprimir). Brotli 11 de ~100 MB de wasm tarda un
 # par de minutos en paralelo; se paga aquí una vez y no en cada descarga en Traefik.
 #
 # UNA SOLA RECETA, Y POR QUÉ. Esto vivía como un RUN en la etapa de compilación de
@@ -49,7 +50,7 @@ cd "$raiz/apps/nucleo"
 goroot="$(go env GOROOT)"
 
 declare -a comprimir=()
-for par in core:pqc-wasm vault:vault-wasm office:office-wasm mail:mail-wasm pdf:pdf-wasm; do
+for par in core:pqc-wasm vault:vault-wasm office:office-wasm mail:mail-wasm pdf:pdf-wasm photos:photos-wasm; do
   modulo="${par%%:*}"
   dir="$destino"
   [ "$modulo" = core ] || dir="$destino/$modulo"

@@ -17,14 +17,19 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { OFFICE_EXPORTS, officeExportAvailable } from '@sytue/config';
 import { cx, Icon, useMobileBack, useToast } from '@sytue/ui';
 import { formatNumber } from '@sytue/i18n';
+import { puntosDeTalla } from '../valores';
 import type { DocKind } from '@sytue/api-clients';
 import type { DocsKey } from '../../i18n';
+import { GaleriaFormas } from '../GaleriaFormas';
 import { EditorIcon } from '../icons';
 import type { EditorIconName } from '../icons';
-import { getEditorRoot, insertText, ponerCapaDelFolio } from '../canvas/exec';
+import { getEditorRoot, insertText } from '../canvas/exec';
+import { girada, paginaActual, ponerPagina } from '../canvas/ordenesDeSeccion';
+import { esEstiloBase, leerEstilos } from '../estilosPropios';
 import { clampZoom, MAX_ZOOM, MIN_ZOOM } from '../canvas/metrics';
-import { paginaHtml, PAGE_SIZES, rotuloDePapel, type PageSizeId } from '../pagedecor';
+import { PAGE_SIZES, rotuloDePapel, type PageSizeId } from '../pagedecor';
 import { CONTENT_PALETTE, HIGHLIGHT_PALETTE } from '../ribbon/primitives';
+import { useLeerImagen } from '../ribbon/BotonImagen';
 import {
   dispatchSheetCommand,
   readSheetState,
@@ -36,12 +41,14 @@ import {
   dispatchSlidesMobileAction,
   getSlidesMeta,
   SLIDE_LAYOUTS,
-  SLIDE_SHAPES,
   SMARTART_LAYOUTS,
   subscribeSlidesMeta,
   type SlidesMobileMeta,
 } from '../slides/mando';
+import { TRANSICIONES } from '../slides/transiciones';
 import { ShareDialog } from '../dialogs/ShareDialog';
+import { EfectosDeTexto } from '../ribbon/EfectosDeTexto';
+import { EstilosDeTabla } from '../ribbon/EstilosDeTabla';
 import { editorCargado } from '../tipos';
 import type { Herramienta } from './HerramientasDeDocus';
 import { SectionLabel, TILE_BTN, ToggleRow } from './piezas';
@@ -54,15 +61,6 @@ import {
 } from '../types';
 
 const FONTS = ['Inter', 'Arial', 'Georgia', 'Times New Roman', 'Courier New', 'JetBrains Mono'];
-const DOC_SIZES: readonly { value: string; pt: number }[] = [
-  { value: '1', pt: 8 },
-  { value: '2', pt: 10 },
-  { value: '3', pt: 12 },
-  { value: '4', pt: 14 },
-  { value: '5', pt: 18 },
-  { value: '6', pt: 24 },
-  { value: '7', pt: 36 },
-];
 const SHEET_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36];
 const LINE_HEIGHTS = [1, 1.15, 1.5, 2];
 
@@ -98,13 +96,6 @@ const SLIDE_THEMES: readonly { id: string; key: DocsKey }[] = [
   { id: 'cielo', key: 'slides.theme.sky' },
 ];
 
-const SLIDE_TRANSITIONS: readonly { id: string; key: DocsKey }[] = [
-  { id: 'none', key: 'slides.trans.none' },
-  { id: 'fade', key: 'slides.trans.fade' },
-  { id: 'slide', key: 'slides.trans.slide' },
-  { id: 'morph', key: 'slides.trans.morph' },
-];
-
 const NUMFMT_PRESETS: readonly { id: string; key: DocsKey }[] = [
   { id: 'general', key: 'numfmt.general' },
   { id: 'number', key: 'numfmt.number' },
@@ -129,16 +120,23 @@ const MAX_IMAGE_CHARS = 1024 * 1024;
 
 const TITULO_DE_HERRAMIENTA: Record<Exclude<Herramienta, 'aspecto'>, DocsKey> = {
   enlace: 'insert.link',
+  cuadro: 'slides.textBox',
   marcadores: 'bookmark.title',
+  capital: 'dropCap.title',
+  portada: 'cover.title',
   simbolos: 'insert.symbol',
   textoATabla: 'table.fromText',
   numero: 'pagenum.format',
   lista: 'list.style',
   borde: 'paragraph.borders',
   papel: 'layout.custom',
+  salto: 'layout.sectionBreak',
+  lineas: 'lineNumbers.title',
+  guiones: 'hyphenation.title',
   ordenar: 'table.sortBy',
   tablaATexto: 'table.toText',
   autocorreccion: 'autocorrect.title',
+  seccion: 'section.protect',
   citas: 'bib.style',
 };
 
@@ -175,6 +173,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
   );
   const [slidesMeta, setSlidesMeta] = useState<SlidesMobileMeta>(() => getSlidesMeta());
   const fileRef = useRef<HTMLInputElement>(null);
+  const leerImagen = useLeerImagen();
 
   const close = (): void => {
     setTool(null);
@@ -223,11 +222,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
   const secondTabLabel = isSheet ? t('group.alignment') : t('group.paragraph');
 
   /* ----- Tamaño de fuente (stepper − / +) ----- */
-  const currentDocSizeIdx = Math.max(
-    0,
-    DOC_SIZES.findIndex((s) => s.value === (ctx.fmt.size || '3')),
-  );
-  const currentDocPt = DOC_SIZES[currentDocSizeIdx]?.pt ?? 12;
+  const currentDocPt = puntosDeTalla(ctx.fmt.size) ?? 12;
   const currentSheetSize = sheetStyle.size ?? 11;
   const currentSheetSizeIdx = Math.max(0, SHEET_SIZES.indexOf(currentSheetSize));
 
@@ -238,21 +233,41 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
       if (next !== undefined) dispatchSheetCommand('style', JSON.stringify({ size: next }));
       return;
     }
-    const next = DOC_SIZES[Math.min(DOC_SIZES.length - 1, Math.max(0, currentDocSizeIdx + delta))];
-    if (next) ctx.exec('size', next.value);
+    ctx.exec(delta > 0 ? 'fontGrow' : 'fontShrink');
   };
 
-  const applyPageSetup = (patch: Partial<typeof ctx.pageSetup>): void => {
-    const next = { ...ctx.pageSetup, ...patch };
-    ctx.setPageSetup(patch);
-    ponerCapaDelFolio('[data-sytue-page]', paginaHtml(next));
-  };
+  const pagina = paginaActual(ctx);
+  const applyPageSetup = (patch: Partial<typeof pagina>): void => ponerPagina(ctx, patch);
+
+  /** Las formas, en Diapos y en Calcus. */
+  const formas = (
+    <div>
+      <SectionLabel>{t('slides.box.shape')}</SectionLabel>
+      <GaleriaFormas
+        tactil
+        disabled={ro}
+        onElegir={(id) => {
+          if (isSlides) dispatchSlidesCommand('forma', id);
+          else dispatchSheetCommand('shapeadd', id);
+          close();
+        }}
+      />
+    </div>
+  );
 
   const onImageSelected = (e: TargetedEvent<HTMLInputElement>): void => {
     const input = e.currentTarget;
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
+    if (!isDoc) {
+      leerImagen(file, (src) => {
+        if (isSlides) dispatchSlidesCommand('imagen', src);
+        else dispatchSheetCommand('imageadd', src);
+        close();
+      });
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       const url = typeof reader.result === 'string' ? reader.result : '';
@@ -260,8 +275,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
         toast.notify({ tone: 'warning', title: t('insert.msg.imageMax') });
         return;
       }
-      if (isSlides) dispatchSlidesCommand('imagen', url);
-      else ctx.exec('insertImage', url);
+      ctx.exec('insertImage', url);
       close();
     };
     reader.onerror = () => toast.notify({ tone: 'danger', title: t('insert.msg.imageReadFailed') });
@@ -486,7 +500,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                       <EditorIcon name="minus" size="sm" />
                     </button>
                     <span class="text-text min-w-[3.25rem] text-center text-sm font-semibold tabular-nums">
-                      {isSheet ? currentSheetSize : currentDocPt} pt
+                      {formatNumber(ctx.locale, isSheet ? currentSheetSize : currentDocPt)} pt
                     </span>
                     <button
                       type="button"
@@ -576,30 +590,52 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                 >
                   <EditorIcon name="strike" />
                 </button>
-                {!isSheet && (
-                  <>
-                    <button
-                      type="button"
-                      aria-label={t('format.superscript')}
-                      disabled={ro}
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => ctx.exec('superscript')}
-                      class={cx(SEG_BTN, 'text-text-muted hover:text-text')}
-                    >
-                      <EditorIcon name="superscript" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={t('format.subscript')}
-                      disabled={ro}
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => ctx.exec('subscript')}
-                      class={cx(SEG_BTN, 'text-text-muted hover:text-text')}
-                    >
-                      <EditorIcon name="subscript" />
-                    </button>
-                  </>
-                )}
+                <button
+                  type="button"
+                  aria-label={t('format.superscript')}
+                  aria-pressed={isSheet ? sheetStyle.sup === true : undefined}
+                  disabled={ro}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() =>
+                    isSheet
+                      ? dispatchSheetCommand(
+                          'style',
+                          JSON.stringify({ sup: !sheetStyle.sup, sub: null }),
+                        )
+                      : ctx.exec('superscript')
+                  }
+                  class={cx(
+                    SEG_BTN,
+                    isSheet && sheetStyle.sup === true
+                      ? 'bg-selected text-text font-semibold'
+                      : 'text-text-muted hover:text-text',
+                  )}
+                >
+                  <EditorIcon name="superscript" />
+                </button>
+                <button
+                  type="button"
+                  aria-label={t('format.subscript')}
+                  aria-pressed={isSheet ? sheetStyle.sub === true : undefined}
+                  disabled={ro}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() =>
+                    isSheet
+                      ? dispatchSheetCommand(
+                          'style',
+                          JSON.stringify({ sub: !sheetStyle.sub, sup: null }),
+                        )
+                      : ctx.exec('subscript')
+                  }
+                  class={cx(
+                    SEG_BTN,
+                    isSheet && sheetStyle.sub === true
+                      ? 'bg-selected text-text font-semibold'
+                      : 'text-text-muted hover:text-text',
+                  )}
+                >
+                  <EditorIcon name="subscript" />
+                </button>
               </div>
 
               {/* Color de texto */}
@@ -682,6 +718,13 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                 <span>{t('format.clear')}</span>
               </button>
 
+              {!isSheet && !ro && (
+                <div>
+                  <SectionLabel>{t('format.textEffects')}</SectionLabel>
+                  <EfectosDeTexto ctx={ctx} />
+                </div>
+              )}
+
               {Herramientas && !ro && (
                 <Herramientas
                   cual="aspecto"
@@ -716,35 +759,54 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                           ] as const)
                         : []),
                     ] as const
-                  ).map((st) => {
-                    const active = (ctx.fmt.heading || 'p') === st.value;
-                    return (
-                      <button
-                        key={st.value}
-                        type="button"
-                        aria-pressed={active}
-                        disabled={ro}
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() =>
-                          ctx.exec(
-                            st.value === 'title' || st.value === 'subtitle'
-                              ? 'paragraphStyle'
-                              : 'heading',
-                            st.value,
-                          )
-                        }
-                        class={cx(
-                          CHIP_BTN,
-                          active
-                            ? 'border-primary bg-selected text-text'
-                            : 'border-border bg-bg-subtle text-text-muted hover:text-text',
-                        )}
-                      >
-                        {t(st.key)}
-                      </button>
-                    );
-                  })}
+                  )
+                    .map((st) => ({ value: st.value as string, nombre: t(st.key) }))
+                    .concat(
+                      leerEstilos(ctx.fmt.styles)
+                        .filter((s) => !esEstiloBase(s.id))
+                        .map((s) => ({ value: s.id, nombre: s.name })),
+                    )
+                    .map((st) => {
+                      const active =
+                        (ctx.fmt.heading || 'p') === st.value || ctx.fmt.textStyle === st.value;
+                      return (
+                        <button
+                          key={st.value}
+                          type="button"
+                          aria-pressed={active}
+                          disabled={ro}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() =>
+                            ctx.exec(
+                              /^(?:p|h[1-6]|blockquote)$/.test(st.value)
+                                ? 'heading'
+                                : 'paragraphStyle',
+                              st.value,
+                            )
+                          }
+                          class={cx(
+                            CHIP_BTN,
+                            active
+                              ? 'border-primary bg-selected text-text'
+                              : 'border-border bg-bg-subtle text-text-muted hover:text-text',
+                          )}
+                        >
+                          {st.nombre}
+                        </button>
+                      );
+                    })}
                 </div>
+                {isDoc && (
+                  <button
+                    type="button"
+                    disabled={ro}
+                    onClick={() => ctx.setUi({ mobileSheet: null, estilos: true })}
+                    class={cx(TILE_BTN, 'mt-2 w-full justify-center')}
+                  >
+                    <EditorIcon name="customStyles" />
+                    <span>{t('style.custom')}</span>
+                  </button>
+                )}
               </div>
 
               <div>
@@ -1036,13 +1098,13 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                     <button
                       key={m.value}
                       type="button"
-                      aria-pressed={ctx.pageSetup.margin === m.value}
+                      aria-pressed={pagina.margin === m.value}
                       disabled={ro}
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => applyPageSetup({ margin: m.value, margins: undefined })}
                       class={cx(
                         SEG_BTN,
-                        ctx.pageSetup.margin === m.value
+                        pagina.margin === m.value
                           ? 'bg-selected text-text'
                           : 'text-text-muted hover:text-text',
                       )}
@@ -1058,13 +1120,13 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                 <div class="bg-bg-subtle flex items-center gap-1 rounded-lg p-1">
                   <button
                     type="button"
-                    aria-pressed={!ctx.pageSetup.landscape}
+                    aria-pressed={!pagina.landscape}
                     disabled={ro}
                     onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => applyPageSetup({ landscape: false })}
+                    onClick={() => applyPageSetup(girada(pagina, false))}
                     class={cx(
                       SEG_BTN,
-                      !ctx.pageSetup.landscape
+                      !pagina.landscape
                         ? 'bg-selected text-text'
                         : 'text-text-muted hover:text-text',
                     )}
@@ -1074,13 +1136,13 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                   </button>
                   <button
                     type="button"
-                    aria-pressed={ctx.pageSetup.landscape}
+                    aria-pressed={pagina.landscape}
                     disabled={ro}
                     onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => applyPageSetup({ landscape: true })}
+                    onClick={() => applyPageSetup(girada(pagina, true))}
                     class={cx(
                       SEG_BTN,
-                      ctx.pageSetup.landscape
+                      pagina.landscape
                         ? 'bg-selected text-text'
                         : 'text-text-muted hover:text-text',
                     )}
@@ -1095,7 +1157,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                 <SectionLabel>{t('layout.size')}</SectionLabel>
                 <div class="flex flex-wrap gap-1.5">
                   {(Object.keys(PAGE_SIZES) as PageSizeId[]).map((id) => {
-                    const activo = !ctx.pageSetup.width && (ctx.pageSetup.size ?? 'a4') === id;
+                    const activo = !pagina.width && (pagina.size ?? 'a4') === id;
                     return (
                       <button
                         key={id}
@@ -1119,7 +1181,12 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                   })}
                 </div>
               </div>
-              {mosaico('pageSize', 'layout.custom', 'papel')}
+              <div class="grid grid-cols-2 gap-2">
+                {mosaico('pageSize', 'layout.custom', 'papel')}
+                {mosaico('sectionBreak', 'layout.sectionBreak', 'salto')}
+                {mosaico('lineNumbers', 'lineNumbers.title', 'lineas')}
+                {mosaico('hyphenation', 'hyphenation.title', 'guiones')}
+              </div>
 
               {ctx.fmt.inTable && (
                 <div>
@@ -1168,6 +1235,12 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                     {mosaico('sortAsc', 'table.sortBy', 'ordenar')}
                     {mosaico('tableText', 'table.toText', 'tablaATexto')}
                   </div>
+                </div>
+              )}
+              {ctx.fmt.inTable && !ro && (
+                <div>
+                  <SectionLabel>{t('data.table.style')}</SectionLabel>
+                  <EstilosDeTabla ctx={ctx} />
                 </div>
               )}
             </>
@@ -1314,6 +1387,12 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                   </div>
                 </div>
               )}
+              {ctx.fmt.inTable && !ro && (
+                <div>
+                  <SectionLabel>{t('data.table.style')}</SectionLabel>
+                  <EstilosDeTabla ctx={ctx} />
+                </div>
+              )}
 
               <div>
                 <SectionLabel>{t('slides.layout')}</SectionLabel>
@@ -1401,7 +1480,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
               <div>
                 <SectionLabel>{t('slides.transition')}</SectionLabel>
                 <div class="bg-bg-subtle flex items-center gap-1 rounded-lg p-1">
-                  {SLIDE_TRANSITIONS.map((tr) => {
+                  {TRANSICIONES.map((tr) => {
                     const active = slidesMeta.transition === tr.id;
                     return (
                       <button
@@ -1474,6 +1553,15 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                           onClick: () => setTool('enlace'),
                         },
                         {
+                          icon: 'textBox' as EditorIconName,
+                          label: t('slides.textBox'),
+                          onClick: () => {
+                            if (ctx.fmt.textBox) return setTool('cuadro');
+                            ctx.exec('insertTextBox');
+                            close();
+                          },
+                        },
+                        {
                           icon: 'pageBreak' as EditorIconName,
                           label: t('insert.pageBreak'),
                           onClick: () => {
@@ -1519,6 +1607,26 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                           icon: 'symbol' as EditorIconName,
                           label: t('insert.symbol'),
                           onClick: () => setTool('simbolos'),
+                        },
+                        {
+                          icon: 'coverPage' as EditorIconName,
+                          label: t('cover.title'),
+                          onClick: () => setTool('portada'),
+                        },
+                        {
+                          icon: 'dropCap' as EditorIconName,
+                          label: t('dropCap.title'),
+                          onClick: () => setTool('capital'),
+                        },
+                        {
+                          icon: 'equation' as EditorIconName,
+                          label: t('insert.equation'),
+                          onClick: () => ctx.setUi({ mobileSheet: null, ecuacion: true }),
+                        },
+                        {
+                          icon: 'envelope' as EditorIconName,
+                          label: t('mail.envelopesLabels'),
+                          onClick: () => ctx.setUi({ mobileSheet: null, papeleria: true }),
                         },
                         {
                           icon: 'tableText' as EditorIconName,
@@ -1598,6 +1706,11 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                           ),
                       },
                       {
+                        icon: 'textBox' as EditorIconName,
+                        label: t('slides.textBox'),
+                        run: () => dispatchSheetCommand('shapeadd', 'text'),
+                      },
+                      {
                         icon: 'filter' as EditorIconName,
                         label: t('data.autofilter'),
                         run: () => dispatchSheetCommand('autofilter'),
@@ -1624,8 +1737,19 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                       <span class="line-clamp-2 break-words">{item.label}</span>
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    disabled={ro}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => fileRef.current?.click()}
+                    class={TILE_BTN}
+                  >
+                    <EditorIcon name="image" />
+                    <span class="line-clamp-2 break-words">{t('insert.image')}</span>
+                  </button>
                 </div>
               )}
+              {isSheet && formas}
 
               {isSlides && (
                 <>
@@ -1655,6 +1779,32 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                     >
                       <EditorIcon name="copy" />
                       <span class="line-clamp-2 break-words">{t('slides.duplicate')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={ro}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        close();
+                        dispatchSlidesCommand('reutilizar');
+                      }}
+                      class={TILE_BTN}
+                    >
+                      <EditorIcon name="slideReuse" />
+                      <span class="line-clamp-2 break-words">{t('slides.reuse')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={ro}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        close();
+                        dispatchSlidesCommand('seccion');
+                      }}
+                      class={TILE_BTN}
+                    >
+                      <EditorIcon name="slideSection" />
+                      <span class="line-clamp-2 break-words">{t('slides.section.add')}</span>
                     </button>
                     <button
                       type="button"
@@ -1696,6 +1846,16 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                       type="button"
                       disabled={ro}
                       onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => ctx.setUi({ mobileSheet: null, ecuacion: true })}
+                      class={TILE_BTN}
+                    >
+                      <EditorIcon name="equation" />
+                      <span class="line-clamp-2 break-words">{t('insert.equation')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={ro}
+                      onMouseDown={(e) => e.preventDefault()}
                       onClick={() => openPanel('comentarios')}
                       class={TILE_BTN}
                     >
@@ -1704,28 +1864,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                     </button>
                   </div>
 
-                  <div>
-                    <SectionLabel>{t('slides.box.shape')}</SectionLabel>
-                    <div class="flex flex-wrap gap-1.5">
-                      {SLIDE_SHAPES.slice(0, 8).map((sh) => (
-                        <button
-                          key={sh.id}
-                          type="button"
-                          aria-label={t(sh.labelKey)}
-                          title={t(sh.labelKey)}
-                          disabled={ro}
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => {
-                            dispatchSlidesCommand('forma', sh.id);
-                            close();
-                          }}
-                          class="border-border bg-bg-subtle text-text hover:bg-selected sytue-focus-ring inline-flex min-h-[max(44px,2.75rem)] min-w-[max(44px,2.75rem)] items-center justify-center rounded-lg border"
-                        >
-                          <EditorIcon name={sh.id} />
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                  {formas}
 
                   <div>
                     <SectionLabel>{t('slides.box.smartart')}</SectionLabel>
@@ -1821,11 +1960,33 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                     onToggle={() => ctx.setUi({ track: !ctx.ui.track })}
                   />
                   <ToggleRow
+                    label={t('view.hiddenMarks')}
+                    checked={Boolean(ctx.ui.marcas)}
+                    onToggle={() => ctx.setUi({ marcas: !ctx.ui.marcas })}
+                  />
+                  <ToggleRow
                     label={t('view.focusMode')}
                     checked={Boolean(ctx.ui.concentracion)}
                     onToggle={() =>
                       ctx.setUi({ concentracion: !ctx.ui.concentracion, mobileSheet: null })
                     }
+                  />
+                  <ToggleRow
+                    label={t('pdf.speak.start')}
+                    checked={Boolean(ctx.ui.leyendo)}
+                    disabled={ctx.stats.words === 0}
+                    onToggle={() => ctx.setUi({ leyendo: !ctx.ui.leyendo, mobileSheet: null })}
+                  />
+                </div>
+              )}
+
+              {isSlides && (
+                <div>
+                  <SectionLabel>{t('group.show')}</SectionLabel>
+                  <ToggleRow
+                    label={t('slides.outline.view')}
+                    checked={Boolean(ctx.ui.esquema)}
+                    onToggle={() => ctx.setUi({ esquema: !ctx.ui.esquema, mobileSheet: null })}
                   />
                 </div>
               )}
@@ -1855,6 +2016,29 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                     >
                       <EditorIcon name="presentStart" />
                       <span class="line-clamp-2 break-words">{t('slides.present.fromStart')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        close();
+                        dispatchSlidesCommand('presentar', 'pases');
+                      }}
+                      class={`${TILE_BTN} col-span-2 min-w-0`}
+                    >
+                      <EditorIcon name="presentShows" />
+                      <span class="line-clamp-2 break-words">{t('slides.shows')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={ro}
+                      onClick={() => {
+                        close();
+                        dispatchSlidesCommand('presentar', 'narrar');
+                      }}
+                      class={`${TILE_BTN} col-span-2 min-w-0`}
+                    >
+                      <EditorIcon name="mic" />
+                      <span class="line-clamp-2 break-words">{t('slides.narration.record')}</span>
                     </button>
                     <button
                       type="button"
@@ -1905,7 +2089,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                     <EditorIcon name="trackChanges" />
                     <span class="line-clamp-2 break-words">{t('rail.review.title')}</span>
                   </button>
-                  {isDoc && (
+                  {!isSheet && (
                     <button
                       type="button"
                       onClick={() => openPanel('accesibilidad')}
@@ -2004,7 +2188,17 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                         <EditorIcon name="book" />
                         <span class="line-clamp-2 break-words">{t('wordcount.title')}</span>
                       </button>
+                      <button
+                        type="button"
+                        disabled={ctx.connection === 'offline' || ctx.soloLectura}
+                        onClick={() => ctx.setUi({ mobileSheet: null, comparar: true })}
+                        class={TILE_BTN}
+                      >
+                        <EditorIcon name="compare" />
+                        <span class="line-clamp-2 break-words">{t('compare.title')}</span>
+                      </button>
                       {mosaico('autocorrect', 'autocorrect.title', 'autocorreccion')}
+                      {mosaico('lock', 'section.protect', 'seccion')}
                       {mosaico('citation', 'bib.style', 'citas')}
                     </>
                   )}
@@ -2044,6 +2238,20 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                       </button>
                     );
                   })}
+                  {ctx.kind === 'presentation' ? (
+                    <button
+                      type="button"
+                      disabled={ctx.connection === 'offline'}
+                      onClick={() => {
+                        close();
+                        ctx.setUi({ imprimir: true });
+                      }}
+                      class={cx(CHIP_BTN, 'border-border bg-bg-subtle text-text hover:bg-selected')}
+                    >
+                      <EditorIcon name="print" size="sm" />
+                      <span>{t('slides.print')}</span>
+                    </button>
+                  ) : null}
                 </div>
               </div>
             </>

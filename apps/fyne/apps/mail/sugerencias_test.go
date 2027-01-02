@@ -117,11 +117,12 @@ func TestParaSugiereContactosYSeEligenConElTeclado(t *testing.T) {
 	if campo.SugerenciasAbiertas() {
 		t.Error("Escape no cierra la lista")
 	}
+	campo.quitar(0) // la que ya está no entra otra vez, como en la web
 	*pendientes = nil
 	campo.editor.PonerTexto("gra")
 	(*pendientes)[0]()
 	campo.filasSug[0].MouseDown(&desktop.MouseEvent{})
-	if strings.Count(rd.r.B.Para, "grace@example.org") != 2 {
+	if rd.r.B.Para != "Grace Hopper <grace@example.org>, " {
 		t.Errorf("pulsar una fila no la elige: %q", rd.r.B.Para)
 	}
 }

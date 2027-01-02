@@ -54,6 +54,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/cifrado"
 	"git.sytue.eu/sytue/one/apps/fyne/conjunto"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
+	enlocal "git.sytue.eu/sytue/one/apps/fyne/local/apps/hub"
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -66,6 +67,8 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/apps/nucleo/widgets/fuentes"
 )
+
+func init() { catalogos.Registrar("one", catalogos.Console, catalogos.Portal) }
 
 // Seccion es Sytue Hub suelto: la rejilla de Inicio con todo lo que la instalación
 // presenta, como siempre.
@@ -85,6 +88,7 @@ func Nueva(contenidos []string) conjunto.Seccion {
 		Traductor: traductor,
 		Widget:    widget,
 		Montar:    h.montar,
+		SinCuenta: enlocal.Ejecutar,
 	}
 }
 
@@ -156,8 +160,14 @@ func (h *inicio) montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		// Dentro de Sytue One, solo las teselas de lo que va dentro; suelto, todas.
 		ConContenidos(h.contenidos)
 	v.ConDriveEnSistema(s.DriveEnSistema, s.PonerDriveEnSistema, s.AbrirDriveEnSistema)
+	v.ConReidentificarDriveEnSistema(s.DriveEnSistemaPideVolverAEntrar, s.Reidentificar)
+	v.ConReidentificarClientesExternos(s.Reidentificar)
 	s.AlCambiar(func(sesion.Estado) {
-		fyne.Do(func() { v.RefrescarDriveEnSistema(s.DriveEnSistema()); v.RefrescarSesionClientesExternos() })
+		fyne.Do(func() {
+			v.RefrescarDriveEnSistema(s.DriveEnSistema())
+			v.RefrescarReauthDriveEnSistema(s.DriveEnSistemaPideVolverAEntrar())
+			v.RefrescarSesionClientesExternos()
+		})
 	})
 	v.ConCoordenadasClientesExternos(func(ctx context.Context) (api.Coordenadas, error) {
 		return api.CoordenadasDe(ctx, s.URL("id"), nil)
@@ -286,8 +296,11 @@ func (h *inicio) montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			}},
 		},
 	})
+	if err != nil {
+		return nil, err
+	}
 	calendario := calendarioDeLaCuenta(s, a, w, t, agenda, v, actividad)
-	lectores := lectoresDeLaCuenta(s, a, w, t, actividad)
+	lectores, driveLector := lectoresDeLaCuenta(s, a, w, t, actividad)
 	v.Atajos(w.Canvas())
 	// ir lleva a una pantalla del Hub desde fuera de su contenido: el menú de la ventana,
 	// la bandeja y el atajo global. Dentro de un conjunto, con otra sección al frente,
@@ -323,7 +336,7 @@ func (h *inicio) montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		items = append(items, fyne.NewMenuItemSeparator())
 		items = append(items, pantallas.Items...)
 		items = append(items, delSistema...)
-		items = conservarSalirBandeja(items, bandeja.Items)
+		items = enlocal.ConservarSalirBandeja(items, bandeja.Items)
 		firma := firmaMenuBandeja(items)
 		if firma == firmaAnterior && len(bandeja.Items) > 0 {
 			return
@@ -340,6 +353,9 @@ func (h *inicio) montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		delSistema = append(delSistema, fyne.NewMenuItemSeparator(), alIniciarSesion(t, m, bandeja))
 		if !escritorio.DeTienda {
 			delSistema = append(delSistema, s.ElementoActualizar(t, bandeja))
+			if sola := s.ElementoActualizarSola(t, bandeja); sola != nil {
+				delSistema = append(delSistema, sola)
+			}
 		}
 		// «Pedir Touch ID al abrir» (o Windows Hello): bloquea la sesión de las trece.
 		if b := s.ElementoBloqueo(t, bandeja); b != nil {
@@ -399,10 +415,10 @@ func (h *inicio) montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		dentro = e.Dentro()
 	})
 
-	if err != nil {
-		return nil, err
-	}
 	var barra *ui.BarraSuite
+	desactivada := false
+	pararReloj := make(chan struct{})
+	var cerrarReloj sync.Once
 	m := &conjunto.Montada{
 		Objeto: private.Objeto(),
 		Titulo: t.T(hub.AInicio.ClaveTitulo(), nil),
@@ -448,8 +464,14 @@ func (h *inicio) montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			})
 			go func() { // la cuenta atrás de «Hoy» y los relojes, a cada minuto en punto
 				for {
-					time.Sleep(time.Until(time.Now().Truncate(time.Minute).Add(time.Minute)))
-					v.Minuto(time.Now())
+					reloj := time.NewTimer(time.Until(time.Now().Truncate(time.Minute).Add(time.Minute)))
+					select {
+					case <-pararReloj:
+						reloj.Stop()
+						return
+					case ahora := <-reloj.C:
+						v.Minuto(ahora)
+					}
 				}
 			}()
 			private.Start()
@@ -466,6 +488,32 @@ func (h *inicio) montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			if dentro {
 				avisosEnSegundoPlano(a, t, true)
 			}
+		},
+		AlDesactivar: func() {
+			desactivada = true
+		},
+		AlActivar: func() {
+			if !desactivada {
+				return
+			}
+			desactivada = false
+			if driveLector != nil {
+				driveLector.Revisar()
+				if driveLector.Activo() {
+					v.RecargarReciente()
+				}
+			}
+		},
+		Cerrar: func() {
+			cerrarReloj.Do(func() { close(pararReloj) })
+			actividad.AlCambiar(nil)
+			for _, l := range lectores {
+				l.Close()
+			}
+			if calendario != nil {
+				calendario.Close()
+			}
+			private.Close()
 		},
 	}
 	// Arrancado al iniciar sesión: en la bandeja, sin ventana (`a.Run` en vez de
@@ -639,30 +687,6 @@ func calendarioDeLaCuenta(s *sesion.Suite, a fyne.App, w fyne.Window, t *i18n.Tr
 		return nil
 	}
 	return calendario
-}
-
-// conservarSalirBandeja conserva al final el ítem «Salir» (`IsQuit`) que Fyne añadió
-// al menú de la bandeja al registrarlo: sustituir `bandeja.Items` por completo lo
-// borraba en el primer refresco y dejaba el menú sin opción de salir.
-func conservarSalirBandeja(nuevos, anteriores []*fyne.MenuItem) []*fyne.MenuItem {
-	for _, it := range nuevos {
-		if it != nil && it.IsQuit {
-			return nuevos
-		}
-	}
-	var prev *fyne.MenuItem
-	for _, it := range anteriores {
-		if it != nil && it.IsQuit {
-			if prev != nil && prev.IsSeparator {
-				nuevos = append(nuevos, prev)
-			} else {
-				nuevos = append(nuevos, fyne.NewMenuItemSeparator())
-			}
-			return append(nuevos, it)
-		}
-		prev = it
-	}
-	return nuevos
 }
 
 // firmaMenuBandeja resume el contenido visible del menú de la bandeja para evitar

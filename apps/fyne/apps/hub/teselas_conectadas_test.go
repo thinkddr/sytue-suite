@@ -15,7 +15,6 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
-	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/webref"
 )
@@ -23,7 +22,7 @@ import (
 // LAS TESELAS DE APPS CONECTADAS, IGUALES QUE LAS PROPIAS.
 //
 // Vistos en ROJO con la tesela de antes: caja `rounded-lg border-border` con un cuadro
-// de 42 y su propio alto (en Marco medía 117 contra los 62 de las propias), fuera de
+// de 42 y su propio alto, distinto del de las propias, fuera de
 // las flechas —desde la rejilla de producto no se llegaba— y, sin icono, un cuadro gris
 // vacío.
 
@@ -39,49 +38,39 @@ func conectadasDePrueba() []api.AppConectada {
 	}
 }
 
-// TestLasConectadasMidenLoQueLasPropias: en las dos formas y a 1280 y 390, en claro y
-// oscuro, la tesela conectada ocupa la misma caja que la de producto de su columna.
+// TestLasConectadasMidenLoQueLasPropias: a 1280 y 390, en claro y oscuro, la
+// tesela conectada ocupa la misma caja que la de producto de su columna.
 func TestLasConectadasMidenLoQueLasPropias(t *testing.T) {
 	t.Cleanup(func() {
 		tema.Elegir("")
-		tema.FormaDeLosGuardianes()
 	})
-	for _, forma := range []string{"marco", "carril"} {
-		for _, modo := range []string{"claro", "oscuro"} {
-			for _, ancho := range []float32{1280, 390} {
-				nombre := fmt.Sprintf("conectadas-%s-%s-%g", forma, modo, ancho)
-				t.Run(nombre, func(t *testing.T) {
-					tema.ElegirForma(forma)
-					tema.Elegir(modo)
-					l := lanzadorDePrueba(t)
-					l.Conectadas = conectadasDePrueba()
-					captura, r := pinta(t, l, ancho)
-					guardar(t, captura, nombre)
-					if len(r.conectadas) != 2 {
-						t.Fatalf("hay %d conectadas pintadas y son dos", len(r.conectadas))
+	for _, modo := range []string{"claro", "oscuro"} {
+		for _, ancho := range []float32{1280, 390} {
+			nombre := fmt.Sprintf("conectadas-%s-%g", modo, ancho)
+			t.Run(nombre, func(t *testing.T) {
+				tema.Elegir(modo)
+				l := lanzadorDePrueba(t)
+				l.Conectadas = conectadasDePrueba()
+				captura, r := pinta(t, l, ancho)
+				guardar(t, captura, nombre)
+				if len(r.conectadas) != 2 {
+					t.Fatalf("hay %d conectadas pintadas y son dos", len(r.conectadas))
+				}
+				propia := r.teselas[0]
+				for i, c := range r.conectadas {
+					if c.Size().Width != propia.Size().Width {
+						t.Errorf("la conectada mide %v de ancho y la propia %v", c.Size().Width, propia.Size().Width)
 					}
-					propia := r.teselas[0]
-					for i, c := range r.conectadas {
-						if c.Size().Width != propia.Size().Width {
-							t.Errorf("la conectada mide %v de ancho y la propia %v", c.Size().Width, propia.Size().Width)
-						}
-						if x := r.teselas[i].Position().X; c.Position().X != x {
-							t.Errorf("la conectada %d empieza en x=%v y su columna en %v", i, c.Position().X, x)
-						}
-						// En Marco, la compacta: una línea de descripción y, en el
-						// teléfono, las que pida hasta dos, con la misma regla que las propias.
-						quiero := AltoTeselaCompactaCon(LineasCompacta(c.App.Description, c.Size().Width, ancho < ui.CorteSM))
-						if forma == "marco" && !cerca(c.Size().Height, quiero) {
-							t.Errorf("en Marco la conectada mide %v de alto y la propia %v", c.Size().Height, quiero)
-						}
+					if x := r.teselas[i].Position().X; c.Position().X != x {
+						t.Errorf("la conectada %d empieza en x=%v y su columna en %v", i, c.Position().X, x)
 					}
-					// El borde es el de la de producto (`border-border-subtle`).
-					v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-					if got, quiero := r.conectadas[0].borde(v), propia.borde(v); got != quiero {
-						t.Errorf("el borde de la conectada es %v y el de la propia %v", got, quiero)
-					}
-				})
-			}
+				}
+				// El borde es el de la de producto (`border-border-subtle`).
+				v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+				if got, quiero := r.conectadas[0].borde(v), propia.borde(v); got != quiero {
+					t.Errorf("el borde de la conectada es %v y el de la propia %v", got, quiero)
+				}
+			})
 		}
 	}
 }
@@ -137,7 +126,7 @@ func TestLasFlechasPasanDeUnaRejillaALaOtra(t *testing.T) {
 
 	// ↓ desde la primera tesela de la última fila propia baja a la primera conectada,
 	// que está en su misma columna.
-	cols := r.rejillaApps(ventana).Columnas(cajaAnchoDe(ventana))
+	cols := rejillaApps(ventana).Columnas(cajaAnchoDe(ventana))
 	primeraUltimaFila := r.teselas[(len(r.teselas)-1)/cols*cols]
 	fyne.DoAndWait(func() { c.Focus(primeraUltimaFila) })
 	pulsa(fyne.KeyDown)
@@ -156,13 +145,10 @@ func cajaAnchoDe(ventana float32) float32 {
 // distintivo pinta `bg-subtle` (no el acento ni el color de la app) y, en su centro, la
 // tinta `text-muted` de la inicial. Antes el cuadro quedaba vacío: todo `bg-subtle`.
 func TestLaConectadaSinIconoPintaSuInicialSobreNeutro(t *testing.T) {
-	// Las coordenadas son las de Carril en claro: no dependen de `SYTUE_FORMA` ni del
-	// modo que haya dejado otro test.
+	// En claro: no depende del modo que haya dejado otro test.
 	t.Cleanup(func() {
 		tema.Elegir("")
-		tema.FormaDeLosGuardianes()
 	})
-	tema.ElegirForma("carril")
 	tema.Elegir("claro")
 	a := conectadasDePrueba()[1]
 	if InicialDe(a.Name) != "F" || InicialDe("  écija") != "É" || InicialDe("") != "?" {
@@ -200,5 +186,5 @@ func TestLaConectadaSinIconoPintaSuInicialSobreNeutro(t *testing.T) {
 	}
 }
 
-// y0 es la altura de la marca en Carril: la misma que su x (borde + p-4).
+// y0 es la altura de la marca: la misma que su x (borde + p-4).
 func y0(x float32) float32 { return x }

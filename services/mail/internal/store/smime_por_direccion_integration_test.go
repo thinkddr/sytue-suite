@@ -34,6 +34,7 @@ import (
 // alias: map[ventas@sytue.eu:de ventas, renovado]»; y «tras borrar el alias quedan
 // map[ventas@sytue.eu:de ventas, renovado], quiero solo el de la principal».
 func TestSMIMEUnCertificadoPorDireccion(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

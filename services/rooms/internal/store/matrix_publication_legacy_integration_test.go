@@ -21,6 +21,7 @@ import (
 )
 
 func TestPublicationLegacyOriginDrainsBeforeFreezeWithoutIsolatedAuthority(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	scope := storage.Scope{Tenant: "acme", Subject: uuid.NewString(), Product: "mail"}

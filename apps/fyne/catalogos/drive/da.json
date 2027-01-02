@@ -223,7 +223,7 @@
     "other": "Flytningen kunne ikke fuldføres; {count} elementer var allerede flyttet."
   },
   "files.new": "Ny",
-  "files.new.bases": "Sytue Bases-visning",
+  "files.new.bases": "Sytue Dashboards-visning",
   "files.new.document": "Dokument",
   "files.new.folder": "Mappe",
   "files.new.presentation": "Præsentation",
@@ -824,6 +824,7 @@
   "trash.purgeBodyFolder": "Indholdet af “{name}” og af alt, hvad der ligger i den, slettes fra Sytues servere sammen med versionshistorikken. Det kan ikke hentes tilbage bagefter, hverken herfra eller via support. Til gengæld frigør du den plads, det optog.",
   "trash.purgeDenied": "“{name}” kan ikke slettes",
   "trash.purgeFailed": "Det kunne ikke slettes.",
+  "trash.purgeSourceRetained": "Serveren gemmer stadig en del af den gamle kopi (for eksempel hvis den er delt eller blev ændret efter kryptering).",
   "trash.purgeTitle": "Slet permanent?",
   "trash.purged": "“{name}” er slettet permanent.",
   "trash.restore": "Gendan",

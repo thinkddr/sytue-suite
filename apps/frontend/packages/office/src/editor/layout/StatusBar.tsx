@@ -19,6 +19,7 @@ import { Icon, IconButton, useUltimo } from '@sytue/ui';
 import { EditorIcon } from '../icons';
 import { MIN_ZOOM, MAX_ZOOM, clampZoom } from '../canvas/metrics';
 import { ponerCapaDelFolio } from '../canvas/exec';
+import { paginaActual } from '../canvas/ordenesDeSeccion';
 import { medidasPagina, paginaHtml } from '../pagedecor';
 import { dispatchSlidesMobileAction } from '../slides/mando';
 import { RecuentoDialog, type RecuentoDocumento } from '../dialogs/RecuentoDialog';
@@ -155,7 +156,7 @@ export function StatusBar({ ctx }: { ctx: EditorContext }): JSX.Element {
   };
   const fitWidth = (): void => {
     const main = document.querySelector<HTMLElement>('[data-editor-main]');
-    const pageW = medidasPagina(ctx.pageSetup).w;
+    const pageW = medidasPagina(paginaActual(ctx)).w;
     if (!main || main.clientWidth <= 0) {
       setZoom(100);
       return;
@@ -165,7 +166,7 @@ export function StatusBar({ ctx }: { ctx: EditorContext }): JSX.Element {
   };
 
   return (
-    <div class="sytue-sheet-corners border-border bg-surface text-text-muted flex h-[var(--editor-status-h)] shrink-0 items-center gap-4 border-t px-3 text-xs [--sytue-sheet-tl:0px] [--sytue-sheet-tr:0px] max-md:hidden">
+    <div class="border-border bg-surface text-text-muted flex h-[var(--editor-status-h)] shrink-0 items-center gap-4 border-t px-3 text-xs max-md:hidden">
       <span class="shrink-0 whitespace-nowrap">
         {t(POSITION_KEY[ctx.kind] ?? 'status.page', { page, pages })}
       </span>

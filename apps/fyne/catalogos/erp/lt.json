@@ -300,7 +300,7 @@
   "error.code.fourEyes": "Negalite patvirtinti dokumento, kurį patys sukūrėte arba kurio patvirtinimo patys paprašėte.",
   "error.code.importNotSimulable": "Šio failo negalima peržiūrėti: imituoti galima tik CSV importą.",
   "error.code.invalidAction": "Šio veiksmo negalima taikyti keliems įrašams vienu metu.",
-  "error.code.invalidBasesConnection": "Šis Sytue Bases ryšys netinka ERP: galbūt jis atšauktas, baigė galioti arba priklauso kitam produktui ar kitai organizacijai.",
+  "error.code.invalidBasesConnection": "Šis Sytue Dashboards ryšys netinka ERP: galbūt jis atšauktas, baigė galioti arba priklauso kitam produktui ar kitai organizacijai.",
   "error.code.invalidCsv": "Failo nepavyko perskaityti kaip CSV.",
   "error.code.invalidIds": "Eksportuoti pasirinkite ne daugiau kaip 500 įrašų.",
   "error.code.invalidReport": "Ši ataskaita negalioja.",

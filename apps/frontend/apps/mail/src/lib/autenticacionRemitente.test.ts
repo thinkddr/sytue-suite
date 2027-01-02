@@ -1,28 +1,23 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 import { describe, expect, test } from 'bun:test';
+import type { SenderAuth } from '@sytue/api-clients';
 import { detalleRemitente, resumenRemitente } from './autenticacionRemitente.js';
 import { toEmailSummary } from './mailrest.js';
 
-describe('resumenRemitente', () => {
-  test('DMARC pass es lo único que da «Verificado»', () => {
-    expect(resumenRemitente({ spf: 'pass', dkim: 'pass', dmarc: 'pass' })).toBe('verificado');
-    expect(resumenRemitente({ spf: 'pass', dkim: 'pass' })).toBeNull();
+// Los casos que recorre también Fyne (`autenticacion_test.go`).
+const casos = (await Bun.file(
+  new URL('../../../../../fyne/apps/mail/testdata/remitente-verificado.json', import.meta.url),
+).json()) as { nombre: string; auth: SenderAuth; resumen: string; detalle: string }[];
+
+describe('casos compartidos con Fyne', () => {
+  test('lo que se dice del remitente y su detalle', () => {
+    expect(casos.length).toBeGreaterThan(2);
+    for (const c of casos) {
+      expect([c.nombre, resumenRemitente(c.auth) ?? '']).toEqual([c.nombre, c.resumen]);
+      expect([c.nombre, detalleRemitente(c.auth)]).toEqual([c.nombre, c.detalle]);
+    }
   });
-  test('DMARC fail avisa aunque SPF pase', () => {
-    expect(resumenRemitente({ spf: 'pass', dmarc: 'fail' })).toBe('aviso');
-  });
-  test('sin DMARC, SPF fallido y sin firma DKIM avisa', () => {
-    expect(resumenRemitente({ spf: 'softfail' })).toBe('aviso');
-    expect(resumenRemitente({ spf: 'fail', dkim: 'fail' })).toBe('aviso');
-    expect(resumenRemitente({ spf: 'fail', dkim: 'pass' })).toBeNull();
-  });
-  test('sin veredictos no dice nada', () => {
-    expect(resumenRemitente(undefined)).toBeNull();
-    expect(resumenRemitente({})).toBeNull();
-  });
-  test('el detalle nombra solo lo evaluado', () => {
-    expect(detalleRemitente({ spf: 'pass', dmarc: 'fail' })).toBe('SPF pass · DMARC fail');
-  });
+  test('sin veredictos no dice nada', () => expect(resumenRemitente(undefined)).toBeNull());
 });
 
 describe('toEmailSummary', () => {

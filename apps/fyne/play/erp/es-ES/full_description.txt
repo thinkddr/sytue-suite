@@ -1,17 +1,21 @@
 Veinticuatro módulos y un libro por partida doble que la base de datos no deja descuadrar.
 
 • Veinticuatro módulos y treinta y seis modelos: contactos, ventas, compras, inventario, fabricación, facturación, contabilidad, proyectos y RRHH.
-• Añadir un módulo es escribir un JSON: sin migración, sin ruta nueva y sin tocar la interfaz.
+• VERI*FACTU encadenado, factura electrónica Facturae y UBL, banca Norma 43 y TPV integrado.
 • El dinero va en céntimos enteros, nunca en coma flotante, y el cuadre lo impone la base de datos.
 • Lo asentado no se toca: se corrige con otro asiento, que es lo que separa un libro de una hoja de cálculo.
 • Veinticuatro módulos y treinta y seis modelos en un solo servicio y una sola base de datos.
 • El catálogo de modelos es dato: cada módulo declara sus campos, sus estados y sus columnas de lista.
 • Un módulo nuevo es un fichero JSON — sin DDL, sin migración y sin bloquear una tabla.
-• Una sola API para los treinta y seis modelos, y una sola interfaz generada del catálogo.
+• Una sola API para los treinta y seis modelos y una interfaz con vistas guardadas, tableros Kanban, vista de calendario y columnas a medida.
 • Contabilidad por partida doble con importes en céntimos enteros; ni un decimal en coma flotante.
 • El cuadre lo comprueba la base de datos al confirmar la transacción, no el código de la aplicación.
-• Los asientos cerrados son inmutables: no se modifican, no se borran y no admiten apuntes nuevos.
+• Los asientos cerrados son inmutables: no se modifican, no se borran y no admiten apuntes nuevos, con cierre contable.
 • Un documento, un asiento: un reintento o dos pestañas no pueden duplicar un ingreso.
+• Facturación española y europea: cadena inalterable VERI*FACTU, factura electrónica Facturae y UBL, rectificativas, PDF y envío por correo.
+• Cartera e informes: antigüedad de cobros y pagos, recordatorios en lote, previsión de tesorería, importación bancaria Norma 43, libro mayor, sumas y saldos, resultados y balance.
+• Punto de venta (TPV) integrado: catálogo, cesta, lector de códigos de barras, cobro en efectivo o tarjeta, ventas aparcadas y cierre de caja con arqueo.
+• Permisos por módulo y acción, flujos de aprobación, conectores externos (Odoo, Holded, Stripe, Salesforce, Business Central), Sytue Dashboards y Sytue AI opcional con confirmación.
 • Los rótulos comunes están en los 26 idiomas, y un campo sin traducir impide el arranque.
 • Listados sobre índice: la primera página de veinte mil filas se sirve en menos de un milisegundo.
 

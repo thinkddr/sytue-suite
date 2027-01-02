@@ -3,6 +3,7 @@
  * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  *
  * POST /api/preguntar  {"id": "<foto>", "pregunta": "…"}
+ *                      {"imagen": "<JPEG en base64>", "pregunta": "…"}  con una de la bóveda
  *
  * Preguntarle a Sytue AI algo sobre una foto y recibir la respuesta en texto.
  *
@@ -19,6 +20,7 @@
 import type { APIRoute } from 'astro';
 import { respuestaSinSesion } from '@sytue/auth/server';
 import { bff, toBffContext } from '../../lib/bff.js';
+import { fotoDelNavegador } from '../../lib/fotoDelNavegador.js';
 import { json, miniaturaEnBase64, urlDeIA, verLaFoto } from '../../lib/visionIA.js';
 
 export const prerender = false;
@@ -52,17 +54,28 @@ export const POST: APIRoute = async (ctx) => {
   const base = urlDeIA();
   if (!base) return json({ error: 'ai_not_configured' }, 503);
 
-  const { id, pregunta } = (await ctx.request.json().catch(() => ({}))) as {
+  const { id, pregunta, imagen } = (await ctx.request.json().catch(() => ({}))) as {
     id?: string;
     pregunta?: string;
+    imagen?: unknown;
   };
-  if (!id) return json({ error: 'missing_id' }, 400);
+  if (!id && imagen === undefined) return json({ error: 'missing_id' }, 400);
   const texto = (pregunta ?? '').trim();
   if (!texto) return json({ error: 'missing_question' }, 400);
   if (texto.length > TOPE_PREGUNTA) return json({ error: 'question_too_long' }, 400);
 
-  const foto = await miniaturaEnBase64(id, sesion.tokens.accessToken);
-  if ('error' in foto) return foto.error;
+  // Una foto de la bóveda la manda el navegador, que es quien la descifró; las demás se
+  // piden por su id, en nombre de quien pregunta.
+  let base64: string;
+  if (imagen !== undefined) {
+    const suya = fotoDelNavegador(imagen);
+    if (suya === null) return json({ error: 'bad_image' }, 400);
+    base64 = suya;
+  } else {
+    const foto = await miniaturaEnBase64(id!, sesion.tokens.accessToken);
+    if ('error' in foto) return foto.error;
+    base64 = foto.base64;
+  }
 
   const visto = await verLaFoto({
     base,
@@ -74,7 +87,7 @@ export const POST: APIRoute = async (ctx) => {
     // Igual que al describir: en visión, razonar menos se traga la mitad de lo
     // que hay en la foto.
     esfuerzo: 'medium',
-    base64: foto.base64,
+    base64,
   });
   if ('error' in visto) return visto.error;
 

@@ -239,6 +239,12 @@ func (s *Store) DeleteCalendar(ctx context.Context, id uuid.UUID) error {
 		if tag.RowsAffected() == 0 {
 			return domain.ErrNotFound
 		}
+		// El borrado es SOFT y no arrastra la cola: sin esto, sus eventos seguirían
+		// avisando al dueño y a quienes lo tenían compartido.
+		if _, err := tx.Exec(ctx,
+			`DELETE FROM calendar_reminders WHERE tenant=$1 AND calendar_id=$2`, t.Slug, id); err != nil {
+			return fmt.Errorf("store: quitar los recordatorios del calendario: %w", err)
+		}
 		return nil
 	})
 }

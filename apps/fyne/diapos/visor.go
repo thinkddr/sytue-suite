@@ -23,6 +23,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/figuras"
 )
 
 // Lo que se usa AL PRESENTAR además de pasar diapositivas: la cuadrícula para saltar a una
@@ -271,6 +272,7 @@ func (p *Presentacion) verCuadricula(abierta bool) {
 	if abierta {
 		p.cuadricula = nuevaCuadricula(p)
 	}
+	p.voz.tapar()
 	p.Refresh()
 	p.anunciar()
 	if c := fyne.CurrentApp().Driver().CanvasForObject(p); c != nil {
@@ -378,7 +380,7 @@ func (p *Presentacion) trazar(pt fyne.Position, nuevo bool) {
 // svgTrazos son los trazos ya hechos, como los pinta la web.
 func svgTrazos(trazos [][]fyne.Position, alto float32) []byte {
 	var b strings.Builder
-	cabeceraSVG(&b, float64(AnchoEscenario), float64(alto))
+	figuras.CabeceraSVG(&b, float64(AnchoEscenario), float64(alto))
 	rojo := hexDe(rojoLaser)
 	for _, t := range trazos {
 		if len(t) == 1 { // un punto: `oksvg` no pinta un camino sin largo
@@ -444,7 +446,7 @@ func (r *presentacionRenderer) alargar(trazo []fyne.Position) {
 // salir, por donde sea, entrega lo que ha estado cada una.
 func (p *Presentacion) Ensayar(alAcabar func(map[string]time.Duration)) {
 	ahora := p.reloj()
-	p.ensayo = &Ensayo{ID: p.M.Diapos[p.Diapo].ID, Desde: ahora}
+	p.ensayo = &Ensayo{ID: claveDeEnsayo(p.M.Diapos, p.Diapo), Desde: ahora}
 	p.alEnsayar = alAcabar
 	p.ArmarAvance() // para el que hubiera
 	p.pararTic = cadaSegundo(func() {
@@ -463,13 +465,15 @@ func (p *Presentacion) reloj() time.Time {
 	return time.Now()
 }
 
-// terminar para los relojes y entrega el ensayo, una sola vez: se sale con la tecla, con el
+// terminar para los relojes y la voz, y entrega el ensayo, una sola vez: se sale con la tecla, con el
 // botón o cerrando la ventana.
 func (p *Presentacion) terminar() {
 	if p.parar != nil {
 		p.parar()
 		p.parar = nil
 	}
+	p.espera = nil
+	p.voz.callar()
 	if p.ensayo == nil {
 		return
 	}
@@ -499,8 +503,11 @@ func (r *presentacionRenderer) contar() {
 }
 
 // Ensayar abre la presentación desde el principio cronometrando cada diapositiva.
-func (e *Editor) Ensayar() *Presentacion {
-	p := Presentar(e.m, e.primeraVisible(), false, e.Idioma, e.ctx.T, e.Almacen)
+func (e *Editor) Ensayar() *Presentacion { return e.ensayar(e.m) }
+
+func (e *Editor) ensayar(m *Modelo) *Presentacion {
+	// Sin la voz grabada: se está cronometrando a quien habla.
+	p := Presentar(m, m.primeraVisible(), false, e.Idioma, e.ctx.T, e.Almacen)
 	p.Ensayar(e.guardarEnsayo)
 	return p
 }
@@ -514,8 +521,8 @@ func (e *Editor) guardarEnsayo(lleva map[string]time.Duration) {
 		return
 	}
 	e.ctx.Confirmar(e.zona, "action.save", "slides.rehearse.save", false, func() {
-		suyas := maps.Clone(lleva)
-		maps.DeleteFunc(suyas, func(id string, _ time.Duration) bool { return !e.Propietario && e.m.DiapoBloqueada(id) })
+		suyas := tiemposPorDiapo(lleva)
+		maps.DeleteFunc(suyas, func(id string, _ time.Duration) bool { return !e.autorizado() && e.m.DiapoBloqueada(id) })
 		e.cambiar(func() { aplicarEnsayo(e.m.Diapos, suyas) }, true)
 		e.refrescarCinta() // ya se puede elegir «con los tiempos ensayados»
 	}, editor.OpcionConfirmar{

@@ -4,13 +4,12 @@
 package calendario
 
 import (
-	"context"
 	"net/url"
-	"regexp"
 	"strings"
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Los dos enlaces que abren Calendar desde fuera, los mismos que atiende la web al
@@ -27,7 +26,7 @@ import (
 //     puede leer, se queda donde estaba, como la web vuelve a la portada.
 
 // correoEnlace es `EMAIL_RE`, para sanear los invitados que traiga el enlace.
-var correoEnlace = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
+var correoEnlace = expresion.Perezosa(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
 
 // LeerIntencion es `readCreateIntent`: lo que venga en el enlace se trata como dato no
 // confiable. El título y la descripción se recortan, `start` se lee estricto (si no vale,
@@ -109,17 +108,7 @@ func (a *App) AtenderEnlace(u *url.URL) {
 		return
 	}
 	if id, ok := api.LeerEvento(u); ok {
-		if a.Cal != nil {
-			a.lanzar(func(vida context.Context) {
-				ctx, parar := context.WithTimeout(vida, plazo)
-				defer parar()
-				ev, err := a.Cal.GetEvent(ctx, id)
-				if err != nil || ev.DTStart.IsZero() {
-					return
-				}
-				a.enUI(func() { a.irAlDia(inicioResultado(ev, p.zona())) })
-			})
-		}
+		a.abrirEvento(id, u.Query().Get("start"))
 		return
 	}
 	q := u.Query()

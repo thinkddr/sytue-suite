@@ -55,6 +55,10 @@ var ErrEncryptedStore = errors.New("offline: an encrypted store with native reco
 // ErrCacheKey es de todas las plataformas: `cifrado` lo nombra también al tipar para wasm.
 var ErrCacheKey = errors.New("offline: secure cache key is missing, locked or inconsistent")
 
+// ErrCacheCiphertext is a record that this store's key does not open. `pqvault` también lo
+// nombra al tipar para wasm.
+var ErrCacheCiphertext = errors.New("offline: cache record is unauthenticated")
+
 // Encrypted lets private-key journals reject a plaintext backend, including the
 // legacy browser store. It exposes no key material.
 func (s *Store) Encrypted() bool {

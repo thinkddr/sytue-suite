@@ -292,8 +292,8 @@ func (p *Pantalla) marco() fyne.CanvasObject {
 	}
 	arm := p.arm
 	arm.DetalleAbierto = p.ficha != nil
-	// La carcasa de ErpApp.tsx: `sytue-frame` con el carril de iconos (`.erp-rail`) y el
-	// `main` dentro de `sytue-sheet`, la hoja que pinta el armazón. El menú de módulos
+	// La carcasa de ErpApp.tsx: el carril de iconos (`.erp-rail`) y el `main` al lado, sobre
+	// el fondo que pinta el armazón. El menú de módulos
 	// (`#erp-cajon`) es un cajón a cualquier ancho; su `<nav>` desplaza lo suyo.
 	arm.Contenido = p.principal(v)
 	arm.Menu = desplazable(p.menu.Objeto(v))
@@ -479,12 +479,12 @@ func (p *Pantalla) cerrarCajon() {
 }
 
 // ocupaCarcasa es lo que `main` no tiene de la ventana en ancho: el carril de iconos a
-// su izquierda y, en Marco, lo que la hoja se separa del borde derecho.
+// su izquierda.
 func ocupaCarcasa(ventana float32) float32 {
 	return ventana - ui.AnchoHoja(ventana, ui.AnchoMenu(false), AnchoCarril)
 }
 
-// radioTarjeta es el `rounded-card` de las cajas del contenido: un token de forma.
+// radioTarjeta es el `rounded-card` de las cajas del contenido.
 func radioTarjeta() float32 { return tema.Forma("radius-card") }
 
 // carril arma el carril de iconos con los destinos de arriba del menú que llevan icono
@@ -662,6 +662,31 @@ func (p *Pantalla) recordar(clave string) {
 // Cambiar de modelo cierra la ficha: si tiene cambios sin guardar, pregunta antes.
 func (p *Pantalla) Abrir(m Modelo) { p.dejarFicha(func() { p.abrir(m) }) }
 
+// AntesDeCerrar pregunta antes de cerrar la ventana si hay una ficha con cambios sin
+// guardar; devuelve true si se puede cerrar ya o false si queda a la espera de `seguir`.
+func (p *Pantalla) AntesDeCerrar(seguir func()) bool {
+	if p.ficha == nil || !p.ficha.Cambiada() || p.lienzo == nil {
+		return true
+	}
+	p.dejarFicha(seguir)
+	return false
+}
+
+// AbrirEnlaceModelo navega a un modelo (y opcionalmente a un registro concreto) llegado
+// por enlace (`/?m=…&r=…`). Devuelve si el modelo existe.
+func (p *Pantalla) AbrirEnlaceModelo(modelo, id string) bool {
+	m, ok := p.modeloPorClave(modelo)
+	if !ok {
+		return false
+	}
+	if id != "" {
+		p.abrirRegistro(modelo, id)
+		return true
+	}
+	p.Abrir(m)
+	return true
+}
+
 func (p *Pantalla) abrir(m Modelo) { p.abrirCon(m, FiltroCampo{}) }
 
 // abrirCon abre la lista de un modelo ya acotada por un campo («Ver todos» de una ficha).
@@ -766,6 +791,13 @@ func (p *Pantalla) enganchar() {
 	b.AlVista = p.IrA
 	b.AlNuevaFicha = func(m Modelo) { p.dejarFicha(func() { p.abrir(m); p.abrirFicha(nil, nil) }) }
 	b.AlCambiar = p.cambiarModulo
+	b.AlEncenderYAbrir = p.encenderYAbrir
+	b.AlSaldo = p.ponerSaldo
+	b.AlVerProductos = func() {
+		if m, hay := p.modeloVisible("producto"); hay {
+			p.Abrir(m)
+		}
+	}
 	b.AlConfigurar = func() { p.IrA(VistaAsistente) }
 	b.AlBanco = func() { p.IrA(VistaBanco) }
 	b.AlImportar = func() { p.AbrirImportarDesde() }

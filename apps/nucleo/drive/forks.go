@@ -394,8 +394,12 @@ func (r *Repository) folderLoops() [][]forkHead {
 	return loops
 }
 
-// orphans son los que cuelgan de una carpeta eliminada del todo: otro equipo los metió ahí
-// mientras se eliminaba, y con ella ya no salían en ningún sitio.
+// orphans son los que cuelgan de una carpeta eliminada del todo —otro equipo los metió ahí
+// mientras se eliminaba— o que no está en este Drive: la importación trae lo que es de la
+// persona, y lo suyo que estaba dentro de la carpeta de otra llega sin ella. No salían en
+// ningún sitio. Sin el recibo de la importación entera no se llega aquí (writeReady), así
+// que una carpeta que falta no está por llegar. La que está y no se entiende (strangeHead)
+// no cuenta: puede entenderla una versión más nueva.
 func (r *Repository) orphans() []forkHead {
 	gone, inside := map[string]bool{}, []forkHead{}
 	r.mu.Lock()
@@ -411,7 +415,10 @@ func (r *Repository) orphans() []forkHead {
 			gone[item.SourceID] = true
 		}
 	}
-	return slices.DeleteFunc(inside, func(node forkHead) bool { return !gone[node.item.ParentID] })
+	return slices.DeleteFunc(inside, func(node forkHead) bool {
+		_, there := r.heads[objectID("folder", node.item.ParentID)]
+		return node.item.IsRoot || there && !gone[node.item.ParentID]
+	})
 }
 
 // toRoot saca a «Mi unidad», con un nombre libre, algo cuya carpeta no lleva a ella.
@@ -552,7 +559,10 @@ func (r *Repository) renameTwin(parent context.Context, twin forkHead) error {
 
 // liveOrRoot es esa carpeta, o «Mi unidad» si ella o alguna de las suyas ya no está.
 func (r *Repository) liveOrRoot(ctx context.Context, id string) (string, error) {
-	err := r.liveFolder(ctx, id, "")
+	err := ErrNotFound
+	if id != "" {
+		err = r.liveFolder(ctx, id, "")
+	}
 	if err == nil {
 		return id, nil
 	}

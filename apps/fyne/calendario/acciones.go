@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 
@@ -85,7 +86,7 @@ func (a *App) abrirVistaRapida(o Ocurrencia, ancla fyne.CanvasObject) {
 		return
 	}
 	a.cerrarVistaRapida()
-	if w := c.Size().Width; w > 0 && w < ui.Estrecho {
+	if w := ui.AreaUtil(c).Width; w > 0 && w < ui.Estrecho {
 		a.abrirVistaRapidaHoja(c, o)
 		return
 	}
@@ -141,12 +142,16 @@ func (a *App) abrirVistaRapida(o Ocurrencia, ancla fyne.CanvasObject) {
 			}
 		}
 	}
-	contenido := a.P.nuevaVistaRapida(o, a.miRespuesta(o), acciones)
+	// `max-h-[calc(100dvh-16px)] overflow-y-auto`: con la descripción larga, los invitados
+	// y las notas, en una ventana baja los botones quedaban fuera y no se alcanzaban.
+	contenido := container.New(altoDelContenido{}, container.NewVScroll(a.P.nuevaVistaRapida(o, a.miRespuesta(o), acciones)))
+	var sitio ui.SitioAncla
 	e = ui.MostrarEmergenteEn(c, contenido, rellenoRapida,
 		func(ventana, tam fyne.Size) (fyne.Position, fyne.Size) {
 			tam.Width = min(tam.Width, ventana.Width-2*MargenVistaRapida) // `max-w-[calc(100vw-16px)]`
-			pos := fyne.CurrentApp().Driver().AbsolutePositionForObject(ancla)
-			return ColocarVistaRapida(pos, ancla.Size(), tam, ventana), tam
+			tam.Height = min(tam.Height, ventana.Height-2*MargenVistaRapida)
+			pos, mide := sitio.De(ancla)
+			return ColocarVistaRapida(pos, mide, tam, ventana), tam
 		})
 	e.AlRecogerse = func() {
 		if a.vista == e {
@@ -603,7 +608,9 @@ func (a *App) mover(o Ocurrencia, inicio, fin time.Time) {
 	}
 	in := o.Event.Input()
 	in.Start, in.End = inicio, fin
+	a.moviendo++ // hasta que se guarde, lo que se lea por detrás es de antes (ocupada)
 	a.guardarCambio(o, in, func(err error) {
+		a.moviendo--
 		p.pendiente = nil
 		if err != nil {
 			a.avisar(ui.AvisoPeligro, "cal.error.updateEvent")
@@ -657,9 +664,10 @@ func (a *App) devolver(o Ocurrencia) {
 }
 
 // Reloj pone en marcha lo que corre solo mientras la app está abierta: la línea de la
-// hora actual, que se mueve cada minuto como el `setInterval` de TimeGrid, y el sondeo
-// de los recordatorios. Lo arranca el binario, no las pruebas: el cuerpo en pantalla se
-// busca en la pantalla en cada tic, así que sobrevive a que la App la reconstruya.
+// hora actual, que se mueve cada minuto como el `setInterval` de TimeGrid, los datos que
+// ya son viejos (actualizar.go) y el sondeo de los recordatorios. Lo arranca el binario,
+// no las pruebas: el cuerpo en pantalla se busca en la pantalla en cada tic, así que
+// sobrevive a que la App la reconstruya.
 func (a *App) Reloj() {
 	a.reloj.Do(func() {
 		a.lanzar(a.sondearRecordatorios)
@@ -675,6 +683,7 @@ func (a *App) Reloj() {
 						if c := a.P.cuerpoHorario; c != nil {
 							c.Ahora()
 						}
+						a.ActualizarSiHace(LatidoDatos)
 						// Lo que acaba de terminar pasa a tenue (`apagados.go`): se
 						// repinta solo entonces, no cada minuto.
 						if cambianPasadas(a.fundidos, a.P.ahora(), a.P.zona()) {

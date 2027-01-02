@@ -55,6 +55,7 @@ func noTiene(t *testing.T, html string, no ...string) {
 // el estilo de párrafo y en el sombreado de la tabla. Con el importador de antes el documento
 // entero salía subrayado y sin tipografía, tamaño ni fondo.
 func TestDocxPatronDePages(t *testing.T) {
+	t.Parallel()
 	styles := `<w:styles ` + wNS + `>
 <w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:sz w:val="20"/><w:u w:val="none" w:color="auto"/><w:outline w:val="0"/><w:vanish w:val="0"/></w:rPr></w:rPrDefault>
 <w:pPrDefault><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="0"/></w:numPr><w:pBdr><w:top w:val="nil"/><w:bottom w:val="nil"/></w:pBdr><w:shd w:val="clear" w:color="auto" w:fill="auto"/><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>
@@ -85,6 +86,7 @@ func TestDocxPatronDePages(t *testing.T) {
 
 // ST_OnOff (§17.17.4): true, on y 1 activan; false, off y 0 apagan; sin w:val, activa.
 func TestDocxInterruptoresOnOff(t *testing.T) {
+	t.Parallel()
 	var cuerpo strings.Builder
 	for _, v := range []string{"", ` w:val="true"`, ` w:val="on"`, ` w:val="1"`, ` w:val="false"`, ` w:val="off"`, ` w:val="0"`} {
 		cuerpo.WriteString(`<w:p><w:r><w:rPr><w:b` + v + `/><w:i` + v + `/><w:caps` + v + `/></w:rPr><w:t>x</w:t></w:r></w:p>`)
@@ -101,6 +103,7 @@ func TestDocxInterruptoresOnOff(t *testing.T) {
 // La herencia (§17.7.2): docDefaults < estilo de tabla < de párrafo (con basedOn) < de carácter
 // < lo directo. Los interruptores se alternan entre estilos de tipos distintos (§17.7.3).
 func TestDocxHerenciaDeEstilos(t *testing.T) {
+	t.Parallel()
 	styles := `<w:styles ` + wNS + `>
 <w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:asciiTheme="minorHAnsi"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="259" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>
 <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>
@@ -129,6 +132,7 @@ func TestDocxHerenciaDeEstilos(t *testing.T) {
 // w:shd (§17.3.5): nil y fill «auto» no pintan nada; clear pinta el relleno, solid el color del
 // patrón y un porcentaje mezcla los dos. El tema resuelve themeFill con su tinte.
 func TestDocxSombreado(t *testing.T) {
+	t.Parallel()
 	tema := `<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:themeElements><a:clrScheme name="x"><a:accent1><a:srgbClr val="4472C4"/></a:accent1></a:clrScheme></a:themeElements></a:theme>`
 	casos := map[string]string{
 		`<w:shd w:val="nil" w:color="auto" w:fill="ced7e7"/>`:                                            "",
@@ -151,6 +155,7 @@ func TestDocxSombreado(t *testing.T) {
 // Las listas de Pages y Word delegan en un estilo de numeración (numStyleLink) y cambian el
 // formato de un nivel con lvlOverride; numId 0 quita la lista heredada.
 func TestDocxNumeracionEnlazada(t *testing.T) {
+	t.Parallel()
 	numeracion := `<w:numbering ` + wNS + `>
 <w:abstractNum w:abstractNumId="0"><w:numStyleLink w:val="Importado"/></w:abstractNum>
 <w:abstractNum w:abstractNumId="1"><w:styleLink w:val="Importado"/><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/><w:lvlText w:val="-"/></w:lvl><w:lvl w:ilvl="1"><w:numFmt w:val="decimal"/></w:lvl></w:abstractNum>
@@ -176,6 +181,7 @@ func TestDocxNumeracionEnlazada(t *testing.T) {
 // borde «nil» no es una regla; una línea vacía conserva su alto; dos párrafos de una celda no
 // se pegan.
 func TestDocxPropiedadesDeParrafo(t *testing.T) {
+	t.Parallel()
 	cuerpo := `<w:p><w:pPr><w:spacing w:before="120" w:after="240" w:line="360" w:lineRule="exact"/><w:ind w:left="1440" w:hanging="360"/>` +
 		`<w:shd w:val="clear" w:fill="FFF2CC"/><w:pBdr><w:bottom w:val="single" w:sz="6" w:color="auto"/></w:pBdr></w:pPr><w:r><w:t>uno</w:t></w:r></w:p>` +
 		`<w:p><w:pPr><w:pBdr><w:top w:val="nil"/><w:bottom w:val="nil"/></w:pBdr><w:spacing w:after="0"/></w:pPr></w:p>` +
@@ -194,6 +200,7 @@ func TestDocxPropiedadesDeParrafo(t *testing.T) {
 // Tabla: los bordes de la tabla van fuera y insideH/insideV entre celdas; tcBorders manda; los
 // anchos salen de la rejilla.
 func TestDocxBordesYAnchosDeTabla(t *testing.T) {
+	t.Parallel()
 	b := func(v string) string { return `w:val="` + v + `" w:sz="8" w:color="FF0000"` }
 	cuerpo := `<w:tbl><w:tblPr><w:tblBorders><w:top ` + b("single") + `/><w:left ` + b("single") + `/><w:bottom ` + b("single") + `/><w:right ` + b("single") + `/>` +
 		`<w:insideH ` + b("dotted") + `/><w:insideV w:val="nil"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="1500"/><w:gridCol w:w="3000"/></w:tblGrid>` +
@@ -211,6 +218,7 @@ func TestDocxBordesYAnchosDeTabla(t *testing.T) {
 // El estilo sale escrito como lo serializa el navegador: la comilla simple de una fuente no se
 // escapa, o el editor reescribiría el documento entero al montarlo.
 func TestDocxEstiloComoElNavegador(t *testing.T) {
+	t.Parallel()
 	html := importarDocx(t, `<w:p><w:r><w:rPr><w:rFonts w:ascii="Times New Roman"/></w:rPr><w:t>x</w:t></w:r></w:p>`, nil)
 	tieneTodo(t, html, `<p style="font-family:'Times New Roman','Liberation Serif',Tinos,serif">x</p>`)
 	noTiene(t, html, "&#39;")
@@ -221,6 +229,7 @@ func TestDocxEstiloComoElNavegador(t *testing.T) {
 // contenido y la parte principal con otro nombre (Word en la web). Y lo que lo hinchaba: el
 // mismo formato directo repetido en cada tramo.
 func TestDocxLoQuePerdiaElCorpus(t *testing.T) {
+	t.Parallel()
 	cuadro := `<w:r><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="wps"><w:drawing><wp:anchor xmlns:wp="x"><a:graphic xmlns:a="y"><a:graphicData><wps:wsp xmlns:wps="z"><wps:txbx>` +
 		`<w:txbxContent><w:p><w:r><w:t>En el cuadro</w:t></w:r></w:p></w:txbxContent></wps:txbx></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice>` +
 		`<mc:Fallback><w:pict><v:shape xmlns:v="v"><v:textbox><w:txbxContent><w:p><w:r><w:t>En el cuadro</w:t></w:r></w:p></w:txbxContent></v:textbox></v:shape></w:pict></mc:Fallback></mc:AlternateContent></w:r>`
@@ -259,6 +268,7 @@ func TestDocxLoQuePerdiaElCorpus(t *testing.T) {
 }
 
 func TestDocxVinetaPropia(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ texto, fuente, quiero string }{
 		{"-", "Calibri", "-"},
 		{"o", "Courier New", "o"},
@@ -278,6 +288,7 @@ func TestDocxVinetaPropia(t *testing.T) {
 // de una «Tabla de cuadrícula 4» de Word. Antes la tabla salía con los bordes del estilo y nada
 // más: ni el encabezado en blanco sobre color ni las filas alternas.
 func TestDocxFormatoCondicionalDeTabla(t *testing.T) {
+	t.Parallel()
 	styles := `<w:styles ` + wNS + `>
 <w:style w:type="table" w:styleId="Rejilla4"><w:name w:val="Grid Table 4"/>
 <w:tblPr><w:tblStyleRowBandSize w:val="1"/><w:tblBorders><w:top w:val="single" w:sz="4" w:color="8EAADB"/><w:left w:val="single" w:sz="4" w:color="8EAADB"/><w:bottom w:val="single" w:sz="4" w:color="8EAADB"/><w:right w:val="single" w:sz="4" w:color="8EAADB"/><w:insideH w:val="single" w:sz="4" w:color="8EAADB"/><w:insideV w:val="single" w:sz="4" w:color="8EAADB"/></w:tblBorders></w:tblPr>
@@ -334,6 +345,7 @@ func TestDocxFormatoCondicionalDeTabla(t *testing.T) {
 // avanzaba siempre a la parada por defecto: la fecha de un currículum, alineada a la derecha
 // del renglón, quedaba pegada al cargo.
 func TestDocxParadasDeTabulacion(t *testing.T) {
+	t.Parallel()
 	styles := `<w:styles ` + wNS + `>
 <w:style w:type="paragraph" w:styleId="Cargo"><w:name w:val="Cargo"/><w:pPr><w:tabs><w:tab w:val="left" w:pos="1440"/><w:tab w:val="right" w:leader="dot" w:pos="9360"/></w:tabs></w:pPr></w:style>
 </w:styles>`
@@ -353,9 +365,10 @@ func TestDocxParadasDeTabulacion(t *testing.T) {
 	}
 }
 
-// Las ecuaciones de Office (m:oMath) entran como texto en el formato lineal de Word, y una
-// m:oMathPara va centrada. Antes se tiraban enteras: el texto de la ecuación desaparecía.
+// Las ecuaciones de Office (m:oMath) entran como ecuaciones: su LaTeX, y dentro cómo se leen. Una
+// m:oMathPara va aparte y centrada.
 func TestDocxEcuaciones(t *testing.T) {
+	t.Parallel()
 	mNS := `xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"`
 	r := func(s string) string { return `<m:r><m:t>` + s + `</m:t></m:r>` }
 	e := func(s string) string { return `<m:e>` + s + `</m:e>` }
@@ -372,8 +385,9 @@ func TestDocxEcuaciones(t *testing.T) {
 	html := importarDocx(t, cuerpo, nil)
 	tieneTodo(t, html,
 		`text-align:center`,
-		`(a+b)/2=x^(n+1)+√y+∑_(i=1)^n a_i[1│2](n¦k)`,
-		`Si <span style="font-family:'Cambria Math',serif">E=mc^2</span> entonces`,
+		`data-sytue-eq="\frac{a + b}{2} = x^{n + 1} + \sqrt{y} + \sum_{i = 1}^{n} a_{i}\left[ 1|2 \right]\binom{n}{k}" data-display="block"`,
+		`>(a+b)/2=x^(n+1)+√y+∑_(i=1)^n a_i[1|2](n¦k)</span>`,
+		`Si <span data-sytue-eq="E = mc^{2}" contenteditable="false">E=mc^2</span> entonces`,
 	)
 }
 
@@ -382,6 +396,7 @@ func TestDocxEcuaciones(t *testing.T) {
 // currículum de Pages queda a la izquierda de su texto, no debajo y a la derecha. El marco neutro
 // que Pages pone en pPrDefault no es un marco. Y la exportación los devuelve como framePr.
 func TestDocxMarcosDeTexto(t *testing.T) {
+	t.Parallel()
 	styles := `<w:styles ` + wNS + `><w:docDefaults><w:pPrDefault><w:pPr>` +
 		`<w:framePr w:anchorLock="0" w:w="0" w:h="0" w:vSpace="0" w:hSpace="0" w:xAlign="left" w:y="0" w:hRule="exact" w:vAnchor="margin"/>` +
 		`</w:pPr></w:pPrDefault></w:docDefaults></w:styles>`
@@ -399,8 +414,8 @@ func TestDocxMarcosDeTexto(t *testing.T) {
 		`<w:p><w:r><w:t>Después</w:t></w:r></w:p>`
 	html := importarDocx(t, cuerpo, map[string]string{"word/styles.xml": styles})
 	tieneTodo(t, html,
-		`<p>Antes</p><div data-marco="" style="float:left;width:189.33px;margin-left:-0.67px"><p style="text-align:right">APTITUDES</p></div>`,
-		`<div data-marco="" style="float:left;width:160px;margin-left:-20px;margin-right:12px;margin-bottom:4px"><p>Uno</p><p>Dos</p></div><p>Después</p>`,
+		`<p>Antes</p><div data-marco="" style="float:left;width:189.33px;margin-left:-0.67px;margin-top:27.27px;"><p style="text-align:right">APTITUDES</p></div>`,
+		`<div data-marco="" style="float:left;width:160px;margin-left:-20px;margin-right:12px;margin-bottom:4px;"><p>Uno</p><p>Dos</p></div><p>Después</p>`,
 	)
 	if strings.Count(html, "data-marco") != 2 {
 		t.Errorf("el marco neutro de Pages no es un marco:\n%s", html)
@@ -418,8 +433,8 @@ func TestDocxMarcosDeTexto(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, q := range []string{
-		`<div data-marco="" style="float:left;width:160px;margin-left:-20px;margin-right:12px;margin-bottom:4px"><p>Uno</p><p>Dos</p></div>`,
-		`<div data-marco="" style="float:left;width:189.33px;margin-left:-0.67px"><p style="text-align:right">APTITUDES</p></div>`,
+		`<div data-marco="" style="float:left;width:160px;margin-left:-20px;margin-right:12px;margin-bottom:4px;"><p>Uno</p><p>Dos</p></div>`,
+		`<div data-marco="" style="float:left;width:189.33px;margin-left:-0.67px;margin-top:27.27px;"><p style="text-align:right">APTITUDES</p></div>`,
 	} {
 		mustContain(t, "marco de vuelta", vuelta.Content, q)
 	}
@@ -430,6 +445,7 @@ func TestDocxMarcosDeTexto(t *testing.T) {
 // un párrafo intermedio, hace flotar en paralelo dos cuadros de la misma línea, coloca los cuadros
 // solo-VML (w:pict/v:shape) y mantiene dentro del marco las tablas al exportar y volver a importar.
 func TestDocxMarcosPosicionVerticalVMLYTabla(t *testing.T) {
+	t.Parallel()
 	ancla := func(x, y, cx, cy, ajuste, contenido string) string {
 		return `<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">` +
 			`<wp:positionH relativeFrom="page"><wp:posOffset>` + x + `</wp:posOffset></wp:positionH>` +
@@ -439,7 +455,7 @@ func TestDocxMarcosPosicionVerticalVMLYTabla(t *testing.T) {
 			contenido + `</w:txbxContent></wps:txbx></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>`
 	}
 	vml := `<w:r><w:pict xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w10="urn:schemas-microsoft-com:office:word">` +
-		`<v:shape style="position:absolute;margin-left:36pt;margin-top:12pt;width:180pt;height:60pt;mso-wrap-distance-right:9pt">` +
+		`<v:shape style="position:absolute;margin-left:36pt;margin-top:12pt;width:180pt;height:60pt;mso-wrap-distance-right:9pt" stroked="f" filled="f">` +
 		`<v:textbox><w:txbxContent><w:p><w:r><w:t>Cuadro VML</w:t></w:r></w:p></w:txbxContent></v:textbox>` +
 		`<w10:wrap type="square" anchorx="margin" anchory="text"/></v:shape></w:pict></w:r>`
 	tabla := `<w:tbl><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="4" w:color="000000"/><w:left w:val="single" w:sz="4" w:color="000000"/><w:bottom w:val="single" w:sz="4" w:color="000000"/><w:right w:val="single" w:sz="4" w:color="000000"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/></w:tblGrid><w:tr><w:tc><w:p><w:r><w:t>Ingrediente</w:t></w:r></w:p></w:tc></w:tr></w:tbl>`
@@ -457,13 +473,13 @@ func TestDocxMarcosPosicionVerticalVMLYTabla(t *testing.T) {
 
 	html := importarDocx(t, cuerpo, nil)
 	tieneTodo(t, html,
-		`<div data-marco="" style="width:140px"><p>Marco arriba</p></div>`+
-			`<div data-marco="" style="width:526.67px;margin-left:50.67px"><p>Cabecera de página</p></div>`+
-			`<p>Primero</p><div data-marco="" style="float:left;width:240px;margin-left:48px;margin-right:12px"><p>Cuadro VML</p></div>`+
+		`<div data-marco="" style="width:140px;"><p>Marco arriba</p></div>`+
+			`<div data-marco="" style="width:526.67px;margin-left:50.67px;"><p>Cabecera de página</p></div>`+
+			`<p>Primero</p><div data-marco="" style="float:left;width:240px;margin-left:48px;margin-right:12px;margin-top:16px;"><p>Cuadro VML</p></div>`+
 			`<p>Medio</p><p>Último</p>`+
-			`<div data-marco="" style="float:left;width:252px;margin-left:50.67px"><table style="width:160px"><tbody><tr><td style="border:1px solid #000000;width:160px">Ingrediente</td></tr></tbody></table></div>`+
-			`<div data-marco="" style="float:right;width:252px"><p>Columna derecha</p></div>`+
-			`<div data-marco="" style="width:340px;margin-left:50.67px"><p>Pie de página</p></div>`,
+			`<div data-marco="" style="float:left;width:252px;margin-left:50.67px;"><table style="width:160px"><tbody><tr><td style="border:1px solid #000000;width:160px">Ingrediente</td></tr></tbody></table></div>`+
+			`<div data-marco="" style="float:right;width:252px;"><p>Columna derecha</p></div>`+
+			`<div data-marco="" style="width:340px;margin-left:50.67px;"><p>Pie de página</p></div>`,
 	)
 
 	salida, _, _, err := Export(KindDocument, "", stateWithContent(t, "doc:html", html), FormatOOXML)
@@ -475,7 +491,7 @@ func TestDocxMarcosPosicionVerticalVMLYTabla(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustContain(t, "tabla sigue en su marco a la vuelta", vuelta.Content,
-		`<div data-marco="" style="float:left;width:252px;margin-left:50.67px"><table style="width:160px"><tbody><tr><td style="border:1px solid #000000;width:160px">Ingrediente</td></tr></tbody></table></div>`,
+		`<div data-marco="" style="float:left;width:252px;margin-left:50.67px;"><table style="width:160px"><tbody><tr><td style="border:1px solid #000000;width:160px">Ingrediente</td></tr></tbody></table></div>`,
 	)
 }
 
@@ -492,6 +508,7 @@ func TestDocxMarcosPosicionVerticalVMLYTabla(t *testing.T) {
 //     ese tramo inicial, de modo que subirComun no descarta el font-size del único tramo restante
 //     ni se pierde un espacio inicial con font-size y color propios.
 func TestDocxIdaYVueltaCeroPerdidas(t *testing.T) {
+	t.Parallel()
 	styles := `<w:styles ` + wNS + `>` +
 		`<w:style w:type="paragraph" w:styleId="Compacto">` +
 		`<w:name w:val="Compacto"/>` +

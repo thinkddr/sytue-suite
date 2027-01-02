@@ -452,6 +452,9 @@ func (s *Store) BorrarRegistro(ctx context.Context, a domain.Actor, registro str
 		if err := autorizar(ctx, tx, a, base, tabla, acc); err != nil {
 			return err
 		}
+		if err := noAlimentada(ctx, tx, a, tabla); err != nil {
+			return err
+		}
 		// El mismo orden de bloqueos que un alta (tabla y luego registros): el contador de la
 		// tabla se toca en las dos, y al revés un alta que enlaza con este registro y este
 		// borrado se esperarían la una a la otra.

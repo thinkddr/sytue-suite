@@ -6,6 +6,8 @@ package widgets
 import (
 	"context"
 	"errors"
+	"net"
+	"net/http"
 	"slices"
 	"sync"
 	"time"
@@ -73,6 +75,10 @@ const (
 	LatidoWidget        = 10 * time.Minute
 	MinEscriturasWidget = 30 * time.Second
 	VigiaAccionesWidget = 15 * time.Second
+	// ReintentoWidget es lo que se espera tras el primer fallo de red de una ronda; cada
+	// fallo seguido lo dobla, sin pasar del latido. Es lo único que recupera el widget al
+	// volver la red en las apps que no avisan de ella (Suite.Conexion).
+	ReintentoWidget = 30 * time.Second
 	// VentanaEco: una señal del servidor del propio producto que llega hasta este
 	// plazo después de una escritura propia se toma por su eco. El Hub agrupa la
 	// señal en ventanas de 3 s (hubnotify.VentanaCambios): la primera sale en el acto
@@ -128,7 +134,8 @@ var errOcupado = errors.New("widgets: ronda en curso")
 //   - La caché del último Detail se guarda solo tras publicar con éxito, en memoria, con
 //     la época de esa ronda; con otra época no vale.
 //   - Autenticación rechazada: se borra el snapshot de esta app. Error de red: se
-//     conserva lo publicado y se reintenta con el siguiente aviso.
+//     conserva lo publicado y se reintenta con el siguiente aviso o, sin ninguno, a los
+//     ReintentoWidget, cada vez más espaciado hasta el latido.
 //   - Pausar (salir, bloqueo) no es terminal: Reanudar vuelve a publicar.
 type Publicador struct {
 	o OpcionesPublicador
@@ -159,6 +166,8 @@ type Publicador struct {
 	ultimaPropia time.Time
 	cache        *Detail
 	cacheEpoca   string
+	// fallos son las rondas seguidas que han fallado por la red (falloDeRed).
+	fallos int
 }
 
 // NuevoPublicador crea un publicador parado en el sentido de que no lee hasta el
@@ -354,7 +363,7 @@ func (p *Publicador) Pausar() {
 	}
 	p.cancelarRebote, p.cancelarLatido, p.cancelarEscritura, p.cancelarVigia = nil, nil, nil, nil
 	p.escrituraEnEspera, p.otraVuelta = false, false
-	p.primerAviso = time.Time{}
+	p.primerAviso, p.fallos = time.Time{}, 0
 	p.cache, p.cacheEpoca, p.sucio = nil, "", true
 }
 
@@ -410,14 +419,19 @@ func (p *Publicador) programarLocked(d time.Duration) {
 	})
 }
 
-// armarLatidoLocked programa el siguiente aviso propio: el latido o la medianoche
-// local + 5 s, lo que llegue antes (a medianoche, «hoy» cambia sin que nadie toque nada).
+// armarLatidoLocked programa el siguiente aviso propio: el latido —o, tras un fallo de red,
+// el reintento— o la medianoche local + 5 s, lo que llegue antes (a medianoche, «hoy» cambia
+// sin que nadie toque nada).
 func (p *Publicador) armarLatidoLocked() {
 	if p.cancelarLatido != nil {
 		p.cancelarLatido()
 	}
 	ahora := p.o.Reloj()
 	d := p.o.Latido
+	if p.fallos > 0 {
+		// Con el desplazamiento acotado: pasado el latido ya no hace falta doblar más.
+		d = min(d, ReintentoWidget<<min(p.fallos-1, 10))
+	}
 	manana := time.Date(ahora.Year(), ahora.Month(), ahora.Day()+1, 0, 0, 5, 0, ahora.Location())
 	if hasta := manana.Sub(ahora); hasta > 0 && hasta < d {
 		d = hasta
@@ -546,12 +560,18 @@ func (p *Publicador) ronda(ctx context.Context, permitirCache bool) error {
 	if err == nil && !p.pausado {
 		guardado := clonarDetalle(detalle)
 		p.cache, p.cacheEpoca = &guardado, epoca
+		p.fallos = 0
 		if p.avisos == avisos {
 			p.sucio = false
 			p.anularEsperaCubiertaLocked()
 		}
 	} else {
 		p.sucio = true
+		if falloDeRed(err) {
+			p.fallos++
+		} else {
+			p.fallos = 0
+		}
 		if rechazada {
 			p.cache, p.cacheEpoca = nil, ""
 		}
@@ -616,12 +636,24 @@ func AutenticacionRechazada(err error) bool {
 	return errors.As(err, &e) && e.Status == 401
 }
 
+// falloDeRed dice si la ronda puede salir bien sola al rato: no se llegó al servicio, no
+// contestó a tiempo o contestó que ahora no puede. Una sesión rechazada, un permiso que
+// falta o unos datos privados sin abrir no se arreglan insistiendo.
+func falloDeRed(err error) bool {
+	if e, ok := errors.AsType[*api.Error](err); ok {
+		return e.Status >= 500 || e.Status == http.StatusTooManyRequests
+	}
+	_, deRed := errors.AsType[net.Error](err)
+	return deRed || errors.Is(err, context.DeadlineExceeded)
+}
+
 func clonarDetalle(d Detail) Detail {
 	return Detail{
 		Counters: slices.Clone(d.Counters),
 		Items:    slices.Clone(d.Items),
 		Calendar: cloneCalendar(d.Calendar),
 
+		CalendarNext: cloneCalendar(d.CalendarNext),
 		SoloConLaApp: d.SoloConLaApp,
 	}
 }

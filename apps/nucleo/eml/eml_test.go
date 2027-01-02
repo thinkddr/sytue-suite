@@ -5,6 +5,7 @@ package eml
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -381,5 +382,42 @@ func TestLeerTraeLaBaja(t *testing.T) {
 	}
 	if m, err := Leer(strings.NewReader("Subject: x\r\n\r\nhola\r\n")); err != nil || m.Baja.Has() {
 		t.Errorf("sin cabecera: %+v %v", m.Baja, err)
+	}
+}
+
+// Los nombres de los destinatarios van en la cabecera y vuelven al leerla; el sobre son solo
+// las direcciones. Con muchos, la cabecera se pliega: una línea no puede pasar de 998.
+func TestLosNombresDeLosDestinatarios(t *testing.T) {
+	s := Salida{
+		De: "ada@example.org", Asunto: "Obra", Texto: "Hola",
+		Para: []string{"Ana@example.org", "sola@example.org"}, Cc: []string{"luz@example.org"},
+		Nombres: map[string]string{
+			"ana@example.org": `Pérez, "Ana"`, "luz@example.org": "Luz\r\nBcc: otro@example.org",
+		},
+	}
+	for i := range 40 {
+		d := fmt.Sprintf("persona%d@example.org", i)
+		s.Cc = append(s.Cc, d)
+		s.Nombres[d] = "Una persona con un nombre largo"
+	}
+	crudo, err := Componer(s, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for linea := range strings.SplitSeq(string(crudo), "\r\n") {
+		if len(linea) > 200 || strings.HasPrefix(linea, "Bcc:") {
+			t.Errorf("línea de %d: %.80s", len(linea), linea)
+		}
+	}
+	if d := s.Destinatarios(); d[0] != "Ana@example.org" || d[2] != "luz@example.org" {
+		t.Errorf("el sobre: %q", d)
+	}
+	m, err := Leer(bytes.NewReader(crudo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Para) != 2 || len(m.Cc) != 41 || m.Nombres["ana@example.org"] != `Pérez, "Ana"` || m.Nombres["sola@example.org"] != "" ||
+		m.Nombres["luz@example.org"] != "Luz Bcc: otro@example.org" {
+		t.Errorf("Para %q, CC %d, nombres %q", m.Para, len(m.Cc), m.Nombres)
 	}
 }

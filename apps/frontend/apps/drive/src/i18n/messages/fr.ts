@@ -347,7 +347,7 @@ export const fr: AppCatalog<typeof en> = {
   'files.doc.created': 'Document créé.',
   'files.doc.createdWhere': 'Vous le trouverez dans « Documents », dans la barre latérale.',
   'files.doc.failed': 'Impossible de créer le document.',
-  'files.new.bases': 'Vue Sytue Bases',
+  'files.new.bases': 'Vue Sytue Dashboards',
   'files.bases.prompt':
     'Collez le jeton d’une connexion en lecture seule accordée à Sytue Drive. La vue sera enregistrée dans ce dossier au format CSV.',
   'files.bases.confirm': 'Exporter ici',
@@ -627,6 +627,8 @@ export const fr: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'Un élément nommé « {name} » existe déjà dans son dossier.',
   'trash.restoreFailed': 'Impossible de restaurer.',
   'trash.purged': '« {name} » a été supprimé définitivement.',
+  'trash.purgeSourceRetained':
+    'Le serveur conserve encore une partie de l’ancienne copie (par exemple si elle est partagée ou a changé après le chiffrement).',
   'trash.purgeDenied': '« {name} » ne peut pas être supprimé',
   'trash.purgeFailed': 'Impossible de supprimer.',
   'trash.emptyAll': 'Vider la corbeille',

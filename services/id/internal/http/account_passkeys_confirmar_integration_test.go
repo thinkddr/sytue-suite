@@ -34,6 +34,7 @@ import (
 // Sin ver en rojo: necesita Postgres, que en este entorno no hay. Las piezas tienen
 // prueba unitaria vista en rojo (account_passkeys_confirmar_test.go).
 func TestQuitarUnaPasskeyPorElFormularioPideConfirmarlaConElAviso(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	u := l.mkUser(t, "confirma@id.test", "contrasena-de-prueba-1")
 	for _, cred := range []string{"llave-con-sobre", "llave-sin-sobre"} {
@@ -152,6 +153,7 @@ func TestQuitarUnaPasskeyPorElFormularioPideConfirmarlaConElAviso(t *testing.T) 
 // Sin ver en rojo: necesita Postgres, que en este entorno no hay. La regla tiene prueba
 // unitaria vista en rojo (TestLaConfirmacionDeQuitarDiceLoQueHaraElServidor).
 func TestLaConfirmacionDeQuitarNoPreguntaLoQueSeVaANegar(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	confirmar := func(userID, credID string) *httptest.ResponseRecorder {
 		t.Helper()

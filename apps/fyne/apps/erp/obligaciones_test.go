@@ -194,13 +194,13 @@ func TestObligacionesSePinta(t *testing.T) {
 	o.Datos, o.Anio, o.Cargando, o.Hoy = obligacionesArnes(), 2026, false, time.Date(2026, 9, 23, 10, 0, 0, 0, time.Local)
 	p.Organizacion = &api.ERPOrganizacion{Pais: "ES"}
 	p.Repintar()
-	guardarPNG(t, w.Canvas().Capture(), "erp-obligaciones.png")
+	capturarPNG(t, w, "erp-obligaciones.png")
 	o.Abiertos["guia|303|2026-T3"], o.Abiertos["vencidas"] = true, true
 	o.Calculos["303|2026-T3"] = &CalculoObl{R: api.ERPCalculoObligacion{Desde: "2026-07-01", Hasta: "2026-09-30", ResultadoCentimos: 17226, Asentado: true}}
 	w.Resize(fyne.NewSize(1280, 1400))
 	p.Ventana = fyne.NewSize(1280, 1400)
 	p.Repintar()
-	guardarPNG(t, w.Canvas().Capture(), "erp-obligaciones-abierta.png")
+	capturarPNG(t, w, "erp-obligaciones-abierta.png")
 	if !contiene(textosDe(o.Objeto(tema.Claro)), "Importe a presentar: 172,26") {
 		t.Error("la cifra preparada no se ve")
 	}
@@ -218,7 +218,7 @@ func TestObligacionesSePinta(t *testing.T) {
 	p.Ventana = fyne.NewSize(360, 740)
 	o.Abiertos = map[string]bool{}
 	p.Repintar()
-	guardarPNG(t, w.Canvas().Capture(), "erp-obligaciones-movil.png")
+	capturarPNG(t, w, "erp-obligaciones-movil.png")
 }
 
 // TestLoDesplegadoDeUnaObligacionMideLoDeLaWeb: los documentos y la letra pequeña con

@@ -24,7 +24,7 @@ func TestCancelarRestauraLasEdicionesProvisionalesDelEscenario(t *testing.T) {
 		}},
 		{"tamaño", conFormas, func(t *testing.T, e *Editor) cancelable {
 			e.SeleccionarSolo("t")
-			return asaDe(t, e, true)
+			return asaDe(t, e, gestoTamano)
 		}},
 		{"extremo", `{"slides":[{"id":"s","boxes":[],"connectors":[{"id":"c","kind":"straight","from":{"x":10,"y":10},"to":{"x":50,"y":50}}]}]}`, func(t *testing.T, e *Editor) cancelable {
 			e.SeleccionarConector("c")

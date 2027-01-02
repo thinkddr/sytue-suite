@@ -1,0 +1,37 @@
+[
+  {
+    "que": "Retroceso bajo la marca",
+    "html": "<p>1</p><div data-sytue-hoja=\"pagina\" data-width=\"794\" data-height=\"1123\" data-margins=\"96 96 96 96\" contenteditable=\"false\"></div><p>2</p>",
+    "tecla": "Backspace",
+    "en": 2,
+    "queda": "<p>1</p><p>2</p>"
+  },
+  {
+    "que": "con encabezados propios, se van con ella",
+    "html": "<div data-doc-header=\"\">A</div><p>1</p><div data-sytue-hoja=\"pagina\" data-width=\"794\" data-height=\"1123\" data-margins=\"96 96 96 96\" contenteditable=\"false\"></div><div data-doc-header=\"\">B</div><div data-doc-header=\"even\">P</div><p>2</p><div data-doc-footer=\"\">pie</div>",
+    "tecla": "Backspace",
+    "en": 2,
+    "queda": "<div data-doc-header=\"\">A</div><p>1</p><p>2</p>"
+  },
+  {
+    "que": "los de la sección siguiente se quedan",
+    "html": "<p>1</p><div data-sytue-hoja=\"pagina\" data-width=\"794\" data-height=\"1123\" data-margins=\"96 96 96 96\" contenteditable=\"false\"></div><div data-doc-header=\"\">B</div><p>2</p><div data-sytue-hoja=\"pagina\" data-width=\"794\" data-height=\"1123\" data-margins=\"96 96 96 96\" contenteditable=\"false\"></div><div data-doc-header=\"\">C</div><p>3</p>",
+    "tecla": "Backspace",
+    "en": 2,
+    "queda": "<p>1</p><p>2</p><div data-sytue-hoja=\"pagina\" data-width=\"794\" data-height=\"1123\" data-margins=\"96 96 96 96\" contenteditable=\"false\"></div><div data-doc-header=\"\">C</div><p>3</p>"
+  },
+  {
+    "que": "en la primera sección no se mete en su encabezado",
+    "html": "<div data-doc-header=\"\">A</div><p>1</p><p>2</p>",
+    "tecla": "Backspace",
+    "en": 1,
+    "queda": "<div data-doc-header=\"\">A</div><p>1</p><p>2</p>"
+  },
+  {
+    "que": "Suprimir delante de la marca",
+    "html": "<p>1</p><div data-sytue-hoja=\"pagina\" data-width=\"794\" data-height=\"1123\" data-margins=\"96 96 96 96\" contenteditable=\"false\"></div><div data-doc-header=\"\">B</div><p>2</p>",
+    "tecla": "Delete",
+    "en": 1,
+    "queda": "<p>1</p><p>2</p>"
+  }
+]

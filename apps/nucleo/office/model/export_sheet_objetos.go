@@ -6,6 +6,7 @@ package model
 import (
 	"encoding/json"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -20,6 +21,8 @@ import (
 //     `xl/drawings/drawingN.xml`, con todo lo que el editor sabe de él: tipo, series por
 //     filas o columnas, apilado, eje secundario, títulos, leyenda, etiquetas, retícula,
 //     colores y tamaño;
+//   - una FIGURA —imagen, forma o cuadro de texto— es un `xdr:pic`, un `xdr:sp` o, si es una
+//     línea, un `xdr:cxnSp` en ese mismo dibujo (sheet_figuras.go);
 //   - las SEGMENTACIONES no tienen equivalente fuera de una tabla dinámica o una tabla
 //     de Excel, así que viajan en una extensión propia (`urn:sytue:calcus`) que Excel y
 //     Calc ignoran y que la importación lee.
@@ -76,8 +79,10 @@ type partesObjetos struct {
 
 // contadorObjetos numera tablas, dibujos y gráficos en todo el libro.
 type contadorObjetos struct {
-	tablas, dibujos, graficos, notas, bloquesVML, segmentadores int
-	personas                                                    personasHilosXlsx // los autores de los hilos del libro
+	tablas, dibujos, graficos, notas, bloquesVML, segmentadores, escalas int
+	personas                                                             personasHilosXlsx // los autores de los hilos del libro
+	medios                                                               map[string]string // imagen (data URL) → su parte
+	extensiones                                                          map[string]bool   // las de esas partes, ya declaradas
 }
 
 // celdasConTablas es la hoja con las celdas que sus tablas exigen en OOXML: la cabecera
@@ -165,7 +170,7 @@ func objetosXlsx(sd sheetData, hoja string, cuenta *contadorObjetos) *partesObje
 		p.rels = append(p.rels, `<Relationship Id="`+id+`" Type="`+tipo+`" Target="`+destino+`"/>`)
 		return id
 	}
-	if len(sd.Charts) > 0 || len(sd.segXlsx) > 0 {
+	if len(sd.Charts)+len(sd.segXlsx)+len(sd.escXlsx)+len(sd.Figures) > 0 {
 		cuenta.dibujos++
 		n := cuenta.dibujos
 		dibujo, relsDibujo := dibujoXlsx(sd, hoja, cuenta, p)
@@ -226,6 +231,7 @@ func objetosXlsx(sd sheetData, hoja string, cuenta *contadorObjetos) *partesObje
 		deDinamica, deTabla := listasSegmentadoresXlsx(sd.segXlsx, cuenta, p, rid)
 		ext.WriteString(deDinamica + deTabla)
 	}
+	ext.WriteString(listaEscalasXlsx(sd.escXlsx, cuenta, p, rid))
 	if len(sd.Slicers) > 0 {
 		b, _ := json.Marshal(sd.Slicers)
 		ext.WriteString(`<ext uri="` + uriSytue + `" xmlns:sy="` + nsSytue + `"><sy:slicers>` + xmlEscape(string(b)) + `</sy:slicers></ext>`)
@@ -298,34 +304,50 @@ func minigraficoXlsx(m sheetSparkline, hoja string) string {
 		`<xm:sqref>` + celda.a1() + `</xm:sqref></x14:sparkline></x14:sparklines></x14:sparklineGroup>`
 }
 
-// dibujoXlsx es el `xdr:wsDr` de la hoja con un ancla por gráfico, y escribe cada
-// gráfico en su parte.
+// dibujoXlsx es el `xdr:wsDr` de la hoja: sus figuras, que van al fondo (sheet_figuras.go), un
+// ancla por gráfico, y escribe cada gráfico en su parte.
 func dibujoXlsx(sd sheetData, hoja string, cuenta *contadorObjetos, p *partesObjetos) (dibujo, rels string) {
 	var d, r strings.Builder
+	rejilla := geometriaDe(sd)
 	d.WriteString(xmlHeader + `<xdr:wsDr xmlns:xdr="` + nsXdr + `" xmlns:a="` + nsDrawing + `">`)
 	r.WriteString(xmlHeader + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`)
+	for i, f := range sd.Figures {
+		pieza, rel := f.xlsx(rejilla, len(sd.Charts)+len(sd.segXlsx)+2+i, cuenta, p)
+		d.WriteString(pieza)
+		r.WriteString(rel)
+	}
 	for i, g := range sd.Charts {
+		datos, suya, ok := sd.datosDe(g, hoja)
+		if !ok {
+			continue // la hoja de sus datos ya no está
+		}
 		cuenta.graficos++
 		n := cuenta.graficos
 		ruta := "xl/charts/chart" + strconv.Itoa(n) + ".xml"
-		p.partes[ruta] = graficoXlsx(sd, g, hoja)
+		if p.partes[ruta] = graficoXlsx(datos, g, suya); p.partes[ruta] == "" {
+			delete(p.partes, ruta) // no lee nada: una parte vacía sería un libro dañado
+			continue
+		}
 		p.overrides = append(p.overrides, `<Override PartName="/`+ruta+`" ContentType="`+ctGrafico+`"/>`)
 		id := "rId" + strconv.Itoa(i+1)
 		r.WriteString(`<Relationship Id="` + id + `" Type="` + relGrafico + `" Target="../charts/chart` + strconv.Itoa(n) + `.xml"/>`)
+		marco := func(uri, chart string) string {
+			return `<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="` + strconv.Itoa(i+2) + `" name="` +
+				xmlEscape("Gráfico "+strconv.Itoa(i+1)) + `" descr="` + xmlEscape(g.ID) + `"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>` +
+				`<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="` + uri + `">` +
+				chart + `</a:graphicData></a:graphic></xdr:graphicFrame>`
+		}
+		pieza := marco(nsChart, `<c:chart xmlns:c="`+nsChart+`" xmlns:r="`+nsRelX+`" r:id="`+id+`"/>`)
+		if graficosEx[g.Type].forma != "" && partesChartex(datos, g, suya, n, p) {
+			r.WriteString(`<Relationship Id="` + id + `x" Type="` + relChartex + `" Target="../charts/chartEx` + strconv.Itoa(n) + `.xml"/>`)
+			pieza = marcoChartex(g, marco, id+"x", pieza)
+		}
 		x, y := g.posicion()
 		w, h := g.area()
-		col, fila := int(x)/anchoCeldaPx, int(y)/altoCeldaPx
-		d.WriteString(`<xdr:oneCellAnchor><xdr:from><xdr:col>` + strconv.Itoa(col) + `</xdr:col><xdr:colOff>` +
-			strconv.FormatInt(pxAEmu(x-float64(col*anchoCeldaPx)), 10) + `</xdr:colOff><xdr:row>` + strconv.Itoa(fila) +
-			`</xdr:row><xdr:rowOff>` + strconv.FormatInt(pxAEmu(y-float64(fila*altoCeldaPx)), 10) + `</xdr:rowOff></xdr:from>` +
-			`<xdr:ext cx="` + strconv.FormatInt(pxAEmu(w), 10) + `" cy="` + strconv.FormatInt(pxAEmu(h), 10) + `"/>` +
-			`<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="` + strconv.Itoa(i+2) + `" name="` +
-			xmlEscape("Gráfico "+strconv.Itoa(i+1)) + `" descr="` + xmlEscape(g.ID) + `"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>` +
-			`<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="` + nsChart + `">` +
-			`<c:chart xmlns:c="` + nsChart + `" xmlns:r="` + nsRelX + `" r:id="` + id + `"/></a:graphicData></a:graphic>` +
-			`</xdr:graphicFrame><xdr:clientData/></xdr:oneCellAnchor>`)
+		d.WriteString(rejilla.anclaDeUnaCelda(x, y, w, h) + pieza + `<xdr:clientData/></xdr:oneCellAnchor>`)
 	}
-	d.WriteString(anclasSegmentadoresXlsx(sd.segXlsx, len(sd.Charts)+2))
+	d.WriteString(anclasSegmentadoresXlsx(sd.segXlsx, len(sd.Charts)+2, rejilla))
+	d.WriteString(anclasEscalasXlsx(sd.escXlsx, len(sd.Charts)+len(sd.segXlsx)+len(sd.Figures)+2, rejilla))
 	d.WriteString(`</xdr:wsDr>`)
 	r.WriteString(`</Relationships>`)
 	return d.String(), r.String()
@@ -341,25 +363,17 @@ const (
 //
 //nolint:gocyclo,gocognit // un gráfico de DrawingML tiene ese número de ramas: una por forma
 func graficoXlsx(sd sheetData, g sheetChart, hoja string) string {
-	r, ok := leerRango(g.Range)
-	if !ok {
+	cats, series := lecturaClasica(sd, g)
+	if len(series) == 0 {
 		return ""
 	}
-	esTexto := func(fila, col int) bool {
-		raw := stripHTML(sd.Cells[A1Ref(fila, col)])
-		if raw == "" || strings.HasPrefix(raw, "=") {
-			return false
-		}
-		_, err := strconv.ParseFloat(raw, 64)
-		return err != nil
-	}
-	cats, series := seriesDeGrafico(r, g.ByRow, esTexto)
-	if len(series) > len(coloresSerie) {
-		series = series[:len(coloresSerie)]
+	g = g.clasico()
+	if g.Type == "stock" && len(series) < 3 { // Excel da por dañado uno con menos
+		g.Type = "line"
 	}
 	var b strings.Builder
 	b.WriteString(xmlHeader + `<c:chartSpace xmlns:c="` + nsChart + `" xmlns:a="` + nsDrawing + `" xmlns:r="` + nsRelX + `">` +
-		`<c:roundedCorners val="0"/><c:chart>`)
+		`<c:roundedCorners val="0"/>` + origenDinamica(sd, g, hoja) + `<c:chart>`)
 	if g.Title != "" {
 		b.WriteString(`<c:title>` + textoRico(g.Title) + `<c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/>`)
 	} else {
@@ -385,7 +399,7 @@ func graficoXlsx(sd sheetData, g sheetChart, hoja string) string {
 		for _, k := range ks {
 			b.WriteString(serieXlsx(g, forma, k, series[k], cats, hoja))
 		}
-		b.WriteString(etiquetasXlsx(g, forma) + cerrarGrupo(g, forma, cat, val))
+		b.WriteString(etiquetasXlsx(g, forma) + cerrarGrupo(g, forma, len(series), cat, val))
 	}
 	var todas []int
 	for k := range series {
@@ -395,7 +409,7 @@ func graficoXlsx(sd sheetData, g sheetChart, hoja string) string {
 	switch g.Type {
 	case "pie", "donut":
 		grupo(g.Type, []int{0}, 0, 0)
-	case "scatter", "radar", "hbar":
+	case "scatter", "radar", "hbar", "bubble", "stock":
 		grupo(g.Type, todas, ejeCat, ejeVal)
 	default:
 		// Columnas, líneas, área y combinado: por forma y por eje. El eje secundario
@@ -437,13 +451,28 @@ func graficoXlsx(sd sheetData, g sheetChart, hoja string) string {
 		pos := map[string]string{"": "b", "bottom": "b", "top": "t", "right": "r"}[g.Legend]
 		b.WriteString(`<c:legend><c:legendPos val="` + pos + `"/><c:overlay val="0"/></c:legend>`)
 	}
-	b.WriteString(`<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>`)
+	b.WriteString(`<c:plotVisOnly val="1"/><c:dispBlanksAs val="` + g.huecosXlsx() + `"/></c:chart></c:chartSpace>`)
 	return b.String()
+}
+
+// origenDinamica es el `c:pivotSource`, que hace de un gráfico el de su tabla dinámica.
+func origenDinamica(sd sheetData, g sheetChart, hoja string) string {
+	if !slices.ContainsFunc(sd.Pivots, func(p pivotSpec) bool { return g.Pivot != "" && p.Name == g.Pivot }) {
+		return ""
+	}
+	return `<c:pivotSource><c:name>[libro.xlsx]` + xmlEscape(hoja+"!"+g.Pivot) + `</c:name><c:fmtId val="0"/></c:pivotSource>`
 }
 
 // textoRico es un `c:tx` con un párrafo.
 func textoRico(s string) string {
 	return `<c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>` + xmlEscape(s) + `</a:t></a:r></a:p></c:rich></c:tx>`
+}
+
+func apiladoXlsx(g sheetChart) string {
+	if g.porcentual() {
+		return "percentStacked"
+	}
+	return "stacked"
 }
 
 func abrirGrupo(g sheetChart, forma string) string {
@@ -454,7 +483,7 @@ func abrirGrupo(g sheetChart, forma string) string {
 			dir = "bar"
 		}
 		if g.Stacked {
-			grupo = "stacked"
+			grupo = apiladoXlsx(g)
 		}
 		return `<c:barChart><c:barDir val="` + dir + `"/><c:grouping val="` + grupo + `"/><c:varyColors val="0"/>`
 	case "hbar":
@@ -464,7 +493,7 @@ func abrirGrupo(g sheetChart, forma string) string {
 	case "area":
 		grupo := "standard"
 		if g.Stacked {
-			grupo = "stacked"
+			grupo = apiladoXlsx(g)
 		}
 		return `<c:areaChart><c:grouping val="` + grupo + `"/><c:varyColors val="0"/>`
 	case "pie":
@@ -473,12 +502,25 @@ func abrirGrupo(g sheetChart, forma string) string {
 		return `<c:doughnutChart><c:varyColors val="1"/>`
 	case "scatter":
 		return `<c:scatterChart><c:scatterStyle val="lineMarker"/><c:varyColors val="0"/>`
+	case "bubble":
+		return `<c:bubbleChart><c:varyColors val="0"/>`
+	case "stock":
+		return `<c:stockChart>`
 	default: // radar
 		return `<c:radarChart><c:radarStyle val="filled"/><c:varyColors val="0"/>`
 	}
 }
 
-func cerrarGrupo(g sheetChart, forma string, cat, val int) string {
+// velasXlsx son las cajas de apertura a cierre, que hacen falta cuatro series para tener.
+func velasXlsx(g sheetChart, series int) string {
+	if series < 4 {
+		return ""
+	}
+	return `<c:upDownBars><c:gapWidth val="39"/><c:upBars>` + rellenoSerie(g.color(0), false) + `</c:upBars><c:downBars>` +
+		rellenoSerie(g.color(1), false) + `</c:downBars></c:upDownBars>`
+}
+
+func cerrarGrupo(g sheetChart, forma string, series, cat, val int) string {
 	ejes := `<c:axId val="` + strconv.Itoa(cat) + `"/><c:axId val="` + strconv.Itoa(val) + `"/>`
 	switch forma {
 	case "bar", "hbar":
@@ -497,6 +539,11 @@ func cerrarGrupo(g sheetChart, forma string, cat, val int) string {
 		return `<c:firstSliceAng val="0"/><c:holeSize val="58"/></c:doughnutChart>`
 	case "scatter":
 		return ejes + `</c:scatterChart>`
+	case "bubble": // la mayor, la cuarta parte del lado corto, como la pinta el editor
+		return `<c:bubbleScale val="100"/><c:showNegBubbles val="0"/><c:sizeRepresents val="area"/>` + ejes + `</c:bubbleChart>`
+	case "stock":
+		return `<c:hiLowLines><c:spPr><a:ln w="9525"><a:solidFill><a:srgbClr val="64748B"/></a:solidFill></a:ln></c:spPr></c:hiLowLines>` +
+			velasXlsx(g, series) + ejes + `</c:stockChart>`
 	default:
 		return ejes + `</c:radarChart>`
 	}
@@ -512,9 +559,12 @@ func rellenoSerie(color string, trazo bool) string {
 }
 
 // serieXlsx es un `c:ser` con su nombre, sus categorías (o X) y sus valores.
+//
+//nolint:gocyclo // una rama por forma de gráfico
 func serieXlsx(g sheetChart, forma string, k int, s serieRef, cats *rango, hoja string) string {
 	var b strings.Builder
 	b.WriteString(`<c:ser><c:idx val="` + strconv.Itoa(k) + `"/><c:order val="` + strconv.Itoa(k) + `"/>`)
+	cierre := forma == "stock" && k == 2 // con tres series, la única que se marca
 	if s.nombre != nil {
 		b.WriteString(`<c:tx><c:strRef><c:f>` + xmlEscape(s.nombre.absoluto(hoja)) + `</c:f></c:strRef></c:tx>`)
 	}
@@ -534,42 +584,48 @@ func serieXlsx(g sheetChart, forma string, k int, s serieRef, cats *rango, hoja 
 	case "scatter":
 		b.WriteString(`<c:spPr><a:ln w="19050"><a:noFill/></a:ln></c:spPr><c:marker><c:symbol val="circle"/><c:size val="5"/>` +
 			rellenoSerie(g.color(k), false) + `</c:marker>`)
+	case "bubble":
+		b.WriteString(strings.Replace(rellenoSerie(g.color(k), false), `"/></a:solidFill>`, `"><a:alpha val="60000"/></a:srgbClr></a:solidFill>`, 1) +
+			`<c:invertIfNegative val="0"/>`)
+	case "stock":
+		b.WriteString(`<c:spPr><a:ln w="19050"><a:noFill/></a:ln></c:spPr><c:marker>`)
+		if cierre {
+			b.WriteString(`<c:symbol val="dash"/><c:size val="7"/>` + rellenoSerie(g.color(0), false) + `</c:marker>`)
+		} else {
+			b.WriteString(`<c:symbol val="none"/></c:marker>`)
+		}
 	default:
 		b.WriteString(rellenoSerie(g.color(k), false))
 	}
-	b.WriteString(tendenciaXlsx(g, forma, k)) // tras el marcador y antes de los datos (CT_LineSer…)
-	if forma == "scatter" {
+	// Tras el marcador y antes de los datos (CT_LineSer…).
+	b.WriteString(tendenciaXlsx(g, k) + erroresDeSerieXlsx(g, forma, k, hoja))
+	if forma == "scatter" || forma == "bubble" {
 		if cats != nil {
 			b.WriteString(`<c:xVal><c:numRef><c:f>` + xmlEscape(cats.absoluto(hoja)) + `</c:f></c:numRef></c:xVal>`)
 		}
-		b.WriteString(`<c:yVal><c:numRef><c:f>` + xmlEscape(s.valores.absoluto(hoja)) + `</c:f></c:numRef></c:yVal><c:smooth val="0"/></c:ser>`)
+		b.WriteString(`<c:yVal><c:numRef><c:f>` + xmlEscape(s.valores.absoluto(hoja)) + `</c:f></c:numRef></c:yVal>`)
+		switch {
+		case forma == "scatter":
+			b.WriteString(`<c:smooth val="0"/>`)
+		case s.tamano != nil:
+			b.WriteString(`<c:bubbleSize><c:numRef><c:f>` + xmlEscape(s.tamano.absoluto(hoja)) + `</c:f></c:numRef></c:bubbleSize>`)
+		}
+		b.WriteString(`</c:ser>`)
 		return b.String()
 	}
 	if cats != nil {
-		b.WriteString(`<c:cat><c:strRef><c:f>` + xmlEscape(cats.absoluto(hoja)) + `</c:f></c:strRef></c:cat>`)
+		ref := "c:strRef"
+		if cats.r1 != cats.r2 && cats.c1 != cats.c2 {
+			ref = "c:multiLvlStrRef" // una tabla dinámica con varios niveles
+		}
+		b.WriteString(`<c:cat><` + ref + `><c:f>` + xmlEscape(cats.absoluto(hoja)) + `</c:f></` + ref + `></c:cat>`)
 	}
 	b.WriteString(`<c:val><c:numRef><c:f>` + xmlEscape(s.valores.absoluto(hoja)) + `</c:f></c:numRef></c:val>`)
-	if forma == "line" {
+	if forma == "line" || forma == "stock" {
 		b.WriteString(`<c:smooth val="0"/>`)
 	}
 	b.WriteString(`</c:ser>`)
 	return b.String()
-}
-
-// tendenciaXlsx es la línea de tendencia de una serie, discontinua y de su color, como la del
-// editor. El circular, el radar y lo apilado no la admiten.
-func tendenciaXlsx(g sheetChart, forma string, k int) string {
-	tipo := tendenciasXlsx[g.Trend]
-	if tipo == "" || g.Stacked || forma == "pie" || forma == "donut" || forma == "radar" {
-		return ""
-	}
-	periodo := ""
-	if g.Trend == "avg" {
-		periodo = `<c:period val="` + strconv.Itoa(min(max(g.TrendPeriod, minPeriodo), maxPeriodo)) + `"/>`
-	}
-	return `<c:trendline><c:spPr><a:ln w="19050"><a:solidFill><a:srgbClr val="` + strings.ToUpper(strings.TrimPrefix(g.color(k), "#")) +
-		`"/></a:solidFill><a:prstDash val="dash"/></a:ln></c:spPr><c:trendlineType val="` + tipo + `"/>` + periodo +
-		`<c:dispRSqr val="0"/><c:dispEq val="0"/></c:trendline>`
 }
 
 // etiquetasXlsx son las etiquetas de datos del grupo: el valor, o el porcentaje en el
@@ -578,12 +634,15 @@ func etiquetasXlsx(g sheetChart, forma string) string {
 	if !g.Labels {
 		return ""
 	}
-	val, pct := "1", "0"
-	if forma == "pie" || forma == "donut" {
+	val, pct, tam := "1", "0", "0"
+	switch forma {
+	case "pie", "donut":
 		val, pct = "0", "1"
+	case "bubble": // el número de una burbuja es el de su tamaño
+		val, tam = "0", "1"
 	}
 	return `<c:dLbls><c:showLegendKey val="0"/><c:showVal val="` + val + `"/><c:showCatName val="0"/>` +
-		`<c:showSerName val="0"/><c:showPercent val="` + pct + `"/><c:showBubbleSize val="0"/></c:dLbls>`
+		`<c:showSerName val="0"/><c:showPercent val="` + pct + `"/><c:showBubbleSize val="` + tam + `"/></c:dLbls>`
 }
 
 // ejesXlsx son los ejes: el de categorías abajo (a la izquierda en las barras) y el de
@@ -613,11 +672,15 @@ func ejesXlsx(g sheetChart, conSec bool) string {
 		reticula = `<c:majorGridlines><c:spPr><a:ln w="9525"><a:solidFill><a:srgbClr val="E2E8F0"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>`
 	}
 	tipoCat := "c:catAx"
-	if g.Type == "scatter" {
+	if g.Type == "scatter" || g.Type == "bubble" {
 		tipoCat = "c:valAx"
 	}
 	eje := func(etiqueta string, id, cruce int, pos string, borrado bool, extra string) string {
-		b := `<` + etiqueta + `><c:axId val="` + strconv.Itoa(id) + `"/><c:scaling><c:orientation val="minMax"/></c:scaling>` +
+		escala := `<c:scaling><c:orientation val="minMax"/></c:scaling>`
+		if id == ejeVal || id == ejeVal2 {
+			escala = escalaDeEjeXlsx(g, id == ejeVal2)
+		}
+		b := `<` + etiqueta + `><c:axId val="` + strconv.Itoa(id) + `"/>` + escala +
 			`<c:delete val="` + map[bool]string{true: "1", false: "0"}[borrado] + `"/><c:axPos val="` + pos + `"/>` + extra
 		if !borrado {
 			b += titulo(pos)

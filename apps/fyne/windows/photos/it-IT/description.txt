@@ -1,0 +1,22 @@
+Le tue foto e un editor di immagini non distruttivo completo, senza uscire dall’Europa.
+
+• Cronologia per giorno, mese o anno, album, confronto affiancato e galleria cifrata end-to-end.
+• Livelli non distruttivi, gruppi, maschere, metodi di fusione, effetti di livello, regolazioni e filtri live.
+• Ritocco completo, Fluidifica, pittura con pennelli personalizzati e ABR, deformazione a griglia, proiezione 360° e penna vettoriale.
+• Ogni modifica è una ricetta: l’originale in Drive non viene mai toccato, con cronologia ramificata e istantanee.
+• Gli originali restano nel tuo Sytue Drive, i dati EXIF sono letti in locale, foto e album cifrati end-to-end funzionano allo stesso modo e l’esportazione esce a piena risoluzione.
+• Pila livelli completa: gruppi annidati, maschere di ritaglio, opacità, tutti i metodi di fusione, intervalli tonali, blocco, collegamento, tag colore, ricerca, isolamento, stati e 10 effetti di livello.
+• Selezioni complete: riquadri, lazo libero/poligonale/magnetico, bacchetta magica, pennello selezione, selezione soggetto e oggetto sul dispositivo, per colore, luce, canale o livello, pennello rifinisci, salva ed esporta.
+• Maschere non distruttive: pennello, sfumature multipunto, luminosità, colore, canale, banda di frequenza, forma livello e maschere composte — spostabili, ruotabili e rifinibili.
+• Regolazioni luce e colore: esposizione, livelli, curve, HSL per colore, ricolora, miscelatore canali, colore selettivo, mappa sfumatura, divisione toni, punto grigio, correzione lente, mappa normali, preset e LUT 3D (import/export .cube, .3dl, .csp, .look).
+• Filtri live: sfocature gaussiana, mediana, bilaterale, puntuale e profondità di campo, nitidezza, dettaglio e rumore, polvere e graffi, rimozione spettrale di trame, illuminazione, rilievo, mezzatinta, distorsione, Voronoi, sposta ed equazioni personalizzate.
+• Ritocco completo: riempimento in base al contenuto sul dispositivo, rimozione imperfezioni, toppa, clona e correggi (con scala, rotazione, riflessione o sorgente da un’altra foto), sfumino, scherma/brucia tonale, occhi rossi, livelli di ritocco e separazione delle frequenze.
+• Fluidifica a griglia: spingi, gonfia, restringi, vortice, turbolenza, clona, ricostruisci e congela aree con forza e profilo pennello personalizzati.
+• Livelli di pittura con 32 pennelli inclusi, pennello pixel, pennello miscela luce o pigmenti, sostituzione colore, secchiello, gomme sfondo e colore, pennello storia, simmetria, stabilizzatore e doppio colore.
+• Editor e categorie di pennelli personalizzati: crea pennelli da zero, da un’immagine o una selezione, importa/esporta pacchetti .abr e disegna con pressione, gomma e doppio tocco su Apple Pencil, S Pen e penne digitali.
+• Ridimensionamento immagine (7 algoritmi inclusi xBR ed EPX per pixel art, con DPI) e tela; ritaglio per misura, proporzione, selezione o fuori cornice con guide, mostra ritagliato e raddrizza per linea.
+• Livelli geometrici non distruttivi: deformazione a griglia Bézier, prospettiva a uno o due piani, perni di ancoraggio e proiezione live per modificare frontalmente superfici inclinate o foto a 360°.
+• 25 forme vettoriali parametriche con misure modificabili, codici QR live, riempimenti e tratti pieni o sfumati, tratteggi, estremità, frecce, profili di pressione e blocchi di testo.
+• Strumento Penna e modifica nodi Bézier (acuti, morbidi, automatici), più forme composte non distruttive e operazioni booleane (aggiungi, sottrai, interseca, escludi, dividi e unisci).
+
+Cifratura in transito (TLS 1.3). L’infrastruttura di Sytue si trova nell’UE. La posizione dei servizi esterni dipende dal loro fornitore.

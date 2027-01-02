@@ -5,6 +5,7 @@ package docus
 
 import (
 	"image/color"
+	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -18,6 +19,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/model"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
@@ -115,6 +117,27 @@ func (f *Folio) ResolverCambio(i int, aceptar bool) bool {
 	return f.resolver(func() bool { return f.doc.ResolverCambio(i, aceptar) })
 }
 
+// PonerComparacion deja en el folio el documento comparado, en UN paso de deshacer y sin tocar el
+// modo del control de cambios. false, y no se toca nada, si trae algo que el folio no entiende: lo
+// compararía y luego no dejaría escribir.
+func (f *Folio) PonerComparacion(html string) bool {
+	if !f.editable() {
+		return false
+	}
+	doc := rico.ParseCon(html, f.hoja())
+	if !doc.Editable() {
+		return false
+	}
+	foto := paso{f.doc.HTML(), f.cur, f.anc}
+	doc.PonerRastreo(f.doc.Rastreo())
+	doc.Asegurar()
+	f.doc = doc
+	f.apuntar(foto, false)
+	f.revisado = nil
+	f.reestructurado()
+	return true
+}
+
 func (f *Folio) resolver(hacer func() bool) bool {
 	if !f.editable() {
 		return false
@@ -147,6 +170,100 @@ func (f *Folio) ResaltarCambio(i int) {
 		}
 	}
 	f.pag.Refresh()
+}
+
+// rectangulosDe son los de un resalte: los de su texto o, en lo que no lo tiene —una figura, una
+// raya—, la caja entera.
+func (f *Folio) rectangulosDe(m coincidencia) []rect {
+	if m.b < len(f.cajas) && !f.cajas[m.b].b.Tipo.EsTexto() {
+		c := f.cajas[m.b]
+		return []rect{{c.izq, c.y, c.ancho, c.alto}}
+	}
+	return f.rectangulosEntre(punto{m.b, m.desde}, punto{m.b, m.hasta})
+}
+
+// conPista es la letra de lo que va en un elemento marcado y el color de su raya: subrayado y con
+// el fondo del 10 % si entra, tachado y al 75 % si sale (`[data-track-nodo]` de `editor.css`). La
+// tinta es la suya, a diferencia de un `<ins>`.
+func conPista(e rico.Estilo) (rico.Estilo, color.NRGBA) {
+	raya := e.Pista.Color
+	switch e.Pista.Clase {
+	case model.MarcaInsercion:
+		if e.Fondo.A == 0 {
+			e.Fondo = raya
+			e.Fondo.A = 26
+		}
+	case model.MarcaBorrado:
+		e.Color.A, raya.A = atenuado75(e.Color.A), atenuado75(raya.A)
+	case model.MarcaFormato: // la letra ya es la de ahora
+	}
+	return e, raya
+}
+
+func atenuado75(a uint8) uint8 { return uint8(float32(a)*0.75 + 0.5) }
+
+// La barra al margen de lo marcado entero: a 6 px y de 3.
+const (
+	sangriaPista = 6
+	anchoPista   = 3
+)
+
+// pintarPistas pone la barra al margen de cada bloque marcado, para que no lo diga solo el color:
+// continua si entra, doble si sale y de puntos si solo le cambia el formato. A una figura, una
+// tabla o una raya les hace de marco, que no tienen letra que subrayar.
+func (f *Folio) pintarPistas(objs []fyne.CanvasObject, ox, oy, z, yMin, yMax float32) []fyne.CanvasObject {
+	pieza := func(col color.Color, x, y, w, h float32) {
+		r := canvas.NewRectangle(col)
+		r.Move(fyne.NewPos(ox+x*z, oy+y*z))
+		r.Resize(fyne.NewSize(max(w*z, 1), max(h*z, 1)))
+		objs = append(objs, r)
+	}
+	for i := range f.cajas {
+		c := &f.cajas[i]
+		p := c.b.Base.Pista
+		if p.Clase == "" || c.y+c.alto < yMin || c.y > yMax {
+			continue
+		}
+		if !c.b.Tipo.EsTexto() {
+			objs = marcoPista(objs, p, rect{c.izq, c.y, c.ancho, c.alto}, ox, oy, z)
+			continue
+		}
+		x := c.izqCaja() - sangriaPista
+		if c.b.Marca != "" { // por fuera de la viñeta o del número
+			x -= max(c.marcaAncho, 1.75*c.marcaEstilo.Tamano)
+		}
+		f.porTrozos(c.y, c.alto, func(y, alto float32) {
+			switch p.Clase {
+			case model.MarcaInsercion:
+				pieza(p.Color, x, y, anchoPista, alto)
+			case model.MarcaBorrado:
+				pieza(p.Color, x, y, 1, alto)
+				pieza(p.Color, x+anchoPista-1, y, 1, alto)
+			case model.MarcaFormato:
+				for fin := y + alto; y < fin; y += 2 * anchoPista {
+					pieza(p.Color, x, y, anchoPista, min(anchoPista, fin-y))
+				}
+			}
+		})
+	}
+	return objs
+}
+
+// marcoPista es el de una figura, una raya o una imagen marcadas; lo que sale va además tachado.
+func marcoPista(objs []fyne.CanvasObject, p rico.Pista, r rect, ox, oy, z float32) []fyne.CanvasObject {
+	marco := canvas.NewRectangle(color.NRGBA{})
+	marco.StrokeColor, marco.StrokeWidth = p.Color, max(2*z, 1)
+	marco.Move(fyne.NewPos(ox+(r.x-2)*z, oy+(r.y-2)*z))
+	marco.Resize(fyne.NewSize((r.w+4)*z, (r.h+4)*z))
+	objs = append(objs, marco)
+	if p.Clase == model.MarcaBorrado {
+		aspa := canvas.NewLine(p.Color)
+		aspa.StrokeWidth = max(2*z, 1)
+		aspa.Position1 = fyne.NewPos(ox+r.x*z, oy+r.y*z)
+		aspa.Position2 = fyne.NewPos(ox+(r.x+r.w)*z, oy+(r.y+r.h)*z)
+		objs = append(objs, aspa)
+	}
+	return objs
 }
 
 // ColorRevisado es el del cambio en foco (`#e9d5ff` de HIGHLIGHT_PALETTE).
@@ -322,8 +439,18 @@ func (r *revisor) pintar() {
 func (r *revisor) tarjeta(i int, c rico.Cambio, v tema.Variante) fyne.CanvasObject {
 	ancho := anchoCuerpoPanel - 2*tema.Borde - 2*tema.Espacio(2)
 	icono, clave := iconos.EdMas, "revision.insertion"
-	if !c.Insercion {
+	switch c.Clase {
+	case model.MarcaInsercion:
+	case model.MarcaBorrado:
 		icono, clave = iconos.EdMenos, "revision.deletion"
+	case model.MarcaFormato:
+		icono, clave = iconos.EdBrocha, "revision.format"
+	}
+	if c.Movido {
+		clave = "revision.movedTo"
+		if c.Clase == model.MarcaBorrado {
+			clave = "revision.movedFrom"
+		}
 	}
 	var cuando string
 	if c.TS > 0 {
@@ -335,13 +462,16 @@ func (r *revisor) tarjeta(i int, c rico.Cambio, v tema.Variante) fyne.CanvasObje
 		autor: ui.Texto("", tema.Texto2XS, ui.Normal, tema.Color("text-subtle", v)), textoAutor: "· " + c.Autor,
 		cuando: ui.Texto(cuando, tema.Texto2XS, ui.Normal, tema.Color("text-subtle", v)),
 	}
-	extracto := ui.NuevoParrafo("«"+c.Texto+"»", tema.TextoXS, ui.Normal, "text-muted", v).A(ancho)
-	var cuerpo fyne.CanvasObject = extracto
-	if !c.Insercion {
-		cuerpo = container.New(&tachado{p: extracto}, extracto)
+	dentro := container.New(ui.Columna{}, container.New(cab, cab.objetos()...))
+	if strings.TrimSpace(c.Texto) != "" {
+		extracto := ui.NuevoParrafo("«"+recorteCambio(c.Texto)+"»", tema.TextoXS, ui.Normal, "text-muted", v).A(ancho)
+		var cuerpo fyne.CanvasObject = extracto
+		if c.Clase == model.MarcaBorrado {
+			cuerpo = container.New(&tachado{p: extracto}, extracto)
+		}
+		dentro.Add(conArriba(tema.Espacio(1), cuerpo))
 	}
-	ir := nuevaZonaPulsable(r.tr("revision.goTo"), func() { r.enfocar(i) },
-		container.New(ui.Columna{}, container.New(cab, cab.objetos()...), conArriba(tema.Espacio(1), cuerpo)))
+	ir := nuevaZonaPulsable(r.tr("revision.goTo"), func() { r.enfocar(i) }, dentro)
 	accion := func(e iconos.Ed, clave string, aceptar bool) *ui.Boton {
 		b := ui.NuevoBoton(r.tr(clave), func() { r.resolverUno(i, aceptar) }).Con(ui.Fantasma, ui.TallaXS)
 		b.Glifo, b.TamIcono, b.Rotulo = iconos.TrazoEd(e, 14, "text-muted", v), 14, r.tr(clave+".title")
@@ -360,6 +490,18 @@ func (r *revisor) tarjeta(i int, c rico.Cambio, v tema.Variante) fyne.CanvasObje
 	}
 	caja := ui.NuevaCaja(fondo, borde, tema.RadioMD)
 	return tarjetaComentario(caja, contenido)
+}
+
+// maxExtracto es lo que cabe en las seis líneas del `line-clamp-6` de la web: una tabla o un
+// párrafo largo enteros se comerían el panel.
+const maxExtracto = 240
+
+func recorteCambio(s string) string {
+	r := []rune(strings.Join(strings.Fields(s), " "))
+	if len(r) <= maxExtracto {
+		return s
+	}
+	return strings.TrimSpace(string(r[:maxExtracto])) + "…"
 }
 
 // cabeceraCambio es `flex items-baseline gap-1.5`: el glifo, el tipo en `text-xs

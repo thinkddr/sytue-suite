@@ -14,6 +14,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula/analisis"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/aspecto"
 )
 
 // La TABLA DINÁMICA en el libro: los comandos `pivot`, `pivotrefresh` y `pivotdel` de
@@ -26,6 +27,9 @@ const (
 	CmdDinamica         editor.Comando = "pivot"        // JSON de una SheetPivot (sin `name`: una nueva)
 	CmdDinamicaAct      editor.Comando = "pivotrefresh" // nombre, o "" para todas las de la hoja
 	CmdDinamicaQuitarla editor.Comando = "pivotdel"     // nombre
+	CmdDinamicaDetalle  editor.Comando = "pivotdetail"  // los registros de la casilla activa, en una hoja nueva
+	CmdDinamicaAgrupar  editor.Comando = "pivotgroup"   // los rótulos elegidos, en un grupo
+	CmdDinamicaSoltar   editor.Comando = "pivotungroup" // deshace el grupo del rótulo activo
 )
 
 // Dinamicas son las tablas dinámicas de la hoja activa.
@@ -92,8 +96,9 @@ func rotulosDinamica(t func(string, i18n.Vars) string) analisis.RotulosDinamica 
 		"stdev": "pivot.agg.stdev", "stdevp": "pivot.agg.stdevp", "var": "pivot.agg.var", "varp": "pivot.agg.varp",
 	}
 	return analisis.RotulosDinamica{
-		Blank: t("pivot.blank", nil), Grand: t("sheet.total.grand", nil),
-		All: t("pivot.all", nil), Multiple: t("pivot.multiple", nil),
+		Blank: t("pivot.blank", nil), Grand: t("sheet.total.grand", nil), RowLabels: t("pivot.rowLabels", nil),
+		Today: aspecto.SerialDeHoy(),
+		All:   t("pivot.all", nil), Multiple: t("pivot.multiple", nil),
 		TotalOf: func(k string) string { return t("sheet.total.of", i18n.Vars{"key": k}) },
 		ValueName: func(fn, campo string) string {
 			return t("pivot.valueOf", i18n.Vars{"fn": t(nombreFn[fn], nil), "field": campo})
@@ -135,7 +140,7 @@ func (l *Libro) EscribirDinamica(d analisis.Dinamica, t func(string, i18n.Vars) 
 	if len(rejilla) > 0 {
 		ancho = len(rejilla[0])
 	}
-	valores := slices.DeleteFunc(slices.Clone(d.Values), func(v analisis.ValorDinamica) bool { return v.Field >= ancho })
+	valores := slices.DeleteFunc(slices.Clone(d.Values), func(v analisis.ValorDinamica) bool { return !v.Vale(ancho) })
 	out := analisis.CalcularDinamica(rejilla, d.DefDinamica, rotulosConFormato(t, formatoCampo))
 	alto, w := len(out), 1
 	for _, fila := range out {
@@ -148,12 +153,16 @@ func (l *Libro) EscribirDinamica(d analisis.Dinamica, t func(string, i18n.Vars) 
 	if fuente == h && at.C1 <= c2 && fin.C >= rr.C1 && at.R1 <= f2 && fin.F >= rr.R1 {
 		return "overlap"
 	}
-	if viejo, ok := formula.ParseRangeRef(d.Range); ok {
-		rango(viejo.C1, viejo.R1, viejo.C2, viejo.R2, func(k Celda) { l.borrarCelda(k) })
+	// Como estaba escrita: el diseño puede ser otro, y la sangría la quita el de antes.
+	i := slices.IndexFunc(h.dinamicas, func(x analisis.Dinamica) bool { return x.Name == d.Name })
+	if i >= 0 {
+		l.vaciarDinamica(d.Range, h.dinamicas[i].Layout)
+	} else {
+		l.vaciarDinamica(d.Range, d.Layout)
 	}
 	l.volcarDinamica(out, Celda{C: at.C1, F: at.R1}, formatoCampo, valores)
 	d.Range = Ref(at.C1, at.R1) + ":" + Ref(fin.C, fin.F)
-	if i := slices.IndexFunc(h.dinamicas, func(x analisis.Dinamica) bool { return x.Name == d.Name }); i >= 0 {
+	if i >= 0 {
 		h.dinamicas[i] = d
 	} else {
 		h.dinamicas = append(h.dinamicas, d)
@@ -200,12 +209,15 @@ func rotulosConFormato(t func(string, i18n.Vars) string, formatoCampo func(int) 
 
 // hojaOrigen es la hoja de la que lee la tabla: la suya, u otra por su nombre. nil si
 // esa otra ya no existe.
-func (l *Libro) hojaOrigen(d analisis.Dinamica) *hojaLibro {
-	if d.SourceSheet == "" {
+func (l *Libro) hojaOrigen(d analisis.Dinamica) *hojaLibro { return l.hojaDeDatos(d.SourceSheet) }
+
+// hojaDeDatos es la hoja de ese nombre, o la activa sin él. nil si ya no existe.
+func (l *Libro) hojaDeDatos(nombre string) *hojaLibro {
+	if nombre == "" {
 		return l.h()
 	}
 	for i := range l.f.hojas {
-		if l.f.hojas[i].nombre == d.SourceSheet {
+		if l.f.hojas[i].nombre == nombre {
 			return &l.f.hojas[i]
 		}
 	}
@@ -244,6 +256,9 @@ func (l *Libro) volcarDinamica(out [][]*analisis.CasillaDinamica, esquina Celda,
 			if fm != nil {
 				h.formatos[k] = *fm
 			}
+			if cel.Sangria > 0 {
+				l.ponerSangria(k, min(cel.Sangria, maxSangria))
+			}
 		}
 	}
 }
@@ -260,13 +275,42 @@ func crudoCasilla(cel *analisis.CasillaDinamica) string {
 	return formula.Display(cel.V)
 }
 
+// vaciarDinamica quita lo que ocupaba una tabla: sus celdas y, si era compacta, la sangría de
+// sus rótulos (`sinPivot`).
+func (l *Libro) vaciarDinamica(rng, diseno string) {
+	r, ok := formula.ParseRangeRef(rng)
+	if !ok {
+		return
+	}
+	rango(r.C1, r.R1, r.C2, r.R2, func(k Celda) {
+		l.borrarCelda(k)
+		if diseno == "compact" && k.C == r.C1 {
+			l.ponerSangria(k, 0)
+		}
+	})
+}
+
+// ponerSangria deja la celda con esa sangría y el resto de su estilo.
+func (l *Libro) ponerSangria(k Celda, n int) {
+	h := l.h()
+	e, hay := h.estilos[k]
+	if e.Sangria == n {
+		return
+	}
+	if e.Sangria = n; hay && e == (Estilo{}) {
+		delete(h.estilos, k)
+		return
+	}
+	h.estilos[k] = e
+}
+
 // borrarCelda vacía una celda de la hoja activa: su contenido y su formato de número.
 func (l *Libro) borrarCelda(k Celda) {
 	delete(l.h().celdas, k)
 	delete(l.h().formatos, k)
 }
 
-// mandarDinamica ejecuta los tres comandos. false si no es uno de ellos.
+// mandarDinamica ejecuta los comandos que escriben la tabla. false si no es uno de ellos.
 func (c *Lienzo) mandarDinamica(cmd editor.Comando, valor string) bool {
 	var objetivos []analisis.Dinamica
 	switch cmd {
@@ -278,6 +322,15 @@ func (c *Lienzo) mandarDinamica(cmd editor.Comando, valor string) bool {
 		objetivos = []analisis.Dinamica{d}
 	case CmdDinamicaQuitarla:
 		return c.Libro.QuitarDinamica(valor)
+	case CmdDinamicaAgrupar, CmdDinamicaSoltar:
+		d, ok := c.Libro.reagrupar(c.Rejilla.rect(), cmd == CmdDinamicaAgrupar, c.t)
+		if !ok {
+			if c.AlAviso != nil {
+				c.AlAviso(ui.AvisoInfo, c.t("pivot.group.pick", nil), "")
+			}
+			return false
+		}
+		objetivos = []analisis.Dinamica{d}
 	case CmdDinamicaAct:
 		for _, d := range c.Libro.Dinamicas() {
 			if valor == "" || d.Name == valor {
@@ -367,9 +420,7 @@ func (l *Libro) QuitarDinamica(nombre string) bool {
 	l.anotar()
 	l.version++
 	h := l.h()
-	if r, ok := formula.ParseRangeRef(h.dinamicas[i].Range); ok {
-		rango(r.C1, r.R1, r.C2, r.R2, func(k Celda) { l.borrarCelda(k) })
-	}
+	l.vaciarDinamica(h.dinamicas[i].Range, h.dinamicas[i].Layout)
 	h.dinamicas = slices.Delete(slices.Clone(h.dinamicas), i, i+1)
 	if len(h.dinamicas) == 0 {
 		h.dinamicas = nil

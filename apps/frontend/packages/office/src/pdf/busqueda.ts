@@ -17,6 +17,8 @@ export interface Busqueda {
   marcadores: boolean;
   /** El hallazgo al que se va, si se ha elegido ya; si no, el primero desde donde se está. */
   cual?: number | undefined;
+  /** Página 0-based a la que saltar directamente (cuando viene del índice de texto completo). */
+  pagina?: number | undefined;
 }
 
 export const SIN_BUSQUEDA: Busqueda = {
@@ -64,6 +66,8 @@ export interface TandaBuscada {
   van: number;
   /** Al acabar: los que no han llegado a empezar. */
   quedan?: number;
+  /** Los resultados salieron del índice de texto completo. */
+  desdeIndice?: boolean;
 }
 
 interface Pestana {

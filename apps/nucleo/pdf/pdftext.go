@@ -267,14 +267,23 @@ var espejo = map[rune]rune{'(': ')', ')': '(', '[': ']', ']': '[', '{': '}', '}'
 // árabe, «لا»), y su /ToUnicode las da en orden de lectura; en una cadena que avanza
 // hacia la derecha, que va en orden visual, van al revés. Sin darles la vuelta aquí,
 // ordenLogico invertía la línea y también el interior del glifo, y salía «ال», como
-// en pdftotext.
+// en pdftotext. Las marcas combinantes (niqqud, harakat) viajan siempre detrás de su
+// letra base, igual que en ordenBidi.
 func textoDeGlifo(t string, haciaLaDerecha bool) string {
 	if !haciaLaDerecha || utf8.RuneCountInString(t) < 2 || !strings.ContainsFunc(t, esRTL) {
 		return t
 	}
 	rs := []rune(t)
-	slices.Reverse(rs)
-	return string(rs)
+	out := make([]rune, 0, len(rs))
+	for fin := len(rs); fin > 0; {
+		ini := fin - 1
+		for ini > 0 && esMarca(rs[ini]) {
+			ini--
+		}
+		out = append(out, rs[ini:fin]...)
+		fin = ini
+	}
+	return string(out)
 }
 
 // esRTL: letra de escritura de derecha a izquierda. Las cifras arábigo-índicas

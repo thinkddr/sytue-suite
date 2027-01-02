@@ -239,7 +239,7 @@ func TestLaHojaRapidaDelTelefonoNoAbreConEliminarRojo(t *testing.T) {
 	if len(capas) != 1 {
 		t.Fatalf("hay %d capas y tocaba la hoja", len(capas))
 	}
-	guardar(t, w.Canvas().Capture(), "calendario-hoja-rapida-telefono")
+	capturarCanvas(t, w, "calendario-hoja-rapida-telefono")
 	borrar := buscarBoton(capas[0], "Eliminar")
 	if borrar == nil {
 		t.Fatal("no está «Eliminar»")
@@ -321,7 +321,7 @@ func TestElFormularioMovilDejaVerLasAccionesSinTeclado(t *testing.T) {
 				}
 			}
 		})
-		guardar(t, w.Canvas().Capture(), "calendario-formulario-movil-"+contar(int(ancho)))
+		capturarCanvas(t, w, "calendario-formulario-movil-"+contar(int(ancho)))
 		f.d.Cerrar()
 		w.Close()
 	}
@@ -342,7 +342,7 @@ func TestElFormularioValidaYCreaConLoQueManda(t *testing.T) {
 		Guardar: a.guardar, Aviso: func(string) {},
 	})
 	f.d.Mostrar(w.Canvas())
-	guardar(t, w.Canvas().Capture(), "calendario-formulario")
+	capturarCanvas(t, w, "calendario-formulario")
 
 	f.enviar()
 	if f.errTitulo == "" {
@@ -559,7 +559,7 @@ func TestLosRecordatoriosSeLeenSeEditanYViajan(t *testing.T) {
 		t.Fatalf("las filas no son las de la web: %+v", f.filasRec)
 	}
 	f.d.Mostrar(w.Canvas())
-	guardar(t, w.Canvas().Capture(), "calendario-formulario-recordatorios")
+	capturarCanvas(t, w, "calendario-formulario-recordatorios")
 	// Lo medido en la web (1280, diálogo md): el selector de un preset se queda con la
 	// fila menos el aspa (470); el de un personalizado, con lo que dejan la cantidad (80)
 	// y la unidad (139); filas cada 36 + 8 y añadir a 94 del primer selector.
@@ -653,7 +653,7 @@ func TestLasSalasSeEligenYSeReservanAlGuardar(t *testing.T) {
 	// Una ventana alta para ver el formulario ENTERO, con las salas y los recordatorios.
 	w.Resize(fyne.NewSize(ventana, 1700))
 	f.d.Mostrar(w.Canvas())
-	guardar(t, w.Canvas().Capture(), "calendario-formulario-salas")
+	capturarCanvas(t, w, "calendario-formulario-salas")
 	w.Resize(fyne.NewSize(ventana, altoUtil))
 
 	f.titulo.PonerTexto("Comité")
@@ -686,23 +686,24 @@ func TestLaGestionDeRecursosDaDeAltaEditaYDaDeBaja(t *testing.T) {
 	if len(g.lista) != 2 || g.cargando {
 		t.Fatalf("catálogo: %+v", g.lista)
 	}
-	guardar(t, w.Canvas().Capture(), "calendario-recursos")
+	capturarCanvas(t, w, "calendario-recursos")
 	// ResourcesModal real, 1280 × 800 y raíz de 16, medido el 2026-10-04:
 	// panel en (280,54.40625), nombre a 497.375 del borde; aforo y ubicación
 	// en columnas de 329 desde x=25 y x=366; correo a 702.875 del borde. Con el
 	// diálogo del 2026-10-15 el panel sigue en el tope y lo de dentro sube 20: la
-	// cabecera mide 61 (no 73) y el cuerpo empieza con `pt-3` (no `pt-5`).
+	// cabecera mide 61 (no 73) y el cuerpo empieza con `pt-3` (no `pt-5`). Y 3,125 más, medido
+	// el 2026-12-29: el titular de la ayuda (`text-sm`) ocupa 18 y no los 21,125 de su bloque.
 	abs := fyne.CurrentApp().Driver().AbsolutePositionForObject
 	panel := abs(g.d)
 	casi := func(a, b float32) bool { return a-b < 1 && b-a < 1 }
-	if d := abs(g.nombre).Y - panel.Y; !casi(d, 477.375) {
-		t.Errorf("el nombre está a %v del panel y en la web a 477,375", d)
+	if d := abs(g.nombre).Y - panel.Y; !casi(d, 474.25) {
+		t.Errorf("el nombre está a %v del panel y en la web a 474,25", d)
 	}
 	if x, x2, an := abs(g.aforo).X-panel.X, abs(g.lugar).X-panel.X, g.aforo.Size().Width; !casi(x, 25) || !casi(x2, 366) || !casi(an, 329) {
 		t.Errorf("aforo en %v (%v de ancho) y ubicación en %v; en la web 25, 329 y 366", x, an, x2)
 	}
-	if d := abs(g.correo).Y - panel.Y; !casi(d, 682.875) {
-		t.Errorf("el correo está a %v del panel y en la web a 682,875", d)
+	if d := abs(g.correo).Y - panel.Y; !casi(d, 679.75) {
+		t.Errorf("el correo está a %v del panel y en la web a 679,75", d)
 	}
 
 	g.enviar()
@@ -784,7 +785,7 @@ func TestLaVistaRapidaEnsenaLasNotasDelEvento(t *testing.T) {
 	ancla.Resize(fyne.NewSize(140, 18))
 	a.raiz.Add(container.NewWithoutLayout(ancla))
 	a.abrirVistaRapida(o, ancla)
-	guardar(t, w.Canvas().Capture(), "calendario-vista-rapida-notas")
+	capturarCanvas(t, w, "calendario-vista-rapida-notas")
 	if !slices.Equal(pedidas, []string{"u1"}) {
 		t.Fatalf("las notas se piden por el UID del evento: %v", pedidas)
 	}
@@ -848,7 +849,7 @@ func TestElSelectorDeFechaEligeDiaYHora(t *testing.T) {
 	if len(capas) != 2 {
 		t.Fatalf("hay %d capas: el selector no se ha abierto sobre el formulario", len(capas))
 	}
-	guardar(t, w.Canvas().Capture(), "calendario-selector-fecha")
+	capturarCanvas(t, w, "calendario-selector-fecha")
 	dia := buscarObjeto(capas[1], func(o fyne.CanvasObject) bool {
 		d, ok := o.(*diaMini)
 		return ok && d.dia.Month() == time.October && d.dia.Day() == 27
@@ -895,7 +896,7 @@ func TestSuscribirseDiceQueLosDatosSoloEntran(t *testing.T) {
 	if buscarObjeto(capas[0], func(o fyne.CanvasObject) bool { x, ok := o.(*canvas.Text); return ok && x.Text == "Solo" }) == nil {
 		t.Fatal("el diálogo no dice que los datos solo entran")
 	}
-	guardar(t, w.Canvas().Capture(), "calendario-suscribirse")
+	capturarCanvas(t, w, "calendario-suscribirse")
 	politica := buscarEnlace(capas[0], "Política de privacidad")
 	if politica == nil {
 		t.Fatal("no está el enlace a la política")
@@ -1016,7 +1017,7 @@ func TestLaReglaPersonalizadaSeConservaAlEditar(t *testing.T) {
 			t.Fatalf("«Repetir» dice %q", got)
 		}
 		if !quitar {
-			guardar(t, w.Canvas().Capture(), "calendario-formulario-regla-personalizada")
+			capturarCanvas(t, w, "calendario-formulario-regla-personalizada")
 		}
 		f.titulo.PonerTexto("Pilates avanzado")
 		if quitar {
@@ -1135,7 +1136,7 @@ func TestResponderDesdeLaVistaRapidaMarcaLaRespuesta(t *testing.T) {
 	if b := buscarBoton(a.vista, "Quizá"); b.Variante != ui.Primario || b.Icono != iconos.Tic {
 		t.Error("la respuesta dada no es primaria con ✓")
 	}
-	guardar(t, w.Canvas().Capture(), "calendario-vista-rapida-respondida")
+	capturarCanvas(t, w, "calendario-vista-rapida-respondida")
 
 	buscarBoton(a.vista, "No").Tapped(nil)
 	hechas, cuerpos := s.apuntadas()
@@ -1226,7 +1227,7 @@ func TestRepetirCadaAnoLaborablesYDias(t *testing.T) {
 		t.Errorf("lunes y miércoles guarda %q", got)
 	}
 	f.d.Mostrar(w.Canvas())
-	guardar(t, w.Canvas().Capture(), "calendario-formulario-repetir-dias")
+	capturarCanvas(t, w, "calendario-formulario-repetir-dias")
 	bs = botonesDias(f)
 	bs[0].Tapped(nil) // − lunes
 	bs = botonesDias(f)

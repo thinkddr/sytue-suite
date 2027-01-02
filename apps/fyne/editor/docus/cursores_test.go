@@ -9,6 +9,7 @@ import (
 	"image/color"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -20,6 +21,7 @@ import (
 	"github.com/coder/websocket/wsjson"
 
 	"git.sytue.eu/sytue/one/apps/fyne/catalogos"
+	"git.sytue.eu/sytue/one/apps/fyne/editor"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/coedicion"
@@ -402,4 +404,26 @@ func TestUnColaboradorSinNombreLlevaLaReserva(t *testing.T) {
 	if len(f.pares) != 1 || f.pares[0].Nombre != "Otra persona" {
 		t.Fatalf("el cursor sin nombre: %+v", f.pares)
 	}
+}
+
+// TestLaCabeceraEnsenaQuienEsta: los avatares salen de la presencia, sin la conexión propia y una
+// vez por persona; el nombre llega con el cursor y se queda aunque su cursor se vaya.
+func TestLaCabeceraEnsenaQuienEsta(t *testing.T) {
+	s := &servicioDocs{rol: "editor", html: "<p>Hola</p>", miembros: `[{"conn":"w1","sub":"ana"},{"conn":"w2","sub":"ana"},{"conn":"w3","sub":"luis"}]`}
+	a, _ := abrirParaEscribir(t, s)
+	ab := a.abierto
+	quiero := func(q ...editor.Presente) {
+		t.Helper()
+		if !slices.Equal(ab.ctx.Presentes, q) {
+			t.Errorf("están %+v; quiero %+v", ab.ctx.Presentes, q)
+		}
+	}
+	quiero(editor.Presente{ID: "ana"}, editor.Presente{ID: "luis"})
+	if o := otrasPersonas([]api.DocMiembro{{Conn: "yo", Sub: "eva"}, {Conn: "w1", Sub: "ana"}}, "yo"); !slices.Equal(o, []string{"ana"}) {
+		t.Errorf("la conexión propia cuenta: %v", o)
+	}
+	a.presencia(ab, api.DocMensaje{Type: "presence", Cursor: &api.DocPresencia{Sub: "ana", Name: " Ana ", Color: "avatar-3", Cursor: &api.Cursor{Kind: "doc", Anchor: 1, Focus: 1}}})
+	quiero(editor.Presente{ID: "ana", Nombre: "Ana"}, editor.Presente{ID: "luis"})
+	a.presencia(ab, api.DocMensaje{Type: "presence", Presence: []api.DocPresencia{{Sub: "luis"}}})
+	quiero(editor.Presente{ID: "ana", Nombre: "Ana"}, editor.Presente{ID: "luis"})
 }

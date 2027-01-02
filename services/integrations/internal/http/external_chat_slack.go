@@ -110,7 +110,11 @@ func externalSlackMessage(msg slackMessage, remote, self string) externalMessage
 	if author == "" {
 		author = msg.BotID
 	}
-	return externalMessage{ID: msg.TS, RemoteID: remote, AuthorID: author, Text: msg.Text, CreatedAt: cuentaschat.HoraSlack(msg.TS), ThreadID: msg.ThreadTS, ReplyCount: msg.ReplyCount, Edited: msg.Edited != nil, Owned: self != "" && msg.User == self}
+	out := externalMessage{ID: msg.TS, RemoteID: remote, AuthorID: author, Text: msg.Text, CreatedAt: cuentaschat.HoraSlack(msg.TS), ThreadID: msg.ThreadTS, ReplyCount: msg.ReplyCount, Edited: msg.Edited != nil, Owned: self != "" && msg.User == self}
+	for _, item := range msg.Files {
+		out.addFile(item.ID, item.Name)
+	}
+	return out
 }
 
 func externalSlackMessages(ctx context.Context, conn connector.Instance, rt connector.Runtime, remote, cursor, thread string) (externalMessagePage, error) {
@@ -175,4 +179,25 @@ func externalSlackAction(ctx context.Context, rt connector.Runtime, in externalA
 		body["text"] = in.Text
 	}
 	return roomsProviderError(roomsSlack(rt).Publicar(ctx, method, body, nil))
+}
+
+// At most one directory request per page, never one per conversation. A
+// missing permission or an unavailable directory must not block chat.
+func labelSlackDirects(ctx context.Context, rt connector.Runtime, channels []externalChannel) {
+	var names map[string]string
+	for i, ch := range channels {
+		if ch.Kind != "direct" || !slackUserID.MatchString(ch.Name) {
+			continue
+		}
+		if names == nil {
+			var directory externalContacts
+			names = make(map[string]string)
+			if err := directory.slack(ctx, rt, "", names); err != nil {
+				return
+			}
+		}
+		if name := names[ch.Name]; name != "" {
+			channels[i].Name = name
+		}
+	}
 }

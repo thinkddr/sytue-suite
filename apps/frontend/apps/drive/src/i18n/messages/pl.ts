@@ -322,7 +322,7 @@ export const pl: AppCatalog<typeof en> = {
   'files.doc.created': 'Utworzono dokument.',
   'files.doc.createdWhere': 'Znajdziesz go w „Dokumentach” na pasku bocznym.',
   'files.doc.failed': 'Nie udało się utworzyć dokumentu.',
-  'files.new.bases': 'Widok Sytue Bases',
+  'files.new.bases': 'Widok Sytue Dashboards',
   'files.bases.prompt':
     'Wklej token połączenia tylko do odczytu przyznanego Sytue Drive. Widok zostanie zapisany w tym folderze jako CSV.',
   'files.bases.confirm': 'Eksportuj tutaj',
@@ -614,6 +614,8 @@ export const pl: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'W jego folderze jest już element o nazwie „{name}”.',
   'trash.restoreFailed': 'Nie udało się przywrócić.',
   'trash.purged': '„{name}” usunięto na stałe.',
+  'trash.purgeSourceRetained':
+    'Serwer nadal przechowuje część starej kopii (na przykład jeśli jest udostępniana lub zmieniła się po zaszyfrowaniu).',
   'trash.purgeDenied': 'Nie można usunąć „{name}”',
   'trash.purgeFailed': 'Nie udało się usunąć.',
   'trash.emptyAll': 'Opróżnij kosz',

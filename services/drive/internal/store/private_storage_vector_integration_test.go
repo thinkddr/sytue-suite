@@ -27,6 +27,7 @@ import (
 // The consumer runs the maintained Matrix SDK against a disposable Synapse.
 // This optional bridge contains exclusively synthetic data from real PostgreSQL.
 func TestPrivateStorageExportSyntheticVectorForNativeImporter(t *testing.T) {
+	t.Parallel()
 	destination := os.Getenv("SYTUE_DRIVE_PRIVATE_VECTOR")
 	if destination == "" {
 		t.Skip("requires remote native importer interoperability run")
@@ -136,6 +137,7 @@ func TestPrivateStorageExportSyntheticVectorForNativeImporter(t *testing.T) {
 }
 
 func TestPrivateStorageNewAccountCapturesPersonalRootBeforeFreeze(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := store.WithOwner(tenantCtx("acme"), "alice")

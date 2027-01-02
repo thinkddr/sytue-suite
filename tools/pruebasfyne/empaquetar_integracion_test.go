@@ -20,6 +20,7 @@ import (
 //
 // VISTO EN ROJO (24-12-2026) quitando la llamada a desktop_integracion.
 func TestEmpaquetarLlamaALoQueCadaAppPoneEnElSistema(t *testing.T) {
+	t.Parallel()
 	texto := guiontest.Leer(t, empaquetarDirs(t).guion)
 	for _, l := range []string{
 		`[ "$p" != macos ] || servicios_apple "$dir" "$plist" "$recursos" || return 1`,
@@ -35,6 +36,7 @@ func TestEmpaquetarLlamaALoQueCadaAppPoneEnElSistema(t *testing.T) {
 
 // Las funciones valen para todas las apps, también las que no ponen nada.
 func TestEmpaquetarIntegracionDeCadaApp(t *testing.T) {
+	t.Parallel()
 	for _, app := range empaquetarApps(t) {
 		if r := empaquetar(t, "integracion", "windows", app); r.Codigo != 0 {
 			t.Errorf("integracion windows %s falla: %s", app, r.Todo())
@@ -48,6 +50,7 @@ func TestEmpaquetarIntegracionDeCadaApp(t *testing.T) {
 // servicios_darwin.go: uno que no exista no lo atiende nadie. VISTO EN ROJO sin borrar
 // NSServices antes y con otro nombre de servicio.
 func TestLosServiciosDeMacOSSalenEnElPlist(t *testing.T) {
+	t.Parallel()
 	const buddy = "/usr/libexec/PlistBuddy"
 	if _, err := os.Stat(buddy); err != nil {
 		t.Skip("hace falta PlistBuddy (macOS)")

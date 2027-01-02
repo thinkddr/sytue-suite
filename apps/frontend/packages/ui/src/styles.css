@@ -147,7 +147,7 @@ select optgroup:disabled {
 
 /* La ayuda es una superficie INVERTIDA, incluso dentro de una tarjeta de color.
    Los tokens crudos evitan heredar la tinta blanca de la tarjeta como fondo de la
-   flecha. appearance.css la excluye de la restauración de tinta de los menús. */
+   flecha. */
 .sytue-tooltip-surface,
 .sytue-tooltip-arrow {
   background: var(--sytue-text);

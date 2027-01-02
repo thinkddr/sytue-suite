@@ -33,6 +33,7 @@ func subFor(sub string) domain.PushSubscription {
 // TestPushSubscribeAndMentionTargets: un @mencionado miembro del canal recibe target; el
 // autor NO; un canal silenciado ('none') suprime la mención; y desuscribir limpia.
 func TestPushSubscribeAndMentionTargets(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -91,6 +92,7 @@ func TestPushSubscribeAndMentionTargets(t *testing.T) {
 // TestPushDMTargets: en un DM el otro miembro recibe push solo con notify_level='all'; a
 // 'mentions' un DM plano (sin @) no notifica —igual que la política del cliente—.
 func TestPushDMTargets(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -130,6 +132,7 @@ func TestPushDMTargets(t *testing.T) {
 // quitada, vuelve. Ni el aviso del Hub (su bandeja) ni el despertar de iOS, que no
 // suena y solo pone al día el contador del widget, se callan.
 func TestPushRespetaLaPausa(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -202,6 +205,7 @@ func TestPushRespetaLaPausa(t *testing.T) {
 // target para poder limpiarla, y respeta su «Pausar avisos» de allí. La lectura entre
 // organizaciones no enseña la suscripción de nadie que no sea externo.
 func TestPushAPersonaDeOtraOrganizacion(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	acme, otra := tenantCtx("acme"), tenantCtx("otra")
@@ -264,5 +268,29 @@ func TestPushAPersonaDeOtraOrganizacion(t *testing.T) {
 	}
 	if vistas != 0 {
 		t.Fatalf("mantenimiento ve %d suscripciones de quien no es externo", vistas)
+	}
+}
+
+func TestExternalPushTargetsStayWithSubscriber(t *testing.T) {
+	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
+	st := store.New(h.Pool, nil)
+	ctx := tenantCtx("acme")
+	for _, user := range []string{"alice", "bob"} {
+		if err := st.SavePushSubscription(ctx, user, subFor(user)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := st.ExternalPushTargets(ctx, "alice"); err != nil || len(got) != 1 || got[0].Subject != "alice" {
+		t.Fatalf("target mismatch: %v", err)
+	}
+	if got, err := st.ExternalPushTargets(tenantCtx("other"), "alice"); err != nil || len(got) != 0 {
+		t.Fatal("wrong organization")
+	}
+	until := time.Now().Add(time.Hour)
+	if _, err := st.SetNotifyPause(ctx, "alice", &until); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := st.ExternalPushTargets(ctx, "alice"); err != nil || len(got) != 0 {
+		t.Fatal("pause ignored")
 	}
 }

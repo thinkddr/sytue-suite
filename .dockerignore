@@ -11,3 +11,9 @@
 deploy/compose/traefik/certs/*.pem
 **/.DS_Store
 *.log
+apps/fyne
+apps/mobile
+design-explorations
+docs
+infra
+test

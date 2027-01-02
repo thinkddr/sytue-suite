@@ -82,6 +82,7 @@ var (
 )
 
 func TestFormulasPropiasSiguenALaInsercion(t *testing.T) {
+	t.Parallel()
 	casos := []struct {
 		nombre  string
 		perms   mj
@@ -148,6 +149,7 @@ func TestFormulasPropiasSiguenALaInsercion(t *testing.T) {
 
 // Lo que no es exactamente el desplazamiento de la propia hoja sigue vetado.
 func TestFormulasPropiasNoSeReescribenAMano(t *testing.T) {
+	t.Parallel()
 	insertar := mj{"insertRows": true}
 	casos := []struct {
 		nombre  string
@@ -216,6 +218,7 @@ func TestFormulasPropiasNoSeReescribenAMano(t *testing.T) {
 // de seguir a las de «Datos»), y el permiso hace falta en todas las que se llaman como
 // la que se mueve, como con las fórmulas que la citan (proteccion_ajenas.go).
 func TestFormulasPropiasYLasDemasHojas(t *testing.T) {
+	t.Parallel()
 	insertar := mj{"hasPassword": true, "insertRows": true}
 	libro := func(datos, resumen, protResumen, gemela mj) mj {
 		m := libroPropiaT(datos, mj{"insertRows": true}, nil, nil, resumen)
@@ -267,6 +270,7 @@ func TestFormulasPropiasYLasDemasHojas(t *testing.T) {
 
 // Las tablas dinámicas de la hoja se mueven con el mismo desplazamiento que sus fórmulas.
 func TestFormulasPropiasConSusDinamicas(t *testing.T) {
+	t.Parallel()
 	libro := func(datos mj, pivots []any) mj {
 		m := libroPropiaT(datos, mj{"insertRows": true}, nil, nil, resumenFila3T)
 		m["sheets"].([]any)[1].(mj)["pivots"] = pivots
@@ -322,6 +326,7 @@ func grandePropiaT(n, en int, estropear bool) (antes, despues mj) {
 // pocas veces, y una que no cuadra se rechaza sin convertir la búsqueda en segundos de
 // CPU: corre dentro de la transacción que bloquea el documento.
 func TestProteccionPropiaGrandeAcotada(t *testing.T) {
+	t.Parallel()
 	const n = 3000
 	for _, c := range []struct {
 		nombre    string
@@ -352,6 +357,7 @@ func TestProteccionPropiaGrandeAcotada(t *testing.T) {
 // rechazan sin convertir la búsqueda en segundos de CPU (las líneas se comparan una vez
 // por eje y, por candidato, de la última hacia atrás hasta la primera que no cuadra).
 func TestProteccionPropiaNoSeSatura(t *testing.T) {
+	t.Parallel()
 	const muchas = 30000
 	casos := []struct {
 		nombre string

@@ -257,7 +257,7 @@
     "other": "It-tmexxija ma setgħetx titlesta; {count} element kienu diġà tmexxew."
   },
   "files.new": "Ġdid",
-  "files.new.bases": "Veduta ta’ Sytue Bases",
+  "files.new.bases": "Veduta ta’ Sytue Dashboards",
   "files.new.document": "Dokument",
   "files.new.folder": "Folder",
   "files.new.presentation": "Preżentazzjoni",
@@ -894,6 +894,7 @@
   "trash.purgeBodyFolder": "Il-kontenut ta' “{name}” u ta' kull ma fih jitħassar mis-servers ta' Sytue, flimkien mal-istorja tal-verżjonijiet. Wara m'hemm l-ebda mod kif jinġieb lura, la minn hawn u lanqas permezz tal-appoġġ. Minflok, teħles l-ispazju li kien qed jieħu.",
   "trash.purgeDenied": "“{name}” ma jistax jitħassar",
   "trash.purgeFailed": "Ma setax jitħassar.",
+  "trash.purgeSourceRetained": "Is-server għadu jżomm parti mill-kopja l-qadima (pereżempju jekk hija maqsuma jew inbidlet wara l-kriptaġġ).",
   "trash.purgeTitle": "Tħassar għal kollox?",
   "trash.purged": "“{name}” tħassar għal kollox.",
   "trash.restore": "Irrestawra",

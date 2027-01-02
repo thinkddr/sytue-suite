@@ -109,5 +109,5 @@ func TestCapturaDeLaCabeceraQueAbreElDia(t *testing.T) {
 		t.Fatal("la semana no tiene cabeceras que abran su día")
 	}
 	botones[2].MouseIn(&desktop.MouseEvent{})
-	guardar(t, w.Canvas().Capture(), "abrir-dia-semana")
+	capturarCanvas(t, w, "abrir-dia-semana")
 }

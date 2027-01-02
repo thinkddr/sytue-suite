@@ -1,18 +1,24 @@
-Cuadernos que guardan cualquier cosa: texto, ficheros, eventos, documentos enteros.
+Cuadernos, diario, tareas y dibujo con lápiz, cifrados y listos sin conexión.
 
-• Cuadernos anidados, en lienzo libre, en columnas o en lista.
-• Notas de cualquier tipo: texto, tareas, enlaces, ficheros, eventos de Calendar, documentos de Docs.
-• Tú decides qué entra en la búsqueda, y qué no entra nunca.
-• Cuadernos anidados con icono y color; tres disposiciones: libre, columnas y lista.
-• Doce tipos de nota: texto, tareas, enlaces, color, imagen y referencias a Drive, Docus, Calendar, Rooms y otras notas.
-• Editor con formato (negrita, listas, enlaces) que guarda al salir.
-• Etiquetas, fijar, duplicar, mover entre cuadernos, agrupar y arrastrar en el lienzo.
+• Cuadernos anidados, diario, tareas unificadas y vistas libre, en columnas o en lista.
+• Editor de bloques, dibujo con lápiz y enlaces a Drive, Docus, Calendar, Rooms y otras notas.
+• Cifrado extremo a extremo: la clave no sale nunca de tu dispositivo.
+• Captura sin conexión y control total sobre qué entra en la búsqueda de la suite.
+• Cuadernos anidados con icono, color, favoritos y archivo; cuatro vistas: lienzo libre, columnas, lista y tablero por etiqueta.
+• Diario con vistas de día, semana y mes, «Este día» de años anteriores, agenda de Calendar integrada y sintaxis de captura rápida.
+• Vista unificada de Tareas de todos los cuadernos (pendientes, completadas, canceladas, posponer y arrastrar subtareas) y recordatorios repetitivos que avisan con la app cerrada.
+• Editor de bloques con menús «/» y «+»: paneles, secciones plegables, estados, decisiones, fechas, columnas, código con resaltado, imágenes y archivos.
+• Dibujo a mano alzada dentro de cualquier nota con Apple Pencil, S Pen y otros lápices (presión, goma y doble toque), guardado en PNG con trazos editables.
+• Doce tipos de nota: texto, tareas, enlaces, color, imagen y referencias vivas a Drive, Docus, Calendar, Rooms y otras notas.
+• Enlaces entre notas con «[[», menciones con «@», retroenlaces, Markdown en línea, cálculo rápido con «=», selector de emoji («:») y asas para mover o convertir bloques.
+• Tablas ordenables con cabeceras, fila de totales, combinar celdas y copiar o pegar CSV, además de casillas marcables sin abrir el editor.
+• Escritura sin ruido: ancho de lectura, modo concentración, objetivo de palabras, índice, tiempo de lectura, buscar y reemplazar en la nota o el cuaderno y plantillas propias.
+• Herramientas de nota: juntar notas, dividir por títulos, pasar casillas a tareas, comparar versiones, proteger notas y copiar como Markdown.
 • Visibilidad por cuaderno: privado, personal, organización o enlace público.
-• Tú decides qué cuadernos entran en la búsqueda de la suite.
-• Retroenlaces: ve qué notas apuntan a esta.
-• Exporta un cuaderno entero a HTML, PDF, Markdown y más; importa copias.
-• Comparte una nota a un canal de Rooms; suelta o pega para crear notas.
-• Tablas en el editor y atajos de Markdown al escribir: «- », «# », «> » y «```».
-• Mueve una nota a otro cuaderno, exporta una sola nota y ordena el cuaderno como quieras.
+• Cifrado extremo a extremo para cuadernos sensibles desbloqueado al entrar con Sytue ID, más bloqueo por inactividad: Sytue no puede leerlos.
+• Tú decides qué cuadernos entran en la búsqueda de la suite, con filtros y búsquedas recientes.
+• Exporta un cuaderno entero o una sola nota a HTML, PDF, Markdown y más; importa copias de seguridad.
+• Comparte una nota a un canal de Rooms, suelta o pega para crear notas, y mueve o duplica cuadernos.
+• Captura sin conexión con cola automática y lectura de cuadernos abiertos.
 
 Cifrado en tránsito (TLS 1.3). La infraestructura de Sytue está en la UE. Los servicios externos siguen la ubicación de su proveedor.

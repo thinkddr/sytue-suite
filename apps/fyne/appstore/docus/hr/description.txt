@@ -1,16 +1,22 @@
-Zajedničko uređivanje u stvarnom vremenu
+Dokumenti sa zajedničkim uređivanjem u stvarnom vremenu, potpunim prijelomom i otvorenim formatima.
 
-• Sve spremljeno u vašem europskom Driveu.
-• Zajedničko uređivanje u stvarnom vremenu, uz prisutnost i bez međusobnog ometanja.
-• Vrpca s karticama: Polazno, Umetanje, Reference, Skupno slanje i Pregled.
-• Tablice, slike, oblici, SmartArt, grafikoni, simboli i vodeni žigovi.
-• Reference: sadržaj, fusnote, citati i bibliografija.
-• Skupno slanje: spajanje podataka za pisma i naljepnice.
-• Komentari u nitima, pregled promjena i verzije.
-• Neobavezni pomoćnik s umjetnom inteligencijom za preoblikovanje, prijevod ili sažimanje, samo ako ga vaša organizacija omogući.
-• Izvoz u ODT, DOCX i PDF; otvaranje datoteka programa Word iz Drivea.
-• Zaglavlja, podnožja, numeriranje stranica i blokovi za višekratnu upotrebu.
-• Automatsko spremanje u vaš europski Drive, s poviješću.
-• Preuzimanje s naslovnice kao PDF, HTML, Markdown, OpenDocument ili Microsoft Office.
+• Pišite zajedno, uz prisutnost uživo, komentare u nitima i praćenje promjena.
+• Vlastiti stilovi, odjeljci stranica, jednadžbe, crteži i reference.
+• Predlošci organizacije, teme brenda i pristupačni izvoz u PDF/UA-1.
+• Otvarajte datoteke Word i OpenDocument; sve se sprema u vaš europski Drive.
+• Zajedničko uređivanje u stvarnom vremenu uz prisutnost uživo, ploču Aktivnost i izravne glasovne/videopozive iz dokumenta.
+• Vrpca s karticama: Polazno, Umetanje, Raspored, Reference, Skupno slanje i Pregled.
+• Vlastiti stilovi odlomka i znakova, mala kapitala, razmak slova, obrubi i sjenčanje, stilovi podcrtavanja, dvostruko precrtavanje i efekti teksta.
+• Potpuni prijelom stranice: odjeljci s vlastitim formatom i marginama, zaglavlja/podnožja za prvu i parne stranice, naslovnice, inicijali, brojevi redaka, rastavljanje riječi i nevidljive oznake (¶).
+• Vektorski uređivač crteža, 62 Office oblika (28 sa žutim ručicama i prijelazima boja), SmartArt, grafikoni, tekstni okviri s omatanjem teksta te svjetlina/kontrast/prebojavanje slika.
+• Tablice s galerijom od 24 stila, sortiranjem, pretvorbom teksta u tablicu i obrnuto te ugradnjom izvješća Power BI.
+• Uređivač jednadžbi, knjižne oznake, interne poveznice, sklopivi pregled strukture, kazala sadržaja, slika i tablica, fusnote te citati u stilovima MLA, Chicago, ISO 690 i IEEE.
+• Skupno slanje: spajanje podataka za pisma, omotnice i naljepnice.
+• Komentari u nitima, praćenje promjena, usporedba verzija jednu uz drugu i odjeljci zaštićeni po osobi.
+• Predlošci organizacije s verzijama, blokovi za višekratnu upotrebu, teme brenda s osvježavanjem jednim klikom i javne poveznice sa zaporkom i istekom.
+• Neobavezni AI pomoćnik za preoblikovanje, prevođenje ili sažimanje, samo ako ga vaša organizacija uključi.
+• Izvoz u ODT, DOCX, pristupačni PDF/UA-1, HTML i Markdown; otvaranje datoteka Word i OpenDocument iz Drivea.
+• Zaglavlja, podnožja, prilagođeno numeriranje stranica, simboli i vodeni žigovi.
+• Automatsko spremanje u vaš europski Drive, s potpunom poviješću verzija.
 
 Šifrirano u prijenosu (TLS 1.3). Infrastruktura Sytuea nalazi se u EU-u. Lokacija vanjskih usluga ovisi o njihovu pružatelju.

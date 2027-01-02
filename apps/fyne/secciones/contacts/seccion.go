@@ -13,14 +13,8 @@ package contacts
 
 import (
 	"context"
-	"errors"
-	"log/slog"
 	"net/url"
-	"os"
-	"path/filepath"
 	"runtime"
-	"slices"
-	"strings"
 
 	"fyne.io/fyne/v2"
 
@@ -29,15 +23,20 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/conjunto"
 	"git.sytue.eu/sytue/one/apps/fyne/contactos"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
+	enlocal "git.sytue.eu/sytue/one/apps/fyne/local/apps/contacts"
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
+	"git.sytue.eu/sytue/one/apps/fyne/subida"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/fyne/vinculados"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	privateContacts "git.sytue.eu/sytue/one/apps/nucleo/contacts"
-	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/subir"
 	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
 )
+
+func init() { catalogos.Registrar("contacts", catalogos.Contacts) }
 
 // Seccion es Sytue Contacts.
 var Seccion = conjunto.Seccion{
@@ -49,7 +48,8 @@ var Seccion = conjunto.Seccion{
 		// conexión: lo que enseña tiene que ser lo que hay en el servicio.
 		s.PublicadorWidget(s.FuenteWidget(t))
 	},
-	Montar: montar,
+	Montar:    montar,
+	SinCuenta: enlocal.Ejecutar,
 }
 
 // traductor carga el catálogo de Contacts en el idioma de la suite.
@@ -71,12 +71,13 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 		c := contactos.NuevaApp(t, facade)
 		subject := resources.PrivateStorageScope().Subject
 		c.Directorio, c.Yo = api.NewDirectorio(s.URL("id"), resources.HTTP(), nil), func() string { return subject }
+		c.Hub = api.NewHub(s.URL("hub"), resources.HTTP(), nil) // «Interacciones recientes»
 		c.Apex = s.Apex()
 		c.Almacen = s.PorPersona() // el orden de la libreta, por persona
 		organization := resources.PrivateStorageScope().Tenant
 		c.Org = func() string { return organization }
 		if runtime.GOOS != "js" {
-			c.ElegirFichero = elegirFichero
+			c.ElegirFichero = contactos.ElegirDelSistema
 		}
 		c.ConServiciosVinculados(vinculados.Nuevo(s, w, t, "contacts").Abrir)
 		// Private contacts are never sent to the server-side AI/import endpoint.
@@ -92,6 +93,15 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 			pendingNuevo = false
 			c.PedirNuevo()
 		}
+		// Lo que se guardó en este equipo sin cuenta, para quien quiera tenerlo también en ella.
+		subida.Ofrecer(subida.Oferta{
+			App: a, Ventana: w, Idioma: t.Locale(), Producto: "contacts", Vida: resources.Context(), Alcance: resources.PrivateStorageScope(),
+			AlFrente: cx.Activa,
+			Abrir: func(ctx context.Context, e *espacio.Espacio) (*subir.Lote, error) {
+				return subir.Contactos(ctx, e, facade)
+			},
+			AlCopiar: c.Recargar,
+		})
 		return cifrado.ApplicationView{Object: c.Objeto(), Detach: func() {
 			c.Cerrar()
 			if current == c {
@@ -166,31 +176,4 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 		Arrancar: private.Start,
 		Cerrar:   private.Close,
 	}, nil
-}
-
-// elegirFichero es App.ElegirFichero con el selector del sistema: se queda con el primer
-// fichero elegido de esas extensiones —el `accept` del `<input type="file">` de la web—
-// y le pasa su contenido a `listo` en el hilo de la interfaz. Cancelar no hace nada.
-func elegirFichero(extensiones []string, listo func(datos []byte)) {
-	go func() {
-		rutas, err := ficheros.Elegir()
-		if err != nil {
-			if !errors.Is(err, ficheros.ErrNoDisponible) {
-				slog.Warn("contacts: el selector de ficheros ha fallado", "error", err)
-			}
-			return
-		}
-		for _, r := range rutas {
-			if !slices.Contains(extensiones, strings.ToLower(filepath.Ext(r))) {
-				continue
-			}
-			datos, err := os.ReadFile(r)
-			if err != nil {
-				slog.Warn("contacts: no se puede leer el fichero elegido", "error", err)
-				return
-			}
-			fyne.Do(func() { listo(datos) })
-			return
-		}
-	}()
 }

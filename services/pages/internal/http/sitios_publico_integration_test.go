@@ -23,6 +23,7 @@ import (
 // dominio no podía usar ni la tienda, ni los formularios, ni las denuncias (404
 // site_not_found). Solo el slug exacto de un sitio vivo, y solo bajo el dominio de webs.
 func TestPagesResuelveLaDireccionPorSlug(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := context.Background()
 	super := h.PoolSinRLS(t)

@@ -62,8 +62,9 @@ func TestElRolNuevoReabreElDocumento(t *testing.T) {
 	}))
 	defer srv.Close()
 	reabierto := 0
-	escucharRol(api.NewDocs(srv.URL, nil, srv.Client()), "d1", func() { reabierto++ })
-	defer DejarDeEscucharRol()
+	ctxEd := &Contexto{}
+	escucharRol(ctxEd, api.NewDocs(srv.URL, nil, srv.Client()), "d1", func() { reabierto++ })
+	defer DejarDeEscucharRolDe(ctxEd)
 	// El `fyne.Do` de la rutina del canal lo ejecuta el driver de pruebas en el siguiente
 	// punto de sincronía del test: estos `DoAndWait` vacíos.
 	esperar := func(d time.Duration) {

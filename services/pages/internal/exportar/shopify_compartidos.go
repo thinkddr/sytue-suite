@@ -426,7 +426,7 @@ func generarSeccionProductoLiquid() string {
     <div class="sp-product-grid">
       <div class="sp-product-media">
         {% if product.featured_image %}
-          <img src="{{ product.featured_image | image_url: width: 800 }}" alt="{{ product.featured_image.alt | escape }}" loading="lazy">
+          <img src="{{ product.featured_image | image_url: width: 800 }}" width="800" height="{{ product.featured_image.height | times: 800 | divided_by: product.featured_image.width }}" alt="{{ product.featured_image.alt | escape }}" loading="lazy">
         {% endif %}
       </div>
       <div class="sp-product-info">
@@ -467,7 +467,7 @@ func generarSeccionColeccionLiquid() string {
         <div class="sp-card">
           <a href="{{ product.url }}">
             {% if product.featured_image %}
-              <img src="{{ product.featured_image | image_url: width: 400 }}" alt="{{ product.title | escape }}" loading="lazy">
+              <img src="{{ product.featured_image | image_url: width: 400 }}" width="400" height="{{ product.featured_image.height | times: 400 | divided_by: product.featured_image.width }}" alt="{{ product.title | escape }}" loading="lazy">
             {% endif %}
             <h3>{{ product.title }}</h3>
             <p>{{ product.price | money }}</p>
@@ -609,6 +609,10 @@ body {
   .sp-product-grid {
     grid-template-columns: 1fr 1fr;
   }
+}
+img {
+  max-width: 100%;
+  height: auto;
 }
 .sp-product-media img {
   width: 100%;

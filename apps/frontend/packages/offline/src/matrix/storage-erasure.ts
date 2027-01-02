@@ -28,6 +28,12 @@ export interface StorageErasureVersion {
   readonly version: number;
 }
 
+/** Lo que contesta el servidor tras un borrado definitivo. */
+export interface StorageErasureResult extends StorageErasureVersion {
+  /** Elementos de la copia congelada (`source`) que el servidor sigue conservando. */
+  readonly sourceRetained?: number;
+}
+
 /** Un objeto que queda como eliminado: su commit `deleted` cuelga de estas cabezas. */
 export interface StorageErasureTombstone {
   object: string;
@@ -61,8 +67,8 @@ export interface StorageErasureTransport {
   version: (signal: AbortSignal) => Promise<number>;
   /** Los registros que ocupa uno ya leído: él y, si es grande, sus fragmentos. */
   parts: (reference: MatrixReference, record: StorageRecord) => Promise<MatrixReference[]>;
-  /** O todo o nada. Devuelve la versión en la que queda la bóveda. */
-  send: (request: StorageErasureRequest, signal: AbortSignal) => Promise<number>;
+  /** O todo o nada. Devuelve la versión en la que queda la bóveda y lo retenido de `source`. */
+  send: (request: StorageErasureRequest, signal: AbortSignal) => Promise<StorageErasureResult>;
   /** Olvida en este equipo registros que ya no están en el servidor. */
   forget: (events: readonly string[]) => Promise<void>;
 }

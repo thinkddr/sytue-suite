@@ -9,6 +9,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/auth"
 )
 
 // # Trabajo de una app con la app cerrada
@@ -35,11 +36,22 @@ import (
 type EnFondo struct {
 	// Sesion es la de la cuenta abierta, que se renueva sola.
 	Sesion api.Session
+	// Auth es la sesión de autenticación completa, cuando existe: permite leer la clave de
+	// desbloqueo del almacén seguro y abrir la bóveda sin abrir ventana (AbrirTrabajoPrivado).
+	Auth *auth.Session
+	// Almacen es el almacén compartido de la sesión, para capturar el testigo de trabajo
+	// persistente y el arrendamiento en segundo plano.
+	Almacen *auth.AlmacenSesion
 	// URL es la de cada servicio de la suite (api.ServiceURL del apex).
 	URL func(servicio string) string
 	// Cuenta identifica la cuenta como la identidad que la app usa con la ventana
 	// abierta ([IdentidadDeCuenta]): lo que la tarea recuerde por cuenta es lo mismo.
 	Cuenta string
+	// App es el producto de esta app (`photos`), para abrir su diario cifrado de la bóveda.
+	App string
+	// host es el producto del binario anfitrión en un conjunto; vacío o igual que App en una
+	// app suelta.
+	host string
 }
 
 // TareaEnFondo es el trabajo de una app sin la app. Corre en una goroutine y tiene
@@ -104,9 +116,12 @@ func TareaSinVentana(ctx context.Context, o SinVentana) Resultado {
 		return r
 	}
 	return t(ctx, EnFondo{
-		Sesion: leida.ses,
-		URL:    urlSinVentana,
-		Cuenta: IdentidadDeCuenta(urlSinVentana("id"), leida.ses.Subject(), leida.ses.Organizacion()),
+		Sesion:  leida.ses,
+		Auth:    leida.ses,
+		Almacen: leida.almacen,
+		URL:     urlSinVentana,
+		Cuenta:  IdentidadDeCuenta(urlSinVentana("id"), leida.ses.Subject(), leida.ses.Organizacion()),
+		App:     o.Producto,
 	})
 }
 
@@ -127,20 +142,45 @@ func (s *Suite) TareaEnFondo(ctx context.Context) Resultado {
 	if bloqueoPuesto(ajustes.Leer()) {
 		return SinCambios
 	}
+	// Lanzada con el dispositivo bloqueado, la Suite aún no habría adoptado la sesión:
+	// ponerse al día aquí igual que RefrescarWidgetEnFondo.
+	if s.ponerseAlDia() { //nolint:contextcheck // el del vigilante: el llavero lleva su propio plazo
+		s.avisarSuite()
+	}
 	cuenta := s.IdentidadCuenta(s.Estado())
 	if cuenta == "" {
 		return SinCambios
 	}
-	return t(ctx, EnFondo{Sesion: s.Sesion, URL: s.URL, Cuenta: cuenta})
+	host := ""
+	if h, err := productoAplicacionNativa(s.app); err == nil {
+		host = h
+	}
+	return t(ctx, EnFondo{
+		Sesion:  s.Sesion,
+		Auth:    s.Sesion,
+		Almacen: s.almacen,
+		URL:     s.URL,
+		Cuenta:  cuenta,
+		App:     s.productoPropio(),
+		host:    host,
+	})
 }
 
-// ProgramarTareaEnFondo dice al sistema cuándo despertar a esta app para su tarea: solo
-// Android lo necesita (TareaFondo, tareas_fondo_android.go); en iOS la lanza la tarea de
-// refresco, y en el escritorio no hay app cerrada que despertar. `conDatos`: también con
-// datos móviles; si no, solo con una red que no sea de pago.
+// ProgramarTareaEnFondo dice al sistema cuándo despertar a esta app para su tarea:
+// Android (JobService TareaFondo), macOS (LaunchAgent o ítem de inicio en tienda),
+// Linux (temporizador de usuario systemd) y Windows (Programador de tareas); en iOS la
+// lanza la tarea de refresco del sistema. `conDatos`: también con datos móviles; si no,
+// solo con una red que no sea de pago.
 func (s *Suite) ProgramarTareaEnFondo(activa, conDatos bool) {
 	if s.app == nil {
 		return
 	}
-	programarTareaEnFondo(s.productoWidget(), activa, conDatos)
+	m := s.app.Metadata()
+	programarTareaEnFondo(m.ID, m.Name, s.productoWidget(), activa, conDatos)
+}
+
+// TareaEnFondoDisponible dice si esta plataforma sabe despertar la tarea de la app con
+// ella cerrada (Android, iOS, macOS, Linux y Windows).
+func (s *Suite) TareaEnFondoDisponible() bool {
+	return tareaEnFondoDisponible()
 }

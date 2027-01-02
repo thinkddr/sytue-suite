@@ -449,6 +449,7 @@ func runtimeProviderSource(path string) bool {
 		"services/integrations/db/seeds/templates/google-chat-conversations.json",
 		"services/integrations/db/seeds/templates/microsoft-teams-rooms.json",
 		"services/integrations/db/seeds/templates/google-chat.json",
+		"services/integrations/db/seeds/templates/zoom-rooms.json",
 		"services/integrations/db/seeds/templates/google-meet.json":
 		return true
 	default:

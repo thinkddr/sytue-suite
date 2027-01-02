@@ -19,6 +19,7 @@ import (
 // cuenta los dispositivos sin ningún WHERE, que es exactamente el fallo que la RLS
 // tiene que parar: si el middleware no fijara el ámbito, contaría los dos.
 func TestConfinarAOrgActivaLlegaALaBase(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	orgA, _ := l.orgAdmin(t, "confin-a", "admin@confin-a.test")
 	orgB, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "confin-b", Name: "B"})
@@ -71,6 +72,7 @@ func TestConfinarAOrgActivaLlegaALaBase(t *testing.T) {
 // administración un dispositivo de OTRA organización no lo borra, y el listado solo
 // trae los de la organización activa.
 func TestRutasDeAdministracionConfinadas(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	orgA, tokA := l.orgAdmin(t, "rutas-a", "admin@rutas-a.test")
 	orgB, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "rutas-b", Name: "B"})

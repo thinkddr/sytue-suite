@@ -18,10 +18,18 @@ export interface DePagina {
   pagina: number;
 }
 
+export interface RefEnPagina {
+  /** Desde cero. */
+  pagina: number;
+  id: string;
+}
+
 export interface Elegidos {
   /** Desde cero. */
   pagina: number;
   ids: readonly string[];
+  /** Solo si hay bloques elegidos de más de una página, en el orden en que se eligieron. */
+  enPaginas?: readonly RefEnPagina[] | undefined;
 }
 
 interface Leidos<T> {
@@ -44,7 +52,13 @@ export function useDePagina<T extends DePagina>(p: {
 }) {
   const { activa, contenido, paginaActual, leer, onNoLeido, aplicar } = p;
   const [leidos, setLeidos] = useState<Leidos<T>>({ del: null, paginas: new Map() });
-  const [elegidos, elegir] = useState<Elegidos | null>(null);
+  const [elegidos, setElegidos] = useState<Elegidos | null>(null);
+  // Se ha soltado después de empezar a guardar: al volver a leer la página, no se reelige.
+  const soltado = useRef(false);
+  const elegir = useCallback((e: Elegidos | null) => {
+    soltado.current = e === null;
+    setElegidos(e);
+  }, []);
   const actual = useRef({ contenido, activa });
   actual.current = { contenido, activa };
   // Lo leído, sin esperar a que se vuelva a pintar.
@@ -64,7 +78,7 @@ export function useDePagina<T extends DePagina>(p: {
     if (activa) return;
     elegir(null);
     terminar([]);
-  }, [activa]);
+  }, [activa, elegir]);
 
   const viejos = leidos.del !== contenido;
   useEffect(() => {
@@ -93,8 +107,8 @@ export function useDePagina<T extends DePagina>(p: {
       const espera = alLeer.current;
       const suyos = espera && nuevos.get(espera.pagina);
       const cuales = suyos ? espera.cuales(suyos) : [];
-      elegir(
-        espera && cuales.length > 0
+      setElegidos(
+        espera && cuales.length > 0 && !soltado.current
           ? { pagina: espera.pagina, ids: cuales.map((x) => x.id) }
           : null,
       );
@@ -123,6 +137,7 @@ export function useDePagina<T extends DePagina>(p: {
       pagina: number,
       cuales: (suyos: readonly T[]) => readonly T[],
     ): Promise<readonly T[] | null> => {
+      soltado.current = false;
       if (!(await aplicar(cuerpo, mensaje))) return null;
       if (!actual.current.activa) return []; // no se vuelve a leer
       return new Promise((listo) => {
@@ -134,6 +149,8 @@ export function useDePagina<T extends DePagina>(p: {
 
   /** Los de una página; sin definir, aún no se saben. */
   const de = useCallback((pagina: number) => leidos.paginas.get(pagina), [leidos]);
+  /** Todos los leídos de todas las páginas cargadas. */
+  const todas = useCallback(() => [...leidos.paginas.values()].flat(), [leidos]);
   /** Los de una página en el documento de ahora mismo, o nada si aún no se han vuelto a leer. */
   const alDia = useCallback(
     (pagina: number) =>
@@ -145,6 +162,7 @@ export function useDePagina<T extends DePagina>(p: {
 
   return {
     de,
+    todas,
     alDia,
     /** Los que se ven son los del documento de antes de guardar: no se tocan todavía. */
     viejos,

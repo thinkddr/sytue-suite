@@ -15,6 +15,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/driver/desktop"
 
 	"git.sytue.eu/sytue/one/apps/fyne/llamada"
 	"git.sytue.eu/sytue/one/apps/fyne/llamada/camara"
@@ -168,7 +169,7 @@ type App struct {
 	descDirecto   *ui.AreaTexto
 	tituloAhora   *ui.Entrada
 	tituloDrive   *ui.Entrada
-	comentario    *ui.Entrada
+	comentario    *ui.AreaTexto
 	mensaje       *ui.Entrada
 	chatLista     *container.Scroll
 	gTitulo       *ui.Entrada
@@ -207,8 +208,10 @@ type App struct {
 	guardadoEn  time.Time
 	pararSondeo chan struct{}
 	sinSondeo   bool
-	fuente      Fuente
-	sala        Sala
+	// tras hace algo pasado un rato (time.AfterFunc); en las pruebas, en el acto.
+	tras   func(time.Duration, func())
+	fuente Fuente
+	sala   Sala
 	// emiSala es la sala en la que se EMITE desde aquí; sobrevive a cambiar de pantalla.
 	emiSala         Sala
 	chat            *api.CastChat
@@ -224,6 +227,8 @@ type App struct {
 	apagado apagado
 	cine    bool
 	seguido string
+	// empieza es el «?t=» del enlace que se está abriendo; AbrirVideo se lo queda.
+	empieza time.Duration
 	nota    *ui.AreaTexto
 	busca   *ui.Entrada // la de los comentarios
 
@@ -299,6 +304,11 @@ type estadoVer struct {
 	// es adónde se saltó, cero si empezó desde el principio.
 	reanudado bool
 	desde     time.Duration
+	// directo es cómo va el directo que se mira, y sinSonido, si se ha silenciado (directo.go).
+	directo   estadoDirecto
+	sinSonido bool
+	// inicio es el «?t=» del enlace con que se llegó: manda sobre lo recordado.
+	inicio time.Duration
 	// diapositivas es la presentación de Diapos (diapositivas.go); nil, ninguna.
 	// pidiendoDiapos evita amontonar sondeos si el servicio tarda más que el intervalo.
 	diapositivas   *api.CastPresentacion
@@ -341,7 +351,14 @@ type estadoVer struct {
 	ordenCom   string
 	paginasCom int
 	// inserta son las opciones del código de inserción.
-	inserta    OpcionesInsercion
+	inserta OpcionesInsercion
+	// Los cortes de red (corte.go): el que hay, por dónde iba el vídeo y si sonaba, el
+	// aviso puesto y las vueltas del reloj que lleva sin avanzar.
+	corte      *corte
+	va, tic    time.Duration
+	sonando    bool
+	carga      string
+	quieto     int
 	ultimoAuto time.Time
 	esperaAuto *time.Timer
 	medida     *fuenteMedida
@@ -425,7 +442,10 @@ type ahoraEmision struct {
 // Nueva monta la app contra ese cliente. `w` es la ventana (diálogos, portapapeles,
 // pantalla completa).
 func Nueva(cli *api.Cast, v Vista, w fyne.Window) *App {
-	a := &App{cli: cli, w: w, v: v, lanzar: func(f func()) { go f() }, enLaInterfaz: fyne.Do}
+	a := &App{
+		cli: cli, w: w, v: v, lanzar: func(f func()) { go f() }, enLaInterfaz: fyne.Do,
+		tras: func(d time.Duration, f func()) { time.AfterFunc(d, f) },
+	}
 	// El buscador común de la suite (`md`, con lupa): el `sm` de 24 con letra de 12 era
 	// el único así de pequeño (auditoría del 2026-11-24).
 	a.buscador = ui.NuevoBuscador(v.Traduce("explore.search"))
@@ -458,14 +478,18 @@ func Nueva(cli *api.Cast, v Vista, w fyne.Window) *App {
 		}
 	}))
 	a.tituloAhora.AlCambiar(alVaciarse(a.pintarSiEmitir))
-	a.comentario = ui.NuevaEntrada(v.Traduce("comments.placeholder")).Con(tallaCampo())
-	a.comentario.AlTeclear = alIntro(a.comentar)
+	a.comentario = ui.NuevaAreaTexto(v.Traduce("comments.placeholder"))
+	a.comentario.Filas = 2
+	a.comentario.Con(tallaCampo())
+	a.comentario.AlAtajo = alCtrlIntro(a.comentar)
+	a.comentario.AlCambiar(a.acortarComentario)
 	a.busca = ui.NuevoBuscador(v.Traduce("comments.search")).Con(tallaCampo())
 	a.busca.AlCambiar(func(string) { a.filtrarComentarios() })
 	a.nota = ui.NuevaAreaTexto(v.Traduce("notes.placeholder"))
 	a.nota.Filas = 2
 	a.nota.Con(tallaCampo())
 	a.nota.AlCambiar(a.notaEscrita)
+	a.nota.AlAtajo = alCtrlIntro(a.ponerNota)
 	a.mensaje = ui.NuevaEntrada(v.Traduce("chat.placeholder")).Con(tallaCampo())
 	a.mensaje.AlTeclear = alIntro(a.enviarChat)
 	a.chatLista = container.NewVScroll(container.NewStack())
@@ -520,6 +544,20 @@ func alIntro(f func()) func(*fyne.KeyEvent) bool {
 			return true
 		}
 		return false
+	}
+}
+
+// alCtrlIntro dispara `f` con Ctrl/⌘+Intro en un campo de varias líneas, donde Intro a
+// secas es un salto de línea.
+func alCtrlIntro(f func()) func(fyne.Shortcut) bool {
+	return func(s fyne.Shortcut) bool {
+		c, es := s.(*desktop.CustomShortcut)
+		if !es || (c.KeyName != fyne.KeyReturn && c.KeyName != fyne.KeyEnter) ||
+			c.Modifier&(fyne.KeyModifierControl|fyne.KeyModifierSuper) == 0 {
+			return false
+		}
+		f()
+		return true
 	}
 }
 
@@ -587,7 +625,8 @@ func (a *App) Ir(r Ruta) {
 		a.pedirExplorar(false)
 	case RutaEmitir:
 		a.pedirEmitir()
-		a.pedirAparatos(a.pintarSiEmitir)
+		gen := a.gen
+		a.pedirAparatos(func() bool { return a.gen == gen }, a.pintarSiEmitir)
 		a.sondear(15*time.Second, a.dentro, a.pedirDirectos)
 	case RutaSubir:
 		a.pedirCuota()
@@ -670,8 +709,41 @@ func (a *App) sinSesion() Vista {
 	return v
 }
 
+// pantallaDeLaRuta es lo que se ve en la ruta actual y la sección del carril que le toca.
+func (a *App) pantallaDeLaRuta() (fyne.CanvasObject, Seccion) {
+	const ninguna = Seccion(255)
+	switch a.ruta {
+	case RutaInicio:
+		return a.pantallaInicio(), SecInicio
+	case RutaExplorar:
+		return a.pantallaExplorar(), SecExplorar
+	case RutaCanal:
+		return a.pantallaCanal(), ninguna
+	case RutaDesdeDrive:
+		return a.pantallaDesdeDrive(), SecSubir
+	case RutaVer:
+		return a.pantallaVer(), ninguna
+	case RutaSubir:
+		return a.pantallaSubir(), SecSubir
+	case RutaGestionar:
+		return a.pantallaGestionar(), ninguna
+	case RutaEmitir:
+		return a.pantallaEmitir(), SecEmitir
+	case RutaModeracion:
+		return a.pantallaModeracion(), SecModeracion
+	}
+	return nil, ninguna
+}
+
 // pintar rehace la pantalla de la ruta actual.
 func (a *App) pintar() {
+	// La primera rejilla ya debe corresponder a la ventana. Si nace con el
+	// ancho de escritorio, medirVentana la sustituye durante el primer gesto.
+	if a.w != nil {
+		if ancho := ui.AreaUtil(a.w.Canvas()).Width; ancho > 0 {
+			a.v.Ventana = ancho
+		}
+	}
 	a.v.Variante = varianteActual()
 	if a.visor != nil {
 		a.visor.ponerVariante(a.v.Variante)
@@ -682,34 +754,12 @@ func (a *App) pintar() {
 	if a.v.Teca != nil {
 		a.v.Teca.Olvidar()
 	}
-	var o fyne.CanvasObject
-	activa := Seccion(255)
-	switch a.ruta {
-	case RutaInicio:
-		o, activa = a.pantallaInicio(), SecInicio
-	case RutaExplorar:
-		o, activa = a.pantallaExplorar(), SecExplorar
-	case RutaCanal:
-		o = a.pantallaCanal()
-	case RutaDesdeDrive:
-		o, activa = a.pantallaDesdeDrive(), SecSubir
-	case RutaVer:
-		o = a.pantallaVer()
-	case RutaSubir:
-		o, activa = a.pantallaSubir(), SecSubir
-	case RutaGestionar:
-		o = a.pantallaGestionar()
-	case RutaEmitir:
-		o, activa = a.pantallaEmitir(), SecEmitir
-	case RutaModeracion:
-		o, activa = a.pantallaModeracion(), SecModeracion
-	}
+	o, activa := a.pantallaDeLaRuta()
 	conFab := (a.ruta == RutaInicio || a.ruta == RutaExplorar) && a.dentro()
 	if conFab {
 		o = ui.ConReservaFlotante(o) // que el «+» flotante no tape lo último
 	}
-	a.scroll.Content = container.New(&a.movil.hueco, o)
-	a.scroll.Refresh()
+	ui.Reponer(a.scroll, container.New(&a.movil.hueco, o))
 	refresco := ui.RefrescarAlTirar(a.scroll, &ui.RefrescoLista{
 		Arriba:     func() bool { return a.scroll.Offset.Y <= 0.5 },
 		Puede:      a.puedeRefrescarLista,
@@ -741,7 +791,9 @@ func (a *App) pintar() {
 		}
 		a.raiz.Objects = append(a.raiz.Objects, capa)
 	}
-	a.raiz.Objects = append(a.raiz.Objects, a.avisos)
+	if a.movil.ampliado == nil {
+		a.raiz.Objects = append(a.raiz.Objects, a.avisos)
+	}
 	a.raiz.Refresh()
 	a.actualizarEncendido()
 }
@@ -767,7 +819,7 @@ func (m *medirVentana) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	// La ventana es el contenido más el carril: lo que miden los cortes es la ventana.
 	ventana := t.Width
 	if a.w != nil {
-		ventana = a.w.Canvas().Size().Width
+		ventana = ui.AreaUtil(a.w.Canvas()).Width
 		a.orientacion(a.w.Canvas().Size())
 	}
 	if ventana <= 0 || ventana == a.v.Ventana {
@@ -1084,10 +1136,11 @@ func (a *App) abrir(x api.CastVideo) { a.AbrirVideo(x.ID) }
 // del reproductor (espacio o K, ←/→ 5 s, J/L 10 s, Inicio y Fin, 0–9, F, M), como la
 // web.
 func (a *App) tecla(e *fyne.KeyEvent) {
-	if a.ruta != RutaVer || (a.w != nil && a.w.Canvas().Overlays().Top() != nil) {
+	if a.ruta != RutaVer || a.tapado() {
 		return
 	}
-	r := a.deVer()
+	a.despertarMandos()
+	r := a.mando()
 	switch e.Name {
 	case fyne.KeySpace, fyne.KeyK:
 		if r != nil {
@@ -1122,7 +1175,7 @@ func (a *App) tecla(e *fyne.KeyEvent) {
 // irConTecla lleva el vídeo adonde manda la tecla (J/L, Inicio/Fin, 0–9); false si la
 // tecla no lleva a ningún sitio o no hay vídeo.
 func (a *App) irConTecla(k fyne.KeyName) bool {
-	r := a.deVer()
+	r := a.mando()
 	if r == nil {
 		return false
 	}
@@ -1133,8 +1186,10 @@ func (a *App) irConTecla(k fyne.KeyName) bool {
 	return ok
 }
 
+// pantallaCompleta es el botón y la F: en la página de un vídeo, el reproductor a toda la
+// pantalla (ampliado.go); en Gestionar, donde el vídeo es para elegir el póster, la ventana.
 func (a *App) pantallaCompleta() {
-	if a.Movil {
+	if a.Movil || a.ruta == RutaVer {
 		a.alternarAmpliado()
 		return
 	}
@@ -1149,6 +1204,9 @@ func (a *App) alternarSilencio() {
 		a.anotarGusto(func(g *Gustos) { g.Silencio = r.Silenciado() })
 	}
 	if a.visor != nil {
+		if a.visor.Directo {
+			a.silenciarDirecto()
+		}
 		a.visor.Rehacer()
 	}
 }
@@ -1214,6 +1272,7 @@ func (a *App) AbrirEnlace(u *url.URL) bool {
 	}
 	switch {
 	case (partes[0] == "watch" || partes[0] == "embed") && len(partes) > 1:
+		a.empieza, _ = InicioDeEnlace(u.Query().Get("t"))
 		a.AbrirVideo(partes[1])
 	case partes[0] == "manage" && len(partes) > 1:
 		a.AbrirGestionar(partes[1])
@@ -1279,6 +1338,7 @@ func (a *App) Recargar() {
 	a.pedirAbiertas()
 	switch a.ruta {
 	case RutaVer:
+		a.empieza = a.ver.inicio
 		a.AbrirVideo(a.ver.id)
 	case RutaGestionar:
 		a.AbrirGestionar(a.ges.id)

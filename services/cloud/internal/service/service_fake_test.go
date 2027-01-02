@@ -46,16 +46,18 @@ type fakeStore struct {
 	setInstallID  int64
 	setInstallErr error
 
-	build     domain.Build
-	buildErr  error
-	newBuild  *store.NewBuildRecord
-	dep       domain.Deployment
-	depErr    error
-	newDep    *store.NewDeploymentRecord
-	deps      []domain.Deployment
-	promote   domain.Deployment
-	promErr   error
-	cancelErr error
+	build         domain.Build
+	buildErr      error
+	newBuild      *store.NewBuildRecord
+	dep           domain.Deployment
+	depErr        error
+	activeProd    domain.Deployment
+	activeProdErr error
+	newDep        *store.NewDeploymentRecord
+	deps          []domain.Deployment
+	promote       domain.Deployment
+	promErr       error
+	cancelErr     error
 	// Cancelación de la compilación asociada al despliegue.
 	canceledBuild  *uuid.UUID
 	cancelBuildErr error
@@ -243,6 +245,16 @@ func (f *fakeStore) GetActivePreview(_ context.Context, _ uuid.UUID, pr int) (do
 		}
 	}
 	return domain.Deployment{}, domain.ErrNotFound
+}
+
+func (f *fakeStore) GetActiveProduction(_ context.Context, _ uuid.UUID) (domain.Deployment, error) {
+	if f.activeProdErr != nil {
+		return domain.Deployment{}, f.activeProdErr
+	}
+	if f.activeProd.ID == uuid.Nil {
+		return domain.Deployment{}, domain.ErrNotFound
+	}
+	return f.activeProd, nil
 }
 
 func (f *fakeStore) Promote(context.Context, uuid.UUID) (domain.Deployment, error) {
@@ -536,10 +548,11 @@ func (f *fakeStore) ClearDeployFreeze(context.Context, uuid.UUID) (bool, error) 
 
 var _ dataStore = (*fakeStore)(nil)
 
-// capturePub captura los eventos publicados (tipos de evento).
+// capturePub captura los eventos publicados (tipos y eventos completos).
 type capturePub struct {
-	types []string
-	err   error
+	types  []string
+	events []events.Event
+	err    error
 }
 
 func (c *capturePub) Publish(_ context.Context, ev events.Event) error {
@@ -547,6 +560,7 @@ func (c *capturePub) Publish(_ context.Context, ev events.Event) error {
 		return c.err
 	}
 	c.types = append(c.types, ev.Type)
+	c.events = append(c.events, ev)
 	return nil
 }
 

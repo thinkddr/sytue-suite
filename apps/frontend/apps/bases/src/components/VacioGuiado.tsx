@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  *
  * Un estado vacío de la base con su paso siguiente: el `EmptyState` de @sytue/ui con
- * las acciones que `vacioDe` concede al rol. La primera va como botón principal y la
- * segunda al lado, en secundario (Crear tabla · Importar CSV).
+ * las acciones que `vacioDe` concede al rol. La primera va como botón principal y las
+ * demás al lado, en secundario (Crear tabla · Importar CSV · Obtener datos).
  */
 import type { JSX } from 'preact';
 import { Button, EmptyState, Icon, type IconName } from '@sytue/ui';
@@ -14,6 +14,7 @@ import type { AccionVacio, Vacio } from '../lib/vacios.js';
 const ROTULO: Record<AccionVacio, BasesMessageKey> = {
   crearTabla: 'table.add',
   importarCsv: 'import.open',
+  obtenerDatos: 'data.get',
   anadirCampo: 'field.add',
   anadirRegistro: 'grid.addRecord',
   verTodos: 'grid.showAll',
@@ -22,6 +23,7 @@ const ROTULO: Record<AccionVacio, BasesMessageKey> = {
 const ICONO: Record<AccionVacio, IconName | null> = {
   crearTabla: 'plus',
   importarCsv: 'upload',
+  obtenerDatos: 'database',
   anadirCampo: 'plus',
   anadirRegistro: 'plus',
   verTodos: null,
@@ -60,7 +62,7 @@ export function VacioGuiado({ t, vacio, acciones, compact }: VacioGuiadoProps): 
       description={t(vacio.descripcion)}
       compact={compact ?? false}
       {...(botones[0] ? { action: botones[0] } : {})}
-      {...(botones[1] ? { secondaryAction: botones[1] } : {})}
+      {...(botones[1] ? { secondaryAction: <>{botones.slice(1)}</> } : {})}
     />
   );
 }

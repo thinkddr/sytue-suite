@@ -205,5 +205,5 @@ func TestPegarUnDocumentoComoElNavegador(t *testing.T) {
 
 	d = editar(t, `<div class="task-row"><input type="checkbox"/> <span>comprar</span></div>`)
 	d.InsertarDocumento(Pos{0, 8}, Leer("<b>pan</b>"))
-	quiero(t, d, `<div class="task-row"><input type="checkbox"/> <span>comprar</span><b><span>pan</span></b></div>`)
+	quiero(t, d, `<div class="task-row"><input type="checkbox"/> <span>comprar<b>pan</b></span></div>`)
 }

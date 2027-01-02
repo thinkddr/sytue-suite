@@ -1,0 +1,22 @@
+Fotografiile dvs. și un editor de imagini nedistructiv complet, fără a părăsi Europa.
+
+• Cronologie pe zi, lună sau an, albume, comparare alăturată și galerie criptată end-to-end.
+• Straturi nedistructive, grupuri, măști, moduri de amestec, efecte de strat, ajustări și filtre live.
+• Retușare completă, Liquify, pictură cu pensule proprii și ABR, deformare pe plasă, proiecție 360° și stilou vectorial.
+• Fiecare editare este o rețetă: originalul din Drive nu este atins, cu istoric ramificat și instantanee.
+• Originalele stau în Sytue Drive, datele EXIF se citesc local, fotografiile și albumele criptate end-to-end funcționează firesc, iar exportul rulează la rezoluție completă.
+• Stivă completă de straturi: grupuri imbricate, măști de tăiere, opacitate, toate modurile de amestec, intervale tonale, blocare, legare, etichete de culoare, căutare, izolare, stări și 10 efecte de strat.
+• Selecții complete: cadre, lasou liber/poligonal/magnetic, baghetă magică, pensulă de selecție, selecție de subiect și obiect pe dispozitiv, după culoare, lumină, canal sau strat, pensulă de rafinare, salvare și export.
+• Măști nedistructive: pensulă, gradienți multipunct, luminozitate, culoare, canal, bandă de frecvență, formă de strat și măști compuse — mobile, rotibile și rafinabile.
+• Ajustări de lumină și culoare: expunere, niveluri, curbe, HSL pe culoare, recolorare, mixer de canale, culoare selectivă, hartă de gradient, tonare divizată, punct gri, corecție obiectiv, hartă de normale, presetări și LUT 3D (import/export .cube, .3dl, .csp, .look).
+• Filtre live: estompare gaussiană, mediană, bilaterală, punctuală și de profunzime, claritate, detaliu și zgomot, praf și zgârieturi, eliminarea modelelor spectrale, iluminare, relief, semiton, distorsionare, Voronoi, deplasare și ecuații proprii.
+• Retușare completă: umplere după conținut pe dispozitiv, eliminarea petelor, petic, clonare și vindecare (cu scalare, rotire, oglindire sau altă fotografie), întindere, luminare/întunecare tonală, ochi roșii, straturi de retuș și separare de frecvențe.
+• Liquify pe plasă: împingere, umflare, strângere, vârtej, turbulență, clonare, reconstrucție și înghețare de zone, cu intensitate și profil de pensulă configurabile.
+• Straturi de pictură cu 32 de pensule integrate, pensulă pixel, pensulă de amestec lumină sau pigmenți, înlocuire de culoare, umplere, radiere de fundal și culoare, pensulă de anulare, simetrie, stabilizator și culori duble.
+• Editor și categorii de pensule proprii: creați pensule de la zero, dintr-o imagine sau selecție, importați/exportați pachete .abr și desenați cu presiune, radieră și dublă atingere pe Apple Pencil, S Pen și creioane digitale.
+• Redimensionare imagine (7 algoritmi de reeșantionare, inclusiv xBR și EPX pentru pixel art, cu DPI) și pânză; decupare la dimensiune exactă, raport, selecție sau în afara cadrului cu ghidaje, dezvăluire și îndreptare după linie.
+• Straturi nedistructive de geometrie: deformare pe plasă Bézier, perspectivă cu unul și două planuri, puncte de ancoră și proiecție live pentru editarea directă a suprafețelor înclinate sau a fotografiilor 360°.
+• 25 de forme vectoriale parametrice cu dimensiuni editabile, coduri QR vii, umpleri și contururi solide sau cu gradient, linii punctate, capete, săgeți, profile de presiune și blocuri de text.
+• Instrumentul Stilou și editarea nodurilor Bézier (ascuțite, netede și automate), plus forme compuse nedistructive și operații booleene (adunare, scădere, intersecție, excludere, divizare și unire).
+
+Criptare în tranzit (TLS 1.3). Infrastructura Sytue se află în UE. Locația serviciilor externe depinde de furnizorul lor.

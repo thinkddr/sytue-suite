@@ -397,10 +397,12 @@ func (p *Pantalla) opcionesDeComentarios(cuales []int, suyos []AnotacionLeida, c
 			}
 		})
 	}
-	cambiar := func(cambio map[string]any) {
-		if !p.Trabajando {
-			p.cambiarComentarios(cuales, []map[string]any{cambio}, nil)
+	cambiar := func(cambio map[string]any, hecho func(bool)) {
+		if p.Trabajando {
+			responder(hecho, false)
+			return
 		}
+		p.cambiarComentarios(cuales, []map[string]any{cambio}, hecho)
 	}
 	var fila []fyne.CanvasObject
 	if len(suyos) == 1 {
@@ -448,13 +450,13 @@ func (p *Pantalla) botonDeAgrupar(cuales []int, accion func(clave, tinta string,
 
 // pinturaDeComentarios son sus colores y su grosor: de varios, lo que tienen todos y como lo
 // tienen todos.
-func (p *Pantalla) pinturaDeComentarios(suyos []AnotacionLeida, cambiar func(map[string]any)) []fyne.CanvasObject {
+func (p *Pantalla) pinturaDeComentarios(suyos []AnotacionLeida, cambiar func(map[string]any, func(bool))) []fyne.CanvasObject {
 	alguno := func(f func(AnotacionLeida) bool) bool { return slices.ContainsFunc(suyos, f) }
 	var fila []fyne.CanvasObject
 	if !alguno(func(a AnotacionLeida) bool { return a.Tipo == "Stamp" }) {
 		for _, c := range ColoresAnotacion {
 			rgb := ColorARGB(c.Hex)
-			m := ui.NuevaMuestraColor(color.NRGBA{R: uint8(math.Round(rgb[0] * 255)), G: uint8(math.Round(rgb[1] * 255)), B: uint8(math.Round(rgb[2] * 255)), A: 255}, p.t(c.Clave), func() { cambiar(map[string]any{"color": rgb}) })
+			m := ui.NuevaMuestraColor(color.NRGBA{R: uint8(math.Round(rgb[0] * 255)), G: uint8(math.Round(rgb[1] * 255)), B: uint8(math.Round(rgb[2] * 255)), A: 255}, p.t(c.Clave), func() { cambiar(map[string]any{"color": rgb}, nil) })
 			m.Lado, m.Elegida = ladoMuestraBarra, !alguno(func(a AnotacionLeida) bool { return a.Color == nil || !mismoColor(*a.Color, rgb) })
 			var o fyne.CanvasObject = m
 			if ui.EsTactil() {
@@ -481,8 +483,8 @@ func enCajaDeOpciones(fila ...fyne.CanvasObject) fyne.CanvasObject {
 		container.New(ui.Margen{Izq: tema.Espacio(2), Arr: tema.Espacio(1), Der: tema.Espacio(2), Abj: tema.Espacio(1)}, container.New(filaCentrada{hueco: tema.Espacio(1)}, fila...)))...)
 }
 
-// selectorDeGrosor enseña ese; con cero, ninguno.
-func (p *Pantalla) selectorDeGrosor(actual float64, cambiar func(map[string]any)) fyne.CanvasObject {
+// selectorDeGrosor enseña ese; con cero, ninguno. Si falla el guardado vuelve al valor anterior.
+func (p *Pantalla) selectorDeGrosor(actual float64, cambiar func(map[string]any, func(bool))) fyne.CanvasObject {
 	valores := slices.Clone(grosoresDeComentario)
 	if actual > 0 && !slices.Contains(valores, actual) {
 		valores = append(valores, actual)
@@ -492,8 +494,17 @@ func (p *Pantalla) selectorDeGrosor(actual float64, cambiar func(map[string]any)
 	for i, g := range valores {
 		textos[i] = strconv.FormatFloat(math.Round(g*10)/10, 'f', -1, 64)
 	}
-	s := ui.NuevoSelector(textos, func(k int) { cambiar(map[string]any{"grosor": valores[k]}) })
-	s.Elegida, s.Propio = slices.Index(valores, actual), selectorPequeno()
+	anterior := slices.Index(valores, actual)
+	var s *ui.Selector
+	s = ui.NuevoSelector(textos, func(k int) {
+		cambiar(map[string]any{"grosor": valores[k]}, func(bien bool) {
+			if !bien {
+				s.Elegida = anterior
+				s.Refresh()
+			}
+		})
+	})
+	s.Elegida, s.Propio, s.Rotulo = anterior, selectorPequeno(), p.t("pdf.thickness")
 	return s
 }
 

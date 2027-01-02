@@ -20,6 +20,7 @@ import (
 // solo él ve y concede, y solo a quien lo pidió; conceder pasa a Ben de `read` a
 // `send`, y la lista de buzones deja de decir que lo tiene pedido.
 func TestPedirYConcederAccesoAUnBuzonCompartido(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

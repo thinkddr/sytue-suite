@@ -164,22 +164,33 @@ func (b *BotonArchivo) Menu() *ui.Menu {
 	m.Rotulo = b.Rotulo
 	m.Ancla = b.ancla
 	m.Separacion = tema.Espacio(1)
-	// `w-max max-w-[min(360px,90vw)] min-w-[220px]`, usando el panel común.
-	m.Ancho = min(ui.MedidaMenu(m, fyne.Size{}).Width, 360)
-	if lienzo := fyne.CurrentApp().Driver().CanvasForObject(b); lienzo != nil {
-		m.Ancho = max(ui.MinAnchoMenu, min(m.Ancho, lienzo.Size().Width*0.9))
-	}
+	b.ajustarAncho(m)
 	return m
 }
 
-// descargasLocales son las que se escriben en el dispositivo, que Ribbon.tsx pone tras
-// OFFICE_EXPORTS: el CSV de la hoja activa (Calcus), las notas del orador (Diapos) y el
-// texto sin formato (Docus). No se
-// apagan sin red: no la necesitan.
+// ajustarAncho es `w-max max-w-[min(360px,90vw)] min-w-[220px]`, usando el panel común. Mide
+// el propio menú: un segundo [ui.NuevoMenu] con los mismos elementos se los quedaría, y ni
+// Escape ni elegir uno cerrarían este.
+func (b *BotonArchivo) ajustarAncho(m *ui.Menu) {
+	m.Ancho = 0
+	ancho := min(ui.MedidaMenu(m, fyne.Size{}).Width, 360)
+	if lienzo := fyne.CurrentApp().Driver().CanvasForObject(b); lienzo != nil {
+		ancho = max(ui.MinAnchoMenu, min(ancho, ui.AreaUtil(lienzo).Width*0.9))
+	}
+	m.Ancho = ancho
+}
+
+// descargasLocales son las propias de cada producto, que Ribbon.tsx pone tras OFFICE_EXPORTS:
+// «Imprimir la presentación» (Diapos) y las que se escriben en el dispositivo —el CSV de la hoja
+// activa (Calcus), las notas del orador (Diapos) y el texto sin formato (Docus)—, que no se apagan
+// sin red: no la necesitan.
 func (b *BotonArchivo) descargasLocales(item func(string, bool, func(), ...i18n.Vars) *ui.ElementoMenu) []fyne.CanvasObject {
 	var out []fyne.CanvasObject
 	if b.ctx.DescargarCSV != nil {
 		out = append(out, item("file.downloadCsv", false, b.ctx.DescargarCSV))
+	}
+	if b.ctx.Tipo == Presentacion && b.ctx.Imprimir != nil {
+		out = append(out, item("slides.print", b.ctx.SinRed || b.ctx.Exportando != "", b.ctx.Imprimir))
 	}
 	if b.ctx.DescargarNotas != nil {
 		out = append(out, item("file.downloadNotes", false, b.ctx.DescargarNotas))
@@ -197,6 +208,7 @@ func (b *BotonArchivo) abrir() {
 	}
 	b.menu = b.Menu()
 	b.menu.Mostrar(b)
+	b.ponerPlantillaOrg(b.menu)
 	b.Refresh()
 }
 

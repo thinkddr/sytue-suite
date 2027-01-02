@@ -25,6 +25,7 @@ import (
 // La puerta sin sesión del directorio (reconstrucción de menciones de Docs): con su
 // secreto propio, solo la organización que se pide, y sin montar si no hay secreto.
 func TestDirectorioInterno(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	cierre := peticiones.DirectorioInternoCierre
 	peticiones.DirectorioInternoCierre = time.Now().Add(time.Hour)

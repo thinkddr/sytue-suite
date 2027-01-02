@@ -6,6 +6,7 @@ package store
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -104,13 +105,16 @@ func (s *Store) leerAutoridad(ctx context.Context, subject, product string) (lec
 	}
 	var out lecturaAutoridad
 	err := s.conAutoridad(ctx, subject, product, espejoOpcional, func(ctx context.Context, tx pgx.Tx, current storage.Scope) error {
-		var err error
+		var (
+			updatedAt time.Time
+			err       error
+		)
 		out.scope = current
-		out.matrix, err = matrixAuthorityTx(ctx, tx, current)
+		out.matrix, updatedAt, err = readMatrixAuthorityTx(ctx, tx, current, false)
 		if err != nil || s.clavesBoveda == nil {
 			return err
 		}
-		out.traspaso, err = traspasoTx(ctx, tx, current)
+		out.traspaso, err = traspasoConFechaTx(ctx, tx, current, updatedAt)
 		return err
 	})
 	return out, err

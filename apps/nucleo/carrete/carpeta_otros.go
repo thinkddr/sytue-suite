@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 Daniel Delgado Ramos
 
-//go:build !android && !windows && !linux && !(darwin && cgo)
+//go:build !android && !windows && !linux && !(darwin && cgo && !conjunto)
 
 package carrete
 
@@ -11,5 +11,5 @@ func carpetasGaleria() ([]string, error) {
 	return []string{r}, err
 }
 
-// redMedida: sin cgo, macOS no lo dice.
+// redMedida: sin cgo, o en un conjunto (carrete_apple.go), macOS e iOS no lo dicen.
 func redMedida() bool { return false }

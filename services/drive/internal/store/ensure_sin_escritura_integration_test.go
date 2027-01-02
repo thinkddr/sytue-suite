@@ -39,6 +39,7 @@ func xminCuota(ctx context.Context, t *testing.T, h *pgtest.Harness, slug string
 }
 
 func TestEnsureQuotaNoEscribeCuandoYaExiste(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -89,6 +90,7 @@ func xminRaiz(ctx context.Context, t *testing.T, h *pgtest.Harness, slug string)
 // Se vigilan las DOS filas, cuota y raíz, porque ahora las toca la misma
 // transacción y una escritura en cualquiera de ellas bloquearía igual.
 func TestEnsureBaseNoEscribeCuandoYaExiste(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -123,6 +125,7 @@ func TestEnsureBaseNoEscribeCuandoYaExiste(t *testing.T) {
 // Y lo que devuelve tiene que ser lo MISMO que devolvían las dos por separado:
 // el objetivo era ahorrar una transacción, no cambiar la respuesta.
 func TestEnsureBaseCoincideConLasDosPorSeparado(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -154,6 +157,7 @@ func TestEnsureBaseCoincideConLasDosPorSeparado(t *testing.T) {
 // Drive— y, si no cambia, sigue sin escribirse nada: es la misma garantía de
 // arriba con la puerta de escritura abierta solo para el caso que la necesita.
 func TestEnsureBaseFijaLaCuotaSoloCuandoCambia(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("personal")

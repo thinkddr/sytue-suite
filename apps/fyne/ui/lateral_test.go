@@ -31,7 +31,7 @@ import (
 //
 //	alto 33,25 · ancho 231 · padding 7px 8.75px · radio 6 · fuente 12,25/19,25 peso 500
 //
-// El ancho útil ganó un píxel con la forma Carril: el menú ya no lleva filete a la
+// El ancho útil ganó un píxel el 2026-10-05: el menú ya no lleva filete a la
 // derecha (Sidebar.tsx), así que son los 260 menos el canalón de los dos lados.
 const (
 	altoFilaWeb  = 38
@@ -134,7 +134,7 @@ func TestLaFilaActivaLlevaLaBarraDeSenal(t *testing.T) {
 		t.Errorf("la barra de señal empieza en x=%d y `left-0` es el borde de la fila", x0)
 	}
 	if ancho := float32(x1-x0+1) / escala; ancho != AnchoSenal() || ancho != 3 {
-		t.Errorf("la barra mide %v de ancho y en Carril `w-[var(--sytue-nav-indicator)]` son 3 (%v)", ancho, AnchoSenal())
+		t.Errorf("la barra mide %v de ancho y `w-[var(--sytue-nav-indicator)]` son 3 (%v)", ancho, AnchoSenal())
 	}
 	// Un píxel de CSS de margen y no medio: la barra es `rounded-full` y las esquinas
 	// redondeadas de Fyne SÍ llevan antialias (los lados rectos no), así que sus filas
@@ -780,5 +780,68 @@ func TestElBotonDeIconoDelCarrilLlevaElRellenoAmbar(t *testing.T) {
 	}
 	if hay(pintar("text")) {
 		t.Error("fuera del carril el glifo también sale con el relleno ámbar")
+	}
+}
+
+// TestElIconoDelCarrilNaceConLaTintaDeSuRotulo: atenuado en reposo desde el primer pintado.
+//
+// VISTO EN ROJO (2026-12-28, con el recorrido): cada vez que el carril se rehacía, sus
+// iconos salían encendidos hasta pasar el ratón por encima o cambiar de sitio.
+func TestElIconoDelCarrilNaceConLaTintaDeSuRotulo(t *testing.T) {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	d := iconos.Trazo(iconos.Papelera, 18, "sidebar-fg", v)
+	f := NuevaFilaLateral("Recibidos", d.Objeto(), nil)
+	test.WidgetRenderer(f)
+	if _, quiero := f.colores(v); d.Tinta() != quiero {
+		t.Errorf("el icono recién puesto va en %v y su rótulo en %v", d.Tinta(), quiero)
+	}
+}
+
+// TestElPuntoDeEtiquetaLlevaAro: `ring-[1.5px] ring-sidebar-fg`. Un punto del tono del
+// carril se perdía sobre él. VISTO EN ROJO: el punto pelado, sin nada alrededor.
+func TestElPuntoDeEtiquetaLlevaAro(t *testing.T) {
+	f := NuevaFilaLateral("Facturas", nil, nil)
+	f.Punto = color.NRGBA{R: 224, G: 106, B: 54, A: 255}
+	f.Resize(fyne.NewSize(anchoUtilWeb, MedidaFilaLateral(f).Height))
+	r := test.WidgetRenderer(f).(*filaRenderer)
+	if r.aroPunto == nil || r.aroPunto.Size().Width != 13 || r.aroPunto.Position() != r.punto.Position().SubtractXY(1.5, 1.5) {
+		t.Fatalf("el aro del punto no rodea al punto: %+v", r.aroPunto)
+	}
+	if quiero := tema.Color("sidebar-fg", tema.Claro); r.aroPunto.FillColor != quiero {
+		t.Errorf("el aro es %v y tenía que ser `sidebar-fg`", r.aroPunto.FillColor)
+	}
+}
+
+// TestLaFilaActivaSeAsientaSobreElPapel: `.sytue-nav-current` de appearance.css, solo en
+// cromo «papel» y sin el foco: filete de 1 px por fuera y `shadow-xs`. El color, escrito a
+// mano: rgba(15, 29, 32, .09) sobre el gris del carril (234, 236, 237), que en la captura
+// de Chromium es (213-214, 217, 218) con la sombra encima.
+//
+// VISTO EN ROJO: un recorte blanco plano sobre el gris.
+func TestLaFilaActivaSeAsientaSobreElPapel(t *testing.T) {
+	tema.ElegirCromo(tema.CromoPapel)
+	t.Cleanup(func() { tema.ElegirCromo("") })
+	f := NuevaFilaLateral("Recibidos", nil, nil)
+	f.Activa = true
+	f.Resize(fyne.NewSize(anchoUtilWeb, MedidaFilaLateral(f).Height))
+	r := test.WidgetRenderer(f).(*filaRenderer)
+	if r.filete == nil || !r.filete.Visible() || !r.contacto.Objeto().Visible() {
+		t.Fatal("la fila activa no lleva ni filete ni sombra en «papel»")
+	}
+	if r.filete.Position() != fyne.NewPos(-1, -1) || r.filete.Size() != f.Size().AddWidthHeight(2, 2) {
+		t.Errorf("el filete va en %v con %v: tenía que rodear la fila con 1 px", r.filete.Position(), r.filete.Size())
+	}
+	if got := r.filete.FillColor.(color.NRGBA); !cercaDe(got, color.NRGBA{214, 217, 219, 255}, 1) {
+		t.Errorf("el filete es %v y tenía que componerse sobre el carril", got)
+	}
+	f.FocusGained()
+	if r.filete.Visible() || r.contacto.Objeto().Visible() {
+		t.Error("con el foco va el aro, no el filete")
+	}
+	f.FocusLost()
+	tema.ElegirCromo("")
+	f.Refresh()
+	if r.filete.Visible() {
+		t.Error("fuera de «papel» la fila activa no lleva filete")
 	}
 }

@@ -8,7 +8,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"net/http"
 	"net/url"
 	"strings"
 	"sync"
@@ -66,11 +65,15 @@ type App struct {
 	EnlacePublico func(token string) string
 	// Directorio resuelve a quién se comparte (ver editor.Compartir.Dir).
 	Directorio *api.Directorio
+	// Llamadas es «Llamar desde el documento»; nil, sin él.
+	Llamadas *editor.Llamadas
 	// carpeta es dónde se dejan las descargas; las pruebas la cambian por una temporal.
 	carpeta func() (string, error)
 	// AlTitulo avisa del título de la ventana: el del documento abierto, o vacío en la
 	// portada.
 	AlTitulo func(string)
+	// ElegirImagen es el selector del sistema con el que se inserta una imagen en la hoja.
+	ElegirImagen editor.SelectorImagen
 	// IA es la consulta a Sytue AI del relleno con IA. nil: el botón no sale.
 	IA ConsultaIA
 	// Reclamos dice quién ha entrado: su `sub` desbloquea las celdas de sus rangos
@@ -99,6 +102,8 @@ type abierto struct {
 	cambios, guardados uint64
 	// tit manda el título nuevo, tras su pausa o al salir.
 	tit editor.Renombrado
+	// vistas guarda las vistas de filtro personales, aparte del libro (vistas_filtro.go).
+	vistas vistasAbiertas
 	// cola son fotos del libro que van cada una en SU guardado, en orden y antes que lo
 	// que haya después: las de un cambio de estructura y lo pendiente de antes de él
 	// (`aparte`). ultimo es lo último que salió o entró en la cola, para no repetirlo.
@@ -180,12 +185,36 @@ func (a *App) titulo(s string) {
 
 // Volver cierra el documento y enseña la portada, con la lista al día.
 func (a *App) Volver() {
+	ab := a.abierto
 	a.soltar()
 	a.abierto = nil
-	editor.DejarDeEscucharRol()
+	if ab != nil {
+		editor.DejarDeEscucharRolDe(ab.ctx)
+	}
 	a.mostrar(a.portada.Objeto())
 	a.titulo("")
 	a.portada.Cargar()
+}
+
+// Desconectar detiene escuchas y autoguardados al desmontar la cuenta o cerrar la vista.
+func (a *App) Desconectar() {
+	if ab := a.abierto; ab != nil {
+		if ab.auto != nil {
+			ab.auto.Parar()
+		}
+		editor.DejarDeEscucharRolDe(ab.ctx)
+	}
+}
+
+// DocumentoAbierto devuelve el id, el título y el volcado pendiente de la hoja abierta.
+func (a *App) DocumentoAbierto() (id, titulo string, guardar func() error) {
+	fyne.DoAndWait(func() {
+		if ab := a.abierto; ab != nil {
+			id, titulo = ab.id, ab.ctx.Titulo
+			guardar = a.guardarAntes(ab)
+		}
+	})
+	return id, titulo, guardar
 }
 
 // soltar deja el libro abierto con lo último guardándose, la celda a medias y el título incluidos:
@@ -203,8 +232,18 @@ func (a *App) editorDe(id, titulo string) *abierto {
 	ctx := &editor.Contexto{Tipo: editor.Hoja, Titulo: titulo, Estado: editor.Cargando, Zoom: 100, T: a.T}
 	libro := NuevoLibroCon([]string{a.T0("sheet.defaultName", i18n.Vars{"n": 1})}, 0)
 	lz := NuevoLienzo(libro)
-	lz.T, lz.IA = a.T, a.IA
+	lz.T, lz.IA, lz.Externos, lz.ElegirImagen = a.T, a.IA, a.Svc, a.ElegirImagen
 	lz.AlAviso = func(tono ui.TonoAviso, t, d string) { a.avisos.Notificar(ui.NuevoAviso(tono, t, d)) }
+	if a.Directorio != nil && id != "" {
+		lz.PersonaPorCorreo = func(correo string, listo func(api.Persona, bool)) {
+			a.lanzar(func() {
+				c, cancelar := context.WithTimeout(context.Background(), a.Plazo)
+				defer cancelar()
+				p, err := a.Directorio.PorCorreo(c, correo)
+				fyne.Do(func() { listo(p, err == nil && p.ID != "") })
+			})
+		}
+	}
 	ctx.Lienzo = lz
 	delLienzo := panelesDe(lz, a.T) // «Buscar» en las celdas de la hoja
 	// «Nuevo hoja de cálculo» es el alta en blanco de la portada, y «Abrir un archivo»,
@@ -255,7 +294,7 @@ func (a *App) panelComentarios(ab *abierto) fyne.CanvasObject {
 		lz := ab.lz
 		ab.comentarios = editor.NuevosComentarios(editor.FuenteComentarios{
 			T: a.t, Loc: a.portada.Loc, Svc: a.Svc, ID: ab.id, Lanzar: a.lanzar, Plazo: a.Plazo,
-			Avisos: a.avisos, SinRed: func() bool { return ab.ctx.SinRed },
+			Avisos: a.avisos, SinRed: func() bool { return ab.ctx.SinRed }, Dir: a.Directorio,
 			Celda: func(x api.AnclaCelda) string {
 				ref := lz.Libro.RefDeAncla(x)
 				if ref == "" || a.T == nil {
@@ -274,23 +313,17 @@ func (a *App) panelComentarios(ab *abierto) fyne.CanvasObject {
 // comentar crea un hilo nuevo con ese cuerpo, pegado a la celda del ancla, y abre el panel
 // para verlo.
 func (a *App) comentar(ab *abierto, cuerpo string, celda api.AnclaCelda) {
-	a.lanzar(func() {
-		c, cancelar := context.WithTimeout(context.Background(), a.Plazo)
-		defer cancelar()
+	a.nuevoComentario(ab).Mandar(func(c context.Context) error {
 		_, err := a.Svc.CreateCellComment(c, ab.id, cuerpo, celda)
-		fyne.Do(func() {
-			if err != nil {
-				a.avisos.Notificar(ui.NuevoAviso(ui.AvisoPeligro, a.t("comments.addError"), ""))
-				return
-			}
-			a.avisos.Notificar(ui.NuevoAviso(ui.AvisoExito, a.t("comments.added"), ""))
-			ab.ctx.Panel = editor.PanelComentarios
-			ab.marco.Recomponer()
-			if ab.comentarios != nil {
-				ab.comentarios.Recargar() // y con la lista, la marca de la celda
-			}
-		})
-	})
+		return err
+	}, nil)
+}
+
+func (a *App) nuevoComentario(ab *abierto) editor.NuevoComentario {
+	return editor.NuevoComentario{
+		Ctx: ab.ctx, Avisos: a.avisos, Lanzar: a.lanzar, Plazo: a.Plazo,
+		Recomponer: ab.marco.Recomponer, Panel: func() *editor.Comentarios { return ab.comentarios },
+	}
 }
 
 // PonerAbrir engancha «Abrir un archivo» —el del menú Archivo y el de la portada— con lo
@@ -346,11 +379,15 @@ func (a *App) archivo(ab *abierto, escribe bool) {
 		srv.GuardarLocal(nombreCSV(api.NombreDescarga(ctx.Titulo), ab.lz.Libro.Hoja()), ab.lz.Libro.CSV())
 	}
 	ctx.Imprimir = func() { a.exportar(ab, editor.FormatoImprimir) }
+	ab.lz.AlImprimirSeleccion = func(que model.SeleccionImpresa) { a.imprimirSeleccion(ab, que) }
 	ctx.Versiones = func(listo func([]api.DocVersion)) { srv.Versiones(ab.id, listo) }
 	// «Hacer una copia», con cualquier papel, como la web: guarda lo pendiente y la abre.
 	ctx.HacerCopia = func(listo func()) {
 		srv.HacerCopia(api.Document{ID: ab.id, Kind: api.DocSheet, Title: ctx.Titulo}, a.guardarAntes(ab),
 			func(d api.Document) { a.AbrirID(d.ID, d.Title) }, listo)
+	}
+	ctx.PlantillaOrg = &editor.PlantillaOrg{
+		Servicio: srv, ID: ab.id, Idioma: string(a.portada.Loc), Antes: func() func() error { return a.guardarAntes(ab) },
 	}
 	a.Fichero.Enganchar(ctx, ab.id, func() func() error { return a.guardarAntes(ab) })
 	if escribe {
@@ -364,6 +401,7 @@ func (a *App) archivo(ab *abierto, escribe bool) {
 			srv.RestaurarVersion(ab.id, v, func() { a.lanzar(func() { a.cargar(ab) }) })
 		}
 	}
+	a.Llamadas.Enganchar(ctx, ab.id, func() bool { return a.abierto == ab })
 	if a.EnlaceDoc != nil {
 		ctx.Compartir = func(desde fyne.CanvasObject) { a.panelCompartir(ab.id, ctx.Titulo).Mostrar(desde) }
 	}
@@ -375,14 +413,14 @@ func (a *App) panelCompartir(id, titulo string) *editor.Compartir {
 	return &editor.Compartir{
 		T: a.T, Svc: a.Svc, ID: id, Titulo: titulo,
 		Enlace: a.EnlaceDoc(id), EnlacePublico: a.EnlacePublico,
-		Avisos: a.avisos, Lanzar: a.lanzar, Plazo: a.Plazo, Dir: a.Directorio,
+		Avisos: a.avisos, Lanzar: a.lanzar, Plazo: a.Plazo, Dir: a.Directorio, Idioma: a.portada.Loc,
 	}
 }
 
 // servicio son las acciones compartidas de los editores, con la pila de avisos de aquí.
 func (a *App) servicio() editor.Servicio {
 	return editor.Servicio{
-		Svc: a.Svc, Plazo: a.Plazo, T: a.T, Lanzar: a.lanzar, Carpeta: a.carpeta,
+		Svc: a.Svc, Dir: a.Directorio, Plazo: a.Plazo, T: a.T, Lanzar: a.lanzar, Carpeta: a.carpeta,
 		Avisar: func(tono ui.TonoAviso, titulo string) { a.avisos.Notificar(ui.NuevoAviso(tono, titulo, "")) },
 	}
 }
@@ -417,20 +455,23 @@ func (ab *abierto) sinGuardar() uint64 {
 // ID, Debe y Volcar son [editor.PorGuardar].
 func (ab *abierto) ID() string { return ab.id }
 
-// Debe suma lo del libro y lo del título.
-func (ab *abierto) Debe() uint64 { return ab.sinGuardar() + ab.tit.Debe() }
+// Debe suma lo del libro, lo del título y lo de las vistas de filtro.
+func (ab *abierto) Debe() uint64 { return ab.sinGuardar() + ab.tit.Debe() + ab.debeVistas() }
 
-// Volcar guarda el libro y el título.
+// Volcar guarda el libro, el título y las vistas de filtro.
 func (ab *abierto) Volcar() error {
-	var auto *editor.Autoguardado
+	var autos []*editor.Autoguardado
 	fyne.DoAndWait(func() {
 		if ab.sinGuardar() > 0 {
-			auto = ab.auto
+			autos = append(autos, ab.auto)
+		}
+		if ab.debeVistas() > 0 {
+			autos = append(autos, ab.vistas.auto)
 		}
 	})
 	var err error
-	if auto != nil {
-		err = auto.Volcar()
+	for _, auto := range autos {
+		err = errors.Join(err, auto.Volcar())
 	}
 	return errors.Join(err, ab.tit.Volcar())
 }
@@ -458,6 +499,22 @@ func (a *App) exportarCon(ab *abierto, formato string, plantilla bool) {
 	descargar(ab.id, ab.ctx.Titulo, editor.Hoja, formato, antes, func() {
 		ab.ctx.Exportando = ""
 		ab.marco.Recomponer()
+	})
+}
+
+// imprimirSeleccion compone aquí el PDF de esa parte del libro, como está ahora mismo, y se lo pasa
+// al sistema: vale sin red y no pide guardar.
+func (a *App) imprimirSeleccion(ab *abierto, que model.SeleccionImpresa) {
+	ab.lz.guardarEdicion()
+	contenido, titulo, idioma := ab.lz.Serializar(), ab.ctx.Titulo, string(a.portada.Loc)
+	a.lanzar(func() {
+		datos, err := model.PDFDeSeleccionDe(time.Now(), titulo, idioma, contenido, que)
+		if err == nil {
+			err = editor.ImprimirDatos(api.ExportFilename(titulo, api.DocSheet, "pdf"), datos)
+		}
+		if err != nil {
+			fyne.Do(func() { a.Avisar(a.T0("doc.msg.exportFailed", nil), "") })
+		}
 	})
 }
 
@@ -553,6 +610,7 @@ func (a *App) cargar(ab *abierto) {
 			},
 		})
 		ab.lz.Rejilla.PonerComentarios(hilos)
+		a.pedirVistas(ab)
 	})
 }
 
@@ -595,13 +653,8 @@ func (a *App) poner(ab *abierto, titulo, rol string, cont api.DocContent) {
 		// Como en Docus, el texto se pregunta en un diálogo; y como en Excel y en la web, el
 		// comentario va pegado a la celda activa, que se toma ANTES de preguntar.
 		ctx.NuevoComentario = func() {
-			lienzo := fyne.CurrentApp().Driver().CanvasForObject(ab.marco)
-			if lienzo == nil {
-				return
-			}
 			celda := ab.lz.AnclaActiva()
-			ui.Pregunta(a.t("comments.newPrompt"), "", a.t("ui.cancel"), a.t("ui.save"), a.t("ui.required"),
-				func(cuerpo string) { a.comentar(ab, cuerpo, celda) }).Mostrar(lienzo)
+			a.nuevoComentario(ab).Preguntar(ab.marco, func(cuerpo string) { a.comentar(ab, cuerpo, celda) })
 		}
 	}
 	if escribe {
@@ -615,16 +668,20 @@ func (a *App) poner(ab *abierto, titulo, rol string, cont api.DocContent) {
 		}
 		ctx.Temas = &editor.TemasDoc{
 			Svc: a.Svc, Lanzar: a.lanzar, DocID: ab.id,
-			Guardar: func() {
+			Guardar: func() error {
+				fyne.DoAndWait(ab.lz.guardarEdicion)
 				if ab.auto != nil {
-					ab.auto.Ahora()
+					return ab.auto.Volcar()
 				}
+				return nil
 			},
 			Recargar: func() { a.lanzar(func() { a.cargar(ab) }) },
 		}
 	}
 	if rol == "owner" {
-		ctx.Actividad = func(listo func([]api.DocActividad, error)) { a.servicio().Actividad(ab.id, listo) }
+		ctx.Actividad = func(antesDe int64, listo func(api.PaginaActividad, error)) {
+			a.servicio().Actividad(ab.id, antesDe, listo)
+		}
 	}
 	if !ctx.SoloLectura {
 		a.engancharGuardado(ab)
@@ -645,16 +702,15 @@ func (a *App) engancharGuardado(ab *abierto) {
 				ab.mu.Unlock()
 				switch {
 				case err != nil:
-					ab.ctx.Guardado = editor.FalloAlGuardar
+					ab.marco.PonerGuardado(editor.FalloAlGuardar)
 					if editor.Reintentable(err) {
 						ab.auto.En(editor.ReintentoMS * time.Millisecond)
 					}
 				case sucio:
-					ab.ctx.Guardado = editor.Sucio
+					ab.marco.PonerGuardado(editor.Sucio)
 				default:
-					ab.ctx.Guardado = editor.Limpio
+					ab.marco.PonerGuardado(editor.Limpio)
 				}
-				ab.marco.Recomponer()
 			})
 		},
 	}
@@ -705,29 +761,28 @@ func (a *App) guardar(ab *abierto) error {
 	for {
 		var modelo string
 		var sobre model.Proteccion
+		var antes uint64
 		deCola := false
 		fyne.DoAndWait(func() {
 			sobre = ab.lz.Libro.Sobre()
 			ab.mu.Lock()
+			antes = ab.guardados
 			if len(ab.cola) > 0 {
 				modelo, deCola = ab.cola[0], true
 			}
 			ab.mu.Unlock()
 			if !deCola {
-				// En el mismo hilo que `aparte`: lo que sale ya no vuelve a la cola.
+				// En el mismo hilo que `aparte` y `AlCambiar`: se fija `guardados` al
+				// serializar para que una edición posterior no se dé por guardada.
 				modelo = ab.lz.Serializar()
 				ab.mu.Lock()
 				ab.ultimo = modelo
+				ab.guardados = ab.cambios
 				ab.mu.Unlock()
 			}
-			ab.ctx.Guardado = editor.Guardando
-			ab.marco.Recomponer()
+			ab.marco.PonerGuardado(editor.Guardando)
 		})
 		ab.mu.Lock()
-		antes := ab.guardados
-		if !deCola {
-			ab.guardados = ab.cambios
-		}
 		base := ab.base
 		if !deCola && huboCola && modelo == base.Value {
 			ab.mu.Unlock()
@@ -738,8 +793,13 @@ func (a *App) guardar(ab *abierto) error {
 		dot := api.DocDot{Actor: ab.actor, Counter: ab.contador}
 		ab.mu.Unlock()
 		nuevo, err := a.guardarModelo(ab, modelo, base, dot, sobre)
-		if codigo := rechazoProteccion(err); codigo != "" {
-			a.adoptarServidor(ab, codigo)
+		if codigo := editor.RechazoProteccion(err); codigo != "" {
+			if errAd := a.adoptarServidor(ab, codigo); errAd != nil {
+				ab.mu.Lock()
+				ab.guardados = antes
+				ab.mu.Unlock()
+				return errAd
+			}
 			return nil
 		}
 		if err != nil {
@@ -771,24 +831,11 @@ func (a *App) guardarModelo(ab *abierto, modelo string, base api.DocContent, dot
 	return a.Svc.SaveChecked(c, ab.id, ab.ctx.Tipo.ClaveContenido(), modelo, base, dot, false)
 }
 
-// rechazoProteccion es el código del 403 con el que el servidor rechaza un cambio por la
-// protección de hoja o libro («protected» o «protection_password»), o "" si no es eso.
-func rechazoProteccion(err error) string {
-	var e *api.Error
-	if !errors.As(err, &e) || e.Status != http.StatusForbidden {
-		return ""
-	}
-	if c := e.Code(); c == "protected" || c == "protection_password" {
-		return c
-	}
-	return ""
-}
-
 // adoptarServidor es el de `useDocument` de la web: el servidor rechazó el cambio por la
 // protección, así que lo que el lienzo enseña ya no es el documento. Se olvida lo
 // tecleado y lo pendiente (se basaba en ello), se vuelve a lo que tiene el servidor y se
 // dice por qué: con una contraseña que no es, «Contraseña incorrecta».
-func (a *App) adoptarServidor(ab *abierto, codigo string) {
+func (a *App) adoptarServidor(ab *abierto, codigo string) error {
 	c, cancelar := context.WithTimeout(context.Background(), a.Plazo)
 	defer cancelar()
 	cont, err := a.Svc.Content(c, ab.id, ab.ctx.Tipo.ClaveContenido())
@@ -816,6 +863,7 @@ func (a *App) adoptarServidor(ab *abierto, codigo string) {
 		}
 		ab.lz.avisar2(ui.AvisoAdvertencia, titulo, "sheet.msg.protectionDenied")
 	})
+	return err
 }
 
 // renombrar programa el cambio de título tras la pausa de la web. Un título en blanco

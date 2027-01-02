@@ -292,3 +292,26 @@ func (p *Pantalla) plantillasDe(notas []Nota) []Reciente {
 	}
 	return out
 }
+
+func (p *Pantalla) olvidarRama(ids map[string]bool) {
+	r := &p.recuerdos
+	fuera := func(s string) bool { return ids[s] }
+	reciente := func(x Reciente) bool { return ids[x.Cuaderno] }
+	r.favoritos = slices.DeleteFunc(slices.Clone(r.favoritos), fuera)
+	r.plegados = slices.DeleteFunc(slices.Clone(r.plegados), fuera)
+	r.recientes = slices.DeleteFunc(slices.Clone(r.recientes), reciente)
+	r.plantillas = slices.DeleteFunc(slices.Clone(r.plantillas), reciente)
+	r.ordenes = maps.Clone(r.ordenes)
+	r.tableros = maps.Clone(r.tableros)
+	for id := range ids {
+		delete(r.ordenes, id)
+		delete(r.tableros, id)
+		delete(p.lateral.Cerrados, id)
+	}
+	p.guardarRecuerdo("favoritos", r.favoritos)
+	p.guardarRecuerdo("plegados", r.plegados)
+	p.guardarRecuerdo("recientes", r.recientes)
+	p.guardarRecuerdo("plantillas", r.plantillas)
+	p.guardarRecuerdo("ordenes", r.ordenes)
+	p.guardarRecuerdo("tableros", r.tableros)
+}

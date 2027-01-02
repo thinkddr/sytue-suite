@@ -86,7 +86,7 @@ func TestTusDatosMideLoQueMideLaWeb(t *testing.T) {
 		ven.SetPadded(false)
 		d.Resize(fyne.NewSize(c.ventana, r.alto(c.ventana)))
 		ven.Resize(fyne.NewSize(c.ventana, r.alto(c.ventana)))
-		guardar(t, ven.Canvas().Capture(), "datos-"+map[float32]string{1280: "ancho", 390: "estrecho", 360: "movil"}[c.ventana])
+		capturarCanvas(t, ven, "datos-"+map[float32]string{1280: "ancho", 390: "estrecho", 360: "movil"}[c.ventana])
 
 		// Las piezas van dentro del marco y de sus secciones: se mira dónde caen en la
 		// ventana, que es lo que mide la web.

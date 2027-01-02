@@ -1,1 +1,1 @@
-database,CSV,JSON,Spoločné,relačné,tabuľky
+database,SQL,CSV,JSON,Spoločné,relačné,tabuľky

@@ -874,7 +874,7 @@ func TestLasOpcionesDeUnTextoConElDedo(t *testing.T) {
 			}
 		}
 	})
-	if n != 15 {
+	if n != 17 {
 		t.Errorf("hay %d mandos", n)
 	}
 }

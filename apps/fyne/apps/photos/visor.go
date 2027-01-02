@@ -583,24 +583,29 @@ func mandoDescargar(v Vista, d Visor) *ui.BotonIcono {
 func mandoFondo(v Vista, d Visor) *ui.BotonIcono {
 	var fondo *ui.BotonIcono
 	fondo = mandoVisor(v, iconos.Rejilla, "viewer.canvasBackground", func() {
-		elems := make([]fyne.CanvasObject, 0, len(FondosLienzo))
-		for _, f := range FondosLienzo {
-			e := ui.NuevoElementoMenu(v.Traduce(f.clave()), iconos.Ninguno, func() {
-				if d.AlFondo != nil {
-					d.AlFondo(f)
-				}
-			})
-			e.Glifo, e.TamIcono = muestraFondo(f, LadoGlifoFondo, 6), LadoGlifoFondo
-			// El `<Icon name="check" size={14} class="text-primary ml-auto">` de la
-			// elegida. ponytail: el tic de ElementoMenu mide 16 y el de aquí 14; el
-			// panel sale 2 px más ancho hasta que el tic acepte talla.
-			e.Marcada, e.TintaTic = f == d.Fondo, "primary"
-			elems = append(elems, e)
-		}
-		mostrarMenu(v.Traduce("viewer.canvasBackground"), fondo, elems)
+		mostrarMenu(v.Traduce("viewer.canvasBackground"), fondo, opcionesDeFondo(v, d.Fondo, d.AlFondo))
 	})
 	fondo.Pulsado = d.Fondo != FondoCrema
 	return fondo
+}
+
+// opcionesDeFondo son las del menú del fondo, en el visor y en el editor.
+func opcionesDeFondo(v Vista, puesto FondoLienzo, al func(FondoLienzo)) []fyne.CanvasObject {
+	elems := make([]fyne.CanvasObject, 0, len(FondosLienzo))
+	for _, f := range FondosLienzo {
+		e := ui.NuevoElementoMenu(v.Traduce(f.clave()), iconos.Ninguno, func() {
+			if al != nil {
+				al(f)
+			}
+		})
+		e.Glifo, e.TamIcono = muestraFondo(f, LadoGlifoFondo, 6), LadoGlifoFondo
+		// El `<Icon name="check" size={14} class="text-primary ml-auto">` de la
+		// elegida. ponytail: el tic de ElementoMenu mide 16 y el de aquí 14; el
+		// panel sale 2 px más ancho hasta que el tic acepte talla.
+		e.Marcada, e.TintaTic = f == puesto, "primary"
+		elems = append(elems, e)
+	}
+	return elems
 }
 
 // LadoGlifoFondo es el `h-3 w-3` de la muestra de cada fondo en su menú.
@@ -959,8 +964,8 @@ func (r *asaRenderer) Refresh() {
 func FichaDelVisor(v Vista, d Visor) fyne.CanvasObject {
 	tecnica := fichaTecnica(v, d)
 	bloques := make([]ui.Bloque, 0, 2+len(tecnica)+5)
-	// Una cifrada no tiene descripción de Sytue AI ni se le pregunta: en su lugar, el
-	// candado y lo que no la incluye.
+	// Una cifrada no tiene descripción de Sytue AI: en su lugar, el candado y lo que no la
+	// incluye.
 	cabeza := seccionDescripcion
 	if d.Cifrada {
 		cabeza = seccionCifradaFicha
@@ -973,7 +978,7 @@ func FichaDelVisor(v Vista, d Visor) fyne.CanvasObject {
 	for _, f := range tecnica {
 		bloques = append(bloques, ui.Bloque{Obj: f, Margen: tema.Espacio(2)})
 	}
-	if d.Cifrada {
+	if d.Cifrada && d.AlPreguntar == nil {
 		bloques[len(bloques)-1].Margen = 0
 	} else {
 		bloques[len(bloques)-1].Margen = tema.Espacio(4)
@@ -1050,7 +1055,11 @@ func (m margenFicha) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 // seccionCifradaFicha es la cabecera de la ficha de una foto cifrada: el candado con
 // «Cifrada de extremo a extremo» y la nota de lo que no la incluye, en la caja de la
 // descripción.
-func seccionCifradaFicha(v Vista, _ Visor) fyne.CanvasObject {
+func seccionCifradaFicha(v Vista, d Visor) fyne.CanvasObject {
+	nota := "gallery.encrypted.note"
+	if d.AlPreguntar != nil {
+		nota = "viewer.encryptedNote" // la que cuenta que Sytue AI la ve si se le pregunta
+	}
 	titulo := container.New(ui.Fila{Hueco: tema.Espacio(1.5)},
 		iconos.Trazo(iconos.Candado, iconos.TallaXS, "primary", v.Variante).Objeto(),
 		rotuloFicha(v.Traduce("gallery.encrypted.badge"), ui.SemiNegrita, "text", v, 0))
@@ -1058,7 +1067,7 @@ func seccionCifradaFicha(v Vista, _ Visor) fyne.CanvasObject {
 		ui.Margen{Izq: tema.Espacio(3), Der: tema.Espacio(3), Arr: tema.Espacio(3), Abj: tema.Espacio(3)},
 		ui.PilaBloques(
 			ui.Bloque{Obj: titulo, Margen: tema.Espacio(1.5)},
-			bloqueLargo(ui.NuevoParrafo(v.Traduce("gallery.encrypted.note"), escalon11, ui.Normal, "text-muted", v.Variante), 0),
+			bloqueLargo(ui.NuevoParrafo(v.Traduce(nota), escalon11, ui.Normal, "text-muted", v.Variante), 0),
 		))
 }
 
@@ -1297,8 +1306,15 @@ func preguntaFicha(v Vista, d Visor) []ui.Bloque {
 	if respuesta != "" {
 		bloques = append(bloques, bloqueLargo(ui.NuevoParrafo(respuesta, tema.TextoSM, ui.Normal, "text-muted", v.Variante), tema.Espacio(2)))
 	}
-	return append(bloques, bloqueLargo(ui.NuevoParrafo(v.Traduce("viewer.askNotSaved"),
+	bloques = append(bloques, bloqueLargo(ui.NuevoParrafo(v.Traduce("viewer.askNotSaved"),
 		tema.TextoXS, ui.Normal, "text-muted", v.Variante), 0))
+	if d.Cifrada {
+		// `AvisoIACifrada`: lo que sale del cifrado, dicho junto al mando que lo manda.
+		bloques[len(bloques)-1].Margen = tema.Espacio(2)
+		aviso := ui.AvisoIACifrada(v.Traduce("vault.aiNote"), 0, v.Variante)
+		bloques = append(bloques, ui.Bloque{Obj: aviso, Alto: func(ancho float32) float32 { return ui.AltoA(aviso, ancho) }})
+	}
+	return bloques
 }
 
 // bloqueLargo mete un párrafo que se reparte, con su alto dependiente del ancho.

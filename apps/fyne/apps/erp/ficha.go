@@ -174,6 +174,10 @@ type Ficha struct {
 	alFijar      func(campo string)
 	// EstadoCuenta es el de un contacto (cartera.go); nil, sin pedir o sin permiso.
 	EstadoCuenta *api.ERPEstadoCuenta
+	// EtiquetaEstado es el nombre de un estado de otro modelo y AlAbrirDocumento abre una de
+	// las facturas del estado de cuenta.
+	EtiquetaEstado   func(modelo, estado string) string
+	AlAbrirDocumento func(modelo, id string)
 	// Hoy es la fecha con la que se cuentan los días vencida; cero, la de ahora.
 	Hoy          time.Time
 	AlRequisitos func()
@@ -477,6 +481,9 @@ func (f *Ficha) cabecera(v tema.Variante) (fyne.CanvasObject, float32) {
 	c := &cabeceraFicha{}
 	r := f.Registro
 	botones := f.botonesCabecera()
+	for i, b := range botones {
+		botones[i] = explicado(b)
+	}
 	util := f.anchoCampos()
 	c.anchoTitulo = util // `basis-full`: el título y la referencia tienen su fila.
 	c.botones = botones
@@ -515,6 +522,23 @@ func (f *Ficha) cabecera(v tema.Variante) (fyne.CanvasObject, float32) {
 	}
 	c.alto = alto
 	return container.New(c, objs...), alto
+}
+
+// explicado le pone su `title` a un botón que solo enseña un icono o unas siglas.
+func explicado(o fyne.CanvasObject) fyne.CanvasObject {
+	switch b := o.(type) {
+	case *ui.Boton:
+		if b.Rotulo != "" {
+			return pistaDebajo(b.Rotulo, b)
+		}
+	case *EnlaceIcono:
+		return pistaDebajo(b.Nombre, b)
+	case *fyne.Container: // las flechas
+		for i, h := range b.Objects {
+			b.Objects[i] = explicado(h)
+		}
+	}
+	return o
 }
 
 // botonesCabecera reúne las acciones del registro en el mismo orden de la web.

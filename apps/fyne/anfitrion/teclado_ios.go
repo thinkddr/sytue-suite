@@ -14,12 +14,42 @@ package anfitrion
 static _Atomic float sytue_alto_teclado_ios = 0.0f;
 static _Atomic int sytue_teclado_iniciado = 0;
 
+static UIWindow *sytue_ventana_teclado(void) {
+	UIWindow *primera = nil;
+	for (UIScene *s in [UIApplication sharedApplication].connectedScenes) {
+		if (![s isKindOfClass:[UIWindowScene class]]) continue;
+		UIWindowScene *ws = (UIWindowScene *)s;
+		for (UIWindow *w in ws.windows) {
+			if (w.isKeyWindow) return w;
+			if (!primera && !w.hidden) primera = w;
+		}
+	}
+	return primera;
+}
+
 static void sytue_actualizar_alto_teclado(NSNotification *note) {
 	NSDictionary *info = note.userInfo;
 	CGRect endFrame = [[info objectForKey:UIKeyboardFrameEndUserInfoKey] CGRectValue];
-	CGRect screenBounds = [UIScreen mainScreen].bounds;
-	float solape = (float)(screenBounds.size.height - endFrame.origin.y);
-	if (solape <= 0.0f || endFrame.size.height <= 0.0f) {
+	if (endFrame.size.height <= 0.0f) {
+		atomic_store(&sytue_alto_teclado_ios, 0.0f);
+		return;
+	}
+	UIWindow *w = sytue_ventana_teclado();
+	float solape = 0.0f;
+	if (w != nil) {
+		CGRect local = [w convertRect:endFrame fromView:nil];
+		CGRect inter = CGRectIntersection(w.bounds, local);
+		if (!CGRectIsNull(inter) && !CGRectIsEmpty(inter)) {
+			// Solo contar el teclado anclado al borde inferior (ignora flotantes que no tocan abajo).
+			if (CGRectGetMaxY(local) >= CGRectGetMaxY(w.bounds) - 1.0) {
+				solape = (float)inter.size.height;
+			}
+		}
+	} else {
+		CGRect screenBounds = [UIScreen mainScreen].bounds;
+		solape = (float)(screenBounds.size.height - endFrame.origin.y);
+	}
+	if (solape <= 0.0f) {
 		atomic_store(&sytue_alto_teclado_ios, 0.0f);
 	} else {
 		atomic_store(&sytue_alto_teclado_ios, solape);

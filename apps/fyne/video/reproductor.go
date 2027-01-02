@@ -18,7 +18,7 @@ import (
 	"github.com/thesyncim/govpx"
 	"github.com/tphakala/go-opus/opus"
 
-	"git.sytue.eu/sytue/one/apps/fyne/llamada"
+	"git.sytue.eu/sytue/one/apps/fyne/llamada/comun"
 )
 
 // # Cómo va el reloj
@@ -59,7 +59,7 @@ type Reproductor struct {
 	sistema  Sistema
 	src      io.ReadSeeker
 	// dispositivo es la tarjeta; nil, sin sonido y con el reloj de pared.
-	dispositivo llamada.Dispositivo
+	dispositivo comun.Dispositivo
 
 	// AlFotograma recibe cada imagen que toca enseñar y su instante. Se llama desde otra
 	// rutina: quien pinta la lleva al hilo de la interfaz.
@@ -112,7 +112,7 @@ type Reproductor struct {
 // Nuevo abre el WebM y prepara los descodificadores. `dispositivo` puede ser nil. Empieza
 // en pausa: nada suena ni se pinta hasta Reproducir, salvo el primer fotograma, que se
 // entrega en cuanto está (es el póster de verdad).
-func Nuevo(src io.ReadSeeker, dispositivo llamada.Dispositivo) (*Reproductor, error) {
+func Nuevo(src io.ReadSeeker, dispositivo comun.Dispositivo) (*Reproductor, error) {
 	w, err := Abrir(src)
 	if err != nil {
 		// No es un WebM: si es un fichero y hay un descodificador del sistema que lo
@@ -144,7 +144,7 @@ func Nuevo(src io.ReadSeeker, dispositivo llamada.Dispositivo) (*Reproductor, er
 		r.audio = a
 		r.canalesAudio = min(max(a.Canales, 1), 2)
 		r.preskip = preskipDe(a.Privado)
-		if r.adec, err = opus.NewDecoder(llamada.Muestreo, r.canalesAudio); err != nil {
+		if r.adec, err = opus.NewDecoder(comun.Muestreo, r.canalesAudio); err != nil {
 			return nil, err
 		}
 	}
@@ -220,9 +220,9 @@ func (r *Reproductor) Err() error {
 func (r *Reproductor) reloj() time.Duration {
 	if r.usaAudio() {
 		if r.velocidad == 1 {
-			return r.base + time.Duration(r.muestras)*time.Second/llamada.Muestreo
+			return r.base + time.Duration(r.muestras)*time.Second/comun.Muestreo
 		}
-		return r.base + time.Duration(float64(r.muestras)*r.velocidad*float64(time.Second)/llamada.Muestreo)
+		return r.base + time.Duration(float64(r.muestras)*r.velocidad*float64(time.Second)/comun.Muestreo)
 	}
 	if r.pausado || r.pared.IsZero() {
 		return r.base
@@ -280,16 +280,24 @@ func (r *Reproductor) Reproducir() {
 		// La tarjeta se abre al reproducir y no al crear: abrirla es pedir permiso de
 		// audio al sistema, y quien solo mira el póster no tiene por qué.
 		cerrar, err := r.dispositivo.Abrir(nil, r.alimentar)
+		sobra := false
 		r.mu.Lock()
 		if err == nil {
-			r.cerrarAudio = cerrar
-			r.base, r.muestras = r.reloj(), 0
+			if r.cerrado || r.cerrarAudio != nil {
+				sobra = true
+			} else {
+				r.cerrarAudio = cerrar
+				r.base, r.muestras = r.reloj(), 0
+			}
 		} else {
 			r.sinTarjeta = true
 			r.pcm = r.pcm[:0]
 			r.estirado = estirador{vel: r.velocidad}
 		}
 		r.mu.Unlock()
+		if sobra && cerrar != nil {
+			cerrar()
+		}
 	}
 	r.hay.Broadcast()
 	r.avisar()
@@ -456,7 +464,7 @@ func (r *Reproductor) alimentar(out []int16) {
 
 // bucleLectura saca paquetes del WebM mientras no vaya demasiado por delante.
 func (r *Reproductor) bucleLectura() {
-	pcm := make([]int16, llamada.Muestreo/10*2) // 120 ms en estéreo, el paquete de Opus más largo
+	pcm := make([]int16, comun.Muestreo/10*2) // 120 ms en estéreo, el paquete de Opus más largo
 	for {
 		r.mu.Lock()
 		for !r.cerrado && (r.finLectura || r.leidoHasta-r.reloj() > Adelanto && (!r.pausado || r.hayFotograma)) {
@@ -577,7 +585,7 @@ func (r *Reproductor) descodificarVideo(datos []byte, ensenar bool) (img image.I
 	if !ok || !ensenar {
 		return nil
 	}
-	return llamada.ImagenI420(f)
+	return comun.ImagenI420(f)
 }
 
 // bucleVideo descodifica y entrega cada fotograma a su hora.
@@ -631,7 +639,13 @@ func (r *Reproductor) siguienteFotograma() (p *Paquete, gen int, ensenar, seguir
 		return nil, 0, false, false
 	}
 	if len(r.cola) == 0 {
-		// Leído entero y sin vídeo pendiente: se acaba cuando acaba el audio.
+		// Leído entero y sin vídeo pendiente: se acaba cuando acaba el audio. Uno corto se lee
+		// entero antes de darle a reproducir, y aún no ha sonado.
+		if r.pausado && r.audio != nil && r.cerrarAudio == nil && len(r.pcm) > 0 {
+			r.hay.Wait()
+			r.mu.Unlock()
+			return nil, 0, false, true
+		}
 		if !r.usaAudio() || len(r.pcm) == 0 {
 			r.acabar()
 			r.mu.Unlock()

@@ -81,6 +81,17 @@ apt_actualizar() {
   return 1
 }
 
+# Añadir una arquitectura foránea (p. ej. amd64 en un runner arm64) invalida la
+# marca `_APT_ACTUALIZADO`: sin volver a ejecutar `apt-get update`, `apt_instalar`
+# no encuentra paquetes `:amd64` si un perfil previo (`jdk`, `escritorio`) ya había
+# refrescado los índices solo para arm64 (incidente v4.4.0 en release-mobile).
+apt_anadir_arch() {
+  case " $(dpkg --print-foreign-architectures | tr '\n' ' ') " in
+    *" $1 "*) ;;
+    *) dpkg --add-architecture "$1"; _APT_ACTUALIZADO=0 ;;
+  esac
+}
+
 # The archive downloads need the same bounded retries as index refresh. APT
 # still verifies the distribution metadata and returns persistent failures.
 apt_instalar() {
@@ -577,7 +588,7 @@ instalar_android_sdk() {
   # Dentro de un contenedor binfmt_misc no está montado aunque el anfitrión lo tenga: lo
   # que vale es que el clang del NDK ARRANQUE, y eso se prueba abajo.
   if [ "$sistema" = Linux ] && [ "$(uname -m)" != x86_64 ]; then
-    case " $(dpkg --print-foreign-architectures | tr '\n' ' ') " in *" amd64 "*) ;; *) dpkg --add-architecture amd64 ;; esac
+    apt_anadir_arch amd64
     apt_actualizar
     apt_instalar -y -qq --no-install-recommends \
       libc6:amd64 libstdc++6:amd64 zlib1g:amd64 >/dev/null
@@ -830,7 +841,7 @@ instalar_escritorio_amd64() {
   esac
 
   echo "instalando sysroot y compilador cruzado Linux/amd64 para Fyne"
-  dpkg --add-architecture amd64
+  apt_anadir_arch amd64
   apt_actualizar
   apt_instalar -y -qq --no-install-recommends \
     gcc-x86-64-linux-gnu libc6-dev-amd64-cross \
@@ -915,6 +926,35 @@ instalar_cabeceras_fyne() {
   apt_actualizar
   # shellcheck disable=SC2086  # FYNE_APT_DEV es una lista: se quiere partida en palabras.
   apt_instalar -y -qq --no-install-recommends $FYNE_APT_DEV
+  # shellcheck disable=SC2086
+  pkg-config --exists gl wayland-client $FYNE_PKGCONFIG || {
+    echo "✗ faltan cabeceras de Fyne tras instalarlas: de «gl wayland-client $FYNE_PKGCONFIG» no están todas." >&2
+    echo "  ¿cambió el nombre de algún paquete en la distribución del runner?" >&2
+    return 1
+  }
+}
+
+# Cabeceras de Fyne + lo justo para las pruebas (`dbus-daemon` para el portal de
+# Wayland y `fontconfig`/`fonts-dejavu-core` para la resolución de familias), sin
+# `gcc-mingw-w64-x86-64`, `nsis` ni `7zip`, que solo necesita el empaquetado de
+# Windows (`escritorio` / `escritorio-amd64`).
+instalar_pruebas_fyne() {
+  [ "$(uname -s)" = Linux ] || { echo "✗ pruebas-fyne se instala en el contenedor Linux del CI." >&2; return 1; }
+  local faltan=()
+  command -v pkg-config >/dev/null 2>&1 || faltan+=(pkg-config)
+  command -v gcc >/dev/null 2>&1 || faltan+=(gcc)
+  command -v dbus-daemon >/dev/null 2>&1 || faltan+=(dbus-daemon)
+  command -v fc-match >/dev/null 2>&1 || faltan+=(fontconfig fonts-dejavu-core)
+  # shellcheck disable=SC2086  # FYNE_PKGCONFIG es una lista: se quiere partida en palabras.
+  if [ ${#faltan[@]} -eq 0 ] && pkg-config --exists gl wayland-client $FYNE_PKGCONFIG 2>/dev/null; then
+    echo "las dependencias de pruebas de Fyne ya están en el runner: no se instalan"
+    return 0
+  fi
+  echo "instalando dependencias de pruebas de Fyne (sin NSIS ni mingw)"
+  apt_actualizar
+  # shellcheck disable=SC2086  # FYNE_APT_DEV es una lista: se quiere partida en palabras.
+  apt_instalar -y -qq --no-install-recommends $FYNE_APT_DEV \
+    dbus-daemon fontconfig fonts-dejavu-core
   # shellcheck disable=SC2086
   pkg-config --exists gl wayland-client $FYNE_PKGCONFIG || {
     echo "✗ faltan cabeceras de Fyne tras instalarlas: de «gl wayland-client $FYNE_PKGCONFIG» no están todas." >&2
@@ -1214,7 +1254,7 @@ instalar_crane() {
   crane version
 }
 
-[ "$#" -gt 0 ] || { echo "uso: accion.sh [go] [bun] [helm] [crane] [buildctl] [envsubst] [jq] [trivy] [gitleaks] [docker] [syft] [govulncheck] [go-licenses] [osv-scanner] [codeql] [nodejs-debian] [golangci-lint] [escritorio] [escritorio-amd64] [ventana] [cosign] [jdk] [bundletool] [android-jar] [android-sdk] [android-emulador] [jsign] [osslsigncode] [psql] [python-venv] [zip] [imagemagick]" >&2; exit 2; }
+[ "$#" -gt 0 ] || { echo "uso: accion.sh [go] [bun] [helm] [crane] [buildctl] [envsubst] [jq] [trivy] [gitleaks] [docker] [syft] [govulncheck] [go-licenses] [osv-scanner] [codeql] [nodejs-debian] [golangci-lint] [escritorio] [escritorio-amd64] [ventana] [cabeceras-fyne] [pruebas-fyne] [cosign] [jdk] [bundletool] [android-jar] [android-sdk] [android-emulador] [jsign] [osslsigncode] [psql] [python-venv] [zip] [imagemagick]" >&2; exit 2; }
 
 # `/usr/local/bin` SE ANUNCIA SIEMPRE, aunque no se instale nada ahí en esta
 # llamada. Varias herramientas van a ese directorio con `GOBIN=/usr/local/bin go
@@ -1257,6 +1297,7 @@ for h in "$@"; do
     escritorio-amd64) instalar_escritorio_amd64 ;;
     ventana) instalar_ventana ;;
     cabeceras-fyne) instalar_cabeceras_fyne ;;
+    pruebas-fyne) instalar_pruebas_fyne ;;
     cosign) instalar_cosign ;;
     jdk)    instalar_jdk ;;
     bundletool) instalar_bundletool ;;

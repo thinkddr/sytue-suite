@@ -71,6 +71,13 @@ spec:
           port: 443
         - protocol: TCP
           port: 80
+        # Orígenes de datos externos (ADR 0103): MySQL/MariaDB y SQL Server. Los destinos los
+        # escribe el cliente, así que el código los pasa además por la barrera SSRF
+        # (ssrfhttp): solo direcciones públicas.
+        - protocol: TCP
+          port: 3306
+        - protocol: TCP
+          port: 1433
         # El relé de correo de fuera del clúster: por ahí sale «te piden editar».
         {{- include "sytue.correoEgress" . | nindent 8 }}
 {{- end }}

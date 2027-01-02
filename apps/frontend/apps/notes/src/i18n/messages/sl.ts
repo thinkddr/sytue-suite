@@ -6,6 +6,10 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const sl: AppCatalog<typeof en> = {
+  'notebook.review': 'Pregled beležnice',
+  'notebook.titles': 'Podvojeni naslovi',
+  'notebook.bodies': 'Podvojeno besedilo',
+  'notebook.untagged': 'Brez oznak',
   'tasks.title': 'Opravila',
   'tasks.cancelled': 'Preklicana',
   'tasks.empty.open': 'Ni odprtih opravil',
@@ -158,7 +162,7 @@ export const sl: AppCatalog<typeof en> = {
   'notebook.title': 'Ime',
   'layout.label': 'Postavitev',
   'layout.tree': 'Drevo',
-  'layout.tree.hint': 'Zapiski kot drevo levo, zapisek desno. Privzeto.',
+  'layout.tree.hint': 'Zapiski kot drevo levo, zapisek desno.',
   'tree.rename': 'Preimenuj',
   'tree.newInside': 'Nov zapisek znotraj',
   'tree.unnest': 'Premakni iz nadrejenega',

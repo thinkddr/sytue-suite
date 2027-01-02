@@ -1,0 +1,22 @@
+Kuvagalleria ja tuhoamaton kuvaeditori tasoilla ja vektoreilla.
+
+• Aikajana päivän, kuukauden tai vuoden mukaan, albumit, rinnakkaisvertailu ja päästä päähän salattu galleria.
+• Tuhoamattomat tasot, ryhmät, maskit, sekoitustilat, tasotehosteet, säädöt ja live-suotimet.
+• Täysi retusointi, Nesteytys, maalaus omilla ja ABR-siveltimillä, verkkovääristys, 360°-projektio ja vektorikynä.
+• Jokainen muokkaus on resepti: alkuperäinen Drivessa säilyy koskemattomana, haarautuvalla historialla ja tilannekuvilla.
+• Alkuperäiset pysyvät Sytue Drivessasi, EXIF-tiedot luetaan paikallisesti, päästä päähän salatut kuvat ja albumit toimivat saumattomasti ja vienti tapahtuu täydellä tarkkuudella.
+• Täysi tasopino: sisäkkäiset ryhmät, leikkausmaskit, peittävyys, kaikki sekoitustilat, sävysekoitusalueet, lukitus, linkitys, väritunnisteet, haku, eristys, tasotilat ja 10 tasotehostetta.
+• Täydet valinnat: suorakulmio/ellipsi, vapaa/monikulmio/magneettilasso, taikasauva, valintasivellin, paikallinen kohteen valinta, värin, valon, kanavan tai tason mukaan, tarkennussivellin, tallennus ja vienti.
+• Tuhoamattomat maskit: sivellin, monipisteliukuväri, kirkkaus, väri, kanava, taajuuskaista, tasomuoto ja yhdistelmämaskit — siirrettäviä, kierrettäviä ja tarkennettavia.
+• Valon ja värin säädöt: valotus, tasot, käyrät, HSL väreittäin, uudelleenväritys, kanavasekoitin, valikoiva väri, liukuvärikartta, sävyero, harmaapiste, linssikorjaus, normaalikartta, esiasetukset ja 3D LUT (.cube, .3dl, .csp, .look).
+• Live-suotimet: Gauss-, mediaani-, bilateraali-, piste- ja syväterävyyssumennus, terävöitys, yksityiskohdat ja kohina, pöly ja naarmut, spektrinen kuvionpoisto, valaistus, kohokuvio, rasteri, vääristys, Voronoi, siirtymä ja omat kaavat.
+• Täysi retusointi: laitteella toimiva sisällöntietoinen täyttö, virheiden poisto, paikka, kloonaus ja korjaus (skaalaus, kierto, kääntö tai lähde toisesta kuvasta), sormi, valotus/varjostus, punasilmäisyys, retusointitasot ja taajuuserottelu.
+• Verkkopohjainen Nesteytys: työntö, pullistus, nipistys, pyörre, turbulenssi, kloonaus, palautus ja alueiden jäädytys säädettävällä voimakkuudella ja sivellinprofiililla.
+• Maalaustasot 32 sisäänrakennetulla siveltimellä, pikselisivellin, valo- tai pigmenttisekoitussivellin, värinvaihto, täyttö, tausta- ja väripyyhin, kumoamissivellin, symmetria, vakain ja kaksoisvärit.
+• Oma sivellineditori ja kategoriat: luo siveltimiä tyhjästä, kuvasta tai valinnasta, tuo/vie .abr-sivellinpakkauksia ja piirrä paineella, pyyhkimellä ja kaksoisnapautuksella Apple Pencilillä, S Penillä ja kynillä.
+• Kuvan koon muutto (7 näytteistysalgoritmia, mm. pikselitaiteen xBR ja EPX, DPI:llä) ja piirtoalustan koko; rajaus tarkkaan mittaan, suhteeseen, valintaan tai kehyksen ulkopuolelle ohjaimilla, rajatun paljastus ja suoristus viivalla.
+• Tuhoamattomat geometriatasot: Bézier-verkkovääristys, yhden ja kahden tason perspektiivi, ankkuripisteet ja live-projektio vinopintojen tai 360°-kuvien suoraan muokkaukseen.
+• 25 parametristä vektorimuotoa muokattavilla mitoilla, dynaamiset QR-koodit, tasaiset ja liukuväritäytteet sekä viivat, katkoviivat, päädyt, nuolenpäät, paineprofiilit ja tekstilohkot.
+• Kynätyökalu ja Bézier-solmujen muokkaus (terävät, pehmeät ja automaattiset solmut) sekä tuhoamattomat yhdistelmämuodot ja Boolen operaatiot (yhdistä, vähennä, leikkaa, sulje pois, jaa ja sulauta).
+
+Salattu siirron aikana (TLS 1.3). Sytuen infrastruktuuri sijaitsee EU:ssa. Ulkoisten palvelujen sijainti riippuu niiden tarjoajasta.

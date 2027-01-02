@@ -10,6 +10,7 @@ import type { SytueUser } from '@sytue/auth';
 import { PhotosAppBanco } from '../../components/dev/PhotosAppBanco.js';
 import { Albums } from '../../components/Albums.js';
 import { AlbumView } from '../../components/AlbumView.js';
+import { Editor } from '../../components/Editor.js';
 
 export const prerender = false;
 if (!import.meta.env.DEV) return new Response(null, { status: 404 });
@@ -50,6 +51,8 @@ const albumId = Astro.url.searchParams.get('id') ?? '';
         hubBaseUrl={hubBaseUrl}
         id={albumId}
       />
+    ) : vista === 'editor' ? (
+      <Editor client:only="preact" locale="es" id={albumId} persona={usuario.id} />
     ) : (
       <PhotosAppBanco client:only="preact" user={usuario} locale="es" hubBaseUrl={hubBaseUrl} />
     )}

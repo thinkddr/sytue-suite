@@ -316,7 +316,7 @@ export const lv: AppCatalog<typeof en> = {
   'files.doc.created': 'Dokuments ir izveidots.',
   'files.doc.createdWhere': 'Tas atrodams sānjoslas sadaļā “Dokumenti”.',
   'files.doc.failed': 'Dokumentu neizdevās izveidot.',
-  'files.new.bases': 'Sytue Bases skats',
+  'files.new.bases': 'Sytue Dashboards skats',
   'files.bases.prompt':
     'Ielīmējiet Sytue Drive piešķirta tikai lasāma savienojuma pilnvaru. Skats tiks saglabāts šajā mapē kā CSV.',
   'files.bases.confirm': 'Eksportēt šeit',
@@ -593,6 +593,8 @@ export const lv: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'Tā mapē jau ir vienums ar nosaukumu “{name}”.',
   'trash.restoreFailed': 'Atjaunošana neizdevās.',
   'trash.purged': '“{name}” ir neatgriezeniski izdzēsts.',
+  'trash.purgeSourceRetained':
+    'Serveris joprojām glabā daļu vecās kopijas (piemēram, ja tā ir kopīgota vai mainījusies pēc šifrēšanas).',
   'trash.purgeDenied': '“{name}” nevar izdzēst',
   'trash.purgeFailed': 'Dzēšana neizdevās.',
   'trash.emptyAll': 'Iztukšot atkritni',

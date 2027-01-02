@@ -162,6 +162,9 @@ func (s *salidaDeImagenes) zip() ([]byte, error) {
 // codificar da la imagen en PNG o en JPEG, con su resolución: así mide lo que la hoja al imprimirla.
 func (s *salidaDeImagenes) codificar(t *tira) ([]byte, error) {
 	if s.op.Formato == pdfoficina.PNG {
+		if s.op.Entrelazado {
+			return s.codificarPNGEntrelazado(t)
+		}
 		porMetro := binary.BigEndian.AppendUint32(nil, uint32(math.Round(t.ppp/0.0254)))
 		trozo := append(append(append([]byte("pHYs"), porMetro...), porMetro...), 1)
 		trozo = binary.BigEndian.AppendUint32(trozo, crc32.ChecksumIEEE(trozo))

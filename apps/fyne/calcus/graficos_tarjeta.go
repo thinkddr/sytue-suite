@@ -19,6 +19,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/aspecto"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
@@ -38,20 +39,15 @@ import (
 // del mismo SVG; los rectángulos y las líneas rectas, con primitivas (el `crispEdges`
 // del navegador); y los textos, con `canvas.Text` en su línea base.
 
-// Las medidas de la tarjeta, en px de maqueta (antes del zoom).
+// Las medidas de la tarjeta, en px de maqueta (antes del zoom); las de la escena y su leyenda, en
+// aspecto.Repartir, que son también las del papel.
 var (
 	altoCabeceraTarjeta = tema.Espacio(7)   // h-7
 	margenTarjeta       = tema.Espacio(2)   // px-2
 	huecoCabecera       = tema.Espacio(1.5) // gap-1.5
 	ladoBotonTarjeta    = tema.Espacio(6)   // h-6 w-6
-	altoVacioGrafico    = tema.Espacio(28)  // h-28
 	ladoAsaTamano       = tema.Espacio(2.5) // h-2.5 w-2.5
 	margenAsaTamano     = tema.Espacio(0.5) // right-0.5 bottom-0.5
-	ladoMuestraLeyenda  = tema.Espacio(2)   // h-2 w-2
-	huecoLeyendaX       = tema.Espacio(3)   // gap-x-3
-	huecoLeyendaY       = tema.Espacio(0.5) // gap-y-0.5
-	huecoMuestraLeyenda = tema.Espacio(1)   // gap-1
-	maxNombreLeyenda    = tema.Espacio(24)  // max-w-24
 	rellenoLeyendaY     = tema.Espacio(1)   // py-1
 )
 
@@ -133,58 +129,86 @@ func (t *TarjetaGrafico) mostrado() Grafico {
 }
 
 func (t *TarjetaGrafico) vista(g Grafico) vistaGrafico {
-	l := t.lz.Libro
-	return verGrafico(g, func(c, f int) formula.Value { return l.Valor(c, f) }, t.lz.t("chart.other", nil),
-		func(serie string) string { return t.lz.t("chart.trend.of", i18n.Vars{"name": serie}) }, l.Texto)
+	l, tr := t.lz.Libro, func(clave string) string { return t.lz.t(clave, nil) }
+	get, ver := l.lecturaDe(g.Sheet)
+	if l.hojaDeDatos(g.Sheet) == nil {
+		g.Range = "" // se borró la hoja de los datos: no hay qué pintar
+	}
+	var dinamicos *datosGrafico
+	if p, ok := l.dinamicaEnHoja(g.Pivot, g.Sheet); ok {
+		if d, ok := aspecto.DatosDeDinamica(p, get, ver, l.sangriaDe(g.Sheet)); ok {
+			dinamicos = &d
+		}
+	}
+	return aspecto.Ver(g, get, textosGrafico{
+		Region:    &region.Region,
+		Otros:     tr("chart.other"),
+		Tendencia: func(serie string) string { return t.lz.t("chart.trend.of", i18n.Vars{"name": serie}) },
+		Sube:      tr("chart.up"), Baja: tr("chart.down"), Total: tr("chart.total"), Acumulado: tr("chart.cumulative"),
+	}, ver, dinamicos)
 }
 
-// area es el tamaño del área del gráfico en px de maqueta.
+// lecturaDe es cómo se leen las celdas de la hoja de los datos de un gráfico: su valor y lo
+// que se ve: nada, si esa hoja ya no existe.
+// sangriaDe da la sangría de cada celda de esa hoja: en una tabla dinámica compacta, su nivel.
+func (l *Libro) sangriaDe(hoja string) func(c, f int) int {
+	h := l.hojaDeDatos(hoja)
+	return func(c, f int) int { return h.estilos[Celda{C: c, F: f}].Sangria }
+}
+
+func (l *Libro) lecturaDe(hoja string) (get func(c, f int) formula.Value, ver func(c, f int) string) {
+	h := l.hojaDeDatos(hoja)
+	switch {
+	case h == nil:
+		return func(int, int) formula.Value { return "" }, func(int, int) string { return "" }
+	case hoja == "":
+		return l.Valor, l.Texto
+	}
+	l.sincronizarOcultas()
+	get = func(c, f int) formula.Value { return l.motor.ValueAt(hoja, c, f) }
+	return get, func(c, f int) string {
+		var fm *FormatoNum
+		if x, ok := h.formatos[Celda{C: c, F: f}]; ok {
+			fm = &x
+		}
+		s, _ := textoConFormato(get(c, f), fm)
+		return s
+	}
+}
+
+// origen es de dónde sale: su tabla dinámica, si sigue ahí, o su rango.
+func (t *TarjetaGrafico) origen(g Grafico) string {
+	if p, ok := t.lz.Libro.dinamicaEnHoja(g.Pivot, g.Sheet); ok {
+		return p.Name
+	}
+	return formula.PrefijoHoja(g.Sheet) + g.Range
+}
+
+// areaDe es el tamaño del área del gráfico en px de maqueta.
 func areaDe(g Grafico) (w, h float32) {
-	w, h = float32(anchoAreaDefecto), float32(altoAreaDefecto)
-	if g.W != nil {
-		w = float32(*g.W)
-	}
-	if g.H != nil {
-		h = float32(*g.H)
-	}
-	return w, h
+	a, b := g.Area()
+	return float32(a), float32(b)
 }
 
-// Posicion es `left`/`top`: 96 y 48 si el gráfico no dice.
-func (g Grafico) Posicion() (x, y float32) {
-	x, y = 96, 48
-	if g.X != nil {
-		x = float32(*g.X)
-	}
-	if g.Y != nil {
-		y = float32(*g.Y)
-	}
-	return x, y
+// posicionDe es dónde está la tarjeta.
+func posicionDe(g Grafico) (x, y float32) {
+	a, b := g.Posicion()
+	return float32(a), float32(b)
 }
 
 // medida es el tamaño de la tarjeta a zoom 1: el área con su borde, la cabecera y la
 // leyenda (o el editor, o el cartel de vacío).
 func (t *TarjetaGrafico) medida(g Grafico, v vistaGrafico) fyne.Size {
-	w, h := areaDe(g)
-	ancho := w + 2*tema.Borde
-	alto := 2*tema.Borde + altoCabeceraTarjeta
-	switch {
-	case t.editando:
-		alto += t.formulario(g, v).MinSize().Height
-	case v.Vacio:
-		alto += altoVacioGrafico
-	default:
-		conLeyenda := leyendaVisible(g, len(v.Leyenda))
-		if conLeyenda && g.Legend == "right" {
-			alto += max(h, altoLeyendaLado(len(v.Leyenda)))
-		} else {
-			alto += h
-			if conLeyenda {
-				alto += altoLeyenda(v.Leyenda, w)
-			}
-		}
+	r := repartir(g, v)
+	alto := float32(r.Alto)
+	if t.editando {
+		alto = t.formulario(g, v).MinSize().Height
 	}
-	return fyne.NewSize(ancho, alto)
+	return fyne.NewSize(float32(r.Ancho)+2*tema.Borde, alto+altoCabeceraTarjeta+2*tema.Borde)
+}
+
+func repartir(g Grafico, v vistaGrafico) aspecto.Reparto {
+	return aspecto.Repartir(g, v, func(nombre string) float64 { return float64(ui.Medir(nombre, tema.Texto2XS, ui.Normal).Width) })
 }
 
 // formulario es el editor del gráfico, que se construye al abrirlo.
@@ -200,39 +224,6 @@ func (t *TarjetaGrafico) formulario(g Grafico, v vistaGrafico) *editorGrafico {
 		})
 	}
 	return t.editor
-}
-
-// filasLeyenda reparte la leyenda de abajo o de arriba en filas: `flex flex-wrap` con
-// `gap-x-3` en un ancho de `w − px-2·2`.
-func filasLeyenda(items []itemLeyenda, w float32) [][]int {
-	cabe := w - 2*margenTarjeta
-	var filas [][]int
-	var x float32
-	for i, it := range items {
-		ancho := anchoItemLeyenda(it)
-		if len(filas) == 0 || (x > 0 && x+huecoLeyendaX+ancho > cabe) {
-			filas = append(filas, nil)
-			x = 0
-		} else if x > 0 {
-			x += huecoLeyendaX
-		}
-		filas[len(filas)-1] = append(filas[len(filas)-1], i)
-		x += ancho
-	}
-	return filas
-}
-
-func anchoItemLeyenda(it itemLeyenda) float32 {
-	return ladoMuestraLeyenda + huecoMuestraLeyenda + min(ui.Medir(it.Nombre, tema.Texto2XS, ui.Normal).Width, maxNombreLeyenda)
-}
-
-func altoLeyenda(items []itemLeyenda, w float32) float32 {
-	n := float32(len(filasLeyenda(items, w)))
-	return tema.Borde + 2*rellenoLeyendaY + n*tema.Texto2XS.Linea + (n-1)*huecoLeyendaY
-}
-
-func altoLeyendaLado(n int) float32 {
-	return 2*rellenoLeyendaY + float32(n)*tema.Texto2XS.Linea + float32(max(n-1, 0))*huecoLeyendaY
 }
 
 // ---- gestos ----
@@ -297,7 +288,7 @@ func (t *TarjetaGrafico) DragEnd() {
 		if t.desp.DX == 0 && t.desp.DY == 0 {
 			return
 		}
-		x, y := g.Posicion()
+		x, y := posicionDe(g)
 		t.lz.moverObjeto(t.id, redondearJS(float64(x+t.desp.DX)), redondearJS(float64(y+t.desp.DY)))
 		t.desp = fyne.Delta{}
 	case gestoTamano:
@@ -331,7 +322,7 @@ func (t *TarjetaGrafico) titulo(g Grafico) string {
 	if g.Title != "" {
 		return g.Title
 	}
-	return t.lz.t("chart.defaultTitle", i18n.Vars{"type": t.lz.t("chart.type."+g.Type, nil), "range": g.Range})
+	return t.lz.t("chart.defaultTitle", i18n.Vars{"type": t.lz.t("chart.type."+g.Type, nil), "range": t.origen(g)})
 }
 
 // ---- pintar ----
@@ -453,7 +444,7 @@ func (r *tarjetaGraficoRenderer) construirEscena() {
 			cerrar()
 			r.texto(m)
 		default:
-			svg.WriteString(svgMarca(m))
+			svg.WriteString(m.SVG())
 		}
 	}
 	cerrar()
@@ -488,38 +479,10 @@ func (r *tarjetaGraficoRenderer) texto(m marca) {
 	})
 }
 
-// svgMarca escribe una marca de trazo o círculo como la pinta `SceneSvg` (sin el
-// `<title>`, que aquí no hay dónde enseñar).
-func svgMarca(m marca) string {
-	atrib := func(nombre string, v float64) string {
-		if v == 0 {
-			return ""
-		}
-		return ` ` + nombre + `="` + numSVG(v) + `"`
-	}
-	trazo := ""
-	if m.Stroke != "" {
-		trazo = ` stroke="` + m.Stroke + `"` + atrib("stroke-width", m.SW)
-	}
-	switch m.K {
-	case "circle":
-		return `<circle cx="` + numSVG(m.CX) + `" cy="` + numSVG(m.CY) + `" r="` + numSVG(m.R) + `" fill="` + m.Fill + `"` +
-			atrib("fill-opacity", m.Op) + trazo + `/>`
-	case "line": // las diagonales del radar
-		return `<path d="M` + numSVG(m.X1) + " " + numSVG(m.Y1) + "L" + numSVG(m.X2) + " " + numSVG(m.Y2) +
-			`" fill="none" stroke="` + m.Stroke + `" stroke-width="1"/>`
-	}
-	extra := ` stroke-linejoin="round"`
-	if m.Round {
-		extra += ` stroke-linecap="round"`
-	}
-	return `<path d="` + m.D + `" fill="` + m.Fill + `"` + atrib("fill-opacity", m.Op) + trazo + extra + `/>`
-}
-
 // construirLeyenda arma las muestras y los nombres.
 func (r *tarjetaGraficoRenderer) construirLeyenda() {
 	r.leyenda = nil
-	if !leyendaVisible(r.g, len(r.vista.Leyenda)) {
+	if !aspecto.LeyendaVisible(r.g, len(r.vista.Leyenda)) {
 		return
 	}
 	r.leyenda = append(r.leyenda, canvas.NewRectangle(colorPapel("border"))) // border-t, border-b o border-l
@@ -567,9 +530,9 @@ func (r *tarjetaGraficoRenderer) Layout(tam fyne.Size) {
 		esc := tema.Escalon{Tam: tema.TextoXS.Tam * z, Linea: tema.TextoXS.Linea * z}
 		r.vacio.Text, r.vacio.TextSize = t.lz.t("chart.empty", nil), esc.Tam
 		w := ui.Medir(r.vacio.Text, tema.TextoXS, ui.Normal).Width * z
-		ui.ColocarTexto(r.vacio, esc, cuerpo.X+(ancho-w)/2, cuerpo.Y+(altoVacioGrafico*z-esc.Linea)/2)
+		ui.ColocarTexto(r.vacio, esc, cuerpo.X+(ancho-w)/2, cuerpo.Y+(aspecto.AltoVacio*z-esc.Linea)/2)
 	default:
-		r.colocarEscenaYLeyenda(cuerpo, ancho, z)
+		r.colocarEscenaYLeyenda(cuerpo, z)
 	}
 	// El asa: `right-0.5 bottom-0.5 h-2.5 w-2.5 border-r-2 border-b-2`.
 	a, m, g := ladoAsaTamano*z, margenAsaTamano*z, 2*tema.Borde*z
@@ -578,80 +541,36 @@ func (r *tarjetaGraficoRenderer) Layout(tam fyne.Size) {
 	r.ultimoTam = tam
 }
 
-func (r *tarjetaGraficoRenderer) colocarEscenaYLeyenda(cuerpo fyne.Position, ancho, z float32) {
-	g := r.g
-	s := float32(escalaGrafico) * z
-	origen := cuerpo
-	conLeyenda := len(r.leyenda) > 0
-	if conLeyenda && g.Legend == "top" {
-		origen.Y += r.colocarLeyenda(cuerpo, ancho, z, true)
+func (r *tarjetaGraficoRenderer) colocarEscenaYLeyenda(cuerpo fyne.Position, z float32) {
+	sitio := repartir(r.g, r.vista)
+	en := func(x, y float64) fyne.Position {
+		return fyne.NewPos(cuerpo.X+float32(x)*z, cuerpo.Y+float32(y)*z)
 	}
 	for _, c := range r.colocar {
-		c(origen, s)
+		c(en(0, sitio.EscenaY), float32(escalaGrafico)*z)
 	}
-	if !conLeyenda {
+	if len(sitio.Leyenda) == 0 {
 		return
 	}
-	switch g.Legend {
-	case "right":
-		_, h := areaDe(g)
-		x := origen.X + float32(r.vista.Escena.W)*s
-		linea, _ := r.leyenda[0].(*canvas.Rectangle)
-		colocarLinea(linea, x, origen.Y, tema.Borde*z, max(h, altoLeyendaLado(len(r.vista.Leyenda)))*z)
-		r.colocarLeyendaLado(fyne.NewPos(x+tema.Borde*z, origen.Y), z)
-	case "top":
-	default:
-		r.colocarLeyenda(fyne.NewPos(cuerpo.X, origen.Y+float32(r.vista.Escena.H)*s), ancho, z, false)
-	}
-}
-
-// colocarLeyenda pone la de arriba o la de abajo y devuelve lo que ocupa.
-func (r *tarjetaGraficoRenderer) colocarLeyenda(pos fyne.Position, ancho, z float32, arriba bool) float32 {
-	items := r.vista.Leyenda
-	w, _ := areaDe(r.g)
-	filas := filasLeyenda(items, w)
-	alto := altoLeyenda(items, w) * z
 	linea, _ := r.leyenda[0].(*canvas.Rectangle)
-	y := pos.Y + tema.Borde*z
-	if arriba {
-		colocarLinea(linea, pos.X, pos.Y+alto-tema.Borde*z, ancho, tema.Borde*z)
-		y = pos.Y
-	} else {
-		colocarLinea(linea, pos.X, pos.Y, ancho, tema.Borde*z)
-	}
-	y += rellenoLeyendaY * z
-	for _, fila := range filas {
-		x := pos.X + margenTarjeta*z
-		for _, i := range fila {
-			x += r.colocarItemLeyenda(i, x, y, z) + huecoLeyendaX*z
-		}
-		y += (tema.Texto2XS.Linea + huecoLeyendaY) * z
-	}
-	return alto
-}
-
-// colocarLeyendaLado pone la de la derecha: `w-24 flex-col gap-0.5 px-2 py-1`.
-func (r *tarjetaGraficoRenderer) colocarLeyendaLado(pos fyne.Position, z float32) {
-	y := pos.Y + rellenoLeyendaY*z
-	for i := range r.vista.Leyenda {
-		r.colocarItemLeyenda(i, pos.X+margenTarjeta*z, y, z)
-		y += (tema.Texto2XS.Linea + huecoLeyendaY) * z
+	raya := en(sitio.Raya[0], sitio.Raya[1])
+	colocarLinea(linea, raya.X, raya.Y, float32(sitio.Raya[2])*z, float32(sitio.Raya[3])*z)
+	for i, p := range sitio.Leyenda {
+		r.colocarItemLeyenda(i, en(p[0], p[1]), z)
 	}
 }
 
-// colocarItemLeyenda pone la muestra y el nombre del i-ésimo; devuelve su ancho.
-func (r *tarjetaGraficoRenderer) colocarItemLeyenda(i int, x, y, z float32) float32 {
+// colocarItemLeyenda pone la muestra y el nombre del i-ésimo.
+func (r *tarjetaGraficoRenderer) colocarItemLeyenda(i int, p fyne.Position, z float32) {
 	muestra, _ := r.leyenda[1+2*i].(*canvas.Rectangle)
 	nombre, _ := r.leyenda[2+2*i].(*canvas.Text)
-	lado := ladoMuestraLeyenda * z
-	linea := tema.Texto2XS.Linea * z
-	muestra.Move(fyne.NewPos(x, y+(linea-lado)/2))
+	lado, linea := aspecto.LadoMuestra*z, tema.Texto2XS.Linea*z
+	muestra.Move(fyne.NewPos(p.X, p.Y+(linea-lado)/2))
 	muestra.Resize(fyne.NewSize(lado, lado))
 	esc := tema.Escalon{Tam: tema.Texto2XS.Tam * z, Linea: linea}
 	nombre.TextSize = esc.Tam
-	w := ui.Truncar(nombre, r.vista.Leyenda[i].Nombre, esc, ui.Normal, maxNombreLeyenda*z)
-	ui.ColocarTexto(nombre, esc, x+lado+huecoMuestraLeyenda*z, y)
-	return lado + huecoMuestraLeyenda*z + min(w, maxNombreLeyenda*z)
+	ui.Truncar(nombre, r.vista.Leyenda[i].Nombre, esc, ui.Normal, aspecto.MaxNombreLeyenda*z)
+	ui.ColocarTexto(nombre, esc, p.X+lado+aspecto.HuecoMuestra*z, p.Y)
 }
 
 // ---- el botón de la cabecera ----
@@ -668,6 +587,9 @@ type botonTarjeta struct {
 	icono  iconos.Ed
 	tinta  color.NRGBA
 	Activo bool
+	// selector lo hace un `<select>`: una caja con borde, el valor `texto` y el icono detrás.
+	selector bool
+	texto    string
 }
 
 func nuevoBotonTarjeta(i iconos.Ed, nombre string, alPulsar func()) *botonTarjeta {
@@ -681,13 +603,27 @@ func (b *botonTarjeta) MinSize() fyne.Size { return fyne.NewSize(ladoBotonTarjet
 
 func (b *botonTarjeta) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	fondo, borde := b.colores()
 	r := &botonTarjetaRenderer{
 		b: b, aro: ui.NuevoAro(tema.RadioSM, ui.SinHueco, v),
-		caja:  ui.NuevaCaja(color.NRGBA{}, color.NRGBA{}, tema.RadioSM),
+		caja:  ui.NuevaCaja(fondo, borde, tema.RadioSM),
 		glifo: iconos.TrazoEdConTinta(b.icono, iconoSM, b.tinta),
+		valor: ui.Texto("", tema.TextoXS, ui.Normal, colorPapel("text")),
 	}
-	r.objetos = r.aro.Antes(append(r.caja.Objetos(), r.glifo.Objeto())...)
+	r.objetos = r.aro.Antes(append(r.caja.Objetos(), r.glifo.Objeto(), r.valor)...)
+	r.Refresh() // nace ya con su estado
 	return r
+}
+
+// colores son el fondo y el borde de su caja ahora.
+func (b *botonTarjeta) colores() (fondo, borde color.NRGBA) {
+	switch {
+	case b.selector:
+		return colorPapel("surface"), colorPapel("border")
+	case b.Encima() || b.Activo:
+		return colorPapel("bg-subtle"), borde
+	}
+	return fondo, borde
 }
 
 type botonTarjetaRenderer struct {
@@ -695,6 +631,7 @@ type botonTarjetaRenderer struct {
 	aro     *ui.Aro
 	caja    *ui.Caja
 	glifo   *iconos.Dibujo
+	valor   *canvas.Text
 	objetos []fyne.CanvasObject
 }
 
@@ -704,21 +641,28 @@ func (r *botonTarjetaRenderer) Destroy()                     {}
 
 func (r *botonTarjetaRenderer) Layout(t fyne.Size) {
 	r.caja.Redimensionar(t)
-	lado := min(iconoSM*t.Width/ladoBotonTarjeta, t.Width)
-	r.glifo.Colocar((t.Width-lado)/2, (t.Height-lado)/2, lado)
+	r.valor.Text = r.b.texto
+	if r.b.selector {
+		z := t.Height / ladoBotonTarjeta
+		esc := aZoom(tema.TextoXS, z)
+		r.valor.TextSize = esc.Tam
+		ui.ColocarTexto(r.valor, esc, margenUnidad*z, (t.Height-esc.Linea)/2)
+		r.glifo.Colocar(t.Width-(margenUnidad+ladoChevron)*z, (t.Height-ladoChevron*z)/2, ladoChevron*z)
+	} else {
+		lado := min(iconoSM*t.Width/ladoBotonTarjeta, t.Width)
+		r.glifo.Colocar((t.Width-lado)/2, (t.Height-lado)/2, lado)
+	}
 	r.aro.ColocarEn(fyne.NewPos(0, 0), t)
 }
 
 func (r *botonTarjetaRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	fondo := color.NRGBA{}
-	if r.b.Encima() || r.b.Activo {
-		fondo = colorPapel("bg-subtle")
-	}
-	r.caja.Pintar(fondo, color.NRGBA{})
+	r.caja.Pintar(r.b.colores())
 	r.aro.Pintar(v)
 	r.aro.Ver(r.b.Enfocado())
-	r.Layout(r.b.Size())
+	if s := r.b.Size(); s.Width > 0 { // sin tamaño todavía: la caja con borde saldría negativa
+		r.Layout(s)
+	}
 }
 
 // ---- en el libro ----
@@ -732,7 +676,7 @@ func (l *Libro) AnadirGrafico(crudo graficoCrudo) bool {
 	n := len(l.h().graficos)
 	crudo.ID = nuevoID()
 	crudo.X, crudo.Y = float64(96+(n%8)*28), float64(48+(n%8)*28)
-	g, ok := crudo.sanear()
+	g, ok := crudo.Sanear()
 	if !ok {
 		return false
 	}
@@ -780,7 +724,7 @@ func (l *Libro) EditarGrafico(id string, parche map[string]any) bool {
 		if json.Unmarshal(b, &crudo) != nil {
 			return g, true
 		}
-		nuevo, ok := crudo.sanear()
+		nuevo, ok := crudo.Sanear()
 		if !ok {
 			return g, true
 		}

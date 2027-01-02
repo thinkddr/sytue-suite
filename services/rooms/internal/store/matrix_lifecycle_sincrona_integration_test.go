@@ -67,6 +67,7 @@ func comprobarFila(t *testing.T, h *pgtest.Harness, subject, cuando string, quie
 // la llamada niega, como siempre; y la activación con la que Sytue ID compensa
 // se aplica encima.
 func TestSuspensionSincronaFallidaVuelveALaFilaAnterior(t *testing.T) {
+	t.Parallel()
 	bien := func(context.Context) error { return nil }
 	falla := errors.New("synapse no contesta")
 	for _, caso := range []struct {
@@ -145,6 +146,7 @@ func TestSuspensionSincronaFallidaVuelveALaFilaAnterior(t *testing.T) {
 // cancela y Synapse falla por eso. Sytue ID tampoco cambia la cuenta, así que la
 // marca se deshace igual, aunque la petición ya no esté.
 func TestSuspensionSincronaCanceladaTambienSeDeshace(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	st.SetMatrixGate(&matrixGate{})
@@ -172,6 +174,7 @@ func TestSuspensionSincronaCanceladaTambienSeDeshace(t *testing.T) {
 // Una retirada que ya está decidida (la entrega el outbox) y choca con Synapse se
 // queda marcada: la puerta sigue negando hasta que el reintento la termine.
 func TestRetiradaDelOutboxFallidaSigueDenegada(t *testing.T) {
+	t.Parallel()
 	falla := errors.New("synapse no contesta")
 	for _, estado := range []string{"suspended", "deleted"} {
 		t.Run(estado, func(t *testing.T) {
@@ -198,6 +201,7 @@ func TestRetiradaDelOutboxFallidaSigueDenegada(t *testing.T) {
 // no toca la fila: el borrado manda, se aplica después y la puerta sigue
 // negando.
 func TestSincronaFallidaNoPisaLaOrdenMasNueva(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	st.SetMatrixGate(&matrixGate{})
@@ -256,6 +260,7 @@ func esperarVersion(ctx context.Context, t *testing.T, h *pgtest.Harness, subjec
 // retirada del outbox se iría con ella y la puerta quedaría abierta para una
 // cuenta que Sytue ID ya decidió cerrar. La fila sigue en la marca y niega.
 func TestRetiradaDelOutboxQueCedeSobreUnaSincronaNoSePierde(t *testing.T) {
+	t.Parallel()
 	falla := errors.New("synapse no contesta")
 	for _, estado := range []string{"suspended", "deleted"} {
 		t.Run(estado, func(t *testing.T) {
@@ -299,6 +304,7 @@ func TestRetiradaDelOutboxQueCedeSobreUnaSincronaNoSePierde(t *testing.T) {
 // sí. La síncrona, que esperaba el cerrojo del ciclo, falla después y su marca
 // se queda.
 func TestRetiradaDelOutboxQueCedeAlTerminarDeLlamarNoSePierde(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	st.SetMatrixGate(&matrixGate{})
@@ -340,6 +346,7 @@ func TestRetiradaDelOutboxQueCedeAlTerminarDeLlamarNoSePierde(t *testing.T) {
 // mientras espera el cerrojo del ciclo, que tiene otra orden de la misma
 // persona— también se deshace: Synapse ni se tocó.
 func TestSuspensionSincronaCortadaAntesDeLlamarSeDeshace(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	st.SetMatrixGate(&matrixGate{})

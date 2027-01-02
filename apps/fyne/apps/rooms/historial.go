@@ -163,7 +163,7 @@ type Historial struct {
 	pildora *PildoraCargando
 	// velo funde con el papel lo que se ha desplazado bajo la cabecera: sin él, con la
 	// lista algo más larga que la ventana, quedaba un retal de la ilustración del inicio
-	// del canal pegado a la cabecera, que en Carril es casi del color del papel
+	// del canal pegado a la cabecera, que es casi del color del papel
 	// (auditoría del 2026-11-24). Solo se ve si hay algo desplazado arriba.
 	velo *canvas.LinearGradient
 	// salto es el botón flotante «Saltar a no leído», con su `shadow-sm`.
@@ -213,6 +213,11 @@ func (h *Historial) AccessibilityLabel() string { return h.T.T("message.listAria
 
 // AccessibilityRole implementa fyne.Accessible.
 func (h *Historial) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleContainer }
+
+// HijosGestos expone al árbitro móvil la lista desplazable y sus botones flotantes encima.
+func (h *Historial) HijosGestos() []fyne.CanvasObject {
+	return []fyne.CanvasObject{h.cuerpo, h.salto, h.bajar}
+}
 
 // CreateRenderer construye el cuerpo que toque según el estado.
 func (h *Historial) CreateRenderer() fyne.WidgetRenderer {
@@ -916,12 +921,12 @@ func MedidaFilaMensaje(f *FilaMensaje, ancho float32) fyne.Size {
 		if f.editadoAparte(ancho) {
 			alto += tema.TextoBase.Linea
 		}
-		alto += f.altoEnlaceCuerpo() + f.altoAdjuntos(ancho) + f.altoTarjeta(ancho) + f.altoEnlaces(ancho)
+		alto += f.altoEnlaceCuerpo() + f.altoAdjuntos(ancho) + f.altoTarjeta(ancho) + f.altoEnlaces(ancho) + f.altoFallo(ancho)
 	}
 	if t := f.altoTira(ancho); t > 0 {
 		alto += aireTira() + t
 	}
-	alto += f.altoAcuse(ancho)
+	alto += f.altoAcuse(ancho) + f.altoVisto()
 	if !f.Agrupada {
 		// La columna del avatar también cuenta: un mensaje sin texto —un hilo cuya raíz ya
 		// no se puede leer— es más bajo que su cara, y el filete de debajo la cortaba.
@@ -1010,8 +1015,12 @@ type FilaMensaje struct {
 	prioridad *Pildora
 	acuse     []fyne.CanvasObject
 	tarjeta   *VistaTarjeta
-	adjuntos  *VistaAdjuntos
-	enlaces   []fyne.CanvasObject
+	// fallo es el aviso de un envío que no salió, con sus enlaces (porenviar.go).
+	fallo    []fyne.CanvasObject
+	adjuntos *VistaAdjuntos
+	enlaces  []fyne.CanvasObject
+	// visto es el «Visto» del último mensaje propio de un directo.
+	visto *canvas.Text
 	// siguiendo y glifoSiguiendo son el «Siguiendo» de la tira.
 	siguiendo      *canvas.Text
 	glifoSiguiendo fyne.CanvasObject
@@ -1020,8 +1029,10 @@ type FilaMensaje struct {
 	hora           *canvas.Text
 	nombre         *canvas.Text
 	insignia       *ui.Insignia
-	cuerpo         *CuerpoRico
-	reacciones     []fyne.CanvasObject
+	// sobreAvatar y sobreNombre son los botones que abren la ficha del autor; nil, no hay.
+	sobreAvatar, sobreNombre *botonPersona
+	cuerpo                   *CuerpoRico
+	reacciones               []fyne.CanvasObject
 	// masReaccion es el «+» del final de las reacciones.
 	masReaccion *MasReaccion
 	objetos     []fyne.CanvasObject
@@ -1252,20 +1263,20 @@ func (f *FilaMensaje) altoTira(ancho float32) float32 {
 	return alto
 }
 
-// editadoAparte dice si «(editado)» no cabe detrás de la última línea y baja a la
+// editadoAparte dice si la coletilla no cabe detrás de la última línea y baja a la
 // siguiente, que es lo que hace el navegador con un `<span>` en línea.
 func (f *FilaMensaje) editadoAparte(ancho float32) bool {
-	if !f.Mensaje.Editado || f.Editando {
+	if f.coletilla() == "" || f.Editando {
 		return false
 	}
 	return f.maquetado(ancho).finX+AireEditado+f.anchoEditado() > f.cabe(ancho)
 }
 
 // altoCuerpo es lo que ocupa el texto con su Markdown. Sin cuerpo no hay párrafo
-// (`m.body ? <p>… : null`), salvo que diga «(editado)», que necesita su renglón.
+// (`m.body ? <p>… : null`), salvo que lleve coletilla, que necesita su renglón.
 func (f *FilaMensaje) altoCuerpo(ancho float32) float32 {
 	if f.Mensaje.Cuerpo == "" {
-		if f.Mensaje.Editado {
+		if f.coletilla() != "" {
 			return tema.TextoBase.Linea
 		}
 		return 0
@@ -1282,7 +1293,7 @@ func (f *FilaMensaje) filasEdicion() int {
 }
 
 func (f *FilaMensaje) anchoEditado() float32 {
-	return ui.Medir(f.T.T("message.edited", nil), escalonMeta, ui.Normal).Width
+	return ui.Medir(f.coletilla(), escalonMeta, ui.Normal).Width
 }
 
 // altoAdjuntos es lo que ocupan los adjuntos, con su `mt-1.5`, o cero.
@@ -1324,13 +1335,40 @@ func NuevaFilaMensaje(t *i18n.Translator, l i18n.Locale, m Mensaje, agrupada boo
 
 // AccessibilityLabel es quién, cuándo y qué: lo que un lector de pantalla necesita de
 // una fila agrupada, que en pantalla ya no lleva ni nombre ni hora.
+//
+// Y cómo va, si va de camino, no salió o ya se ha visto: en pantalla es otro texto.
 func (f *FilaMensaje) AccessibilityLabel() string {
-	return f.Mensaje.Autor.Nombre + ", " +
+	s := f.Mensaje.Autor.Nombre + ", " +
 		RotuloFechaCompleta(f.Locale, f.Mensaje.Creado) + ": " + f.Mensaje.Cuerpo
+	switch {
+	case f.Mensaje.Enviando:
+		s += ". " + f.T.T("message.sending", nil)
+	case f.Mensaje.Fallido:
+		s += ". " + f.T.T("message.sendFailed", nil)
+	case f.Mensaje.Visto != "":
+		s += ". " + f.Mensaje.Visto
+	}
+	return s
 }
 
 // AccessibilityRole implementa fyne.Accessible.
 func (f *FilaMensaje) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleText }
+
+func (f *FilaMensaje) seleccionable() bool {
+	return f.Extras != nil && f.Extras.AlElegir != nil && !f.EnHilo && !f.Editando &&
+		f.Mensaje.ID != "" && !f.Mensaje.Enviando && !f.Mensaje.Fallido && !f.borrandose
+}
+
+// TappedSecondary entra en la selección múltiple del canal (o conmuta este mensaje) al
+// mantener pulsado en el móvil o con el botón secundario.
+func (f *FilaMensaje) TappedSecondary(*fyne.PointEvent) {
+	if f.seleccionable() {
+		f.Extras.AlElegir(f.Mensaje)
+	}
+}
+
+// MantenerDisponible dice al filtro móvil si mantener pulsado el mensaje lo selecciona.
+func (f *FilaMensaje) MantenerDisponible() bool { return f.seleccionable() }
 
 // cabe es el ancho de la columna del texto: la fila menos sus canalones, la columna
 // del avatar y el `gap-3`.
@@ -1390,6 +1428,7 @@ func (f *FilaMensaje) CreateRenderer() fyne.WidgetRenderer {
 			f.insignia = ui.NuevaInsignia(f.T.T("message.bot", nil), ui.InsigniaNeutra)
 			f.objetos = append(f.objetos, f.insignia)
 		}
+		f.montarPersona()
 	}
 	f.montarLineaEnHilo()
 	if f.Mensaje.Prioridad != Normal && !f.EnHilo {
@@ -1403,9 +1442,15 @@ func (f *FilaMensaje) CreateRenderer() fyne.WidgetRenderer {
 	}
 	f.cuerpo.T = f.T
 	f.cuerpo.AlCopiar = func(s string) { fyne.CurrentApp().Clipboard().SetContent(s) }
+	switch {
+	case f.Mensaje.Enviando:
+		f.cuerpo.Tinta = "text-muted"
+	case f.Mensaje.Plegado:
+		f.cuerpo.Tinta = "text-subtle"
+	}
 	f.objetos = append(f.objetos, f.cuerpo)
-	if f.Mensaje.Editado {
-		f.editado = ui.Texto(f.T.T("message.edited", nil), escalonMeta, ui.Normal,
+	if s := f.coletilla(); s != "" {
+		f.editado = ui.Texto(s, escalonMeta, ui.Normal,
 			tema.Color("text-subtle", v))
 		f.objetos = append(f.objetos, f.editado)
 	}
@@ -1463,7 +1508,9 @@ func (f *FilaMensaje) CreateRenderer() fyne.WidgetRenderer {
 		f.enlaces = f.EnlacesDe(f.Mensaje)
 		f.objetos = append(f.objetos, f.enlaces...)
 	}
+	f.montarFallo()
 	f.montarAcuse()
+	f.montarVisto()
 	f.montarEdicion()
 	f.montarCasilla()
 	f.montarBarra()
@@ -1539,6 +1586,7 @@ func (r *filaMensajeRenderer) Layout(t fyne.Size) {
 		anchoNombre := ui.Truncar(f.nombre, f.Mensaje.Autor.Nombre, tema.TextoSM, ui.SemiNegrita,
 			max(t.Width-canalon-nx, 0))
 		ui.ColocarTexto(f.nombre, tema.TextoSM, nx, y)
+		f.colocarPersona(fyne.NewPos(nx, y), anchoNombre)
 		nx += anchoNombre + HuecoNombre
 		if f.insignia != nil {
 			m := ui.MedidaInsignia(f.insignia.Texto)
@@ -1626,6 +1674,7 @@ func (r *filaMensajeRenderer) Layout(t fyne.Size) {
 		c.Resize(m)
 		y += m.Height
 	}
+	y = f.colocarFallo(x, y)
 
 	r.colocarAcuse(x, r.colocarTira(x, y))
 }
@@ -1639,9 +1688,11 @@ func (r *filaMensajeRenderer) colocarCasilla(x, y, renglon float32) {
 	}
 }
 
-// colocarAcuse pone la fila del acuse (`mt-1.5 flex items-center gap-2`) a partir de y.
+// colocarAcuse pone la fila del acuse (`mt-1.5 flex items-center gap-2`) a partir de y, y
+// «Visto» debajo.
 func (r *filaMensajeRenderer) colocarAcuse(x, y float32) {
 	f := r.f
+	f.colocarVisto(y + f.altoAcuse(f.ancho))
 	if len(f.acuse) == 0 {
 		return
 	}
@@ -1696,6 +1747,10 @@ func (r *filaMensajeRenderer) Refresh() {
 	if f.editado != nil {
 		f.editado.Color = tema.Color("text-subtle", v)
 		f.editado.Refresh()
+	}
+	if f.visto != nil {
+		f.visto.Color = tema.Color("text-subtle", v)
+		f.visto.Refresh()
 	}
 	f.pintarHover() // el fondo y el anillo del resalte, y la barra si está encima
 	r.Layout(f.Size())

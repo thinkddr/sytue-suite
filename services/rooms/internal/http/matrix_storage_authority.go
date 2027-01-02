@@ -63,6 +63,7 @@ func (h storageAuthorityHandlers) scope(w http.ResponseWriter, r *http.Request) 
 }
 
 func (h storageAuthorityHandlers) get(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	scope, ok := h.scope(w, r)
 	if !ok {
 		return
@@ -88,6 +89,7 @@ func autoridadLeidaHTTPError(err error) error {
 }
 
 func (h storageAuthorityHandlers) challenge(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	scope, ok := h.scope(w, r)
 	if !ok {
 		return
@@ -120,6 +122,7 @@ func (h storageAuthorityHandlers) challenge(w http.ResponseWriter, r *http.Reque
 }
 
 func (h storageAuthorityHandlers) confirm(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	scope, ok := h.scope(w, r)
 	if !ok {
 		return

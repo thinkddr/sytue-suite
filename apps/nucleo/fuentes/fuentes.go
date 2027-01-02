@@ -39,6 +39,7 @@ package fuentes
 import (
 	"embed"
 	"io/fs"
+	"unsafe"
 )
 
 //go:embed OFL.txt OFL-IBMPlexSans.txt OFL-NotoSansMath.txt
@@ -48,7 +49,17 @@ import (
 var ttf embed.FS
 
 // FS contiene las caras .ttf y las licencias embebidas, por su nombre de fichero.
-var FS fs.FS = ttf
+//
+// Es un tipo vacío y no `ttf`: asignar `ttf` a una variable del paquete es un paso del
+// arranque que la nombra, y con él quien importa el paquete por una sola cara (`pdffuente`,
+// en la web y en los servicios) enlaza las catorce, que son 3 MB.
+var FS fs.FS = carpeta{}
+
+type carpeta struct{}
+
+func (carpeta) Open(n string) (fs.File, error)          { return ttf.Open(n) }
+func (carpeta) ReadFile(n string) ([]byte, error)       { return ttf.ReadFile(n) }
+func (carpeta) ReadDir(n string) ([]fs.DirEntry, error) { return ttf.ReadDir(n) }
 
 // Mono es el fichero de la cara monoespaciada. No está en Nombres, que es la familia
 // de la interfaz: quien recorre Nombres para armar su colección no la quiere.
@@ -80,12 +91,102 @@ var Documento = []string{
 	"Figtree-BoldItalic.ttf",
 }
 
+// Las mismas caras que FS, como texto. El compilador guarda una sola copia de un fichero
+// embebido en los dos sitios, y un `string` deja llegar a sus bytes sin copiarlos: ver Leer.
+var (
+	//go:embed IBMPlexSans-Regular.ttf
+	plexRegular string
+	//go:embed IBMPlexSans-Medium.ttf
+	plexMedium string
+	//go:embed IBMPlexSans-SemiBold.ttf
+	plexSemiBold string
+	//go:embed IBMPlexSans-Bold.ttf
+	plexBold string
+	//go:embed IBMPlexSans-Italic.ttf
+	plexItalic string
+	//go:embed IBMPlexSans-BoldItalic.ttf
+	plexBoldItalic string
+	//go:embed Figtree-Regular.ttf
+	figtreeRegular string
+	//go:embed Figtree-Medium.ttf
+	figtreeMedium string
+	//go:embed Figtree-SemiBold.ttf
+	figtreeSemiBold string
+	//go:embed Figtree-Bold.ttf
+	figtreeBold string
+	//go:embed Figtree-Italic.ttf
+	figtreeItalic string
+	//go:embed Figtree-BoldItalic.ttf
+	figtreeBoldItalic string
+	//go:embed JetBrainsMono-Regular.ttf
+	jetBrainsMono string
+	//go:embed NotoSansMath-Regular.ttf
+	notoSansMath string
+)
+
 // Leer devuelve una cara o licencia embebida. Un nombre que no está es un error de
 // programación —los recursos son fijos—, así que entra en pánico.
+//
+// Los bytes de una cara son los del propio ejecutable, SIN copiar: son 3 MB que cada app
+// tenía además en el montón desde el arranque, y así son páginas del binario que el
+// sistema puede soltar y volver a leer. Están en memoria de solo lectura: quien los
+// quiera cambiar los copia antes (`bytes.Clone`), porque escribir en ellos tira la app.
 func Leer(nombre string) []byte {
+	switch nombre {
+	case Nombres[0]:
+		return sinCopiar(plexRegular)
+	case Nombres[1]:
+		return sinCopiar(plexMedium)
+	case Nombres[2]:
+		return sinCopiar(plexSemiBold)
+	case Nombres[3]:
+		return sinCopiar(plexBold)
+	case Nombres[4]:
+		return sinCopiar(plexItalic)
+	case Nombres[5]:
+		return sinCopiar(plexBoldItalic)
+	case Documento[0]:
+		return sinCopiar(figtreeRegular)
+	case Documento[1]:
+		return sinCopiar(figtreeMedium)
+	case Documento[2]:
+		return sinCopiar(figtreeSemiBold)
+	case Documento[3]:
+		return sinCopiar(figtreeBold)
+	case Documento[4]:
+		return sinCopiar(figtreeItalic)
+	case Documento[5]:
+		return sinCopiar(figtreeBoldItalic)
+	case Mono:
+		return sinCopiar(jetBrainsMono)
+	case Matematica:
+		return sinCopiar(notoSansMath)
+	}
 	datos, err := fs.ReadFile(ttf, nombre)
 	if err != nil {
 		panic("fuentes: " + err.Error())
 	}
 	return datos
 }
+
+// Figtree es la cara de Documento normal, negra, cursiva o negra cursiva, como Leer. Aparte
+// porque Leer nombra todas las caras, y quien solo quiere estas (`pdffuente`, también en el
+// servidor) se llevaría las catorce en el binario.
+func Figtree(negrita, cursiva bool) []byte {
+	switch {
+	case negrita && cursiva:
+		return sinCopiar(figtreeBoldItalic)
+	case negrita:
+		return sinCopiar(figtreeBold)
+	case cursiva:
+		return sinCopiar(figtreeItalic)
+	}
+	return sinCopiar(figtreeRegular)
+}
+
+// JetBrainsMono es la cara de [Mono], como Leer y aparte por lo mismo que Figtree.
+func JetBrainsMono() []byte { return sinCopiar(jetBrainsMono) }
+
+// sinCopiar son los bytes de s, en su sitio. La capacidad es la longitud, así que un
+// `append` de quien los reciba copia y no escribe detrás.
+func sinCopiar(s string) []byte { return unsafe.Slice(unsafe.StringData(s), len(s)) }

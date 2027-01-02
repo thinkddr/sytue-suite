@@ -184,7 +184,7 @@ func TestLaFichaAMediasNoDaPorVistoLoAjeno(t *testing.T) {
 	empresas := f.tabla("t2")
 	empresas["fields"] = append(empresas["fields"].([]m), campoDe("cif", "t2", "CIF", "text", nil), campoDe("web", "t2", "Web", "text", nil))
 	p, w := abrir(t, f)
-	pulsar(t, w, "Fila 1")
+	pulsar(t, w, "Abrir la fila 1")
 	pulsar(t, w, "Acme")
 	campoDeDialogo(t, w, "CIF").PonerTexto("B1")
 	campoDeDialogo(t, w, "Razón social").PonerTexto("Acme SL")

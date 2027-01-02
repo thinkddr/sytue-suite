@@ -47,6 +47,7 @@ func bloqueado(rr *httptest.ResponseRecorder) bool {
 }
 
 func TestLoginLockoutNoSeLePuedeAplicarANadieDesdeFuera(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	const clave = "clave-correcta-123"
 	l.mkUser(t, "victima@id.test", clave)

@@ -54,6 +54,7 @@ func arbolProfundo(ctx context.Context, t *testing.T, st *store.Store) (root, c 
 }
 
 func TestResolveUnderRutaProfunda(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -89,6 +90,7 @@ func TestResolveUnderRutaProfunda(t *testing.T) {
 }
 
 func TestResolveUnderIgnoraMayusculas(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -106,6 +108,7 @@ func TestResolveUnderIgnoraMayusculas(t *testing.T) {
 }
 
 func TestResolveUnderNoResuelveLoQueNoEsRuta(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -129,6 +132,7 @@ func TestResolveUnderNoResuelveLoQueNoEsRuta(t *testing.T) {
 }
 
 func TestResolveUnderNoVeLoBorrado(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -167,6 +171,7 @@ func TestResolveUnderNoVeLoBorrado(t *testing.T) {
 // —WebDAV prefiere el fichero y un enlace público la carpeta—. Decidirlo aquí
 // cambiaría en silencio una de las dos.
 func TestResolveUnderDevuelveAmbosSiSeLlamanIgual(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

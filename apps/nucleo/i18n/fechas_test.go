@@ -35,3 +35,26 @@ func TestFormatDayMonthQuitaElAnoYSuSeparador(t *testing.T) {
 		}
 	}
 }
+
+// TestStartOfDay: el día que empieza a la una es ese día, y los demás siguen a las doce.
+//
+// VISTO EN ROJO con time.Date a secas: en Santiago sale el 5 de septiembre a las 23:00.
+func TestStartOfDay(t *testing.T) {
+	for zona, dias := range map[string][2]string{
+		"America/Santiago": {"2026-09-06T01:00:00-03:00", "2026-09-07T00:00:00-03:00"},
+		"Europe/Madrid":    {"2026-09-06T00:00:00+02:00", "2026-09-07T00:00:00+02:00"},
+	} {
+		z, err := time.LoadLocation(zona)
+		if err != nil {
+			t.Skipf("sin zonas: %v", err)
+		}
+		for i, quiero := range dias {
+			if got := StartOfDay(2026, 9, 6+i, z).Format(time.RFC3339); got != quiero {
+				t.Errorf("%s: %s, quiero %s", zona, got, quiero)
+			}
+		}
+	}
+	if got := StartOfDay(2026, 13, 0, time.UTC).Format(time.DateOnly); got != "2026-12-31" {
+		t.Errorf("con el mes y el día pasados de rosca: %s", got)
+	}
+}

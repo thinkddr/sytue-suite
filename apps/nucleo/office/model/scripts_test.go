@@ -13,6 +13,7 @@ import (
 )
 
 func TestManifiestoNormalizaYAcota(t *testing.T) {
+	t.Parallel()
 	m, err := ParseManifiesto([]byte(`{"v":1,"commands":["italic","bold","bold"],"read":["text","cells"],"write":true}`))
 	if err != nil {
 		t.Fatal(err)
@@ -49,6 +50,7 @@ func TestManifiestoNormalizaYAcota(t *testing.T) {
 // Los scripts tienen una lista de comandos más corta que las macros: lo que el registro no
 // marca con `script: true` no se puede declarar, exista o no.
 func TestManifiestoSoloAdmiteComandosDeScript(t *testing.T) {
+	t.Parallel()
 	for _, c := range []string{
 		"aifill", "iafill", "aiPanel", "share", "scriptsManage", "macroRecord", "protect", "unprotectbook",
 		"undo", "redo", "presentar", "nameset", "extdata", "bloque", "versionSave", "mergeFinish", "noExiste",
@@ -70,6 +72,7 @@ func TestManifiestoSoloAdmiteComandosDeScript(t *testing.T) {
 }
 
 func TestCuotaDecide(t *testing.T) {
+	t.Parallel()
 	if err := DecidirCuota(UsoCuota{}, 5000); err != nil {
 		t.Fatal(err)
 	}
@@ -89,6 +92,7 @@ func TestCuotaDecide(t *testing.T) {
 }
 
 func TestPuedeEjecutarVersion(t *testing.T) {
+	t.Parallel()
 	org := Script{AuthorSub: "ana", Scope: AmbitoOrg}
 	priv := Script{AuthorSub: "ana", Scope: AmbitoPrivado}
 	borrador := VersionScript{Status: EstadoBorrador}
@@ -111,12 +115,14 @@ func TestPuedeEjecutarVersion(t *testing.T) {
 }
 
 func TestRolParaEjecutar(t *testing.T) {
+	t.Parallel()
 	if RolParaEjecutar(ManifiestoScript{Write: true}) != RoleEditor || RolParaEjecutar(ManifiestoScript{}) != RoleViewer {
 		t.Fatal("el rol mínimo no sigue al manifiesto")
 	}
 }
 
 func TestHashDelCodigoEsSHA256(t *testing.T) {
+	t.Parallel()
 	// SHA-256("abc")
 	if got := HashCodigoScript("abc"); got != "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" {
 		t.Fatal(got)

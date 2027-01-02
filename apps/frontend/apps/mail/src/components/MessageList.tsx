@@ -569,17 +569,26 @@ export function MessageList({
       {/* Cabecera de lista (SectionHeader): título de la carpeta + conteo; debajo,
           la barra de búsqueda. En móvil (<768px) el título vive en la cabecera única. */}
       <div class="shrink-0">
-        <SectionHeader
-          // Titula la vista entera (bandeja/etiqueta/busqueda): es el h1 de la
-          // pagina. El asunto del lector es un h2 por debajo de el.
-          // Sin raya inferior: queda una sola división bajo los filtros rápidos.
-          class="border-b-0! max-md:sr-only"
-          level={1}
-          title={heading}
-          actions={
-            !loading && count > 0 ? (
-              <span class="flex items-center gap-2">
-                {/* `sytue-meta`, que es el rol del dato accesorio (contadores), y NO
+        <div class="@container">
+          <SectionHeader
+            // Titula la vista entera (bandeja/etiqueta/busqueda): es el h1 de la
+            // pagina. El asunto del lector es un h2 por debajo de el.
+            // Sin raya inferior: queda una sola división bajo los filtros rápidos.
+            class="border-b-0! max-md:sr-only"
+            level={1}
+            title={heading}
+            actions={
+              // Con un filtro que no deja ver nada la línea se queda, a cero: sin ella la franja
+              // de filtros subía bajo el cursor y pulsar otra vez en el mismo sitio ya no lo quitaba.
+              !loading && (count > 0 || filtro !== 'todas') ? (
+                // El recuento parte en dos líneas antes que bajar un botón, y el que aun así no
+                // cabe baja: en un idioma largo, o con los dos, se salían del panel. En el panel
+                // estrecho vale con que quepa el RÓTULO del botón, aunque su relleno se salga (29:
+                // 16 del margen, 1 del filete y 12 del botón): si «Marcar todo como leído» bajara
+                // con «0 conversaciones» y no con «3 sin leer», filtrar movería la franja bajo el
+                // cursor. En Fyne, `partirConteo`.
+                <span class="flex flex-wrap items-center gap-2 @max-xs:-mr-7.25 @max-xs:w-[calc(100cqw-3px)]">
+                  {/* `sytue-meta`, que es el rol del dato accesorio (contadores), y NO
                     `text-header-fg`: ese token es el texto de la BANDA de cabecera, y el
                     SectionHeader se pinta sobre `bg-surface`. Cuando la banda era grafito,
                     «1 234 sin leer» salía en blanco sobre blanco —invisible en tema
@@ -589,32 +598,33 @@ export function MessageList({
                     CON LLAVES. Escrito con `//` a pelo esto NO era un comentario: dentro
                     de los hijos de JSX es TEXTO, así que la cabecera de la lista de
                     correo pintaba el comentario entero encima de los mensajes. */}
-                <span class="sytue-meta tabular-nums">
-                  {searchMode
-                    ? t('list.resultCount', { count })
-                    : unreadCount > 0
-                      ? t('list.unreadCount', { count: unreadCount })
-                      : t('list.conversationCount', { count })}
+                  <span class="sytue-meta max-w-max grow basis-[min-content] tabular-nums">
+                    {searchMode
+                      ? t('list.resultCount', { count })
+                      : unreadCount > 0
+                        ? t('list.unreadCount', { count: unreadCount })
+                        : t('list.conversationCount', { count })}
+                  </span>
+                  {onMarkAllRead && !searchMode ? (
+                    <Button size="sm" variant="ghost" onClick={onMarkAllRead}>
+                      <span class="inline-flex items-center gap-1.5">
+                        <Glyph name="read" size={14} /> {t('list.markAllRead')}
+                      </span>
+                    </Button>
+                  ) : null}
+                  {/* Solo donde borrar es definitivo (papelera, spam): el padre decide. */}
+                  {onEmptyFolder && !searchMode ? (
+                    <Button size="sm" variant="ghost" onClick={onEmptyFolder}>
+                      <span class="text-danger-text inline-flex items-center gap-1.5">
+                        <Glyph name="trash" size={14} /> {t('purge.emptyFolder')}
+                      </span>
+                    </Button>
+                  ) : null}
                 </span>
-                {onMarkAllRead && !searchMode ? (
-                  <Button size="sm" variant="ghost" onClick={onMarkAllRead}>
-                    <span class="inline-flex items-center gap-1.5">
-                      <Glyph name="read" size={14} /> {t('list.markAllRead')}
-                    </span>
-                  </Button>
-                ) : null}
-                {/* Solo donde borrar es definitivo (papelera, spam): el padre decide. */}
-                {onEmptyFolder && !searchMode ? (
-                  <Button size="sm" variant="ghost" onClick={onEmptyFolder}>
-                    <span class="text-danger-text inline-flex items-center gap-1.5">
-                      <Glyph name="trash" size={14} /> {t('purge.emptyFolder')}
-                    </span>
-                  </Button>
-                ) : null}
-              </span>
-            ) : null
-          }
-        />
+              ) : null
+            }
+          />
+        </div>
         {franja}
         <form
           role="search"
@@ -757,8 +767,7 @@ export function MessageList({
           </div>
         ) : null}
         {/* Filtros rápidos de escritorio en una sola fila desplazable (cero saltos huérfanos
-            en columnas estrechas). En estilos modernized (Marco) adoptan píldora redondeada;
-            en Carril conservan `rounded-control`. */}
+            en columnas estrechas), con la esquina de cualquier control. */}
         {/* `data-scroll-x`: este desplazamiento lateral es deliberado (la máscara de los
             bordes lo anuncia), y así lo entienden el detector de desbordamientos y el
             gesto de tirar para refrescar. Sin la marca, el barrido de producción contaba
@@ -855,6 +864,7 @@ export function MessageList({
               />
             </label>
             <Dropdown
+              cierraAlElegir
               label={t('select.menu')}
               trigger={(p) => (
                 <Button
@@ -869,20 +879,15 @@ export function MessageList({
                 />
               )}
             >
-              {(cerrar) =>
-                seleccionables.map(([rotulo, cuales]) => (
-                  <MenuItem
-                    key={rotulo}
-                    disabled={rotulo !== 'select.none' && cuales.length === 0}
-                    onClick={() => {
-                      cerrar();
-                      onSelectOnly(cuales.map((c) => c.threadId));
-                    }}
-                  >
-                    {t(rotulo)}
-                  </MenuItem>
-                ))
-              }
+              {seleccionables.map(([rotulo, cuales]) => (
+                <MenuItem
+                  key={rotulo}
+                  disabled={rotulo !== 'select.none' && cuales.length === 0}
+                  onClick={() => onSelectOnly(cuales.map((c) => c.threadId))}
+                >
+                  {t(rotulo)}
+                </MenuItem>
+              ))}
             </Dropdown>
             <BatchActionBar
               locale={locale}
@@ -922,31 +927,29 @@ export function MessageList({
         onScroll={recordarSitio}
       >
         {avisos}
-        {loading ? (
+        {/* Un filtro que aún mira las páginas que faltan está cargando: «Nada de aquí cumple
+            este filtro» se dice cuando ya se sabe. */}
+        {loading || (count === 0 && loadingMore) ? (
           <>
             <p class="sr-only" role="status">
               {t('list.loading')}
             </p>
-            {/* Skeleton con la MISMA geometria que la fila real, para que no
-                salte el layout al cargar. La tercera linea reserva 24px porque
-                ahi se relevan el extracto y los botones de triaje.
-
-                La raíz de 16 px comparte geometría con la interfaz nativa.
-                ListItem.tsx suma 83 px: py-2 × 2 = 16, título = 22,
-                subtítulo = 18, gap-0.5 = 2, triaje = 24 y borde = 1.
-                Reservar esa altura evita el salto al llegar los datos. */}
+            {/* Con la MISMA geometría que la fila real, para que nada salte al llegar los
+                datos: 77 px en escritorio (49 en la compacta), con avatar de 32 y tres líneas;
+                64 en el teléfono (52), con el de 40 y dos. */}
             <ul class="flex flex-col" aria-hidden="true">
               {Array.from({ length: 8 }).map((_, i) => (
                 <li
                   key={i}
                   class={cx(
-                    'border-b-border flex items-center gap-3 border-b border-l-2 border-l-transparent px-3',
-                    compacta ? 'h-[51px]' : 'h-[83px]',
+                    'border-b-border-subtle flex items-center gap-3 border-b border-l-2 border-l-transparent px-3 max-md:gap-3.5 max-md:border-0 max-md:px-4',
+                    compacta ? 'h-[49px] max-md:h-[52px]' : 'h-[77px] max-md:h-16',
                   )}
                 >
-                  <span class="flex items-center gap-1">
-                    <span class="h-2 w-2 shrink-0" />
-                    <Skeleton circle width="40px" height="40px" />
+                  <Skeleton width="40px" height="40px" class="shrink-0 rounded-[26%]! md:hidden" />
+                  <span class="flex items-center gap-1.5 max-md:hidden">
+                    <span class="h-1.5 w-1.5 shrink-0" />
+                    <Skeleton circle width="32px" height="32px" />
                   </span>
                   <div class="min-w-0 flex-1">
                     <div class="flex items-center justify-between gap-3">
@@ -954,7 +957,9 @@ export function MessageList({
                       <Skeleton height="12px" width="36px" />
                     </div>
                     <Skeleton height="12px" width="80%" class="mt-2" />
-                    {compacta ? null : <Skeleton height="12px" width="65%" class="mt-2" />}
+                    {compacta ? null : (
+                      <Skeleton height="12px" width="65%" class="mt-2 max-md:hidden" />
+                    )}
                   </div>
                 </li>
               ))}
@@ -1029,19 +1034,34 @@ export function MessageList({
               description={t('category.emptyDescription')}
               spot="allDone"
               action={
-                <Button variant="secondary" size="sm" onClick={() => onCategoria('principal')}>
-                  {t('category.backToPrimary')}
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={onMasFiltro ?? (() => onCategoria('principal'))}
+                >
+                  {t(onMasFiltro ? 'common.loadMore' : 'category.backToPrimary')}
                 </Button>
               }
             />
           ) : (
             <EmptyState
               class="h-full"
-              title={vacioPropio ? t(vacioPropio.titulo) : t('list.emptyTitle', { folder: name })}
-              description={t(vacioPropio?.descripcion ?? 'list.emptyDescription')}
+              // Quedan páginas por mirar: «estás al día» sería mentira.
+              title={
+                vacioPropio && !onMasFiltro
+                  ? t(vacioPropio.titulo)
+                  : t('list.emptyTitle', { folder: name })
+              }
+              description={t(
+                (onMasFiltro ? undefined : vacioPropio?.descripcion) ?? 'list.emptyDescription',
+              )}
               spot={vacioPropio?.spot ?? 'emptyMail'}
               action={
-                vacioPropio?.redactar === false ? undefined : (
+                onMasFiltro ? (
+                  <Button variant="secondary" size="sm" onClick={onMasFiltro}>
+                    {t('common.loadMore')}
+                  </Button>
+                ) : vacioPropio?.redactar === false ? undefined : (
                   <Button
                     variant="primary"
                     size="sm"
@@ -1088,7 +1108,7 @@ export function MessageList({
                         <div
                           key={`grp:${grupo}:${index}`}
                           role="presentation"
-                          class="sytue-mail-date-group text-text-subtle px-4 pt-3 pb-1 text-[11px] font-semibold tracking-[0.06em] uppercase select-none max-md:hidden"
+                          class="sytue-mail-date-group text-text-subtle px-4 pt-3 pb-1 text-[11px] font-semibold tracking-[0.06em] uppercase select-none"
                         >
                           {t(ROTULO_GRUPO[grupo])}
                         </div>
@@ -1099,12 +1119,9 @@ export function MessageList({
                         // Separador 1px entre filas en escritorio; en móvil (<768px) la lista
                         // estilo modernized va limpia sin filetes ni barra lateral.
                         class={cx(
-                          // El filete es un `::after` RECTO a todo el ancho del panel y no el
-                          // `border-b` de la fila: en «Marco» la fila es un bloque redondeado
-                          // y entrado (`sytue-row`), y su borde de abajo se curvaba hacia
-                          // arriba en las dos esquinas de cada fila. El borde transparente
-                          // conserva el píxel de alto que ocupaba.
-                          "group after:bg-border-subtle relative border-b border-b-transparent after:pointer-events-none after:absolute after:inset-x-[calc(var(--sytue-row-inset)*-1)] after:-bottom-px after:h-px after:content-[''] max-md:mx-0 max-md:gap-3.5 max-md:border-b-0 max-md:border-l-0 max-md:px-4 max-md:py-3 max-md:after:hidden",
+                          // El filete es un `::after` a todo el ancho del panel; el borde
+                          // transparente conserva el píxel de alto que ocupa.
+                          "group after:bg-border-subtle relative border-b border-b-transparent after:pointer-events-none after:absolute after:inset-x-0 after:-bottom-px after:h-px after:content-[''] max-md:mx-0 max-md:gap-3.5 max-md:border-b-0 max-md:border-l-0 max-md:px-4 max-md:py-3 max-md:after:hidden",
                           // Tinte sutil en no leídas para separar de un vistazo sin competir con la selección.
                           unread && !marcada && 'sytue-mail-row-unread',
                           // Una fila MARCADA con la casilla se pinta como elegida, igual
@@ -1161,10 +1178,9 @@ export function MessageList({
                                 />
                               )}
                             </button>
-                            {/* Escritorio (≥768px): punto de no leído + avatar 32px (squircle en
-                                Marco, círculo en Carril: `Cuadrado = Movil || EsMarco()` en
-                                Fyne) con casilla superpuesta al pasar el puntero o con
-                                selección activa. */}
+                            {/* Escritorio (≥768px): punto de no leído + avatar 32px en círculo
+                                (`Cuadrado = Movil` en Fyne) con casilla superpuesta al pasar
+                                el puntero o con selección activa. */}
                             <span class="flex items-center gap-1.5 max-md:hidden">
                               <span
                                 class={`h-1.5 w-1.5 shrink-0 rounded-full ${unread ? 'bg-primary-600' : 'bg-transparent'}`}
@@ -1173,7 +1189,7 @@ export function MessageList({
                               <span class="group/avatar relative flex h-8 w-8 shrink-0 items-center justify-center pointer-coarse:-m-1.5 pointer-coarse:h-11 pointer-coarse:w-11">
                                 <span
                                   class={cx(
-                                    'ring-border-subtle marco:rounded-[26%] inline-flex rounded-full ring-1 transition-opacity duration-150',
+                                    'inline-flex transition-opacity duration-150',
                                     marcada || selectionActive
                                       ? 'opacity-0'
                                       : 'group-focus-within/avatar:opacity-0 group-hover/avatar:opacity-0',
@@ -1328,7 +1344,7 @@ export function MessageList({
                               <span
                                 role="group"
                                 aria-label={t('list.rowActions', { subject })}
-                                class="bg-surface-raised border-border-subtle rounded-control marco:rounded-full marco:px-1 pointer-events-none invisible absolute top-1/2 right-0 z-10 flex max-w-full -translate-y-1/2 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto border px-0.5 opacity-0 shadow-[var(--shadow-sm)] transition-opacity duration-150 group-focus-within:pointer-events-auto group-focus-within:visible group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:visible group-hover:opacity-100 pointer-coarse:hidden [&::-webkit-scrollbar]:hidden"
+                                class="bg-surface-raised border-border-subtle rounded-control pointer-events-none invisible absolute top-1/2 right-0 z-10 flex max-w-full -translate-y-1/2 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto border px-0.5 opacity-0 shadow-[var(--shadow-sm)] transition-opacity duration-150 group-focus-within:pointer-events-auto group-focus-within:visible group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:visible group-hover:opacity-100 pointer-coarse:hidden [&::-webkit-scrollbar]:hidden"
                               >
                                 <RowAction
                                   label={conv.flagged ? t('action.unstar') : t('action.star')}

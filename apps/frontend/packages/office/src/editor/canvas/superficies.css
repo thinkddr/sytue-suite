@@ -53,6 +53,93 @@
   background: color-mix(in srgb, var(--editor-select) 30%, transparent);
 }
 
+/* Sección protegida: un filete al margen de sus párrafos, que no mueve el texto y no se imprime.
+   A quien no puede cambiarla se le tiñe además el fondo (canvas/seccionesProtegidas.ts). */
+.sytue-page [data-sytue-seccion] {
+  position: relative;
+}
+@media not print {
+  .sytue-page [data-sytue-seccion]::after {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: -14px;
+    width: 3px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--editor-select) 60%, transparent);
+    pointer-events: none;
+  }
+}
+
+/* Las marcas de lo que no se ve (canvas/MarcasOcultas.tsx) y los números de línea, encima del texto. */
+.sytue-marcas,
+.sytue-numeros-de-linea {
+  position: absolute;
+  color: var(--editor-select);
+  pointer-events: none;
+}
+/* Sobre el papel, que es claro en los dos temas. */
+.sytue-numeros-de-linea {
+  color: var(--editor-ruler-ink);
+}
+@media print {
+  .sytue-marcas,
+  .sytue-numeros-de-linea {
+    display: none;
+  }
+}
+
+/* Las hojas (canvas/Paginas.tsx): el papel, detrás del texto; lo que se repite, delante. */
+.sytue-hojas {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+}
+/* Por debajo de lo que el documento pone detrás del texto. */
+.sytue-hojas-detras {
+  z-index: -2;
+}
+.sytue-hojas > div {
+  position: absolute;
+}
+.sytue-hoja {
+  box-shadow: var(--editor-page-shadow);
+  /* La marca de agua y el borde son relativos a su hoja. */
+  isolation: isolate;
+}
+.sytue-hueco {
+  background: var(--editor-canvas-bg);
+}
+.sytue-raya-notas {
+  width: 192px;
+  border-top: 1px solid rgba(var(--editor-folio-ink), 0.4);
+}
+.sytue-page.sytue-copia {
+  background: none;
+  box-shadow: none;
+}
+.sytue-copia[class~='cursor-text'],
+.sytue-copia a[href] {
+  pointer-events: auto;
+}
+.sytue-copia > :is([data-doc-header], [data-doc-footer]) {
+  position: static !important;
+}
+/* El número al pie de cada hoja, si se enciende en Disposición. */
+.sytue-folio-numero {
+  display: none;
+  position: absolute;
+  inset-inline: 0;
+  bottom: 18px;
+  text-align: center;
+  font-size: 11px;
+  line-height: 1;
+  letter-spacing: 0.05em;
+  color: rgb(var(--editor-folio-ink));
+  opacity: 0.5;
+}
+
 /* Comentario anclado: realce ámbar con los tokens de aviso. Antes salía de `--sytue-primary`,
    que en claro es tinta (un gris sobre el papel, que no se lee como marca) y en oscuro azul:
    dos aspectos para lo mismo. */
@@ -63,4 +150,10 @@
 }
 .sytue-page mark[data-comment-id]:hover {
   background: color-mix(in srgb, var(--sytue-warning) 30%, transparent);
+}
+
+/* El contorno de una letra (efectos.ts) va por debajo de su relleno: encima, cruzaría por dentro los
+   trazos que se solapan en una fuente variable. Se ve la mitad de su grosor, la de fuera. */
+[style*='-webkit-text-stroke'] {
+  paint-order: stroke fill;
 }

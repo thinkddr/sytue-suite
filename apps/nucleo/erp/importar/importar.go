@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	_ "time/tzdata" // zonas IANA también en contenedores distroless sin zoneinfo
 
 	"git.sytue.eu/sytue/one/apps/nucleo/erp/catalogo"
 	"git.sytue.eu/sytue/one/apps/nucleo/erp/dominio"
@@ -66,7 +67,14 @@ type Lectura struct {
 }
 
 // Leer lee el CSV entero (hasta `tope` filas) y valida cada fila contra el modelo.
+// Las fechas con hora y sin zona se interpretan en ZonaPorDefecto().
 func Leer(ctx context.Context, cuerpo []byte, m *catalogo.Modelo, vista catalogo.ModeloVista, tope int, buscar Buscar) (Lectura, error) {
+	return LeerEn(ctx, cuerpo, m, vista, tope, nil, buscar)
+}
+
+// LeerEn es Leer interpretando las fechas con hora y sin zona en `zona` (si es nil,
+// ZonaPorDefecto()). Las que traen zona explícita (RFC3339, Z o ±HH:MM) conservan la suya.
+func LeerEn(ctx context.Context, cuerpo []byte, m *catalogo.Modelo, vista catalogo.ModeloVista, tope int, zona *time.Location, buscar Buscar) (Lectura, error) {
 	lector := csv.NewReader(bytes.NewReader(cuerpo))
 	lector.Comma = separadorDe(cuerpo)
 	lector.FieldsPerRecord = -1
@@ -80,7 +88,7 @@ func Leer(ctx context.Context, cuerpo []byte, m *catalogo.Modelo, vista catalogo
 	if len(columnas) == 0 {
 		return Lectura{}, ErrSinColumnas
 	}
-	conv := &conversor{vista: vista, buscar: buscar}
+	conv := &conversor{vista: vista, buscar: buscar, zona: zona}
 	out := Lectura{Fallos: []Fallo{}, Ignoradas: ignoradas}
 	for n := 2; ; n++ {
 		campos, err := lector.Read()
@@ -187,6 +195,7 @@ func casarColumnas(cabecera []string, m *catalogo.Modelo, vista catalogo.ModeloV
 type conversor struct {
 	vista  catalogo.ModeloVista
 	buscar Buscar
+	zona   *time.Location
 	cache  map[string]string
 }
 
@@ -250,12 +259,7 @@ func (c *conversor) valor(ctx context.Context, campo *catalogo.CampoVista, texto
 	case catalogo.TipoFecha:
 		return fechaISO(texto)
 	case catalogo.TipoFechaHora:
-		for _, f := range []string{time.RFC3339, "2006-01-02 15:04", "2006-01-02T15:04", "02/01/2006 15:04"} {
-			if t, err := time.Parse(f, texto); err == nil {
-				return t.UTC().Format(time.RFC3339), nil
-			}
-		}
-		return nil, fmt.Errorf("fecha y hora ilegibles")
+		return fechaHoraISO(texto, c.zona)
 	case catalogo.TipoBooleano:
 		switch normalizar(texto) {
 		case "1", "si", "sí", "yes", "true", "x", "oui", "ja", "sì":
@@ -337,6 +341,106 @@ func fechaISO(texto string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("fecha ilegible (AAAA-MM-DD o DD/MM/AAAA)")
+}
+
+var (
+	zonaMadrid = func() *time.Location {
+		if l, err := time.LoadLocation("Europe/Madrid"); err == nil {
+			return l
+		}
+		return time.Local
+	}()
+
+	zonasPorPais = map[string]string{
+		"AT": "Europe/Vienna",
+		"BE": "Europe/Brussels",
+		"BG": "Europe/Sofia",
+		"CH": "Europe/Zurich",
+		"CY": "Asia/Nicosia",
+		"CZ": "Europe/Prague",
+		"DE": "Europe/Berlin",
+		"DK": "Europe/Copenhagen",
+		"EE": "Europe/Tallinn",
+		"ES": "Europe/Madrid",
+		"FI": "Europe/Helsinki",
+		"FR": "Europe/Paris",
+		"GB": "Europe/London",
+		"GR": "Europe/Athens",
+		"HR": "Europe/Zagreb",
+		"HU": "Europe/Budapest",
+		"IE": "Europe/Dublin",
+		"IS": "Atlantic/Reykjavik",
+		"IT": "Europe/Rome",
+		"LI": "Europe/Vaduz",
+		"LT": "Europe/Vilnius",
+		"LU": "Europe/Luxembourg",
+		"LV": "Europe/Riga",
+		"MT": "Europe/Malta",
+		"NL": "Europe/Amsterdam",
+		"NO": "Europe/Oslo",
+		"PL": "Europe/Warsaw",
+		"PT": "Europe/Lisbon",
+		"RO": "Europe/Bucharest",
+		"SE": "Europe/Stockholm",
+		"SI": "Europe/Ljubljana",
+		"SK": "Europe/Bratislava",
+	}
+
+	formatosFechaHoraConZona = []string{time.RFC3339, time.RFC3339Nano}
+	formatosFechaHoraSinZona = []string{
+		"2006-01-02 15:04:05", "2006-01-02T15:04:05", "02/01/2006 15:04:05",
+		"2006-01-02 15:04", "2006-01-02T15:04", "02/01/2006 15:04",
+	}
+)
+
+// ZonaPorDefecto es Europe/Madrid (o time.Local si no hubiera base de zonas).
+func ZonaPorDefecto() *time.Location { return zonaMadrid }
+
+// ZonaDe resuelve una zona IANA («Europe/Madrid», «Atlantic/Canary»…). Si está
+// vacía, es «Local» o no existe, devuelve `respaldo` (o ZonaPorDefecto() si es nil).
+func ZonaDe(nombre string, respaldo *time.Location) *time.Location {
+	if s := strings.TrimSpace(nombre); s != "" && s != "Local" {
+		if l, err := time.LoadLocation(s); err == nil {
+			return l
+		}
+	}
+	if respaldo != nil {
+		return respaldo
+	}
+	return ZonaPorDefecto()
+}
+
+// ZonaDePais devuelve la zona horaria habitual del país ISO-2 de la organización
+// (Canarias para códigos postales españoles 35xxx y 38xxx), o ZonaPorDefecto().
+func ZonaDePais(pais, cp string) *time.Location {
+	p := strings.ToUpper(strings.TrimSpace(pais))
+	if p == "ES" {
+		c := strings.TrimSpace(cp)
+		if strings.HasPrefix(c, "35") || strings.HasPrefix(c, "38") {
+			return ZonaDe("Atlantic/Canary", ZonaPorDefecto())
+		}
+	}
+	return ZonaDe(zonasPorPais[p], ZonaPorDefecto())
+}
+
+// fechaHoraISO convierte una fecha y hora a RFC3339 en UTC. Si trae zona explícita
+// (Z o ±HH:MM) conserva su desfase; si no, la interpreta en `zona` (con su horario
+// de invierno o verano correspondiente a esa fecha).
+func fechaHoraISO(texto string, zona *time.Location) (string, error) {
+	for _, f := range formatosFechaHoraConZona {
+		if t, err := time.Parse(f, texto); err == nil {
+			return t.UTC().Format(time.RFC3339), nil
+		}
+	}
+	if zona == nil {
+		zona = ZonaPorDefecto()
+	}
+	for _, f := range formatosFechaHoraSinZona {
+		if t, err := time.ParseInLocation(f, texto, zona); err == nil {
+			return t.UTC().Format(time.RFC3339), nil
+		}
+	}
+	return "", fmt.Errorf("fecha y hora ilegibles")
 }
 
 // CentimosDeDecimal convierte "1234.56" en 123456 SIN pasar por float64.

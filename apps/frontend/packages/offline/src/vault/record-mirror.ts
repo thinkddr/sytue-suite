@@ -62,21 +62,30 @@ export interface MirrorRawRecord {
 export interface MirrorRawPage {
   entries: MirrorRawRecord[];
   next: string | null;
+  version?: number | undefined;
 }
 
 /** Lo que el espejo usa del almacén cifrado del dispositivo (`EncryptedOfflineValues`). */
 export interface MirrorStore {
   read: (id: string) => Promise<Uint8Array | null>;
+  readMany?: (ids: readonly string[]) => Promise<Array<Uint8Array | null>>;
   write: (id: string, value: Uint8Array) => Promise<void>;
   delete: (id: string) => Promise<void>;
   listIDs: (maximum?: number, prefix?: string) => Promise<string[]>;
+}
+
+/** Estado conocido del servidor recibido en `GET /pq-vault/keys` al abrir la bóveda. */
+export interface MirrorServerHead {
+  version: number;
+  headSeq?: number | undefined;
+  headEventId?: string | undefined;
 }
 
 export interface VaultRecordMirrorOptions {
   vaultId: string;
   scope: MatrixStorageScope;
   /** Una página del historial del servidor, de más nuevo a más viejo. */
-  fetchPage: (cursor: string | null, limit: number) => Promise<MirrorRawPage>;
+  fetchPage: (cursor: string | null, limit: number, minSeq?: number) => Promise<MirrorRawPage>;
   /**
    * Abre y comprueba un registro. `null` si no lleva un registro propio (un fragmento
    * de otro, o algo que no es de la bóveda): cuenta como recorrido y no se entrega.
@@ -87,6 +96,8 @@ export interface VaultRecordMirrorOptions {
     sibling: (eventId: string) => Record<string, unknown> | undefined,
   ) => Promise<StorageRecord | null>;
   store?: MirrorStore | null | undefined;
+  /** Versión y cabeza leídas en `GET /keys`, para saltar o acotar el primer recorrido. */
+  serverHead?: MirrorServerHead | undefined;
 }
 
 interface Entry {
@@ -99,6 +110,8 @@ interface StoredMeta {
   v: 1;
   complete: boolean;
   chunks: string[];
+  /** Versión de la bóveda en el servidor cuando el espejo estaba al día. */
+  vaultVersion?: number | undefined;
 }
 
 interface StoredChunk {
@@ -143,6 +156,8 @@ const pendingTopDelayMs = 1500;
  * ya está en camino. Pocos: cada uno lleva su copia de la clave y su registro en claro.
  */
 const openLanes = 8;
+/** Lo que vale la cabeza pedida al abrir (`warm`): lo que tarda la app en usarla. */
+const warmHeadMs = 5000;
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -177,6 +192,12 @@ export class VaultRecordMirror {
   /** Lo nuevo por arriba que aún no está en el dispositivo, de más nuevo a más viejo. */
   private pendingTop: Entry[] = [];
   private pendingTimer: ReturnType<typeof setTimeout> | undefined;
+  /** La cabeza del historial pedida al abrir la bóveda, para el primer recorrido. */
+  private head: { page: Promise<MirrorRawPage>; until: number } | null = null;
+  /** Estado de versión/cabeza conocido de `GET /keys`, válido UNA vez para el primer recorrido. */
+  private seededHead: MirrorServerHead | null = null;
+  /** Versión de la bóveda confirmada para el estado actual del tramo. */
+  private vaultVersion: number | undefined;
   /** Las demás pestañas con esta bóveda abierta, para olvidar a la vez lo eliminado. */
   private tabs: BroadcastChannel | null = null;
 
@@ -186,6 +207,7 @@ export class VaultRecordMirror {
     this.fetchPage = options.fetchPage;
     this.open = options.open;
     this.store = options.store ?? null;
+    this.seededHead = options.serverHead ?? null;
     if (typeof BroadcastChannel === 'undefined') return;
     this.tabs = new BroadcastChannel('sytue-pq-vault-erased:' + this.vaultId);
     this.tabs.onmessage = (event: MessageEvent<unknown>) => {
@@ -202,8 +224,76 @@ export class VaultRecordMirror {
     (this.tabs as { unref?: () => void }).unref?.();
   }
 
+  /**
+   * Comprueba si el espejo cargado en disco ya coincide con la versión y cabeza
+   * anunciadas por `GET /keys`: al subir `version` en toda alta, vaciado y borrado,
+   * coincidencia exacta prueba que no hubo cambios desde la última sincronización.
+   */
+  private matchesSeededHead(seeded: MirrorServerHead | null): boolean {
+    if (
+      !seeded ||
+      !this.complete ||
+      this.vaultVersion === undefined ||
+      this.vaultVersion !== seeded.version
+    )
+      return false;
+    if (seeded.headSeq === undefined) return false;
+    if (seeded.headSeq === 0) return this.run.length === 0 && !seeded.headEventId;
+    return (
+      this.run.length > 0 &&
+      this.run[0]!.seq === seeded.headSeq &&
+      this.run[0]!.id === seeded.headEventId
+    );
+  }
+
+  /**
+   * Adelanta el primer recorrido: con estado de `GET /keys`, restaura primero el espejo
+   * local y solo pide a la red si cambió la versión o hay registros nuevos (usando
+   * `min_seq` para traer solo el delta). Sin estado de cabeza (servidor anterior), pide
+   * la primera página a la vez que carga el disco, como antes.
+   */
+  warm(): void {
+    if (this.loaded) return;
+    const seeded = this.seededHead;
+    if (seeded?.headSeq !== undefined && this.store) {
+      void this.serial(async () => {
+        await this.load();
+        if (this.matchesSeededHead(this.seededHead)) return;
+        const minSeq =
+          this.run.length > 0 && seeded.headSeq !== undefined && seeded.headSeq > this.run[0]!.seq
+            ? this.run[0]!.seq
+            : undefined;
+        const page = this.page(null, minSeq);
+        page.catch(() => {});
+        this.head = { page, until: Date.now() + warmHeadMs };
+      }).catch(() => {});
+      return;
+    }
+    const page = this.page(null);
+    page.catch(() => {});
+    this.head = { page, until: Date.now() + warmHeadMs };
+    void this.serial(() => this.load()).catch(() => {});
+  }
+
+  /** Olvida la cabeza adelantada: este equipo acaba de escribir y ya no es la última. */
+  dropWarm(): void {
+    this.head = null;
+    this.seededHead = null;
+    this.vaultVersion = undefined;
+  }
+
+  /** La cabeza: la adelantada si aún vale, o la que diga el servidor ahora. */
+  private async headPage(minSeq?: number): Promise<MirrorRawPage> {
+    const head = this.head;
+    this.head = null;
+    if (!head || Date.now() > head.until) return this.page(null, minSeq);
+    // Si aquella petición falló, se pregunta otra vez: era solo un adelanto.
+    return head.page.catch(() => this.page(null, minSeq));
+  }
+
   /** Deja de escuchar a las demás pestañas. */
   close(): void {
+    this.head = null;
     this.tabs?.close();
     this.tabs = null;
   }
@@ -410,8 +500,8 @@ export class VaultRecordMirror {
   }
 
   /** Una página del servidor, comprobada: de esta bóveda y de más nuevo a más viejo. */
-  private async page(cursor: string | null): Promise<MirrorRawPage> {
-    const page = await this.fetchPage(cursor, networkPage);
+  private async page(cursor: string | null, minSeq?: number): Promise<MirrorRawPage> {
+    const page = await this.fetchPage(cursor, networkPage, minSeq);
     if (!page || !Array.isArray(page.entries) || page.entries.length > networkPage)
       throw new StorageRecordError('incomplete');
     let previous = cursor === null ? Infinity : Number(cursor);
@@ -440,17 +530,52 @@ export class VaultRecordMirror {
       if (page.entries.length === 0 || next !== String(page.entries[page.entries.length - 1]!.seq))
         throw new StorageRecordError('incomplete');
     }
-    return { entries: page.entries, next };
+    return {
+      entries: page.entries,
+      next,
+      ...(typeof page.version === 'number' &&
+      Number.isSafeInteger(page.version) &&
+      page.version >= 0
+        ? { version: page.version }
+        : {}),
+    };
   }
 
   /** Pregunta al servidor por la cabeza y enlaza lo nuevo con lo que ya se tenía. */
   private async refreshHead(): Promise<void> {
+    const seeded = this.seededHead;
+    this.seededHead = null;
+    if (this.matchesSeededHead(seeded)) {
+      this.head = null;
+      return;
+    }
+    const deltaMinSeq =
+      this.run.length > 0 && seeded?.headSeq !== undefined && seeded.headSeq > this.run[0]!.seq
+        ? this.run[0]!.seq
+        : undefined;
+    let triedDelta = deltaMinSeq !== undefined;
     const fresh: Entry[] = [];
+    let headVersion: number | undefined;
     let cursor: string | null = null;
     let linked = false;
     let end = false;
     for (;;) {
-      const page = await this.page(cursor);
+      let page: MirrorRawPage = await (cursor === null
+        ? this.headPage(triedDelta ? deltaMinSeq : undefined)
+        : this.page(cursor));
+      // Si pedimos solo el delta (`min_seq = top.seq`) y no aparece el ancla (por
+      // ejemplo, porque la cima se borró desde otro equipo), caemos al recorrido normal.
+      if (
+        triedDelta &&
+        cursor === null &&
+        this.run.length > 0 &&
+        page.next === null &&
+        !page.entries.some((raw) => raw.seq <= this.run[0]!.seq)
+      ) {
+        triedDelta = false;
+        page = await this.page(null);
+      }
+      if (cursor === null && page.version !== undefined) headVersion = page.version;
       let news = page.entries;
       if (this.run.length > 0) {
         const top = this.run[0]!;
@@ -495,10 +620,34 @@ export class VaultRecordMirror {
       // El servidor se acabó sin llegar a lo guardado: tampoco vale.
       await this.forget();
     }
+    const confirmedVersion =
+      headVersion !== undefined
+        ? headVersion
+        : ((): number | undefined => {
+            if (!seeded) return undefined;
+            const headEntry = fresh[0] ?? this.run[0];
+            if (seeded.headSeq === 0 && !headEntry) return seeded.version;
+            if (
+              headEntry &&
+              headEntry.seq === seeded.headSeq &&
+              headEntry.id === seeded.headEventId
+            )
+              return seeded.version;
+            return undefined;
+          })();
     if (fresh.length === 0) {
       if (!linked && end) this.complete = true;
+      if (
+        confirmedVersion !== undefined &&
+        this.complete &&
+        this.vaultVersion !== confirmedVersion
+      ) {
+        this.vaultVersion = confirmedVersion;
+        await this.writeMetaOnly();
+      }
       return;
     }
+    this.vaultVersion = confirmedVersion;
     if (linked) {
       this.run = [...fresh, ...this.run];
       this.index(fresh);
@@ -541,6 +690,7 @@ export class VaultRecordMirror {
   private async forget(): Promise<void> {
     this.run = [];
     this.complete = false;
+    this.vaultVersion = undefined;
     this.byId.clear();
     this.contentBytes = 0;
     this.chunks = [];
@@ -598,6 +748,25 @@ export class VaultRecordMirror {
       .slice(0, 8)}`;
   }
 
+  private metaPayload(chunks: string[]): Uint8Array {
+    return encodeMeta({
+      v: 1,
+      complete: this.complete,
+      chunks,
+      ...(this.vaultVersion !== undefined ? { vaultVersion: this.vaultVersion } : {}),
+    });
+  }
+
+  private async writeMetaOnly(): Promise<void> {
+    const store = this.store;
+    if (!store) return;
+    try {
+      await store.write(metaID, this.metaPayload(this.chunks));
+    } catch {
+      this.store = null;
+    }
+  }
+
   /** Guarda un trozo nuevo y, después, el índice que lo incluye. */
   private async persist(entries: Entry[], where: 'top' | 'bottom'): Promise<void> {
     const store = this.store;
@@ -610,7 +779,7 @@ export class VaultRecordMirror {
         added.push(id);
       }
       this.chunks = where === 'top' ? [...added, ...this.chunks] : [...this.chunks, ...added];
-      await store.write(metaID, encodeMeta({ v: 1, complete: this.complete, chunks: this.chunks }));
+      await store.write(metaID, this.metaPayload(this.chunks));
     } catch {
       // El espejo sigue en memoria; lo del dispositivo ya no es de fiar.
       this.store = null;
@@ -646,8 +815,10 @@ export class VaultRecordMirror {
     try {
       const run: Entry[] = [];
       let previous = Infinity;
-      for (const id of meta.chunks) {
-        const raw = await store.read(id);
+      const raws = store.readMany
+        ? await store.readMany(meta.chunks)
+        : await Promise.all(meta.chunks.map((id) => store.read(id)));
+      for (const raw of raws) {
         if (!raw) throw new StorageRecordError('incomplete');
         for (const [seq, eventId, record] of decodeChunk(raw).e) {
           if (
@@ -666,12 +837,14 @@ export class VaultRecordMirror {
         }
       }
       this.run = run;
-      this.complete = meta.complete && run.length > 0;
+      this.complete = meta.complete && (run.length > 0 || meta.chunks.length === 0);
+      this.vaultVersion = meta.vaultVersion;
       this.chunks = [...meta.chunks];
       this.index(run);
     } catch {
       this.run = [];
       this.complete = false;
+      this.vaultVersion = undefined;
       this.byId.clear();
       this.contentBytes = 0;
       this.chunks = [];
@@ -694,7 +867,7 @@ export class VaultRecordMirror {
         await store.write(id, encodeChunk(this.run.slice(offset, offset + compactChunk)));
         added.push(id);
       }
-      await store.write(metaID, encodeMeta({ v: 1, complete: this.complete, chunks: added }));
+      await store.write(metaID, this.metaPayload(added));
       this.chunks = added;
       for (const id of old) await store.delete(id).catch(() => {});
     } catch {
@@ -727,7 +900,9 @@ function decodeMeta(raw: Uint8Array): StoredMeta {
     value.v !== 1 ||
     typeof value.complete !== 'boolean' ||
     !Array.isArray(value.chunks) ||
-    value.chunks.some((id) => typeof id !== 'string' || !id.startsWith(chunkPrefix))
+    value.chunks.some((id) => typeof id !== 'string' || !id.startsWith(chunkPrefix)) ||
+    (value.vaultVersion !== undefined &&
+      (!Number.isSafeInteger(value.vaultVersion) || value.vaultVersion < 0))
   )
     throw new StorageRecordError();
   return value;

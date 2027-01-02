@@ -61,71 +61,8 @@ const (
 	AltoParrafoHoy float32 = 3 * 0.25 * tema.Rem
 )
 
-// # La forma Marco: «Bienvenida y tablero»
-//
-// En Marco la portada es otra (las variantes `marco:` de `Launcher.tsx`): un saludo por
-// la hora en vez de «Tus aplicaciones»; las apps en teselas compactas, tres columnas
-// desde 1024; y «Hoy» y «Reciente» apiladas en una columna a su derecha. Los accesos
-// rápidos dejan su tarjeta y pasan a píldoras bajo el saludo. En Carril, la de siempre.
-//
-// Las píldoras son cuatro y un «Más» que despliega las otras tres; «Buscar» no está,
-// que ya lo lleva la barra. «Reciente» enseña las tres últimas. Y con seis apps o menos
-// —dos filas—, en dos columnas, «Reciente» baja a la de las apps y al lado queda «Hoy».
-//
-// Medido por la web a 1280 (hoja de 1260, caja de 1212): columnas de 784 y 412 con 16
-// entre ellas; teselas de 62 de alto con 10 de separación; «Hoy» y «Reciente» a 10.
-const (
-	// MargenYMarco es el `marco:py-5` de la página y MargenCabeceraMarco el
-	// `marco:lg:mb-3` de la cabecera; en una columna, el `mb-8` de las secciones.
-	MargenYMarco        float32 = 5 * 0.25 * tema.Rem
-	MargenCabeceraMarco float32 = 3 * 0.25 * tema.Rem
-	// MargenPildoras es el `mt-4` de las píldoras bajo el saludo y HuecoPildoras su
-	// `gap-2`, a lo ancho y entre líneas.
-	MargenPildoras float32 = 4 * 0.25 * tema.Rem
-	HuecoPildoras  float32 = 2 * 0.25 * tema.Rem
-	// RecientesMarco son las entradas de «Reciente» que se pintan: `RECIENTES_EN_MARCO`
-	// de `lib/reciente.ts`.
-	RecientesMarco = 3
-	// PocasApps es el `apps.length <= 6` con el que «Reciente» baja a la columna de las
-	// apps: dos filas de tres.
-	PocasApps = 6
-	// cabenRecientes son las que caben en Carril sin contar las fijadas: el `CABEN`.
-	cabenRecientes = 6
-	// HuecoColumnasMarco es el `marco:lg:gap-4` entre lo principal y el lado.
-	HuecoColumnasMarco float32 = 4 * 0.25 * tema.Rem
-	// FraccionPrincipalMarco y MinimoLadoMarco son el
-	// `grid-cols-[minmax(0,1.9fr)_minmax(260px,1fr)]` del cuerpo.
-	FraccionPrincipalMarco float32 = 1.9
-	MinimoLadoMarco        float32 = 260
-	// HuecoTeselasMarco es el `marco:gap-2.5` de la rejilla de apps y MinimoTeselaMarco
-	// el `minmax(160px,1fr)` de sus columnas por debajo de 1024.
-	HuecoTeselasMarco float32 = 2.5 * 0.25 * tema.Rem
-	MinimoTeselaMarco float32 = 160
-	// ColumnasTeselasMarco es el `marco:lg:grid-cols-3`.
-	ColumnasTeselasMarco = 3
-	// HuecoTarjetasMarco es el `marco:gap-2.5` entre «Hoy» y «Reciente».
-	HuecoTarjetasMarco float32 = 2.5 * 0.25 * tema.Rem
-)
-
-// MomentoDelDia es `momentoDelDia` de la web: de 5 a 12, mañana; de 12 a 20, tarde; lo
-// demás, noche. Devuelve el final de la clave `launcher.greeting.*`.
-func MomentoDelDia(hora int) string {
-	switch {
-	case hora >= 5 && hora < 12:
-		return "morning"
-	case hora >= 12 && hora < 20:
-		return "afternoon"
-	}
-	return "evening"
-}
-
-// columnasMarco reparte el cuerpo en lo principal y el lado: 1,9 a 1, con el lado en 260
-// como poco, que es entonces lo que se le quita a lo principal.
-func columnasMarco(ancho float32) (principal, lado float32) {
-	libre := max(ancho-HuecoColumnasMarco, 0)
-	lado = max(libre/(FraccionPrincipalMarco+1), MinimoLadoMarco)
-	return max(libre-lado, 0), lado
-}
+// cabenRecientes son las que caben en «Reciente» sin contar las fijadas: el `CABEN`.
+const cabenRecientes = 6
 
 // Cortes de la rejilla de teselas y de la de tarjetas, tal cual están en el JSX.
 var (
@@ -199,9 +136,6 @@ type Lanzador struct {
 	// Ahora es la fecha del sobretítulo y la que decide qué evento ha pasado ya. Se
 	// inyecta para que el guardián de píxeles no dependa del reloj.
 	Ahora time.Time
-	// Nombre es el de pila de quien ha entrado, para el saludo de la forma Marco. Sin
-	// él, el saludo solo.
-	Nombre string
 	// Apps son los productos a enseñar, ya filtrados por lo desplegado (y, dentro de
 	// Sytue One, por lo que el binario lleva dentro: Vista.ConContenidos) y SIN el Hub,
 	// que es donde ya estás.
@@ -259,11 +193,13 @@ type Lanzador struct {
 	AlQuitarReciente func(h api.HubHit, deshacer func())
 
 	// Pasos son los «Primeros pasos» que le quedan a esta persona (`api.PrimerosPasos`);
-	// sin ninguno, ni oculta, no hay tarjeta. AlOcultarPasos la quita para siempre y
-	// AlAbrirPaso lleva a donde se arregla cada uno.
-	Pasos          []api.PasoPendiente
-	AlOcultarPasos func()
-	AlAbrirPaso    func(api.PasoPendiente)
+	// sin ninguno, ni oculta, no hay tarjeta. RecuperacionFija dice que la cuenta es
+	// personal: «Ocultar» deja el paso de recuperación y sin otros pasos no hay botón.
+	// AlOcultarPasos la quita para siempre y AlAbrirPaso lleva a donde se arregla cada uno.
+	Pasos            []api.PasoPendiente
+	RecuperacionFija bool
+	AlOcultarPasos   func()
+	AlAbrirPaso      func(api.PasoPendiente)
 
 	// AlAbrir salta a otro producto: es una acción del SISTEMA, no una pantalla.
 	AlAbrir func(p Producto, ruta string)
@@ -315,9 +251,6 @@ func (l *Lanzador) CreateRenderer() fyne.WidgetRenderer {
 type lanzadorRenderer struct {
 	l *Lanzador
 	v tema.Variante
-	// La forma con que se construyeron los objetos. Fyne puede pedir Layout antes
-	// de Refresh al cambiar el tema; Marco y Carril llevan tarjetas distintas.
-	marco bool
 
 	// atajosConexiones son las tarjetas de conectar (conectar.go), apiladas con su
 	// `mb-4` cada una; nil si no hay ninguna.
@@ -338,13 +271,6 @@ type lanzadorRenderer struct {
 	rotuloCon  *ui.Versal
 	conectadas []*TeselaConectada
 	accesos    []*FilaAcceso
-	// pildoras son las acciones del día de Marco; tiraPildoras, ellas ya repartidas en
-	// líneas al ancho de la página, y altoPildoras lo que ocupan.
-	pildoras     []fyne.CanvasObject
-	tiraPildoras fyne.CanvasObject
-	altoPildoras float32
-	// menu es el último que desplegó «Más»: lo mira el guardián.
-	menu *ui.Menu
 
 	hoy      *tarjeta
 	tAccesos *tarjeta
@@ -413,18 +339,18 @@ func (r *lanzadorRenderer) Refresh() {
 //nolint:gocyclo // rehacer lays out launcher UI blocks with dense options.
 func (r *lanzadorRenderer) rehacer() {
 	l := r.l
-	r.marco = tema.EsMarco()
 	r.v = tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	v, t := r.v, l.T
 	_, ancho := CajaContenido(l.Ancho())
 
 	r.fondo.PonerVariante(v)
-	r.cabecera = nuevaCabecera(v, i18n.FormatWeekdayDayMonth(t.Locale(), l.Ahora), l.titulo(), "")
+	r.cabecera = nuevaCabecera(v, i18n.FormatWeekdayDayMonth(t.Locale(), l.Ahora), t.T("launcher.heading", nil), "")
 	r.cabecera.preparar(v, ancho)
 	r.atajosConexiones = nil
 	r.pasos = nil
 	if len(l.Pasos) > 0 {
 		r.pasos = NuevaTarjetaPasos(t, l.Pasos, l.Ancho())
+		r.pasos.RecuperacionFija = l.RecuperacionFija
 		r.pasos.AlOcultar = l.AlOcultarPasos
 		r.pasos.AlAbrir = l.AlAbrirPaso
 	}
@@ -467,17 +393,9 @@ func (r *lanzadorRenderer) rehacer() {
 			r.conectadas = append(r.conectadas, tesela)
 		}
 	}
-	// En Marco los accesos rápidos no llevan tarjeta (`marco:hidden`): son las píldoras
-	// de bajo el saludo (`carril:hidden`).
-	r.accesos, r.tAccesos, r.pildoras, r.tiraPildoras, r.altoPildoras = nil, nil, nil, nil, 0
-	if tema.EsMarco() {
-		r.pildoras = r.pildorasDe(v)
-		r.tiraPildoras, r.altoPildoras = repartirPildoras(r.pildoras, ancho, l.Ancho() < ui.CorteSM)
-	} else {
-		r.accesos = r.accesosDe()
-		r.tAccesos = nuevaTarjeta(v, t.T("launcher.quickActions", nil), nil)
-		r.tAccesos.margen = MargenAccesos
-	}
+	r.accesos = r.accesosDe()
+	r.tAccesos = nuevaTarjeta(v, t.T("launcher.quickActions", nil), nil)
+	r.tAccesos.margen = MargenAccesos
 	r.hacerHoy(v)
 	r.hacerReciente(v)
 	r.privacidad = nil
@@ -494,9 +412,6 @@ func (r *lanzadorRenderer) recomponer() {
 	r.objetos = []fyne.CanvasObject{r.fondo}
 	r.objetos = append(r.objetos, r.cabecera.objetos()...)
 	r.objetos = append(r.objetos, r.relojes)
-	if r.tiraPildoras != nil {
-		r.objetos = append(r.objetos, r.tiraPildoras)
-	}
 	if r.pasos != nil {
 		r.objetos = append(r.objetos, r.pasos)
 	}
@@ -530,9 +445,7 @@ func (r *lanzadorRenderer) recomponer() {
 	for _, f := range r.filetesHoy {
 		r.objetos = append(r.objetos, f)
 	}
-	if r.tAccesos != nil {
-		r.objetos = append(r.objetos, r.tAccesos.objetos()...)
-	}
+	r.objetos = append(r.objetos, r.tAccesos.objetos()...)
 	for _, a := range r.accesos {
 		r.objetos = append(r.objetos, a)
 	}
@@ -559,36 +472,9 @@ func (r *lanzadorRenderer) recomponer() {
 	}
 }
 
-// titulo es el H1 de la portada: en Carril, «Tus aplicaciones»; en Marco, el saludo por
-// la hora LOCAL, con el nombre de pila si se sabe.
-func (l *Lanzador) titulo() string {
-	if !tema.EsMarco() {
-		return l.T.T("launcher.heading", nil)
-	}
-	saludo := l.T.T("launcher.greeting."+MomentoDelDia(l.Ahora.Hour()), nil)
-	if l.Nombre == "" {
-		return saludo
-	}
-	return saludo + ", " + l.Nombre
-}
-
-// dosColumnas dice si el cuerpo de Marco va en dos columnas: desde 1024 de VENTANA
-// (`marco:lg:`). La portada mide lo que la hoja, que a ese ancho se separa del borde por
-// los dos lados.
-func (l *Lanzador) dosColumnas() bool {
-	return tema.EsMarco() && l.Ancho()+2*tema.Forma("sheet-gap") >= ui.CorteLG
-}
-
-// rejillaApps es la rejilla de teselas de la forma en vigor: en Carril, los cortes de
-// siempre; en Marco, tres columnas desde 1024 y, por debajo, las que quepan de 160.
-func (r *lanzadorRenderer) rejillaApps(ventana float32) ui.Rejilla {
-	switch {
-	case !tema.EsMarco():
-		return ui.RejillaTarjetas(ventana, HuecoRejilla, cortesApps)
-	case r.l.dosColumnas():
-		return ui.Rejilla{Fijas: ColumnasTeselasMarco, Hueco: HuecoTeselasMarco}
-	}
-	return ui.Rejilla{Min: MinimoTeselaMarco, Hueco: HuecoTeselasMarco}
+// rejillaApps es la rejilla de teselas a ese ancho de ventana.
+func rejillaApps(ventana float32) ui.Rejilla {
+	return ui.RejillaTarjetas(ventana, HuecoRejilla, cortesApps)
 }
 
 // teselasDe construye la rejilla con esos productos.
@@ -644,7 +530,7 @@ func (r *lanzadorRenderer) teselasDe(visibles []Producto) []*TeselaApp {
 // la web junta en `[data-hub-galeria]`—; en horizontal la anterior o la siguiente en
 // ese orden, y en vertical la de la fila más cercana por arriba o por abajo y, dentro
 // de ella, la de columna más próxima. Se mira la posición ya colocada, igual que la web
-// mira `getBoundingClientRect`, para que valga con 2, 3 o 5 columnas y en Marco.
+// mira `getBoundingClientRect`, para que valga con 2, 3 o 5 columnas.
 func (r *lanzadorRenderer) vecina(t fyne.Focusable, tecla fyne.KeyName) fyne.Focusable {
 	activas := r.galeria()
 	i := -1
@@ -760,8 +646,18 @@ func (l *Lanzador) ofrece(clave string) bool {
 	return l.tiene(s.producto) && (!sustituido || slices.Contains(AccionesDelDia, clave))
 }
 
-// acciones son los accesos rápidos, en el orden de `QUICK_ACTIONS`. De aquí salen
-// la tarjeta de Carril y las píldoras de Marco: una sola lista, como en la web.
+// AccionesDelDia son las que siguen valiendo con su app sustituida por otra, y las que
+// lleva el menú de la bandeja (`ACCIONES_DEL_DIA`).
+var AccionesDelDia = []string{"quick.compose", "quick.newDoc", "quick.upload", "quick.newEvent"}
+
+// accion es un acceso rápido: su clave del catálogo, su dibujo y lo que hace.
+type accion struct {
+	clave  string
+	glifo  GlifoAcceso
+	pulsar func()
+}
+
+// acciones son los accesos rápidos, en el orden de `QUICK_ACTIONS`.
 func (r *lanzadorRenderer) acciones() []accion {
 	l := r.l
 	ir := func(d Destino) func() {
@@ -794,7 +690,7 @@ func (r *lanzadorRenderer) acciones() []accion {
 	return slices.DeleteFunc(todas, func(a accion) bool { return !l.ofrece(a.clave) })
 }
 
-// accesosDe son esos en la tarjeta «Accesos rápidos» de Carril.
+// accesosDe son esos en la tarjeta «Accesos rápidos».
 func (r *lanzadorRenderer) accesosDe() []*FilaAcceso {
 	acciones := r.acciones()
 	out := make([]*FilaAcceso, 0, len(acciones))
@@ -987,11 +883,7 @@ func (r *lanzadorRenderer) filasReciente(items []api.HubHit) (quitados int) {
 	for _, h := range fijados {
 		r.conMenu = append(r.conMenu, r.filaConMenu(h, true))
 	}
-	caben := cabenRecientes
-	if tema.EsMarco() { // `recientesVisibles`: el resto está en «Ver todo»
-		caben = RecientesMarco
-	}
-	for _, h := range hasta(resto, caben) {
+	for _, h := range hasta(resto, cabenRecientes) {
 		r.conMenu = append(r.conMenu, r.filaConMenu(h, false))
 	}
 	return quitados
@@ -1051,14 +943,8 @@ func (r *lanzadorRenderer) filaDe(it api.HubHit) *FilaReciente {
 // alto es lo que ocupa la portada entera a ese ancho de ventana. Es la ÚNICA cuenta:
 // `Layout` recorre lo mismo y el guardián compara contra ella.
 func (r *lanzadorRenderer) alto(ventana float32) float32 {
-	if r.marco != tema.EsMarco() {
-		r.rehacer()
-	}
 	_, ancho := CajaContenido(ventana)
 	r.medirCabecerasTarjetas(ventana, ancho)
-	if tema.EsMarco() {
-		return r.altoMarco(ventana, ancho)
-	}
 	y := MargenY
 	y += r.cabecera.alto(ancho) + MargenRelojes + r.altoRelojes + MargenSeccion + r.altoPasos(ventana, ancho) + r.altoConexiones(ancho)
 	y += r.altoRotuloApps(ancho) + MargenRotulo + r.altoRejilla(ventana, ancho) + MargenSeccion
@@ -1083,20 +969,9 @@ func (r *lanzadorRenderer) alto(ventana float32) float32 {
 // envolvía las acciones: las últimas filas quedaban fuera de la superficie de Card.
 func (r *lanzadorRenderer) medirCabecerasTarjetas(ventana, ancho float32) {
 	hoy, accesos, reciente := ancho, ancho, ancho
-	if tema.EsMarco() {
-		if r.l.dosColumnas() {
-			principal, lado := columnasMarco(ancho)
-			hoy, reciente = lado, lado
-			if r.pocas() {
-				reciente = principal
-			}
-		}
-	} else {
-		rejilla := ui.RejillaTarjetas(ventana, HuecoTarjetas, cortesTarjetas)
-		if rejilla.Columnas(ancho) > 1 {
-			hoy = rejilla.AnchoColumna(ancho)
-			accesos, reciente = hoy, ancho-rejilla.Paso(ancho)
-		}
+	if rejilla := ui.RejillaTarjetas(ventana, HuecoTarjetas, cortesTarjetas); rejilla.Columnas(ancho) > 1 {
+		hoy = rejilla.AnchoColumna(ancho)
+		accesos, reciente = hoy, ancho-rejilla.Paso(ancho)
 	}
 	for _, c := range []struct {
 		tarjeta *tarjeta
@@ -1123,7 +998,7 @@ func (r *lanzadorRenderer) altoRejilla(ventana, ancho float32) float32 {
 	if r.sinApps != nil {
 		return ui.AltoParrafo(r.sinApps, ancho)
 	}
-	rj := r.rejillaApps(ventana)
+	rj := rejillaApps(ventana)
 	cols := rj.Columnas(ancho)
 	anchoCol := rj.AnchoColumna(ancho)
 	var alto float32
@@ -1131,19 +1006,15 @@ func (r *lanzadorRenderer) altoRejilla(ventana, ancho float32) float32 {
 		if i > 0 {
 			alto += rj.Hueco
 		}
-		alto += r.altoFila(i, cols, anchoCol, ventana)
+		alto += r.altoFila(i, cols, anchoCol)
 	}
 	return alto
 }
 
-func (r *lanzadorRenderer) altoFila(desde, cols int, anchoCol, ventana float32) float32 {
-	telefono := ventana < ui.CorteSM
+func (r *lanzadorRenderer) altoFila(desde, cols int, anchoCol float32) float32 {
 	var alto float32
 	for i := desde; i < len(r.teselas) && i < desde+cols; i++ {
-		alto = max(alto, r.teselas[i].AltoEn(anchoCol, telefono))
-	}
-	if tema.EsMarco() {
-		return max(alto, AltoTeselaCompacta)
+		alto = max(alto, r.teselas[i].AltoEn(anchoCol))
 	}
 	return alto
 }
@@ -1151,18 +1022,12 @@ func (r *lanzadorRenderer) altoFila(desde, cols int, anchoCol, ventana float32) 
 // filasConectadas son los altos de las filas de la rejilla de aplicaciones conectadas:
 // cada una lo que su tesela más alta, como las de producto.
 func (r *lanzadorRenderer) filasConectadas(ventana, ancho float32) (cols int, col float32, filas []float32) {
-	rj := r.rejillaApps(ventana)
+	rj := rejillaApps(ventana)
 	cols, col = rj.Columnas(ancho), rj.AnchoColumna(ancho)
 	for i := 0; i < len(r.conectadas); i += cols {
-		alto := AltoTeselaCompacta // Marco: como las propias (altoFila)
-		for c := i; tema.EsMarco() && c < len(r.conectadas) && c < i+cols; c++ {
-			alto = max(alto, AltoTeselaCompactaCon(LineasCompacta(r.conectadas[c].App.Description, col, ventana < ui.CorteSM)))
-		}
-		if !tema.EsMarco() {
-			alto = 0
-			for c := i; c < len(r.conectadas) && c < i+cols; c++ {
-				alto = max(alto, AltoTesela(LineasDe(r.conectadas[c].App.Description, col)))
-			}
+		var alto float32
+		for c := i; c < len(r.conectadas) && c < i+cols; c++ {
+			alto = max(alto, AltoTesela(LineasDe(r.conectadas[c].App.Description, col)))
 		}
 		filas = append(filas, alto)
 	}
@@ -1171,7 +1036,7 @@ func (r *lanzadorRenderer) filasConectadas(ventana, ancho float32) (cols int, co
 
 func (r *lanzadorRenderer) altoConectadas(ventana, ancho float32) float32 {
 	_, _, filas := r.filasConectadas(ventana, ancho)
-	alto := float32(max(len(filas)-1, 0)) * r.rejillaApps(ventana).Hueco
+	alto := float32(max(len(filas)-1, 0)) * rejillaApps(ventana).Hueco
 	for _, f := range filas {
 		alto += f
 	}
@@ -1179,7 +1044,7 @@ func (r *lanzadorRenderer) altoConectadas(ventana, ancho float32) float32 {
 }
 
 func (r *lanzadorRenderer) colocarConectadas(x, y, ventana, ancho float32) float32 {
-	rj := r.rejillaApps(ventana)
+	rj := rejillaApps(ventana)
 	cols, col, filas := r.filasConectadas(ventana, ancho)
 	for f, alto := range filas {
 		for c := range cols {
@@ -1228,8 +1093,7 @@ func (r *lanzadorRenderer) lineasAvisoHoy() int {
 	return max(len(ui.LineasDe(r.avisoHoy, r.anchoAvisoHoy)), 1)
 }
 
-// altoCuerpoAccesos son las ocho filas con su `gap-1`. Solo en Carril: en Marco los
-// accesos no llevan tarjeta.
+// altoCuerpoAccesos son las ocho filas con su `gap-1`.
 func (r *lanzadorRenderer) altoCuerpoAccesos() float32 {
 	if len(r.accesos) == 0 {
 		return 0
@@ -1271,10 +1135,6 @@ func (r *lanzadorRenderer) Layout(t fyne.Size) {
 	r.cargaRec.Cubrir(r.fondo.Size())
 	x, ancho := CajaContenido(t.Width)
 	r.medirCabecerasTarjetas(t.Width, ancho)
-	if tema.EsMarco() {
-		r.colocarPie(x, r.colocarMarco(x, t.Width, ancho), ancho)
-		return
-	}
 	y := r.colocarPasos(x, r.colocarRelojes(x, r.cabecera.colocar(x), ancho)+MargenSeccion, t.Width, ancho)
 	y = r.colocarConexiones(x, y, ancho)
 	y = r.colocarRotuloApps(x, y, ancho)
@@ -1339,8 +1199,8 @@ func (r *lanzadorRenderer) altoConexiones(ancho float32) float32 {
 }
 
 // colocarConexiones pone las tarjetas de conectar en `y`, bajo «Primeros pasos» y encima
-// de las apps, en las dos formas: es donde las pone `Launcher.tsx`, entre
-// `<PrimerosPasos>` y la rejilla. Devuelve dónde sigue la página.
+// de las apps: es donde las pone `Launcher.tsx`, entre `<PrimerosPasos>` y la rejilla.
+// Devuelve dónde sigue la página.
 func (r *lanzadorRenderer) colocarConexiones(x, y, ancho float32) float32 {
 	if r.atajosConexiones == nil {
 		return y
@@ -1353,7 +1213,7 @@ func (r *lanzadorRenderer) colocarConexiones(x, y, ancho float32) float32 {
 
 // colocarPie pone el aviso de privacidad, centrado, bajo el cuerpo que acaba en `y`.
 func (r *lanzadorRenderer) colocarPie(x, y, ancho float32) {
-	y += margenPagina() + MargenAviso
+	y += MargenY + MargenAviso
 	for _, p := range r.privacidad {
 		w := ui.Medir(p.Text, tema.TextoXS, ui.Normal).Width
 		ui.ColocarTexto(p, tema.TextoXS, x+(ancho-w)/2, y)
@@ -1363,143 +1223,18 @@ func (r *lanzadorRenderer) colocarPie(x, y, ancho float32) {
 
 // altoPie es lo que ocupa ese aviso con sus márgenes.
 func (r *lanzadorRenderer) altoPie() float32 {
-	return margenPagina() + MargenAviso + float32(len(r.privacidad))*tema.TextoXS.Linea + MargenY
-}
-
-// margenPagina es el `py-8` de la página, que en Marco es `marco:py-5`. El `pb-8` del
-// aviso de privacidad, que va fuera de ella, no cambia.
-func margenPagina() float32 {
-	if tema.EsMarco() {
-		return MargenYMarco
-	}
-	return MargenY
-}
-
-// ---- La disposición de Marco ----
-
-// pocas dice si «Reciente» baja a la columna de las apps: con seis o menos —dos filas de
-// tres— y solo en dos columnas (`pocas && 'marco:lg:…'`). Al lado queda «Hoy».
-func (r *lanzadorRenderer) pocas() bool {
-	return r.l.dosColumnas() && len(r.teselas) <= PocasApps
-}
-
-// altoCabeceraMarco es el saludo con sus píldoras, del borde de la página al cuerpo.
-func (r *lanzadorRenderer) altoCabeceraMarco(ancho float32) float32 {
-	alto := MargenYMarco + r.cabecera.alto(ancho) + MargenRelojes + r.altoRelojes
-	if r.tiraPildoras != nil {
-		alto += MargenPildoras + r.altoPildoras
-	}
-	return alto + r.margenCabeceraMarco()
-}
-
-// margenCabeceraMarco es el `marco:lg:mb-3 mb-8`: en una columna la portada es una lista de
-// secciones, y la de las apps va tan separada de las píldoras como las demás entre sí.
-func (r *lanzadorRenderer) margenCabeceraMarco() float32 {
-	if r.l.dosColumnas() {
-		return MargenCabeceraMarco
-	}
-	return MargenSeccion
-}
-
-// colocarCabeceraMarco lo coloca y devuelve dónde empieza el cuerpo.
-func (r *lanzadorRenderer) colocarCabeceraMarco(x, ancho float32) float32 {
-	y := r.colocarRelojes(x, r.cabecera.colocarEn(x, MargenYMarco), ancho)
-	if r.tiraPildoras != nil {
-		y += MargenPildoras
-		r.tiraPildoras.Move(fyne.NewPos(x, y))
-		r.tiraPildoras.Resize(fyne.NewSize(ancho, r.altoPildoras))
-		y += r.altoPildoras
-	}
-	return y + r.margenCabeceraMarco()
-}
-
-// altoPrincipalMarco es lo que ocupa la columna de las apps a ese ancho: cada sección con
-// su rótulo y `mb-8` entre ellas. La última lo pierde en dos columnas
-// (`marco:lg:last:mb-0`) y lo conserva en una, donde separa las apps de «Hoy».
-func (r *lanzadorRenderer) altoPrincipalMarco(ventana, ancho float32) float32 {
-	alto := r.altoRotuloApps(ancho) + MargenRotulo + r.altoRejilla(ventana, ancho)
-	if len(r.conectadas) > 0 {
-		alto += MargenSeccion + tema.TextoXS.Linea + MargenRotulo + r.altoConectadas(ventana, ancho)
-	}
-	if !r.l.dosColumnas() {
-		alto += MargenSeccion
-	}
-	return alto
-}
-
-// altoMarco es `alto` en la forma Marco. `colocarMarco` recorre lo mismo.
-//
-// ponytail: con pocas apps «Hoy» abarca las dos filas de la rejilla (`row-span-2`), y si
-// midiera más que las apps y «Reciente» juntas el navegador repartiría lo que sobra
-// entre las dos filas, bajando «Reciente». Aquí «Reciente» se queda a 16 de las apps:
-// hacen falta más de ocho eventos en el día para que se note.
-func (r *lanzadorRenderer) altoMarco(ventana, ancho float32) float32 {
-	y := r.altoCabeceraMarco(ancho) + r.altoPasos(ventana, ancho) + r.altoConexiones(ancho)
-	hoy := r.hoy.alto(r.altoCuerpoHoy())
-	rec := r.altoColumnaReciente
-	principal, lado := columnasMarco(ancho)
-	switch {
-	case r.pocas():
-		y += max(r.altoPrincipalMarco(ventana, principal)+HuecoColumnasMarco+rec(principal), hoy)
-	case r.l.dosColumnas():
-		y += max(r.altoPrincipalMarco(ventana, principal), hoy+HuecoTarjetasMarco+rec(lado))
-	default:
-		y += r.altoPrincipalMarco(ventana, ancho) + hoy + HuecoTarjetasMarco + rec(ancho)
-	}
-	return y + r.altoPie()
-}
-
-// colocarMarco coloca la portada de Marco y devuelve dónde acaba su cuerpo: el saludo con
-// sus píldoras y, debajo, las apps con «Hoy» y «Reciente» a su derecha desde 1024 —o
-// «Reciente» bajo las apps si son pocas—, y en una columna por debajo.
-func (r *lanzadorRenderer) colocarMarco(x, ventana, ancho float32) float32 {
-	y := r.colocarConexiones(x, r.colocarPasos(x, r.colocarCabeceraMarco(x, ancho), ventana, ancho), ancho)
-	interior := r.altoCuerpoHoy()
-	hoy := func(hx, hy, hw float32) float32 {
-		r.hoy.colocar(hx, hy, hw, interior)
-		r.colocarHoy(hx, hy, hw)
-		return hy + r.hoy.alto(interior)
-	}
-	if !r.l.dosColumnas() {
-		y = hoy(x, r.colocarPrincipalMarco(x, y, ventana, ancho), ancho)
-		return r.colocarReciente(x, y+HuecoTarjetasMarco, ancho)
-	}
-	principal, lado := columnasMarco(ancho)
-	xLado := x + principal + HuecoColumnasMarco
-	fin := r.colocarPrincipalMarco(x, y, ventana, principal)
-	finHoy := hoy(xLado, y, lado)
-	if r.pocas() {
-		return max(r.colocarReciente(x, fin+HuecoColumnasMarco, principal), finHoy)
-	}
-	return max(fin, r.colocarReciente(xLado, finHoy+HuecoTarjetasMarco, lado))
-}
-
-// colocarPrincipalMarco pone las apps y, si las hay, las conectadas; devuelve dónde
-// acaba la columna, con el `mb-8` de la última sección solo en una columna.
-func (r *lanzadorRenderer) colocarPrincipalMarco(x, y, ventana, ancho float32) float32 {
-	y = r.colocarRotuloApps(x, y, ancho)
-	y = r.colocarRejilla(x, y, ventana, ancho)
-	if len(r.conectadas) > 0 {
-		y += MargenSeccion
-		r.rotuloCon.Colocar(x, y)
-		y += tema.TextoXS.Linea + MargenRotulo
-		y = r.colocarConectadas(x, y, ventana, ancho)
-	}
-	if !r.l.dosColumnas() {
-		y += MargenSeccion
-	}
-	return y
+	return MargenY + MargenAviso + float32(len(r.privacidad))*tema.TextoXS.Linea + MargenY
 }
 
 func (r *lanzadorRenderer) colocarRejilla(x, y, ventana, ancho float32) float32 {
 	if r.sinApps != nil {
 		return ponerParrafo(r.sinApps, x, y, ancho, true)
 	}
-	rj := r.rejillaApps(ventana)
+	rj := rejillaApps(ventana)
 	cols := rj.Columnas(ancho)
 	col := rj.AnchoColumna(ancho)
 	for i := 0; i < len(r.teselas); i += cols {
-		alto := r.altoFila(i, cols, col, ventana)
+		alto := r.altoFila(i, cols, col)
 		for c := 0; c < cols && i+c < len(r.teselas); c++ {
 			o := r.teselas[i+c]
 			o.Move(fyne.NewPos(x+rj.X(ancho, c), y))
@@ -1603,12 +1338,12 @@ func (r *lanzadorRenderer) colocarReciente(x, y, ancho float32) float32 {
 	}
 	for i := 0; i+3 < len(r.esqRec); i += 4 {
 		fy := iy + float32(i/4)*(MedidaReciente(true)+tema.Borde)
-		r.esqRec[i].Move(fyne.NewPos(ix+MargenReciente, fy+altoReciente()+2))
+		r.esqRec[i].Move(fyne.NewPos(ix+MargenReciente, fy+AltoReciente+2))
 		r.esqRec[i].Resize(fyne.NewSize(10, 10))
 		cx := ix + MargenReciente + 10 + HuecoReciente
-		r.esqRec[i+1].Move(fyne.NewPos(cx, fy+altoReciente()))
-		r.esqRec[i+2].Move(fyne.NewPos(cx, fy+altoReciente()+tema.TextoRaiz.Linea))
-		r.esqRec[i+3].Move(fyne.NewPos(ix+iw-MargenReciente-3*tema.Rem, fy+altoReciente()))
+		r.esqRec[i+1].Move(fyne.NewPos(cx, fy+AltoReciente))
+		r.esqRec[i+2].Move(fyne.NewPos(cx, fy+AltoReciente+tema.TextoRaiz.Linea))
+		r.esqRec[i+3].Move(fyne.NewPos(ix+iw-MargenReciente-3*tema.Rem, fy+AltoReciente))
 		// Las barras, a su fracción de la columna de texto (`flex-1` entre el punto y
 		// la meta de `3rem`, con `gap-3`). Hasta el 2026-11-16 eran `ui.Esqueleto` que
 		// nadie redimensionaba: se quedaban en 0 × 0 y la fila de carga era solo el

@@ -5,7 +5,6 @@ package rico
 
 import (
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,7 +12,9 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/numeracion"
 )
 
 // La DECORACIÓN de la página de «Disposición» (`pagedecor.ts` y `setColumns` de exec.ts),
@@ -48,8 +49,8 @@ const (
 )
 
 var (
-	reHex          = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
-	reImagenSegura = regexp.MustCompile(`(?i)^data:image/(png|jpe?g|gif|webp|avif);base64,[a-z0-9+/=\s]+$`)
+	reHex          = expresion.Perezosa(`^#[0-9a-fA-F]{6}$`)
+	reImagenSegura = expresion.Perezosa(`(?i)^data:image/(png|jpe?g|gif|webp|avif);base64,[a-z0-9+/=\s]+$`)
 )
 
 func hexSeguro(crudo, reserva string) string {
@@ -169,7 +170,9 @@ func esPaginaDoc(n *html.Node) bool {
 }
 
 // capaDecorativa dice si n es una de las capas: datos del folio, que no son bloques.
-func capaDecorativa(n *html.Node) bool { return esMarcaAgua(n) || esBordePagina(n) || esPaginaDoc(n) }
+func capaDecorativa(n *html.Node) bool {
+	return esMarcaAgua(n) || esBordePagina(n) || esPaginaDoc(n) || esEstilos(n) || esCapaOrigen(n)
+}
 
 // Los atributos de cada capa, los de `watermarkHtml` y `pageBorderHtml`.
 var (
@@ -178,7 +181,7 @@ var (
 		"data-text", "data-image", "contenteditable", "aria-hidden", "style",
 	}
 	atributosBorde  = []string{"data-sytue-page-border", "data-style", "data-width", "data-color", "contenteditable", "aria-hidden", "style"}
-	atributosPagina = []string{"data-sytue-page", "data-width", "data-height", "data-margins", "data-color", "data-lang", "contenteditable", "aria-hidden"}
+	atributosPagina = []string{"data-sytue-page", "data-width", "data-height", "data-margins", "data-lineas", "data-color", "data-lang", "data-guiones", "contenteditable", "aria-hidden"}
 )
 
 // entenderCapa apunta lo que impide editar una capa: que no cuelgue del folio, que lleve
@@ -190,6 +193,10 @@ func entenderCapa(n *html.Node, motivos map[string]bool) {
 		propios = atributosMarca
 	case esPaginaDoc(n):
 		propios = atributosPagina
+	case esEstilos(n):
+		propios = atributosEstilos
+	case esCapaOrigen(n):
+		propios = atributosOrigen
 	}
 	if n.Parent == nil || n.Parent.DataAtom != atom.Body || n.FirstChild != nil {
 		motivos["<div> de fondo de página"] = true
@@ -293,6 +300,8 @@ type PaginaDoc struct {
 	Margenes    [4]float32
 	Color       string
 	Idioma      string
+	Lineas      numeracion.Lineas // la numeración de sus renglones (`data-lineas`)
+	Guiones     bool              // las palabras se dividen al final del renglón (`data-guiones`)
 }
 
 // PaginaDe es la página del documento, o nil si no la guarda. Lo que no se entiende vale lo
@@ -302,6 +311,12 @@ func (d *Documento) PaginaDe() *PaginaDoc {
 	if n == nil {
 		return nil
 	}
+	p := leerPaginaDoc(n)
+	return &p
+}
+
+// leerPaginaDoc lee el papel de la capa de la página o de la marca de una sección.
+func leerPaginaDoc(n *html.Node) PaginaDoc {
 	num := func(v string, reserva, lo, hi float64) float32 {
 		f := numero64(v, reserva)
 		if f < lo || f > hi {
@@ -309,7 +324,7 @@ func (d *Documento) PaginaDe() *PaginaDoc {
 		}
 		return float32(f)
 	}
-	p := &PaginaDoc{Ancho: num(atributo(n, "data-width"), 794, 96, 4000), Alto: num(atributo(n, "data-height"), 1123, 96, 4000)}
+	p := PaginaDoc{Ancho: num(atributo(n, "data-width"), 794, 96, 4000), Alto: num(atributo(n, "data-height"), 1123, 96, 4000)}
 	m := strings.Fields(atributo(n, "data-margins"))
 	for i := range p.Margenes {
 		p.Margenes[i] = 96
@@ -317,6 +332,7 @@ func (d *Documento) PaginaDe() *PaginaDoc {
 			p.Margenes[i] = num(m[i], 96, 0, 2000)
 		}
 	}
+	p.Lineas = numeracion.LeerLineas(atributo(n, "data-lineas"))
 	if c := atributo(n, "data-color"); c != "" {
 		p.Color = hexSeguro(c, "")
 	}
@@ -324,7 +340,24 @@ func (d *Documento) PaginaDe() *PaginaDoc {
 	if l := atributo(n, "data-lang"); i18n.IsLocale(l) {
 		p.Idioma = l
 	}
+	p.Guiones = atributo(n, "data-guiones") == "auto"
 	return p
+}
+
+// papelDe son los atributos con el tamaño y los márgenes, a la centésima, y los números de línea.
+func papelDe(p *PaginaDoc) []html.Attribute {
+	px := func(v float32) string { return fnum(math.Round(float64(v)*100) / 100) }
+	m := make([]string, len(p.Margenes))
+	for i, v := range p.Margenes {
+		m[i] = px(v)
+	}
+	out := []html.Attribute{
+		{Key: "data-width", Val: px(p.Ancho)}, {Key: "data-height", Val: px(p.Alto)}, {Key: "data-margins", Val: strings.Join(m, " ")},
+	}
+	if v := p.Lineas.Valor(); v != "" {
+		out = append(out, html.Attribute{Key: "data-lineas", Val: v})
+	}
+	return out
 }
 
 // PonerPaginaDoc guarda la página en el documento (o la quita, con nil).
@@ -333,22 +366,16 @@ func (d *Documento) PonerPaginaDoc(p *PaginaDoc) {
 		d.ponerCapa(esPaginaDoc, nil)
 		return
 	}
-	m := make([]string, 4)
-	for i, v := range p.Margenes {
-		m[i] = fnum(math.Round(float64(v)*100) / 100)
-	}
-	attrs := []html.Attribute{
-		{Key: "data-sytue-page"},
-		{Key: "data-width", Val: fnum(math.Round(float64(p.Ancho)*100) / 100)},
-		{Key: "data-height", Val: fnum(math.Round(float64(p.Alto)*100) / 100)},
-		{Key: "data-margins", Val: strings.Join(m, " ")},
-	}
+	attrs := append([]html.Attribute{{Key: "data-sytue-page"}}, papelDe(p)...)
 	if p.Color != "" {
 		attrs = append(attrs, html.Attribute{Key: "data-color", Val: p.Color})
 	}
 	// Detrás del color, como `paginaHtml`: el mismo HTML que la web.
 	if i18n.IsLocale(p.Idioma) {
 		attrs = append(attrs, html.Attribute{Key: "data-lang", Val: p.Idioma})
+	}
+	if p.Guiones {
+		attrs = append(attrs, html.Attribute{Key: "data-guiones", Val: "auto"})
 	}
 	attrs = append(attrs, html.Attribute{Key: "contenteditable", Val: "false"}, html.Attribute{Key: "aria-hidden", Val: "true"})
 	d.ponerCapa(esPaginaDoc, elemento("div", attrs...))
@@ -357,7 +384,7 @@ func (d *Documento) PonerPaginaDoc(p *PaginaDoc) {
 // ---- columnas ----
 
 // reColumnas es el `style` que deja `setColumns`, tal cual lo escribe el navegador.
-var reColumnas = regexp.MustCompile(`^column-count: ([123]);(?: column-gap: 2em;)?$`)
+var reColumnas = expresion.Perezosa(`^column-count: ([123]);(?: column-gap: 2em;)?$`)
 
 func esColumnas(n *html.Node) bool {
 	return n != nil && n.DataAtom == atom.Div && n.Namespace == "" && atributo(n, "class") == "sytue-cols"
@@ -378,7 +405,7 @@ func columnasDe(n *html.Node) int {
 // ponytail: una tabla o un índice dentro de las columnas no se editan —la vista los coloca
 // desde el borde del folio, no desde el de su columna—.
 func entenderColumnas(n *html.Node, motivos map[string]bool) {
-	if n.Parent == nil || n.Parent.DataAtom != atom.Body {
+	if n.Parent == nil || n.Parent.DataAtom != atom.Body && !esProtegida(n.Parent) {
 		motivos["div.sytue-cols dentro de otro"] = true
 	}
 	for _, a := range []atom.Atom{atom.Table, atom.Nav} {
@@ -391,20 +418,18 @@ func entenderColumnas(n *html.Node, motivos map[string]bool) {
 		case a.Namespace != "":
 		case a.Key == "class" || a.Key == "data-cols":
 			continue
-		case a.Key == "style" && reColumnas.MatchString(a.Val):
+		case a.Key == "style" && reColumnas.MatchString(a.Val), atributoDeMarca(n, a, motivos):
 			continue
 		}
 		motivos["div.sytue-cols["+a.Key+"]"] = true
 	}
 }
 
-// Columnas es `setColumns(n)` sobre los bloques [i, j]: los hijos del folio que tocan se
-// envuelven en n columnas; si ya son un envoltorio, se ajusta, y con 1 se deshace. Devuelve
-// el lugar donde queda el cursor y si ha cambiado algo.
-func (d *Documento) Columnas(bloques []Bloque, i, j, n int) (Lugar, bool) {
-	n = min(3, max(1, n))
+// hijosDelFolio son el primero y el último de los hijos del folio que tocan los bloques [i, j];
+// nil si no los hay.
+func (d *Documento) hijosDelFolio(bloques []Bloque, i, j int) (a, z *html.Node) {
 	if i < 0 || j >= len(bloques) || i > j {
-		return Lugar{}, false
+		return nil, nil
 	}
 	arriba := func(b Bloque) *html.Node {
 		x := b.primero
@@ -416,9 +441,25 @@ func (d *Documento) Columnas(bloques []Bloque, i, j, n int) (Lugar, bool) {
 		}
 		return x
 	}
-	a, z := arriba(bloques[i]), arriba(bloques[j])
-	if a == nil || z == nil {
+	if a, z = arriba(bloques[i]), arriba(bloques[j]); a == nil || z == nil {
+		return nil, nil
+	}
+	return a, z
+}
+
+// Columnas es `setColumns(n)` sobre los bloques [i, j]: los hijos del folio que tocan se
+// envuelven en n columnas; si ya son un envoltorio, se ajusta, y con 1 se deshace. Devuelve
+// el lugar donde queda el cursor y si ha cambiado algo.
+func (d *Documento) Columnas(bloques []Bloque, i, j, n int) (Lugar, bool) {
+	n = min(3, max(1, n))
+	a, z := d.hijosDelFolio(bloques, i, j)
+	if a == nil {
 		return Lugar{}, false
+	}
+	for h := a; h != z; h = h.NextSibling { // dentro de unas columnas, la marca no abriría sección
+		if tieneMarcaDeHoja(h) || tieneMarcaDeHoja(z) {
+			return Lugar{}, false
+		}
 	}
 	if a == z && esColumnas(a) {
 		if n == 1 {

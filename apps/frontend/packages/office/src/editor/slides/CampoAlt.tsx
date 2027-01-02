@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: Apache-2.0
  * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  *
- * Campo «Texto alternativo» de la imagen seleccionada, en la mini-barra del escenario. Es
+ * Campo «Texto alternativo» de la imagen (o el gráfico, el diagrama…) seleccionada, en la mini-barra del escenario. Es
  * el mismo campo que el de la imagen del documento (ribbon/tabs/Insertar.tsx y
  * canvas/ImageOverlay.tsx): mismo rótulo, misma pista y la clase de campo del ribbon. La
  * lógica pura (una línea, techo, «vacío = sin campo») está en textoAlt.ts.
@@ -16,7 +16,7 @@ import type { JSX } from 'preact';
 import { useT } from '../context';
 import { FIELD_CLASS } from '../ribbon/primitives';
 import type { SlideBox } from '../types';
-import { MAX_ALT_CHARS, altDe } from './textoAlt';
+import { MAX_ALT_CHARS, altDe, esAdorno } from './textoAlt';
 
 export function CampoAlt(props: {
   box: SlideBox;
@@ -70,10 +70,11 @@ export function CampoAlt(props: {
     <input
       ref={ref}
       type="text"
+      data-campo-alt
       class={`${FIELD_CLASS} w-48`}
       aria-label={t('image.alt.label')}
       title={t('image.alt.label')}
-      placeholder={t('image.alt.placeholder')}
+      placeholder={t(esAdorno(props.box) ? 'pdf.access.decorative' : 'image.alt.placeholder')}
       maxLength={MAX_ALT_CHARS}
       value={borrador}
       onInput={(e) => {

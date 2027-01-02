@@ -22,7 +22,14 @@ public final class Teclado {
         if (Build.VERSION.SDK_INT < 30 || !(ctx instanceof Activity)) {
             return 0;
         }
-        View decor = ((Activity) ctx).getWindow().getDecorView();
+        android.view.Window w = ((Activity) ctx).getWindow();
+        if (w == null) {
+            return 0;
+        }
+        View decor = w.getDecorView();
+        if (decor == null) {
+            return 0;
+        }
         WindowInsets insets = decor.getRootWindowInsets();
         if (insets == null || !insets.isVisible(WindowInsets.Type.ime())) {
             return 0;

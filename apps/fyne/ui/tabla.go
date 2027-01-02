@@ -72,16 +72,11 @@ var AltoVacio = 2*(10*0.25*tema.Rem) + tema.TextoBase.Linea
 // y el `border-b` de abajo. Sigue la línea tipográfica cuando cambia la raíz.
 var AltoCabeceraTabla = 2*AltoCelda + tema.TextoXS.Linea + tema.Borde
 
-// AltoFilaTabla() es `py-2.5` más la caja de `text-base` y el `border-b`.
+// AltoFilaTabla es `py-2.5` más la caja de `text-base` y el `border-b`.
 //
 // El número sale de Table.tsx (`px-3 py-2.5 text-base` en el `td`) y no de esta
 // implementación: 2,5 × 0.25rem por lado y 1,375rem de caja.
-//
-// Es una función porque el relleno es de la FORMA: en Marco la fila lleva un píxel más
-// por arriba y por abajo (`py-[calc(0.625rem + var(--sytue-row-grow))]`).
-func AltoFilaTabla() float32 {
-	return 2*(AltoCelda+tema.Forma("row-grow")) + tema.TextoBase.Linea + tema.Borde
-}
+var AltoFilaTabla = 2*AltoCelda + tema.TextoBase.Linea + tema.Borde
 
 // ColumnaTabla es una columna de Table.tsx.
 type ColumnaTabla struct {
@@ -96,6 +91,18 @@ type ColumnaTabla struct {
 	// Ancho fija el ancho de la columna (el `width` de la web). Con 0, la columna
 	// entra en el reparto del sitio que sobra.
 	Ancho float32
+}
+
+// inicioCelda mantiene los mismos ejes en cabecera, datos y totales.
+func (c ColumnaTabla) inicioCelda(x, columna, contenido float32) float32 {
+	switch c.Alineacion {
+	case Centro:
+		return x + (columna-contenido)/2
+	case Fin:
+		return x + columna - MargenCelda - contenido
+	case Inicio:
+	}
+	return x + MargenCelda
 }
 
 // Tabla es el widget.
@@ -283,9 +290,9 @@ type tablaRenderer struct {
 // MinSize es el contenedor con su cabecera y una fila: lo que ocupa una tabla con un
 // solo resultado. El alto real lo pone quien la coloca, como el `overflow` de la web.
 func (r *tablaRenderer) MinSize() fyne.Size {
-	alto := 2*tema.Borde + AltoCabeceraTabla + AltoFilaTabla()
+	alto := 2*tema.Borde + AltoCabeceraTabla + AltoFilaTabla
 	if r.pie != nil {
-		alto += AltoFilaTabla()
+		alto += AltoFilaTabla
 	}
 	return fyne.NewSize(2*tema.Borde+ColCasillaTabla, alto)
 }
@@ -304,7 +311,7 @@ func (r *tablaRenderer) Layout(t fyne.Size) {
 
 	altoCuerpo := t.Height - tema.Borde - y
 	if r.pie != nil {
-		altoCuerpo -= AltoFilaTabla()
+		altoCuerpo -= AltoFilaTabla
 	}
 	altoCuerpo = max(altoCuerpo, 0)
 
@@ -323,7 +330,7 @@ func (r *tablaRenderer) Layout(t fyne.Size) {
 	y += altoCuerpo
 
 	if r.pie != nil {
-		r.pie.Resize(fyne.NewSize(dentro, AltoFilaTabla()))
+		r.pie.Resize(fyne.NewSize(dentro, AltoFilaTabla))
 		r.pie.Move(fyne.NewPos(tema.Borde, y))
 	}
 }
@@ -341,8 +348,7 @@ func (r *tablaRenderer) Refresh() {
 
 // ---- Cabecera ----
 
-// CabeceraTabla es el `thead` de Table.tsx: banda blanca con los rótulos en tinta,
-// versalitas y negrita, y su `border-b`.
+// CabeceraTabla muestra los nombres de las columnas y su orden.
 type CabeceraTabla struct {
 	widget.BaseWidget
 	t      *Tabla
@@ -350,9 +356,10 @@ type CabeceraTabla struct {
 }
 
 var (
-	_ fyne.Widget       = (*CabeceraTabla)(nil)
-	_ fyne.Tappable     = (*CabeceraTabla)(nil)
-	_ desktop.Hoverable = (*CabeceraTabla)(nil)
+	_ fyne.Widget        = (*CabeceraTabla)(nil)
+	_ fyne.Tappable      = (*CabeceraTabla)(nil)
+	_ desktop.Hoverable  = (*CabeceraTabla)(nil)
+	_ desktop.Cursorable = (*CabeceraTabla)(nil)
 )
 
 func nuevaCabeceraTabla(t *Tabla) *CabeceraTabla {
@@ -371,8 +378,6 @@ func (c *CabeceraTabla) CreateRenderer() fyne.WidgetRenderer {
 	}
 	r.objetos = []fyne.CanvasObject{r.base}
 	for _, col := range c.t.Columnas {
-		// `sytue-overline ... font-bold`: la clase pone 600 y `font-bold` lo sube a
-		// 700. Gana la utilidad, que es la que va después en la cascada.
 		e := NuevoVersal(col.Rotulo, tema.TextoXS, PesoCabeceraTabla, tema.Color("text-muted", v))
 		r.rotulos = append(r.rotulos, e)
 		r.objetos = append(r.objetos, e.Objetos()...)
@@ -421,7 +426,11 @@ func (c *CabeceraTabla) MouseIn(e *desktop.MouseEvent) { c.MouseMoved(e) }
 // MouseMoved enseña la flecha de la columna que se puede ordenar, que en la web
 // aparece al hover al 60 % de opacidad.
 func (c *CabeceraTabla) MouseMoved(e *desktop.MouseEvent) {
-	if i := c.columnaEn(e.Position.X); i != c.encima {
+	i := c.columnaEn(e.Position.X)
+	if !EsTactil() && (c.t.AlOrdenar == nil || i < 0 || !c.t.Columnas[i].Ordenable) {
+		i = -1
+	}
+	if i != c.encima {
 		c.encima = i
 		c.Refresh()
 	}
@@ -429,6 +438,14 @@ func (c *CabeceraTabla) MouseMoved(e *desktop.MouseEvent) {
 
 // MouseOut esconde las flechas de las columnas sin ordenar.
 func (c *CabeceraTabla) MouseOut() { c.encima = -1; c.Refresh() }
+
+// Cursor solo muestra la mano cuando la columna se puede ordenar.
+func (c *CabeceraTabla) Cursor() desktop.Cursor {
+	if c.encima >= 0 && c.t.AlOrdenar != nil && c.t.Columnas[c.encima].Ordenable {
+		return desktop.PointerCursor
+	}
+	return desktop.DefaultCursor
+}
 
 type cabeceraTablaRenderer struct {
 	c           *CabeceraTabla
@@ -459,23 +476,23 @@ func (r *cabeceraTablaRenderer) Layout(t fyne.Size) {
 	}
 	anchos := r.c.t.AnchosColumna(t.Width)
 	for i, col := range r.c.t.Columnas {
-		ancho := r.rotulos[i].Ancho()
+		disponible := anchos[i] - 2*MargenCelda
+		reserva := float32(0)
 		if r.flechas[i] != nil {
-			ancho += HuecoOrden + TamFlechaOrden
+			reserva = HuecoOrden + TamFlechaOrden
 		}
-		rx := x + MargenCelda
-		switch col.Alineacion {
-		case Centro:
-			rx = x + (anchos[i]-ancho)/2
-		case Fin:
-			rx = x + anchos[i] - MargenCelda - ancho
-		case Inicio:
+		ancho := anchoRotuloColumna(r.rotulos[i], disponible-reserva)
+		rx := col.inicioCelda(x, anchos[i], ancho+reserva)
+		if g := r.flechas[i]; g != nil {
+			fx := rx + ancho + HuecoOrden
+			// En importes, alinear el rótulo con las cifras incluso al ordenar.
+			if !EsTactil() && col.Alineacion == Fin {
+				fx, rx = rx, rx+reserva
+			}
+			g.Colocar(fx, (t.Height-tema.Borde-TamFlechaOrden)/2, TamFlechaOrden)
+			g.Ver((EsTactil() || disponible >= TamFlechaOrden) && (r.c.t.Ordenada == col.Clave || r.c.encima == i))
 		}
 		r.rotulos[i].Colocar(rx, y)
-		if g := r.flechas[i]; g != nil {
-			g.Colocar(rx+r.rotulos[i].Ancho()+HuecoOrden,
-				(t.Height-tema.Borde-TamFlechaOrden)/2, TamFlechaOrden)
-		}
 		x += anchos[i]
 	}
 }
@@ -485,7 +502,11 @@ func (r *cabeceraTablaRenderer) Refresh() {
 	r.base.FillColor = tema.Color("header-bg", v)
 	r.linea.FillColor = tema.Color("border", v)
 	for i, col := range r.c.t.Columnas {
-		r.rotulos[i].Pintar(tema.Color("text-muted", v))
+		tinta := "text-muted"
+		if !EsTactil() && col.Ordenable && (r.c.t.Ordenada == col.Clave || r.c.encima == i) {
+			tinta = "text"
+		}
+		r.rotulos[i].Pintar(tema.Color(tinta, v))
 		g := r.flechas[i]
 		if g == nil {
 			continue
@@ -499,16 +520,12 @@ func (r *cabeceraTablaRenderer) Refresh() {
 				flecha = iconos.ChevronAbajo
 			}
 			g.Cambiar(flecha, tema.Color("indicator", v))
-			g.Ver(true)
 		case r.c.encima == i:
 			// `group-hover/sort:opacity-60` sobre el color del texto.
 			g.Cambiar(iconos.ChevronArriba, tokens.ConAlfa(tema.Color("text", v), 0.6))
-			g.Ver(true)
-		default:
-			// `opacity-0`: ocupa sitio pero no se ve.
-			g.Ver(false)
 		}
 	}
+	r.Layout(r.c.Size())
 	for _, o := range r.objetos {
 		o.Refresh()
 	}
@@ -553,9 +570,10 @@ func (f *FilaTabla) CreateRenderer() fyne.WidgetRenderer {
 		f:     f,
 		base:  canvas.NewRectangle(tema.Color("surface", v)),
 		velo:  canvas.NewRectangle(color.NRGBA{}),
+		barra: canvas.NewRectangle(color.NRGBA{}),
 		linea: canvas.NewRectangle(tema.Color("border-subtle", v)),
 	}
-	r.fijos = []fyne.CanvasObject{r.base, r.velo}
+	r.fijos = []fyne.CanvasObject{r.base, r.velo, r.barra}
 	if f.t.seleccionable() {
 		r.casilla = casillaDeFila(false, "", func() {
 			if f.t.AlMarcar != nil && f.fila >= 0 {
@@ -590,11 +608,11 @@ func (f *FilaTabla) MouseMoved(*desktop.MouseEvent) {}
 func (f *FilaTabla) MouseOut() { f.encima = false; f.Refresh() }
 
 type filaTablaRenderer struct {
-	f          *FilaTabla
-	base, velo *canvas.Rectangle
-	linea      *canvas.Rectangle
-	casilla    *Eleccion
-	celdas     []*canvas.Text
+	f                 *FilaTabla
+	base, velo, barra *canvas.Rectangle
+	linea             *canvas.Rectangle
+	casilla           *Eleccion
+	celdas            []*canvas.Text
 	// textos es el contenido SIN truncar de cada celda. Truncar sobre lo ya truncado
 	// se come una letra por reciclaje de fila, y en un `widget.List` eso es una letra
 	// por cada vez que la fila pasa por pantalla.
@@ -625,7 +643,7 @@ func (r *filaTablaRenderer) rearmar() {
 // MinSize es la que decide el alto de fila de todo el `widget.List`: la lista toma el
 // MinSize del objeto que devuelve CreateItem y lo aplica a todas.
 func (r *filaTablaRenderer) MinSize() fyne.Size {
-	return fyne.NewSize(ColCasillaTabla, AltoFilaTabla())
+	return fyne.NewSize(ColCasillaTabla, AltoFilaTabla)
 }
 
 func (r *filaTablaRenderer) Objects() []fyne.CanvasObject { return r.objetos }
@@ -635,8 +653,7 @@ func (r *filaTablaRenderer) Layout(t fyne.Size) {
 	r.ultimoAncho = t.Width
 	r.base.Resize(t)
 	r.base.Move(fyne.NewPos(0, 0))
-	r.velo.Resize(t)
-	r.velo.Move(fyne.NewPos(0, 0))
+	ColocarVeloFila(r.velo, r.barra, t.Width, max(t.Height-tema.Borde, 0))
 	r.linea.Resize(fyne.NewSize(t.Width, tema.Borde))
 	r.linea.Move(fyne.NewPos(0, t.Height-tema.Borde))
 
@@ -659,14 +676,7 @@ func (r *filaTablaRenderer) Layout(t fyne.Size) {
 		} else {
 			ancho = Truncar(r.celdas[i], r.textos[i], tema.TextoBase, Normal, disponible)
 		}
-		cx := x + MargenCelda
-		switch col.Alineacion {
-		case Centro:
-			cx = x + (anchos[i]-ancho)/2
-		case Fin:
-			cx = x + anchos[i] - MargenCelda - ancho
-		case Inicio:
-		}
+		cx := col.inicioCelda(x, anchos[i], ancho)
 		if p := r.piezas[i]; p != nil {
 			// La pieza va a su alto y centrada en la caja de la fila, como el `td` con
 			// `items-center` de la web; el ancho es el suyo, recortado a la columna.
@@ -686,8 +696,10 @@ func (r *filaTablaRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r.base.FillColor = tema.Color("surface", v)
 	r.linea.FillColor = tema.Color("border-subtle", v)
+	marcada := f.marcada()
+	r.barra.FillColor = barraSeleccionFila(marcada, v)
 	switch {
-	case f.marcada():
+	case marcada:
 		r.velo.FillColor = tema.Color("selected", v)
 	case f.encima:
 		r.velo.FillColor = tema.Color("bg-subtle", v)
@@ -715,12 +727,12 @@ func (r *filaTablaRenderer) Refresh() {
 		r.rearmar()
 	}
 	if r.casilla != nil {
-		r.casilla.Marcada = f.marcada()
+		r.casilla.Marcada = marcada
 	}
 	// El texto ya colocado hay que volver a repartirlo: la fila se recicla con
 	// contenidos de anchos distintos y el truncado depende de ellos.
 	if r.ultimoAncho > 0 {
-		r.Layout(fyne.NewSize(r.ultimoAncho, AltoFilaTabla()))
+		r.Layout(fyne.NewSize(r.ultimoAncho, AltoFilaTabla))
 	}
 	for _, o := range r.objetos {
 		o.Refresh()
@@ -772,7 +784,7 @@ type pieTablaRenderer struct {
 }
 
 func (r *pieTablaRenderer) MinSize() fyne.Size {
-	return fyne.NewSize(ColCasillaTabla, AltoFilaTabla())
+	return fyne.NewSize(ColCasillaTabla, AltoFilaTabla)
 }
 
 func (r *pieTablaRenderer) Objects() []fyne.CanvasObject { return r.objetos }
@@ -792,15 +804,16 @@ func (r *pieTablaRenderer) Layout(t fyne.Size) {
 	anchos := r.p.t.AnchosColumna(t.Width)
 	y := tema.Borde + (t.Height-tema.Borde-tema.TextoBase.Linea)/2
 	for i, col := range r.p.t.Columnas {
-		ancho := Medir(r.celdas[i].Text, tema.TextoBase, SemiNegrita).Width
-		cx := x + MargenCelda
-		switch col.Alineacion {
-		case Centro:
-			cx = x + (anchos[i]-ancho)/2
-		case Fin:
-			cx = x + anchos[i] - MargenCelda - ancho
-		case Inicio:
+		var ancho float32
+		switch {
+		case EsTactil():
+			ancho = Medir(r.celdas[i].Text, tema.TextoBase, SemiNegrita).Width
+		case i < len(r.p.t.Resumen):
+			ancho = Truncar(r.celdas[i], r.p.t.Resumen[i], tema.TextoBase, SemiNegrita, anchos[i]-2*MargenCelda)
+		default:
+			r.celdas[i].Text = ""
 		}
+		cx := col.inicioCelda(x, anchos[i], ancho)
 		ColocarTexto(r.celdas[i], tema.TextoBase, cx, y)
 		x += anchos[i]
 	}
@@ -815,6 +828,9 @@ func (r *pieTablaRenderer) Refresh() {
 			r.celdas[i].Text = r.p.t.Resumen[i]
 		}
 		r.celdas[i].Color = tema.Color("text", v)
+	}
+	if !EsTactil() {
+		r.Layout(r.p.Size())
 	}
 	for _, o := range r.objetos {
 		o.Refresh()

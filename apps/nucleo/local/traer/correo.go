@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/local/correo"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/traidos"
 )
 
 // Mail: traer cada correo a «Importados» sin repetirlo (repetir.go).
@@ -25,7 +26,7 @@ func claveDeCorreo(crudo []byte) string {
 	if id := correo.MessageIDDe(crudo); id != "" {
 		return "id:" + id
 	}
-	return "eml:" + huellaCorta(crudo)
+	return "eml:" + traidos.HuellaCorta(crudo)
 }
 
 // enImportados son las claves de los correos que ya hay en «Importados».
@@ -43,7 +44,7 @@ func (r *repartidor) enImportados(b *correo.Buzon) (map[string]bool, error) {
 				continue
 			}
 			if crudo, err := leerCorreo(r.ctx, b, m.ID); err == nil {
-				out["eml:"+huellaCorta(crudo)] = true
+				out["eml:"+traidos.HuellaCorta(crudo)] = true
 			}
 		}
 		if siguiente == "" || siguiente == cursor {
@@ -102,7 +103,7 @@ func (r *repartidor) correo(es []entrada) ([]entrada, error) {
 			continue
 		}
 		clave := claveDeCorreo(datos)
-		llevado := huellaCorta([]byte(clave))
+		llevado := traidos.HuellaCorta([]byte(clave))
 		switch {
 		case ya[clave]:
 			p.Repetidos++

@@ -61,33 +61,47 @@ func (r *restoreRecorder) BackupPostgresNow(context.Context, domain.ManagedServi
 	return r.err
 }
 
-// certRecorder es la plataforma de Orders: solo apunta qué certificado se retira.
+// certRecorder es la plataforma de Orders: apunta certificados retirados y apps reiniciadas.
 type certRecorder struct {
 	Platform
-	removed string
+	did string
+	err error
 }
 
 func (c *certRecorder) RemoveDomainTLS(_ context.Context, tenant, hostname string) error {
-	c.removed = tenant + "/" + hostname
+	c.did += tenant + "/" + hostname
 	return nil
 }
 
+func (c *certRecorder) RestartApp(_ context.Context, namespace, deploymentID string) error {
+	c.did += "restart " + namespace + "/" + deploymentID
+	return c.err
+}
+
 func TestLasOrdenesSeCumplen(t *testing.T) {
-	id := uuid.New()
+	id, depID := uuid.New(), uuid.New()
 	pg, tarea := domain.ServicePostgres, domain.ServiceCron
 	for nombre, c := range map[string]struct {
-		tipo   string
-		edad   time.Duration
-		kind   domain.ServiceKind
-		getErr error
-		runErr error
-		quiero string // lo que se ejecuta
-		falla  bool   // y por tanto se reintenta
+		tipo    string
+		tenant  string
+		edad    time.Duration
+		kind    domain.ServiceKind
+		payload map[string]any
+		getErr  error
+		runErr  error
+		platErr error
+		quiero  string // lo que se ejecuta
+		falla   bool   // y por tanto se reintenta
 	}{
 		"restaurar":                       {tipo: service.EventServiceRestore, kind: pg, quiero: "restore x.sql.gz"},
 		"copiar":                          {tipo: service.EventServiceBackup, kind: pg, quiero: "backup"},
 		"ejecutar":                        {tipo: service.EventServiceRun, kind: tarea, quiero: "run"},
 		"dominio":                         {tipo: service.EventDomainRemoved, edad: 48 * time.Hour, quiero: "acme/www.acme.test"},
+		"reiniciar app":                   {tipo: service.EventAppRestart, quiero: "restart tenant-acme/" + depID.String()},
+		"reiniciar app tarde":             {tipo: service.EventAppRestart, edad: time.Hour},
+		"reiniciar app sin deployment_id": {tipo: service.EventAppRestart, payload: map[string]any{}},
+		"reiniciar app tenant inválido":   {tipo: service.EventAppRestart, tenant: "NO VALE!"},
+		"reiniciar app fallo del clúster": {tipo: service.EventAppRestart, platErr: errors.New("timeout"), quiero: "restart tenant-acme/" + depID.String(), falla: true},
 		"restaurar lo que no es una base": {tipo: service.EventServiceRestore, kind: domain.ServiceStorage},
 		"copiar lo que no es una base":    {tipo: service.EventServiceBackup, kind: domain.ServiceStorage},
 		"servicio de otra organización":   {tipo: service.EventServiceRestore, getErr: domain.ErrNotFound, falla: true},
@@ -98,21 +112,33 @@ func TestLasOrdenesSeCumplen(t *testing.T) {
 		"restaurar tarde":         {tipo: service.EventServiceRestore, edad: time.Hour, kind: pg},
 	} {
 		t.Run(nombre, func(t *testing.T) {
-			getter := &fakeGetter{svc: domain.ManagedService{ID: id, Tenant: "acme", Kind: c.kind}, err: c.getErr}
-			rec, cert := &restoreRecorder{err: c.runErr}, &certRecorder{}
-			payload, _ := json.Marshal(map[string]any{"service_id": id, "backup": "x.sql.gz", "hostname": "www.acme.test"})
-			err := Orders{Services: getter, Platform: cert, Provisioner: rec}.Handle(t.Context(), events.Event{
-				Type: c.tipo, Tenant: "acme", Payload: payload, CreatedAt: time.Now().Add(-c.edad),
+			tenant := c.tenant
+			if tenant == "" {
+				tenant = "acme"
+			}
+			body := c.payload
+			if body == nil {
+				body = map[string]any{"service_id": id, "backup": "x.sql.gz", "hostname": "www.acme.test", "deployment_id": depID}
+			}
+			getter := &fakeGetter{svc: domain.ManagedService{ID: id, Tenant: tenant, Kind: c.kind}, err: c.getErr}
+			rec, plat := &restoreRecorder{err: c.runErr}, &certRecorder{err: c.platErr}
+			payload, _ := json.Marshal(body)
+			err := Orders{Services: getter, Platform: plat, Provisioner: rec}.Handle(t.Context(), events.Event{
+				Type: c.tipo, Tenant: tenant, Payload: payload, CreatedAt: time.Now().Add(-c.edad),
 			})
 			if (err != nil) != c.falla {
 				t.Errorf("error = %v", err)
 			}
-			if got := rec.did + cert.removed; got != c.quiero {
+			if got := rec.did + plat.did; got != c.quiero {
 				t.Errorf("ha hecho %q, quiero %q", got, c.quiero)
 			}
 			// Se resuelve bajo el tenant DEL EVENTO, nunca sobre el servicio de otro.
-			if c.quiero != "" && cert.removed == "" && (getter.gotTenant != "acme" || getter.gotID != id) {
+			if c.quiero != "" && plat.did == "" && (getter.gotTenant != tenant || getter.gotID != id) {
 				t.Errorf("GetService con %q, %v", getter.gotTenant, getter.gotID)
+			}
+			// Las órdenes de plataforma (dominio, reinicio) no consultan servicios gestionados.
+			if plat.did != "" && getter.gotID != uuid.Nil {
+				t.Errorf("no debía llamar a GetService, got %v", getter.gotID)
 			}
 		})
 	}

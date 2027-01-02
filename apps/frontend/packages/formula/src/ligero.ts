@@ -48,6 +48,9 @@ export {
 } from './mascara.js';
 export type { Enmascarado, Region } from './mascara.js';
 
+export { instanteDe, juntarInstantes, lineaDeTiempo } from './linea-tiempo.js';
+export type { LineaTiempo } from './linea-tiempo.js';
+
 export {
   entradaDeCelda,
   formulaCanonica,

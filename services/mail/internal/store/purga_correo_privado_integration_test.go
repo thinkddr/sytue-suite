@@ -110,6 +110,7 @@ func contar(ctx context.Context, t *testing.T, admin *pg.Pool, sql string, args 
 // estado la cuenta deja de estar congelada y el QueueWorker mandaría lo que esperaba.
 // Lo de otra persona del mismo tenant no se toca, y repetirla no hace nada.
 func TestLaSupresionBorraElCorreoPrivadoYCancelaSuCola(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	admin := h.PoolSinRLS(t)
@@ -170,6 +171,7 @@ func TestLaSupresionBorraElCorreoPrivadoYCancelaSuCola(t *testing.T) {
 // Con una retención legal activa sobre la persona, o sobre toda la organización, no
 // se borra ni se cancela nada, y el error se distingue (PST03 mail_private_purge_held).
 func TestUnaRetencionLegalConservaElCorreoPrivado(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	admin := h.PoolSinRLS(t)
@@ -214,6 +216,7 @@ func TestUnaRetencionLegalConservaElCorreoPrivado(t *testing.T) {
 // donde toca; y fuera de la purga, los guardianes de siempre siguen en pie: la
 // fusión no puede borrar una fila congelada ni su captura.
 func TestLaPurgaDelCorreoPrivadoSoloConSusMotivos(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("mail-motivos")
@@ -279,6 +282,7 @@ func TestLaPurgaDelCorreoPrivadoSoloConSusMotivos(t *testing.T) {
 // La purga del tenant: sin el contrato, la base de Mail se queda retenida por la
 // cuenta congelada; con él (como lo pone Sytue ID en la base de Mail), termina.
 func TestLaPurgaDelTenantYaNoSeQuedaRetenidaEnMail(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	admin := h.PoolSinRLS(t)
@@ -318,6 +322,7 @@ func TestLaPurgaDelTenantYaNoSeQuedaRetenidaEnMail(t *testing.T) {
 // ninguna FK ata a la fila de estado) y confirma lo que pudo, y el contrato de la
 // segunda llamada ya no encontraría nada de la entrada que borrar.
 func TestLaPurgaDelTenantBorraLaEntradaDeMailConSuContrato(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	admin := h.PoolSinRLS(t)
@@ -423,6 +428,7 @@ func (a *almacenQueBorra) Delete(_ context.Context, t tenancy.Tenant, key string
 // dispara sus vacaciones. Lo que envía la cuenta sigue resolviéndose. Nada de esto
 // toca a otra persona del mismo tenant.
 func TestLaSupresionBorraLaEntradaPrivadaYCierraLaCuenta(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	admin := h.PoolSinRLS(t)
@@ -499,6 +505,7 @@ func TestLaSupresionBorraLaEntradaPrivadaYCierraLaCuenta(t *testing.T) {
 // llave, ni su dueña ni la fusión pueden borrar, y la llave propia de Mail no la
 // abre; con la llave común de una supresión, solo las filas de esa persona.
 func TestLaEntradaPrivadaSoloSeBorraConLaLlaveDeEsaPersona(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	admin := h.PoolSinRLS(t)
@@ -588,6 +595,7 @@ func TestLaEntradaPrivadaSoloSeBorraConLaLlaveDeEsaPersona(t *testing.T) {
 // la puerta (55000 private_ingress_purge_scope_not_open), con el tenant y el
 // estado, en una supresión y en la purga del tenant.
 func TestConLaAdmisionCerradaLaPurgaDelCorreoNoBorraNada(t *testing.T) {
+	t.Parallel()
 	for fase, estado := range map[string]string{"close": "closed", "complete": "retired"} {
 		t.Run(fase, func(t *testing.T) {
 			h := pgtest.New(t, db.Migrations, db.MigrationsDir)

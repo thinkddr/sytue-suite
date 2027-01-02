@@ -123,7 +123,10 @@ func esperarRespuesta(senales <-chan *dbus.Signal, pedido dbus.ObjectPath) (map[
 	plazo := time.After(time.Minute)
 	for {
 		select {
-		case s := <-senales:
+		case s, ok := <-senales:
+			if !ok {
+				return nil, errors.New("escritorio: el bus del portal se desconectó")
+			}
 			if s == nil || s.Path != pedido || len(s.Body) < 2 {
 				continue
 			}

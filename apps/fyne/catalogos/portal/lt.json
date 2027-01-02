@@ -366,11 +366,7 @@
     "other": "Tinkinti · {count} paslėptų"
   },
   "launcher.disabled": "Išjungta",
-  "launcher.greeting.afternoon": "Laba diena",
-  "launcher.greeting.evening": "Labas vakaras",
-  "launcher.greeting.morning": "Labas rytas",
   "launcher.heading": "Jūsų programos",
-  "launcher.more": "Daugiau",
   "launcher.noActivity": "Naujausios veiklos nėra",
   "launcher.orgOnlyHelp": "Sužinokite daugiau",
   "launcher.orgOnlyHelpAria": "Sužinokite daugiau: {name}",

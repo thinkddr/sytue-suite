@@ -4,7 +4,7 @@
 #
 # Sube a Google Play (Developer API v3) la ficha de cada app de apps/fyne/play/ y,
 # si se le da un directorio de AAB firmados, el AAB a la pista «internal», o promueve
-# los quince AAB ya presentes en internal a producción con una confirmación explícita.
+# los siete AAB ya presentes en internal a producción con una confirmación explícita.
 # Ver «Google Play: ficha y subida por la API» en docs/operations.md.
 #
 #   play-publicar.sh --seco [app...]          valida textos, imágenes y CSV; no llama a nadie
@@ -16,7 +16,7 @@
 #                                           consulta o completa internal sin subir otro AAB
 #   play-publicar.sh [--aab DIR] [app...]     ficha + imágenes + seguridad de los datos [+ AAB]
 #   play-publicar.sh --produccion --tag vX.Y.Z --estado draft|completed [--borrador-anterior vA.B.C]
-#                                           internal → production de las quince apps
+#                                           internal → production de las siete apps
 #
 # Credenciales: PLAY_CREDENCIALES es la RUTA de la clave JSON de la cuenta de servicio
 # (el workflow la escribe en $RUNNER_TEMP y la borra con un trap). La clave privada y el
@@ -61,8 +61,12 @@ while [ $# -gt 0 ]; do
   shift
 done
 apps=("$@")
-# Las quince de Play: cada cmd/ salvo la demostración.
-[ ${#apps[@]} -gt 0 ] || mapfile -t apps < <(cd "$AQUI/../cmd" && for d in */; do [ "$d" != demo/ ] && echo "${d%/}"; done)
+# Las siete apps publicables de Play (las mismas que Apple, Windows y Linux,
+# desde `empaquetar.sh publicables android` como fuente única).
+apps_publicables() {
+  bash "$AQUI/empaquetar.sh" publicables android | sed 's/^sytue-//; s/-android\.aab$//'
+}
+[ ${#apps[@]} -gt 0 ] || mapfile -t apps < <(apps_publicables)
 # El paquete es el ID de FyneApp.toml, el mismo que firma release-mobile.yml.
 paquete_de() { sed -n 's/^[[:space:]]*ID[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$AQUI/../cmd/$1/FyneApp.toml" | head -1; }
 [ -z "$borrador_anterior" ] || [ "$modo" = produccion ] || {
@@ -70,17 +74,17 @@ paquete_de() { sed -n 's/^[[:space:]]*ID[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\
 }
 
 # Producción no admite atajos ni una publicación parcial: solo la llamada manual del
-# workflow, con la frase de confirmación exacta, puede promover las quince apps. Los AAB
+# workflow, con la frase de confirmación exacta, puede promover las siete apps. Los AAB
 # se suben antes a internal por release-mobile.yml/play-publicar.yml y aquí se reutilizan.
 if [ "$modo" = produccion ]; then
   [ -z "$aab" ] || { echo "play-publicar: --produccion no acepta --aab; promueve el AAB ya verificado en internal" >&2; exit 2; }
-  [ "${PLAY_CONFIRMAR_PRODUCCION:-}" = "PUBLICAR_15_APPS" ] || {
-    echo "play-publicar: producción requiere PLAY_CONFIRMAR_PRODUCCION=PUBLICAR_15_APPS" >&2
+  [ "${PLAY_CONFIRMAR_PRODUCCION:-}" = "PUBLICAR_7_APPS" ] || {
+    echo "play-publicar: producción requiere PLAY_CONFIRMAR_PRODUCCION=PUBLICAR_7_APPS" >&2
     exit 2
   }
-  mapfile -t esperadas < <(cd "$AQUI/../cmd" && for d in */; do [ "$d" != demo/ ] && echo "${d%/}"; done)
-  if [ "${#esperadas[@]}" -ne 15 ] || [ "$(printf '%s\n' "${apps[@]}" | sort)" != "$(printf '%s\n' "${esperadas[@]}" | sort)" ]; then
-    echo "play-publicar: producción debe incluir exactamente las quince apps" >&2
+  mapfile -t esperadas < <(apps_publicables)
+  if [ "${#esperadas[@]}" -ne 7 ] || [ "$(printf '%s\n' "${apps[@]}" | sort)" != "$(printf '%s\n' "${esperadas[@]}" | sort)" ]; then
+    echo "play-publicar: producción debe incluir exactamente las siete apps" >&2
     exit 2
   fi
   case "$estado" in draft | completed) ;; *) echo "play-publicar: producción requiere --estado draft|completed explícito" >&2; exit 2 ;; esac
@@ -170,6 +174,18 @@ validar() {
     [ "${m% *}" = "1080 1920" ] || error "$app: ${f##*/} es «$m» y tiene que ser 1080×1920"
   done
   [ "$n" -ge 2 ] && [ "$n" -le 8 ] || error "$app: $n capturas de teléfono (Play pide de 2 a 8)"
+  local ipad_dir="$AQUI/../appstore/$app/capturas" nt=0 tam
+  if compgen -G "$ipad_dir/ipad-*.png" >/dev/null; then
+    for f in "$ipad_dir"/ipad-*.png; do
+      [ -f "$f" ] || continue
+      nt=$((nt + 1))
+      m="$(png_medida "$f" 2>/dev/null || true)"
+      [ -n "$m" ] || error "$app: ${f##*/} no es un PNG válido"
+      tam="$(wc -c <"$f")"
+      [ "$tam" -le 8388608 ] || error "$app: ${f##*/} supera 8 MiB ($tam bytes)"
+    done
+    [ "$nt" -le 8 ] || error "$app: $nt capturas de tableta (Play admite como máximo 8)"
+  fi
   [ -s "$d/seguridad-datos.csv" ] || error "$app: falta seguridad-datos.csv"
   grep -q '^Question ID (machine readable),Response ID (machine readable),Response value,Answer requirement,Human-friendly question label' <<<"$(head -1 "$d/seguridad-datos.csv")" ||
     error "$app: seguridad-datos.csv no tiene la cabecera de la exportación de Play"
@@ -544,6 +560,16 @@ publicar() {
         -H 'Content-Type: image/png' --data-binary @"$img" >/dev/null || return 1
     done
   done
+  local ipad_dir="$AQUI/../appstore/$app/capturas" tipo_tab
+  if compgen -G "$ipad_dir/ipad-*.png" >/dev/null; then
+    for tipo_tab in sevenInchScreenshots tenInchScreenshots; do
+      api DELETE "$e/listings/$IDIOMA_BASE/$tipo_tab" >/dev/null || return 1
+      for img in "$ipad_dir"/ipad-*.png; do
+        api POST "$SUBIDA/$paquete/edits/$edit/listings/$IDIOMA_BASE/$tipo_tab?uploadType=media" \
+          -H 'Content-Type: image/png' --data-binary @"$img" >/dev/null || return 1
+      done
+    done
+  fi
   local aab_ya=""
   if [ -n "$aab" ]; then
     if codigo="$(api POST "$SUBIDA/$paquete/edits/$edit/bundles?uploadType=media" \
@@ -560,7 +586,14 @@ publicar() {
       return 1
     fi
   fi
-  json POST "$e:commit" --data '{}' >/dev/null || return 1
+  if ! json POST "$e:commit" --data '{}' >/dev/null; then
+    if grep -q 'changesNotSentForReview' "$TMP/r"; then
+      echo "· $app: Play exige confirmación manual; guardando cambios con changesNotSentForReview=true" >&2
+      json POST "$e:commit?changesNotSentForReview=true" --data '{}' >/dev/null || return 1
+    else
+      return 1
+    fi
+  fi
   jq -n --rawfile c "$d/seguridad-datos.csv" '{safetyLabels:$c}' |
     json POST "$API/$paquete/dataSafety" --data @- >/dev/null || { echo "✗ $app: la ficha quedó subida, la seguridad de los datos no" >&2; return 1; }
   if [ -n "$aab_ya" ]; then

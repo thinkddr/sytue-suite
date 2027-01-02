@@ -12,7 +12,27 @@
  * que es como se pierde contenido.
  */
 import { editorT } from '../../i18n';
+import { leerColor } from '../accesibilidad';
+import {
+  declaracionesDeEfecto,
+  leerContorno,
+  leerSombra,
+  MUESTRAS_DE_EFECTO,
+  PROP_CONTORNO,
+  PROP_SOMBRA,
+  type EfectoSuelto,
+} from '../efectos';
+import {
+  conOrdenDeRaya,
+  cssDeRaya,
+  leerRaya,
+  RAYA_SIMPLE,
+  type ClaseDeRaya,
+  type Raya,
+} from '../rayas';
+import type { EstiloDeTabla } from '../estilosTabla';
 import type { EditorCommand } from '../types';
+import { cambiarEtiqueta, deSiempre } from '../estilosPropios';
 import { ordenDeFilas, type TipoDeOrden } from '../ordenTabla';
 import {
   TITULOS,
@@ -28,9 +48,15 @@ import {
   topChild,
 } from './exec';
 import { quitarCasillas } from './casillas';
+import { ordenDeCapital } from './capital';
+import { ordenDePortada } from './portada';
+import { ordenDeCuadro } from './cuadros';
+import { ponerEstiloElegido } from './estilos';
+import { alternarNumeros } from './lineas';
+import { estiloDeTabla, ponerEstiloDeTabla, repartirEstiloDeTabla } from './estiloDeTabla';
 import { cssDeEstilo, numeroDeElemento } from './listas';
 import { esMarcador, idDeTitulo, nombreDeMarcador } from './marcadores';
-import { leerNumeroDePagina, numeroEscrito, valorDeNumero } from '../numeroPagina';
+import { ordenDeSeccion } from './ordenesDeSeccion';
 
 const FIJO = '[contenteditable="false"]';
 /** Lo que escribe el editor y no se formatea por dentro. */
@@ -66,6 +92,16 @@ export function ordenDeDocumento(command: EditorCommand, value = ''): void {
       cambio = marcar('letter-spacing', px === 0 ? '' : `${px}px`, 'normal', false);
       break;
     }
+    case 'textEffect':
+      cambio = ponerEfecto(root, value);
+      break;
+    case 'underlineStyle':
+      if (!conOrdenDeRaya(RAYA_SIMPLE, value)) return;
+      cambio = ponerRaya('u', (r) => conOrdenDeRaya(r ?? RAYA_SIMPLE, value));
+      break;
+    case 'doubleStrike':
+      cambio = alternarTachadoDoble();
+      break;
     case 'paragraphBorder':
       cambio = bordeDeParrafo(value);
       break;
@@ -74,7 +110,7 @@ export function ordenDeDocumento(command: EditorCommand, value = ''): void {
       break;
     case 'heading':
     case 'paragraphStyle':
-      cambio = estiloParrafo(value);
+      cambio = ponerEstiloElegido(root, value);
       break;
     case 'listStyle':
       cambio = estiloLista(root, value);
@@ -91,30 +127,50 @@ export function ordenDeDocumento(command: EditorCommand, value = ''): void {
     case 'moveSection':
       cambio = moverSeccion(root, value);
       break;
-    case 'pageNumberFormat':
-      cambio = formatoDePagina(root, value);
-      break;
     case 'tableSort':
       cambio = ordenarTabla(value);
       break;
     case 'tableHeader':
       cambio = cabeceraDeTabla();
       break;
+    case 'tableStyle': {
+      const a = tablaDelCursor();
+      cambio = !!a && ponerEstiloDeTabla(a.tabla, value);
+      break;
+    }
     case 'tableToText':
       cambio = tablaATexto(value);
       break;
     case 'textToTable':
       cambio = textoATabla(value);
       break;
+    case 'suppressLineNumbers':
+      cambio = alternarNumeros(parrafos());
+      break;
+    case 'dropCap':
+      cambio = ordenDeCapital(root, value);
+      break;
+    case 'coverPage':
+      cambio = ordenDePortada(root, value);
+      break;
+    case 'insertTextBox':
+    case 'textBoxAlign':
+    case 'textBoxMove':
+    case 'textBoxWidth':
+    case 'textBoxFill':
+    case 'textBoxBorder':
+    case 'textBoxRemove':
+      cambio = ordenDeCuadro(root, command, value);
+      break;
     default:
-      return;
+      cambio = ordenDeSeccion(root, command, value);
   }
   if (cambio) dispatchInput();
 }
 
 /* ---------- Selección ---------- */
 
-function seleccionar(desde: Node, ini: number, hasta: Node, fin: number): void {
+export function seleccionar(desde: Node, ini: number, hasta: Node, fin: number): void {
   const r = document.createRange();
   r.setStart(desde, ini);
   r.setEnd(hasta, fin);
@@ -124,7 +180,7 @@ function seleccionar(desde: Node, ini: number, hasta: Node, fin: number): void {
 }
 
 /** Hace `cambio`, que mueve nodos, y repone la selección sobre ellos: moverlos la descoloca. */
-function conservandoSeleccion<T>(cambio: () => T): T {
+export function conservandoSeleccion<T>(cambio: () => T): T {
   const r = rangoVivo();
   const [a, ao, b, bo] = r
     ? [r.startContainer, r.startOffset, r.endContainer, r.endOffset]
@@ -135,7 +191,7 @@ function conservandoSeleccion<T>(cambio: () => T): T {
 }
 
 /** Los párrafos de la selección: los bloques de más adentro, sin las celdas. */
-function parrafos(): HTMLElement[] {
+export function parrafos(): HTMLElement[] {
   const todos = blocksInSelection();
   return todos.filter(
     (b) =>
@@ -145,8 +201,32 @@ function parrafos(): HTMLElement[] {
   );
 }
 
+/** El texto del autor que toca un rango, con lo que coge de cada nodo. */
+export function textosDelRango(r: Range): { n: Text; ini: number; fin: number }[] {
+  const comun = r.commonAncestorContainer;
+  const nodos: Text[] = [];
+  if (comun instanceof Text) nodos.push(comun);
+  else {
+    const w = document.createTreeWalker(comun, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) if (r.intersectsNode(n)) nodos.push(n as Text);
+  }
+  return nodos
+    .map((n) => ({
+      n,
+      ini: n === r.startContainer ? r.startOffset : 0,
+      fin: n === r.endContainer ? r.endOffset : n.length,
+    }))
+    .filter(
+      ({ n, ini, fin }) =>
+        ini < fin &&
+        !n.parentElement?.closest(GENERADO) &&
+        // El blanco del marcado entre bloques no es texto de nadie.
+        (n.data.trim() !== '' || closestInRoot(n, 'p,h1,h2,h3,h4,h5,h6,li,td,th') !== null),
+    );
+}
+
 /** Los trozos de texto elegidos, partidos en sus bordes; sin selección, la palabra del cursor. */
-function textosElegidos(): Text[] {
+export function textosElegidos(): Text[] {
   const range = rangoVivo();
   if (!range) return [];
   let r = range;
@@ -160,27 +240,10 @@ function textosElegidos(): Text[] {
     r.setStart(n, range.startOffset - antes);
     r.setEnd(n, range.startOffset + tras);
   }
-  const comun = r.commonAncestorContainer;
-  const nodos: Text[] = [];
-  if (comun instanceof Text) nodos.push(comun);
-  else {
-    const w = document.createTreeWalker(comun, NodeFilter.SHOW_TEXT);
-    for (let n = w.nextNode(); n; n = w.nextNode()) if (r.intersectsNode(n)) nodos.push(n as Text);
-  }
-  const { startContainer: a, startOffset: ao, endContainer: b, endOffset: bo } = r;
-  const out: Text[] = [];
-  for (let n of nodos) {
-    if (n.parentElement?.closest(GENERADO)) continue;
-    const ini = n === a ? ao : 0;
-    const fin = n === b ? bo : n.length;
-    // El blanco del marcado entre bloques no es texto de nadie.
-    if (ini >= fin || (!n.data.trim() && !closestInRoot(n, 'p,h1,h2,h3,h4,h5,h6,li,td,th')))
-      continue;
+  return textosDelRango(r).map(({ n, ini, fin }) => {
     if (fin < n.length) n.splitText(fin);
-    if (ini > 0) n = n.splitText(ini);
-    out.push(n);
-  }
-  return out;
+    return ini > 0 ? n.splitText(ini) : n;
+  });
 }
 
 /* ---------- Marcas de texto por CSS (versalitas, mayúsculas, espaciado) ---------- */
@@ -240,6 +303,160 @@ export function marcasDeTexto(): { smallCaps: boolean; allCaps: boolean; letterS
     smallCaps: v('font-variant') === 'small-caps',
     allCaps: v('text-transform') === 'uppercase',
     letterSpacing: Number.parseFloat(v('letter-spacing')) || 0,
+  };
+}
+
+/** La orden `textEffect` (efectos.ts). Donde el color lo pone algo que abarca más texto, el neutro es
+ *  el de la hoja: quitar un contorno no puede dejar la letra en blanco sobre blanco. */
+function ponerEfecto(root: HTMLElement, value: string): boolean {
+  const neutros: Record<string, string> = {
+    color: getComputedStyle(root).color || MUESTRAS_DE_EFECTO[0]!.color,
+    [PROP_CONTORNO]: '0',
+    [PROP_SOMBRA]: 'none',
+  };
+  let cambio = false;
+  for (const [prop, valor] of declaracionesDeEfecto(value) ?? [])
+    cambio = marcar(prop, valor, neutros[prop]!, false) || cambio;
+  return cambio;
+}
+
+/* ---------- La raya de un subrayado o de un tachado (rayas.ts) ---------- */
+
+/** Los elementos que ponen cada una, y el que escribe el editor. */
+const CON_RAYA = { u: 'u', s: 's,strike' } as const;
+type Etiqueta = keyof typeof CON_RAYA;
+
+/** La del texto; null, sin ella. */
+function rayaDe(t: Node | undefined, cual: Etiqueta): Raya | null {
+  const el = closestInRoot(t, CON_RAYA[cual]);
+  return el && leerRaya(el.getAttribute('style') ?? '');
+}
+
+/** Quita el elemento, y a cada uno de sus demás textos le deja uno igual. */
+function apartar(el: HTMLElement, salvo: Text): void {
+  const otros: Text[] = [];
+  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode())
+    if (n !== salvo && (n as Text).data !== '') otros.push(n as Text);
+  for (const o of otros) {
+    const suyo = el.cloneNode(false) as HTMLElement;
+    o.replaceWith(suyo);
+    suyo.append(o);
+  }
+  el.replaceWith(...Array.from(el.childNodes));
+}
+
+/**
+ * Deja cada texto elegido con la raya que da `nueva` de la que tenía (null, sin ninguna), en un
+ * elemento solo suyo: CSS no la cambia desde dentro de otro, que pintaría las dos.
+ */
+function ponerRaya(cual: Etiqueta, nueva: (r: Raya | null) => Raya | null): boolean {
+  const textos = textosElegidos();
+  const primero = textos[0];
+  const ultimo = textos.at(-1);
+  if (!primero || !ultimo) return false;
+  for (const t of textos) {
+    const raya = nueva(rayaDe(t, cual));
+    for (let el; (el = closestInRoot(t, CON_RAYA[cual]));) apartar(el, t);
+    if (!raya) continue;
+    const el = document.createElement(cual);
+    const css = cssDeRaya(raya);
+    if (css) el.setAttribute('style', css);
+    t.replaceWith(el);
+    el.append(t);
+  }
+  seleccionar(primero, 0, ultimo, ultimo.length);
+  return true;
+}
+
+function alternarTachadoDoble(): boolean {
+  const textos = textosElegidos();
+  const quitar = textos.every((t) => rayaDe(t, 's')?.clase === 'double');
+  return ponerRaya('s', () => (quitar ? null : { clase: 'double', color: '' }));
+}
+
+/** Las del texto del cursor, para la galería. */
+export function rayasDelCursor(): {
+  clase: ClaseDeRaya | '';
+  color: string;
+  tachadoDoble: boolean;
+} {
+  const n = rangoVivo()?.startContainer;
+  const u = rayaDe(n, 'u');
+  return {
+    clase: u?.clase ?? '',
+    color: u?.color ? `#${u.color}` : 'transparent',
+    tachadoDoble: rayaDe(n, 's')?.clase === 'double',
+  };
+}
+
+/** Lo que da formato a una letra y el navegador no copia ni borra del todo, con el valor que lo quita. */
+const LETRA_APARTE: readonly [prop: string, neutro: string][] = [
+  ['font-variant', 'normal'],
+  ['text-transform', 'none'],
+  ['letter-spacing', 'normal'],
+  [PROP_CONTORNO, '0'],
+  [PROP_SOMBRA, 'none'],
+];
+
+export type LetraAparte = Record<string, string>;
+
+/** El del texto del cursor, para la brocha: solo lo que lleva. */
+export function letraAparte(): LetraAparte {
+  const n = rangoVivo()?.startContainer;
+  const letra: LetraAparte = {};
+  for (const [p, neutro] of LETRA_APARTE) {
+    const v = n ? valorEscrito(n, p) : '';
+    if (v !== '' && v !== neutro) letra[p] = v;
+  }
+  for (const cual of ['u', 's'] as const) {
+    const css = cssDeRaya(rayaDe(n, cual) ?? RAYA_SIMPLE);
+    if (css) letra[cual] = css;
+  }
+  return letra;
+}
+
+/** Deja lo elegido con `letra` y sin lo demás de aparte. De una raya solo pone cómo es: el que haya
+ *  subrayado o tachado es del navegador. */
+export function ponerLetraAparte(letra: LetraAparte): void {
+  const r = rangoVivo();
+  if (!r) return;
+  const cambia = LETRA_APARTE.filter(([p]) =>
+    textosDelRango(r).some(({ n }) => valorEscrito(n, p) !== (letra[p] ?? '')),
+  );
+  const rayas = (['u', 's'] as const).filter((cual) =>
+    textosDelRango(r).some(({ n }) => {
+      const suya = rayaDe(n, cual);
+      return suya !== null && cssDeRaya(suya) !== (letra[cual] ?? '');
+    }),
+  );
+  for (const [p, neutro] of cambia) marcar(p, letra[p] ?? '', neutro, false);
+  for (const cual of rayas) ponerRaya(cual, (suya) => suya && leerRaya(letra[cual] ?? ''));
+  if (cambia.length + rayas.length > 0) dispatchInput();
+}
+
+/** Los efectos del texto del cursor: la muestra de la galería que es, si es una, y el color de cada
+ *  uno («transparent» si no lo lleva). */
+export function efectosDelCursor(): Record<EfectoSuelto, string> & { muestra: string } {
+  const n = rangoVivo()?.startContainer;
+  const v = (p: string): string => (n ? valorEscrito(n, p) : '');
+  const contorno = leerContorno(v(PROP_CONTORNO));
+  const sombra = leerSombra(v(PROP_SOMBRA));
+  const tinta = leerColor(v('color'));
+  const resplandor = sombra !== null && sombra.x === 0 && sombra.y === 0;
+  const igual = (a: object | null, b: object | null): boolean =>
+    JSON.stringify(a) === JSON.stringify(b);
+  const muestra = MUESTRAS_DE_EFECTO.find(
+    (m) =>
+      igual(contorno, leerContorno(m.contorno)) &&
+      igual(sombra, leerSombra(m.sombra)) &&
+      igual(tinta, leerColor(m.color)),
+  );
+  return {
+    muestra: muestra?.id ?? '',
+    outline: contorno ? `#${contorno.color || '0A0A0A'}` : 'transparent',
+    shadow: sombra && !resplandor ? `#${sombra.color}` : 'transparent',
+    glow: sombra && resplandor ? `#${sombra.color}` : 'transparent',
   };
 }
 
@@ -380,57 +597,11 @@ function sombreado(value: string): boolean {
 
 export const parrafoDelCursor = (): HTMLElement | null => parrafos()[0] ?? null;
 
-/*
- * Título y Subtítulo del documento son párrafos con su letra, no títulos: el índice y el
- * esquema empiezan en «Título 1», como en Word. Se reconocen por esa letra, que cualquier
- * versión del editor conserva y pinta igual.
- */
-const ESTILOS: Readonly<Record<'title' | 'subtitle', readonly (readonly [string, string])[]>> = {
-  title: [
-    ['font-size', '28pt'],
-    ['font-weight', '700'],
-  ],
-  subtitle: [
-    ['font-size', '14pt'],
-    ['color', '#475569'],
-  ],
-};
-
+/** Título y Subtítulo del documento son párrafos con su letra, no títulos: el índice y el
+ *  esquema empiezan en «Título 1», como en Word. */
 export function estiloDeParrafo(p: HTMLElement): 'title' | 'subtitle' | null {
-  if (p.tagName !== 'P') return null;
-  if (p.style.fontSize === '28pt' && /^(700|bold)$/.test(p.style.fontWeight)) return 'title';
-  const color = p.style.color.replace(/\s/g, '').toLowerCase();
-  return p.style.fontSize === '14pt' && /^(#475569|rgb\(71,85,105\))$/.test(color)
-    ? 'subtitle'
-    : null;
-}
-
-/** Cambia la etiqueta de un bloque conservando sus atributos y sus nodos. */
-function cambiarEtiqueta(el: HTMLElement, tag: string): HTMLElement {
-  if (el.tagName === tag.toUpperCase()) return el;
-  const n = document.createElement(tag);
-  for (const a of Array.from(el.attributes)) n.setAttribute(a.name, a.value);
-  n.append(...Array.from(el.childNodes));
-  el.replaceWith(n);
-  return n;
-}
-
-function estiloParrafo(value: string): boolean {
-  const tag = /^(h[1-6]|blockquote)$/i.test(value) ? value : 'p';
-  const ps = parrafos().filter((p) => p.tagName !== 'LI');
-  const vacio = ps.length === 1 && !ps[0]!.textContent; // el cursor está en el propio bloque
-  conservandoSeleccion(() => ps.forEach(poner));
-  return ps.length > 0;
-
-  function poner(p: HTMLElement): void {
-    const era = estiloDeParrafo(p);
-    if (era) for (const [k] of ESTILOS[era]) p.style.removeProperty(k);
-    const el = cambiarEtiqueta(p, tag);
-    if (value === 'title' || value === 'subtitle')
-      for (const [k, v] of ESTILOS[value]) el.style.setProperty(k, v);
-    if (el.getAttribute('style') === '') el.removeAttribute('style');
-    if (vacio) placeCaretIn(el);
-  }
+  const id = deSiempre(p);
+  return id === 'title' || id === 'subtitle' ? id : null;
 }
 
 /* ---------- Listas ---------- */
@@ -558,7 +729,7 @@ function ponerIndice(root: HTMLElement, tipo: TipoDeIndice): boolean {
 /** Lo que cierra el documento y no es de ninguna sección. */
 const CIERRE =
   '[data-doc-footer],[data-doc-header],section[data-footnotes],section[data-endnotes],' +
-  'section[data-index],section[data-bibliography],script,[data-sytue-page],[data-sytue-watermark],[data-sytue-page-border]';
+  'section[data-index],section[data-bibliography],script,[data-sytue-page],[data-sytue-watermark],[data-sytue-page-border],[data-sytue-styles],[data-sytue-mailmerge]';
 
 const nivelDe = (n: Node | null): number =>
   n instanceof HTMLElement && /^H[1-6]$/.test(n.tagName) ? Number(n.tagName[1]) : 0;
@@ -608,16 +779,6 @@ function moverSeccion(root: HTMLElement, value: string): boolean {
 
 /* ---------- Número de página ---------- */
 
-function formatoDePagina(root: HTMLElement, value: string): boolean {
-  const n = leerNumeroDePagina(value);
-  const campos = root.querySelectorAll('[data-page-field]');
-  campos.forEach((c) => {
-    c.setAttribute('data-page-field', valorDeNumero(n));
-    if (valorDeNumero(n)) c.textContent = numeroEscrito(1, n);
-  });
-  return campos.length > 0;
-}
-
 /* ---------- Tablas ---------- */
 
 function tablaDelCursor(): { tabla: HTMLTableElement; celda: HTMLTableCellElement } | null {
@@ -631,7 +792,12 @@ const esCabecera = (tr: HTMLTableRowElement | undefined): boolean =>
   !!tr && tr.cells.length > 0 && Array.from(tr.cells).every((c) => c.tagName === 'TH');
 
 /** Lo que «Ordenar tabla» necesita saber antes de abrirse. */
-export function estadoDeTabla(): { combinadas: boolean; cabecera: boolean; filas: number } | null {
+export function estadoDeTabla(): {
+  combinadas: boolean;
+  cabecera: boolean;
+  filas: number;
+  estilo: EstiloDeTabla | null;
+} | null {
   const a = tablaDelCursor();
   if (!a) return null;
   const filas = Array.from(a.tabla.rows);
@@ -639,6 +805,7 @@ export function estadoDeTabla(): { combinadas: boolean; cabecera: boolean; filas
     combinadas: filas.some((f) => Array.from(f.cells).some((c) => c.colSpan > 1 || c.rowSpan > 1)),
     cabecera: esCabecera(filas[0]),
     filas: filas.length,
+    estilo: estiloDeTabla(a.tabla),
   };
 }
 
@@ -665,6 +832,7 @@ function ordenarTabla(value: string): boolean {
   if (orden.every((x, i) => x === i)) return false;
   const ref = filas.at(-1)!.nextSibling;
   for (const i of orden) padre.insertBefore(filas[i]!, ref);
+  repartirEstiloDeTabla(a.tabla);
   placeCaretIn(a.celda);
   return true;
 }

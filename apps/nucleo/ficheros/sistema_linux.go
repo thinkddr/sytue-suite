@@ -36,7 +36,7 @@ func CarpetaImagenes() (string, error) { return carpetaXDG("XDG_PICTURES_DIR", "
 // carpetaXDG resuelve una carpeta de xdg-user-dirs: la variable de entorno, la
 // configuración, y si no hay ninguna, `~/<porDefecto>`.
 func carpetaXDG(clave, porDefecto string) (string, error) {
-	casa, err := os.UserHomeDir()
+	casa, err := casaDeQuien()
 	if err != nil {
 		return "", err
 	}
@@ -132,7 +132,8 @@ func porFileManager1(abs string) error {
 	// llavero de la sesión y la de la insignia, la bandeja y los avisos de
 	// `sistema/escritorio`, entre otras). Cerrarla aquí las dejaría a todas sin bus.
 	obj := conn.Object("org.freedesktop.FileManager1", "/org/freedesktop/FileManager1")
-	return obj.Call("org.freedesktop.FileManager1.ShowItems", 0, []string{"file://" + abs}, "").Err
+	uri := (&url.URL{Scheme: "file", Path: abs}).String()
+	return obj.Call("org.freedesktop.FileManager1.ShowItems", 0, []string{uri}, "").Err
 }
 
 // abrirConContexto entrega el fichero a la aplicación que el sistema tenga asociada a su tipo: es el
@@ -249,7 +250,10 @@ func respuesta(senales <-chan *dbus.Signal, ruta dbus.ObjectPath, plazo time.Dur
 	}
 	for {
 		select {
-		case s := <-senales:
+		case s, ok := <-senales:
+			if !ok {
+				return 0, nil, errors.New("ficheros: el bus del portal se desconectó")
+			}
 			if portalCaido(s) {
 				return 0, nil, errors.New("ficheros: el portal se cerró con el diálogo abierto")
 			}
@@ -297,11 +301,24 @@ func sinPortalSi(err error) error {
 	return err
 }
 
+func enCajaLinux() bool {
+	if os.Getenv("FLATPAK_ID") != "" || os.Getenv("SNAP") != "" {
+		return true
+	}
+	_, err := os.Stat("/.flatpak-info")
+	return err == nil
+}
+
 // Elegir abre el selector de ficheros del escritorio, con selección múltiple, y
-// devuelve las rutas elegidas: zenity en GNOME y los que lo traen, kdialog en KDE, y si
-// no hay ninguno de los dos, el portal de escritorio ([elegirPorPortal]). Cancelar
+// devuelve las rutas elegidas: dentro de Flatpak/Snap va primero al portal XDG (que da
+// permiso al fichero del anfitrión); fuera, zenity o kdialog y si no el portal. Cancelar
 // devuelve nada, sin error. BLOQUEA: desde una rutina propia.
 func Elegir() ([]string, error) {
+	if enCajaLinux() {
+		if rutas, err := selectorDelPortal("", nil); !errors.Is(err, ErrNoDisponible) {
+			return rutas, err
+		}
+	}
 	if _, err := exec.LookPath("zenity"); err == nil {
 		return elegirCon("zenity", "--file-selection", "--multiple", "--separator=\n")
 	}

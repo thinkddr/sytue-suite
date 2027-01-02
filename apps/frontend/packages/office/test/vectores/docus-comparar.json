@@ -1,0 +1,177 @@
+{
+  "version": 1,
+  "nota": "Comparar dos documentos: lo calcula comparar.go y las marcas las listan y resuelven igual la web y la app nativa. `sale` se regenera con SYTUE_ACTUALIZAR=1 en TestCompararSegunLosVectores.",
+  "casos": [
+    {
+      "nombre": "una palabra por otra",
+      "original": "<p>La casa roja</p>",
+      "nuevo": "<p>La casa azul</p>",
+      "sinFormato": false,
+      "abiertoEsOriginal": false,
+      "sale": "<p>La casa <del data-track=\"\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" style=\"--sytue-track:var(--sytue-avatar-5)\">roja</del><ins data-track=\"\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" style=\"--sytue-track:var(--sytue-avatar-5)\">azul</ins></p>",
+      "cambios": ["delete", "insert"]
+    },
+    {
+      "nombre": "un tramo entero, sin el espacio en medio",
+      "original": "<p>Entregamos la casa roja en mayo.</p>",
+      "nuevo": "<p>Entregamos un coche azul en mayo.</p>",
+      "sinFormato": false,
+      "abiertoEsOriginal": false,
+      "sale": "<p>Entregamos <del data-track=\"\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" style=\"--sytue-track:var(--sytue-avatar-5)\">la casa roja</del><ins data-track=\"\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" style=\"--sytue-track:var(--sytue-avatar-5)\">un coche azul</ins> en mayo.</p>",
+      "cambios": ["delete", "insert"]
+    },
+    {
+      "nombre": "lo insertado va dentro de su formato",
+      "original": "<p>Pago a <b>treinta</b> días</p>",
+      "nuevo": "<p>Pago a <b>treinta y cinco</b> días naturales</p>",
+      "sinFormato": false,
+      "abiertoEsOriginal": false,
+      "sale": "<p>Pago a <b>treinta<ins data-track=\"\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" style=\"--sytue-track:var(--sytue-avatar-5)\"> y cinco</ins></b> días<ins data-track=\"\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" style=\"--sytue-track:var(--sytue-avatar-5)\"> naturales</ins></p>",
+      "cambios": ["insert", "insert"]
+    },
+    {
+      "nombre": "un párrafo nuevo y otro que sobra",
+      "original": "<p>Uno de los puntos</p><p>Este párrafo sobra</p><p>Final</p>",
+      "nuevo": "<p>Uno de los puntos</p><p>Final</p><p>Firmado en Madrid</p>",
+      "sinFormato": false,
+      "abiertoEsOriginal": false,
+      "sale": "<p>Uno de los puntos</p><p data-track-nodo=\"del\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\">Este párrafo sobra</p><p>Final</p><p data-track-nodo=\"ins\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\">Firmado en Madrid</p>",
+      "cambios": ["delete", "insert"]
+    },
+    {
+      "nombre": "solo cambia el formato de un tramo",
+      "original": "<p>Plazo de entrega</p>",
+      "nuevo": "<p>Plazo de <b>entrega</b></p>",
+      "sinFormato": false,
+      "abiertoEsOriginal": false,
+      "sale": "<p data-track-antes=\"&lt;p&gt;Plazo de entrega&lt;/p&gt;\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\">Plazo de <b>entrega</b></p>",
+      "cambios": ["format"]
+    },
+    {
+      "nombre": "un párrafo pasa a título y cambia de texto",
+      "original": "<p>Condiciones de pago</p>",
+      "nuevo": "<h2>Condiciones del pago</h2>",
+      "sinFormato": false,
+      "abiertoEsOriginal": false,
+      "sale": "<h2 data-track-antes=\"&lt;p&gt;&lt;/p&gt;\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\">Condiciones <del data-track=\"\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" style=\"--sytue-track:var(--sytue-avatar-5)\">de</del><ins data-track=\"\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" style=\"--sytue-track:var(--sytue-avatar-5)\">del</ins> pago</h2>",
+      "cambios": ["format", "delete", "insert"]
+    },
+    {
+      "nombre": "una fila de más en una tabla",
+      "original": "<table><tbody><tr><td>Enero</td><td>10</td></tr><tr><td>Marzo</td><td>12</td></tr></tbody></table>",
+      "nuevo": "<table><tbody><tr><td>Enero</td><td>11</td></tr><tr><td>Febrero</td><td>9</td></tr><tr><td>Marzo</td><td>12</td></tr></tbody></table>",
+      "sinFormato": false,
+      "abiertoEsOriginal": false,
+      "sale": "<table><tbody><tr><td>Enero</td><td><del data-track=\"\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" style=\"--sytue-track:var(--sytue-avatar-5)\">10</del><ins data-track=\"\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" style=\"--sytue-track:var(--sytue-avatar-5)\">11</ins></td></tr><tr data-track-nodo=\"ins\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\"><td>Febrero</td><td>9</td></tr><tr><td>Marzo</td><td>12</td></tr></tbody></table>",
+      "cambios": ["delete", "insert", "insert"]
+    },
+    {
+      "nombre": "una lista con otra dentro",
+      "original": "<ul><li>Pan</li><li>Fruta<ul><li>Peras</li></ul></li></ul>",
+      "nuevo": "<ul><li>Pan</li><li>Leche</li><li>Fruta<ul><li>Peras</li><li>Uvas</li></ul></li></ul>",
+      "sinFormato": false,
+      "abiertoEsOriginal": false,
+      "sale": "<ul><li>Pan</li><li data-track-nodo=\"ins\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\">Leche</li><li>Fruta<ul><li>Peras</li><li data-track-nodo=\"ins\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\">Uvas</li></ul></li></ul>",
+      "cambios": ["insert", "insert"]
+    },
+    {
+      "nombre": "una imagen que cambia",
+      "original": "<p>Plano <img src=\"data:image/png;base64,AAAA\" alt=\"a\"/> adjunto</p>",
+      "nuevo": "<p>Plano <img src=\"data:image/png;base64,BBBB\" alt=\"b\"/> adjunto</p>",
+      "sinFormato": false,
+      "abiertoEsOriginal": false,
+      "sale": "<p>Plano <img src=\"data:image/png;base64,AAAA\" alt=\"a\" data-track-nodo=\"del\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\"/><img src=\"data:image/png;base64,BBBB\" alt=\"b\" data-track-nodo=\"ins\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\"/> adjunto</p>",
+      "cambios": ["delete", "insert"]
+    },
+    {
+      "nombre": "sin mirar el formato se queda el del documento abierto",
+      "original": "<p>Plazo de <i>entrega</i> corto</p>",
+      "nuevo": "<h1>Plazo de entrega muy corto</h1>",
+      "sinFormato": true,
+      "abiertoEsOriginal": true,
+      "sale": "<p>Plazo de <i>entrega</i><ins data-track=\"\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" style=\"--sytue-track:var(--sytue-avatar-5)\"> muy</ins> corto</p>",
+      "cambios": ["insert"]
+    },
+    {
+      "nombre": "lo que no cambia sale del documento abierto, con su comentario",
+      "original": "<p>El <mark data-comment-id=\"c1\">precio</mark> es fijo</p>",
+      "nuevo": "<p>El precio es variable</p>",
+      "sinFormato": true,
+      "abiertoEsOriginal": true,
+      "sale": "<p>El <mark data-comment-id=\"c1\">precio</mark> es <del data-track=\"\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" style=\"--sytue-track:var(--sytue-avatar-5)\">fijo</del><ins data-track=\"\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" style=\"--sytue-track:var(--sytue-avatar-5)\">variable</ins></p>",
+      "cambios": ["delete", "insert"]
+    },
+    {
+      "nombre": "el fondo de una celda y un título de otro nivel",
+      "original": "<h2>Resumen</h2><table><tbody><tr><td style=\"background-color: #ffffff\">Uno</td><td><p>Dos</p></td></tr></tbody></table>",
+      "nuevo": "<h3>Resumen</h3><table><tbody><tr><td style=\"background-color: #ffee00\">Uno</td><td><p>Tres y dos</p></td></tr></tbody></table>",
+      "sinFormato": false,
+      "abiertoEsOriginal": false,
+      "sale": "<h3 data-track-antes=\"&lt;h2&gt;Resumen&lt;/h2&gt;\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\">Resumen</h3><table><tbody><tr><td style=\"background-color: #ffee00\" data-track-antes=\"&lt;td style=&#34;background-color: #ffffff&#34;&gt;Uno&lt;/td&gt;\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\">Uno</td><td><p data-track-nodo=\"del\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\">Dos</p><p data-track-nodo=\"ins\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\">Tres y dos</p></td></tr></tbody></table>",
+      "cambios": ["format", "format", "delete", "insert"]
+    },
+    {
+      "nombre": "iguales",
+      "original": "<p>Lo mismo</p>",
+      "nuevo": "<p>Lo mismo</p>",
+      "sinFormato": false,
+      "abiertoEsOriginal": false,
+      "sale": "<p>Lo mismo</p>",
+      "cambios": []
+    },
+    {
+      "nombre": "una palabra del encabezado",
+      "original": "<div data-doc-header=\"\" style=\"font-size:12px\">Informe de mayo</div><p>Hola</p>",
+      "nuevo": "<div data-doc-header=\"\" style=\"font-size:12px\">Informe de junio</div><p>Hola</p>",
+      "sinFormato": false,
+      "abiertoEsOriginal": false,
+      "sale": "<div data-doc-header=\"\" style=\"font-size:12px\">Informe de <del data-track=\"\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" style=\"--sytue-track:var(--sytue-avatar-5)\">mayo</del><ins data-track=\"\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" style=\"--sytue-track:var(--sytue-avatar-5)\">junio</ins></div><p>Hola</p>",
+      "cambios": ["delete", "insert"]
+    },
+    {
+      "nombre": "un encabezado nuevo y un pie que sobra",
+      "original": "<p>Hola</p><div data-doc-footer=\"\" style=\"font-size:12px\">Borrador</div>",
+      "nuevo": "<div data-doc-header=\"\" style=\"font-size:12px\">Informe</div><p>Hola</p>",
+      "sinFormato": false,
+      "abiertoEsOriginal": true,
+      "sale": "<div data-doc-header=\"\" style=\"font-size:12px\" data-track-nodo=\"ins\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\">Informe</div><p>Hola</p><div data-doc-footer=\"\" style=\"font-size:12px\" data-track-nodo=\"del\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\">Borrador</div>",
+      "cambios": ["insert", "delete"]
+    },
+    {
+      "nombre": "un pie que solo está en el nuevo",
+      "original": "<p>Hola</p>",
+      "nuevo": "<p>Hola</p><div data-doc-footer=\"\" style=\"font-size:12px\">Borrador</div>",
+      "sinFormato": false,
+      "abiertoEsOriginal": true,
+      "sale": "<p>Hola</p><div data-doc-footer=\"\" style=\"font-size:12px\" data-track-nodo=\"ins\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\">Borrador</div>",
+      "cambios": ["insert"]
+    },
+    {
+      "nombre": "dos párrafos que cambian de sitio juntos",
+      "original": "<h2>Plazos de la entrega</h2><p>Se entrega en mayo.</p><p>Uno que no se mueve</p><p>Otro que tampoco se mueve</p><p>Y el último, quieto</p>",
+      "nuevo": "<p>Uno que no se mueve</p><p>Otro que tampoco se mueve</p><p>Y el último, quieto</p><h2>Plazos de la entrega</h2><p>Se entrega en mayo.</p>",
+      "sinFormato": false,
+      "abiertoEsOriginal": false,
+      "sale": "<h2 data-track-nodo=\"del\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\" data-track-movido=\"m1\">Plazos de la entrega</h2><p data-track-nodo=\"del\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\" data-track-movido=\"m1\">Se entrega en mayo.</p><p>Uno que no se mueve</p><p>Otro que tampoco se mueve</p><p>Y el último, quieto</p><h2 data-track-nodo=\"ins\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\" data-track-movido=\"m1\">Plazos de la entrega</h2><p data-track-nodo=\"ins\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\" data-track-movido=\"m1\">Se entrega en mayo.</p>",
+      "cambios": ["delete", "delete", "insert", "insert"]
+    },
+    {
+      "nombre": "un punto de una lista que baja",
+      "original": "<ul><li>Pan de molde integral</li><li>Leche</li><li>Huevos</li></ul>",
+      "nuevo": "<ul><li>Leche</li><li>Huevos</li><li>Pan de molde integral</li></ul>",
+      "sinFormato": false,
+      "abiertoEsOriginal": true,
+      "sale": "<ul><li data-track-nodo=\"del\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\" data-track-movido=\"m1\">Pan de molde integral</li><li>Leche</li><li>Huevos</li><li data-track-nodo=\"ins\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\" data-track-movido=\"m1\">Pan de molde integral</li></ul>",
+      "cambios": ["delete", "insert"]
+    },
+    {
+      "nombre": "lo que se repite y es corto no es lo mismo",
+      "original": "<p>Firma</p><p>Lo primero que se dice</p><p>Lo segundo que se dice</p>",
+      "nuevo": "<p>Lo primero que se dice</p><p>Lo segundo que se dice</p><p>Firma</p>",
+      "sinFormato": false,
+      "abiertoEsOriginal": false,
+      "sale": "<p data-track-nodo=\"del\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\">Firma</p><p>Lo primero que se dice</p><p>Lo segundo que se dice</p><p data-track-nodo=\"ins\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\">Firma</p>",
+      "cambios": ["delete", "insert"]
+    }
+  ]
+}

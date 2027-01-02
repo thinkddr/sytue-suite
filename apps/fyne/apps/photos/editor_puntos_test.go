@@ -18,6 +18,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/photos/render"
 )
 
 // editorEnVentana abre el editor con ventana: hay foco, diálogos y un lienzo que mide.
@@ -45,7 +46,8 @@ func degradada(desde, hasta int) *image.NRGBA {
 }
 
 func ponerFoto(a *App, m *image.NRGBA) {
-	a.ed.original, a.ed.fuente = m, nil
+	a.ed.parteDe(m, m.Rect.Size())
+	a.ed.fuente = nil
 	a.pintarEditor()
 }
 
@@ -66,18 +68,18 @@ func pulsarEditor(t *testing.T, a *App, clave string) {
 // TestUnFiltroSeDeshaceDeUnaVez: lo que se puso de un toque se quita con un «Deshacer» y
 // vuelve con un «Rehacer»; lo que se movió después va antes y por separado.
 func TestUnFiltroSeDeshaceDeUnaVez(t *testing.T) {
-	h := historial{receta: api.RecetaVacia()}
-	h = h.editar(conPaso(h.receta, api.PasoReceta{Tipo: api.PasoGiro, Params: map[string]float64{"grados": 90}}))
-	h = h.editar(conFiltro(h.receta, Filtros[0]))
+	h := historialDe(api.RecetaVacia())
+	h = h.editar(conPaso(h.receta, api.PasoReceta{Tipo: api.PasoGiro, Params: map[string]float64{"grados": 90}}), "")
+	h = h.editar(conFiltro(h.receta, Filtros[0]), "")
 	con := h.receta
 	h = h.deshacer()
 	if len(h.receta.Pasos) != 1 || h.receta.Pasos[0].Tipo != api.PasoGiro {
 		t.Fatalf("un «Deshacer» deja %v y toca solo el giro", h.receta.Pasos)
 	}
-	if h = h.rehacer(); !h.receta.Igual(con) || len(h.deshechos) != 0 {
+	if h = h.rehacer(); !h.receta.Igual(con) || h.rehacible() {
 		t.Fatalf("un «Rehacer» deja %v y toca el filtro entero", h.receta.Pasos)
 	}
-	h = h.editar(conPaso(h.receta, api.PasoReceta{Tipo: api.PasoEspejo, Eje: "h"}))
+	h = h.editar(conPaso(h.receta, api.PasoReceta{Tipo: api.PasoEspejo, Eje: "h"}), "")
 	if h = h.deshacer(); !h.receta.Igual(con) {
 		t.Fatalf("el espejo se deshace solo: %v", h.receta.Pasos)
 	}
@@ -85,7 +87,7 @@ func TestUnFiltroSeDeshaceDeUnaVez(t *testing.T) {
 		t.Fatalf("y después, el filtro entero: %v", h.receta.Pasos)
 	}
 	antes := h
-	if h = h.editar(h.receta.Clonar()); len(h.deshechos) != len(antes.deshechos) {
+	if h = h.editar(h.receta.Clonar(), ""); !h.rehacible() || h.hechos() != antes.hechos() {
 		t.Error("un cambio que no cambia nada se ha llevado lo que se podía rehacer")
 	}
 }
@@ -146,25 +148,26 @@ func TestElHistogramaCuentaLoQueSeVe(t *testing.T) {
 	frase := func(sombras, luces int) string {
 		return a.v.Traduce("editor.histogramClipped", i18n.Vars{"low": sombras, "high": luces})
 	}
-	if e.cuenta != nil || seLee(e.capa, frase(2, 2)) {
+	luces := func() int { return histograma(e.taller.luz.hecho.cuenta).Luces }
+	if e.taller.luz.hecho.cuenta != nil || seLee(e.capa, frase(2, 2)) {
 		t.Fatal("el histograma empieza cerrado")
 	}
 	pulsarEditor(t, a, "editor.histogram")
 	if !seLee(e.capa, frase(2, 2)) {
-		t.Fatalf("de negro a blanco, cuenta %+v", e.cuenta)
+		t.Fatalf("de negro a blanco, no cuenta un 2 %% a cada lado")
 	}
-	cuenta := e.cuenta
+	cuenta := e.taller.luz.hecho.cuenta
 	a.pintarEditor()
-	if e.cuenta != cuenta {
+	if e.taller.luz.hecho.cuenta != cuenta {
 		t.Error("lo ha vuelto a contar sin que cambie lo que se ve")
 	}
 	a.moverAjuste(api.PasoExposicion, 1)
-	if e.cuenta.Luces < 40 || !seLee(e.capa, frase(e.cuenta.Sombras, e.cuenta.Luces)) {
-		t.Errorf("con un paso más de luz, %d %% quemado", e.cuenta.Luces)
+	if luces() < 40 || !seLee(e.capa, frase(histograma(e.taller.luz.hecho.cuenta).Sombras, luces())) {
+		t.Errorf("con un paso más de luz, %d %% quemado", luces())
 	}
 	a.alternarComparar()
-	if e.cuenta.Luces != 2 {
-		t.Errorf("al comparar se ve el original, y cuenta %d %%", e.cuenta.Luces)
+	if luces() != 2 {
+		t.Errorf("al comparar se ve el original, y cuenta %d %%", luces())
 	}
 }
 
@@ -235,7 +238,7 @@ func TestLaCortinaEnsenyaLasDosMitades(t *testing.T) {
 // tamaño y fuera se dibuja otro; un toque suelto no se lo lleva.
 func TestElMarcoSeMueveYSeAgarra(t *testing.T) {
 	a, _, _, e := editorEnVentana(t)
-	ponerFoto(a, nrgba(bandas(800, 400)))
+	ponerFoto(a, render.NRGBA(bandas(800, 400)))
 	a.alternarRecorte()
 	l := e.lienzo
 	if l.Marco == nil || !l.Marco.entero() || e.hayMarco || !mandoDelEditor(t, a, "editor.cropApply").(*ui.Boton).Inerte {
@@ -313,14 +316,14 @@ func TestElMarcoConElTeclado(t *testing.T) {
 // dejó la persona, y no del que encajó la anterior.
 func TestLaProporcionSobreviveAlGiro(t *testing.T) {
 	a, _, _, e := editorEnVentana(t)
-	ponerFoto(a, nrgba(bandas(800, 400)))
+	ponerFoto(a, render.NRGBA(bandas(800, 400)))
 	a.alternarRecorte()
 	l := e.lienzo
 	proporcion := func() float64 {
 		w, h := l.Proporcionada()
 		return l.Marco.W * float64(w) / (l.Marco.H * float64(h))
 	}
-	d := func(p float64) { e.proporcion = p; l.AjustarProporcion(p); a.pintarEditor() }
+	d := func(p float64) { e.taller.elegirProporcion(p) }
 	d(1)
 	if math.Abs(proporcion()-1) > 1e-6 || math.Abs(l.Marco.X-0.25) > 1e-6 || l.Marco.H != 1 {
 		t.Fatalf("1:1 sobre 800×400: %+v", *l.Marco)
@@ -365,7 +368,7 @@ func TestLosFiltrosPropios(t *testing.T) {
 		t.Fatal("sin ajustes de color no hay filtro que guardar")
 	}
 	a.moverAjuste(api.PasoContraste, 0.3)
-	a.anyadirPaso(api.PasoReceta{Tipo: api.PasoGiro, Params: map[string]float64{"grados": 90}})
+	a.girarMarco(90)
 	pulsarEditor(t, a, "editor.saveFilter")
 	escribirEnElDialogo(t, w, "  Un nombre de filtro larguísimo que no cabe en un botón ")
 	propios := a.filtrosPropios()
@@ -378,7 +381,7 @@ func TestLosFiltrosPropios(t *testing.T) {
 
 	mio := func() fyne.Tappable { return mandoCon(e.capa, propios[0].Nombre) }
 	mio().Tapped(&fyne.PointEvent{})
-	if conAjusteDeColor(e.receta) || len(e.receta.Pasos) != 1 {
+	if tieneCapas(e.receta) || len(e.receta.Pasos) != 1 {
 		t.Fatalf("pulsar el que ya está puesto lo quita, y el giro no: %v", e.receta.Pasos)
 	}
 	mio().Tapped(&fyne.PointEvent{})
@@ -542,7 +545,7 @@ func TestElEditorCifradoVuelveASuAlbum(t *testing.T) {
 	a.elegirAlbumCifrado(al.ID)
 	a.abrirVisor(desdeAlbumCifrado, 0)
 	a.abrirEditorCifrado(a.cif.indice.Fotos[0])
-	a.anyadirPaso(api.PasoReceta{Tipo: api.PasoGiro, Params: map[string]float64{"grados": 90}})
+	a.girarMarco(90)
 	a.guardarEdicion()
 	m, ok := w.Canvas().Focused().(*Miniatura)
 	if a.ed != nil || a.ruta != RutaAlbumes || a.cif.album != al.ID || !ok || m.Foto.ID != idDeLinea(a.cif.indice.Fotos[0].Fichero.ID) {
@@ -558,16 +561,17 @@ func TestLosMandosDelEditorCabenYSeTocan(t *testing.T) {
 	v := vistaDePrueba(t, nil)
 	v.Ventana = 390
 	d := Editor{Foto: fotosDePrueba(1)[0], Receta: api.RecetaVacia(), Recortando: true, Propios: []filtroGuardado{{Nombre: strings.Repeat("Atardecer ", 3), Contraste: 0.2}}}
-	for _, o := range []fyne.CanvasObject{cajaRecorte(v, d), filaFiltros(v, d), pestanasEditor(v, d), selectorFondo(v, d)} {
+	for _, o := range []fyne.CanvasObject{cajaRecorte(v, d), filaFiltros(v, d), pestanasEditor(v, d)} {
 		o.Resize(fyne.NewSize(390-2*RellenoPanel, ui.AltoA(o, 390-2*RellenoPanel)))
 		mandos := 0
 		recorrer(o, fyne.Position{}, func(o fyne.CanvasObject, p fyne.Position) {
-			if _, ok := o.(fyne.Tappable); !ok || !o.Visible() {
+			mando, suyo := o.(fyne.Accessible) // lo de dentro de un campo no se nombra: es del campo
+			if _, ok := o.(fyne.Tappable); !ok || !suyo || !o.Visible() {
 				return
 			}
 			mandos++
 			if p.X < 0 || p.X+o.Size().Width > 390-2*RellenoPanel+0.5 || o.Size().Height < 44 {
-				t.Errorf("%q está en %v y mide %v", o.(fyne.Accessible).AccessibilityLabel(), p, o.Size())
+				t.Errorf("%q está en %v y mide %v", mando.AccessibilityLabel(), p, o.Size())
 			}
 		})
 		if mandos == 0 {
@@ -578,7 +582,7 @@ func TestLosMandosDelEditorCabenYSeTocan(t *testing.T) {
 		t.Errorf("la muestra de fondo se toca en %v", m)
 	}
 	for _, p := range Proporciones[1:] {
-		if etiquetaProporcion(p) == "" {
+		if etiquetaProporcion(v, p) == v.Traduce("editor.cropFree") {
 			t.Errorf("la proporción %v no tiene nombre", p)
 		}
 	}

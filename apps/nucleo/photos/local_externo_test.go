@@ -69,6 +69,7 @@ func leerVariante(t *testing.T, f *api.Photos, id string) image.Image {
 // desaparece la galería lo dice sin romperse, si se mueve se recoloca por su huella y,
 // si cambia, lo dice. Y se puede editar.
 func TestUnOriginalExternoSeEnlazaSinCopiar(t *testing.T) {
+	t.Parallel()
 	dir, fuera := t.TempDir(), t.TempDir()
 	ctx := t.Context()
 	foto := jpegConColor(t, 80, 60, color.RGBA{10, 20, 200, 255})
@@ -167,6 +168,7 @@ func TestUnOriginalExternoSeEnlazaSinCopiar(t *testing.T) {
 // (FO-09): la miniatura sale del fotograma, el original es el fichero y no se edita.
 // Sin fotograma, un póster neutro.
 func TestUnVideoEntraEnLaGaleriaConSuPoster(t *testing.T) {
+	t.Parallel()
 	dir, fuera := t.TempDir(), t.TempDir()
 	ctx := t.Context()
 	repo, fachada, cerrar := abrirLocal(t, dir)
@@ -226,6 +228,7 @@ func TestUnVideoEntraEnLaGaleriaConSuPoster(t *testing.T) {
 // enlazado NO se toca, es de la persona), lo vivo se queda y lo borrado no se vuelve a
 // importar (su huella sigue conocida).
 func TestPurgarYCompactarLiberaLosOriginales(t *testing.T) {
+	t.Parallel()
 	dir, fuera := t.TempDir(), t.TempDir()
 	ctx := t.Context()
 	rec, err := almacen.Abrir(context.Background(), dir, "photos", "instalacion-1")
@@ -360,6 +363,7 @@ func contarObjetos(t *testing.T, dir string) int {
 // Una foto enlazada sin fecha en su cabecera toma la que se diga (la que sabía Sytue, al
 // traerla de una copia de «Tus datos»); sin decirla, no tiene ninguna, como siempre.
 func TestUnaFotoEnlazadaSinFechaTomaLaQueSeDiga(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	fuera := t.TempDir()
 	repo, _, cerrar := abrirLocal(t, t.TempDir())

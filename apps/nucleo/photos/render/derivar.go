@@ -29,12 +29,7 @@ func Derivar(ctx context.Context, load func(context.Context) ([]byte, error), or
 		return err
 	}
 	defer release()
-	raw, err := load(ctx)
-	defer clear(raw)
-	if err != nil {
-		return err
-	}
-	img, err := Imagen(ctx, raw, orientation, recipe)
+	img, err := deOriginal(ctx, Original{Cargar: load, Orientacion: orientation}, recipe, slices.Max(append([]int{0}, sides...)))
 	if err != nil {
 		return err
 	}

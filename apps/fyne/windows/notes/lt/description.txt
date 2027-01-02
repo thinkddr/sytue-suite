@@ -1,0 +1,24 @@
+Užrašų knygelės, dienoraštis, užduotys ir piešimas rašikliu — šifruota ir paruošta be ryšio.
+
+• Įdėtinės užrašų knygelės, dienoraštis, bendras užduočių vaizdas ir laisvas, stulpelių arba sąrašo rodinys.
+• Blokų rengyklė, piešimas rašikliu ir nuorodos į Drive, Docus, Calendar, Rooms bei kitus užrašus.
+• Ištisinis šifravimas: jūsų raktas niekada nepalieka jūsų įrenginio.
+• Užrašymas be ryšio ir visiška kontrolė, kas patenka į rinkinio paiešką.
+• Įdėtinės užrašų knygelės su piktograma, spalva, mėgstamiausiais ir archyvu; keturi rodiniai: laisva drobė, stulpeliai, sąrašas ir žymų lenta.
+• Dienoraštis su dienos, savaitės ir mėnesio rodiniais, „Šią dieną“ iš ankstesnių metų, integruota Calendar darbotvarke ir greitojo užrašymo sintakse.
+• Bendras užduočių rodinys iš visų knygelių (laukiančios, atliktos, atšauktos, atidėjimas, perkėlimas su použduotimis) ir pasikartojantys priminimai net uždarius programą.
+• Blokų rengyklė su „/“ ir „+“ meniu: išnašų skydeliai, sutraukiami skyriai, būsenos ženkleliai, sprendimai, datos, stulpeliai, spalvintas kodas, vaizdai ir failai.
+• Piešimas ranka bet kuriame užraše su Apple Pencil, S Pen ir kitais rašikliais (spaudimas, trintukas ir dvigubas bakstelėjimas), išsaugomas PNG formatu su redaguojamais potėpiais.
+• Dvylika užrašų tipų: tekstas, užduotys, nuorodos, spalva, vaizdas ir gyvos nuorodos į Drive, Docus, Calendar, Rooms bei kitus užrašus.
+• Viki stiliaus nuorodos „[[“, paminėjimai „@“, atgalinės nuorodos, integruotas Markdown, greitasis skaičiavimas „=“, jaustukų parinkiklis („:“) ir rankenėlės blokams pertvarkyti ar keisti.
+• Rikiuojamos lentelės su antraštės eilutėmis, sumomis, sujungtais langeliais ir CSV kopijavimu/įklijavimu bei žymimieji langeliai, pažymimi neatidarant rengyklės.
+• Susikaupimas rašant: skaitymo pločio perjungimas, susikaupimo režimas, žodžių tikslas, turinys, skaitymo trukmė, paieška ir keitimas užraše ar knygelėje ir savi šablonai.
+• Užrašų įrankiai: užrašų sujungimas, padalijimas pagal antraštes, žymimųjų langelių pavertimas užduotimis, versijų palyginimas, užrašų apsauga ir kopijavimas kaip Markdown.
+• Matomumas pagal užrašų knygelę: privatus, asmeninis, organizacijos arba vieša nuoroda.
+• Ištisinis šifravimas jautrioms užrašų knygelėms, atrakinamas prisijungus su Sytue ID, ir neaktyvumo užraktas: Sytue negali jų perskaityti.
+• Jūs sprendžiate, kurios užrašų knygelės patenka į rinkinio paiešką, su filtrais ir naujausiomis paieškomis.
+• Visos užrašų knygelės arba vieno užrašo eksportavimas į HTML, PDF, Markdown ir kitus formatus; atsarginių kopijų importavimas.
+• Užrašo bendrinimas į Rooms kanalą, nuvilkimas arba įklijavimas užrašams kurti ir knygelių perkėlimas ar dubliavimas.
+• Visavertė užrašymo be ryšio eilė ir atidarytų knygelių skaitymas.
+
+Šifruojama perduodant (TLS 1.3). „Sytue“ infrastruktūra yra ES. Išorinių paslaugų vieta priklauso nuo jų teikėjo.

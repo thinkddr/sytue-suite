@@ -1,0 +1,23 @@
+Privat, europeisk e-post över JMAP — utan spårare och utan reklam.
+
+• En snabb inkorg med trådar, etiketter, filter, uppskjutning och sparade sökningar.
+• Koppla externa konton (Gmail, Outlook, Yahoo, iCloud, IMAP och POP3).
+• Valfritt postkvantkrypterat valv, bilagor från Drive och länkar till Calendar.
+• Krypterat under överföring (TLS 1.3). Sytues infrastruktur finns i EU. Var externa tjänster finns beror på deras leverantör.
+• Konversationstrådar med läsning, svar, vidarebefordran som bilaga, sökning i tråden och utskrift av hela tråden.
+• Mappar, färgade etiketter, viktiga avsändare, sparade och senaste sökningar samt operatorer (from:, has:attachment, is:unread…).
+• Automatiska regler vid ankomst eller på befintlig e-post, skjuta upp, tysta trådar, fästa konversationer och uppföljningspåminnelser.
+• Schemalagt skickande (inklusive skicka nu), ”Ångra skicka”, skicka och arkivera samt kö för utkast offline.
+• Flera signaturer, sparade svarsmallar, avsändaralias och automatiskt frånvarosvar.
+• Delade och delegerade brevlådor med behörighet att läsa och skicka.
+• Formaterad redigerare med Drive-bilagor utan att kopiera filer, nedskalning av foton, dra och släpp samt varning för externa mottagare.
+• Fjärrinnehåll blockeras som standard, spårningsräknare, varning för vilseledande länkar och avregistrering från utskickslistor med ett klick.
+• Avsändarautentisering (SPF, DKIM, DMARC) och signerad e-post (PGP och S/MIME) kontrolleras och markeras; visning av råa huvuden och original (.eml).
+• Valfri brevlåda i det postkvantkrypterade valvet med alla sökoperatorer, regler och Drive-integration.
+• Externa konton inne i Mail: koppla Gmail, Outlook, Yahoo, iCloud, IMAP och POP3 bredvid din Sytue-brevlåda.
+• Åtkomst även från Thunderbird, Outlook, Apple Mail eller telefonen, med applösenord.
+• Förhandsvisning av bilagor utan nedladdning, ladda ned alla bilagor som ZIP och kopiera verifieringskoder med ett klick.
+• Mottagare som brickor med Contacts ett klick bort, automatisk hemlig kopia vid många mottagare och varning om du skriver ”bifogat” utan bilaga.
+• Ordning i inkorgen: rensa alla mejl från en avsändare, se vad som tar mest plats och flytta eller ladda ned i klump.
+
+Krypterat under överföring (TLS 1.3). Sytues infrastruktur finns i EU. Var externa tjänster finns beror på deras leverantör.

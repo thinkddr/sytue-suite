@@ -7,12 +7,14 @@ package service
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	"io"
 	"strings"
 
 	"github.com/gen2brain/h265/heic"
+	"github.com/google/uuid"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/miniatura"
 	photorender "git.sytue.eu/sytue/one/apps/nucleo/photos/render"
@@ -145,6 +147,36 @@ func EsPNG(a domain.Activo) bool {
 // se vuelvan negros.
 func aplanarSobreBlanco(src image.Image) image.Image { return photorender.AplanarSobreBlanco(src) }
 
+// lienzosEnMemoria es lo que pueden ocupar las capas de una receta, además de la foto. El pod
+// tiene 512 MB y una de 40 Mpx ya pide 350: los grupos y los efectos que no quepan van a
+// ficheros temporales (el emptyDir de /tmp).
+const lienzosEnMemoria = 32 << 20
+
+// alPintar es el contexto con el que se pinta una foto de `duenyo`: con los lienzos que no
+// quepan en ficheros, y con las otras fotos que lleve, que solo pueden ser SUYAS. La receta la
+// escribe quien edita y dentro va un identificador cualquiera: buscarlo por su dueño es lo que
+// impide sacar por ahí la foto de otra persona. La que ya no está se pinta como si faltara; si lo
+// que falla es Drive, no se pinta nada: lo que saliera se guardaría para siempre.
+func (i *Ingesta) alPintar(ctx context.Context, token, duenyo string) context.Context {
+	return photorender.ConFotos(photorender.ConLienzosEnDisco(ctx, lienzosEnMemoria), func(ctx context.Context, id string) (photorender.Original, error) {
+		cual, err := uuid.Parse(id)
+		if err != nil {
+			return photorender.Original{}, domain.ErrNotFound
+		}
+		otra, err := i.store.ActivoConservado(ctx, cual, duenyo)
+		if err != nil {
+			return photorender.Original{}, err
+		}
+		return photorender.Original{Orientacion: otra.Orientacion, Cargar: func(ctx context.Context) ([]byte, error) {
+			crudo, err := i.originalBytes(ctx, token, otra)
+			if errors.Is(err, drive.ErrNoEncontrado) {
+				err = domain.ErrNotFound
+			}
+			return crudo, err
+		}}, nil
+	})
+}
+
 func (i *Ingesta) Derivar(ctx context.Context, token string, a domain.Activo, rec domain.Receta) error {
 	return i.store.WithLegacyOwnerWrite(ctx, a.Duenyo, func() error { return i.derivar(ctx, token, a, rec) })
 }
@@ -158,7 +190,7 @@ func (i *Ingesta) derivar(ctx context.Context, token string, a domain.Activo, re
 	if err != nil {
 		return err
 	}
-	return photorender.Derivar(ctx, func(ctx context.Context) ([]byte, error) { return i.originalBytes(ctx, token, a) }, a.Orientacion, rec, EsPNG(a), i.lados, func(lado int, formato, contentType string, encoded []byte) error {
+	return photorender.Derivar(i.alPintar(ctx, token, a.Duenyo), func(ctx context.Context) ([]byte, error) { return i.originalBytes(ctx, token, a) }, a.Orientacion, rec, EsPNG(a), i.lados, func(lado int, formato, contentType string, encoded []byte) error {
 		d := domain.Derivada{ActivoID: a.ID, Huella: huella, Variante: varianteDeLado(lado), Formato: formato}
 		clave, err := d.Clave()
 		if err != nil {
@@ -205,7 +237,7 @@ const CalidadExportacion = photorender.CalidadExportacion
 // otro caso. No se guarda: exportar es raro y el resultado pesa lo que el
 // original.
 func (i *Ingesta) Exportar(ctx context.Context, w io.Writer, token string, a domain.Activo, rec domain.Receta, formato string) error {
-	return photorender.Exportar(ctx, w, func(ctx context.Context) ([]byte, error) { return i.originalBytes(ctx, token, a) }, a.Orientacion, rec, formato)
+	return photorender.Exportar(i.alPintar(ctx, token, a.Duenyo), w, func(ctx context.Context) ([]byte, error) { return i.originalBytes(ctx, token, a) }, a.Orientacion, rec, formato)
 }
 
 // varianteDeLado traduce el tamaño al nombre que va en la clave.

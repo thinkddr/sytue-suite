@@ -24,6 +24,7 @@ import (
 )
 
 func TestMatrixRevocationFencesActivationAfterCommit(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	if err := events.Migrate(h.DSN); err != nil {
 		t.Fatal(err)
@@ -95,6 +96,7 @@ func TestMatrixRevocationFencesActivationAfterCommit(t *testing.T) {
 }
 
 func TestMatrixOrganizationRemovalFailsClosed(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	user := seedUser(ctx, t, st, "matrix-member@acme.example")
 	org, err := st.CreateOrg(ctx, nil, domain.Organization{Slug: "matrix-acme", Name: "Acme"})
@@ -151,6 +153,7 @@ func (d deshacerEspera) InTx(ctx context.Context, fn func(pgx.Tx) error) error {
 // encima de la revocación 2 que T2 confirmó después: Rooms la aplica y la
 // cuenta queda activa en Matrix», en «cuenta» y en «organización».
 func TestLaCompensacionNoAdelantaUnaRevocacionEnCurso(t *testing.T) {
+	t.Parallel()
 	for _, caso := range []struct {
 		nombre  string
 		cambiar func(context.Context, *store.Store, domain.User, domain.Organization) error
@@ -263,6 +266,7 @@ func TestLaCompensacionNoAdelantaUnaRevocacionEnCurso(t *testing.T) {
 // la retirada 1 que se confirmó después: Rooms la aplica y la persona sigue en
 // la organización en Matrix».
 func TestFusionarNoAdelantaUnaRetiradaEnCurso(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	if err := events.Migrate(h.DSN); err != nil {
 		t.Fatal(err)

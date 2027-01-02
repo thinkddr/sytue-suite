@@ -1,18 +1,21 @@
-Liczby, które mają sens, w arkuszu, który pracuje z Tobą.
+Arkusze z formułami, danymi zewnętrznymi i wykresami, edytowane przez wiele osób.
 
-• Formuły, formatowanie warunkowe i sprawdzanie poprawności danych.
-• Pobieraj dane zewnętrzne i odpytuj je bez opuszczania arkusza.
-• Wykresy, wykresy mini, fragmentatory i tabele danych.
-• Eksport do ODS i XLSX; otwieranie plików Excela.
-• Formuły z pomocą kontekstową i natychmiastowym przeliczaniem.
-• Formatowanie warunkowe, sprawdzanie poprawności danych i formaty liczb zależne od ustawień regionalnych.
-• Wykresy różnych typów, wykresy mini i fragmentatory.
-• Tabele danych z sumami i sortowaniem; tabela przestawna.
-• Dane zewnętrzne: podłącz źródło i odpytuj je z arkusza.
-• Solver do znalezienia wartości spełniającej cel.
-• Makra do automatyzacji powtarzalnych zadań.
-• Współpraca w czasie rzeczywistym z obecnością i komentarzami.
-• Filtry, fragmentatory i wyszukiwanie w arkuszu.
-• Eksport do ODS, XLSX i PDF; otwieranie plików Excela z Dysku.
+• Ponad 850 formuł, menedżer nazw, szybka analiza i inspekcja formuł.
+• Pobieraj i przekształcaj dane zewnętrzne z baz SQL, API i Sytue Dashboards.
+• Zaawansowane tabele przestawne, osie czasu, fragmentatory i ponad 15 typów wykresów.
+• Eksport do ODS, XLSX i PDF; otwieranie plików Excel.
+• Ponad 850 formuł z pomocą kontekstową, natychmiastowym przeliczaniem i menedżerem nazw (zakres skoroszytu lub arkusza).
+• Inspekcja formuł: pokazywanie formuł, śledzenie poprzedników i zależności, szacowanie krok po kroku, okno czujki, dzielenie okien i Przejdź do specjalnie.
+• Formatowanie: style komórek, formatowanie warunkowe (średnie, daty, ikony, paski), podkreślenie podwójne i księgowe, obrót tekstu, dopasowanie do szerokości i formaty regionalne.
+• Osobiste nazwane widoki filtrów, filtr zaawansowany z kryteriami, sortowanie wielokolumnowe oraz sortowanie i filtrowanie po kolorze lub ikonie.
+• Wykresy: kaskadowy, histogram, Pareto, lejkowy, pudełkowy, mapa drzewa, pierścieniowo-hierarchiczny, bąbelkowy, giełdowy, przestawny, wykresy mini, linie trendu, słupki błędów i oś pomocnicza.
+• Tabele przestawne z polami i elementami obliczeniowymi, grupowaniem, różnicami, rankingami, osiami czasu, fragmentatorami i drążeniem szczegółów.
+• Dane zewnętrzne: pobieraj, przekształcaj krok po kroku i odświeżaj dane z PostgreSQL, MySQL, MariaDB, SQL Server, REST API i Sytue Dashboards.
+• Solver do wyznaczania wartości spełniającej cel oraz skrypty użytkownika i makra.
+• Kształty i obrazy w arkuszu: 62 kształty Office z żółtymi uchwytami, gradienty, odbicie, poświata, faza i korekty obrazu.
+• Chronione arkusze z zakresami edytowalnymi na osobę, komentarze przypięte do komórek i współpraca w czasie rzeczywistym z obecnością.
+• Ustawienia wydruku: obszar wydruku, powtarzane wiersze/kolumny tytułów, marginesy, format papieru i skalowanie do stron.
+• Wyszukiwanie w całym skoroszycie, podświetlanie aktywnego wiersza i kolumny oraz ukrywanie i pokazywanie arkuszy.
+• Eksport do ODS, XLSX i PDF; otwieranie plików Excel i Calc z Drive.
 
 Szyfrowanie w transmisji (TLS 1.3). Infrastruktura Sytue znajduje się w UE. Lokalizacja usług zewnętrznych zależy od ich dostawcy.

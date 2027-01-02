@@ -12,6 +12,7 @@ import (
 
 	"fyne.io/fyne/v2"
 
+	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	motor "git.sytue.eu/sytue/one/apps/nucleo/pdf"
 )
@@ -283,6 +284,29 @@ func TestLaSeccionDeDestinos(t *testing.T) {
 	responderNombre(t, w, "Anexo", "dos")
 	if p.Trabajando || w.Canvas().Overlays().Top() == nil {
 		t.Error("vale un nombre que ya está")
+	}
+}
+
+// Los artículos van debajo: al abrir y cerrar los destinos se apartan, en vez de quedarse encima.
+func TestAlAbrirLosDestinosLosArticulosSeApartan(t *testing.T) {
+	p, x, _, w := conPanelDeDestinos(t, conDestinosLlanos(tresDestinos))
+	fyne.DoAndWait(func() { p.panel.editarIndice(p.Contenido.Indice, nil) })
+	w.Canvas().Capture()
+	d := fyne.CurrentApp().Driver()
+	mirar := func(como string) {
+		t.Helper()
+		fyne.DoAndWait(func() {
+			acaba := d.AbsolutePositionForObject(p.panel.destinosP.vista).Y + p.panel.destinosP.vista.MinSize().Height
+			hueco := d.AbsolutePositionForObject(p.panel.articulosP.vista).Y - acaba
+			if hueco < 0 || hueco > tema.Espacio(6) {
+				t.Errorf("%s, los artículos empiezan a %v de donde acaban los destinos", como, hueco)
+			}
+		})
+	}
+	mirar("abiertos")
+	for _, como := range []string{"cerrados", "abiertos otra vez"} {
+		fyne.DoAndWait(func() { x.mandos.puestos["cabeza"].(*detalles).AlPulsar() })
+		mirar(como)
 	}
 }
 

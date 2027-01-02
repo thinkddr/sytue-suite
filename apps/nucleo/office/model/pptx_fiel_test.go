@@ -116,6 +116,7 @@ func animsDe(b slideBox) []string {
 }
 
 func TestPptxIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	comprobarIdaYVuelta(t, reimportar(t, "fiel.pptx", exportarPptx(t, modeloCompleto(t))))
 }
 
@@ -218,6 +219,7 @@ func deref(v *float64) any {
 // esquema (PowerPoint repara el fichero si no), el tema oscuro invierte el mapa de
 // colores, y cada medio incrustado tiene su tipo de contenido.
 func TestPptxPresentacionValida(t *testing.T) {
+	t.Parallel()
 	parts := zipParts(t, exportarPptx(t, modeloCompleto(t)))
 	pres := parts["ppt/presentation.xml"]
 	orden := []string{"<p:sldMasterIdLst>", "<p:sldIdLst>", "<p:sldSz ", "<p:notesSz ", "<p:defaultTextStyle>"}
@@ -247,6 +249,7 @@ func TestPptxPresentacionValida(t *testing.T) {
 // conectores. Solo donde hay `soffice` (el contenedor de los agentes); en el resto
 // se salta.
 func TestPptxSeAbreEnLibreOffice(t *testing.T) {
+	t.Parallel()
 	soffice, err := exec.LookPath("soffice")
 	if err != nil {
 		t.Skip("sin soffice")
@@ -315,6 +318,7 @@ func TestPptxSeAbreEnLibreOffice(t *testing.T) {
 // TestPptxTodasLasAnimaciones: cada efecto del editor —entradas, énfasis, salidas y
 // todas las trayectorias— vuelve como el mismo efecto.
 func TestPptxTodasLasAnimaciones(t *testing.T) {
+	t.Parallel()
 	tipos := make([]string, 0, len(animFxOf)+len(motionPresetPoints))
 	tipos = append(tipos, "appear", "fade", "fly", "zoom", "pulse", "spin", "grow-shrink", "disappear", "fade-out", "fly-out", "zoom-out")
 	for typ := range motionPresetPoints {

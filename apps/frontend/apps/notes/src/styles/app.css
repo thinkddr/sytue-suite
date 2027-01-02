@@ -1172,9 +1172,10 @@
 }
 
 /* La raya de una cosa que se puede editar es un botón: pulsarla la hace tarea. Mide 24 px
-   para el dedo (en px, para que no dependa de la raíz) y sobresale lo mismo por cada lado de la columna
-   de las marcas, que no se mueve. Al pasar por encima o con el foco, la raya se vuelve la
-   casilla vacía en la que se va a convertir, del tamaño de la de una tarea. */
+   en escritorio y 44×44 en estrecho o táctil (en px, para que no dependa de la raíz) con
+   margen negativo compensado para sobresalir lo mismo por cada lado de la columna de las
+   marcas sin mover la fila ni ensancharla. Al pasar por encima o con el foco, la raya se
+   vuelve la casilla vacía en la que se va a convertir, del tamaño de la de una tarea. */
 .notes-stream-bullet-btn {
   display: grid;
   flex-shrink: 0;
@@ -1184,6 +1185,15 @@
   margin-inline: calc((1.5rem - 24px) / 2);
   border-radius: 4px;
   cursor: pointer;
+}
+@media (max-width: 639px), (pointer: coarse) {
+  .notes-stream-bullet-btn {
+    min-width: 44px;
+    min-height: 44px;
+    width: 44px;
+    height: 44px;
+    margin: calc((1.5rem - 44px) / 2);
+  }
 }
 .notes-stream-bullet-btn .notes-stream-bullet {
   transition:

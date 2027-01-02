@@ -70,7 +70,13 @@ type avisosBarra struct {
 	// ponytail: crece con la sesión, ~40 bytes por aviso; hacen falta decenas de miles
 	// para notarlo. Si alguna vez hay una sesión así de larga, se poda por fecha.
 	anunciados map[string]bool
-	sinLeer    int
+	// retirados son los que ya se han quitado del sistema (retirar), para no pedirlo otra vez.
+	retirados map[string]bool
+	// negado: la persona no deja que esta app avise (mirarPermiso).
+	negado bool
+	// yaPuesto dice si ese recordatorio ya lo entrega el sistema ([sesion.Suite.AvisoPuesto]).
+	yaPuesto func(producto, clave string) bool
+	sinLeer  int
 	// correo son los correos sin leer de Sytue Mail que cuenta el Hub; nil si no se sabe.
 	correo *int
 	// insignia es el último número puesto sobre el icono, para no repetirlo.
@@ -104,13 +110,19 @@ type avisosBarra struct {
 	// alDatos es lo que hace con la señal de cambios del Hub (`datos`): pasársela al
 	// widget nativo de esta app, que decide si el producto es suyo (Suite.AvisoDelHub).
 	alDatos func(producto string)
+	// alReabrir es lo que hace cuando el flujo vuelve tras un corte: lo que cambió
+	// entretanto no lo ha dicho nadie (Suite.FlujoReabierto). saludado: ya hubo uno.
+	alReabrir func()
+	saludado  bool
 }
 
 func nuevoAvisosBarra(t *i18n.Translator, s *suiteSesion) *avisosBarra {
-	a := &avisosBarra{t: t, s: s, estado: enReposo, anunciados: map[string]bool{}}
+	a := &avisosBarra{t: t, s: s, estado: enReposo, anunciados: map[string]bool{}, retirados: map[string]bool{}}
 	a.irA = func(producto, u string) { _ = api.AbrirURL(fyne.CurrentApp(), producto, u) }
 	if s != nil {
 		a.alDatos = s.AvisoDelHub
+		a.alReabrir = s.FlujoReabierto
+		a.yaPuesto = s.AvisoPuesto
 		a.calendario = func() *api.Calendars { return api.NewCalendars(s.URL("calendar"), s.Sesion, nil) }
 	}
 	a.boton = NuevoBotonIcono(iconos.Campana, t.T("notifications.title", nil), a.abrir).SobreBanda()
@@ -213,11 +225,11 @@ func (a *avisosBarra) repintar(v tema.Variante) {
 
 // colorPuntoAviso son el punto de la campana y su anillo.
 //
-// Sobre la barra CLARA (Carril, en ancho) el anillo es del color de la barra —el hueco
+// Sobre la barra CLARA (en ancho) el anillo es del color de la barra —el hueco
 // que despega el punto del glifo— y el punto, el rojo de texto del tema: oscuro sobre el
 // cromo claro, claro sobre el oscuro.
 //
-// Sobre la barra DE COLOR (Marco, y Carril en estrecho) el punto lleva un ARO del texto
+// Sobre la barra DE COLOR (en estrecho) el punto lleva un ARO del texto
 // del carril, como una muestra de color (`.sytue-aro-carril`): la barra puede ser
 // petróleo, cobalto o el color de cualquier producto —el de Mail es un rojo—, y ningún
 // rojo se despega de todos. El aro sí: el rojo de peligro contra él y él contra la barra
@@ -290,7 +302,7 @@ func (a *avisosBarra) sesionCambio(e estadoSesion) {
 	a.parar()
 	if !e.Dentro() {
 		a.mu.Lock()
-		a.hub, a.items, a.sinLeer, a.estado = nil, nil, 0, enReposo
+		a.hub, a.items, a.sinLeer, a.estado, a.saludado = nil, nil, 0, enReposo, false
 		a.mu.Unlock()
 		a.refrescar()
 		return
@@ -338,7 +350,7 @@ func (a *avisosBarra) cargar(ctx context.Context, repesca bool) {
 	if ctx.Err() != nil {
 		return // la sesión cambió mientras tanto: esto ya no es de nadie
 	}
-	var nuevos []api.HubNotification
+	var nuevos, leidos []api.HubNotification
 	a.mu.Lock()
 	switch {
 	case err != nil && !repesca:
@@ -347,6 +359,9 @@ func (a *avisosBarra) cargar(ctx context.Context, repesca bool) {
 		for _, n := range items {
 			if repesca && !n.Read && !slices.ContainsFunc(a.items, func(v api.HubNotification) bool { return v.ID == n.ID }) {
 				nuevos = append(nuevos, n)
+			}
+			if n.Read {
+				leidos = append(leidos, n)
 			}
 		}
 		a.items, a.estado = items, listo
@@ -357,7 +372,8 @@ func (a *avisosBarra) cargar(ctx context.Context, repesca bool) {
 		a.sinLeer, a.correo = cuenta.Unread, cuenta.MailUnread
 	}
 	a.mu.Unlock()
-	a.refrescar()
+	a.refrescar() //nolint:contextcheck // solo repinta: si se abre otro flujo desde el panel, es un clic posterior.
+	a.retirar(repesca, leidos...)
 	for _, n := range nuevos {
 		a.anunciar(n) //nolint:contextcheck // el aviso tiene su propio plazo (plazoReunion), no el de esta carga.
 	}
@@ -397,10 +413,19 @@ func (a *avisosBarra) escuchar(ctx context.Context) {
 }
 
 // alEstado atiende un evento de ESTADO del flujo, que no es un aviso ni entra en la
-// campana: «cambió la foto» y la señal de cambios de un producto, que va al widget
-// nativo de esta app si es suyo (ADR 0078, enmienda del 2026-11-06).
+// campana: el saludo, «cambió la foto» y la señal de cambios de un producto, que va al
+// widget nativo de esta app y a su pantalla si es suyo (ADR 0078, enmienda del
+// 2026-11-06).
 func (a *avisosBarra) alEstado(evento, datos string) {
 	switch {
+	case evento == api.EventoListo:
+		a.mu.Lock()
+		otraVez := a.saludado
+		a.saludado = true
+		a.mu.Unlock()
+		if otraVez && a.alReabrir != nil {
+			a.alReabrir()
+		}
 	case evento == api.EventoAvatar && a.alFoto != nil:
 		a.alFoto()
 	case evento == api.EventoDatos && a.alDatos != nil:
@@ -477,13 +502,14 @@ func (a *avisosBarra) abrir() {
 	}
 	a.menu.Elementos = a.contenido()
 	a.menu.Mostrar(a.boton)
+	go a.mirarPermiso()
 }
 
 // contenido es el panel entero: el título con su contador, el cuerpo según el estado y
 // la salida a la bandeja completa.
 func (a *avisosBarra) contenido() []fyne.CanvasObject {
 	a.mu.Lock()
-	estado, items, sinLeer, correo := a.estado, a.items, a.sinLeer, a.correo
+	estado, items, sinLeer, correo, negado := a.estado, a.items, a.sinLeer, a.correo, a.negado
 	a.mu.Unlock()
 
 	var out []fyne.CanvasObject
@@ -499,6 +525,9 @@ func (a *avisosBarra) contenido() []fyne.CanvasObject {
 		out = append(out, f)
 	}
 	out = append(out, a.cabecera(sinLeer))
+	if negado && estado != enReposo {
+		out = append(out, a.filaPermiso())
+	}
 	switch {
 	case estado == enReposo: // sin sesión: no hay nada que pedir y se dice
 		out = append(out, NuevoVacio(a.t.T("notifications.emptyTitle", nil), a.t.T("notifications.emptyDescription", nil)))
@@ -570,7 +599,7 @@ func (a *avisosBarra) pulsar(n api.HubNotification) {
 	if n.URL != "" {
 		// Lo que se abre desde aquí se abre EN EL SISTEMA, igual que un resultado de
 		// búsqueda: el aviso puede ser de otra aplicación de la suite.
-		a.irA(n.Source, n.URL)
+		a.irA(n.Source, destinoDe(n))
 	}
 }
 
@@ -592,14 +621,19 @@ func (a *avisosBarra) leido(id string) {
 	if hub.MarkRead(ctx, id) != nil {
 		return // sin acuse no se baja el contador: la próxima carga dirá la verdad
 	}
+	aviso := api.HubNotification{ID: id}
 	a.mu.Lock()
 	for i := range a.items {
+		if a.items[i].ID == id {
+			aviso = a.items[i]
+		}
 		if a.items[i].ID == id && !a.items[i].Read {
 			a.items[i].Read = true
 			a.sinLeer = max(a.sinLeer-1, 0)
 		}
 	}
 	a.mu.Unlock()
+	a.retirar(false, aviso)
 	a.refrescar()
 }
 
@@ -622,7 +656,9 @@ func (a *avisosBarra) leerTodos() {
 		a.items[i].Read = true
 	}
 	a.sinLeer = 0
+	todos := slices.Clone(a.items)
 	a.mu.Unlock()
+	a.retirar(false, todos...)
 	a.refrescar()
 }
 
@@ -644,7 +680,11 @@ func (a *avisosBarra) verTodas() fyne.CanvasObject {
 		a.menu.Cerrar()
 		_ = api.AbrirEn(fyne.CurrentApp(), a.apex(), "one", a.org(), "/notificaciones")
 	})
-	return container.New(layout.NewCustomPaddedLayout(MargenPanelY, MargenPanelY, MargenPanelX, MargenPanelX),
+	margen := float32(MargenPanelY)
+	if EsTactil() { // con el dedo, el margen es parte del enlace
+		e.Sangria, margen = (SueloTactilBarra-e.Escalon.Linea)/2, 0
+	}
+	return container.New(layout.NewCustomPaddedLayout(margen, margen, MargenPanelX, MargenPanelX),
 		container.NewHBox(e))
 }
 
@@ -705,16 +745,33 @@ func TituloAviso(t *i18n.Translator, n api.HubNotification) string {
 }
 
 // CuerpoAviso es lo que el emisor mandó (el asunto de un correo, un comentario) o, si
-// no trae nada, la hora de lo que avisa en la zona de esta máquina (`params.start`:
-// un recordatorio, una invitación). Es `cuerpoAviso` de la web.
+// no trae nada, cuándo y dónde es lo que avisa (`params.start`, `all_day` y `location`: un
+// recordatorio, una invitación). Es `cuerpoAviso` de la web.
 func CuerpoAviso(l i18n.Locale, n api.HubNotification) string {
 	if n.Body != "" {
 		return n.Body
 	}
 	if t, err := time.Parse(time.RFC3339, n.Params["start"]); err == nil {
-		return i18n.FormatDateTime(l, t.Local())
+		return CuandoYDonde(l, t, n.Params["all_day"] == "1", n.Params["location"])
 	}
 	return ""
+}
+
+// CuandoYDonde es el cuerpo de un recordatorio: «9 dic 2026, 9:30 · Sala 2», con la hora en
+// la zona de esta máquina. Un día completo es una fecha, que ninguna zona mueve.
+func CuandoYDonde(l i18n.Locale, inicio time.Time, todoElDia bool, lugar string) string {
+	return cuandoYDondeEn(time.Local, l, inicio, todoElDia, lugar)
+}
+
+func cuandoYDondeEn(zona *time.Location, l i18n.Locale, inicio time.Time, todoElDia bool, lugar string) string {
+	cuando := i18n.FormatDateTime(l, inicio.In(zona))
+	if todoElDia {
+		cuando = i18n.FormatDate(l, inicio.UTC())
+	}
+	if lugar = strings.TrimSpace(lugar); lugar != "" {
+		cuando += " · " + lugar
+	}
+	return cuando
 }
 
 // EL FLUJO DEL HUB, PARA LA APP. La campana ya tiene abierto el flujo de avisos; en vez

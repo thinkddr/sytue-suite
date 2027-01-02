@@ -17,8 +17,16 @@ import { appDomains, appUrl } from '@sytue/config';
 import MarketingLayout from '../../layouts/MarketingLayout.astro';
 import DownloadPanel from '../../components/DownloadPanel';
 import { localeFromParam, localeParams, localePath, useT } from '../../i18n';
-import { BUNDLES, DESKTOP, MOBILE, appsDe, bundleDisponible } from '../../lib/downloads';
-import { SITE_ORIGIN, absoluteUrl } from '../../lib/seo';
+import {
+  BUNDLES,
+  CHECKSUMS_HREF,
+  DESKTOP,
+  MOBILE,
+  appsDe,
+  bundleDisponible,
+  desktopFor,
+} from '../../lib/downloads';
+import { SITE_ORIGIN, absoluteUrl, breadcrumbJsonLd, ofertasSuite } from '../../lib/seo';
 
 export const getStaticPaths = localeParams;
 
@@ -26,59 +34,66 @@ const locale = localeFromParam(Astro.params.locale);
 const t = useT(locale);
 const pageUrl = absoluteUrl(localePath(locale, '/downloads'));
 
-// Aquí ya no se comprueba si un fichero existe, y no hace falta: esta página no enlaza a
-// ningún artefacto. El bucket de descargas dejó de ser público —lo lee el portal, que
-// firma una URL de cinco minutos— así que todo lo que hay son enlaces al portal, y quien
-// sabe qué se publicó de verdad es él, que lista el bucket en cada visita.
-
-// El texto de las tarjetas se resuelve AQUÍ, en el servidor: la isla solo detecta
-// la plataforma y reordena, así que no necesita —ni debe cargar— el catálogo.
-// LOS BINARIOS YA NO SE SIRVEN DESDE AQUÍ. Los instaladores son producto y se
-// bajan con cuenta y suscripción viva, así que viven detrás de Sytue ID, en el
-// portal. Este sitio es anónimo y estático por diseño: sigue contando qué son las
-// apps —que es su trabajo— y manda a iniciar sesión para bajarlas.
-//
-// El botón se ofrece SIEMPRE, haya o no binario publicado: al otro lado hay una
-// página que dice con precisión qué hay para cada plataforma, y decidir aquí que
-// «no hay» obligaría a este sitio estático a saber qué se publicó en la última
-// release, que es justo lo que no puede saber sin dejar de ser estático.
+// Descargas públicas directas (sin tiendas ni login) para los dos bundles de escritorio
+// (`Sytue One` y `Sytue Drive`): macOS (.dmg universal notarizado), Windows (.exe firmado),
+// Ubuntu/Debian (.deb amd64/arm64) y Linux (.tar.xz amd64/arm64), servidos desde la última
+// release pública de `thinkddr/sytue-suite`. También se mantiene el enlace al portal para
+// quien prefiera bajar desde su cuenta.
 const portalDescargas = appUrl('one', 'descargas');
-const desktop = DESKTOP.map((target) => ({
-  id: target.id,
-  label: target.label,
-  requirement: t(`platform.${target.id}.req`),
-  cta: t('downloads.signInToGet'),
-  href: portalDescargas,
-}));
+const desktop = DESKTOP.map((target) => {
+  const cta = target.href
+    ? t('downloads.direct', { format: target.format })
+    : t('downloads.soon', { format: target.label });
+  return {
+    id: target.id,
+    label: target.label,
+    requirement: t(`platform.${target.id}.req`),
+    cta,
+    ariaLabel: `${cta} — Sytue One (${target.label})`,
+    href: target.href,
+    direct: true,
+    extras: (target.extras ?? []).map((extra) => ({
+      label: extra.label,
+      href: extra.href,
+      ariaLabel: `${extra.label} — Sytue One (${target.label})`,
+    })),
+  };
+});
 
-const mobile = MOBILE.map((target) => ({
-  id: target.id,
-  label: target.label,
-  requirement: t(`platform.${target.id}.req`),
-  // Sin ficha de tienda publicada, el botón dice «próximamente» en vez de mentir.
-  cta: t(target.href ? 'downloads.store' : 'downloads.soon', { format: target.store }),
-  href: target.href,
-}));
+const mobile = MOBILE.map((target) => {
+  const cta = t(target.href ? 'downloads.store' : 'downloads.soon', { format: target.store });
+  return {
+    id: target.id,
+    label: target.label,
+    requirement: t(`platform.${target.id}.req`),
+    // Sin ficha de tienda publicada, el botón dice «próximamente» en vez de mentir.
+    cta,
+    ariaLabel: `${cta} — Sytue One (${target.label})`,
+    href: target.href,
+  };
+});
 
-// Los instaladores se reparten en BUNDLES. El panel de arriba ya ofrece el de la suite
-// —es lo que quiere la mayoría—, así que aquí se listan los demás, con lo que trae cada
-// uno.
-//
-// Qué se enseña lo decide el CATÁLOGO y no una lista de excepciones: un bundle que
-// lleva el nombre de un producto que todavía no existe no se ofrece. Antes esto era un
-// `b.key !== 'cloud'` escrito a mano, que había que acordarse de quitar el día que DevX
-// saliera; ahora basta con cambiar su `disponibilidad` y el instalador aparece solo.
-//
-// El enlace va al PORTAL, no al fichero. El bucket de descargas dejó de ser público
-// —ahora solo lo leen el portal, que firma una URL de cinco minutos, y el CI, que
-// publica—, así que un enlace directo al objeto da 403 a cualquier visitante. Las
-// plataformas se enseñan como TEXTO, que es lo que aporta la línea: saber que ese
-// bundle existe para tu sistema antes de iniciar sesión.
+// Segundo bundle de escritorio (Sytue Drive), con descargas directas para las cuatro
+// plataformas (macOS, Windows, Ubuntu/Debian y Linux, incluyendo ARM64).
 const bundles = BUNDLES.filter((b) => b.key !== 'one' && bundleDisponible(b.key)).map((b) => ({
   name: b.name,
   incluye: appsDe(b),
-  plataformas: DESKTOP.map((target) => target.label),
-  href: portalDescargas,
+  descargas: desktopFor(b.slug)
+    .filter((target) => Boolean(target.href))
+    .flatMap((target) => [
+      {
+        label: `${target.label} (${target.format})`,
+        href: target.href,
+        ariaLabel: `${b.name} — ${target.label} (${target.format})`,
+      },
+      ...(target.extras ?? [])
+        .filter((extra) => Boolean(extra.href))
+        .map((extra) => ({
+          label: `${target.label} ${extra.label}`,
+          href: extra.href,
+          ariaLabel: `${b.name} — ${target.label} ${extra.label}`,
+        })),
+    ]),
 }));
 
 // Lo que trae el bundle de la suite, para la ficha del panel de arriba.
@@ -94,18 +109,27 @@ const panelLabels = {
   yourSystem: t('downloads.yourSystem'),
 };
 
-const jsonLd = {
-  '@context': 'https://schema.org',
-  '@type': 'SoftwareApplication',
-  '@id': `${pageUrl}#app`,
-  name: 'Sytue One',
-  applicationCategory: 'BusinessApplication',
-  operatingSystem: 'macOS, Windows, Linux, iOS, Android',
-  url: pageUrl,
-  description: t('seo.downloads.description'),
-  isPartOf: { '@id': `${SITE_ORIGIN}/#software` },
-  provider: { '@id': `${SITE_ORIGIN}/#organization` },
-};
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    '@id': `${pageUrl}#app`,
+    name: 'Sytue One',
+    applicationCategory: 'BusinessApplication',
+    applicationSubCategory: 'OfficeSuite',
+    operatingSystem: 'macOS, Windows, Ubuntu, Linux, iOS, Android',
+    url: pageUrl,
+    downloadUrl: pageUrl,
+    description: t('seo.downloads.description'),
+    isPartOf: { '@id': `${SITE_ORIGIN}/#software` },
+    provider: { '@id': `${SITE_ORIGIN}/#organization` },
+    offers: ofertasSuite(t),
+  },
+  breadcrumbJsonLd([
+    { name: 'Sytue One', url: localePath(locale, '/') },
+    { name: t('nav.downloads'), url: localePath(locale, '/downloads') },
+  ]),
+];
 ---
 
 <MarketingLayout
@@ -114,7 +138,7 @@ const jsonLd = {
   title={t('meta.downloads.title')}
   description={t('meta.downloads.description')}
   alternates={LOCALES}
-  jsonLd={[jsonLd]}
+  jsonLd={jsonLd}
 >
   <div class="mx-auto max-w-4xl px-6 py-16 md:py-20">
     <header>
@@ -134,6 +158,24 @@ const jsonLd = {
       <span class="text-text">{incluyeOne.join(' · ')}</span>
     </p>
 
+    <p class="text-text-muted mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+      {CHECKSUMS_HREF && (
+        <a
+          href={CHECKSUMS_HREF}
+          download
+          class="text-primary-text sytue-focus-ring rounded font-medium hover:underline"
+        >
+          {t('downloads.checksums')}
+        </a>
+      )}
+      <a
+        href={portalDescargas}
+        class="text-text-muted sytue-focus-ring hover:text-text rounded hover:underline"
+      >
+        {t('downloads.signInToGet')}
+      </a>
+    </p>
+
     {bundles.length > 0 && (
       <section class="mt-16">
         <h2 class="sytue-h2 text-text">{t('downloads.apps.title')}</h2>
@@ -142,24 +184,26 @@ const jsonLd = {
         </p>
         <ul class="border-border divide-border mt-6 divide-y rounded-xl border">
           {bundles.map((bundle) => (
-            <li class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-              <span class="min-w-40 grow">
+            <li class="flex flex-col gap-3 px-4 py-4">
+              <span class="min-w-40">
                 {/* El nombre del bundle es marca: no se traduce. */}
                 <span class="text-text block font-semibold">{bundle.name}</span>
                 {bundle.incluye.length > 1 && (
                   <span class="text-text-muted block text-sm">{bundle.incluye.join(' · ')}</span>
                 )}
-                <span class="sytue-meta">{bundle.plataformas.join(' · ')}</span>
               </span>
-              <a
-                href={bundle.href}
-                class="text-primary-text sytue-focus-ring shrink-0 rounded text-sm font-medium hover:underline"
-              >
-                {/* Sin esto, el mismo texto repetido en cada fila no dice a un lector
-                      de pantalla de qué descarga es. */}
-                <span class="sr-only">{`${bundle.name} — `}</span>
-                {t('downloads.signInToGet')}
-              </a>
+              <div class="flex flex-wrap gap-2">
+                {bundle.descargas.map((d) => (
+                  <a
+                    href={d.href}
+                    download
+                    aria-label={d.ariaLabel}
+                    class="border-border bg-bg-subtle text-text hover:border-border-strong sytue-focus-ring inline-flex min-h-8 items-center rounded-md border px-3 py-1 text-sm font-medium transition-colors"
+                  >
+                    {d.label}
+                  </a>
+                ))}
+              </div>
             </li>
           ))}
         </ul>

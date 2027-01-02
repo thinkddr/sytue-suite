@@ -39,9 +39,10 @@ type Ver struct {
 	DescripcionAbierta bool
 
 	// Diapositivas es la presentación de Diapos del directo o de su grabación; nil,
-	// ninguna. AlCapitulo lleva la grabación a una marca (ms desde el comienzo).
-	Diapositivas *api.CastPresentacion
-	AlCapitulo   func(ms int64)
+	// ninguna. AlDiapositiva lleva la grabación a una marca (ms desde el comienzo), y
+	// AlCapitulo, a un capítulo o a un minuto de la descripción: además suena y se ve.
+	Diapositivas              *api.CastPresentacion
+	AlDiapositiva, AlCapitulo func(ms int64)
 
 	AlCompartir, AlDescargar, AlAlternarDescripcion func()
 	AlGestionar, AlCanal, AlTerminar                func()
@@ -79,7 +80,7 @@ func PantallaVer(v Vista, d Ver) *fyne.Container {
 	}
 	// La diapositiva en curso o los capítulos van entre el reproductor y el título, como
 	// en WatchApp.tsx.
-	if o := BloqueDiapositivas(v, d.Diapositivas, d.Video.EnDirecto(), d.AlCapitulo); o != nil {
+	if o := BloqueDiapositivas(v, d.Diapositivas, d.Video.EnDirecto(), d.AlDiapositiva); o != nil {
 		principal = append(principal, ui.Bloque{Obj: o, Margen: tema.Espacio(4)})
 	}
 	principal = append(principal, fichaVideo(v, d)...)
@@ -207,11 +208,16 @@ func fichaVideo(v Vista, d Ver) []ui.Bloque {
 	}
 	if desc := strings.TrimSpace(vid.Description); desc != "" {
 		caja := ui.NuevaCaja(tema.Color("bg-subtle", v.Variante), tema.Color("border-subtle", v.Variante), tema.Forma("radius-card"))
-		var cuerpo fyne.CanvasObject = Parrafo(v, desc, tema.TextoSM, ui.Normal, "text")
+		// Sus marcas de tiempo llevan allí, como los capítulos: solo con reproductor.
+		var ir func(time.Duration)
+		if d.AlCapitulo != nil && vid.Status != api.CastStatusLive {
+			ir = func(en time.Duration) { d.AlCapitulo(en.Milliseconds()) }
+		}
+		var cuerpo fyne.CanvasObject = conMarcas(v, Parrafo(v, desc, tema.TextoSM, ui.Normal, "text"), ir)
 		// Larga (más de 280 caracteres o de cuatro líneas): recortada a cuatro con
 		// «Mostrar más», como Descripcion de WatchApp.tsx.
 		if len([]rune(desc)) > 280 || strings.Count(desc, "\n") >= 4 {
-			p := Parrafo(v, desc, tema.TextoSM, ui.Normal, "text")
+			p := conMarcas(v, Parrafo(v, desc, tema.TextoSM, ui.Normal, "text"), ir)
 			clave := "watch.less"
 			if !d.DescripcionAbierta {
 				p.Lineas, clave = 4, "watch.more"
@@ -220,9 +226,8 @@ func fichaVideo(v Vista, d Ver) []ui.Bloque {
 			mas.Boton = true
 			cuerpo = ui.PilaBloques(ui.Bloque{Obj: p, Margen: tema.Espacio(1)}, ui.Bloque{Obj: container.New(ui.FilaAuto{Derecha: 1}, mas.ConDiana())})
 		}
-		// Los capítulos (Capitulos de ConMarcas.tsx): solo con reproductor, que es a
-		// quien llevan.
-		if caps := CapitulosDe(desc); len(caps) > 0 && d.AlCapitulo != nil && vid.Status != api.CastStatusLive {
+		// Los capítulos (Capitulos de ConMarcas.tsx).
+		if caps := CapitulosDe(desc); len(caps) > 0 && ir != nil {
 			cuerpo = ui.PilaBloques(ui.Bloque{Obj: cuerpo, Margen: tema.Espacio(3)}, ui.Bloque{Obj: listaCapitulos(v, caps, d.AlCapitulo)})
 		}
 		bloques = append(bloques, ui.Bloque{
@@ -350,7 +355,7 @@ func Metadatos(v Vista, vid api.CastVideo) string {
 	var partes []string
 	loc := v.T.Locale()
 	if vid.EnDirecto() && vid.Live != nil && vid.Live.StartedAt != nil {
-		partes = append(partes, v.Traduce("watch.liveSince", i18n.Vars{"time": i18n.FormatTime(loc, *vid.Live.StartedAt)}))
+		partes = append(partes, v.Traduce("watch.liveSince", i18n.Vars{"time": i18n.FormatTime(loc, vid.Live.StartedAt.Local())}))
 	} else {
 		if s := v.Traduce("watch.views", i18n.Vars{"count": vid.Views}); s != "" {
 			partes = append(partes, s)
@@ -360,9 +365,9 @@ func Metadatos(v Vista, vid api.CastVideo) string {
 			if vid.Live != nil && vid.Live.StartedAt != nil {
 				fecha = *vid.Live.StartedAt
 			}
-			partes = append(partes, v.Traduce("watch.recorded", i18n.Vars{"date": i18n.FormatDate(loc, fecha)}))
+			partes = append(partes, v.Traduce("watch.recorded", i18n.Vars{"date": i18n.FormatDate(loc, fecha.Local())}))
 		} else {
-			partes = append(partes, v.Traduce("watch.published", i18n.Vars{"date": i18n.FormatDate(loc, fecha)}))
+			partes = append(partes, v.Traduce("watch.published", i18n.Vars{"date": i18n.FormatDate(loc, fecha.Local())}))
 		}
 	}
 	partes = append(partes, v.Traduce(claveVisibilidad(vid.Visibility)))
@@ -485,7 +490,7 @@ type Comentarios struct {
 	Cargando bool
 	Error    string
 	// Campo es donde se escribe; vive en App.
-	Campo *ui.Entrada
+	Campo fyne.CanvasObject
 	// RespondiendoA es el comentario al que se contesta; nil, uno nuevo.
 	RespondiendoA *api.CastComment
 	ConSesion     bool
@@ -622,11 +627,12 @@ func hilos(v Vista, d Comentarios, lista []Hilo) []ui.Bloque {
 func redactor(v Vista, d Comentarios) fyne.CanvasObject {
 	enviar := ui.NuevoBoton(v.Traduce("comments.send"), d.AlComentar).Con(ui.Primario, ui.TallaSM)
 	enviar.Inerte = d.Enviando
-	var fila fyne.CanvasObject = container.New(ui.FilaAuto{Hueco: HuecoFila, Derecha: 2, Elastico: 1, Partir: true}, d.Campo, enviar)
+	pie := []fyne.CanvasObject{enviar}
 	if d.AlMinuto != nil {
-		minuto := ui.NuevoBoton(v.Traduce("comments.addTime"), d.AlMinuto).Con(ui.Fantasma, ui.TallaSM).ConIcono(iconos.Reloj, iconos.TallaSM)
-		fila = ui.PilaBloques(ui.Bloque{Obj: fila, Margen: tema.Espacio(1)}, ui.Bloque{Obj: Fila(minuto)})
+		pie = []fyne.CanvasObject{ui.NuevoBoton(v.Traduce("comments.addTime"), d.AlMinuto).Con(ui.Fantasma, ui.TallaSM).ConIcono(iconos.Reloj, iconos.TallaSM), enviar}
 	}
+	fila := ui.PilaBloques(ui.Bloque{Obj: d.Campo, Margen: tema.Espacio(2)},
+		ui.Bloque{Obj: container.New(ui.FilaAuto{Hueco: HuecoFila, Derecha: len(pie) - 1, Partir: true}, pie...)})
 	if d.RespondiendoA == nil {
 		return fila
 	}
@@ -651,27 +657,23 @@ func filaComentario(v Vista, c api.CastComment, d Comentarios, respuesta bool) f
 	)
 	derecha := []ui.Bloque{
 		{Obj: cabecera, Margen: tema.Espacio(1)},
-		{Obj: Parrafo(v, c.Body, tema.TextoSM, ui.Normal, "text")},
+		{Obj: conMarcas(v, Parrafo(v, c.Body, tema.TextoSM, ui.Normal, "text"), d.AlIr)},
 	}
 	var acciones []fyne.CanvasObject
-	accion := func(texto, token string, al func()) {
-		acciones = append(acciones, ui.NuevoEnlace(texto, tema.TextoXS, ui.Medio, token, al).ConDiana())
-	}
-	if en, hay := MinutoDe(c.Body); hay && d.AlIr != nil {
-		// El minuto del que habla, pulsable: en la web lo es dentro del texto.
-		accion(v.Traduce("watch.jumpTo", i18n.Vars{"time": Duracion(en)}), "primary-text", func() { d.AlIr(en) })
+	accion := func(texto string, al func()) {
+		acciones = append(acciones, ui.NuevoEnlace(texto, tema.TextoXS, ui.Medio, "text-muted", al).ConDiana())
 	}
 	if d.ConSesion && !respuesta && d.AlResponder != nil {
-		accion(v.Traduce("comments.reply"), "text-muted", func() { d.AlResponder(c) })
+		accion(v.Traduce("comments.reply"), func() { d.AlResponder(c) })
 	}
 	if c.Can.Delete && d.AlBorrar != nil {
-		accion(v.Traduce("comments.delete"), "text-muted", func() { d.AlBorrar(c) })
+		accion(v.Traduce("comments.delete"), func() { d.AlBorrar(c) })
 	}
 	if c.Author.Sub != d.MiSub && d.AlDenunciar != nil {
-		accion(v.Traduce("report.action"), "text-muted", func() { d.AlDenunciar(c) })
+		accion(v.Traduce("report.action"), func() { d.AlDenunciar(c) })
 	}
 	if c.Author.Sub != d.MiSub && d.ConSesion && d.AlBloquear != nil {
-		accion(v.Traduce("block.action", i18n.Vars{"name": c.Author.Name}), "text-muted", func() { d.AlBloquear(c) })
+		accion(v.Traduce("block.action", i18n.Vars{"name": c.Author.Name}), func() { d.AlBloquear(c) })
 	}
 	if len(acciones) > 0 {
 		derecha[1].Margen = tema.Espacio(1.5)

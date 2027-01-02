@@ -99,6 +99,7 @@ func (l *Libro) PonerFecha(c, f int, serial string) {
 // como el clic en las cabeceras; el ancla va a la columna A o a la fila 1.
 func (r *Rejilla) SeleccionarEnteras(filas bool) {
 	c1, f1, c2, f2 := r.Rango()
+	r.rangoSel = nil
 	if filas {
 		r.sel, r.ext = Celda{C: 0, F: f1}, &Celda{C: r.Cols - 1, F: f2}
 	} else {
@@ -108,6 +109,37 @@ func (r *Rejilla) SeleccionarEnteras(filas bool) {
 		r.AlMoverse()
 	}
 	r.Refresh()
+}
+
+// pasoEnSeleccion es `pasoEnSeleccion` de `atajosHoja.ts`: siguiente celda dentro de una
+// selección múltiple al pulsar Intro/Mayús+Intro (`vertical`) o Tab/Mayús+Tab (`!vertical`),
+// criterio Excel. `salta` omite ocultas, cubiertas de combinada o no seleccionables.
+func pasoEnSeleccion(rc formula.Rect, actual Celda, vertical bool, dir int, salta func(c, f int) bool) (Celda, bool) {
+	cols, rows := rc.C2-rc.C1+1, rc.R2-rc.R1+1
+	total := cols * rows
+	if total <= 1 {
+		return Celda{}, false
+	}
+	c0 := min(max(actual.C, rc.C1), rc.C2)
+	f0 := min(max(actual.F, rc.R1), rc.R2)
+	idx := (f0-rc.R1)*cols + (c0 - rc.C1)
+	if vertical {
+		idx = (c0-rc.C1)*rows + (f0 - rc.R1)
+	}
+	limite := min(total, 10000)
+	for paso := 1; paso <= limite; paso++ {
+		sig := ((idx+dir*paso)%total + total) % total
+		var c, f int
+		if vertical {
+			c, f = rc.C1+sig/rows, rc.R1+sig%rows
+		} else {
+			c, f = rc.C1+sig%cols, rc.R1+sig/cols
+		}
+		if salta == nil || !salta(c, f) {
+			return Celda{C: c, F: f}, true
+		}
+	}
+	return Celda{}, false
 }
 
 // formatosDeAtajo son los formatos de número con teclado, por la TECLA (Control+Mayús+1,
@@ -143,6 +175,10 @@ func (r *Rejilla) atajoDeHoja(k fyne.KeyName, mod fyne.KeyModifier) bool {
 		r.EscribirHoy(time.Now())
 	case mod == ctrl && (k == fyne.KeyD || k == fyne.KeyR):
 		r.RellenarConAtajo(k == fyne.KeyD)
+	case mod == ctrl && k == fyne.KeyE:
+		r.mandar(CmdRellenoRapido, "")
+	case mod == fyne.KeyModifierControl && k == fyne.KeyQ: // también en el Mac: ⌘Q cierra el programa
+		r.mandar(CmdAnalisisRapido, "")
 	case mod == ctrl && k == fyne.KeyG:
 		r.enfocarCuadro()
 	case (mod == ctrl || mod == fyne.KeyModifierControl) && k == fyne.KeySpace:
@@ -245,6 +281,7 @@ var gruposHoja = []struct {
 		{[]string{"{esc}"}, "sheet.shortcuts.escape"},
 		{[]string{"Ctrl+G", "F5"}, "sheet.shortcuts.goTo"},
 		{[]string{"Ctrl+{pageDown}", "Ctrl+{pageUp}"}, "sheet.shortcuts.sheets"},
+		{[]string{"F6", "Shift+F6"}, "shortcut.nextPane"},
 	}},
 	{"sheet.shortcuts.group.select", []filaAtajo{
 		{[]string{"Shift+→"}, "sheet.shortcuts.extend"},
@@ -258,6 +295,8 @@ var gruposHoja = []struct {
 		{[]string{"Ctrl++", "Ctrl+-"}, "sheet.shortcuts.insertDelete"},
 		{[]string{"Ctrl+D"}, "sheet.shortcuts.fillDown"},
 		{[]string{"Ctrl+R"}, "sheet.shortcuts.fillRight"},
+		{[]string{"Ctrl+E"}, "sheet.flashFill"},
+		{[]string{"Control+Q"}, "sheet.quick"},
 		{[]string{"Ctrl+;"}, "sheet.shortcuts.today"},
 		{[]string{"Alt+="}, "sheet.autosum"},
 		{[]string{"Control+Shift+1", "Control+Shift+3", "Control+Shift+4", "Control+Shift+5"}, "sheet.shortcuts.numberFormats"},

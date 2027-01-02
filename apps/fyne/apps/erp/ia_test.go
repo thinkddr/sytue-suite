@@ -317,7 +317,7 @@ func TestElTableroSePinta(t *testing.T) {
 
 	p.Atajos(w.Canvas(), nil)
 	p.AbrirIA()
-	guardarPNG(t, w.Canvas().Capture(), "erp-ia-panel.png")
+	capturarPNG(t, w, "erp-ia-panel.png")
 	if !contiene(textosDe(w.Canvas().Overlays().Top()), "Crear registros") {
 		t.Error("el botón de Sytue AI no abre el panel")
 	}
@@ -326,19 +326,19 @@ func TestElTableroSePinta(t *testing.T) {
 	x.Ventana, x.Plan = 1280, planArnes()
 	d := ui.NuevoDialogo("Sytue AI", x.Cuerpo(tema.Claro, 676)).Con(ui.DialogoLG, nil)
 	d.Mostrar(w.Canvas())
-	guardarPNG(t, w.Canvas().Capture(), "erp-ia-plan.png")
+	capturarPNG(t, w, "erp-ia-plan.png")
 	d.Cerrar()
 	x.Elegir(PestanaInforme)
 	x.Informe = informeDePrueba(t)
 	d = ui.NuevoDialogo("Sytue AI", x.Cuerpo(tema.Claro, 676)).Con(ui.DialogoLG, nil)
 	d.Mostrar(w.Canvas())
-	guardarPNG(t, w.Canvas().Capture(), "erp-ia-informe.png")
+	capturarPNG(t, w, "erp-ia-informe.png")
 	d.Cerrar()
 
 	w.Resize(fyne.NewSize(360, 740))
 	p.Ventana = fyne.NewSize(360, 740)
 	p.Repintar()
-	guardarPNG(t, w.Canvas().Capture(), "erp-tablero-movil.png")
+	capturarPNG(t, w, "erp-tablero-movil.png")
 }
 
 // TestNombreDelExcel: el título sin lo que un sistema de ficheros no admite.

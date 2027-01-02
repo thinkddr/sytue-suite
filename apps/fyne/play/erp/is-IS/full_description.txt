@@ -1,18 +1,22 @@
 Tuttugu og fjórar einingar og tvíhliða bókhald sem gagnagrunnurinn leyfir ekki að fari úr jafnvægi.
 
 • Tuttugu og fjórar einingar og þrjátíu og sex líkön: tengiliðir, sala, innkaup, birgðir, framleiðsla, reikningagerð, bókhald, verkefni og mannauður.
-• Að bæta við einingu þýðir að skrifa JSON-skrá: enginn flutningur, engin ný leið og engin vinna við viðmótið.
+• VERI*FACTU-keðjun, rafrænir Facturae- og UBL-reikningar, Norma 43-bankamillifærslur og innbyggt afgreiðslukerfi (POS).
 • Upphæðir eru geymdar í heilum sentum, aldrei sem fleytitölur, og gagnagrunnurinn tryggir jafnvægið.
 • Bókaðar færslur eru ósnertanlegar: þær eru leiðréttar með nýrri færslu, og það skilur höfuðbók frá töflureikni.
 • Tuttugu og fjórar einingar og þrjátíu og sex líkön í einni þjónustu og einum gagnagrunni.
 • Líkanaskráin er gögn: hver eining lýsir reitum sínum, stöðum og listadálkum.
 • Ný eining er ein JSON-skrá — ekkert DDL, enginn flutningur og engin töflulæsing.
-• Eitt API fyrir öll þrjátíu og sex líkönin og eitt viðmót útbúið úr skránni.
+• Eitt API fyrir öll þrjátíu og sex líkönin og eitt viðmót með vistuðum yfirlitum, Kanban-borðum, dagatalssýn og sérsniðnum dálkum.
 • Tvíhliða bókhald með upphæðum í heilum sentum; ekki ein einasta fleytitala.
 • Gagnagrunnurinn kannar jafnvægið þegar færslan er staðfest, ekki kóði forritsins.
-• Lokaðar færslur eru óbreytanlegar: þeim er ekki hægt að breyta, eyða né bæta línum við þær.
+• Lokaðar færslur eru óbreytanlegar: þeim er ekki hægt að breyta, eyða né bæta við þær línum, með lokun reikningstímabils.
 • Eitt fylgiskjal, ein færsla: endurtekin tilraun eða tveir opnir flipar geta ekki tvöfaldað tekjurnar.
-• Sameiginleg heiti eru til á öllum 26 tungumálunum, og óþýddur reitur kemur í veg fyrir að þjónustan ræsist.
+• Spænsk og evrópsk reikningagerð: óbreytanleg VERI*FACTU-keðjun, rafrænir Facturae- og UBL-reikningar, kreditreikningar, PDF-gerð og sending í tölvupósti.
+• Viðskiptakröfur, viðskiptaskuldir og skýrslur: aldursgreining, fjöldagreiðsluáminningar, sjóðstreymisspá, Norma 43-bankainnflutningur, aðalbók, hreyfingalisti, rekstrarreikningur og efnahagsreikningur.
+• Innbyggt afgreiðslukerfi (POS): vörulisti, karfa, strikamerkjalesari, staðgreiðsla og kortagreiðsla, geymdar sölur og uppgjör sjóðskassa.
+• Heimildir eftir einingum og aðgerðum, samþykktarferlar, ytri tengingar (Odoo, Holded, Stripe, Salesforce, Business Central), Sytue Dashboards og valfrjáls Sytue AI með staðfestingu.
+• Sameiginleg heiti fylgja á öllum 26 tungumálunum, og óþýddur reitur kemur í veg fyrir að þjónustan ræsist.
 • Listar byggðir á vísum: fyrsta síðan af tuttugu þúsund línum berst á innan við millisekúndu.
 
 Dulkóðað í flutningi (TLS 1.3). Innviðir Sytue eru innan ESB. Staðsetning ytri þjónustu fer eftir þjónustuveitanda hennar.

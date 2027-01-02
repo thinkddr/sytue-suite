@@ -18,7 +18,8 @@ import (
 // cliente del servidor (con la cuenta en Matrix, `cl` es el repositorio privado y la cuota
 // sigue siendo del servicio, como en Drive). Si una de las cuatro falla (salvo un 403/404
 // o lo que el repositorio privado no tiene), se conserva lo publicado: un directo no
-// desaparece por un fallo puntual. Peticiones: 4.
+// desaparece por un fallo puntual. Sin cuenta (DeEquipo), `cuenta` es nil y no hay cuota.
+// Peticiones: 4.
 func Cast(c Comunes, cl, cuenta *api.Cast) widgets.Fuente {
 	return func(ctx context.Context) (widgets.Detail, error) {
 		mios, err := cl.Videos(ctx, api.CastMine, "", "", "", 24)
@@ -33,16 +34,18 @@ func Cast(c Comunes, cl, cuenta *api.Cast) widgets.Fuente {
 		if err := secundaria(err); err != nil {
 			return widgets.Detail{}, err
 		}
-		q, err := cuenta.Quota(ctx)
-		if err := secundaria(err); err != nil {
-			return widgets.Detail{}, err
-		}
 		var d widgets.Detail
-		// Un backend viejo no distingue el plan de un almacén externo (nil): no hay
-		// porcentaje que publicar.
-		if err == nil && q.ExternalStorage != nil && !*q.ExternalStorage {
-			if contador, valido := widgets.StoragePercent(q.UsedBytes, q.LimitBytes); valido {
-				d.Counters = append(d.Counters, contador)
+		if cuenta != nil {
+			q, err := cuenta.Quota(ctx)
+			if err := secundaria(err); err != nil {
+				return widgets.Detail{}, err
+			}
+			// Un backend viejo no distingue el plan de un almacén externo (nil): no hay
+			// porcentaje que publicar.
+			if err == nil && q.ExternalStorage != nil && !*q.ExternalStorage {
+				if contador, valido := widgets.StoragePercent(q.UsedBytes, q.LimitBytes); valido {
+					d.Counters = append(d.Counters, contador)
+				}
 			}
 		}
 		if mios.NextCursor == "" {

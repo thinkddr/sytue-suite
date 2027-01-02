@@ -1,0 +1,18 @@
+Verschlüsselte Kanäle, Nachrichten und Team-Videoanrufe an einem Ort.
+
+• Ende-zu-Ende-verschlüsselte Kanäle, Direktnachrichten und organisationsübergreifende Chats.
+• Videoanrufe und Sprachnachrichten direkt in jedem Kanal.
+• Erwähnungen, Erinnerungen, gespeicherte Antworten und einheitliche Benachrichtigungen.
+• Öffentliche und private Kanäle in Kategorien, Direktnachrichten, Gruppen und organisationsübergreifende Gespräche über globalen @Benutzernamen.
+• Ende-zu-Ende-verschlüsseltes Messaging auf den Geräten über Matrix, automatisch mit Sytue ID entsperrt, mit automatischer Schlüsselwiederherstellung und Offline-Lesen beim Wiederverbinden.
+• Threads, Reaktionen, Zitate, Erwähnungen, angeheftete und gespeicherte Nachrichten, gespeicherte Antworten, Entwürfe, Erinnerungen, Mehrfachauswahl und Löschen rückgängig machen.
+• Formatierung mit „Aa“-Leiste und Kürzeln: fett, kursiv, Code, Zitate, Listen, #Kanal-Links und URLs.
+• Anhänge, Bilder mit Zoom-Viewer, GIFs und eigene Emojis; Dateien aus Drive teilen oder verschlüsselte Anhänge direkt in Drive speichern.
+• Geplante Meetings, Einladungslinks und externe Verbindungen (einschließlich Google-Meet-Links).
+• Bots, Webhooks und Integrationen mit anderen Werkzeugen.
+• Personenkarten (Status, E-Mail, Ortszeit, Nachricht, Anruf), Präsenz, eigener Status, Benachrichtigungen pro Kanal, verborgene Vorschauen und Ton-Einstellungen je Gerät.
+• Filter für ungelesene Kanäle, eigene Erwähnungen-Ansicht und Sprung zu jedem Datum.
+• Echtzeit über WebSocket mit schnellem Wiederverbinden ohne Nachrichtenverlust.
+• Native Desktop- und Mobil-Apps mit Systembenachrichtigungen.
+
+Verschlüsselt bei der Übertragung (TLS 1.3). Die Infrastruktur von Sytue befindet sich in der EU. Der Standort externer Dienste hängt von ihrem Anbieter ab.

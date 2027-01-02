@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Contraste de los componentes REALES y del CSS generado por Tailwind en el runner.
 // No levanta aplicaciones ni usa sesión. Incluye una mutación: quitar la exclusión
-// del tooltip tiene que reproducir la tinta oscura sobre fondo oscuro de Marco en la
-// ayuda de un <dialog> dentro de una tarjeta (la única que no va en portal al body).
+// del tooltip tiene que reproducir la tinta oscura sobre fondo oscuro en la ayuda de un
+// <dialog> dentro de una tarjeta (la única que no va en portal al body).
 import { chromium } from "playwright";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -37,7 +37,7 @@ function exigir(condicion, mensaje) {
   if (!condicion) throw new Error(mensaje);
 }
 
-async function abrir(hoja, tema, forma, color, app = "cast", opciones = {}) {
+async function abrir(hoja, tema, color, app = "cast", opciones = {}) {
   const page = await browser.newPage({
     viewport: opciones.viewport || { width: 1280, height: 900 },
     hasTouch: Boolean(opciones.touch),
@@ -51,7 +51,7 @@ async function abrir(hoja, tema, forma, color, app = "cast", opciones = {}) {
   await page.route(url, (route) =>
     route.fulfill({
       contentType: "text/html",
-      body: `<!doctype html><html lang="es" data-theme="${tema}" data-forma="${forma}" data-color="${color}" data-app="${app}"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body></body></html>`,
+      body: `<!doctype html><html lang="es" data-theme="${tema}" data-color="${color}" data-app="${app}"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body></body></html>`,
     }),
   );
   await page.goto(url);
@@ -215,7 +215,7 @@ async function paneles(page, nombre) {
   }
 }
 
-/** Fondo REAL de PNG: medir() no compone las imágenes de fondo del marco. */
+/** Contraste sobre los píxeles REALES del PNG: el velo del activo va sobre el carril. */
 async function pixelesNavegacion(page, png, datos) {
   return page.evaluate(
     async ({ png, datos }) => {
@@ -234,12 +234,7 @@ async function pixelesNavegacion(page, png, datos) {
         pixel(rect.x + 4, y),
         pixel(rect.right - 5, y),
       ];
-      // El borde derecho recibe la sombra legítima de la hoja contigua. Dos
-      // puntos interiores limpian esa interferencia sin tolerar otra diferencia:
-      // barra y menú se comparan siempre en las MISMAS coordenadas horizontales.
-      const ejeMarco = [datos.nav.x + 4, datos.nav.x + datos.nav.width / 2];
-      const superior = ejeMarco.map((x) => pixel(x, datos.topbar.y + 2));
-      const menu = ejeMarco.map((x) => pixel(x, datos.nav.y + 2));
+      const menu = muestra(datos.nav, datos.nav.y + 2);
       const seleccion = muestra(
         datos.active,
         datos.active.y + datos.active.height / 2,
@@ -274,12 +269,7 @@ async function pixelesNavegacion(page, png, datos) {
           return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
         });
       return {
-        ejeMarco,
-        superior,
         menu,
-        diferencias: menu.map((rgb, i) =>
-          rgb.slice(0, 3).map((v, c) => Math.abs(v - superior[i][c])),
-        ),
         texto: contraste(datos.color, seleccion),
         pie: contraste(datos.footerColor, pie),
         foco: contraste(datos.focusColor, menu),
@@ -305,19 +295,13 @@ async function ejecutarPool(items, concurrencia, fn) {
 }
 
 async function navegacion() {
-  const modos = ["light", "dark", "translucent"].map((tema) => ({
-    tema,
-    forma: "marco",
-  }));
-  modos.push({ tema: "dark", forma: "carril" });
-  const casos = modos.flatMap((modo) => [
-    { ...modo, tipo: "desktop", width: 1280, height: 800 },
-    { ...modo, tipo: "mobile", width: 390, height: 844 },
-    { ...modo, tipo: "erp", width: 1280, height: 800 },
+  const casos = ["light", "dark", "translucent"].flatMap((tema) => [
+    { tema, tipo: "desktop", width: 1280, height: 800 },
+    { tema, tipo: "mobile", width: 390, height: 844 },
+    { tema, tipo: "erp", width: 1280, height: 800 },
   ]);
   casos.push({
     tema: "translucent",
-    forma: "marco",
     tipo: "mobile",
     width: 640,
     height: 320,
@@ -325,11 +309,11 @@ async function navegacion() {
   });
   const resultados = new Array(casos.length);
   await ejecutarPool(casos, CONCURRENCIA, async (caso, i) => {
-    const id = `nav-${caso.tipo}-${caso.tema}-${caso.forma}-${caso.width}`;
+    const id = `nav-${caso.tipo}-${caso.tema}-${caso.width}`;
     const resultado = { id, ...caso, ok: false };
     let page;
     try {
-      page = await abrir(css, caso.tema, caso.forma, "app", "notes", {
+      page = await abrir(css, caso.tema, "app", "notes", {
         nav: caso.tipo === "erp" ? "erp" : "app",
         viewport: { width: caso.width, height: caso.height },
         touch: caso.tipo === "mobile",
@@ -366,25 +350,11 @@ async function navegacion() {
       await page.keyboard.press("Shift+Tab");
       const datos = await active.evaluate((el) => {
         const nav = el.closest("nav");
-        const drawer = el.closest(".sytue-nav-drawer");
-        const frame = el.closest(".sytue-frame");
         const topbar = document.querySelector(".sytue-topbar-carril");
         const footer = nav.querySelector(".sytue-sidebar-footer");
         const textoPie = nav.querySelector("[data-nav-footer]");
         const rect = (e) => e.getBoundingClientRect().toJSON();
-        const fondo = getComputedStyle(
-          drawer.classList.contains("sytue-drawer-in") ? drawer : frame,
-        );
-        // CSSOM puede conservar calc()/porcentajes; que el navegador resuelva el eje.
-        const eje = document.createElement("span");
-        eje.style.cssText =
-          "position:fixed;width:0;height:0;pointer-events:none";
-        eje.style.left = fondo.backgroundPositionX;
-        document.body.append(eje);
-        const offset = eje.getBoundingClientRect().x;
-        eje.remove();
         const estilo = getComputedStyle(el);
-        const linea = getComputedStyle(footer, "::before");
         return {
           nav: rect(nav),
           active: rect(el),
@@ -395,20 +365,7 @@ async function navegacion() {
           focusColor: estilo.getPropertyValue("--sytue-focus-ring"),
           focusVisible: el.matches(":focus-visible"),
           shadow: estilo.boxShadow,
-          background: {
-            image: fondo.backgroundImage,
-            size: fondo.backgroundSize,
-            x: fondo.backgroundPositionX,
-            offset,
-          },
-          topbarImage: getComputedStyle(topbar).backgroundImage,
-          footerLine: {
-            border: getComputedStyle(footer).borderTopWidth,
-            content: linea.content,
-            width: linea.borderTopWidth,
-            left: linea.left,
-            right: linea.right,
-          },
+          footerBorder: getComputedStyle(footer).borderTopWidth,
           coarse: matchMedia("(pointer:coarse)").matches,
         };
       });
@@ -439,36 +396,12 @@ async function navegacion() {
           datos.coarse && datos.active.height >= 44,
           `${id}: entrada táctil inferior a44px`,
         );
-      if (caso.forma === "marco") {
-        exigir(
-          datos.background.image === datos.topbarImage &&
-            datos.background.image.includes("linear-gradient"),
-          `${id}: el menú reinicia el fondo del marco`,
-        );
-        exigir(
-          parseFloat(datos.background.size) === caso.width &&
-            datos.background.offset + safe.left === 0,
-          `${id}: fondo fuera del eje del viewport`,
-        );
-        exigir(
-          datos.footerLine.border === "0px" &&
-            datos.footerLine.width === "1px" &&
-            parseFloat(datos.footerLine.left) > 0 &&
-            datos.footerLine.left === datos.footerLine.right,
-          `${id}: el separador del pie atraviesa todo el marco`,
-        );
-      } else
-        exigir(
-          datos.footerLine.border === "1px" && !idle.includes("inset"),
-          `${id}: Carril heredó el contorno o el pie de Marco`,
-        );
+      exigir(
+        datos.footerBorder === "1px" && !idle.includes("inset"),
+        `${id}: el pie del menú ha perdido su filete, o el activo lleva contorno`,
+      );
       const png = await page.screenshot({ path: join(out, `${id}.png`) });
       resultado.pixeles = await pixelesNavegacion(page, png, datos);
-      if (caso.forma === "marco")
-        exigir(
-          resultado.pixeles.diferencias.flat().every((v) => v <= 1),
-          `${id}: discontinuidad real del gradiente ${JSON.stringify(resultado.pixeles.diferencias)}`,
-        );
       exigir(
         Math.min(...resultado.pixeles.texto, ...resultado.pixeles.pie) >= 4.5,
         `${id}: texto sin contraste suficiente sobre el PNG real`,
@@ -530,7 +463,6 @@ try {
       .replace(reglaDeshabilitadas, "")
       .replace(panelOpaco, "--sytue-panel-surface:rgba(255,255,255,0.8)"),
     "translucent",
-    "marco",
     "petroleo",
   );
   const opcionesRotas = await opcionesDeshabilitadas(
@@ -546,8 +478,8 @@ try {
   console.log(
     "✓ Mutación detectada: opciones deshabilitadas con la misma tinta que las disponibles",
   );
-  // La ayuda va en portal al body; solo la de un <dialog> dentro de la tarjeta cae
-  // bajo `.sytue-card-tone`, que es donde la guarda sigue siendo necesaria.
+  // La ayuda va en portal al body; solo la de un <dialog> se queda dentro de él y hereda
+  // la tinta de lo que la rodea.
   await mutada
     .getByRole("button", { name: "Ayuda de diálogo en tarjeta", exact: true })
     .hover();
@@ -556,8 +488,8 @@ try {
   });
   await ayudaRota.waitFor();
   exigir(
-    await ayudaRota.evaluate((el) => el.closest(".sytue-card-tone") !== null),
-    "la ayuda de la mutación no está dentro de la tarjeta de color",
+    await ayudaRota.evaluate((el) => el.closest("dialog") !== null),
+    "la ayuda de la mutación no está dentro del diálogo",
   );
   const roto = await medir(ayudaRota);
   exigir(
@@ -596,7 +528,7 @@ try {
   console.log("✓ Mutación detectada: panel modal transparente");
   await mutada.close();
 
-  const feedback = await abrir(css, "translucent", "marco", "petroleo");
+  const feedback = await abrir(css, "translucent", "petroleo");
   for (const width of [320, 1280]) {
     await feedback.setViewportSize({ width, height: 900 });
     await feedback
@@ -636,18 +568,16 @@ try {
 
   const combinaciones = [];
   for (const tema of ["light", "dark", "translucent"]) {
-    for (const forma of ["marco", "carril"]) {
-      for (const { color, app } of paletas) {
-        combinaciones.push({ tema, forma, color, app });
-      }
+    for (const { color, app } of paletas) {
+      combinaciones.push({ tema, color, app });
     }
   }
   await ejecutarPool(
     combinaciones,
     CONCURRENCIA,
-    async ({ tema, forma, color, app }) => {
-      const nombre = `${tema}/${forma}/${color}/${app}`;
-      const page = await abrir(css, tema, forma, color, app);
+    async ({ tema, color, app }) => {
+      const nombre = `${tema}/${color}/${app}`;
+      const page = await abrir(css, tema, color, app);
       try {
         await paneles(page, nombre);
         await cascadaCard(page, nombre);
@@ -776,11 +706,10 @@ try {
             );
             if (
               color === "petroleo" &&
-              forma === "marco" &&
               lugar === "diálogo en tarjeta" &&
               tema !== "light"
             ) {
-              await page.screenshot({ path: join(out, `${tema}-marco.png`) });
+              await page.screenshot({ path: join(out, `${tema}-ayuda.png`) });
             }
             await page.mouse.move(0, 0);
             await ayuda.waitFor({ state: "detached" });

@@ -17,6 +17,8 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/photos/historia"
+	"git.sytue.eu/sytue/one/apps/nucleo/photos/render"
 )
 
 // casosDe lee los casos que comparten la web y esta app.
@@ -49,11 +51,12 @@ func recetaDe(pasos []string) api.Receta {
 type casosDeEdicion struct {
 	Filtros   map[string][4]float64 `json:"filtros"`
 	Historial []struct {
-		Nombre     string   `json:"nombre"`
-		Pasos      []string `json:"pasos"`
-		Ordenes    []string `json:"ordenes"`
-		Quedan     []string `json:"quedan"`
-		Rehacibles int      `json:"rehacibles"`
+		Nombre      string   `json:"nombre"`
+		Pasos       []string `json:"pasos"`
+		Ordenes     []string `json:"ordenes"`
+		Quedan      []string `json:"quedan"`
+		Deshacibles int      `json:"deshacibles"`
+		Rehacibles  int      `json:"rehacibles"`
 	} `json:"historial"`
 	Pegar []struct {
 		Nombre  string   `json:"nombre"`
@@ -96,12 +99,17 @@ func TestLosFiltrosSonLosDeLaWeb(t *testing.T) {
 	}
 }
 
+// hechos es cuántos cambios se pueden deshacer.
+func (h historial) hechos() int {
+	return slices.IndexFunc(h.todo.Linea(), func(m historia.Momento) bool { return m.ID == h.todo.Ahora() })
+}
+
 // TestDeshacerYRehacer pasa los casos del historial, que son los de la web.
 func TestDeshacerYRehacer(t *testing.T) {
 	var casos casosDeEdicion
 	casosDe(t, "edicion.json", &casos)
 	for _, c := range casos.Historial {
-		h := historial{receta: recetaDe(c.Pasos)}
+		h := historialDe(recetaDe(c.Pasos))
 		for _, o := range c.Ordenes {
 			tipo, valor, _ := strings.Cut(o, ":")
 			v, _ := strconv.ParseFloat(valor, 64)
@@ -112,14 +120,22 @@ func TestDeshacerYRehacer(t *testing.T) {
 				h = h.rehacer()
 			case "restablecer":
 				h = h.restablecer()
+			case "ir":
+				h = h.con(h.todo.IrA(int(v)))
+			case "otro":
+				h = h.con(h.todo.OtroFuturo(int(v)))
 			case api.PasoEnderezar:
-				h = h.editar(conGrados(h.receta, v))
+				h = h.editar(conGrados(h.receta, v), "")
 			default:
-				h = h.editar(conValor(h.receta, tipo, v))
+				h = h.editar(conValor(h.receta, tipo, v), "")
 			}
 		}
-		if !h.receta.Igual(recetaDe(c.Quedan)) || len(h.deshechos) != c.Rehacibles {
-			t.Errorf("%s: quedan %v y %d por rehacer", c.Nombre, h.receta.Pasos, len(h.deshechos))
+		n, son := h.hechos(), len(h.todo.Linea())
+		if !h.receta.Igual(recetaDe(c.Quedan)) || n != c.Deshacibles || son-1-n != c.Rehacibles {
+			t.Errorf("%s: quedan %v, %d por deshacer y %d por rehacer", c.Nombre, h.receta.Pasos, n, son-1-n)
+		}
+		if h.deshacible() != (c.Deshacibles > 0) || h.rehacible() != (c.Rehacibles > 0) {
+			t.Errorf("%s: dice que se puede deshacer %v y rehacer %v", c.Nombre, h.deshacible(), h.rehacible())
 		}
 	}
 }
@@ -246,7 +262,7 @@ func TestEnderezarMideLoMismoQueLaWeb(t *testing.T) {
 			src.Pix[i] = uint8(i)
 		}
 		r := api.Receta{Version: 1, Pasos: []api.PasoReceta{{Tipo: api.PasoEnderezar, Params: map[string]float64{"grados": c.Grados}}}}
-		m := aplicarGeometria(src, r)
+		m := fuenteDe(src, r, render.Previa{})
 		if m.Rect.Dx() != c.Queda[0] || m.Rect.Dy() != c.Queda[1] {
 			t.Errorf("%d×%d a %v° da %v y toca %v", c.Ancho, c.Alto, c.Grados, m.Rect.Size(), c.Queda)
 		}

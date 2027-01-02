@@ -15,7 +15,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 )
 
-// La cabecera de una vista (SectionHeader.tsx): fondo blanco, título en `sytue-h4` y
+// La cabecera de una vista (SectionHeader.tsx): fondo de superficie, título en `sytue-h4` y
 // un filete abajo. Es el patrón canónico del título de bandeja, lista o vista de cada
 // app, y NO lleva el color del producto: ese vive en el menú y en la barra.
 //
@@ -51,16 +51,21 @@ const MinCabeceraApp = 3 * tema.Rem
 type CabeceraApp struct {
 	pulsable
 
-	// Titulo va en `sytue-h4`: 15,75/22,75 semi-negrita.
+	// Titulo va en `sytue-h4`: 18/26 semi-negrita.
 	Titulo string
 	// Subtitulo va debajo, en `text-sm` apagado. Vacío, no ocupa.
 	Subtitulo string
-	// Icono es la marca de la izquierda, en una caja de 17,5. Puede ser nil. Lo pinta
+	// Icono es la marca de la izquierda, en una caja de 20. Puede ser nil. Lo pinta
 	// quien lo trae, con su color: una marca de producto. Para un glifo va Glifo.
 	Icono fyne.CanvasObject
 	// Glifo es el icono del catálogo que la cabecera TIÑE, como la web: el `<span
 	// class="text-text-muted">` de SectionHeader le da `currentColor`. Gana a Icono.
 	Glifo *iconos.Dibujo
+	// Vuelta es el botón de volver a la página de la que cuelga esta (un `IconButton` en el
+	// `icon` de SectionHeader). Gana a los otros dos y, al revés que ellos, mide LO SUYO: va
+	// centrado en la caja del icono y la rebasa, como en la web. Encogido a la caja, su
+	// diana se quedaba en 20.
+	Vuelta fyne.CanvasObject
 	// Acciones son los botones de la derecha, separados por `gap-2`.
 	Acciones []fyne.CanvasObject
 	// Ancho es el que se usa para DECLARAR el alto, que con `flex-wrap` depende del
@@ -101,7 +106,7 @@ func (c *CabeceraApp) tituloVisible() string {
 			// contado, la franja reservaba la línea vacía aunque luego no se pintara.
 			l = lienzoConBarraUnica()
 		}
-		if l != nil && l.Size().Width < Estrecho {
+		if l != nil && AreaUtil(l).Width < Estrecho {
 			return ""
 		}
 	}
@@ -165,6 +170,7 @@ type repartoCabecera struct {
 	soloAcciones   bool
 	linea1, linea2 float32
 	filas          []filaAcciones
+	acciones       []fyne.CanvasObject
 }
 
 // filaAcciones es una línea de acciones de la segunda fila: cuántas y cuánto mide.
@@ -176,6 +182,9 @@ type filaAcciones struct {
 // marca es lo que va a la izquierda del título: el glifo que tiñe la cabecera o el
 // objeto que trae su color.
 func (c *CabeceraApp) marca() fyne.CanvasObject {
+	if c.Vuelta != nil {
+		return c.Vuelta
+	}
 	if c.Glifo != nil {
 		return c.Glifo.Objeto()
 	}
@@ -209,15 +218,29 @@ func envolverAcciones(acciones []fyne.CanvasObject, ancho float32) []filaAccione
 var techoSubtitulo = tema.Espacio(80)
 
 func repartir(c *CabeceraApp, ancho float32) repartoCabecera {
-	var r repartoCabecera
-	if c.RepiteLaBarra && c.tituloVisible() == "" && c.Subtitulo == "" && c.marca() == nil {
-		return repartirSoloAcciones(c, ancho)
+	r := repartoCabecera{acciones: c.Acciones}
+	// Al cambiar la selección, las acciones ocultas tampoco deben reservar
+	// un hueco ni mandar el resto a una segunda fila en escritorio.
+	if !EsTactil() {
+		r.acciones = visibles(c.Acciones)
+	}
+	grupo := medidaAccionesCabecera(r.acciones)
+	acciones := grupo.Width
+	r.linea2 = grupo.Height
+	interior := max(ancho-2*c.px(), 0)
+	titulo := c.tituloVisible()
+	if c.RepiteLaBarra && titulo == "" && c.Subtitulo == "" && c.marca() == nil {
+		// El título ya lo dice la barra única. Las acciones son la única fila.
+		r.soloAcciones = true
+		r.linea1, r.linea2 = r.linea2, 0
+		r.desliza = len(r.acciones) > 0 && ancho > 0 && acciones > interior
+		return r
 	}
 	r.linea1 = EscalonTitulo(4).Linea
 	if c.Subtitulo != "" {
 		r.linea1 += tema.TextoSM.Linea
 	}
-	natural := Medir(c.tituloVisible(), EscalonTitulo(4), PesoTitulo(4)).Width
+	natural := Medir(titulo, EscalonTitulo(4), PesoTitulo(4)).Width
 	if c.Subtitulo != "" {
 		natural = max(natural, min(Medir(c.Subtitulo, tema.TextoSM, Normal).Width, techoSubtitulo))
 	}
@@ -225,16 +248,7 @@ func repartir(c *CabeceraApp, ancho float32) repartoCabecera {
 		r.linea1 = max(r.linea1, CajaIcono)
 		natural += CajaIcono + huecoCab
 	}
-	acciones := float32(0)
-	for i, a := range c.Acciones {
-		m := a.MinSize()
-		if i > 0 {
-			acciones += huecoAcc
-		}
-		acciones += m.Width
-		r.linea2 = max(r.linea2, m.Height)
-	}
-	r.envuelve = len(c.Acciones) > 0 && ancho > 0 && natural+huecoCab+acciones > ancho-2*c.px()
+	r.envuelve = len(r.acciones) > 0 && ancho > 0 && natural+huecoCab+acciones > interior
 	// EN TÁCTIL las acciones que no caben NO se reparten en líneas: van en una
 	// tira deslizable (la misma pieza de BarraDeLote), que es como la web las
 	// pone en móvil. Apilar dos o tres filas de botones sobre la lista robaba
@@ -246,7 +260,7 @@ func repartir(c *CabeceraApp, ancho float32) repartoCabecera {
 	// «Importar / Exportar») no se pueden repartir entre ellas, y el grupo se salía de la
 	// columna de 320 por encima del lector (auditoría del 2026-11-24). En la tira se
 	// recortan, se alcanzan con la rueda y el tabulador, y el difuminado dice que hay más.
-	if r.envuelve && (EsTactil() || algunaNoCabe(c.Acciones, ancho-2*c.px())) {
+	if r.envuelve && (EsTactil() || algunaNoCabe(r.acciones, interior)) {
 		r.desliza = true
 		r.filas = nil
 		return r
@@ -255,7 +269,7 @@ func repartir(c *CabeceraApp, ancho float32) repartoCabecera {
 		r.linea1, r.linea2 = max(r.linea1, r.linea2), 0
 		return r
 	}
-	r.filas = envolverAcciones(c.Acciones, ancho-2*c.px())
+	r.filas = envolverAcciones(r.acciones, interior)
 	r.linea2 = 0
 	for i, f := range r.filas {
 		if i > 0 {
@@ -264,6 +278,19 @@ func repartir(c *CabeceraApp, ancho float32) repartoCabecera {
 		r.linea2 += f.alto
 	}
 	return r
+}
+
+func medidaAccionesCabecera(objetos []fyne.CanvasObject) fyne.Size {
+	var tam fyne.Size
+	for i, a := range objetos {
+		m := a.MinSize()
+		if i > 0 {
+			tam.Width += huecoAcc
+		}
+		tam.Width += m.Width
+		tam.Height = max(tam.Height, m.Height)
+	}
+	return tam
 }
 
 // algunaNoCabe dice si alguna acción, sola, es más ancha que la línea.
@@ -276,25 +303,6 @@ func algunaNoCabe(acciones []fyne.CanvasObject, ancho float32) bool {
 	return false
 }
 
-// repartirSoloAcciones es la cabecera con el título escondido por la barra única: SIN la
-// línea del título, que reservaba ~40 px vacíos encima de las acciones en el teléfono. Las
-// acciones van en esa única línea, a la derecha; si no caben, en la tira deslizable a todo
-// el ancho, también en ella.
-func repartirSoloAcciones(c *CabeceraApp, ancho float32) repartoCabecera {
-	r := repartoCabecera{soloAcciones: true}
-	acciones := float32(0)
-	for i, a := range c.Acciones {
-		m := a.MinSize()
-		if i > 0 {
-			acciones += huecoAcc
-		}
-		acciones += m.Width
-		r.linea1 = max(r.linea1, m.Height)
-	}
-	r.desliza = len(c.Acciones) > 0 && ancho > 0 && acciones > ancho-2*c.px()
-	return r
-}
-
 // MedidaCabeceraApp es lo que ocupa: el `min-h-12` o, si el contenido pasa de ahí, el
 // contenido con su relleno y su filete. Con las acciones en su segunda fila, las dos
 // líneas y su `gap-y-2`.
@@ -305,7 +313,7 @@ func MedidaCabeceraApp(c *CabeceraApp) fyne.Size {
 	}
 	r := repartir(c, ancho)
 	if r.soloAcciones {
-		if len(c.Acciones) == 0 {
+		if len(r.acciones) == 0 {
 			return fyne.NewSize(0, 0) // `max-md:hidden`
 		}
 		return fyne.NewSize(0, r.linea1+2*cabeceraPYv+tema.Borde)
@@ -335,7 +343,7 @@ func (c *CabeceraApp) CreateRenderer() fyne.WidgetRenderer {
 	if o := c.marca(); o != nil {
 		r.objetos = append(r.objetos, o)
 	}
-	if c.Glifo != nil {
+	if c.Glifo != nil && c.Vuelta == nil {
 		c.Glifo.Tenir("text-muted", v)
 	}
 	r.objetosFijos = len(r.objetos)
@@ -391,6 +399,12 @@ func (r *cabeceraRenderer) prepararTira(rep repartoCabecera) {
 	}
 	r.tira = NuevaTiraDeslizable(max(rep.linea1, rep.linea2), huecoAcc, r.c.Acciones...)
 	r.tira.AnchoPropio = true
+	if !EsTactil() {
+		// La tira recorta en sus cuatro bordes. El foco de teclado de la
+		// primera y la última acción debe caber también al desplazarse.
+		const aro = ConHueco + grosorAro
+		r.tira.Relleno = fyne.NewSize(aro, aro)
+	}
 	// Lo que no cabe se funde con el fondo de la cabecera: «Importar / Exportar» cortado
 	// a tijera parecía un botón roto, no uno que sigue a la derecha.
 	r.tira.Difuminar = "surface"
@@ -420,29 +434,39 @@ func (r *cabeceraRenderer) Layout(t fyne.Size) {
 	if o := c.marca(); o != nil {
 		// `grid h-5 w-5 place-items-center`: el glifo, a su tamaño, centrado en la caja.
 		m := fyne.NewSize(CajaIcono, CajaIcono)
-		if c.Glifo != nil {
+		switch {
+		case c.Vuelta != nil:
+			m = c.Vuelta.MinSize()
+		case c.Glifo != nil:
 			m = c.Glifo.Medida()
 		}
-		o.Move(fyne.NewPos(x+(CajaIcono-m.Width)/2, y1+(rep.linea1-m.Height)/2))
+		centro := y1 + rep.linea1/2
+		if !EsTactil() && c.Vuelta == nil && c.Subtitulo != "" && c.Titulo != "" {
+			// El icono identifica el título. El texto secundario empieza
+			// en la misma columna sin desplazarlo entre los dos renglones.
+			centro -= tema.TextoSM.Linea / 2
+		}
+		o.Move(fyne.NewPos(x+(CajaIcono-m.Width)/2, centro-m.Height/2))
 		o.Resize(m)
 		x += CajaIcono + huecoCab
 	}
 	der := t.Width - c.px()
 	switch {
-	case rep.desliza && rep.soloAcciones:
-		// Sin título: la tira es la única línea.
-		r.tira.Move(fyne.NewPos(c.px(), y1))
-		r.tira.Resize(fyne.NewSize(t.Width-2*c.px(), rep.linea1))
 	case rep.desliza:
-		// La tira ocupa la segunda línea entera; el título conserva su ancho,
-		// como con la envoltura (las acciones ya no están a su derecha).
-		r.tira.Move(fyne.NewPos(c.px(), y1+rep.linea1+huecoLineasCab))
-		r.tira.Resize(fyne.NewSize(t.Width-2*c.px(), rep.linea2))
+		yt, h := y1, rep.linea1
+		if !rep.soloAcciones {
+			yt, h = y1+rep.linea1+huecoLineasCab, rep.linea2
+		}
+		// El aro cabe en el relleno vertical de la cabecera sin cambiar
+		// la altura declarada ni el centro de las acciones.
+		aire := r.tira.Relleno.Height
+		r.tira.Move(fyne.NewPos(c.px(), yt-aire))
+		r.tira.Resize(fyne.NewSize(max(t.Width-2*c.px(), 0), h+2*aire))
 	case rep.envuelve:
 		y2, i := y1+rep.linea1+huecoLineasCab, 0
 		for _, f := range rep.filas {
 			xa := c.px()
-			for _, a := range c.Acciones[i : i+f.n] {
+			for _, a := range rep.acciones[i : i+f.n] {
 				m := a.MinSize()
 				a.Move(fyne.NewPos(xa, y2+(f.alto-m.Height)/2))
 				a.Resize(m)
@@ -452,14 +476,14 @@ func (r *cabeceraRenderer) Layout(t fyne.Size) {
 			y2 += f.alto + huecoAcc
 		}
 	default:
-		for _, v := range slices.Backward(c.Acciones) {
+		for _, v := range slices.Backward(rep.acciones) {
 			m := v.MinSize()
 			der -= m.Width
 			v.Move(fyne.NewPos(der, y1+(rep.linea1-m.Height)/2))
 			v.Resize(m)
 			der -= huecoAcc
 		}
-		if len(c.Acciones) > 0 {
+		if len(rep.acciones) > 0 {
 			der -= huecoCab - huecoAcc
 		}
 	}
@@ -492,8 +516,14 @@ func (r *cabeceraRenderer) Refresh() {
 	if r.c.Glifo != nil {
 		r.c.Glifo.Tenir("text-muted", v)
 	}
-	for _, a := range r.c.Acciones {
-		a.Refresh()
+	if r.desliza && !EsTactil() {
+		// La tira refresca a los hijos y los recoloca también cuando aparece
+		// una acción o cambia de ancho sin redimensionar la propia tira.
+		r.tira.Refresh()
+	} else {
+		for _, a := range r.c.Acciones {
+			a.Refresh()
+		}
 	}
 	r.Layout(r.c.Size())
 	r.titulo.Refresh()

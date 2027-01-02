@@ -17,6 +17,7 @@ import (
 )
 
 func TestMergeIdentityOutcomeWaitsForCommitOrRollback(t *testing.T) {
+	t.Parallel()
 	for _, commit := range []bool{false, true} {
 		name := "rollback"
 		if commit {

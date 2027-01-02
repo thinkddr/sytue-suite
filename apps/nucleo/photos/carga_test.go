@@ -40,7 +40,7 @@ import (
 // migración de esa fototeca a SQLite (TestCargaMigrarFotos).
 //
 // 50.000 fotos en 200 álbumes, importadas con el repositorio de la edición conectada
-// (ImportarFoto, como `cmd-local/photos`: original retenido y sus tres derivadas) sobre
+// (ImportarFoto, como `local/apps/photos`: original retenido y sus tres derivadas) sobre
 // el puerto real en disco: apertura en frío en un proceso nuevo (preparar el motor y la
 // primera página de la línea de tiempo) y su memoria, y una página de la línea de
 // tiempo con la galería abierta. SYTUE_CARGA_FOTOS cambia el número de fotos (múltiplo
@@ -81,6 +81,7 @@ func fotosDeCarga(t *testing.T) int {
 
 // TestCargaFotos mide la fototeca grande.
 func TestCargaFotos(t *testing.T) {
+	t.Parallel()
 	if dir, hija := cargaprueba.Hija(); hija {
 		cargaprueba.Responder(t, func(r *cargaprueba.Reloj) (func(), error) { return abrirFotosMidiendo(dir, r) })
 		return
@@ -138,6 +139,7 @@ func TestCargaFotos(t *testing.T) {
 //
 //	SYTUE_CARGA=1 go test -tags goolm -run 'CargaMigrarFotos' -v -timeout 0 ./photos/
 func TestCargaMigrarFotos(t *testing.T) {
+	t.Parallel()
 	if dir, hija := cargaprueba.Hija(); hija {
 		cargaprueba.Responder(t, func(r *cargaprueba.Reloj) (func(), error) { return migrarMidiendo(t, dir, r) })
 		return
@@ -191,7 +193,7 @@ func migrarMidiendo(t *testing.T, dir string, r *cargaprueba.Reloj) (func(), err
 	return f.Close, nil
 }
 
-// abrirFotosMidiendo es lo que hace `cmd-local/photos` al arrancar, cronometrado.
+// abrirFotosMidiendo es lo que hace `local/apps/photos` al arrancar, cronometrado.
 func abrirFotosMidiendo(dir string, r *cargaprueba.Reloj) (func(), error) {
 	ctx := context.Background()
 	var (

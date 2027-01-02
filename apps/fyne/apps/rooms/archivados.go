@@ -128,6 +128,9 @@ type Archivados struct {
 	AlDesarchivar func(Canal)
 	AlRenombrar   func(Canal, string)
 	AlReintentar  func()
+	// AlMedir avisa de que lo pintado puede haber cambiado de alto: el diálogo vuelve a
+	// medirse. No va en Refresh, que es quien llama el diálogo al medirse.
+	AlMedir func()
 	// Pestana es adónde va el foco si la fila que lo tenía ya no está (la lista se
 	// quedó vacía o se está recargando).
 	Pestana func() fyne.Focusable
@@ -214,7 +217,7 @@ func (a *Archivados) construir(v tema.Variante) fyne.CanvasObject {
 			if si {
 				a.Renombrando, a.Borrador, a.foco.destino = c.ID, c.Nombre, focoCampo
 			}
-			a.Refresh()
+			a.repintar()
 		}
 		filas = append(filas, f)
 	}
@@ -309,6 +312,13 @@ func (r *archivadosRenderer) Destroy()                     {}
 func (r *archivadosRenderer) Layout(t fyne.Size) {
 	r.a.cuerpo.Move(fyne.NewPos(0, 0))
 	r.a.cuerpo.Resize(fyne.NewSize(t.Width, max(t.Height, ui.AltoA(r.a.cuerpo, t.Width))))
+}
+
+func (a *Archivados) repintar() {
+	a.Refresh()
+	if a.AlMedir != nil {
+		a.AlMedir()
+	}
 }
 
 func (r *archivadosRenderer) Refresh() {

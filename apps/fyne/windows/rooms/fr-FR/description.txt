@@ -1,0 +1,18 @@
+Canaux chiffrés, messages et visioconférences d’équipe au même endroit.
+
+• Canaux chiffrés de bout en bout, messages directs et discussions inter-organisations.
+• Visioconférences et messages vocaux intégrés dans chaque canal.
+• Mentions, rappels, réponses enregistrées et notifications unifiées de la suite.
+• Canaux publics et privés classés par catégories, messages directs, groupes et conversations inter-organisations par @identifiant global.
+• Messagerie chiffrée de bout en bout sur vos appareils via Matrix, déverrouillée automatiquement avec Sytue ID, avec récupération automatique des clés et lecture hors ligne pendant la reconnexion.
+• Fils, réactions, citations, mentions, messages épinglés et enregistrés, réponses enregistrées, brouillons, rappels, sélection multiple et annulation de suppression.
+• Mise en forme avec barre « Aa » et raccourcis : gras, italique, code, citations, listes, liens vers #canaux et URL.
+• Pièces jointes, images avec visionneuse zoom, GIF et emojis personnalisés ; partagez des fichiers depuis Drive ou enregistrez des pièces jointes chiffrées directement dans Drive.
+• Réunions programmées, liens d’invitation et connexions externes (y compris liens Google Meet).
+• Bots, webhooks et intégrations avec d’autres outils.
+• Fiches personne (statut, e-mail, heure locale, message, appel), présence, statut personnalisé, notifications par canal, aperçus masqués et réglages audio par appareil.
+• Filtre des canaux non lus, vue Mentions dédiée et navigation par date.
+• Temps réel sur WebSocket, avec reconnexion rapide sans perte de messages.
+• Applications natives complètes de bureau et mobiles avec notifications système.
+
+Chiffrement en transit (TLS 1.3). L’infrastructure de Sytue se trouve dans l’UE. La localisation des services externes dépend de leur fournisseur.

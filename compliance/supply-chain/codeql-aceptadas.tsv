@@ -16,16 +16,14 @@ js/bad-tag-filter	apps/frontend/packages/scripts/src/sandbox.test.ts	84d1a55db9f
 js/incomplete-multi-character-sanitization	apps/frontend/packages/office/src/editor/state/coedicion-cursor.test.ts	6ac19a41511aa1de:1	2027-06-30	Mide el texto visible de un HTML fijo de la prueba; no sanea nada que se pinte.
 js/xss-through-dom	services/id/internal/http/e2e/passkey.js	d5867f2231d9a9d6:1	2027-06-30	location.replace con E.navigableReturn (lista de vueltas navegables); página del e2e de Sytue ID. La suite ya la tiene revisada (security-reviewed-alerts.json).
 js/xss-through-dom	services/id/internal/http/e2e/relay.js	24b0575ff6c7b333:1	2027-06-30	location.replace con un login del propio relé; página del e2e de Sytue ID. La suite ya la tiene revisada (security-reviewed-alerts.json).
-js/incomplete-multi-character-sanitization	apps/frontend/packages/office/src/editor/sheets/format.ts	6d9f8d25b26b545f:1	2027-06-30	stripHtml da el texto de una celda para leerlo o calcular con él; lo que se pinta pasa por escapeHtml o saneaHtmlDeDocumento.
-js/incomplete-multi-character-sanitization	apps/frontend/packages/office/test/sheets-entrada.test.tsx	7a53a6098986be05:1	2027-06-30	La prueba compara el texto de una celda; no sanea nada que se pinte.
-js/xss	apps/frontend/packages/office/src/editor/sheets/tablaAjena.ts	58377675f91dfde2:1	2027-06-30	DOMParser sobre lo pegado: el documento es inerte (ni guiones ni imágenes) y de él solo salen texto, números y estilos por sanitizeCellStyle.
-js/xss	apps/frontend/packages/office/src/editor/sheets/SheetCanvas.tsx	ee14c8203070ffc8:1	2027-06-30	DOMParser sobre lo pegado: el documento es inerte y el literal de la celda se sanea al pintarlo (saneaHtmlDeDocumento).
+# --- Saneado de HTML del editor (revisadas el 2026-12-30).
+js/xss-through-dom	apps/frontend/packages/ui/src/lib/saneaHtml.ts	e75c59229991d4fd:1	2027-06-30	DOMParser dentro del propio saneador saneaHtmlDeDocumento: el documento es inerte (ni guiones ni cargas) y a continuación elimina etiquetas, atributos, estilos y URLs no permitidos (cubierto por saneaHtml.test.ts y saneado-lienzos.test.ts).
+js/xss-through-dom	apps/frontend/packages/office/src/editor/trackchanges.ts	398a7f804b0d33d9:1	2027-06-30	bloqueDeAntes asigna a un <template> inerte la salida ya saneada por saneaHtmlDeDocumento (CodeQL no modela el saneador propio). Cubierto por trackchanges.test.ts.
 # --- Línea base del 2026-12-20, SIN REVISAR: estaban antes de esta puerta y también en
 # sytue-suite, donde no paran las PR porque su check solo mira lo nuevo. Se aceptan
 # para que la puerta empiece por lo nuevo, con fecha corta: hay que mirarlas antes.
 js/clear-text-storage-of-sensitive-data	apps/frontend/apps/rooms/src/client/matrix/external-auth.ts	402bd9e2bebae258:1	2027-03-31	Línea base sin revisar (ver arriba).
 js/double-escaping	apps/frontend/apps/mail/src/lib/remoteImage.ts	e11d0d15d2e7f7af:1	2027-03-31	Línea base sin revisar (ver arriba).
-js/incomplete-multi-character-sanitization	apps/frontend/packages/office/src/editor/slides/SlidesCanvas.tsx	6413d7bafb096f27:1	2027-03-31	Línea base sin revisar aquí; la suite lista SlidesCanvas.tsx como revisado (security-reviewed-alerts.json).
 js/xss	apps/frontend/packages/office/src/editor/slides/SlidesCanvas.tsx	c0f1aed8b6a8326e:1	2027-03-31	Línea base sin revisar aquí; la suite lista SlidesCanvas.tsx como revisado (security-reviewed-alerts.json).
 js/polynomial-redos	apps/frontend/packages/api-clients/src/mail/jmap.ts	59b0279f66e6f8d4:1	2027-03-31	Línea base sin revisar (ver arriba).
 js/xss-through-dom	apps/frontend/apps/notes/src/client/salida.ts	225c5887c5e1f11f:1	2027-03-31	Línea base sin revisar (ver arriba).
@@ -46,7 +44,7 @@ go/reflected-xss	services/id/internal/http/authorize_nativa.go	cb7fc1be23f2f269:
 go/reflected-xss	services/id/internal/http/signup.go	5ee1c4b857e1d257:1	2027-03-31	Línea base sin revisar.
 go/reflected-xss	services/id/internal/http/signup.go	ad09cd283a8d053b:1	2027-03-31	Línea base sin revisar.
 go/request-forgery	services/cloud/internal/builder/inspect.go	fbe1078a8fb849b6:1	2027-03-31	Línea base sin revisar.
-go/request-forgery	services/docs/internal/connectors/rest.go	1beb0e017f8fcb3a:1	2027-03-31	Línea base sin revisar.
+go/request-forgery	platform/pkg/connectors/rest.go	1beb0e017f8fcb3a:1	2027-03-31	Línea base sin revisar.
 go/request-forgery	services/docs/internal/wopi/wopi.go	62789773cb2ea7cd:1	2027-03-31	Línea base sin revisar.
 go/request-forgery	services/drive/internal/wopi/discovery.go	c332966b5ad971ab:1	2027-03-31	Línea base sin revisar.
 go/request-forgery	services/id/internal/federation/federation.go	f057bfaba539fe68:1	2027-03-31	Línea base sin revisar.
@@ -62,10 +60,12 @@ go/uncontrolled-allocation-size	services/id/internal/webauthn/cbor.go	c14b59a420
 go/uncontrolled-allocation-size	services/integrations/internal/connector/table.go	f2adb93d8bea798e:1	2027-03-31	Línea base sin revisar.
 go/weak-cryptographic-algorithm	apps/nucleo/pdf/pdfcrypt.go	d6a23c176e940587:1	2027-03-31	Línea base sin revisar.
 go/weak-cryptographic-algorithm	platform/pkg/pagos/redsys/firma.go	91394ffb684ce827:1	2027-03-31	Línea base sin revisar.
-go/weak-sensitive-data-hashing	apps/nucleo/office/model/proteccion_diapos.go	898ef29d39c780fa:1	2027-03-31	Línea base sin revisar.
+go/weak-sensitive-data-hashing	apps/nucleo/office/model/proteccion_diapos.go	3aa159b79ff1cd35:1	2027-06-30	Falso positivo: huellaJSON calcula una huella de contenido (no de contraseñas); huellaProtect excluye password y hasPassword antes de llamarla, y las claves se derivan con HashClave (SHA-512, 100 000 vueltas). Cubierto por TestHuellaProtectNoDependeDeLaContrasena.
 go/weak-sensitive-data-hashing	apps/nucleo/pdf/pdfcrypt.go	314b14dc92866749:1	2027-03-31	Línea base sin revisar.
 go/weak-sensitive-data-hashing	apps/nucleo/pdf/pdfcrypt.go	5ce637c186d9dd1c:1	2027-03-31	Línea base sin revisar.
 go/weak-sensitive-data-hashing	apps/nucleo/pdf/pdfcrypt.go	60c4f6068347a3e4:1	2027-03-31	Línea base sin revisar.
 go/weak-sensitive-data-hashing	apps/nucleo/pdf/pdfpubsec.go	3713ce85b7c3e86a:1	2027-03-31	Línea base sin revisar.
 go/weak-sensitive-data-hashing	services/drive/internal/service/presign.go	3f2ec61ebf51a2b:1	2027-03-31	Línea base sin revisar.
 go/weak-sensitive-data-hashing	services/id/internal/domain/secret.go	aafd54138cabd818:1	2027-03-31	Línea base sin revisar.
+# --- Conector de SQL Server: revisada el 2026-12-29.
+go/sql-injection	platform/pkg/connectors/sqlserver.go	3c6aa6a6b4093f91:1	2027-06-30	Ejecutar el SELECT que escribe la persona contra SU servidor es la función del conector; los valores van como parámetros. Al revisarla, guardSoloLectura dejaba escribir (1e1DROP, «\r» en un comentario): corregido y contrastado con SQL Server 2022 y MariaDB 11.8.

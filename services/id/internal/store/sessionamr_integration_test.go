@@ -21,6 +21,7 @@ import (
 )
 
 func TestSessionAMRDevuelveLoQueSeGuardo(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	u := seedUser(ctx, t, st, "amr@sytue.eu")
 
@@ -63,6 +64,7 @@ func TestSessionAMRDevuelveLoQueSeGuardo(t *testing.T) {
 // logout no cortara esto, un refresh token de una sesión cerrada seguiría
 // emitiendo tokens que dicen «esta persona pasó por MFA».
 func TestSessionAMRNoAcreditaSesionRevocada(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	u := seedUser(ctx, t, st, "amr-revocada@sytue.eu")
 
@@ -88,6 +90,7 @@ func TestSessionAMRNoAcreditaSesionRevocada(t *testing.T) {
 // Sin sesión no se inventa nada: es preferible un token sin `amr` a uno que
 // afirme un método de autenticación que no ocurrió.
 func TestSessionAMRSinSesionNoInventa(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	amr, err := st.SessionAMR(ctx, "")
 	if err != nil {

@@ -155,10 +155,38 @@ func TestLasCapturasDeLaTanda(t *testing.T) {
 			b.verProgramados()
 			ofrece(w, b.P.T.T("scheduled.sendNow", nil)).AlPulsar()
 		}},
+		{"programados-hora", func(b *Buzon, w fyne.Window) {
+			b.verProgramados()
+			ofrece(w, b.P.T.T("scheduled.editTime", nil)).AlPulsar()
+		}},
+		{"programados-vacio", func(b *Buzon, _ fyne.Window) {
+			s, _ := b.S.(*servicioFalso)
+			s.programados = nil
+			b.verProgramados()
+		}},
 		{"reglas", func(b *Buzon, _ fyne.Window) {
 			g := b.verReglas(nil)
 			g.borrando = "r1"
 			g.pintar()
+		}},
+		{"externas", func(b *Buzon, _ fyne.Window) { cuentasParaMirar(b) }},
+		{"externas-proveedor", func(b *Buzon, _ fyne.Window) { altaParaMirar(b, "gmail", 0) }},
+		{"externas-oauth", func(b *Buzon, _ fyne.Window) { altaParaMirar(b, "gmail", 1) }},
+		{"externas-icloud", func(b *Buzon, _ fyne.Window) { altaParaMirar(b, "icloud", 1) }},
+		{"externas-imap", func(b *Buzon, _ fyne.Window) { altaParaMirar(b, "imap", 1) }},
+		{"externas-falta", func(b *Buzon, _ fyne.Window) {
+			c := altaParaMirar(b, "imap", 1)
+			for k, v := range map[string]string{"address": "ana@example.eu", "host": "imap.example.eu", "password": "synthetic", "port": "99999"} {
+				c.campos[k].PonerTexto(v)
+			}
+			c.valido() // el puerto, plegado y mal
+		}},
+		{"externas-revisar", func(b *Buzon, _ fyne.Window) {
+			c := altaParaMirar(b, "imap", 1)
+			for k, v := range map[string]string{"address": "ana@example.eu", "host": "imap.example.eu", "smtpHost": "smtp.example.eu", "password": "synthetic"} {
+				c.campos[k].PonerTexto(v)
+			}
+			c.asis.Avanzar()
 		}},
 		{"ajustes", func(b *Buzon, _ fyne.Window) {
 			b.marcarImportante("ana@estudio.example", true)
@@ -194,7 +222,7 @@ func TestLasCapturasDeLaTanda(t *testing.T) {
 				for _, a := range b.P.Avisos.Avisos() {
 					b.P.Avisos.Descartar(a)
 				}
-				guardarCaptura(t, w.Canvas().Capture(), "tanda-"+e.nombre+"-"+v.nombre)
+				capturarCanvas(t, w, "tanda-"+e.nombre+"-"+v.nombre)
 			})
 		}
 	}
@@ -207,4 +235,31 @@ func hiloParaMirar(b *Buzon, hilo string) Conversacion {
 		}
 	}
 	return Conversacion{}
+}
+
+// cuentasParaMirar abre el diálogo de cuentas externas con una de cada.
+func cuentasParaMirar(b *Buzon) *correoExterno {
+	proveedores := proveedoresDePrueba("yahoo")
+	proveedores[0].Services = []api.LinkedServiceCapability{
+		{Service: "mail", Available: true},
+		{Service: "calendar", Available: true},
+		{Service: "contacts", Available: true},
+		{Service: "notes", Reason: "workspace_admin_required"},
+	}
+	b.ConCorreoExterno(&correoFalso{cuentas: api.ExternalMailAccounts{Providers: proveedores, Items: []api.ExternalMailAccount{
+		{InstanceID: "a", Provider: "gmail", Name: "Ana", Address: "ana@example.eu", Connected: true, Services: []string{"mail", "calendar"}},
+		{InstanceID: "b", Provider: "yahoo", Name: "La de siempre", Address: "una.direccion.bastante.larga.de.ana@yahoo.example"},
+		cuentaICloud(),
+	}}}, nil)
+	b.abrirCorreoExterno()
+	return b.correoAbierto
+}
+
+func altaParaMirar(b *Buzon, proveedor string, paso int) *correoExterno {
+	c := cuentasParaMirar(b)
+	c.anadir()
+	c.elegirProveedor(proveedor)
+	c.paso = paso
+	c.pintar()
+	return c
 }

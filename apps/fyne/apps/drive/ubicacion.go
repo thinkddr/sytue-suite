@@ -53,8 +53,7 @@ func (p *Pantalla) aMiUnidad() {
 	if p.explor.EnBusqueda || p.explor.Consulta != "" {
 		p.salirDeLaBusqueda()
 	}
-	p.seccion = MiUnidad
-	p.lateral.Activa = MiUnidad
+	p.entrarEn(MiUnidad)
 	p.explor.Fase = Cargando
 	p.explor.AlPrincipio()
 	p.Repintar()
@@ -171,7 +170,7 @@ func (p *Pantalla) aplicarMarca(pedida, id string) {
 		return
 	}
 	p.alLlegar = marcaPendiente{}
-	for i, el := range p.explor.EnOrden() {
+	for i, el := range p.explor.Visibles() {
 		if el.ID == m.id {
 			p.explor.Seleccion[m.id] = true
 			p.ancla = i

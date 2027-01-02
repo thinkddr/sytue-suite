@@ -326,6 +326,7 @@ export function TableroEtapas({
                           </button>
                           {soloLectura ? null : (
                             <Dropdown
+                              cierraAlElegir
                               class="shrink-0"
                               align="end"
                               label={t('board.moveCard', { name: nombre })}
@@ -340,23 +341,20 @@ export function TableroEtapas({
                                 </IconButton>
                               )}
                             >
-                              {(cerrar) =>
-                                estados
-                                  .filter((o) => o.valor !== e.valor)
-                                  .map((o) => (
-                                    <MenuItem
-                                      key={o.valor}
-                                      size="sm"
-                                      icon={<Icon name="chevronRight" size={14} />}
-                                      onClick={() => {
-                                        cerrar();
-                                        void mover(r, o.valor);
-                                      }}
-                                    >
-                                      {t('form.moveTo', { state: o.etiqueta })}
-                                    </MenuItem>
-                                  ))
-                              }
+                              {estados
+                                .filter((o) => o.valor !== e.valor)
+                                .map((o) => (
+                                  <MenuItem
+                                    key={o.valor}
+                                    size="sm"
+                                    icon={<Icon name="chevronRight" size={14} />}
+                                    onClick={() => {
+                                      void mover(r, o.valor);
+                                    }}
+                                  >
+                                    {t('form.moveTo', { state: o.etiqueta })}
+                                  </MenuItem>
+                                ))}
                             </Dropdown>
                           )}
                         </div>

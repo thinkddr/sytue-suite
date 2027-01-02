@@ -187,12 +187,17 @@ type Notebook struct {
 	EditRequested bool `json:"edit_requested,omitempty"`
 }
 
+// MaxNoteContent acota el cuerpo HTML de una nota en claro (4 MiB). Coincide
+// con el límite de Postgres (`note_content_len`, migración 0025) y deja sitio
+// para cifrar la nota entera junto a sus adjuntos dentro de MaxEncryptedNoteCipher.
+const MaxNoteContent = 4 << 20
+
 // maxTitle acota el título de un cuaderno o nota (en runas, no en bytes: un
 // título en cirílico no puede valer la mitad que uno en latín).
 const (
 	maxNotebookTitle = 200
 	maxNoteTitle     = 400
-	maxContent       = 200_000
+	maxContent       = MaxNoteContent
 	maxCipher        = MaxEncryptedNoteCipher
 	maxEmoji         = 16
 )
@@ -593,13 +598,18 @@ func (in *NoteInput) normalizaContenido(encrypted bool, sanear func(string) stri
 	if utf8.RuneCountInString(in.Title) > maxNoteTitle {
 		return ErrInvalidInput
 	}
-	if len(in.Content) > maxContent {
+	// Techo antes de sanear (2× para HTML muy verboso de Evernote o Word que al
+	// limpiar encoge) y techo exacto tras sanear (el de la columna en Postgres).
+	if len(in.Content) > maxContent*2 {
 		return ErrInvalidInput
 	}
 	// TODOS los tipos, no solo texto y tarea: las exportaciones, la búsqueda y los
 	// avisos tratan `Content` como HTML sea cual sea el tipo, y el tipo se puede cambiar
 	// después. Con una sola regla no hay tipo por el que colar HTML sin sanear.
 	in.Content = sanear(in.Content)
+	if len(in.Content) > maxContent {
+		return ErrInvalidInput
+	}
 	return nil
 }
 

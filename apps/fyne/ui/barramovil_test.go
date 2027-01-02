@@ -68,34 +68,23 @@ func TestLaBarraMovilCambiaElDibujoDeMenuAVolver(t *testing.T) {
 	}
 }
 
-func TestLaBarraMovilSigueLaFormaYElSueloTactil(t *testing.T) {
-	enMarco(t)
+func TestLaBarraMovilLlevaSuPapelYElSueloTactil(t *testing.T) {
 	b := NuevaBarraMovil()
 	b.Titulo = "Bandeja"
 	b.AlMenu = func() {}
 	b.Resize(fyne.NewSize(390, AltoBarraMovil))
 	r := test.WidgetRenderer(b).(*barraMovilRenderer)
 
-	for _, forma := range []string{"marco", "carril", "marco"} {
-		tema.ElegirForma(forma)
-		b.Refresh()
-		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-		enM := forma == "marco"
-		if !r.titulo.Visible() || r.titulo.Text != "Bandeja" {
-			t.Fatalf("%s: el título desapareció de la barra móvil", forma)
-		}
-		if r.fondo.Visible() == enM || r.filete.Hidden != enM {
-			t.Fatalf("%s: fondo visible=%v, filete oculto=%v", forma, r.fondo.Visible(), r.filete.Hidden)
-		}
-		quieroTrazo := "primary-text"
-		if enM {
-			quieroTrazo = "sidebar-fg"
-		} else if r.fondo.FillColor != tema.Color("surface", v) {
-			t.Fatalf("Carril no pinta `surface` en la barra móvil: %v", r.fondo.FillColor)
-		}
-		if r.boton.Trazo != quieroTrazo {
-			t.Fatalf("%s: trazo del botón=%q, quiero %q", forma, r.boton.Trazo, quieroTrazo)
-		}
+	b.Refresh()
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	if !r.titulo.Visible() || r.titulo.Text != "Bandeja" {
+		t.Fatal("el título desapareció de la barra móvil")
+	}
+	if !r.fondo.Visible() || r.filete.Hidden || r.fondo.FillColor != tema.Color("surface", v) {
+		t.Fatalf("la barra móvil es `surface` con su filete: fondo visible=%v (%v), filete oculto=%v", r.fondo.Visible(), r.fondo.FillColor, r.filete.Hidden)
+	}
+	if r.boton.Trazo != "primary-text" {
+		t.Fatalf("trazo del botón=%q, quiero `primary-text`", r.boton.Trazo)
 	}
 
 	restaurar := TactilDePrueba(true)
@@ -142,5 +131,26 @@ func TestLaBarraMovilConListaNoMuestraRespaldoYAdmiteTituloPulsable(t *testing.T
 	test.Tap(r.botonTitulo)
 	if pulsado != 1 {
 		t.Fatalf("pulsar el título disparó %d veces; quiero 1", pulsado)
+	}
+}
+
+// TestElDiscoDelMenuCreceConElDedo: `claseBotonCircular` es de 40 y, con el dedo, de 44
+// (`pointer-coarse:min-w-[44px]`), así que el título empieza en 72. VISTO EN ROJO en 68.
+func TestElDiscoDelMenuCreceConElDedo(t *testing.T) {
+	for _, c := range []struct {
+		dedo         bool
+		disco, texto float32
+	}{{false, 40, 68}, {true, 44, 72}} {
+		func() {
+			defer TactilDePrueba(c.dedo)()
+			b := NuevaBarraMovil()
+			b.EstiloCircular, b.Titulo, b.AlMenu = true, "Recibidos", func() {}
+			b.Resize(fyne.NewSize(390, 56))
+			r := test.WidgetRenderer(b).(*barraMovilRenderer)
+			b.Refresh()
+			if w, x := r.circuloBoton.Size().Width, r.titulo.Position().X; w != c.disco || x != c.texto {
+				t.Errorf("dedo=%v: el disco mide %v y el título empieza en %v; tocaban %v y %v", c.dedo, w, x, c.disco, c.texto)
+			}
+		}()
 	}
 }

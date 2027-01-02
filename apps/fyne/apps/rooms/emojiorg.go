@@ -11,7 +11,6 @@ import (
 	"mime"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -25,6 +24,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -73,10 +73,10 @@ func imagenPropia(fichero string) image.Image {
 
 var (
 	// reEmojiPropio es `CUSTOM_EMOJI_RE`, y reSoloPropio el `loneEmoji` de MessageBody.
-	reEmojiPropio = regexp.MustCompile(`:([a-z0-9_-]+):`)
-	reSoloPropio  = regexp.MustCompile(`^:([a-z0-9_-]{1,64}):$`)
+	reEmojiPropio = expresion.Perezosa(`:([a-z0-9_-]+):`)
+	reSoloPropio  = expresion.Perezosa(`^:([a-z0-9_-]{1,64}):$`)
 	// reNombrePropio es `EMOJI_NAME_RE`, el CHECK de la migración 0013.
-	reNombrePropio = regexp.MustCompile(`^[a-z0-9_-]{1,64}$`)
+	reNombrePropio = expresion.Perezosa(`^[a-z0-9_-]{1,64}$`)
 )
 
 // soloPropio es el fichero de un cuerpo que es SOLO un emoji de la organización, que

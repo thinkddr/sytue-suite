@@ -8,8 +8,6 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
-	"fyne.io/fyne/v2/driver/desktop"
-	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
@@ -19,7 +17,7 @@ import (
 // Medidas de las píldoras de categoría y de la barra flotante inferior móvil (estilo modernized).
 const (
 	AltoChipCategoria      float32 = 36
-	padXChipCategoria      float32 = 14
+	padXChipCategoria              = 3*0.25*tema.Rem + tema.Borde // `px-3` y su filete
 	huecoChipCategoria     float32 = 8
 	tamIconoChipCategoria  float32 = 16
 	ladoPuntoCategoria     float32 = 7
@@ -32,7 +30,10 @@ const (
 	altoInsigniaNoLeidos   float32 = 28
 	minAnchoInsignia       float32 = 36
 	padXInsigniaNoLeidos   float32 = 10
-	reservaDockMovil       float32 = 92
+	// La píldora «No leídos»: `pl-4 pr-3` y su filete.
+	izqPildoraNoLeidos         = 4*0.25*tema.Rem + tema.Borde
+	derPildoraNoLeidos         = 3*0.25*tema.Rem + tema.Borde
+	reservaDockMovil   float32 = 92
 )
 
 var (
@@ -53,59 +54,39 @@ func colorBordeFlotante(v tema.Variante) color.NRGBA {
 // chipCategoria es una píldora redondeada de la franja horizontal móvil (Principal,
 // Social, Promociones, Boletines, Destacados, Con adjuntos).
 type chipCategoria struct {
-	widget.BaseWidget
+	ui.Pulsable
 
 	Texto    string
 	Activo   bool
 	ConPunto bool
-	AlPulsar func()
 
-	d       string
-	ico     iconos.Icono
-	encima  bool
-	pulsado bool
+	d   string
+	ico iconos.Icono
 }
 
-var (
-	_ fyne.Widget       = (*chipCategoria)(nil)
-	_ fyne.Tappable     = (*chipCategoria)(nil)
-	_ desktop.Hoverable = (*chipCategoria)(nil)
-	_ fyne.Accessible   = (*chipCategoria)(nil)
-)
+var _ fyne.Widget = (*chipCategoria)(nil)
 
 func nuevoChipCategoriaGlifo(texto, d string, alPulsar func()) *chipCategoria {
-	c := &chipCategoria{Texto: texto, d: d, AlPulsar: alPulsar}
+	c := &chipCategoria{Texto: texto, d: d}
+	c.AlPulsar = alPulsar
 	c.ExtendBaseWidget(c)
 	return c
 }
 
 func nuevoChipCategoriaIcono(texto string, ico iconos.Icono, alPulsar func()) *chipCategoria {
-	c := &chipCategoria{Texto: texto, ico: ico, AlPulsar: alPulsar}
+	c := &chipCategoria{Texto: texto, ico: ico}
+	c.AlPulsar = alPulsar
 	c.ExtendBaseWidget(c)
 	return c
 }
 
 func (c *chipCategoria) AccessibilityLabel() string { return c.Texto }
 
-func (c *chipCategoria) AccessibilityRole() fyne.AccessibleRole {
-	return fyne.AccessibleRoleButton
-}
-
-func (c *chipCategoria) Tapped(*fyne.PointEvent) {
-	if c.AlPulsar != nil {
-		c.AlPulsar()
-	}
-}
-
-func (c *chipCategoria) MouseIn(*desktop.MouseEvent)    { c.encima = true; c.Refresh() }
-func (c *chipCategoria) MouseMoved(*desktop.MouseEvent) {}
-func (c *chipCategoria) MouseOut()                      { c.encima = false; c.Refresh() }
-
 func (c *chipCategoria) peso() ui.Peso {
 	if c.Activo {
 		return ui.SemiNegrita
 	}
-	return ui.Normal
+	return ui.Medio
 }
 
 // altoChipCategoria es el del chip: 36, y 44 con el dedo.
@@ -121,7 +102,8 @@ func (c *chipCategoria) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	// `rounded-control`, no píldora (2026-12-20). `ui.Caja` y no un trazo: el de Fyne sale
 	// del rectángulo y la tira, del alto justo del chip, le recortaba el filete de abajo.
-	fondo := ui.NuevaCaja(tema.Color("surface-raised", v), tema.Color("border-subtle", v), tema.Forma("radius-control"))
+	radio := tema.Forma("radius-control")
+	fondo := ui.NuevaCaja(tema.Color("surface-raised", v), tema.Color("border-subtle", v), radio)
 
 	var dib *iconos.Dibujo
 	if c.d != "" {
@@ -131,6 +113,7 @@ func (c *chipCategoria) CreateRenderer() fyne.WidgetRenderer {
 	}
 	r := &chipCategoriaRenderer{
 		c:      c,
+		aro:    ui.NuevoAro(radio, ui.SinHueco, v).Abierto(),
 		fondo:  fondo,
 		dibujo: dib,
 		lleno:  GlifoRelleno(EstrellaD, tamIconoChipCategoria, "on-primary", v),
@@ -138,13 +121,14 @@ func (c *chipCategoria) CreateRenderer() fyne.WidgetRenderer {
 		punto:  canvas.NewCircle(tema.Color("primary", v)),
 		texto:  ui.Texto(c.Texto, tallaChipCategoria, c.peso(), tema.Color("text-muted", v)),
 	}
-	r.objetos = append(fondo.Objetos(), r.dibujo.Objeto(), r.lleno.Objeto(), r.halo, r.punto, r.texto)
+	r.objetos = append(r.aro.Antes(fondo.Objetos()...), r.dibujo.Objeto(), r.lleno.Objeto(), r.halo, r.punto, r.texto)
 	r.Refresh()
 	return r
 }
 
 type chipCategoriaRenderer struct {
 	c       *chipCategoria
+	aro     *ui.Aro
 	fondo   *ui.Caja
 	dibujo  *iconos.Dibujo
 	lleno   *iconos.Dibujo // la estrella de «Destacados» cuando filtra
@@ -161,6 +145,8 @@ func (r *chipCategoriaRenderer) Destroy()                     {}
 func (r *chipCategoriaRenderer) Layout(t fyne.Size) {
 	r.fondo.Redimensionar(t)
 	r.fondo.CambiarRadio(tema.Forma("radius-control"))
+	r.aro.CambiarRadio(tema.Forma("radius-control"))
+	r.aro.Colocar(t)
 	ix := padXChipCategoria
 	iy := (t.Height - tamIconoChipCategoria) / 2
 	r.dibujo.Colocar(ix, iy, tamIconoChipCategoria)
@@ -187,7 +173,7 @@ func (r *chipCategoriaRenderer) Refresh() {
 	} else {
 		r.fondo.Pintar(tema.Color("surface-raised", v), tema.Color("border-subtle", v))
 		tinta := "text-muted"
-		if c.encima || c.pulsado {
+		if c.Encima() {
 			tinta = "text"
 		}
 		r.texto.Color = tema.Color(tinta, v)
@@ -202,6 +188,8 @@ func (r *chipCategoriaRenderer) Refresh() {
 	r.punto.FillColor = tema.Color("primary", v)
 	verlo(r.halo, verPunto)
 	verlo(r.punto, verPunto)
+	r.aro.Pintar(v)
+	r.aro.Ver(c.Enfocado())
 	r.halo.Refresh()
 	r.punto.Refresh()
 	r.texto.Refresh()
@@ -210,44 +198,30 @@ func (r *chipCategoriaRenderer) Refresh() {
 
 // pildoraNoLeidos es la píldora flotante izquierda «No leídos [99+]» del muelle móvil.
 type pildoraNoLeidos struct {
-	widget.BaseWidget
+	ui.Pulsable
 
 	Texto    string
 	NoLeidos int
-	Activo   bool
-	AlPulsar func()
-
-	encima  bool
-	pulsado bool
+	// Cuantos es NoLeidos dicho entero («128 sin leer»): la insignia se queda en «99+».
+	Cuantos string
+	Activo  bool
 }
 
-var (
-	_ fyne.Widget       = (*pildoraNoLeidos)(nil)
-	_ fyne.Tappable     = (*pildoraNoLeidos)(nil)
-	_ desktop.Hoverable = (*pildoraNoLeidos)(nil)
-	_ fyne.Accessible   = (*pildoraNoLeidos)(nil)
-)
+var _ fyne.Widget = (*pildoraNoLeidos)(nil)
 
 func nuevaPildoraNoLeidos(texto string, alPulsar func()) *pildoraNoLeidos {
-	p := &pildoraNoLeidos{Texto: texto, AlPulsar: alPulsar}
+	p := &pildoraNoLeidos{Texto: texto}
+	p.AlPulsar = alPulsar
 	p.ExtendBaseWidget(p)
 	return p
 }
 
-func (p *pildoraNoLeidos) AccessibilityLabel() string { return p.Texto }
-func (p *pildoraNoLeidos) AccessibilityRole() fyne.AccessibleRole {
-	return fyne.AccessibleRoleButton
-}
-
-func (p *pildoraNoLeidos) Tapped(*fyne.PointEvent) {
-	if p.AlPulsar != nil {
-		p.AlPulsar()
+func (p *pildoraNoLeidos) AccessibilityLabel() string {
+	if p.NoLeidos > 0 && p.Cuantos != "" {
+		return p.Texto + ". " + p.Cuantos
 	}
+	return p.Texto
 }
-
-func (p *pildoraNoLeidos) MouseIn(*desktop.MouseEvent)    { p.encima = true; p.Refresh() }
-func (p *pildoraNoLeidos) MouseMoved(*desktop.MouseEvent) {}
-func (p *pildoraNoLeidos) MouseOut()                      { p.encima = false; p.Refresh() }
 
 func (p *pildoraNoLeidos) anchoInsignia() float32 {
 	if p.NoLeidos <= 0 {
@@ -259,10 +233,9 @@ func (p *pildoraNoLeidos) anchoInsignia() float32 {
 
 func (p *pildoraNoLeidos) MinSize() fyne.Size {
 	p.ExtendBaseWidget(p)
-	wTexto := ui.Medir(p.Texto, tallaPildoraNoLeidos, ui.SemiNegrita).Width
-	ancho := 16 + wTexto + 16
+	ancho := izqPildoraNoLeidos + ui.Medir(p.Texto, tallaPildoraNoLeidos, ui.Medio).Width + derPildoraNoLeidos
 	if wBadge := p.anchoInsignia(); wBadge > 0 {
-		ancho = 16 + wTexto + 10 + wBadge + 10
+		ancho += huecoDockMovil + wBadge
 	}
 	return fyne.NewSize(ancho, ladoBotonFlotanteMovil)
 }
@@ -277,19 +250,21 @@ func (p *pildoraNoLeidos) CreateRenderer() fyne.WidgetRenderer {
 	insignia.CornerRadius = altoInsigniaNoLeidos / 2
 	r := &pildoraNoLeidosRenderer{
 		p:        p,
+		aro:      ui.NuevoAro(ladoBotonFlotanteMovil/2, ui.SinHueco, v).Abierto(),
 		sombra:   ui.NuevaSombra(tema.SombraLG, ladoBotonFlotanteMovil/2),
 		fondo:    fondo,
-		texto:    ui.Texto(p.Texto, tallaPildoraNoLeidos, ui.SemiNegrita, tema.Color("text", v)),
+		texto:    ui.Texto(p.Texto, tallaPildoraNoLeidos, ui.Medio, tema.Color("text", v)),
 		insignia: insignia,
 		numero:   ui.Texto("", tallaInsigniaDock, ui.SemiNegrita, tema.Color("on-primary", v)),
 	}
-	r.objetos = []fyne.CanvasObject{r.sombra.Objeto(), r.fondo, r.texto, r.insignia, r.numero}
+	r.objetos = append([]fyne.CanvasObject{r.sombra.Objeto()}, r.aro.Antes(r.fondo, r.texto, r.insignia, r.numero)...)
 	r.Refresh()
 	return r
 }
 
 type pildoraNoLeidosRenderer struct {
 	p        *pildoraNoLeidos
+	aro      *ui.Aro
 	sombra   *ui.Sombra
 	fondo    *canvas.Rectangle
 	texto    *canvas.Text
@@ -307,15 +282,16 @@ func (r *pildoraNoLeidosRenderer) Layout(t fyne.Size) {
 	r.sombra.Ajustar(fyne.NewPos(0, 0), t, v)
 	r.fondo.Resize(t)
 	r.fondo.CornerRadius = t.Height / 2
+	r.aro.Colocar(t)
 	wBadge := r.p.anchoInsignia()
-	maxTexto := t.Width - 32
+	maxTexto := t.Width - izqPildoraNoLeidos - derPildoraNoLeidos
 	if wBadge > 0 {
-		maxTexto = t.Width - 16 - 10 - wBadge - 10
+		maxTexto -= huecoDockMovil + wBadge
 	}
-	wTexto := ui.Truncar(r.texto, r.p.Texto, tallaPildoraNoLeidos, ui.SemiNegrita, max(maxTexto, 0))
-	ui.ColocarTexto(r.texto, tallaPildoraNoLeidos, 16, (t.Height-tallaPildoraNoLeidos.Linea)/2)
+	wTexto := ui.Truncar(r.texto, r.p.Texto, tallaPildoraNoLeidos, ui.Medio, max(maxTexto, 0))
+	ui.ColocarTexto(r.texto, tallaPildoraNoLeidos, izqPildoraNoLeidos, (t.Height-tallaPildoraNoLeidos.Linea)/2)
 	if wBadge > 0 {
-		bx := 16 + wTexto + 10
+		bx := izqPildoraNoLeidos + wTexto + huecoDockMovil
 		by := (t.Height - altoInsigniaNoLeidos) / 2
 		r.insignia.Move(fyne.NewPos(bx, by))
 		r.insignia.Resize(fyne.NewSize(wBadge, altoInsigniaNoLeidos))
@@ -338,7 +314,7 @@ func (r *pildoraNoLeidosRenderer) Refresh() {
 		r.insignia.FillColor = tema.Color("on-primary", v)
 		r.numero.Color = tema.Color("primary", v)
 	} else {
-		r.fondo.FillColor = colorSuperficieFlotante(v, p.pulsado, p.encima)
+		r.fondo.FillColor = colorSuperficieFlotante(v, p.Pulsado(), p.Encima())
 		r.fondo.StrokeColor = colorBordeFlotante(v)
 		r.texto.Color = tema.Color("text", v)
 		r.insignia.FillColor = tema.Color("primary", v)
@@ -348,6 +324,8 @@ func (r *pildoraNoLeidosRenderer) Refresh() {
 	hay := p.NoLeidos > 0
 	verlo(r.insignia, hay)
 	verlo(r.numero, hay)
+	r.aro.Pintar(v)
+	r.aro.Ver(p.Enfocado())
 	r.fondo.Refresh()
 	r.insignia.Refresh()
 	r.texto.Refresh()
@@ -358,50 +336,27 @@ func (r *pildoraNoLeidosRenderer) Refresh() {
 // botonFlotanteCircular es cada uno de los dos botones redondos flotantes a la derecha
 // del muelle inferior móvil: buscar (lupa) y redactar (cuadro con lápiz).
 type botonFlotanteCircular struct {
-	widget.BaseWidget
+	ui.Pulsable
 
-	Rotulo   string
-	AlPulsar func()
-
-	d       string
-	ico     iconos.Icono
-	encima  bool
-	pulsado bool
+	d   string
+	ico iconos.Icono
 }
 
-var (
-	_ fyne.Widget       = (*botonFlotanteCircular)(nil)
-	_ fyne.Tappable     = (*botonFlotanteCircular)(nil)
-	_ desktop.Hoverable = (*botonFlotanteCircular)(nil)
-	_ fyne.Accessible   = (*botonFlotanteCircular)(nil)
-)
+var _ fyne.Widget = (*botonFlotanteCircular)(nil)
 
 func nuevoBotonFlotanteGlifo(rotulo, d string, alPulsar func()) *botonFlotanteCircular {
-	b := &botonFlotanteCircular{Rotulo: rotulo, d: d, AlPulsar: alPulsar}
+	b := &botonFlotanteCircular{d: d}
+	b.Nombre, b.AlPulsar = rotulo, alPulsar
 	b.ExtendBaseWidget(b)
 	return b
 }
 
 func nuevoBotonFlotanteIcono(rotulo string, ico iconos.Icono, alPulsar func()) *botonFlotanteCircular {
-	b := &botonFlotanteCircular{Rotulo: rotulo, ico: ico, AlPulsar: alPulsar}
+	b := &botonFlotanteCircular{ico: ico}
+	b.Nombre, b.AlPulsar = rotulo, alPulsar
 	b.ExtendBaseWidget(b)
 	return b
 }
-
-func (b *botonFlotanteCircular) AccessibilityLabel() string { return b.Rotulo }
-func (b *botonFlotanteCircular) AccessibilityRole() fyne.AccessibleRole {
-	return fyne.AccessibleRoleButton
-}
-
-func (b *botonFlotanteCircular) Tapped(*fyne.PointEvent) {
-	if b.AlPulsar != nil {
-		b.AlPulsar()
-	}
-}
-
-func (b *botonFlotanteCircular) MouseIn(*desktop.MouseEvent)    { b.encima = true; b.Refresh() }
-func (b *botonFlotanteCircular) MouseMoved(*desktop.MouseEvent) {}
-func (b *botonFlotanteCircular) MouseOut()                      { b.encima = false; b.Refresh() }
 
 func (b *botonFlotanteCircular) MinSize() fyne.Size {
 	b.ExtendBaseWidget(b)
@@ -421,19 +376,20 @@ func (b *botonFlotanteCircular) CreateRenderer() fyne.WidgetRenderer {
 		dib = iconos.Trazo(b.ico, tamIconoDockMovil, "text", v)
 	}
 	r := &botonFlotanteCircularRenderer{
-		b:       b,
-		sombra:  ui.NuevaSombra(tema.SombraLG, ladoBotonFlotanteMovil/2),
-		fondo:   fondo,
-		dibujo:  dib,
-		objetos: []fyne.CanvasObject{nil, fondo, dib.Objeto()},
+		b:      b,
+		aro:    ui.NuevoAro(ladoBotonFlotanteMovil/2, ui.SinHueco, v).Abierto(),
+		sombra: ui.NuevaSombra(tema.SombraLG, ladoBotonFlotanteMovil/2),
+		fondo:  fondo,
+		dibujo: dib,
 	}
-	r.objetos[0] = r.sombra.Objeto()
+	r.objetos = append([]fyne.CanvasObject{r.sombra.Objeto()}, r.aro.Antes(fondo, dib.Objeto())...)
 	r.Refresh()
 	return r
 }
 
 type botonFlotanteCircularRenderer struct {
 	b       *botonFlotanteCircular
+	aro     *ui.Aro
 	sombra  *ui.Sombra
 	fondo   *canvas.Rectangle
 	dibujo  *iconos.Dibujo
@@ -449,15 +405,18 @@ func (r *botonFlotanteCircularRenderer) Layout(t fyne.Size) {
 	r.sombra.Ajustar(fyne.NewPos(0, 0), t, v)
 	r.fondo.Resize(t)
 	r.fondo.CornerRadius = t.Height / 2
+	r.aro.Colocar(t)
 	r.dibujo.Colocar((t.Width-tamIconoDockMovil)/2, (t.Height-tamIconoDockMovil)/2, tamIconoDockMovil)
 }
 
 func (r *botonFlotanteCircularRenderer) Refresh() {
 	b := r.b
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r.fondo.FillColor = colorSuperficieFlotante(v, b.pulsado, b.encima)
+	r.fondo.FillColor = colorSuperficieFlotante(v, b.Pulsado(), b.Encima())
 	r.fondo.StrokeColor = colorBordeFlotante(v)
 	r.dibujo.Tenir("text", v)
+	r.aro.Pintar(v)
+	r.aro.Ver(b.Enfocado())
 	r.fondo.Refresh()
 	r.Layout(b.Size())
 }
@@ -479,7 +438,7 @@ func (*capaFlotanteMail) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.Ne
 
 func (c *capaFlotanteMail) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 	movil := t.Width > 0 && t.Width < ui.Estrecho
-	m, canto := c.fab.MinSize(), ui.MargenFlotanteEn(t.Width)
+	m, canto := c.fab.MinSize(), ui.MargenBotonFlotante
 	fab := fyne.NewPos(t.Width-canto-m.Width, t.Height-canto-m.Height)
 	c.p.colocarMinimizado(t, movil, fab.X, fab.Y+m.Height/2)
 	if !movil {

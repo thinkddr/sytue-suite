@@ -51,6 +51,7 @@ func nuevoPieLista(corto, largo, cargarMas string, alPulsar func()) *pieLista {
 		cargarMas: cargarMas,
 	}
 	p.rueda.Rotulo = largo
+	ui.DejarSubirTeclas(p.boton)
 	p.ExtendBaseWidget(p)
 	return p
 }

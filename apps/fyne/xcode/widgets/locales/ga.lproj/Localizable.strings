@@ -27,10 +27,16 @@
 "widgets.recent" = "Le déanaí";
 "widgets.albums" = "Albaim";
 "widgets.noEventsToday" = "Níl aon rud ar an gclár inniu.";
+"widgets.noUpcoming" = "Gan imeachtaí le teacht";
+"widgets.events" = "Imeachtaí an lae inniu";
+"widgets.withEvents" = "Tá imeachtaí ann";
+"widgets.toSign" = "Le síniú";
 "widgets.greetingMorning" = "Maidin mhaith";
 "widgets.greetingAfternoon" = "Tráthnóna maith";
 "widgets.greetingEvening" = "Oíche mhaith";
 "widgets.complete" = "Críochnaigh";
+"widgets.sampleMeeting" = "Cruinniú foirne";
+"widgets.sampleLunch" = "Lón";
 "app.bases.description" = "Táblaí gaolmhara comhoibritheacha";
 "app.sheets.description" = "Scarbhileoga";
 "app.calendar.description" = "Imeachtaí, meabhrúcháin agus cuirí";
@@ -47,7 +53,6 @@
 "app.photos.description" = "Grianghraif, albaim agus eagarthóireacht";
 "app.rooms.description" = "Cainéil, teachtaireachtaí agus glaonna";
 "dataflow.item.files" = "Comhaid";
-"dataflow.item.events" = "Féilire";
 "dataflow.item.documents" = "Doiciméid";
 "dataflow.item.contacts" = "Teagmhálaithe";
 "widgets.updatedAgo" = "Nuashonraithe %@";

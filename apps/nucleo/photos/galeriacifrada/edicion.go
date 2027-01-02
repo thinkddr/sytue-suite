@@ -9,13 +9,17 @@ import (
 	"errors"
 	"fmt"
 	"image/jpeg"
+	"path"
 	"slices"
+	"strings"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/drive"
 	"git.sytue.eu/sytue/one/apps/nucleo/miniatura"
 	"git.sytue.eu/sytue/one/apps/nucleo/photos/exif"
 	"git.sytue.eu/sytue/one/apps/nucleo/photos/model"
 	"git.sytue.eu/sytue/one/apps/nucleo/photos/render"
+	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
 // # Editar y los álbumes
@@ -111,6 +115,46 @@ func (g *Galeria) Editar(ctx context.Context, foto Foto, receta model.Receta) (F
 	return g.GuardarEdicion(ctx, foto, editada, "image/jpeg")
 }
 
+// OtraCon guarda la foto con esa edición como otra de la galería, y no como una versión suya.
+func (g *Galeria) OtraCon(ctx context.Context, foto Foto, receta model.Receta) (api.File, error) {
+	if err := receta.Valida(); err != nil {
+		return api.File{}, err
+	}
+	if foto.Fichero.SizeBytes > render.MaxOriginal {
+		return api.File{}, miniatura.ErrMedioNoSoportado
+	}
+	carpeta, err := g.carpeta(ctx, "fotos", false)
+	if err != nil {
+		return api.File{}, err
+	}
+	if carpeta == "" {
+		return api.File{}, ErrSinFoto
+	}
+	editada, err := g.renderizar(ctx, foto.Fichero.ID, receta)
+	if err != nil {
+		return api.File{}, err
+	}
+	defer clear(editada)
+	_, hay, err := g.hijos(ctx, carpeta)
+	if err != nil {
+		return api.File{}, err
+	}
+	// Con el nombre de otra sería una versión nueva de ella.
+	suyo := foto.Fichero.Name
+	nombre := storage.FreeDriveName(strings.TrimSuffix(suyo, path.Ext(suyo))+".jpg", func(otro string) bool {
+		return slices.ContainsFunc(hay, func(f api.File) bool { return f.Name == otro })
+	})
+	subida, err := g.a.Upload(ctx, carpeta, nombre, "image/jpeg", bytes.NewReader(editada), int64(len(editada)))
+	if err != nil {
+		return api.File{}, err
+	}
+	indexada := subida
+	if tomada := foto.Entrada.Tomada; !tomada.IsZero() {
+		indexada.CreatedAt = tomada // la edición sale sin EXIF
+	}
+	return subida, g.Indexar(ctx, indexada, editada)
+}
+
 // renderizar descifra el original, aplica la orientación EXIF y la receta, y lo
 // codifica en JPEG con la calidad de exportar de Photos.
 func (g *Galeria) renderizar(ctx context.Context, id string, receta model.Receta) ([]byte, error) {
@@ -125,7 +169,7 @@ func (g *Galeria) renderizar(ctx context.Context, id string, receta model.Receta
 	}
 	defer clear(datos)
 	meta, _ := exif.Leer(datos) // sin EXIF no es un fallo
-	img, err := render.Imagen(ctx, datos, model.OrientacionDe(int(meta.Orientacion)), receta)
+	img, err := render.Imagen(g.conFotos(ctx), datos, model.OrientacionDe(int(meta.Orientacion)), receta)
 	if err != nil {
 		return nil, err
 	}
@@ -133,7 +177,36 @@ func (g *Galeria) renderizar(ctx context.Context, id string, receta model.Receta
 	if err := jpeg.Encode(&out, render.AplanarSobreBlanco(img), &jpeg.Options{Quality: render.CalidadExportacion}); err != nil {
 		return nil, fmt.Errorf("galeriacifrada: codificar edición: %w", err)
 	}
-	return out.Bytes(), ctx.Err()
+	con := render.ConPPP(out.Bytes(), receta.PPP())
+	if receta.PPP() > 0 {
+		clear(out.Bytes()) // los lleva una copia
+	}
+	return con, ctx.Err()
+}
+
+// conFotos deja pintar en una receta otras fotos de esta misma galería.
+func (g *Galeria) conFotos(ctx context.Context) context.Context {
+	return render.ConFotos(ctx, func(ctx context.Context, id string) (render.Original, error) {
+		datos, err := g.leerFichero(ctx, id, render.MaxOriginal)
+		switch {
+		case api.EsNoEncontrado(err), errors.Is(err, drive.ErrNotFound):
+			return render.Original{}, model.ErrNotFound
+		case errors.Is(err, ErrEntrada): // no cabe
+			return render.Original{}, model.ErrInvalidInput
+		case err != nil:
+			return render.Original{}, err
+		}
+		meta, _ := exif.Leer(datos)
+		// Con Cargar, quien pinta borra lo descifrado al acabar; hay que haberla leído ya para
+		// saber cómo está girada.
+		return render.Original{Orientacion: model.OrientacionDe(int(meta.Orientacion)), Cargar: func(ctx context.Context) ([]byte, error) {
+			if leidos := datos; leidos != nil {
+				datos = nil
+				return leidos, nil
+			}
+			return g.leerFichero(ctx, id, render.MaxOriginal)
+		}}, nil
+	})
 }
 
 // LeerOriginal descifra el original de una foto, en memoria, hasta `tope` bytes.

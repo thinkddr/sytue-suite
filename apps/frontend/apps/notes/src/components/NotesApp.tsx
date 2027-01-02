@@ -65,6 +65,7 @@ import {
 import { esCuentaPersonal, type SytueUser } from '@sytue/auth';
 import { MARCA_ORG, RE_SLUG_ORG, colorDeUsuario, rutaConOrg } from '@sytue/config';
 import { contiene, translate, type Locale } from '@sytue/i18n';
+import { useI18n } from '@sytue/i18n/preact';
 import type {
   Note,
   NoteInput,
@@ -79,6 +80,7 @@ import type {
 import { useT } from '../i18n/index.js';
 import {
   abrirContenidoNota,
+  lectorDeNotas,
   cifrarContenidoNota,
   migrarNotasCifradas,
   datosPublicos,
@@ -101,6 +103,7 @@ import {
   cuadernosFavoritos,
   type AccionesDeCuaderno,
 } from './NotebookTree.js';
+import { Revision } from './Revision.js';
 import { ArchivosDelCuaderno } from './ArchivosDelCuaderno.js';
 import { ReemplazarEnCuaderno } from './ReemplazarEnCuaderno.js';
 import { UnaDeVarias } from './UnaDeVarias.js';
@@ -156,7 +159,16 @@ import {
   estaProtegida,
 } from '../client/marcas.js';
 import { enlazarMenciones } from '../client/menciones.js';
+import { cifradoDisponible, type ClaveConBytes } from '../client/crypto.js';
+import { Llaves } from '../client/llaves.js';
 import { SinCifrar, duplicarCuaderno } from '../client/duplicar.js';
+import {
+  descifrarVolcadoCifrado,
+  importarVolcadoCifrado,
+  leerVolcadoCifrado,
+  type DatosImportacionCifrada,
+  type VolcadoCifrado,
+} from '../client/importarCifrado.js';
 import { conEstado } from '../client/tablero.js';
 import { textoParaCopiar } from '../client/copiarNota.js';
 import { notasRecordadas, rotuloRecordatorio } from '../client/recordatorios.js';
@@ -170,6 +182,7 @@ import {
   anotarReciente,
   anotarTablero,
   conBusqueda,
+  olvidarRama,
   guardarAutobloqueo,
   guardarBusquedas,
   guardarPlantillas,
@@ -209,6 +222,7 @@ import {
   diaSinConexion,
   encolar,
   esFalloDeRed,
+  olvidarNotas,
   guardarCuadernos,
   guardarNotas,
   leerCuadernos,
@@ -227,6 +241,7 @@ import {
   moverCuadernoA,
   type CambioCuaderno,
   type ColocacionCuaderno,
+  ramaDe,
 } from '../client/cuadernos.js';
 import { reponerFamilia } from '../client/arbol.js';
 
@@ -383,6 +398,8 @@ function NotesView({
   compartidaInicial,
 }: Props): JSX.Element {
   const t = useT(locale);
+  // Lo que dice igual toda la suite, del catálogo común.
+  const tc = useI18n().t;
   const toast = useToast();
   const { confirmar, dialogo: confirmacion } = useConfirm();
   const offline = useConnectivity() === 'offline';
@@ -480,8 +497,8 @@ function NotesView({
     niveles: readonly NivelCompartido[];
   } | null>(null);
 
-  // Cifrado: la clave del cuaderno abierto y los contenidos ya descifrados. Se
-  // pierden al cambiar de cuaderno y al recargar, que es lo que se pretende.
+  // Cifrado: la clave del cuaderno abierto y los contenidos ya descifrados. Viven solo
+  // mientras está abierto; quien recuerda la clave de una vez para otra es el llavero.
   const [claveGuardada, setClave] = useState<CryptoKey | null>(null);
   const [claroGuardado, setClaro] = useState<ClaroPorNota>({});
   const cryptoScope = JSON.stringify([
@@ -498,10 +515,34 @@ function NotesView({
   const claveRef = useRef(clave);
   claveRef.current = clave;
   const claro = useMemo<ClaroPorNota>(() => (clave ? claroGuardado : {}), [clave, claroGuardado]);
+  // De qué clave, y de las notas de qué cuaderno, es `claro`: hasta entonces la pantalla
+  // está cargando, y no enseñando un cuaderno cerrado que se abre un instante después.
+  const [claroDe, setClaroDe] = useState<{ key: CryptoKey; leido: string | null } | null>(null);
+  const [leerNota] = useState(lectorDeNotas);
+
+  // El llavero (client/llaves.ts): el cuaderno cifrado, ya buscado en este equipo o
+  // buscándose en la cuenta, por su `cryptoScope`.
+  const llaves = useMemo(() => new Llaves(user.id, user.tenant), [user.id, user.tenant]);
+  const cifradoActivo =
+    activo?.encrypted && activo.crypto ? { id: activo.id, crypto: activo.crypto } : null;
+  const [mirado, setMirado] = useState('');
+  const [buscando, setBuscando] = useState('');
+  const busqueda = useRef<AbortController | null>(null);
+  const dejarDeBuscar = () => {
+    busqueda.current?.abort();
+    setBuscando('');
+    setMirado(cryptoScope);
+  };
+  // La clave de un cuaderno recién cifrado, importado o duplicado, hasta que se abre.
+  const recien = useRef<{ salt: string; key: CryptoKey } | null>(null);
+  // El cuaderno que se abrió por su candado: si el llavero no puede, se pide la contraseña.
+  const porCandado = useRef<string | null>(null);
+
   const [migracion, setMigracion] = useState<{
     key: CryptoKey;
     scope: string;
-    estado: 'pending' | 'done' | 'failed';
+    /** `checking`: mirando si hay algo que cifrar. Casi nunca, y no se anuncia. */
+    estado: 'checking' | 'pending' | 'done' | 'failed';
   } | null>(null);
   const migracionAbort = useRef<AbortController | null>(null);
   useEffect(
@@ -569,6 +610,13 @@ function NotesView({
     notebook: Notebook;
     notas: Note[];
     descartadas: number;
+    cifrado?: DatosImportacionCifrada;
+  } | null>(null);
+  const [volcadoCifradoPendiente, setVolcadoCifradoPendiente] = useState<{
+    volcado: Uint8Array<ArrayBuffer>;
+    nombre: string;
+    archivo: VolcadoCifrado;
+    generacion: number;
   } | null>(null);
   const [importacionIncierta, setImportacionIncierta] = useState<{
     vista: NonNullable<typeof vistaPrevia>;
@@ -613,6 +661,12 @@ function NotesView({
   const [cuadernoLeido, setCuadernoLeido] = useState<string | null>(null);
 
   const bloqueado = Boolean(activo?.encrypted && !clave);
+  const abriendo =
+    cifradoActivo !== null &&
+    cifradoDisponible() &&
+    (clave ? claroDe?.key !== clave || claroDe.leido !== cuadernoLeido : mirado !== cryptoScope);
+  /** Las notas aún no se pueden enseñar: no han llegado, o se están abriendo. */
+  const cargando = cargandoNotas || abriendo;
 
   // --- Captura sin conexión -------------------------------------------------
 
@@ -651,21 +705,21 @@ function NotesView({
 
   // --- Carga ---------------------------------------------------------------
 
+  const eliminados = useRef(new Set<string>());
   const cargarArbol = useCallback(async () => {
     setCargandoArbol(true);
     try {
       // Sin red, la última lista que llegó: es lo que permite leer sin conexión.
-      const lista = await api.listNotebooks().then(
-        (l) => {
-          void guardarCuadernos(almacen, l).catch(() => undefined);
-          return l;
-        },
+      const recibida = await api.listNotebooks().then(
+        (l) => l,
         async (err: unknown) => {
           const guardada = await leerCuadernos(almacen).catch(() => null);
           if (!guardada) throw err;
           return guardada;
         },
       );
+      const lista = recibida.filter((n) => !eliminados.current.has(n.id));
+      void guardarCuadernos(almacen, lista).catch(() => undefined);
       setNotebooks(lista);
       // Aquí y no al empezar: mientras se reintenta, el carril sigue diciendo qué pasa.
       setErrorArbol(false);
@@ -720,8 +774,8 @@ function NotesView({
     api
       .listNotes(id)
       .then((n) => {
+        if (!vivo || eliminados.current.has(id)) return;
         void guardarNotas(almacen, id, n).catch(() => undefined);
-        if (!vivo) return;
         setNotes(n);
         setCuadernoLeido(id);
       })
@@ -753,27 +807,68 @@ function NotesView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hayNotas]);
 
+  // El cuaderno cifrado se abre solo si el llavero tiene su clave. Va detrás del efecto que
+  // suelta la clave del cuaderno anterior, y a la vez que se piden las notas.
+  useEffect(() => {
+    if (!cifradoActivo || claveRef.current) return;
+    const scope = cryptoScope;
+    const control = new AbortController();
+    busqueda.current = control;
+    const abrirCon = (key: CryptoKey) => {
+      porCandado.current = null;
+      claveScope.current = scope;
+      setClave(key);
+      setPidiendoClave(false);
+    };
+    if (recien.current?.salt === cifradoActivo.crypto.salt) {
+      abrirCon(recien.current.key);
+      recien.current = null;
+      setMirado(scope);
+      return;
+    }
+    void (async () => {
+      const aqui = await llaves.delEquipo(cifradoActivo);
+      if (control.signal.aborted) return;
+      let key = aqui.key;
+      setMirado(scope);
+      if (aqui.preguntar) {
+        setBuscando(scope);
+        key = await llaves.deLaCuenta(cifradoActivo, control.signal);
+        if (control.signal.aborted) return;
+        setBuscando('');
+      }
+      if (key) abrirCon(key);
+      else if (porCandado.current === cifradoActivo.id) setPidiendoClave(true);
+      porCandado.current = null;
+    })();
+    return () => control.abort();
+    // `cryptoScope` es el cuaderno con su cifrado: otro objeto con lo mismo no busca otra vez.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cryptoScope, llaves]);
+
   // La vista descifrada solo vive en memoria. El original del servidor se
   // conserva intacto hasta que el CAS confirma su migración completa.
   useEffect(() => {
     if (!clave) return;
     let vivo = true;
     const scope = cryptoScope;
-    void (async () => {
-      const salida: ClaroPorNota = {};
-      for (const n of notes) {
-        try {
-          salida[n.id] = (await abrirContenidoNota(clave, n)).claro;
-        } catch {
-          /* Un legado incompatible permanece cerrado y conservado. */
-        }
-      }
-      if (vivo && cryptoScopeRef.current === scope && claveRef.current === clave) setClaro(salida);
-    })();
+    void Promise.all(
+      notes.map((n) =>
+        leerNota(clave, n).then(
+          ({ claro: abierta }) => [n.id, abierta] as const,
+          // Un legado incompatible permanece cerrado y conservado.
+          () => null,
+        ),
+      ),
+    ).then((leidas) => {
+      if (!vivo || cryptoScopeRef.current !== scope || claveRef.current !== clave) return;
+      setClaro(Object.fromEntries(leidas.filter((l) => l !== null)));
+      setClaroDe({ key: clave, leido: cuadernoLeido });
+    });
     return () => {
       vivo = false;
     };
-  }, [clave, notes, cryptoScope]);
+  }, [clave, notes, cryptoScope, cuadernoLeido, leerNota]);
 
   useEffect(() => {
     if (!clave || !activo?.encrypted || !activo.crypto || activo.read_only || cargandoNotas) return;
@@ -784,19 +879,38 @@ function NotesView({
     migracionAbort.current = controller;
     const current = () =>
       !controller.signal.aborted && cryptoScopeRef.current === scope && claveRef.current === clave;
-    setMigracion({ key: clave, scope, estado: 'pending' });
-    void migrarNotasCifradas(clave, params, {
-      current,
-      list: async () => {
-        const lista = await api.listNotes(id, controller.signal);
-        if (current()) setNotes(lista);
-        return lista;
-      },
-      save: (noteId, input) => api.migrateEncryptedContent(noteId, input, controller.signal),
-      accept: (n) => {
-        if (current()) setNotes((prev) => prev.map((old) => (old.id === n.id ? n : old)));
-      },
-    })
+    setMigracion({ key: clave, scope, estado: 'checking' });
+    // Con las notas recién leídas basta para saber si hay algo que cifrar. Solo si lo hay
+    // se piden otra vez: antes se leía y se descifraba dos veces cada cuaderno al abrirlo.
+    const alDia =
+      cuadernoLeido === id
+        ? Promise.all(
+            notes.map((n) =>
+              leerNota(clave, n).then(
+                ({ claro: abierta, migrar }) =>
+                  !migrar && abierta.links_json === undefined && !n.links?.length,
+                () => false,
+              ),
+            ),
+          ).then((listas) => listas.every(Boolean))
+        : Promise.resolve(false);
+    void alDia
+      .then((nadaQueHacer) => {
+        if (nadaQueHacer || !current()) return;
+        setMigracion({ key: clave, scope, estado: 'pending' });
+        return migrarNotasCifradas(clave, params, {
+          current,
+          list: async () => {
+            const lista = await api.listNotes(id, controller.signal);
+            if (current()) setNotes(lista);
+            return lista;
+          },
+          save: (noteId, input) => api.migrateEncryptedContent(noteId, input, controller.signal),
+          accept: (n) => {
+            if (current()) setNotes((prev) => prev.map((old) => (old.id === n.id ? n : old)));
+          },
+        });
+      })
       .then(() => {
         if (current()) setMigracion({ key: clave, scope, estado: 'done' });
       })
@@ -810,7 +924,7 @@ function NotesView({
     };
     // Una nueva respuesta de notas no debe repetir un POST incierto.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clave, cryptoScope, cargandoNotas]);
+  }, [clave, cryptoScope, cargandoNotas, cuadernoLeido]);
 
   // --- Escrituras ----------------------------------------------------------
 
@@ -1747,6 +1861,15 @@ function NotesView({
         mio ? (nb.parent_id ?? null) : null,
         api,
       );
+      if (nb.crypto && r.cuaderno.crypto) {
+        // La copia lleva la misma contraseña: se abre con lo que ya se sabe.
+        if (claveRef.current && cifradoActivo?.id === nb.id)
+          recien.current = { salt: r.cuaderno.crypto.salt, key: claveRef.current };
+        void llaves.copiar(
+          { id: nb.id, crypto: nb.crypto },
+          { id: r.cuaderno.id, crypto: r.cuaderno.crypto },
+        );
+      }
       await cargarArbol();
       setActivo(r.cuaderno);
       setVista('notebook');
@@ -1811,6 +1934,11 @@ function NotesView({
           generacionVistaPrevia.current !== generacion
         )
           return;
+        const archivoCifrado = leerVolcadoCifrado(volcado, nombre);
+        if (archivoCifrado) {
+          setVolcadoCifradoPendiente({ volcado, nombre, archivo: archivoCifrado, generacion });
+          return;
+        }
         const vista = await api.previsualizarVolcado(volcado, nombre);
         if (
           importacionVigente.current &&
@@ -1849,12 +1977,21 @@ function NotesView({
     setImportando(true);
     setVistaPrevia(null);
     try {
-      const r = await api.importarVolcado(vp.volcado, vp.nombre);
+      const r = vp.cifrado
+        ? await importarVolcadoCifrado(vp.cifrado, api)
+        : await api.importarVolcado(vp.volcado, vp.nombre);
       if (!importacionVigente.current) return;
       importacionInciertaRef.current = null;
       setImportacionIncierta(null);
       await cargarArbol();
       if (!importacionVigente.current) return;
+      if (vp.cifrado && r.notebook.crypto) {
+        // Su contraseña se acaba de escribir para importarlo.
+        const { claveDestino, bytesDestino } = vp.cifrado;
+        recien.current = { salt: r.notebook.crypto.salt, key: claveDestino };
+        if (bytesDestino)
+          void llaves.recordar({ id: r.notebook.id, crypto: r.notebook.crypto }, bytesDestino);
+      }
       setActivo(r.notebook);
       setVista('notebook');
       // Lo descartado se dice SIEMPRE que lo haya: una importación que se come
@@ -1884,15 +2021,26 @@ function NotesView({
       importacionEnCurso.current = false;
       if (importacionVigente.current) setImportando(false);
     }
-  }, [vistaPrevia, cargarArbol, toast, t]);
+  }, [vistaPrevia, cargarArbol, llaves, toast, t]);
 
   const guardarCuaderno = useCallback(
-    async (input: NotebookInput) => {
+    async (input: NotebookInput, claveNueva?: ClaveConBytes) => {
       try {
-        const nb = ajustes?.nb
-          ? await api.updateNotebook(ajustes.nb.id, input)
+        const previo = ajustes?.nb ?? null;
+        const nb = previo
+          ? await api.updateNotebook(previo.id, input)
           : await api.createNotebook(input);
-        setAjustes(null);
+        if (claveNueva && nb.crypto) {
+          recien.current = { salt: nb.crypto.salt, key: claveNueva.key };
+          void llaves.recordar({ id: nb.id, crypto: nb.crypto }, claveNueva.bytes);
+        }
+        // Al publicar un cuaderno (o crear uno ya público), el diálogo sigue
+        // abierto con el token recién acuñado para copiar el enlace sin reabrirlo.
+        const recienPublicado =
+          nb.visibility === 'public' &&
+          Boolean(nb.public_token) &&
+          (!previo || previo.visibility !== 'public' || !previo.public_token);
+        setAjustes(recienPublicado ? { nb } : null);
         await cargarArbol();
         setActivo(nb);
       } catch (err) {
@@ -1905,7 +2053,7 @@ function NotesView({
         });
       }
     },
-    [ajustes, cargarArbol, toast, t],
+    [ajustes, cargarArbol, llaves, toast, t],
   );
 
   // --- La barra de direcciones converge a la canónica (ADR 0056) -----------
@@ -2895,10 +3043,15 @@ function NotesView({
   /** «Bloquear ahora», desde la barra, desde el árbol o por inactividad. */
   const bloquear = () => {
     migracionAbort.current?.abort();
+    dejarDeBuscar();
+    if (cifradoActivo) void llaves.bloquear(cifradoActivo);
     claveRef.current = null;
     historial.current = new Historial();
     setClave(null);
     setClaro({});
+    // También sueltan la clave, y con ella lo que se leyó con ella.
+    setClaroDe(null);
+    setMigracion(null);
     // Lo que tenía a la vista texto de sus notas se cierra con él.
     setDialogo(null);
     setConcentrado(false);
@@ -2913,8 +3066,105 @@ function NotesView({
     setActivo(nb);
     setVista('notebook');
   };
+  const borrando = useRef(false);
+  const borrarCuaderno = async (nb: Notebook) => {
+    if (borrando.current || offline || !user.id || user.id !== nb.owner_sub || nb.read_only) return;
+    borrando.current = true;
+    try {
+      const ids = ramaDe(notebooks, nb.id);
+      if (
+        activo &&
+        ids.has(activo.id) &&
+        (conflicto || loteOcupado || importando || !(await asentar()))
+      ) {
+        toast.notify({ tone: 'warning', title: t('note.saveFailed') });
+        return;
+      }
+      const rama = notebooks.filter((n) => ids.has(n.id));
+      const title = nb.title || t('notebook.untitled');
+      const count = rama.reduce(
+        (total, n) => total + (n.id === cuadernoLeido ? notes.length : n.note_count),
+        0,
+      );
+      const detalle = [
+        t('notebook.deleteConfirm', { title }),
+        t('quickOpen.notebooks') + ' · ' + ids.size,
+        t('notebook.notes', { count }),
+      ];
+      const hijos = rama.filter((n) => n.id !== nb.id);
+      if (hijos.length)
+        detalle.push(
+          hijos
+            .slice(0, 4)
+            .map((n) => n.title || t('notebook.untitled'))
+            .join(', ') + (hijos.length > 4 ? '…' : ''),
+        );
+      if (rama.some((n) => n.encrypted)) detalle.push(t('move.encrypted'));
+      if (
+        cola.some((c) =>
+          c.notebook_id
+            ? ids.has(c.notebook_id)
+            : c.date && rama.some((n) => n.daily_date === c.date),
+        ) ||
+        rama.some((n) => captureDraftsRef.current.get(n.id)?.trim()) ||
+        (activo && ids.has(activo.id) && borradorCifrado.current)
+      ) {
+        toast.notify({ tone: 'warning', title: t('capture.pending') });
+        return;
+      }
+      if (
+        !(await confirmar({
+          titulo: t('notebook.delete'),
+          mensaje: detalle.join(' · '),
+          confirmLabel: t('common.delete'),
+          tone: 'danger',
+        }))
+      )
+        return;
+      await api.deleteNotebook(nb.id);
+      for (const n of rama)
+        if (n.encrypted && n.crypto) void llaves.bloquear({ id: n.id, crypto: n.crypto });
+      for (const id of ids) {
+        eliminados.current.add(id);
+        void olvidarNotas(almacen, id).catch(() => undefined);
+      }
+      const datos = olvidarRama(almacen, ids);
+      setRecientes(datos.recientes);
+      setFavoritos(datos.favoritos);
+      setPlantillas(datos.plantillas);
+      setTableros(datos.tableros);
+      setOrdenes(datos.ordenes);
+      const quedan = notebooks.filter((n) => !ids.has(n.id));
+      setNotebooks((prev) => prev.filter((n) => !ids.has(n.id)));
+      void guardarCuadernos(almacen, quedan).catch(() => undefined);
+      setAjustes((prev) => (prev?.nb && ids.has(prev.nb.id) ? null : prev));
+      const visibles = cuadernosEnArbol(quedan);
+      setActivo((prev) =>
+        prev && ids.has(prev.id)
+          ? (visibles.find((n) => n.id === nb.parent_id) ?? visibles[0] ?? null)
+          : prev,
+      );
+      toast.notify({ tone: 'success', title: t('notebook.deleted', { title }) });
+      await cargarArbol();
+    } catch (err) {
+      toast.notify({
+        tone: 'danger',
+        title:
+          err instanceof api.NotesApiError && err.code === 'notebook_owner_only'
+            ? t('notebook.ownerOnly')
+            : t('note.saveFailed'),
+      });
+    } finally {
+      borrando.current = false;
+    }
+  };
+  const eliminar = (nb: Notebook) =>
+    !offline && !migrando && !nb.read_only && user.id && user.id === nb.owner_sub
+      ? () => void borrarCuaderno(nb)
+      : undefined;
   /** Lo que ofrece el «…» de un cuaderno en el carril, en el árbol y en «Favoritos». */
   const accionesDeCuaderno: AccionesDeCuaderno = {
+    eliminar,
     onSettings: (nb) => setAjustes({ nb }),
     onNewChild: (nb) => setAjustes({ nb: null, parentId: nb.id }),
     ...(offline || duplicando
@@ -3075,8 +3325,10 @@ function NotesView({
               onSelect={irACuaderno}
               {...accionesDeCuaderno}
               onUnlock={(nb) => {
+                // El de otro cuaderno lo abre: el llavero puede tener ya su clave.
+                if (nb.id === activo?.id) setPidiendoClave(true);
+                else porCandado.current = nb.id;
                 setActivo(nb);
-                setPidiendoClave(true);
               }}
               onLock={bloquear}
               onSelectNota={setSeleccionada}
@@ -3829,6 +4081,7 @@ function NotesView({
         onOrden={cambiarOrden}
         onNueva={() => void crearNota('text')}
         onAjustes={() => setAjustes({ nb: activo })}
+        onBorrarCuaderno={eliminar(activo)}
         {...(!offline && !reordenandoCuadernos && puedeMoverCuaderno(activo)
           ? { onMoverCuaderno: () => setCuadernoAMover(activo) }
           : {})}
@@ -3914,9 +4167,14 @@ function NotesView({
           </Button>
         </div>
       ) : null}
-      {migrando ? (
+      {bloqueado && buscando === cryptoScope ? (
         <p role="status" class="text-text-muted px-4 py-2 text-sm">
-          {t(migracion?.estado === 'failed' ? 'crypto.migrationFailed' : 'crypto.migrating')}
+          {tc('vault.gateOpeningBody')}
+        </p>
+      ) : null}
+      {migrando && (migracion?.estado === 'pending' || migracion?.estado === 'failed') ? (
+        <p role="status" class="text-text-muted px-4 py-2 text-sm">
+          {t(migracion.estado === 'failed' ? 'crypto.migrationFailed' : 'crypto.migrating')}
         </p>
       ) : null}
       {/* La topbar global la pinta la Sytue Shell: el AppShell ocupa el resto. */}
@@ -3937,7 +4195,7 @@ function NotesView({
                   t={t}
                   locale={locale}
                   notes={notasVisibles}
-                  cargando={cargandoNotas}
+                  cargando={cargando}
                   onReintentar={sinNotas ? () => setIntentoNotas((n) => n + 1) : undefined}
                   claro={claro}
                   bloqueado={bloqueado}
@@ -4054,7 +4312,7 @@ function NotesView({
                     t={t}
                     locale={locale}
                     notebook={activo}
-                    notes={cargandoNotas ? [] : notes}
+                    notes={cargando ? [] : notes}
                     initialDraft={
                       activo.encrypted ? '' : (captureDraftsRef.current.get(activo.id) ?? '')
                     }
@@ -4065,7 +4323,7 @@ function NotesView({
                       if (!activo.encrypted) captureDraftsRef.current.set(activo.id, text);
                       else borradorCifrado.current = text.trim() !== '';
                     }}
-                    disabled={activo.read_only === true || bloqueado || cargandoNotas || migrando}
+                    disabled={activo.read_only === true || bloqueado || cargando || migrando}
                     openingDay={openingDay}
                     pendientes={cola.filter((c) =>
                       c.notebook_id
@@ -4119,7 +4377,7 @@ function NotesView({
                     onFijar={(v) => void fijarElegidas(v)}
                     onEliminar={() => void eliminarElegidas()}
                   />
-                ) : etiquetaTablero && cargandoNotas ? (
+                ) : etiquetaTablero && cargando ? (
                   <EsqueletoCuaderno forma="tarjetas" />
                 ) : etiquetaTablero ? (
                   <TableroDeNotas
@@ -4151,7 +4409,7 @@ function NotesView({
                     }}
                     onNota={(n) => navegarA({ notebook: n.notebook_id, note: n.id })}
                   />
-                ) : enArbol && !notaSeleccionada && !(cargandoNotas && seleccionada) ? (
+                ) : enArbol && !notaSeleccionada && !(cargando && seleccionada) ? (
                   // Abierta desde un enlace o una tarea, la nota elegida aún no ha
                   // llegado: la hoja en gris (la carga del lienzo), no «elige una nota»
                   // para saltar a la nota un instante después. Como `lienzo.go`.
@@ -4194,7 +4452,7 @@ function NotesView({
                       cambiarOrden('manual');
                       reordenarNotas(cambios);
                     }}
-                    cargando={cargandoNotas}
+                    cargando={cargando}
                     onQuitarFiltro={enArbol ? undefined : quitarFiltro}
                     claro={claro}
                     bloqueado={bloqueado}
@@ -4478,6 +4736,28 @@ function NotesView({
         </div>
       </AppShell>
 
+      {dialogo === 'revision' && activo && !bloqueado && cuadernoLeido === activo.id ? (
+        <Revision
+          t={t}
+          locale={locale}
+          notas={notasEnClaro}
+          onAbrir={irANota}
+          onClose={() => setDialogo(null)}
+          onSeleccionar={
+            offline || migrando || activo.read_only
+              ? undefined
+              : (ids) => {
+                  setDialogo(null);
+                  setFiltro('');
+                  setFiltroEstado(null);
+                  setEnfoque('all');
+                  cambiarOcultarTerminadas(false);
+                  setVistaDiario('day');
+                  setMarcadas(ids);
+                }
+          }
+        />
+      ) : null}
       {dialogo === 'archivos' && activo && !bloqueado ? (
         <ArchivosDelCuaderno
           t={t}
@@ -4563,41 +4843,7 @@ function NotesView({
                 },
               }
             : {})}
-          {...(ajustes.nb && user.id !== '' && ajustes.nb.owner_sub === user.id
-            ? {
-                onDelete: () => {
-                  const nb = ajustes.nb!;
-                  void confirmar({
-                    titulo: t('notebook.delete'),
-                    mensaje: t('notebook.deleteConfirm', { title: nb.title }),
-                    confirmLabel: t('common.delete'),
-                    tone: 'danger',
-                  }).then(async (ok) => {
-                    if (!ok) return;
-                    try {
-                      await api.deleteNotebook(nb.id);
-                      setAjustes(null);
-                      setActivo(null);
-                      toast.notify({
-                        tone: 'success',
-                        title: t('notebook.deleted', {
-                          title: nb.title || t('notebook.untitled'),
-                        }),
-                      });
-                      await cargarArbol();
-                    } catch (err) {
-                      toast.notify({
-                        tone: 'danger',
-                        title:
-                          err instanceof api.NotesApiError && err.code === 'notebook_owner_only'
-                            ? t('notebook.ownerOnly')
-                            : t('note.saveFailed'),
-                      });
-                    }
-                  });
-                },
-              }
-            : {})}
+          {...(ajustes.nb && eliminar(ajustes.nb) ? { onDelete: eliminar(ajustes.nb)! } : {})}
         />
       ) : null}
 
@@ -4715,17 +4961,72 @@ function NotesView({
         }}
         t={t}
       />
-      {pidiendoClave && activo?.crypto ? (
+      {pidiendoClave && cifradoActivo ? (
         <PassphraseDialog
           t={t}
           modo="abrir"
-          params={activo.crypto}
+          params={cifradoActivo.crypto}
           onClose={() => setPidiendoClave(false)}
-          onKey={(key) => {
-            if (cryptoScopeRef.current !== cryptoScope) return;
+          onKey={(key, _params, _destino, bytes) => {
+            if (cryptoScopeRef.current !== cryptoScope) {
+              bytes.fill(0);
+              return;
+            }
+            dejarDeBuscar();
             claveScope.current = cryptoScope;
             setClave(key);
             setPidiendoClave(false);
+            void llaves.recordar(cifradoActivo, bytes);
+          }}
+        />
+      ) : null}
+      {volcadoCifradoPendiente ? (
+        <PassphraseDialog
+          t={t}
+          modo="abrir"
+          rekey
+          params={volcadoCifradoPendiente.archivo.crypto}
+          onClose={() => {
+            generacionVistaPrevia.current++;
+            setVolcadoCifradoPendiente(null);
+          }}
+          onKey={(claveOrigen, cryptoDestino, claveDestino, bytesDestino) => {
+            const pendiente = volcadoCifradoPendiente;
+            setVolcadoCifradoPendiente(null);
+            if (!cryptoDestino || !claveDestino) return;
+            void descifrarVolcadoCifrado(pendiente.archivo, claveOrigen).then(
+              (vista) => {
+                if (
+                  importacionVigente.current &&
+                  !importacionEnCurso.current &&
+                  !importacionInciertaRef.current &&
+                  generacionVistaPrevia.current === pendiente.generacion
+                ) {
+                  setVistaPrevia({
+                    volcado: pendiente.volcado,
+                    nombre: pendiente.nombre,
+                    notebook: vista.notebook,
+                    notas: vista.notasPreview,
+                    descartadas: vista.descartadas,
+                    cifrado: {
+                      archivo: pendiente.archivo,
+                      notas: vista.notasParaImportar,
+                      descartadasPrevias: vista.descartadas,
+                      claveDestino,
+                      cryptoDestino,
+                      bytesDestino,
+                    },
+                  });
+                }
+              },
+              () => {
+                if (
+                  importacionVigente.current &&
+                  generacionVistaPrevia.current === pendiente.generacion
+                )
+                  toast.notify({ tone: 'danger', title: t('import.failed') });
+              },
+            );
           }}
         />
       ) : null}
@@ -4946,7 +5247,7 @@ function NotesView({
 }
 
 /** Los diálogos que abre el «…» del cuaderno. */
-type DialogoDeCuaderno = 'archivos' | 'reemplazar' | 'tamano' | 'autobloqueo';
+type DialogoDeCuaderno = 'revision' | 'archivos' | 'reemplazar' | 'tamano' | 'autobloqueo';
 
 /** Barra del cuaderno: crear, filtrar, ajustes y candado. */
 function BarraDeCuaderno({
@@ -4962,6 +5263,7 @@ function BarraDeCuaderno({
   onFiltroEstado,
   onOrden,
   onNueva,
+  onBorrarCuaderno,
   onAjustes,
   onMoverCuaderno,
   compartir,
@@ -5000,6 +5302,7 @@ function BarraDeCuaderno({
   onFiltroEstado: (v: string | null) => void;
   onOrden: (v: Orden) => void;
   onNueva: () => void;
+  onBorrarCuaderno?: (() => void) | undefined;
   onAjustes: () => void;
   /** «Mover cuaderno a…»; sin él (solo lectura, sin red) no se ofrece. */
   onMoverCuaderno?: () => void;
@@ -5259,6 +5562,16 @@ function BarraDeCuaderno({
         <MenuItem
           onClick={() => {
             cerrar();
+            onDialogo('revision');
+          }}
+        >
+          {t('notebook.review')}
+        </MenuItem>
+      )}
+      {bloqueado ? null : (
+        <MenuItem
+          onClick={() => {
+            cerrar();
             onDialogo('archivos');
           }}
         >
@@ -5345,6 +5658,17 @@ function BarraDeCuaderno({
       >
         {t('notebook.settings')}
       </MenuItem>
+      {onBorrarCuaderno ? (
+        <MenuItem
+          danger
+          onClick={() => {
+            cerrar();
+            onBorrarCuaderno();
+          }}
+        >
+          {t('notebook.delete')}
+        </MenuItem>
+      ) : null}
       {/* La hoja de «?» (atajos-app.ts), también a la vista: quien no sabe que «?» la abre
           no la encuentra. Con el dedo no hay teclado al que enseñársela. */}
       {dedo ? null : (

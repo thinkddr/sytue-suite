@@ -1,16 +1,20 @@
 Pasakokite istoriją; skaidrė neatsilieka.
 
-• Pristatymų temos su jūsų organizacijos identitetu.
-• Pranešėjo rodinys su pastabomis ir kita skaidre.
-• Vaizdai, figūros, diagramos ir SmartArt.
+• Pasirinktinės temos, išdėstymai ir skaidrių ruošiniai su jūsų organizacijos prekių ženklu.
+• Pranešėjo rodinys su pastabomis, lazeriniu žymekliu, tiesioginiu rašikliu ir transliavimu per Cast.
+• 62 figūros, vektorinis suliejimas, efektai, diagramos, SmartArt ir lygtys.
 • Eksportavimas į ODP, PPTX ir PDF; PowerPoint failų atidarymas.
-• Temos ir paletės pagal jūsų organizacijos prekių ženklą.
-• Drobė su figūromis, vaizdais, diagramomis, SmartArt ir jungtimis.
-• Pristatymas visame ekrane su pranešėjo rodiniu ir pastabomis.
-• Bendradarbiavimas realiuoju laiku su buvimo būsena ir komentarais.
-• Skaidrės su fonais, plakatais ir maketais.
-• Eksportavimas į ODP, PPTX ir PDF.
-• PowerPoint failų atidarymas iš Drive.
-• Automatinis išsaugojimas su versijomis.
+• Pasirinktinės temos ir paletės su jūsų organizacijos prekių ženklu, pasirinktiniai skaidrių išdėstymai, ruošinio redagavimas ir kontrasto įspėjimai.
+• 62 Office figūros su geltonomis rankenėlėmis, figūrų suliejimas ir piešimas ranka, gradientai, SmartArt, diagramos, jungtys ir lygtys.
+• Vaizdo efektai figūroms, vaizdams ir tekstui: išoriniai ir vidiniai šešėliai, švytėjimas, minkšti kraštai, atspindys, nuožulna, teksto efektai, apkarpymas/keitimas ir ryškumas/kontrastas/perspalvinimas.
+• 24 stilių lentelių galerija, pavadinti skyriai skaidrių juostoje, struktūros rodinys ir skaidrių pakartotinis naudojimas iš kitų pristatymų su skyriais ir komentarais.
+• Įterptas vaizdas ir garsas su apkarpymu programoje, daugiakalbiai WebVTT subtitrai ir įgarsinimas kiekvienai skaidrei.
+• Pasirinktiniai pristatymai, laiko repeticija, animacijos ir perėjimai (nuvalymas, uždengimas, atidengimas, padalijimas, langelis) su trukme ir delsa.
+• Tiesioginis pristatymas per Sytue Cast, suplanuojant transliaciją ir sinchronizuojant aktyvią skaidrę.
+• Bendradarbiavimas realiuoju laiku su buvimu, prie skaidrės prisegti komentarai, viso pristatymo atšaukimas/pakartojimas ir skambučiai tiesiai iš pristatymo.
+• Skaidrių, objektų arba ruošinio apsauga nuo keitimų su slaptažodžiu arba be jo.
+• Prieinamumo tikrintuvas skaidrėse ir ruošinyje, paieška ir keitimas pranešėjo pastabose bei dalomosios medžiagos ar pastabų puslapių spausdinimas.
+• Eksportavimas į ODP, PPTX ir PDF; PowerPoint ir Impress failų atidarymas iš Drive.
+• Automatinis išsaugojimas su visa versijų istorija.
 
 Šifruojama perduodant (TLS 1.3). „Sytue“ infrastruktūra yra ES. Išorinių paslaugų vieta priklauso nuo jų teikėjo.

@@ -6,6 +6,7 @@ package rooms
 import (
 	"image/color"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -17,6 +18,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
@@ -59,15 +61,15 @@ type Nodo struct {
 }
 
 var (
-	reValla     = regexp.MustCompile("```([\\w+-]*)\\n?([\\s\\S]*?)```")
-	reEnLinea   = regexp.MustCompile("`([^`\\n]+)`|\\*\\*([^\\n]+?)\\*\\*|~~([^~\\n]+?)~~|_([^_\\n]+)_|\\[([^\\]\\n]+)\\]\\((https?://[^\\s)]+)\\)|https?://[^\\s]+")
-	reColgante  = regexp.MustCompile(`[.,;:!?…»)\]]+$`)
-	reTitulo    = regexp.MustCompile(`^(#{1,3})\s+(.+?)\s*$`)
-	reVineta    = regexp.MustCompile(`^\s*[-*]\s+(.+)$`)
-	reNumero    = regexp.MustCompile(`^\s*(\d{1,9})\.\s+(.+)$`)
-	reCita      = regexp.MustCompile(`^\s*>\s?(.*)$`)
-	reShortcode = regexp.MustCompile(`:([a-z0-9_+-]+):`)
-	reDeCanal   = regexp.MustCompile(`@(?:channel|here|all)\b`)
+	reValla     = expresion.Perezosa("```([\\w+-]*)\\n?([\\s\\S]*?)```")
+	reEnLinea   = expresion.Perezosa("`([^`\\n]+)`|\\*\\*([^\\n]+?)\\*\\*|~~([^~\\n]+?)~~|_([^_\\n]+)_|\\[([^\\]\\n]+)\\]\\((https?://[^\\s)]+)\\)|https?://[^\\s]+")
+	reColgante  = expresion.Perezosa(`[.,;:!?…»)\]]+$`)
+	reTitulo    = expresion.Perezosa(`^(#{1,3})\s+(.+?)\s*$`)
+	reVineta    = expresion.Perezosa(`^\s*[-*]\s+(.+)$`)
+	reNumero    = expresion.Perezosa(`^\s*(\d{1,9})\.\s+(.+)$`)
+	reCita      = expresion.Perezosa(`^\s*>\s?(.*)$`)
+	reShortcode = expresion.Perezosa(`:([a-z0-9_+-]+):`)
+	reDeCanal   = expresion.Perezosa(`@(?:channel|here|all)\b`)
 )
 
 // palabra es `\w` de JavaScript: ASCII, cifra o guion bajo.
@@ -370,7 +372,7 @@ func (m *maquetador) conMenciones(s string) []trozo {
 		}
 		resto(s[ultimo:])
 	}
-	partir(s, reDeCanal, estDeCanal, func(t string) {
+	partir(s, reDeCanal.Regexp(), estDeCanal, func(t string) {
 		partir(t, m.menciones, estMencion, func(u string) {
 			for _, c := range PartirCanales(u, m.canales) {
 				e := estNormal
@@ -769,7 +771,31 @@ func (c *CuerpoRico) AccessibilityRole() fyne.AccessibleRole { return fyne.Acces
 // CreateRenderer compone el cuerpo.
 func (c *CuerpoRico) CreateRenderer() fyne.WidgetRenderer { return &cuerpoRenderer{c: c} }
 
-type cuerpoRenderer struct{ c *CuerpoRico }
+type cuerpoRenderer struct {
+	c      *CuerpoRico
+	puesto cuerpoPuesto // con qué se hicieron los objetos que hay
+}
+
+// cuerpoPuesto es de lo que dependen los objetos de un cuerpo. El reparto es siempre el
+// mismo puntero mientras no cambien el texto, las menciones, los canales ni el ancho.
+type cuerpoPuesto struct {
+	m             *maquetador
+	v             tema.Variante
+	tinta, copiar string
+}
+
+// puestoCon es la clave de lo que hay que pintar; vacía si depende de algo más: la imagen
+// de un emoji de la organización llega cuando llega.
+func (c *CuerpoRico) puestoCon(m *maquetador, v tema.Variante) cuerpoPuesto {
+	if m.solo != "" || slices.ContainsFunc(m.piezas, func(p pieza) bool { return p.estilo == estEmojiPropio }) {
+		return cuerpoPuesto{}
+	}
+	k := cuerpoPuesto{m: m, v: v, tinta: c.Tinta}
+	if len(m.codigos) > 0 && c.T != nil {
+		k.copiar = c.T.T("action.copy", nil) // el idioma, que sale en la cabecera del bloque
+	}
+	return k
+}
 
 func (r *cuerpoRenderer) MinSize() fyne.Size {
 	return fyne.NewSize(0, maquetadorDe(r.c.Cuerpo, r.c.Autor, r.c.Menciones, r.c.Canales, r.c.ancho).alto())
@@ -782,6 +808,13 @@ func (r *cuerpoRenderer) Layout(t fyne.Size) {
 	c.ancho = t.Width
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	m := maquetadorDe(c.Cuerpo, c.Autor, c.Menciones, c.Canales, t.Width)
+	// Un mensaje nuevo recoloca los 200 del canal, y casi ninguno ha cambiado. Además, los
+	// objetos que se quedan conservan lo suyo: el desplazamiento de un bloque de código.
+	puesto := c.puestoCon(m, v)
+	if puesto.m != nil && puesto == r.puesto {
+		return
+	}
+	r.puesto = puesto
 	c.objetos = c.objetos[:0]
 	enlaces := 0
 	if m.solo != "" {

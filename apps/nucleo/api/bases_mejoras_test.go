@@ -71,3 +71,50 @@ func TestBasesDuplicarResumirDefectoYExportarLaVista(t *testing.T) {
 		t.Fatalf("el cable:\n%s\nquería:\n%s", strings.Join(vistas, "\n"), strings.Join(quiero, "\n"))
 	}
 }
+
+// Las conexiones de solo lectura hablan el cable de `api-clients`, y una base privada no
+// las tiene: quien lee es otro servicio y no puede abrirla.
+func TestBasesConexionesHablanElCable(t *testing.T) {
+	var vistas []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cuerpo, _ := io.ReadAll(r.Body)
+		vistas = append(vistas, r.Method+" "+r.URL.RequestURI()+" "+string(cuerpo))
+		switch r.Method + " " + r.URL.Path {
+		case "GET /api/v1/bases/b1/connections":
+			_, _ = io.WriteString(w, `[{"id":"c1","table_id":"t1","name":"Informe","consumer":"calcus","version":3,"expires_at":"2027-01-01T00:00:00Z","reads":7,"last_read_at":"2026-12-01T00:00:00Z"}]`)
+		case "POST /api/v1/tables/t1/connections":
+			w.WriteHeader(http.StatusCreated)
+			_, _ = io.WriteString(w, `{"id":"c2","name":"Web","consumer":"web","version":1,"expires_at":"2027-01-01T00:00:00Z","reads":0,"token":"tok"}`)
+		case "POST /api/v1/connections/c1/rotate":
+			_, _ = io.WriteString(w, `{"version":4,"token":"otro"}`)
+		default:
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}))
+	defer srv.Close()
+	b, ctx := NewBases(srv.URL, nil, nil), context.Background()
+
+	l, err := b.ListConnections(ctx, "b1")
+	if err != nil || len(l) != 1 || l[0].Version != 3 || l[0].Reads != 7 || l[0].LastReadAt == nil || l[0].RevokedAt != nil {
+		t.Fatalf("ListConnections = %+v, %v", l, err)
+	}
+	c, err := b.CreateConnection(ctx, "t1", BasesNewConnection{Name: "Web", ViewID: "v1", Days: 30, Consumer: "web"})
+	if err != nil || c.Token != "tok" {
+		t.Fatalf("CreateConnection = %+v, %v", c, err)
+	}
+	if token, err := b.RotateConnection(ctx, "c1"); err != nil || token != "otro" {
+		t.Fatalf("RotateConnection = %q, %v", token, err)
+	}
+	if err := b.RevokeConnection(ctx, "c1"); err != nil {
+		t.Fatal(err)
+	}
+	quiero := []string{
+		"GET /api/v1/bases/b1/connections ",
+		`POST /api/v1/tables/t1/connections {"name":"Web","view_id":"v1","days":30,"consumer":"web"}`,
+		"POST /api/v1/connections/c1/rotate ",
+		"DELETE /api/v1/connections/c1 ",
+	}
+	if !slices.Equal(vistas, quiero) {
+		t.Fatalf("el cable:\n%s\nquería:\n%s", strings.Join(vistas, "\n"), strings.Join(quiero, "\n"))
+	}
+}

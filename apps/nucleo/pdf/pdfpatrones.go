@@ -4,15 +4,16 @@
 package pdf
 
 import (
-	"regexp"
 	"strings"
 	"unicode"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // patronDeDatos encuentra un dato personal por su forma y, si la tiene, por su cifra
 // de control: un número de factura de ocho cifras y una letra no es un NIF.
 type patronDeDatos struct {
-	formas []*regexp.Regexp
+	formas []*expresion.Regexp
 	// vale comprueba lo encontrado, sin separadores y en mayúsculas.
 	vale func(string) bool
 	// sinPuntoFinal no se lleva el punto, la coma o el paréntesis con que acaba la frase.
@@ -21,30 +22,22 @@ type patronDeDatos struct {
 
 // patronesDeDatos son los que se pueden pedir.
 var patronesDeDatos = map[string]patronDeDatos{
-	"correo": {formas: expresionesDe(`(?i)[\p{L}\d][\p{L}\d._%+\-]*@(?:[\p{L}\d\-]+\.)+(?:\p{L}{2,}|xn--[a-z\d\-]+)`)},
+	"correo": {formas: expresion.Perezosas(`(?i)[\p{L}\d][\p{L}\d._%+\-]*@(?:[\p{L}\d\-]+\.)+(?:\p{L}{2,}|xn--[a-z\d\-]+)`)},
 	// Con prefijo internacional o las nueve cifras españolas, sueltas o agrupadas.
 	"telefono": {
-		formas: expresionesDe(`(?:\+|00)[1-9](?:[ .\-()]{0,2}\d){7,13}`, `[6789]\d{8}`,
+		formas: expresion.Perezosas(`(?:\+|00)[1-9](?:[ .\-()]{0,2}\d){7,13}`, `[6789]\d{8}`,
 			`[6789]\d{2}([ .\-])\d{3}[ .\-]?\d{3}`, `[6789]\d{2}([ .\-])\d{2}[ .\-]\d{2}[ .\-]\d{2}`, `[89]\d([ .\-])\d{3}[ .\-]\d{2}[ .\-]\d{2}`),
 	},
-	"iban":    {formas: expresionesDe(`(?i)[A-Z]{2}\d{2}(?:[ \-]?[A-Z\d]){11,30}`), vale: valeIBAN},
-	"tarjeta": {formas: expresionesDe(`[2-6]\d{3}(?:[ \-]?\d){9,15}`), vale: valeLuhn},
+	"iban":    {formas: expresion.Perezosas(`(?i)[A-Z]{2}\d{2}(?:[ \-]?[A-Z\d]){11,30}`), vale: valeIBAN},
+	"tarjeta": {formas: expresion.Perezosas(`[2-6]\d{3}(?:[ \-]?\d){9,15}`), vale: valeLuhn},
 	// NIF, NIE y NIF de empresa (España), codice fiscale (Italia), NIR (Francia) y
 	// PESEL (Polonia): los que llevan cifra de control.
 	"identidad": {
-		formas: expresionesDe(`(?i)\d{2}\.?\d{3}\.?\d{3}[ \-]?[A-Z]`, `(?i)[XYZ][ \-]?\d{7}[ \-]?[A-Z]`,
+		formas: expresion.Perezosas(`(?i)\d{2}\.?\d{3}\.?\d{3}[ \-]?[A-Z]`, `(?i)[XYZ][ \-]?\d{7}[ \-]?[A-Z]`,
 			`(?i)[A-HJNP-SUVW][ \-]?\d{7}[ \-]?[\dA-J]`, `(?i)[A-Z]{6}\d{2}[A-EHLMPR-T]\d{2}[A-Z]\d{3}[A-Z]`,
 			`[12] ?\d{2} ?\d{2} ?\d{2} ?\d{3} ?\d{3} ?\d{2}`, `\d{11}`),
 		vale: valeIdentidad,
 	},
-}
-
-func expresionesDe(textos ...string) []*regexp.Regexp {
-	out := make([]*regexp.Regexp, len(textos))
-	for i, e := range textos {
-		out[i] = regexp.MustCompile(e)
-	}
-	return out
 }
 
 // buscar devuelve los rangos, en runas, de lo que casa y vale. No parte números ni

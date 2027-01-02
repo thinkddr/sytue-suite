@@ -78,7 +78,13 @@ func documentoDeRecorrido(t *testing.T) (*Pantalla, fyne.Window) {
 		recorrido.AMedida(w)
 	}
 	listo := make(chan struct{}, 64)
-	p.trasRed = func() { listo <- struct{}{} }
+	// Al recorrerlo nadie los recoge, y con todas las pantallas pasan de 64: no se espera.
+	p.trasRed = func() {
+		select {
+		case listo <- struct{}{}:
+		default:
+		}
+	}
 	p.Abrir(&Documento{pdf: pdf, ruta: "/PDF/a.pdf", fichero: api.File{Name: "a.pdf"}, datos: api.PDFEnBlanco()})
 	esperarRed(t, listo) // el contenido
 	esperarRed(t, listo) // el primer lote

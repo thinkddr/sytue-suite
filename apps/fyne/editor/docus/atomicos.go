@@ -15,11 +15,11 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 )
 
-// Cómo se pintan los BLOQUES ATÓMICOS de la web ([rico.Atomico]): el dibujo con su PNG de
-// respaldo, a lo ancho del folio como su SVG en la web (`width: 100%`), y lo que no tiene
-// respaldo —un dibujo guardado sin él, el informe de Power BI— como la tarjeta de la
-// leyenda estática del informe (`.sytue-embed-fallback`): su título y que se edita en la
-// web. Se seleccionan, se mueven y se borran enteros, como una forma.
+// Cómo se pintan los BLOQUES ATÓMICOS de la web ([rico.Atomico]): el dibujo desde su escena,
+// a lo ancho del folio como su SVG en la web (`width: 100%`). El que no se entiende —de una
+// versión más nueva— se ve con su PNG de respaldo; y sin él, como el informe de Power BI: la
+// tarjeta de la leyenda estática del informe (`.sytue-embed-fallback`), con su título y que
+// se edita en la web. Se seleccionan, se mueven y se borran enteros, como una forma.
 
 // altoEmbed es `--embed-h` del bloque del informe.
 const altoEmbed = 460
@@ -51,6 +51,9 @@ func medidaAtomico(a *rico.Atomico, ancho float32) (w, h float32) {
 		return ancho, altoEmbed
 	}
 	prop := float32(a.Proporcion)
+	if prop > 0 && escenaLeida(a.Escena) != nil {
+		return ancho, ancho * prop
+	}
 	img := respaldoDibujo(a)
 	if prop == 0 && img != nil {
 		// la del PNG, acotada como la de la escena: un respaldo de 1 × 10 000 no hace un
@@ -66,11 +69,24 @@ func medidaAtomico(a *rico.Atomico, ancho float32) (w, h float32) {
 	return ancho, ancho * prop
 }
 
-// pintarAtomico pinta el respaldo del dibujo estirado a su caja o, sin él, la tarjeta.
+// pintarAtomico pinta la escena del dibujo; si no se entiende, su respaldo estirado a la caja
+// o, sin él, la tarjeta.
 func (f *Folio) pintarAtomico(objs []fyne.CanvasObject, c caja, ox, oy, z float32, usadas map[string]*canvas.Image) []fyne.CanvasObject {
 	a := c.b.Ilustracion.Atomico
 	w, h := medidaAtomico(a, c.ancho)
 	pos := fyne.NewPos(ox+c.izq*z, oy+c.y*z)
+	if e := escenaLeida(a.Escena); e != nil {
+		pw, ph := int(w*z*escalaRaster), int(h*z*escalaRaster)
+		if pw <= 0 || ph <= 0 {
+			return objs
+		}
+		ci := f.reutilizar(usadas, "escena\x00"+a.Escena+"\x00"+strconv.Itoa(pw)+"x"+strconv.Itoa(ph), func() image.Image {
+			return pintarEscena(e, rico.Tinta, pw, ph)
+		})
+		ci.Move(pos)
+		ci.Resize(fyne.NewSize(w*z, h*z))
+		return append(objs, ci)
+	}
 	if img := respaldoDibujo(a); img != nil {
 		ci := f.reutilizar(usadas, "dibujo\x00"+a.Respaldo+"\x00"+strconv.Itoa(int(w*z))+"x"+strconv.Itoa(int(h*z)), func() image.Image { return img })
 		ci.Move(pos)

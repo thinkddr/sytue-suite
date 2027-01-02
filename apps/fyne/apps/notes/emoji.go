@@ -4,7 +4,6 @@
 package notes
 
 import (
-	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -13,6 +12,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // LOS EMOJI DE UNA NOTA: los del selector de símbolos (su apartado «Emoji») y los de «:»
@@ -25,7 +25,7 @@ import (
 // y un emoji que en un equipo es un dibujo y en otro una caja no se puede ofrecer. La
 // cara se carga la primera vez que hay un emoji que pintar.
 
-// simboloEmoji es un emoji con las palabras con que se encuentra.
+// simboloEmoji es un símbolo o un emoji con las palabras con que se encuentra.
 type simboloEmoji struct{ s, claves string }
 
 // Emoji son los de la web (`CATEGORIAS`, id «emoji»), en su orden.
@@ -129,7 +129,7 @@ const maxSugerenciasEmoji = 8
 
 // reEmoji es `consultaDeEmoji` de la web: «:» al principio o tras un blanco y de dos a
 // veinte letras o cifras. «a las 10:30» o una URL no abren nada.
-var reEmoji = regexp.MustCompile(`(?:^|\s):([\p{L}\p{N}_]{2,20})$`)
+var reEmoji = expresion.Perezosa(`(?:^|\s):([\p{L}\p{N}_]{2,20})$`)
 
 // consultaDeEmoji es, si el texto antes del cursor acaba en `:palabra`, la palabra.
 func consultaDeEmoji(antes string) (string, bool) {
@@ -140,28 +140,27 @@ func consultaDeEmoji(antes string) (string, bool) {
 	return m[1], true
 }
 
-// buscarEmoji son los emoji cuyas palabras empiezan por cada término de lo buscado, sin
-// acentos ni mayúsculas (`buscarSimbolos` de la web), hasta ocho.
+// buscarEmoji son los que ofrece «:»: los que casan, hasta ocho.
 func buscarEmoji(q string) []simboloEmoji {
+	out := losQueCasan(Emoji, q)
+	return out[:min(len(out), maxSugerenciasEmoji)]
+}
+
+// losQueCasan son los símbolos cuyas palabras empiezan por cada término de lo buscado, sin
+// acentos ni mayúsculas (`buscarSimbolos` de la web).
+func losQueCasan(de []simboloEmoji, q string) []simboloEmoji {
 	terminos := strings.Fields(buscar.Plegar(q))
 	if len(terminos) == 0 {
 		return nil
 	}
 	var out []simboloEmoji
-	for _, x := range Emoji {
+	for _, x := range de {
 		palabras := strings.Fields(buscar.Plegar(x.claves))
-		todas := x.s == strings.TrimSpace(q)
-		if !todas {
-			todas = true
-			for _, t := range terminos {
-				todas = todas && slices.ContainsFunc(palabras, func(p string) bool { return strings.HasPrefix(p, t) })
-			}
-		}
-		if todas {
+		falta := slices.ContainsFunc(terminos, func(t string) bool {
+			return !slices.ContainsFunc(palabras, func(p string) bool { return strings.HasPrefix(p, t) })
+		})
+		if x.s == strings.TrimSpace(q) || !falta {
 			out = append(out, x)
-			if len(out) == maxSugerenciasEmoji {
-				break
-			}
 		}
 	}
 	return out

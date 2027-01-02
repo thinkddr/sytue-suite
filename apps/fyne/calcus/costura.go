@@ -6,7 +6,6 @@ package calcus
 import (
 	"encoding/json"
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,9 +13,11 @@ import (
 	"fyne.io/fyne/v2"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula/analisis"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/consulta"
 )
 
 // El lienzo de Calcus es el [editor.Lienzo] que el cromo aloja.
@@ -26,8 +27,8 @@ var _ editor.Lienzo = (*Lienzo)(nil)
 // índice de la hoja activa y, por hoja, su nombre, sus celdas, su formato de número,
 // su formato visual y sus paneles inmovilizados.
 //
-// Lo que NO está aquí —`externalTables`…— no es que se ignore: si aparece, el
-// documento se abre en SOLO LECTURA.
+// Lo que NO está aquí no es que se ignore: si aparece, el documento se abre en SOLO
+// LECTURA.
 // Ver Cargar.
 type modelo struct {
 	Active  int              `json:"active"`
@@ -36,6 +37,10 @@ type modelo struct {
 	Names   []Nombre         `json:"names,omitempty"`
 	// Lost es lo que traía el fichero del que salió y el libro no guarda (perdidas.go).
 	Lost []string `json:"lost,omitempty"`
+	// Macros: el fichero del que salió las tiene, y se le devuelven al guardar en él; CodeName es
+	// cómo se llama el libro en ellas (model/macros_xlsm.go). Aquí no se ejecutan ni se leen.
+	Macros   bool   `json:"macros,omitempty"`
+	CodeName string `json:"codeName,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
 }
 
 // hoja es una `SheetData` tal y como se ESCRIBE: solo con los mapas que tienen algo,
@@ -48,31 +53,39 @@ type hoja struct {
 	ColIDs   []anclaID `json:"colIds,omitempty"`  //nolint:tagliatelle // el nombre lo fija la web
 	ColBase  int       `json:"colBase,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
 	Name     string    `json:"name"`
+	CodeName string    `json:"codeName,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
 	TabColor string    `json:"tabColor,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
 	// La hoja oculta, sin cuadrícula y sin encabezados (visibilidad.go).
 	Hidden       bool                  `json:"hidden,omitempty"`
 	HideGrid     bool                  `json:"hideGrid,omitempty"`     //nolint:tagliatelle // el nombre lo fija la web
 	HideHeadings bool                  `json:"hideHeadings,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
+	Print        *analisis.Impresion   `json:"print,omitempty"`        // impresion.go
+	Watches      []string              `json:"watches,omitempty"`      // inspeccion.go
 	Cells        map[string]string     `json:"cells"`
 	Formats      map[string]FormatoNum `json:"formats,omitempty"`
 	Styles       map[string]Estilo     `json:"styles,omitempty"`
 	Freeze       *Fijas                `json:"freeze,omitempty"`
+	Split        *analisis.Division    `json:"split,omitempty"` // division.go
 	// El contrato es el SheetData de la web, que va en camelCase.
-	CondFormats []ReglaCond          `json:"condFormats,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
-	Validations []Validacion         `json:"validations,omitempty"`
-	Autofilter  *Autofiltro          `json:"autofilter,omitempty"`
-	Protect     *Proteccion          `json:"protect,omitempty"`
-	Pivots      []analisis.Dinamica  `json:"pivots,omitempty"`
-	Scenarios   []analisis.Escenario `json:"scenarios,omitempty"`
-	RowGroups   []analisis.Grupo     `json:"rowGroups,omitempty"`  //nolint:tagliatelle // el nombre lo fija la web
-	ColGroups   []analisis.Grupo     `json:"colGroups,omitempty"`  //nolint:tagliatelle // el nombre lo fija la web
-	HiddenRows  []analisis.Tramo     `json:"hiddenRows,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
-	HiddenCols  []analisis.Tramo     `json:"hiddenCols,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
+	CondFormats []ReglaCond               `json:"condFormats,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
+	Validations []Validacion              `json:"validations,omitempty"`
+	Autofilter  *Autofiltro               `json:"autofilter,omitempty"`
+	Protect     *Proteccion               `json:"protect,omitempty"`
+	Pivots      []analisis.Dinamica       `json:"pivots,omitempty"`
+	Scenarios   []analisis.Escenario      `json:"scenarios,omitempty"`
+	RowGroups   []analisis.Grupo          `json:"rowGroups,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
+	ColGroups   []analisis.Grupo          `json:"colGroups,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
+	Summary     *analisis.PosicionResumen `json:"summary,omitempty"`
+	HiddenRows  []analisis.Tramo          `json:"hiddenRows,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
+	HiddenCols  []analisis.Tramo          `json:"hiddenCols,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
 	// Los objetos de la hoja (`objetos.go` y `tablas.go`).
-	Sparklines []Minigrafico  `json:"sparklines,omitempty"`
-	Tables     []TablaFmt     `json:"tables,omitempty"`
-	Charts     []Grafico      `json:"charts,omitempty"`
-	Slicers    []Segmentacion `json:"slicers,omitempty"`
+	Sparklines []Minigrafico `json:"sparklines,omitempty"`
+	Tables     []TablaFmt    `json:"tables,omitempty"`
+	// Qué tablas vienen de fuera y con qué consulta (`externas.go`).
+	ExternalTables []consulta.TablaExterna `json:"externalTables,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
+	Charts         []Grafico               `json:"charts,omitempty"`
+	Slicers        []Segmentacion          `json:"slicers,omitempty"`
+	Figures        []Figura                `json:"figures,omitempty"`
 	// Las medidas personalizadas de la web (`colWidths`, `rowHeights`: px de maqueta), que
 	// la rejilla pinta y que se cambian arrastrando el borde de la cabecera.
 	ColWidths  map[string]float64 `json:"colWidths,omitempty"`  //nolint:tagliatelle // el nombre lo fija la web
@@ -92,49 +105,57 @@ type hojaLeida struct {
 	ColIDs   json.RawMessage         `json:"colIds"`  //nolint:tagliatelle // el nombre lo fija la web
 	ColBase  any                     `json:"colBase"` //nolint:tagliatelle // el nombre lo fija la web
 	Name     string                  `json:"name"`
+	CodeName string                  `json:"codeName"` //nolint:tagliatelle // el nombre lo fija la web
 	TabColor string                  `json:"tabColor"` //nolint:tagliatelle // el nombre lo fija la web
 	Hidden   any                     `json:"hidden"`
 	HideGrid any                     `json:"hideGrid"`     //nolint:tagliatelle // el nombre lo fija la web
 	HideHead any                     `json:"hideHeadings"` //nolint:tagliatelle // el nombre lo fija la web
+	Print    any                     `json:"print"`
+	Watches  any                     `json:"watches"`
 	Cells    map[string]string       `json:"cells"`
 	Formats  map[string]formatoCrudo `json:"formats"`
 	Styles   map[string]estiloCrudo  `json:"styles"`
 	Freeze   *struct {
 		Cols, Rows any
 	} `json:"freeze"`
-	CondFormats []reglaCruda        `json:"condFormats"` //nolint:tagliatelle // el nombre lo fija la web
-	Validations []validacionCruda   `json:"validations"`
-	Autofilter  *autofiltroCrudo    `json:"autofilter"`
-	Protect     any                 `json:"protect"`
-	Pivots      []any               `json:"pivots"`
-	Scenarios   []any               `json:"scenarios"`
-	RowGroups   any                 `json:"rowGroups"`  //nolint:tagliatelle // el nombre lo fija la web
-	ColGroups   any                 `json:"colGroups"`  //nolint:tagliatelle // el nombre lo fija la web
-	HiddenRows  any                 `json:"hiddenRows"` //nolint:tagliatelle // el nombre lo fija la web
-	HiddenCols  any                 `json:"hiddenCols"` //nolint:tagliatelle // el nombre lo fija la web
-	Sparklines  []minigraficoCrudo  `json:"sparklines"`
-	Tables      []tablaCruda        `json:"tables"`
-	Charts      []graficoCrudo      `json:"charts"`
-	Slicers     []segmentacionCruda `json:"slicers"`
-	ColWidths   map[string]float64  `json:"colWidths"`  //nolint:tagliatelle // el nombre lo fija la web
-	RowHeights  map[string]float64  `json:"rowHeights"` //nolint:tagliatelle // el nombre lo fija la web
-	Merges      []string            `json:"merges"`
+	Split       *analisis.Division        `json:"split"`
+	CondFormats []reglaCruda              `json:"condFormats"` //nolint:tagliatelle // el nombre lo fija la web
+	Validations []validacionCruda         `json:"validations"`
+	Autofilter  *autofiltroCrudo          `json:"autofilter"`
+	Protect     any                       `json:"protect"`
+	Pivots      []any                     `json:"pivots"`
+	Scenarios   []any                     `json:"scenarios"`
+	RowGroups   any                       `json:"rowGroups"` //nolint:tagliatelle // el nombre lo fija la web
+	ColGroups   any                       `json:"colGroups"` //nolint:tagliatelle // el nombre lo fija la web
+	Summary     *analisis.PosicionResumen `json:"summary"`
+	HiddenRows  any                       `json:"hiddenRows"` //nolint:tagliatelle // el nombre lo fija la web
+	HiddenCols  any                       `json:"hiddenCols"` //nolint:tagliatelle // el nombre lo fija la web
+	Sparklines  []minigraficoCrudo        `json:"sparklines"`
+	Tables      []tablaCruda              `json:"tables"`
+	Charts      []graficoCrudo            `json:"charts"`
+	Slicers     []segmentacionCruda       `json:"slicers"`
+	Figures     []figuraCruda             `json:"figures"`
+	ColWidths   map[string]float64        `json:"colWidths"`  //nolint:tagliatelle // el nombre lo fija la web
+	RowHeights  map[string]float64        `json:"rowHeights"` //nolint:tagliatelle // el nombre lo fija la web
+	Merges      []string                  `json:"merges"`
+	// ExternalTables se sanea en su paquete, y entendido mira que no pierda nada.
+	ExternalTables json.RawMessage `json:"externalTables"` //nolint:tagliatelle // el nombre lo fija la web
 }
 
 // Las únicas claves que este lienzo sabe leer. Cualquier otra en el JSON significa que
 // el documento tiene algo que no sabemos volver a escribir.
 var (
-	clavesModelo = map[string]bool{"active": true, "sheets": true, "protect": true, "names": true, "lost": true}
+	clavesModelo = map[string]bool{"active": true, "sheets": true, "protect": true, "names": true, "lost": true, "macros": true, "codeName": true}
 	clavesHoja   = map[string]bool{
 		"id": true, "rowIds": true, "rowBase": true, "colIds": true, "colBase": true,
-		"name": true, "tabColor": true, "hidden": true, "hideGrid": true, "hideHeadings": true, "cells": true, "formats": true, "styles": true, "freeze": true, "condFormats": true,
-		"validations": true, "autofilter": true, "protect": true, "rowGroups": true, "colGroups": true, "hiddenRows": true, "hiddenCols": true, "pivots": true, "scenarios": true,
-		"sparklines": true, "tables": true, "charts": true, "slicers": true, "colWidths": true, "rowHeights": true, "merges": true, "forma": true,
+		"name": true, "codeName": true, "tabColor": true, "hidden": true, "hideGrid": true, "hideHeadings": true, "print": true, "watches": true, "cells": true, "formats": true, "styles": true, "freeze": true, "split": true, "condFormats": true,
+		"validations": true, "autofilter": true, "protect": true, "rowGroups": true, "colGroups": true, "summary": true, "hiddenRows": true, "hiddenCols": true, "pivots": true, "scenarios": true,
+		"sparklines": true, "tables": true, "charts": true, "slicers": true, "figures": true, "colWidths": true, "rowHeights": true, "merges": true, "forma": true, "externalTables": true,
 	}
 )
 
 // reColorPestana es el color de pestaña que la web acepta.
-var reColorPestana = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+var reColorPestana = expresion.Perezosa(`^#[0-9a-fA-F]{6}$`)
 
 // Objeto es el widget que el cromo pone en el área central.
 func (c *Lienzo) Objeto() fyne.CanvasObject { return c }
@@ -156,6 +177,8 @@ func (c *Lienzo) Objeto() fyne.CanvasObject { return c }
 //     negrita y cursiva alrededor de texto escapado— (ver `celdaEntendida`): un
 //     `<span>`, un `<br>` o una entidad que `stripHtml` no decodifica es algo que la
 //     web pinta de una manera y lee de otra, y reescribirlo sería adivinar;
+//   - una tabla de datos externos con algo que no saldría igual: su consulta es lo que
+//     permite volver a traerlos;
 //   - cualquier referencia fuera de los límites de Excel (`MaxColumnas` × `MaxFilas`,
 //     A..XFD × 1.048.576), que no es una celda que se pueda escribir.
 //
@@ -199,11 +222,16 @@ func leer(contenido string) (*leido, bool) {
 		Protect any         `json:"protect"`
 		Names   any         `json:"names"`
 		Lost    any         `json:"lost"`
+		Macros  bool        `json:"macros"`
+		Codigo  string      `json:"codeName"` //nolint:tagliatelle // el nombre lo fija la web
 	}
 	if err := json.Unmarshal([]byte(contenido), &m); err != nil || len(m.Sheets) == 0 {
 		return nil, false
 	}
-	return &leido{activa: m.Active, hojas: m.Sheets, proteccion: protegerLibroDe(m.Protect), nombres: sanearNombres(m.Names), perdidas: sanearPerdidas(m.Lost)}, entendido(contenido, m.Sheets)
+	return &leido{
+		activa: m.Active, hojas: m.Sheets, proteccion: protegerLibroDe(m.Protect), nombres: sanearNombres(m.Names),
+		perdidas: sanearPerdidas(m.Lost), macros: m.Macros, codigo: m.Codigo,
+	}, entendido(contenido, m.Sheets)
 }
 
 // leido es el documento ya interpretado, antes de montarlo en el libro.
@@ -213,6 +241,8 @@ type leido struct {
 	proteccion *ProteccionLibro
 	nombres    []Nombre
 	perdidas   []string
+	macros     bool
+	codigo     string
 }
 
 // entendido son las comprobaciones de Cargar: ninguna clave desconocida ni forma más nueva,
@@ -230,6 +260,9 @@ func entendido(contenido string, leidas []hojaLeida) bool {
 		}
 	}
 	for _, h := range leidas {
+		if !externasEntendidas(h.ExternalTables) {
+			return false
+		}
 		for ref, valor := range h.Cells {
 			if !celdaEntendida(valor) || !enLaRejilla(ref) {
 				return false
@@ -262,20 +295,20 @@ func (c *Lienzo) poner(m leido) {
 	}
 	// Se sustituye el CONTENIDO del libro y no el puntero: la rejilla, la barra y las
 	// pestañas lo tienen guardado, y un puntero nuevo las dejaría mirando el viejo.
-	rotulo, yo, ajeno := c.Libro.rotulo, c.Libro.yo, c.Libro.ajeno
+	rotulo, yo, ajeno, vistas := c.Libro.rotulo, c.Libro.yo, c.Libro.ajeno, c.Libro.vistas
 	*c.Libro = *NuevoLibroCon(nombres, clamp(m.activa, len(nombres)-1))
-	c.Libro.rotulo, c.Libro.yo, c.Libro.ajeno = rotulo, yo, ajeno
+	c.Libro.rotulo, c.Libro.yo, c.Libro.ajeno, c.Libro.vistas = rotulo, yo, ajeno, vistas
 	for i, h := range m.hojas {
 		c.Libro.cargarHoja(i, h)
 	}
 	c.Libro.f.proteccion = m.proteccion
 	c.Libro.f.nombres = m.nombres
-	c.Libro.perdidas = m.perdidas
+	c.Libro.perdidas, c.Libro.macros, c.Libro.codigo = m.perdidas, m.macros, m.codigo
 	c.Libro.f.activaVisible()
 	// El motor de NuevoLibroCon resuelve las estructuradas contra el libro TEMPORAL que
 	// se acaba de copiar; se rehace sobre este, que ya tiene sus tablas.
 	c.Libro.rehacerMotor()
-	c.Rejilla.desX, c.Rejilla.desY = 0, 0
+	c.alPrincipio()
 	c.Rejilla.Seleccionar(0, 0, false)
 	c.Barra.Sincronizar()
 }
@@ -313,12 +346,15 @@ func (l *Libro) cargarHoja(i int, h hojaLeida) {
 		}
 	}
 	for _, cr := range h.CondFormats {
-		if r, ok := cr.sanear(); ok {
+		if r, ok := cr.Sanear(); ok {
 			dest.condiciones = append(dest.condiciones, r)
 		}
 	}
 	if h.Freeze != nil {
 		dest.fijas = Fijas{Cols: clamp(enteroJS(h.Freeze.Cols), MaxColumnas-1), Rows: clamp(enteroJS(h.Freeze.Rows), MaxFilas-1)}
+	}
+	if h.Split.Hay() && dest.fijas == (Fijas{}) {
+		dest.division = h.Split
 	}
 	if h.Autofilter != nil {
 		dest.filtro = h.Autofilter.sanear()
@@ -332,23 +368,29 @@ func (l *Libro) cargarHoja(i int, h hojaLeida) {
 // que no vale, fuera, como en la web.
 func cargarObjetos(dest *hojaLibro, h hojaLeida) {
 	for _, cr := range h.Sparklines {
-		if m, ok := cr.sanear(); ok {
+		if m, ok := cr.Sanear(); ok {
 			dest.minis = append(dest.minis, m)
 		}
 	}
 	for _, cr := range h.Tables {
-		if t := cr.sanear(); t != nil {
+		if t := cr.Sanear(); t != nil {
 			dest.tablas = append(dest.tablas, *t)
 		}
 	}
+	dest.externas = consulta.SanearExternas(h.ExternalTables)
 	for _, cr := range h.Charts {
-		if g, ok := cr.sanear(); ok {
+		if g, ok := cr.Sanear(); ok {
 			dest.graficos = append(dest.graficos, g)
 		}
 	}
 	for _, cr := range h.Slicers {
 		if sg, ok := cr.sanear(); ok {
 			dest.segs = append(dest.segs, sg)
+		}
+	}
+	for _, cr := range h.Figures {
+		if f, ok := cr.sanear(); ok {
+			dest.figuras = append(dest.figuras, f)
 		}
 	}
 }
@@ -358,6 +400,7 @@ func cargarAnalisis(dest *hojaLibro, h hojaLeida) {
 	dest.anchos, dest.altos = sanearMedidas(h.ColWidths), sanearMedidas(h.RowHeights)
 	dest.fusiones = h.Merges
 	dest.oculta, dest.sinCuadricula, dest.sinEncabezados = h.Hidden == true, h.HideGrid == true, h.HideHead == true
+	dest.impresion, dest.vigiladas = analisis.SanearImpresion(h.Print), sanearVigiladas(h.Watches)
 	if reColorPestana.MatchString(h.TabColor) { // `sanitizeSheet`: solo un #RRGGBB
 		dest.pestana = h.TabColor
 	}
@@ -368,6 +411,8 @@ func cargarAnalisis(dest *hojaLibro, h hojaLeida) {
 	if g := analisis.SanearGrupos(h.ColGroups, MaxColumnas); len(g) > 0 {
 		dest.grupCols = g
 	}
+	dest.codigo = h.CodeName
+	dest.resumen = h.Summary.Para(len(dest.grupFilas) > 0, len(dest.grupCols) > 0)
 	// `sanitizeSpans`, contra los límites de la web (no contra esta rejilla): lo oculto
 	// más allá de la fila 100 se conserva igual que se conservan los anchos.
 	if t := analisis.SanearTramos(h.HiddenRows, MaxFilas); len(t) > 0 {
@@ -444,9 +489,11 @@ func enteroJS(v any) int {
 // Escribe solo las celdas con contenido, que es lo que hace la web (`cells` son «solo
 // celdas no vacías»), y cada una con su HTML: la que no se ha tocado sale con los
 // mismos bytes con los que entró.
-func (c *Lienzo) Serializar() string {
-	m := modelo{Active: c.Libro.Activa(), Protect: c.Libro.f.proteccion, Names: c.Libro.f.nombres, Lost: c.Libro.perdidas}
-	for _, h := range c.Libro.f.hojas {
+func (c *Lienzo) Serializar() string { return c.Libro.serializar() }
+
+func (l *Libro) serializar() string {
+	m := modelo{Active: l.Activa(), Protect: l.f.proteccion, Names: l.f.nombres, Lost: l.perdidas, Macros: l.macros, CodeName: l.codigo}
+	for _, h := range l.f.hojas {
 		m.Sheets = append(m.Sheets, h.serializar())
 	}
 	b, err := json.Marshal(m)
@@ -487,8 +534,8 @@ func enLaRejilla(ref string) bool {
 // formato y los paneles solo si tienen algo.
 func (h hojaLibro) serializar() hoja {
 	out := hoja{Name: h.nombre, TabColor: h.pestana, Cells: make(map[string]string, len(h.celdas))}
-	out.Hidden, out.HideGrid, out.HideHeadings = h.oculta, h.sinCuadricula, h.sinEncabezados
-	out.ID = h.id
+	out.Hidden, out.HideGrid, out.HideHeadings, out.Print = h.oculta, h.sinCuadricula, h.sinEncabezados, h.impresion
+	out.ID, out.Watches = h.id, h.vigiladas
 	out.RowIDs, out.RowBase = h.filasA.escribir()
 	out.ColIDs, out.ColBase = h.colsA.escribir()
 	for k, v := range h.celdas {
@@ -510,10 +557,13 @@ func (h hojaLibro) serializar() hoja {
 		f := h.fijas
 		out.Freeze = &f
 	}
+	out.Split = h.division
 	out.CondFormats, out.Validations, out.Autofilter, out.Protect = h.condiciones, h.validaciones, h.filtro, h.proteccion
 	out.RowGroups, out.ColGroups, out.Pivots, out.Scenarios = h.grupFilas, h.grupCols, h.dinamicas, h.escenarios
-	out.HiddenRows, out.HiddenCols = h.ocultFilas, h.ocultCols
+	out.CodeName = h.codigo
+	out.Summary, out.HiddenRows, out.HiddenCols = h.resumen, h.ocultFilas, h.ocultCols
 	out.Sparklines, out.Tables, out.Charts, out.Slicers = h.minis, h.tablas, h.graficos, h.segs
+	out.ExternalTables, out.Figures = h.externas, h.figuras
 	out.ColWidths, out.RowHeights, out.Merges = h.anchos, h.altos, h.fusiones
 	out.Forma = h.forma()
 	return out

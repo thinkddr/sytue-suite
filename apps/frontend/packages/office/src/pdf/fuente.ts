@@ -19,7 +19,8 @@
  * servidor, así que todo lo que no sabe de esto sigue igual.
  *
  * `local` dice que no hay servidor que valga: lo que solo hace él (pedir firma,
- * reconocer texto, el asistente, abrir con la aplicación oficial) no se ofrece.
+ * reconocer texto, abrir con la aplicación oficial) no se ofrece. El asistente sí: el
+ * texto lo saca el dispositivo y viaja con la pregunta, avisándolo (ADR 0098).
  */
 import type { ZonasEncontradas } from './censurarBusqueda';
 import type { CapaPuesta, ComoSeDibuja } from './visor';
@@ -65,6 +66,7 @@ import type { InformeVerificacion } from './verificacion';
 import type { Encargo, ResultadoDeEncargo } from './encadenar';
 import type { Turno } from './documentosDeTanda';
 import type { DatosDeFormularios, DocumentoOmitido, PeticionDeDatos } from './hojas';
+import { generarPdfDesdePlantilla, type OpcionesPlantillaPdf } from './crear';
 import { hacerPdf, type Copiado } from './portapapeles';
 import { r } from '../lib/rutas';
 
@@ -128,6 +130,8 @@ export interface FuentePdf {
   texto: (clave?: string) => Promise<{ paginas: (Fragmento[] | null)[] }>;
   /** Un PDF de lo copiado, sin guardarlo; `incompleto`: con algún carácter que no se escribe. */
   hacerPdf: (copiado: Copiado) => Promise<{ pdf: Blob; incompleto: boolean }>;
+  /** Un PDF nuevo desde una plantilla del motor, sin guardarlo. */
+  crearDesdePlantilla?: (opciones: OpcionesPlantillaPdf) => Promise<Blob>;
   /** El cuerpo de `/api/pdf-aplicar` sin `path`: dónde queda lo decide la fuente. */
   aplicar: (cuerpo: Record<string, unknown>) => Promise<ResultadoAplicar>;
   /** Pasa un documento de la misma fuente por varias operaciones, y lo deja en una copia. */
@@ -165,6 +169,8 @@ export interface FuentePdf {
   buscarZonas: (busqueda: Record<string, unknown>, clave?: string) => Promise<ZonasEncontradas>;
   /** Lo mismo en otro documento, de la misma fuente o del equipo. */
   buscarEnOtro: (turno: Turno, busqueda: Record<string, unknown>) => Promise<ZonasEncontradas>;
+  /** Texto limpio por página (0-based), para el índice de texto completo (`op=texto-paginas`). */
+  textoPorPagina?: (turno: Turno, clave?: string) => Promise<{ paginas: string[] }>;
   capasPuestas: (clave?: string) => Promise<{ capas: CapaPuesta[] | null }>;
   proponerIndice: (clave?: string) => Promise<MarcadoresPropuestos>;
   /** En qué ficheros quedaría dividido por tamaño, o por sus páginas en blanco. */
@@ -178,6 +184,8 @@ export interface FuentePdf {
   fuentes: (clave?: string) => Promise<{ fuentes: FuenteDelDocumento[] }>;
   /** Esas páginas (vacío, todas) en Word, Excel, PowerPoint, HTML o texto. No guarda nada. */
   exportar: (paginas: string, opciones: OpcionesDeExportar, clave?: string) => Promise<Blob>;
+  /** Prepara un PDF para imprimir con marcas, sangrado, sobreimpresión o marcadores (`op=imprimir`). */
+  prepararImpresion?: (campos: Record<string, string>, clave?: string) => Promise<Blob>;
   exportarDatos: (clave?: string) => Promise<Blob>;
   exportarComentarios: (clave?: string) => Promise<Blob>;
   /** Los datos de varios formularios a una hoja de cálculo, y al revés. No guarda nada. */
@@ -216,6 +224,7 @@ export function fuenteDelServidor(path: string): FuentePdf {
     render: (paginas, escala, clave, como) => api.render(path, paginas, escala, clave, como),
     texto: (clave) => api.texto(path, clave),
     hacerPdf,
+    crearDesdePlantilla: generarPdfDesdePlantilla,
     aplicar: (cuerpo) => api.aplicar({ path, ...cuerpo }),
     encadenar: (encargo) => api.encadenar(encargo),
     pdfsDe: (rutas) => api.pdfsDe(rutas),
@@ -236,6 +245,8 @@ export function fuenteDelServidor(path: string): FuentePdf {
     buscarZonas: (busqueda, clave) => api.buscarZonas(path, busqueda, clave),
     buscarEnOtro: ({ ruta, fichero }, busqueda) =>
       api.buscarZonas(ruta, busqueda, undefined, fichero),
+    textoPorPagina: ({ ruta, fichero }, clave) =>
+      api.textoPorPagina(ruta, ruta === path && !fichero ? clave : undefined, fichero),
     capasPuestas: (clave) => api.capasPuestas(path, clave),
     proponerIndice: (clave) => api.proponerIndice(path, clave),
     proponerDivision: (division, clave) => api.proponerDivision(path, division, clave),
@@ -246,6 +257,7 @@ export function fuenteDelServidor(path: string): FuentePdf {
     espacio: (clave) => api.espacio(path, clave),
     fuentes: (clave) => api.fuentes(path, clave),
     exportar: (paginas, opciones, clave) => api.exportar(path, paginas, opciones, clave),
+    prepararImpresion: (campos, clave) => api.imprimir(path, campos, clave),
     exportarDatos: (clave) => api.exportarDatos(path, clave),
     exportarComentarios: (clave) => api.exportarComentarios(path, clave),
     hojaDeDatos: (peticion, clave) => api.hojaDeDatos(path, peticion, clave),

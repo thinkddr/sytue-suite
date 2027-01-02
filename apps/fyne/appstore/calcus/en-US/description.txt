@@ -1,18 +1,21 @@
 Numbers that make sense, in a sheet that works with you.
 
-• Formulas, conditional formatting and data validation.
-• Bring in outside data and query it without leaving the sheet.
-• Charts, sparklines, slicers and data tables.
-• Export to ODS and XLSX; open Excel files.
-• Formulas with contextual help and instant recalculation.
-• Conditional formatting, data validation and locale-aware number formats.
-• Charts of several kinds, sparklines and slicers.
-• Data tables with totals and sorting; pivot table.
-• External data: connect a source and query it from the sheet.
-• Solver to find the value that meets a target.
-• Macros to automate repetitive tasks.
-• Real-time collaboration with presence and comments.
-• Filters, slicers and search inside the sheet.
-• Export to ODS, XLSX and PDF; open Excel files from Drive.
+• Over 850 formulas, Name Manager, Quick Analysis and formula auditing.
+• Bring in and transform external data from SQL databases, APIs and Dashboards.
+• Advanced pivot tables, timelines, slicers and 15+ chart types.
+• Export to ODS, XLSX and PDF; open Excel files.
+• Over 850 formulas with contextual help, instant recalculation and Name Manager (workbook or sheet scope).
+• Formula auditing: show formulas, trace precedents and dependents, step-by-step evaluation, Watch Window, split panes and Go To Special.
+• Formatting: cell styles, conditional formatting (averages, dates, icons, bars), double and accounting underline, text rotation, shrink-to-fit and locale-aware number formats.
+• Personal named Filter Views, advanced criteria filter, multi-column sorting and sort/filter by colour or icon.
+• Charts and visuals: waterfall, histogram, Pareto, funnel, box & whisker, treemap, sunburst, bubble, stock, pivot charts, sparklines, trendlines, error bars and secondary axes.
+• Pivot tables with calculated fields and items, grouping, differences, rankings, timelines, slicers and drill-down.
+• External data: pull, transform step-by-step and refresh data from PostgreSQL, MySQL, MariaDB, SQL Server, REST APIs and Sytue Dashboards.
+• Solver to find the value that meets a target, plus user scripts and macros.
+• Shapes and images on the sheet: 62 Office shapes with yellow handles, gradients, reflection, glow, bevel and image adjustments.
+• Protected sheets with per-user editable ranges, cell-anchored comments and real-time collaboration with presence.
+• Print setup: print area, repeating title rows/columns, margins, paper size and fit-to-pages scaling.
+• Search across the entire workbook, active row/column highlight and hide/unhide sheets.
+• Export to ODS, XLSX and PDF; open Excel and Calc files from Drive.
 
 Encrypted in transit (TLS 1.3). Sytue’s infrastructure is in the EU. The location of external services depends on their provider.

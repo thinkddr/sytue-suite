@@ -18,6 +18,7 @@ import (
 )
 
 func TestDirectoryResolve_NoSaleDeLaOrganizacion(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	acme, admin := l.seedOrgAdmin(t, "acme")
 	companero := l.addMember(t, acme, "companero@acme.test", domain.RoleMember)

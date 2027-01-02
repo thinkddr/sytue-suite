@@ -5,7 +5,6 @@ package i18n
 
 import (
 	_ "embed"
-	"encoding/json"
 	"fmt"
 	"math"
 	"strconv"
@@ -46,13 +45,7 @@ type formatoNumero struct {
 	ListaFinal string `json:"lista_final"`
 }
 
-var formatos = func() map[Locale]formatoNumero {
-	var m map[Locale]formatoNumero
-	if err := json.Unmarshal(formatoJSON, &m); err != nil {
-		panic("i18n: formato.json: " + err.Error())
-	}
-	return m
-}()
+var formatos = porIdioma[formatoNumero]{fichero: "formato.json", crudo: formatoJSON}
 
 // FormatNumber es `value.toLocaleString(tag)`: separadores del idioma y hasta tres
 // decimales, sin ceros de relleno.
@@ -93,7 +86,7 @@ func FormatBytes(l Locale, n float64) string {
 // idiomas de la suite lleva delante un espacio duro (U+00A0). Un «%» escrito en el
 // código sería correcto en uno de veintiséis.
 func FormatPercent(l Locale, fraccion float64) string {
-	return strings.ReplaceAll(formatos[l].Porcentaje, "{n}", formatear(l, fraccion*100, 1, false))
+	return strings.ReplaceAll(formatos.de(l).Porcentaje, "{n}", formatear(l, fraccion*100, 1, false))
 }
 
 // FormatList es `formatList` de format.ts (`Intl.ListFormat`, conjunción larga):
@@ -103,7 +96,7 @@ func FormatPercent(l Locale, fraccion float64) string {
 // El español lleva la regla que ICU aplica a mano: la «y» pasa a «e» delante de un
 // sonido /i/ —«i» o «hi», pero no «hia», «hie», «hio» ni «hiu»—: «Eva e Iker».
 func FormatList(l Locale, xs []string) string {
-	f := formatos[l]
+	f := formatos.de(l)
 	switch len(xs) {
 	case 0:
 		return ""
@@ -143,7 +136,7 @@ func suenaI(s string) bool {
 //
 // Las demás monedas van por FormatCurrencyIn.
 func FormatCurrency(l Locale, centimos int64) string {
-	f := formatos[l]
+	f := formatos.de(l)
 	return monedaCon(f, f.Moneda, f.MonedaMenos, 2, centimos)
 }
 
@@ -163,7 +156,7 @@ type formatoMoneda struct {
 // es de ningún país del ERP— sale con el número del idioma y el código detrás, que es
 // lo que hace Intl en la mayoría de idiomas.
 func FormatCurrencyIn(l Locale, centimos int64, codigo string) string {
-	f := formatos[l]
+	f := formatos.de(l)
 	if codigo == "" || codigo == "EUR" {
 		return FormatCurrency(l, centimos)
 	}
@@ -210,7 +203,7 @@ func agrupar(f formatoNumero, entero string) string {
 // Separadores son los del idioma tal y como los da Intl: el de millar y el decimal.
 // Los necesita quien LEE lo que alguien teclea en un campo de número.
 func Separadores(l Locale) (grupo, decimal string) {
-	f := formatos[l]
+	f := formatos.de(l)
 	return f.Grupo, f.Decimal
 }
 
@@ -230,7 +223,7 @@ func Separadores(l Locale) (grupo, decimal string) {
 // millar y tiene que ir seguido de tres. Así «12.50» en español son 12,50 y «1.234»,
 // mil doscientos treinta y cuatro.
 func ParseFixed(l Locale, s string, d int) (int64, bool) {
-	f := formatos[l]
+	f := formatos.de(l)
 	s = strings.TrimSpace(s)
 	if f.Menos != "-" && f.Menos != "" {
 		s = strings.ReplaceAll(s, f.Menos, "-")
@@ -307,7 +300,7 @@ func soloCifras(s string) bool {
 }
 
 func formatear(l Locale, n float64, maxDec int, fijos bool) string {
-	f := formatos[l]
+	f := formatos.de(l)
 	// Redondeo «mitad hacia fuera», como Intl; FormatFloat redondea al par.
 	escala := math.Pow10(maxDec)
 	unidades := math.Round(math.Abs(n) * escala)

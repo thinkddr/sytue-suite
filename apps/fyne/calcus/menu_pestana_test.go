@@ -59,7 +59,7 @@ func TestLaPestanaAbreSuMenuYPoneElColor(t *testing.T) {
 	if e := elementoMenu(t, m, "Mover a la izquierda"); !e.Inerte {
 		t.Error("la primera hoja se puede mover a la izquierda")
 	}
-	guarda(t, w.Canvas().Capture()) // con `SYTUE_CAPTURA`, el menú abierto
+	guardaLienzo(t, w.Canvas()) // con `SYTUE_CAPTURA`, el menú abierto
 	test.Tap(elementoMenu(t, m, "Color de pestaña"))
 	paleta := p.MenuHoja()
 	if paleta == nil || paleta == m {

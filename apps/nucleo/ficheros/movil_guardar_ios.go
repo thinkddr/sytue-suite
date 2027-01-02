@@ -68,6 +68,31 @@ static void sytue_poner_estado(NSString *ruta, int e, NSURL *destino) {
 }
 @end
 
+static void sytue_presentar_exportar(UIViewController *p, NSString *r, SytueExportarDelegate *d, int intentos) {
+	UIViewController *root = sytue_guardar_raiz();
+	if (!root) {
+		sytue_poner_estado(r, -1, nil);
+		[sytue_delegados removeObject:d];
+		return;
+	}
+	if (root.isBeingDismissed || root.isBeingPresented || root.presentedViewController != nil) {
+		if (intentos > 0) {
+			dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(300 * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{
+				sytue_presentar_exportar(p, r, d, intentos - 1);
+			});
+			return;
+		}
+		sytue_poner_estado(r, -1, nil);
+		[sytue_delegados removeObject:d];
+		return;
+	}
+	[root presentViewController:p animated:YES completion:nil];
+	if (root.presentedViewController != p && p.presentingViewController == nil) {
+		sytue_poner_estado(r, -1, nil);
+		[sytue_delegados removeObject:d];
+	}
+}
+
 // El selector de EXPORTAR de «Archivos» con la copia de trabajo: la persona elige
 // carpeta (en el iPhone, iCloud Drive o la nube que tenga) y el sistema la copia ahí.
 static void sytue_exportar_ios(const char *ruta) {
@@ -77,8 +102,6 @@ static void sytue_exportar_ios(const char *ruta) {
 		if (!r) return;
 		sytue_poner_estado(r, 0, nil);
 		dispatch_async(dispatch_get_main_queue(), ^{
-			UIViewController *root = sytue_guardar_raiz();
-			if (!root) { sytue_poner_estado(r, -1, nil); return; }
 			NSURL *url = [NSURL fileURLWithPath:r];
 			UIDocumentPickerViewController *p = [[UIDocumentPickerViewController alloc] initForExportingURLs:@[url] asCopy:YES];
 			SytueExportarDelegate *d = [[SytueExportarDelegate alloc] init];
@@ -86,7 +109,7 @@ static void sytue_exportar_ios(const char *ruta) {
 			if (!sytue_delegados) sytue_delegados = [NSMutableSet set];
 			[sytue_delegados addObject:d];
 			p.delegate = d;
-			[root presentViewController:p animated:YES completion:nil];
+			sytue_presentar_exportar(p, r, d, 5);
 		});
 	}
 }

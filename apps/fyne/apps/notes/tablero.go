@@ -255,7 +255,8 @@ func (p *Pantalla) tarjetaDeTablero(a *arrastreNotas, tag api.Tag, cols []column
 
 // abrirDelTablero enseña la nota en el cuaderno, que se sigue mirando como tablero la próxima vez.
 func (p *Pantalla) abrirDelTablero(n Nota) {
-	p.lienzo.Seleccionada, p.llegada, p.fueraDelTablero = n.ID, n.ID, true
+	p.lienzo.Seleccionada, p.fueraDelTablero = n.ID, true
+	p.llegarA(n.ID)
 	p.Repintar()
 }
 

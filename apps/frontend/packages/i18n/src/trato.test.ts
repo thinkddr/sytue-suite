@@ -342,17 +342,17 @@ const EXCEPCIONES: Record<string, string> = {
     'mensaje que la empresa manda con la factura a su cliente: el «u» es para quien la recibe, no para quien usa la app',
   'nl/apps/nucleo/local/erp/textos_idiomas.go:cuerpoVence':
     'mensaje que la empresa manda con la factura a su cliente: el «u» es para quien la recibe, no para quien usa la app',
-  'da/apps/fyne/cmd-local/photos/textos_idiomas.go:importar.carpetaTexto':
+  'da/apps/fyne/local/apps/photos/textos_idiomas.go:importar.carpetaTexto':
     '«De bliver, hvor de er» detrás de dos puntos es «ellos» (las fotos), no el trato de usted',
-  'nb/apps/fyne/cmd-local/photos/textos_idiomas.go:importar.carpetaTexto':
+  'nb/apps/fyne/local/apps/photos/textos_idiomas.go:importar.carpetaTexto':
     '«De blir der de er» detrás de dos puntos es «ellos» (las fotos), no el trato de usted',
-  'pt/apps/fyne/cmd-local/rooms/textos_idiomas.go:teamsFicheros':
+  'pt/apps/fyne/local/apps/rooms/textos_idiomas.go:teamsFicheros':
     '«Pede à Microsoft mais uma permissão» describe la casilla en tercera persona («Pide a Microsoft un permiso más»)',
-  'pt/apps/fyne/cmd-local/rooms/textos_idiomas.go:googleDirectos':
+  'pt/apps/fyne/local/apps/rooms/textos_idiomas.go:googleDirectos':
     '«Pede à Google mais uma permissão» describe la casilla en tercera persona («Pide a Google un permiso más»)',
-  'ro/apps/fyne/cmd-local/rooms/textos_idiomas.go:teamsFicheros':
+  'ro/apps/fyne/local/apps/rooms/textos_idiomas.go:teamsFicheros':
     '«Cere Microsoft încă o permisiune» describe la casilla en tercera persona («Pide a Microsoft un permiso más»)',
-  'ro/apps/fyne/cmd-local/rooms/textos_idiomas.go:googleDirectos':
+  'ro/apps/fyne/local/apps/rooms/textos_idiomas.go:googleDirectos':
     '«Cere Google încă o permisiune» describe la casilla en tercera persona («Pide a Google un permiso más»)',
   'ro/apps/fyne/apps/certipdf/edicionlocal_idiomas.go:sistemaOpcion':
     'es una casilla («Confiar también en los certificados raíz del sistema»), y las casillas, como los botones, van con el imperativo corriente',
@@ -498,12 +498,12 @@ describe('un solo trato por idioma', () => {
   // VISTO EN ROJO (2026-12-14): con el filtro de nombres sin casar ningún fichero, falla
   // esta y, por las excepciones de Go que ya no aparecen, los seis idiomas que las tienen.
   test('lee los catálogos escritos a mano en Go', () => {
-    expect(ficherosGo).toContain('apps/fyne/cmd-local/notes/textos_idiomas.go');
+    expect(ficherosGo).toContain('apps/fyne/local/apps/notes/textos_idiomas.go');
     expect(ficherosGo).toContain('services/mail/internal/delivery/avisos_idiomas.go');
     for (const ruta of ficherosGo)
       expect([ruta, textosGo(ruta, 'de').size > 0]).toEqual([ruta, true]);
     expect(
-      textosGo('apps/fyne/cmd-local/notes/textos_idiomas.go', 'de').get('migrar.texto'),
+      textosGo('apps/fyne/local/apps/notes/textos_idiomas.go', 'de').get('migrar.texto'),
     ).toStartWith('Sytue Notepads verschiebt Ihre Notizen');
   });
 

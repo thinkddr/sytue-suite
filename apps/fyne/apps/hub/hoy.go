@@ -52,9 +52,7 @@ const (
 // (ver `Layout`).
 func sangriaHora() float32 { return (tema.TextoSM.Linea - tema.TextoXS.Linea) / 2 }
 
-// MedidaEvento es el alto de una fila de evento: su `py-2` y la línea del resumen. Es
-// el mismo en las dos formas: el `marco:py-1` de Marco compensaba el relleno del cuerpo
-// de la tarjeta, que ya no está (`piezas.go`), y la tarjeta mide lo mismo. En pantalla
+// MedidaEvento es el alto de una fila de evento: su `py-2` y la línea del resumen. En pantalla
 // táctil sube al suelo de 44 dp (WCAG 2.5.5) sin alterar el escritorio.
 func MedidaEvento() float32 { return ui.SueloTactil(2*AltoEvento + tema.TextoSM.Linea) }
 
@@ -313,17 +311,9 @@ const (
 	AltoPieCorreo float32 = 2.5 * 0.25 * tema.Rem
 )
 
-// altoPieCorreo es el `py-2.5` del pie y, en la forma Marco, su `marco:py-2`.
-func altoPieCorreo() float32 {
-	if tema.EsMarco() {
-		return 2 * 0.25 * tema.Rem
-	}
-	return AltoPieCorreo
-}
-
 // MedidaCorreo es el alto del pie, su filete incluido; con el dedo, 44.
 func MedidaCorreo() float32 {
-	return ui.SueloTactil(tema.Borde + 2*altoPieCorreo() + max(iconos.MarcaXS, tema.TextoSM.Linea))
+	return ui.SueloTactil(tema.Borde + 2*AltoPieCorreo + max(iconos.MarcaXS, tema.TextoSM.Linea))
 }
 
 // FilaCorreo es una línea del pie de «Hoy»: la marca de un producto y un texto. Es la

@@ -5,6 +5,7 @@ package editor
 
 import (
 	"image/color"
+	"math"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
@@ -123,18 +124,22 @@ const (
 	ZoomPaso = 10
 )
 
-// CapasSombraPagina es `--editor-page-shadow` de `editor.css` en los dos temas, capa a
-// capa: el folio de Docus y las diapositivas de la vista del moderador de Diapos.
+// CapasSombraPagina es `--editor-page-shadow` de `superficies.css` en los dos temas, capa a capa —un
+// filete que recorta el papel del lienzo y un halo corto—: las hojas de Docus y las diapositivas.
 func CapasSombraPagina(v tema.Variante) []tema.CapaSombra {
+	al := func(token string, a float64) color.NRGBA {
+		c := tema.Color(token, v)
+		c.A = uint8(math.Round(a * 255))
+		return c
+	}
 	if v == tema.Oscuro {
 		return []tema.CapaSombra{
-			{DesplY: 1, Desenfoque: 2, Color: color.NRGBA{A: 128}},
-			{DesplY: 8, Desenfoque: 24, Color: color.NRGBA{A: 115}},
+			{Extension: 1, Color: al("neutral-0", 0.10)},
+			{DesplY: 4, Desenfoque: 16, Extension: -2, Color: al("neutral-1000", 0.70)},
 		}
 	}
-	pizarra := func(a uint8) color.NRGBA { return color.NRGBA{R: 15, G: 23, B: 42, A: a} }
 	return []tema.CapaSombra{
-		{DesplY: 1, Desenfoque: 2, Color: pizarra(26)},
-		{DesplY: 6, Desenfoque: 20, Color: pizarra(31)},
+		{Extension: 1, Color: al("accent-900", 0.14)},
+		{DesplY: 2, Desenfoque: 8, Extension: -2, Color: al("accent-900", 0.16)},
 	}
 }

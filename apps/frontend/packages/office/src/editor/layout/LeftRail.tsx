@@ -105,7 +105,7 @@ export function LeftRail({ ctx }: { ctx: EditorContext }): JSX.Element {
     (p) =>
       (p.id !== 'ia' || ctx.aiEnabled) &&
       (p.id !== 'actividad' || ctx.esPropietario) &&
-      (p.id !== 'accesibilidad' || ctx.kind === 'document'),
+      (p.id !== 'accesibilidad' || ctx.kind !== 'spreadsheet'),
   );
   const activeDef = panels.find((panel) => panel.id === openPanel) ?? null;
 

@@ -25,6 +25,7 @@ import (
 // abriría y la base saldría retenida: las pruebas del Hub llaman a pg.PurgarTenant
 // sin esos contratos y no lo verían.
 func TestLaPurgaDeLaOrganizacionBorraLaEntradaDelHubConSusContratos(t *testing.T) {
+	t.Parallel()
 	hub := pgtest.New(t, hubdb.Migrations, hubdb.MigrationsDir)
 	ctx := t.Context()
 	admin := hub.PoolSinRLS(t)

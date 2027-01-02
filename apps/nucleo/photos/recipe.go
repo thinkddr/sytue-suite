@@ -4,6 +4,8 @@ package photos
 import (
 	"context"
 	"encoding/json"
+	"reflect"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -165,57 +167,67 @@ func (r *Repository) decodeEdit(raw []byte, asset, id string) (model.EditRow, er
 	return row, nil
 }
 
+// patchRecipe writes the recipe over the stored one, keeping what this build does not know.
 func patchRecipe(previous []byte, recipe model.Receta) (json.RawMessage, error) {
-	fields := map[string]json.RawMessage{}
-	if len(previous) > 0 && string(previous) != "null" {
-		if json.Unmarshal(previous, &fields) != nil {
-			return nil, ErrSource
-		}
+	var old struct {
+		Pasos []json.RawMessage `json:"pasos"`
 	}
-	fields["version"], _ = json.Marshal(recipe.Version)
-	var old []json.RawMessage
-	if raw := fields["pasos"]; len(raw) > 0 {
-		if json.Unmarshal(raw, &old) != nil {
-			return nil, ErrSource
-		}
+	if len(previous) > 0 && json.Unmarshal(previous, &old) != nil {
+		return nil, ErrSource
 	}
-	steps := make([]json.RawMessage, 0, len(recipe.Pasos))
+	steps := make([]json.RawMessage, len(recipe.Pasos))
 	for i, step := range recipe.Pasos {
-		original := json.RawMessage(nil)
-		if i < len(old) {
-			original = old[i]
+		var original json.RawMessage
+		if i < len(old.Pasos) {
+			original = old.Pasos[i]
 		}
-		patched, err := patchRecipeStep(original, step)
-		if err != nil {
+		var err error
+		if steps[i], err = patchRecipeStep(original, step); err != nil {
 			return nil, err
 		}
-		steps = append(steps, patched)
+	}
+	fields, err := patchFields(previous, recipe)
+	if err != nil {
+		return nil, err
 	}
 	fields["pasos"], _ = json.Marshal(steps)
 	return json.Marshal(fields)
 }
 
 func patchRecipeStep(previous []byte, step model.Paso) (json.RawMessage, error) {
-	fields := map[string]json.RawMessage{}
 	if len(previous) > 0 {
 		var old model.Paso
 		if json.Unmarshal(previous, &old) != nil {
 			return nil, ErrSource
 		}
-		if old.Tipo == step.Tipo {
-			if json.Unmarshal(previous, &fields) != nil {
-				return nil, ErrSource
-			}
+		if old.Tipo != step.Tipo {
+			previous = nil
 		}
 	}
-	fields["tipo"], _ = json.Marshal(step.Tipo)
-	delete(fields, "params")
-	delete(fields, "eje")
-	if len(step.Params) > 0 {
-		fields["params"], _ = json.Marshal(step.Params)
-	}
-	if step.Eje != "" {
-		fields["eje"], _ = json.Marshal(step.Eje)
+	fields, err := patchFields(previous, step)
+	if err != nil {
+		return nil, err
 	}
 	return json.Marshal(fields)
+}
+
+// patchFields replaces as a whole the fields T knows, also those the new value leaves out; anything
+// else stays. The known ones come from the type itself: written by hand here, the list fell behind it.
+func patchFields[T any](previous []byte, value T) (map[string]json.RawMessage, error) {
+	fields := map[string]json.RawMessage{}
+	if len(previous) > 0 && json.Unmarshal(previous, &fields) != nil {
+		return nil, ErrSource
+	}
+	if fields == nil { // un «null»
+		fields = map[string]json.RawMessage{}
+	}
+	for field := range reflect.TypeFor[T]().Fields() {
+		name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+		delete(fields, name)
+	}
+	current, err := json.Marshal(value)
+	if err != nil || json.Unmarshal(current, &fields) != nil {
+		return nil, ErrSource
+	}
+	return fields, nil
 }

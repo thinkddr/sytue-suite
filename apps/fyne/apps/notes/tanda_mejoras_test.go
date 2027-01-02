@@ -264,7 +264,7 @@ func TestUnArchivoDemasiadoGrandeSeDice(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = f.Close()
-	as := p.leerLosQueCaben("a", []string{grande, chico})
+	as := p.leerLosQueCaben("a", []string{grande, chico}, false)
 	if len(as) != 1 || as[0].Name != "chico.txt" {
 		t.Fatalf("entran %v", as)
 	}

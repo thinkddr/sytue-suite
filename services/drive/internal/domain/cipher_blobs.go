@@ -9,4 +9,5 @@ type CipherBlob struct {
 	storage.BlobReceipt
 	StorageKey string `json:"-"`
 	OwnerSub   string `json:"-"`
+	Uncited    bool   `json:"-"`
 }

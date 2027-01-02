@@ -1,0 +1,20 @@
+Skrár og samvinna undir þínu eigin vörumerki.
+
+• Hladdu upp, skipuleggðu og deildu með stýrðum tenglum (heimildir og gildistími).
+• Skammtaþolin dulkóðuð hvelfing á biðlara, opnuð með Sytue ID.
+• Tengdu ytri geymslu: Google Drive, OneDrive, S3, WebDAV eða NAS-drifið þitt.
+• Geymsla byggð á S3 á evrópskum svæðum, með innbyggðum skoðurum og PDF-verkfærum.
+• Mitt drif, teymisdrif, deilt með mér, festar möppur, nýlegt, eftirlæti og leitanlegt rusl með fjöldaendurheimt.
+• Deilitenglar á tveimur stigum (skoða eða breyta), lykilorð og gildistími, auk næmismerkja sem hindra opinbera tengla þar sem þeir eiga ekki við.
+• Útgáfuferill með endurheimt og samanburði útgáfna hlið við hlið.
+• Innbyggðir skoðarar án niðurhals: myndir með aðdrætti, snúningi og skyggnusýningu, sniðið Markdown, CSV-töflur, PDF og ZIP-forskoðun/afþjöppun.
+• Búðu til og breyttu einföldum textaskrám á staðnum, eða opnaðu skrifstofuskjöl í Docus, Calcus, Diapos og CertiPDF.
+• Raðaðu PDF-síðum beint úr Drive: velja, endurraða, eyða, snúa, tölusetja, vatnsmerki, hausar og fætur.
+• Skammtaþolin dulkóðuð hvelfing á biðlara (age-MLKEM768-X25519), opnuð einu sinni með Sytue ID og sameiginleg í öllum pakkanum.
+• Tengdu þína eigin geymslu: Google Drive, Microsoft OneDrive, S3-fötur, WebDAV eða staðbundið NAS um Sytue-göng.
+• Geymsluverkfæri: sía eftir skráargerð, möppustærðir, tvítekningaleit, hvað tekur mest pláss og útflutningur möppulista í CSV.
+• Deildu á rás í Rooms, hengdu við í Mail án þess að afrita skrána eða afritaðu myndband beint í Sytue Cast.
+• S3-geymsla á evrópskum svæðum, með kvótann þinn alltaf sýnilegan.
+• Biðröð án nettengingar í innbyggða forritinu og leit um allan pakkann.
+
+Dulkóðað í flutningi (TLS 1.3). Innviðir Sytue eru innan ESB. Staðsetning ytri þjónustu fer eftir þjónustuveitanda hennar.

@@ -57,6 +57,7 @@ func seedUser(ctx context.Context, t *testing.T, st *store.Store, email string) 
 // external_id, deduplicación por email (unique index case-insensitive), lookup y
 // paginación con filtro userName eq, y desaprovisionamiento (borrado lógico).
 func TestSCIMProvisioning(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 
 	u := domain.User{Email: "Ada@sytue.eu", ExternalID: "scim-ext-1", Name: "Ada Lovelace"}
@@ -114,6 +115,7 @@ func TestSCIMProvisioning(t *testing.T) {
 // rol, incluyendo el upsert de rol y el aislamiento de un usuario que no pertenece
 // a la organización.
 func TestOrgMembershipTenancy(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 
 	org, err := st.CreateOrg(ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})
@@ -164,6 +166,7 @@ func TestOrgMembershipTenancy(t *testing.T) {
 // desempate por id en empates de created_at, avance por cursor sin OFFSET,
 // more=false al agotar y aislamiento por org (los miembros de otra org no salen).
 func TestListOrgUsersPageKeyset(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 
 	org, _ := st.CreateOrg(ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})
@@ -231,6 +234,7 @@ func TestListOrgUsersPageKeyset(t *testing.T) {
 // que un '%' en el término devuelva a todo el mundo, y que la búsqueda cruce la
 // frontera de la organización.
 func TestListOrgUsersPageBusqueda(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 
 	org, _ := st.CreateOrg(ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})
@@ -293,6 +297,7 @@ func TestListOrgUsersPageBusqueda(t *testing.T) {
 // (persistido solo como hash) y su consumo atómico one-shot, que rechaza un
 // segundo intento (anti-replay) y los códigos expirados.
 func TestAuthCodeOneShot(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	org, _ := st.CreateOrg(ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})
 	user := seedUser(ctx, t, st, "ada@sytue.eu")
@@ -357,6 +362,7 @@ func TestAuthCodeOneShot(t *testing.T) {
 // detección de reuso: al reutilizar un token ya rotado se revoca toda la familia
 // (chain) para cortar el replay (RFC 6819 / OAuth security BCP).
 func TestRefreshTokenRotationAndReuse(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	user := seedUser(ctx, t, st, "ada@sytue.eu")
 	now := time.Now().UTC()
@@ -420,6 +426,7 @@ func TestRefreshTokenRotationAndReuse(t *testing.T) {
 // con la audiencia del resource server, y Verify lo acepta con la audiencia correcta
 // y lo rechaza con otra (RFC 9068 §4). También valida la persistencia del JWKS.
 func TestSigningKeysAndTokenAudience(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 
 	km := oidc.NewKeyManager()
@@ -499,6 +506,7 @@ func TestSigningKeysAndTokenAudience(t *testing.T) {
 // TestSessionAndAuditPersistence cubre la persistencia de sesión SSO (por hash),
 // su revocación (logout) y el registro de auditoría append-only asociado a la org.
 func TestSessionAndAuditPersistence(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	org, _ := st.CreateOrg(ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})
 	user := seedUser(ctx, t, st, "ada@sytue.eu")
@@ -553,6 +561,7 @@ func TestSessionAndAuditPersistence(t *testing.T) {
 // de "las demás" — ambas con cascada sobre los refresh tokens de cada sesión
 // (encadenan RevokeRefreshTokensForSession).
 func TestSessionDevicesListAndRevoke(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	ada := seedUser(ctx, t, st, "ada@sytue.eu")
 	eve := seedUser(ctx, t, st, "eve@sytue.eu")
@@ -679,6 +688,7 @@ func TestSessionDevicesListAndRevoke(t *testing.T) {
 // más antigua), que se combine con `q` y con el cursor, que no cruce a otra
 // organización y que un filtro desconocido sea un error y no la lista entera.
 func TestListOrgUsersPageFiltros(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 
 	org, _ := st.CreateOrg(ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})

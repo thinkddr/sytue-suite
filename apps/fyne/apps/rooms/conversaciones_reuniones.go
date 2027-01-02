@@ -17,20 +17,28 @@ import (
 
 func (c *conversacionExterna) vigenteMeet() bool { return !c.cerrado && c.ambitoMeet()() }
 func (c *conversacionExterna) ambitoMeet() func() bool {
-	ctx, generation, current := c.ctx, c.generacionMeet, c.sa.GeneracionSesion
+	generation, current := c.generacionMeet, c.sa.GeneracionSesion
+	// La comprobación queda ligada al diálogo que inició la operación.
+	var estado func() error
+	if c.ctx != nil {
+		estado = c.ctx.Err
+	}
 	return func() bool {
-		return (ctx == nil || ctx.Err() == nil) && (current == nil || generation != "" && current() == generation)
+		return (estado == nil || estado() == nil) && (current == nil || generation != "" && current() == generation)
 	}
 }
 
 func (c *conversacionExterna) fuenteMeet() string {
-	if c.proveedorMeet == "microsoft-teams" {
+	if c.proveedorMeet == "microsoft-teams" || c.proveedorMeet == "zoom" {
 		return c.proveedorMeet
 	}
 	return "google-meet"
 }
 
 func (c *conversacionExterna) falloMeet() string {
+	if c.fuenteMeet() == "zoom" {
+		return "meetings.createFailed"
+	}
 	if c.fuenteMeet() == "microsoft-teams" {
 		return "appConnection.failed"
 	}
@@ -40,6 +48,9 @@ func (c *conversacionExterna) falloMeet() string {
 func (c *conversacionExterna) nombreMeet() string {
 	if c.fuenteMeet() == "microsoft-teams" {
 		return "Microsoft Teams"
+	}
+	if c.fuenteMeet() == "zoom" {
+		return "Zoom"
 	}
 	return "Google Meet"
 }
@@ -53,26 +64,30 @@ func (c *conversacionExterna) cambiarProveedorMeet(p string) {
 	}
 }
 
-// Both meeting providers reuse personal consent and the exact account vault.
+// All meeting providers reuse personal consent and the exact account vault.
 func (c *conversacionExterna) bloqueMeet() []fyne.CanvasObject {
 	if len(c.cuentas.Meetings) == 0 {
 		return nil
 	}
 	t := c.sa.P.T
-	hijos := []fyne.CanvasObject{ui.NuevoRotulo(t.T("external.meet.title", nil), tema.TextoBase, ui.SemiNegrita, "text")}
-	for _, p := range []struct{ id, name string }{{"google-meet", "Google Meet"}, {"microsoft-teams", "Microsoft Teams"}} {
-		tarjeta := ui.NuevaTarjetaEleccion(p.name, "", func() { c.cambiarProveedorMeet(p.id); c.pintar() })
-		tarjeta.Elegida, tarjeta.Inerte = c.fuenteMeet() == p.id, c.ocupado || c.cargando
-		hijos = append(hijos, tarjeta)
-	}
+	hijos := []fyne.CanvasObject{avatarServicio(c.nombreMeet())}
 	cuerpo, crearClave := "external.meet.body", "external.meet.create"
 	if c.fuenteMeet() == "microsoft-teams" {
 		cuerpo, crearClave = "external.teamsMeeting.body", "external.teamsMeeting.create"
 	}
-	hijos = append(hijos, ui.NuevoRotulo(t.T("link.joinMeeting", i18n.Vars{"provider": c.nombreMeet()}), tema.TextoBase, ui.SemiNegrita, "text"), c.texto(t.T(cuerpo, nil)))
+	if c.fuenteMeet() == "zoom" {
+		cuerpo, crearClave = "external.zoom.body", "meetings.new"
+	}
+	hijos = append(hijos, ui.NuevoRotulo(t.T("link.joinMeeting", i18n.Vars{"provider": c.nombreMeet()}), tema.TextoBase, ui.SemiNegrita, "text"), c.texto(t.T(cuerpo, i18n.Vars{"provider": c.nombreMeet()})))
+	if c.fuenteMeet() == "zoom" {
+		hijos = append(hijos, c.guiaZoom()...)
+	}
 	tarjetas, registrado, hayCuentas := c.tarjetasMeet()
 	hijos = append(hijos, tarjetas...)
 	hijos = append(hijos, c.accionesMeet(registrado, hayCuentas, crearClave)...)
+	if e := c.meetElegida(); c.fuenteMeet() == "zoom" && e != nil && e.Connected && !e.DisabledByOrg {
+		hijos = append(hijos, c.contactos(c.cuentaMeet, true)...)
+	}
 	if !registrado {
 		hijos = append(hijos, c.texto(t.T("external.unavailable", i18n.Vars{"provider": c.nombreMeet()})))
 	}
@@ -102,7 +117,7 @@ func (c *conversacionExterna) accionesMeet(registrado, hayCuentas bool, crearCla
 		if c.ampliaChatMeet(elegida) {
 			hijos = append(hijos, c.texto(t.T("external.teamsMeeting.extend", nil)))
 		}
-		crear := c.boton(crearClave, c.crearMeet)
+		crear := c.boton(crearClave, c.crearMeet).Con(ui.Primario, ui.TallaMD)
 		crear.Inerte = crear.Inerte || elegida == nil || !elegida.Connected || elegida.DisabledByOrg || c.inciertasMeet[c.cuentaMeet] || c.esperadaMeet != ""
 		hijos = append(hijos, crear)
 		if elegida != nil && !elegida.Connected {
@@ -112,13 +127,17 @@ func (c *conversacionExterna) accionesMeet(registrado, hayCuentas bool, crearCla
 		}
 	}
 	clave := "external.meet.connect"
-	if c.fuenteMeet() == "microsoft-teams" {
+	if c.fuenteMeet() != "google-meet" {
 		clave = "appConnection.authorize"
 	}
 	if hayCuentas {
 		clave = "external.addAccount"
 	}
 	conectar := c.boton(clave, func() { c.pendienteMeet, c.esperadaMeet = "", ""; c.conectarMeet("") })
+	if !hayCuentas {
+		conectar.Con(ui.Primario, ui.TallaMD)
+		conectar.Texto = t.T("appConnection.continue", i18n.Vars{"provider": c.nombreMeet()})
+	}
 	conectar.Inerte = conectar.Inerte || !registrado || (c.sa.AutorizarReunion == nil && (c.fuenteMeet() != "google-meet" || c.sa.AutorizarConversaciones == nil))
 	hijos = append(hijos, conectar)
 	return hijos
@@ -132,7 +151,7 @@ func (c *conversacionExterna) tarjetasMeet() ([]fyne.CanvasObject, bool, bool) {
 			continue
 		}
 		registrado = registrado || meet.Available
-		if meet.InstanceID == "" || (!meet.Connected && c.fuenteMeet() != "microsoft-teams") {
+		if meet.PendingConsent || meet.InstanceID == "" || (!meet.Connected && c.fuenteMeet() != "microsoft-teams") {
 			continue
 		}
 		hay = true
@@ -150,7 +169,7 @@ func (c *conversacionExterna) tarjetasMeet() ([]fyne.CanvasObject, bool, bool) {
 func (c *conversacionExterna) meetElegida() *api.ExternalMeeting {
 	for idx := range c.cuentas.Meetings {
 		meet := &c.cuentas.Meetings[idx]
-		if meet.Provider == c.fuenteMeet() && (meet.Connected || c.fuenteMeet() == "microsoft-teams") && meet.InstanceID != "" && meet.InstanceID == c.cuentaMeet {
+		if !meet.PendingConsent && meet.Provider == c.fuenteMeet() && (meet.Connected || c.fuenteMeet() == "microsoft-teams") && meet.InstanceID != "" && meet.InstanceID == c.cuentaMeet {
 			return meet
 		}
 	}
@@ -205,7 +224,7 @@ func (c *conversacionExterna) reconciliarMeet() {
 
 func (c *conversacionExterna) crearMeet() {
 	elegida := c.meetElegida()
-	if !c.vigenteMeet() || c.ocupado || elegida == nil || !elegida.Connected || c.esperadaMeet != "" || c.inciertasMeet[c.cuentaMeet] {
+	if !c.vigenteMeet() || c.ocupado || elegida == nil || elegida.DisabledByOrg || !elegida.Connected || c.esperadaMeet != "" || c.inciertasMeet[c.cuentaMeet] {
 		return
 	}
 	c.ocupado, c.errorMeet = true, ""
@@ -222,7 +241,7 @@ func (c *conversacionExterna) crearMeet() {
 			r, err := c.sa.CuentasApps.ProtectedTeamsMeeting(ctx, instancia, cuenta, "")
 			return r.URL, err
 		}
-		return c.sa.CuentasApps.ExternalMeetingCreate(ctx, instancia)
+		return c.sa.CuentasApps.PersonalMeeting(ctx, proveedor, instancia)
 	}, func(u string, err error) {
 		if !c.vigenteMeet() {
 			return
@@ -233,8 +252,8 @@ func (c *conversacionExterna) crearMeet() {
 		}
 		if err != nil {
 			c.errorMeet = c.falloMeet()
-			if proveedor == "microsoft-teams" {
-				c.errorMeet = c.errorReunionTeams(err, instancia)
+			if proveedor == "microsoft-teams" || proveedor == "zoom" {
+				c.errorMeet = c.errorReunionExterna(err, instancia)
 			}
 		} else {
 			c.enlaceMeet = u
@@ -243,7 +262,7 @@ func (c *conversacionExterna) crearMeet() {
 	})
 }
 
-func (c *conversacionExterna) errorReunionTeams(err error, instancia string) string {
+func (c *conversacionExterna) errorReunionExterna(err error, instancia string) string {
 	if apiErr, ok := errors.AsType[*api.Error](err); ok {
 		if apiErr.Code() == "external_meeting_unprotected" {
 			return "external.teamsMeeting.unprotected"
@@ -256,6 +275,9 @@ func (c *conversacionExterna) errorReunionTeams(err error, instancia string) str
 		c.inciertasMeet = map[string]bool{}
 	}
 	c.inciertasMeet[instancia] = true
+	if c.fuenteMeet() == "zoom" {
+		return "external.zoom.unknown"
+	}
 	return "external.teamsMeeting.unknown"
 }
 

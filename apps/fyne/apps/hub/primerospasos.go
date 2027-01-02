@@ -9,6 +9,7 @@ package hub
 import (
 	"context"
 	"log/slog"
+	"slices"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -92,6 +93,9 @@ type TarjetaPasos struct {
 
 	T     *i18n.Translator
 	Pasos []api.PasoPendiente
+	// RecuperacionFija: en una cuenta personal «Ocultar» no quita el paso de recuperación
+	// y, si solo queda ese, el botón no se ofrece (paridad con PrimerosPasos.tsx).
+	RecuperacionFija bool
 	// Ventana es el ancho de la ventana, el de los cortes de la web.
 	Ventana float32
 	// AlOcultar quita la tarjeta para siempre (para esta persona en esta organización).
@@ -134,8 +138,24 @@ func (c *TarjetaPasos) altoBoton() float32 {
 	return alto
 }
 
+// puedeOcultar dice si «Ocultar» tiene algo que quitar: en una cuenta personal con solo
+// la recuperación fija, no hay botón, igual que en PrimerosPasos.tsx.
+func (c *TarjetaPasos) puedeOcultar() bool {
+	if !c.RecuperacionFija {
+		return true
+	}
+	return slices.ContainsFunc(c.Pasos, func(p api.PasoPendiente) bool {
+		return p.Clave != api.PasoRecuperacion
+	})
+}
+
 // altoCabecera es la fila del título y el botón (`items-center`).
-func (c *TarjetaPasos) altoCabecera() float32 { return max(tema.TextoSM.Linea, c.altoBoton()) }
+func (c *TarjetaPasos) altoCabecera() float32 {
+	if !c.puedeOcultar() {
+		return tema.TextoSM.Linea
+	}
+	return max(tema.TextoSM.Linea, c.altoBoton())
+}
 
 // columnas reparte el interior de la lista: cuántas y de qué ancho.
 func (c *TarjetaPasos) columnas(ancho float32) (n int, col float32) {
@@ -191,14 +211,18 @@ func (c *TarjetaPasos) CreateRenderer() fyne.WidgetRenderer {
 	c.tarjeta = ui.NuevaTarjeta("", nil)
 	c.tarjeta.SinRelleno = true
 	c.titulo = ui.Texto(c.T.T("firstSteps.title", nil), tema.TextoSM, ui.SemiNegrita, tema.Color("text", v))
-	c.ocultar = ui.NuevoBoton(c.T.T("firstSteps.hide", nil), func() {
-		if c.AlOcultar != nil {
-			c.AlOcultar()
-		}
-	}).Con(ui.Fantasma, ui.TallaSM)
-	c.ocultar.Rotulo = c.T.T("firstSteps.hideAria", nil)
 	objetos := make([]fyne.CanvasObject, 0, 3+len(c.Pasos))
-	objetos = append(objetos, c.tarjeta, c.titulo, c.ocultar)
+	objetos = append(objetos, c.tarjeta, c.titulo)
+	c.ocultar = nil
+	if c.puedeOcultar() {
+		c.ocultar = ui.NuevoBoton(c.T.T("firstSteps.hide", nil), func() {
+			if c.AlOcultar != nil {
+				c.AlOcultar()
+			}
+		}).Con(ui.Fantasma, ui.TallaSM)
+		c.ocultar.Rotulo = c.T.T("firstSteps.hideAria", nil)
+		objetos = append(objetos, c.ocultar)
+	}
 	c.filas, c.pasos = nil, nil
 	for _, p := range c.Pasos {
 		paso := p
@@ -235,10 +259,12 @@ func (r *tarjetaPasosRenderer) Layout(t fyne.Size) {
 	cab := c.altoCabecera()
 	y := tema.Borde + MargenSupCabeceraPasos
 	ui.ColocarTexto(c.titulo, tema.TextoSM, tema.Borde+MargenXCabeceraPasos, y+(cab-tema.TextoSM.Linea)/2)
-	boton := ui.MedidaBoton(c.ocultar.Texto, ui.TallaSM, 0)
-	boton.Height = c.altoBoton()
-	c.ocultar.Move(fyne.NewPos(t.Width-tema.Borde-MargenXCabeceraPasos-boton.Width, y+(cab-boton.Height)/2))
-	c.ocultar.Resize(boton)
+	if c.ocultar != nil {
+		boton := ui.MedidaBoton(c.ocultar.Texto, ui.TallaSM, 0)
+		boton.Height = c.altoBoton()
+		c.ocultar.Move(fyne.NewPos(t.Width-tema.Borde-MargenXCabeceraPasos-boton.Width, y+(cab-boton.Height)/2))
+		c.ocultar.Resize(boton)
+	}
 
 	y += cab + RellenoListaPasos
 	x0 := tema.Borde + RellenoListaPasos
@@ -260,7 +286,9 @@ func (r *tarjetaPasosRenderer) Refresh() {
 	c.titulo.Color = tema.Color("text", v)
 	c.titulo.Refresh()
 	c.tarjeta.Refresh()
-	c.ocultar.Refresh()
+	if c.ocultar != nil {
+		c.ocultar.Refresh()
+	}
 	for _, p := range c.pasos {
 		p.Refresh()
 	}
@@ -370,26 +398,53 @@ func (v *Vista) ConPrimerosPasos(idBase string, cargar func(context.Context) ([]
 	return v
 }
 
+// pasosTrasOcultar es lo que queda de `pasos` tras pulsar «Ocultar»: nada en una cuenta
+// de organización; en una cuenta personal (`recuperacionFija`), sigue el paso de
+// recuperación mientras quede pendiente (ADR 0041, paridad con PrimerosPasos.tsx).
+func pasosTrasOcultar(pasos []api.PasoPendiente, recuperacionFija bool) []api.PasoPendiente {
+	if !recuperacionFija {
+		return nil
+	}
+	var quedan []api.PasoPendiente
+	for _, p := range pasos {
+		if p.Clave == api.PasoRecuperacion {
+			quedan = append(quedan, p)
+		}
+	}
+	return quedan
+}
+
 // cargarPrimerosPasos pide los pasos de quien ha entrado, salvo que los ocultara en esta
-// organización. Lo que no llega deja la portada sin tarjeta, como en la web.
+// organización. En una cuenta personal, la tarjeta oculta sigue enseñando el paso de
+// recuperación mientras quede. Lo que no llega deja la portada sin tarjeta, como en la web.
 func (v *Vista) cargarPrimerosPasos(ctx context.Context, r autorizacion.Reclamos) {
 	huella := ajustes.HuellaPrimerosPasos(r.Iss, r.Sub, r.Tenant)
+	fija := r.EsCuentaPersonal()
+	oculto := huella != "" && v.pasosOcultos(huella)
 	var pasos []api.PasoPendiente
-	if v.primerosPasos != nil && huella != "" && !v.pasosOcultos(huella) {
+	if v.primerosPasos != nil && huella != "" && (!oculto || fija) {
 		pasos, _ = v.primerosPasos(ctx)
+		if oculto {
+			pasos = pasosTrasOcultar(pasos, fija)
+		}
 	}
 	v.enUI(func() {
 		v.huellaPasos = huella
+		v.lanzador.RecuperacionFija = fija
 		v.lanzador.Pasos = pasos
 	})
 }
 
-// ocultarPrimerosPasos es «Ocultar»: la tarjeta se va ya y no vuelve para esta persona
-// en esta organización, en ninguna app de la suite de este equipo. Si no se puede
-// guardar, se va igual: volverá en la próxima visita, que no es grave.
+// ocultarPrimerosPasos es «Ocultar»: la tarjeta se va ya (salvo el paso de recuperación
+// en una cuenta personal) y no vuelve para esta persona en esta organización, en ninguna
+// app de la suite de este equipo. Si no se puede guardar, se va igual: volverá en la
+// próxima visita, que no es grave.
 func (v *Vista) ocultarPrimerosPasos() {
-	huella := v.huellaPasos
-	v.enUI(func() { v.lanzador.Pasos = nil })
+	var huella string
+	v.enUI(func() {
+		huella = v.huellaPasos
+		v.lanzador.Pasos = pasosTrasOcultar(v.lanzador.Pasos, v.lanzador.RecuperacionFija)
+	})
 	go func() {
 		if err := v.ocultarPasos(huella); err != nil {
 			slog.Warn("hub: no se ha podido recordar «Ocultar» de los primeros pasos", "err", err)

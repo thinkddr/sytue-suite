@@ -98,13 +98,15 @@ for fichero in "$@"; do
   for viejo in $viejos; do
     curl "${comun[@]}" -X DELETE "${auth[@]}" "$api/releases/assets/$viejo" >/dev/null
   done
-  # 600 y no 300: aquí viaja el binario entero, no un JSON. El nombre va en la
-  # query CODIFICADO: un espacio o un `&` sin codificar la parten. El cuerpo es
-  # el fichero tal cual (`--data-binary`), no un formulario: es lo que pide el
-  # servidor de subidas.
-  curl -fsS --max-time 600 --retry 3 --retry-connrefused -X POST "${auth[@]}" \
+  # 900 y no 300: aquí viaja el binario entero (el DMG universal de Sytue One
+  # ronda 1,8 GiB). El nombre va en la query CODIFICADO: un espacio o un `&` sin
+  # codificar la parten. Se sube en streaming (`--upload-file`, manteniendo `-X POST`)
+  # y NO con `--data-binary`, porque `--data-binary` carga el fichero entero en
+  # RAM y muere con «out of memory» en contenedores CI al espejar el DMG de 1,8 GiB.
+  curl -fsS --max-time 900 --retry 3 --retry-connrefused -X POST "${auth[@]}" \
     -H 'Content-Type: application/octet-stream' \
-    --data-binary "@$fichero" \
+    -H 'Expect:' \
+    --upload-file "$fichero" \
     "$subida?name=$(jq -rn --arg n "$nombre" '$n|@uri')" >/dev/null
   echo "· publicado $nombre"
 done

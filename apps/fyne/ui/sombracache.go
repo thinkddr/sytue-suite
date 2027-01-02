@@ -8,12 +8,12 @@ import (
 	"encoding/binary"
 	"image"
 	"math"
-	"runtime"
 	"sync"
 
 	"fyne.io/fyne/v2"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/nucleo/sistema"
 )
 
 // # La caché de sombras del proceso
@@ -56,7 +56,7 @@ const (
 )
 
 func presupuestoSombrasInicial() int {
-	if runtime.GOOS == "ios" || runtime.GOOS == "android" {
+	if EsTactil() {
 		return presupuestoSombrasMovil
 	}
 	return presupuestoSombras
@@ -65,9 +65,7 @@ func presupuestoSombrasInicial() int {
 // sombras es la caché del proceso.
 var sombras = nuevaCacheSombras(presupuestoSombrasInicial())
 
-// VaciarCacheSombras suelta todas las imágenes de sombra en caché (al pasar al segundo
-// plano en iOS, antes de que el sistema suspenda o mate por memoria).
-func VaciarCacheSombras() { sombras.vaciar() }
+func init() { sistema.AlSoltarMemoria(sombras.vaciar) }
 
 // cacheSombras es un LRU de imágenes de sombra con presupuesto de bytes. Es segura entre
 // gorutinas: Ajustar corre en el hilo de la interfaz, pero no solo ahí.
@@ -169,6 +167,7 @@ func claveSombra(buf []byte, capas []tema.CapaSombra, radio float32, tam fyne.Si
 		f(c.DesplX)
 		f(c.DesplY)
 		f(c.Desenfoque)
+		f(c.Extension)
 		buf = append(buf, c.Color.R, c.Color.G, c.Color.B, c.Color.A)
 	}
 	f(radio)
@@ -239,12 +238,12 @@ func tamPlantilla(capas []tema.CapaSombra, radio float32, tam fyne.Size) (fyne.S
 	}
 	var alcX, alcY float32
 	for _, c := range capas {
-		if !diadica(c.DesplX) || !diadica(c.DesplY) {
+		if !diadica(c.DesplX) || !diadica(c.DesplY) || !diadica(c.Extension) {
 			return tam, false
 		}
 		r := float32(radiosCajas(float64(c.Desviacion())))
-		alcX = max(alcX, r+abs(c.DesplX))
-		alcY = max(alcY, r+abs(c.DesplY))
+		alcX = max(alcX, r+abs(c.DesplX)+2*abs(c.Extension)) // el borde y el radio
+		alcY = max(alcY, r+abs(c.DesplY)+2*abs(c.Extension))
 	}
 	// El radio que de verdad se pinta (planoRedondeado lo recorta a medio lado). La
 	// plantilla mide al menos dos radios, así que recorta igual.

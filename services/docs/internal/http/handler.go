@@ -23,13 +23,13 @@ import (
 	"git.sytue.eu/sytue/one/platform/pkg/auditlog"
 	"git.sytue.eu/sytue/one/platform/pkg/authn"
 	pcfg "git.sytue.eu/sytue/one/platform/pkg/config"
+	"git.sytue.eu/sytue/one/platform/pkg/connectors"
 	"git.sytue.eu/sytue/one/platform/pkg/correo"
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
 	"git.sytue.eu/sytue/one/platform/pkg/hubnotify"
 	"git.sytue.eu/sytue/one/platform/pkg/objectstore"
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
 	"git.sytue.eu/sytue/one/services/docs/internal/collab"
-	"git.sytue.eu/sytue/one/services/docs/internal/connectors"
 	"git.sytue.eu/sytue/one/services/docs/internal/domain"
 	"git.sytue.eu/sytue/one/services/docs/internal/drive"
 	"git.sytue.eu/sytue/one/services/docs/internal/logoorg"
@@ -189,6 +189,8 @@ type Handler struct {
 	// miniaturas dibuja y sirve la miniatura de la portada (miniaturas.go). nil = sin
 	// Object Storage: la portada enseña el glifo del tipo.
 	miniaturas *miniaturas
+	// medios guarda y sirve la narración de las presentaciones (medios.go).
+	medios *medios
 	// enVivo frena la señal de la edición en vivo: una por documento y VentanaEnVivo
 	// (senal_colaboradores.go).
 	enVivo *hubnotify.UnaVez
@@ -271,6 +273,7 @@ func New(d Deps) *Handler {
 		if d.Store != nil {
 			h.miniaturas = nuevasMiniaturas(d.Service, d.Store, d.Objects)
 			d.Service.AlGuardar = h.miniaturas.programar
+			h.medios = &medios{almacen: d.Store, objetos: d.Objects, cerco: h.withLegacyObjectWrite}
 		}
 	}
 	return h
@@ -334,6 +337,8 @@ func (h *Handler) Mount(r chi.Router) {
 
 		// Importar/abrir un fichero ofimático -> modelo inicial (conversión pura).
 		pr.Post("/api/v1/import", h.importDocument)
+		// Devolverle sus macros a un .xlsm que se guarda encima del original (macros.go).
+		pr.Post("/api/v1/macros", h.devolverMacros)
 
 		// La galería de «Crear nuevo» (plantillas.go). Crear desde una plantilla es
 		// el POST de /documents con `template`.
@@ -493,6 +498,7 @@ func (h *Handler) Mount(r chi.Router) {
 				idr.Get("/versions", h.listVersions)
 				idr.Post("/versions", h.createVersion)
 				idr.Post("/versions/{versionId}/restore", h.restoreVersion)
+				idr.Post("/compare", h.compararDocumento)
 
 				// Comentarios.
 				idr.Get("/comments", h.listComments)
@@ -526,6 +532,10 @@ func (h *Handler) Mount(r chi.Router) {
 				idr.Get("/exports", h.listExports)
 				idr.Post("/exports", h.createExport)
 				idr.Get("/exports/{blobId}", h.downloadExport)
+
+				// La narración de una presentación (medios.go).
+				idr.Post("/media", h.subirMedio)
+				idr.Get("/media/{mediaId}", h.getMedio)
 			})
 		})
 
@@ -617,6 +627,12 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		// Una hoja con dos celdas en puntas opuestas no se puede pintar entera (export).
 		httpx.Fail(w, r, httpx.NewError(http.StatusRequestEntityTooLarge, "export_too_large",
 			"This spreadsheet is too spread out to export to this format."))
+	case errors.Is(err, domain.ErrMedioNoValido):
+		httpx.Fail(w, r, httpx.ErrBadRequest.WithCode("media_invalid").
+			WithMessage("Only audio (MP4, WebM, Ogg, WAV or MP3) can be stored in a presentation."))
+	case errors.Is(err, domain.ErrMediosLlenos):
+		httpx.Fail(w, r, httpx.NewError(http.StatusRequestEntityTooLarge, "media_too_large",
+			"The audio does not fit in this presentation."))
 	case errors.Is(err, domain.ErrConflict):
 		httpx.Fail(w, r, httpx.NewError(http.StatusConflict, "already_restored",
 			"You already have another document open from the same file."))

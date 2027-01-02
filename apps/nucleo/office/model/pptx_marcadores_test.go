@@ -53,6 +53,7 @@ const xfrmMarcador = `<a:xfrm><a:off x="838200" y="365125"/><a:ext cx="10515600"
 // la lista del marcador en el diseño y, en el segundo nivel, de la del cuerpo del patrón; lo que
 // el texto dice manda. Antes salía todo a 20 px, a la izquierda y con la tinta del tema.
 func TestPptxMarcadoresHeredanFormato(t *testing.T) {
+	t.Parallel()
 	txStyles := `<p:txStyles>` +
 		`<p:titleStyle><a:lvl1pPr algn="ctr"><a:defRPr sz="4000"><a:solidFill><a:schemeClr val="accent1"/></a:solidFill></a:defRPr></a:lvl1pPr></p:titleStyle>` +
 		`<p:bodyStyle><a:lvl1pPr><a:defRPr sz="2800"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill></a:defRPr></a:lvl1pPr>` +
@@ -106,9 +107,10 @@ func TestPptxMarcadoresHeredanFormato(t *testing.T) {
 // En una diapositiva de 10 pulgadas (la 4:3 y la de Google Presentaciones, 720 pt de ancho) el
 // texto se escala al escenario del editor como la geometría: 18 pt son 24 px de los 960.
 func TestPptxTamanoDeTextoAEscalaDelEscenario(t *testing.T) {
+	t.Parallel()
 	diapo := `<p:sp><p:nvSpPr><p:cNvPr id="2" name="T"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="4572000" cy="1000000"/></a:xfrm></p:spPr>` +
 		`<p:txBody><a:bodyPr/><a:p><a:r><a:rPr lang="es-ES"/><a:t>Por defecto</a:t></a:r></a:p>` +
-		`<a:p><a:r><a:rPr lang="es-ES" sz="3300"/><a:t>Título</a:t></a:r></a:p></p:txBody></p:sp>`
+		`<a:p><a:r><a:rPr lang="es-ES" sz="3300" b="1"/><a:t>Título</a:t></a:r></a:p></p:txBody></p:sp>`
 	m := pptxConMarcadores(t, 9144000, "", "", "", diapo)
 	h := m.Slides[0].Boxes[0].HTML
 	if !strings.Contains(h, "font-size:24px") {
@@ -124,6 +126,7 @@ func TestPptxTamanoDeTextoAEscalaDelEscenario(t *testing.T) {
 // El tamaño propio de un tramo sale al .pptx en puntos y vuelve igual: sin esto, «Guardar en
 // Drive» devolvía todo el texto heredado a 20 pt.
 func TestPptxTamanoDeTramoIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	m := slidesModel{Slides: []slideT{{ID: "s1", Boxes: []slideBox{
 		{ID: "a", X: 5, Y: 5, W: 90, H: 30, Kind: "text", HTML: `<p><span style="font-size:32px">Grande</span> y normal</p>`},
 	}}}}
@@ -138,10 +141,25 @@ func TestPptxTamanoDeTramoIdaYVuelta(t *testing.T) {
 	}
 }
 
+// La cinta escribía peldaños (`large`) y no puntos: se veían en pantalla y el .pptx los perdía.
+func TestPptxLlevaElTamanoDeLaCinta(t *testing.T) {
+	t.Parallel()
+	for css, sz := range map[string]string{
+		"large": "1800", "-webkit-xxx-large": "4800", "10.5px": "1050", "18pt": "2400", "smaller": "2000", "xx-small": "2000",
+	} {
+		m := slidesModel{Slides: []slideT{{ID: "s1", Boxes: []slideBox{
+			{ID: "a", X: 5, Y: 5, W: 90, H: 30, Kind: "text", HTML: `<p><span style="font-size: ` + css + `;">Texto</span></p>`},
+		}}}}
+		partes := zipParts(t, exportarPptx(t, jsonDe(t, m)))
+		mustContain(t, css, partes["ppt/slides/slide1.xml"], `sz="`+sz+`"`)
+	}
+}
+
 // Una presentación con dos patrones: cada diapositiva hereda del suyo (el de su diseño), no del
 // primero. Antes, las de los demás patrones tomaban el texto, la geometría y los colores del
 // primero, y pintaban sus cajas.
 func TestPptxDiapositivaHeredaDeSuPatron(t *testing.T) {
+	t.Parallel()
 	tipo := func(n string) string { return tipoR + n }
 	patron := func(tit, fondo string) string {
 		return `<p:sldMaster ` + nsPres + `><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="` + fondo + `"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree>` +

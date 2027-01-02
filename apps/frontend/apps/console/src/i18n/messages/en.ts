@@ -436,10 +436,6 @@ export const en = {
   'orgColor.description':
     'The colour of the suite: bars, buttons and links across every app. Each person can choose their own in the account menu; this is the one seen by everyone who has not chosen.',
   'orgColor.error': 'The colour could not be saved. Please try again.',
-  'orgForma.title': 'Organisation layout',
-  'orgForma.description':
-    'The layout of the suite: “Frame”, where the top bar and the menu form a coloured frame around the content, or “Rail”, where only the side menu carries the colour. Each person can choose their own in the account menu; this is the one seen by everyone who has not chosen.',
-  'orgForma.error': 'The layout could not be saved. Please try again.',
   'logo.title': 'Organisation logo',
   'logo.description':
     'Replaces the Sytue mark in the top bar across every app. Without your own logo we use ours, in a colour of your organisation.',

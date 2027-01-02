@@ -1,18 +1,24 @@
-Notatbøker som rommer alt: tekst, filer, hendelser, hele dokumenter.
+Notatbøker, dagbok, oppgaver og tegning med pekepenn — kryptert og klar frakoblet.
 
-• Nestede notatbøker på et fritt lerret, i kolonner eller som liste.
-• Notater av alle slag: tekst, oppgaver, lenker, filer, hendelser fra Calendar, dokumenter fra Docs.
-• Du bestemmer hva som kommer med i søket — og hva som aldri gjør det.
-• Nestede notatbøker med ikon og farge; tre oppsett: fritt, kolonner og liste.
-• Tolv typer notater: tekst, oppgaver, lenker, farge, bilde og henvisninger til Drive, Docus, Calendar, Rooms og andre notater.
-• En redigerer med formatering (fet, lister, lenker) som lagrer når du går ut.
-• Tagger, fest, dupliser, flytt mellom notatbøker, grupper og dra rundt på lerretet.
+• Nestede notatbøker, dagbok, samlede oppgaver samt fritt lerret, kolonner eller liste.
+• Blokkredigerer, tegning med pekepenn og lenker til Drive, Docus, Calendar, Rooms og andre notater.
+• Ende-til-ende-kryptering: nøkkelen din forlater aldri enheten din.
+• Fang notater frakoblet og styr helt hva som kommer med i pakkens søk.
+• Nestede notatbøker med ikon, farge, favoritter og arkiv; fire visninger: fritt lerret, kolonner, liste og etikettavle.
+• Dagbok med dags-, uke- og månedsvisning, «På denne dagen» fra tidligere år, innebygd Calendar-agenda og hurtigfangstsyntaks.
+• Samlet Oppgaver-visning på tvers av alle notatbøker (ventende, fullførte, avbrutte, utsett, viderefør med deloppgaver) og gjentakende påminnelser som varsler selv når appen er lukket.
+• Blokkredigerer med «/»- og «+»-menyer: infobokser, sammenleggbare seksjoner, statusmerker, beslutninger, datoer, kolonner, kode med syntaksutheving, bilder og filer.
+• Frihåndstegning i ethvert notat med Apple Pencil, S Pen og andre pekepenner (trykk, viskelær og dobbelttrykk), lagret rent som PNG med redigerbare streker.
+• Tolv typer notater: tekst, oppgaver, lenker, farge, bilde og levende henvisninger til Drive, Docus, Calendar, Rooms og andre notater.
+• Wiki-notatlenker med «[[», «@»-omtaler, tilbakekoblinger, inline Markdown, hurtigregning med «=», emojivelger («:») og drahåndtak for å flytte eller gjøre om blokker.
+• Sorterbare tabeller med overskriftsrader, totaler, sammenslåtte celler og CSV kopier/lim inn, pluss avmerkingsbokser som kan krysses av uten å åpne redigereren.
+• Skrivefokus: lesebredde, fokusmodus, ordmål, innholdsfortegnelse, lesetid, søk og erstatt i et notat eller en notatbok samt egne maler.
+• Notatverktøy: slå sammen notater, del ved overskrifter, gjør om avmerkingsbokser til oppgaver, sammenlign versjoner, beskytt notater og kopier som Markdown.
 • Synlighet per notatbok: privat, personlig, organisasjon eller offentlig lenke.
-• Du bestemmer hvilke notatbøker som kommer med i pakkens søk.
-• Tilbakekoblinger: se hvilke notater som peker hit.
-• Eksporter en hel notatbok til HTML, PDF, Markdown og mer; importer kopier.
-• Del et notat til en kanal i Rooms; slipp eller lim inn for å lage notater.
-• Tabeller i redigereren og Markdown-snarveier mens du skriver: «- », «# », «> » og «```».
-• Flytt et notat til en annen notatbok, eksporter ett enkelt notat og sorter notatboken slik du vil.
+• Ende-til-ende-kryptering for sensitive notatbøker som låses sømløst opp med Sytue ID, pluss inaktivitetslås: Sytue kan ikke lese dem.
+• Du bestemmer hvilke notatbøker som kommer med i pakkens søk, med filtre og nylige søk.
+• Eksporter en hel notatbok eller ett enkelt notat til HTML, PDF, Markdown med mer; importer sikkerhetskopier.
+• Del et notat til en kanal i Rooms, slipp eller lim inn for å lage notater og flytt eller dupliser notatbøker.
+• Full frakoblet kø for hurtignotater og lesing av åpnede notatbøker.
 
 Kryptert under overføring (TLS 1.3). Sytues infrastruktur er i EU. Plasseringen av eksterne tjenester avhenger av leverandøren deres.

@@ -19,6 +19,7 @@ import (
 )
 
 func TestUndoSendPersisteYEsPorCuenta(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -47,6 +48,7 @@ func TestUndoSendPersisteYEsPorCuenta(t *testing.T) {
 }
 
 func TestUndoSendNoCruzaOrganizaciones(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ada := seedAccount(tenantCtx("acme"), t, st, "ada@sytue.eu")

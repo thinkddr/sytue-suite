@@ -30,7 +30,7 @@ import (
 // `apps/fyne/editor/enfichero`, los `edicionlocal*.go`, `apps/fyne/apps/**` (donde viven las
 // tablas propias de ERP y CertiPDF) y `apps/nucleo/local/**`.
 //
-// VISTO EN ROJO (2026-11-25): con un fichero de prueba en `cmd-local/notes` que tenía una
+// VISTO EN ROJO (2026-11-25): con un fichero de prueba en `local/apps/notes` que tenía una
 // tabla `map[string][2]string` sin `Propios`, un `strings.HasPrefix(idioma, "es")`, un
 // `idioma == "en"`, un `case "es":` y un `map[string]string{"es": …, "en": …}[idioma]`,
 // TestCadaTablaEsEnEsUnPropios nombró la tabla y TestNadieEligeElIdiomaAMano las cuatro
@@ -143,9 +143,12 @@ func (a *analisis) propiosDe(tb hallazgo) (usoPropios, bool) {
 	return usoPropios{}, false
 }
 
-// ambitoEdicion son las raíces del código de la edición, relativas a este directorio.
+// ambitoEdicion son las raíces del código de la edición, relativas a este directorio. Las
+// tres últimas son de las apps de siempre: trabajar sin cuenta y copiar luego a ella lo que se
+// guardó (ADR 0116).
 var ambitoEdicion = []string{
 	"../cmd-local", "../local", "../editor/enfichero", "../apps", "../../nucleo/local",
+	"../sincuenta", "../ui/textos_modo.go", "../subida",
 }
 
 // elAnalisis es el de la primera prueba que lo pide: las tres miran el mismo árbol.

@@ -34,6 +34,7 @@ var pendientesDeParidad = map[string]string{
 	"scenreport": "web: ídem scenadd",
 	"scenupdate": "web: ídem scenadd",
 
+	"pivotdetail":   "web: los registros de una casilla se abren con doble clic o desde su menú contextual, no desde la cinta",
 	"sparkdel":      "web: quitar el minigráfico es una opción de su menú contextual, no un control de la cinta",
 	"tabledel":      "web: quitar la tabla, su estilo y su fila de totales viven en el panel de la tabla (selección de tabla)",
 	"tablestyle":    "web: ídem tabledel",

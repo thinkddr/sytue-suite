@@ -49,10 +49,6 @@ import {
   useToast,
   useAhora,
   cx,
-  cardTone,
-  CardIcon,
-  CARD_TONES,
-  useTheme,
   BulkActionBar,
   withBase,
   ShortcutsModal,
@@ -98,7 +94,6 @@ import { useI18n } from '@sytue/i18n/preact';
 import { useT, type T } from '../i18n';
 import { Glyph } from './glyphs';
 import { wopiExtensions, extensionOf, openInEditor, openableInDocs } from '../lib/wopi';
-import { partirEnTeselas, posicionEnLista } from '../lib/teselas';
 import {
   guardarVista,
   leerVista,
@@ -439,10 +434,13 @@ export const drive = {
   purge: (id: string, kind: 'file' | 'folder') =>
     // DELETE con octet-stream + query (sin cuerpo), igual que remove(): evita el
     // 403 del checkOrigin de Astro tras el proxy.
-    bffJson<{ ok: true }>(`/api/trash?id=${encodeURIComponent(id)}&kind=${kind}`, {
-      method: 'DELETE',
-      headers: { 'content-type': 'application/octet-stream' },
-    }),
+    bffJson<{ ok: true; sourceRetained?: number }>(
+      `/api/trash?id=${encodeURIComponent(id)}&kind=${kind}`,
+      {
+        method: 'DELETE',
+        headers: { 'content-type': 'application/octet-stream' },
+      },
+    ),
   // Recientes: ficheros del tenant por reciente-primero (con su ruta resuelta).
   // El cursor es opaco: viene del `nextCursor` de la respuesta anterior (keyset).
   recent: (cursor?: string) =>
@@ -639,6 +637,7 @@ const KIND_ACCENT: Record<string, string> = {
   odt: 'var(--sytue-primary)',
   xls: 'var(--sytue-success)',
   xlsx: 'var(--sytue-success)',
+  xlsm: 'var(--sytue-success)',
   csv: 'var(--sytue-success)',
   ods: 'var(--sytue-success)',
   ppt: 'var(--sytue-warning)',
@@ -683,6 +682,7 @@ const KIND_TINT: Record<string, string> = {
   odt: 'text-primary-text',
   xls: 'text-success-text',
   xlsx: 'text-success-text',
+  xlsm: 'text-success-text',
   csv: 'text-success-text',
   ods: 'text-success-text',
   ppt: 'text-warning-text',
@@ -1608,13 +1608,7 @@ export function FileBrowser() {
   // Alterna un elemento; con shift + ancla previa selecciona el rango [ancla, i].
   // El índice es el de la lista QUE SE VE (`shown`), que en búsqueda no es la de
   // la carpeta: con `items` el rango marcaba los vecinos de otra lista.
-  // FORMA «MARCO», vista de lista: las carpetas salen arriba como una franja de teselas
-  // de color pleno y lo demás sigue en la lista (decisión del 2026-10-05). En «Carril»,
-  // en la cuadrícula y en una búsqueda —cuyos resultados vienen de todo el árbol— no se
-  // parte nada. La forma se lee del eje compartido, no de un ajuste de Drive.
-  const { forma } = useTheme();
-  const franja = forma === 'marco' && view === 'list' && !searchMode;
-  const partes = useMemo(() => partirEnTeselas(shown, franja), [shown, franja]);
+  const visibles = useMemo(() => shown ?? [], [shown]);
 
   // «Mostrar en su carpeta»: al llegar la carpeta, el elemento queda marcado —selección
   // de uno, con el ancla en él para que Mayús + clic siga desde ahí— y a la vista. Va
@@ -1623,7 +1617,7 @@ export function FileBrowser() {
   useEffect(() => {
     const want = wantSelect.current;
     if (!want || searchMode) return;
-    const r = aMarcar(partes.enOrden, want, path);
+    const r = aMarcar(visibles, want, path);
     if (r === 'esperar') return;
     // No está en lo cargado: se pide la página siguiente, como al bajar con la rueda, y
     // al llegar se vuelve a mirar. Sin más páginas, ya no existe y no se marca nada.
@@ -1640,7 +1634,7 @@ export function FileBrowser() {
       setSelected(new Set([item.id]));
       anchorRef.current = indice;
     }
-    const enLista = view === 'list' ? partes.resto.indexOf(item) : -1;
+    const enLista = view === 'list' ? visibles.indexOf(item) : -1;
     requestAnimationFrame(() => {
       if (enLista >= 0) listaRef.current?.scrollToIndex(enLista, { align: 'center' });
       else
@@ -1648,7 +1642,7 @@ export function FileBrowser() {
           .querySelector(`[data-drive-item="${CSS.escape(item.path)}"]`)
           ?.scrollIntoView({ block: 'nearest' });
     });
-  }, [partes, searchMode, path, view, nextCursor, loadMore]);
+  }, [visibles, searchMode, path, view, nextCursor, loadMore]);
 
   // Desde un resultado de búsqueda: se sale de ella y se abre la carpeta del elemento.
   const onShowInFolder = (item: DriveResource) => {
@@ -1665,9 +1659,8 @@ export function FileBrowser() {
       setSelected((prev) => {
         const next = new Set(prev);
         if (shift && anchorRef.current >= 0) {
-          // El tramo es el que se VE: con la franja de teselas, carpetas y lista son
-          // dos piezas y una sola serie de posiciones (lib/teselas).
-          for (const rid of idsDelRango(partes.enOrden, anchorRef.current, index)) next.add(rid);
+          // El tramo es el que se VE.
+          for (const rid of idsDelRango(visibles, anchorRef.current, index)) next.add(rid);
         } else {
           if (next.has(id)) next.delete(id);
           else next.add(id);
@@ -1676,7 +1669,7 @@ export function FileBrowser() {
         return next;
       });
     },
-    [partes.enOrden],
+    [visibles],
   );
 
   // Selecciona todo lo cargado (o lo deselecciona si ya está todo marcado).
@@ -1945,12 +1938,10 @@ export function FileBrowser() {
 
   const crumbs = segments(path);
 
-  // La cuadrícula de recursos: la vista de cuadrícula entera y, en la forma «Marco», la
-  // franja de carpetas sobre la lista. Una sola pieza con las mismas acciones.
-  const rejilla = (elementos: DriveResource[], enFranja = false) => (
+  // La vista de cuadrícula.
+  const rejilla = (elementos: DriveResource[]) => (
     <FileGrid
       items={elementos}
-      franja={enFranja}
       onOpen={(it) => void handleOpen(it)}
       onDownload={onDownload}
       folderDownload
@@ -2055,7 +2046,7 @@ export function FileBrowser() {
               onInput={(e) => setQuery(e.currentTarget.value)}
               placeholder={t('files.search')}
               aria-label={t('files.searchAria')}
-              class="text-text placeholder:text-text-muted hover:bg-surface-sunken focus:bg-surface-sunken border-border-strong sytue-focus-ring marco:border-border-subtle marco:bg-surface-raised marco:hover:bg-surface-sunken marco:focus:bg-surface-sunken h-8 w-full rounded-md border bg-transparent pr-2.5 pl-8 text-sm transition-colors duration-150 md:w-56 pointer-coarse:min-h-[max(44px,2.75rem)]"
+              class="text-text placeholder:text-text-muted hover:bg-surface-sunken focus:bg-surface-sunken border-border-strong sytue-focus-ring h-8 w-full rounded-md border bg-transparent pr-2.5 pl-8 text-sm transition-colors duration-150 md:w-56 pointer-coarse:min-h-[max(44px,2.75rem)]"
             />
           </span>
           {/* «Nuevo» y «Subir» ya no van aquí: son el «+» flotante, abajo a la derecha y
@@ -2362,15 +2353,8 @@ export function FileBrowser() {
           </div>
         ) : view === 'list' ? (
           <>
-            {partes.carpetas.length > 0 ? (
-              // Con muchas carpetas la franja desplaza por dentro: la lista conserva
-              // siempre más de la mitad del alto.
-              <div class="max-h-[45%] shrink-0 overflow-y-auto px-4 pt-4 pb-1 sm:px-6">
-                {rejilla(partes.carpetas, true)}
-              </div>
-            ) : null}
             <FileList
-              items={partes.resto}
+              items={visibles}
               // Los resultados de búsqueda no paginan: el servicio acota a 200 y la lista
               // completa llega de una vez.
               hasMore={!searchMode && nextCursor !== null}
@@ -2405,12 +2389,7 @@ export function FileBrowser() {
               onToggleFavorite={offline ? undefined : (it) => void onToggleFavorite(it)}
               selectedIds={offline ? undefined : selected}
               selectionActive={!offline && selectionCount > 0}
-              // La lista empieza DESPUÉS de la franja en la serie de posiciones.
-              onToggleSelect={
-                offline
-                  ? undefined
-                  : (it, i, shift) => toggleSelect(it, posicionEnLista(partes, i), shift)
-              }
+              onToggleSelect={offline ? undefined : toggleSelect}
               allSelected={allSelected}
               someSelected={selectionCount > 0 && !allSelected}
               onToggleAll={toggleSelectAll}
@@ -2767,7 +2746,7 @@ export function FileIcon({ resource, size = 36 }: { resource: DriveResource; siz
   if (resource.isDirectory) {
     return (
       <span
-        class="sytue-drive-tile text-primary-text marco:rounded-[26%] grid shrink-0 place-items-center rounded-md"
+        class="sytue-drive-tile text-primary-text grid shrink-0 place-items-center rounded-md"
         style={{ ...box, '--drive-tile-accent': 'var(--sytue-primary)' }}
         aria-hidden="true"
       >
@@ -2779,7 +2758,7 @@ export function FileIcon({ resource, size = 36 }: { resource: DriveResource; siz
   const accent = ext ? KIND_ACCENT[ext] : undefined;
   return (
     <span
-      class="sytue-drive-tile marco:rounded-[26%] grid shrink-0 place-items-center rounded-md"
+      class="sytue-drive-tile grid shrink-0 place-items-center rounded-md"
       style={accent ? { ...box, '--drive-tile-accent': accent } : box}
       aria-hidden="true"
     >
@@ -3111,6 +3090,7 @@ function ActionsMenu({
               ? 'Abrir en Diapos'
               : extensionOf(item.name) === 'ods' ||
                   extensionOf(item.name) === 'xlsx' ||
+                  extensionOf(item.name) === 'xlsm' ||
                   extensionOf(item.name) === 'csv'
                 ? 'Abrir en Calcus'
                 : 'Abrir en Docus'}
@@ -3710,6 +3690,15 @@ function OrganizePdfDialog({
       .map((x) => x.trim())
       .filter((x) => x !== '');
     const i = partes.indexOf(String(n));
+    if (i < 0 && elegida(n)) {
+      // Está dentro de un rango: se quita del rango, no se añade otra vez al final.
+      setPaginas(
+        expandirPaginas(paginas, total)
+          .filter((p) => p !== n)
+          .join(','),
+      );
+      return;
+    }
     if (i >= 0) partes.splice(i, 1);
     else partes.push(String(n));
     setPaginas(partes.join(','));
@@ -5114,7 +5103,7 @@ export function FileList({
           todo» es un control real (fuera del aria-hidden).
           En el teléfono, 4 px por fuera y no 12: con los 12 de cada fila, la lista empieza
           en los 16 del buscador y de los filtros, y no en 24. */}
-      <div class="sytue-overline text-text-subtle mx-3 flex shrink-0 items-center gap-3 bg-[var(--sytue-sheet-bg)] px-3 py-2.5 font-semibold shadow-[inset_0_-1px_0_var(--sytue-border)] max-sm:mx-1 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:py-0">
+      <div class="sytue-overline text-text-subtle bg-bg mx-3 flex shrink-0 items-center gap-3 px-3 py-2.5 font-semibold shadow-[inset_0_-1px_0_var(--sytue-border)] max-sm:mx-1 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:py-0">
         {onToggleAll ? (
           <SelectAllCheckbox
             checked={!!allSelected}
@@ -5169,7 +5158,7 @@ export function FileList({
       {loadingMore ? (
         <div
           role="status"
-          class="border-border/60 sytue-meta flex shrink-0 items-center justify-center gap-2 border-t bg-[var(--sytue-sheet-bg)] py-1.5"
+          class="border-border/60 sytue-meta bg-bg flex shrink-0 items-center justify-center gap-2 border-t py-1.5"
         >
           <Spinner size={14} />
           {t('files.loadingMore')}
@@ -5256,7 +5245,7 @@ function FileRow({
       }
       onContextMenu={abrirMenuDeFila}
       class={cx(
-        'group border-border/60 hover:bg-bg-subtle focus-within:bg-bg-subtle sytue-focus-ring marco:max-md:border-border-subtle marco:max-md:py-3 flex cursor-pointer items-center gap-3 border-b px-3 py-2 transition-colors duration-150',
+        'group border-border/60 hover:bg-bg-subtle focus-within:bg-bg-subtle sytue-focus-ring flex cursor-pointer items-center gap-3 border-b px-3 py-2 transition-colors duration-150',
         checked && 'bg-selected hover:bg-selected sytue-drive-row-selected',
         encima && 'bg-selected ring-primary ring-2 ring-inset',
         movimiento?.destino === item.path && 'bg-selected ring-primary ring-2 ring-inset',
@@ -5426,11 +5415,7 @@ export function FileGrid({
   onToggleSelect,
   onDragItem,
   onDropOnFolder,
-  franja = false,
-}: RowActions & {
-  /** La franja de carpetas sobre la lista: teselas bajas, sin vista previa. */
-  franja?: boolean;
-}) {
+}: RowActions) {
   const { t, locale } = useDriveT();
   // Ruta de la carpeta sobre la que se está soltando. Una sola: el puntero está
   // encima de un tile o de ninguno, así que no hace falta un estado por tarjeta.
@@ -5441,10 +5426,7 @@ export function FileGrid({
     // con el ancho, así que se miden en vez de contarse.
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- las teselas son los botones y las paradas de Tab; la lista solo recoge sus flechas
     <ul
-      class={cx(
-        'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5',
-        franja ? 'gap-2.5' : 'gap-4',
-      )}
+      class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
       onKeyDown={(e) => {
         const teselas = [
           ...e.currentTarget.querySelectorAll<HTMLElement>(':scope > li > [data-drive-item]'),
@@ -5463,9 +5445,6 @@ export function FileGrid({
       {items.map((item, index) => {
         const checked = !!(item.id && selectedIds?.has(item.id));
         const puedeRecibir = item.isDirectory && !!onDropOnFolder;
-        // Una carpeta es una tarjeta de recurso: en la forma «Marco», tesela de color
-        // pleno; en «Carril» la clase y las variables no pintan nada.
-        const tono = item.isDirectory ? cardTone(CARD_TONES[index % CARD_TONES.length]!) : null;
         return (
           <li key={item.path}>
             <div
@@ -5508,10 +5487,8 @@ export function FileGrid({
                 }
               }}
               onContextMenu={abrirMenuDeFila}
-              style={tono?.style}
               class={cx(
                 'group border-border bg-surface hover:border-border-strong sytue-focus-ring relative flex cursor-pointer flex-col overflow-hidden rounded-lg border transition duration-150 hover:shadow-[var(--shadow-sm)]',
-                tono?.class,
                 checked && 'border-primary ring-primary sytue-drive-card-selected ring-1',
                 encima === item.path && 'border-primary ring-primary ring-2',
                 movimiento?.destino === item.path && 'border-primary ring-primary ring-2',
@@ -5520,11 +5497,8 @@ export function FileGrid({
               {onToggleSelect && item.id ? (
                 <div
                   class={cx(
-                    // En la franja la esquina izquierda es del icono: la casilla va a
-                    // la derecha, junto al menú. Con el dedo el menú mide 44: la casilla
-                    // baja a su altura y se aparta, que se metía debajo.
-                    'absolute top-1.5 z-10 transition-opacity duration-150 pointer-coarse:top-4',
-                    franja ? 'right-10 pointer-coarse:right-16' : 'left-1.5 pointer-coarse:left-4',
+                    // Con el dedo el menú mide 44: la casilla baja a su altura.
+                    'absolute top-1.5 left-1.5 z-10 transition-opacity duration-150 pointer-coarse:top-4 pointer-coarse:left-4',
                     checked || selectionActive
                       ? 'opacity-100'
                       : // pointer-coarse: en el móvil no hay hover, y sin esto la
@@ -5544,13 +5518,7 @@ export function FileGrid({
                   />
                 </div>
               ) : null}
-              <div
-                class={cx(
-                  'absolute top-1.5 right-1.5 z-10 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100',
-                  !franja &&
-                    'bg-surface border-border/80 rounded-control border shadow-[var(--shadow-xs)]',
-                )}
-              >
+              <div class="bg-surface border-border/80 rounded-control absolute top-1.5 right-1.5 z-10 border opacity-0 shadow-[var(--shadow-xs)] transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
                 <ActionsMenu
                   item={item}
                   onDownload={onDownload}
@@ -5571,23 +5539,11 @@ export function FileGrid({
                   onToggleFavorite={onToggleFavorite}
                 />
               </div>
-              {/* Vista previa: miniatura de imagen (encuadrada) o icono de tipo. En la
-                  franja, solo el icono de la carpeta: es una tesela, no una ficha. */}
-              {franja ? (
-                <CardIcon tone={CARD_TONES[index % CARD_TONES.length]!} class="mt-3 ml-3">
-                  <Glyph name="folder" size={18} />
-                </CardIcon>
-              ) : (
-                <GridPreview item={item} t={t} />
-              )}
+              {/* Vista previa: miniatura de imagen (encuadrada) o icono de tipo. */}
+              <GridPreview item={item} t={t} />
               {/* Pie: nombre + meta (tamaño/fecha) y, frente a las dos líneas, el asa: en
                   la misma columna que el menú y sin estirar el pie. */}
-              <div
-                class={cx(
-                  'flex min-w-0 items-center gap-2 px-3 py-2',
-                  !franja && 'border-border border-t',
-                )}
-              >
+              <div class="border-border flex min-w-0 items-center gap-2 border-t px-3 py-2">
                 <div class="min-w-0 flex-1">
                   <p class="text-text truncate text-base font-medium" title={item.name}>
                     {item.name}
@@ -5774,8 +5730,13 @@ export function TrashView() {
     if (offline) return;
     setBusy(true);
     try {
-      await service.purge(it.id, it.isDirectory ? 'folder' : 'file');
-      toast.notify({ tone: 'success', title: t('trash.purged', { name: it.name }) });
+      const res = await service.purge(it.id, it.isDirectory ? 'folder' : 'file');
+      const retained = (res?.sourceRetained ?? 0) > 0;
+      toast.notify({
+        tone: retained ? 'warning' : 'success',
+        title: t('trash.purged', { name: it.name }),
+        ...(retained ? { description: t('trash.purgeSourceRetained') } : {}),
+      });
       await load();
     } catch (e) {
       // El servicio puede negarse con un motivo (hoy: retención legal). Decirlo es
@@ -5804,13 +5765,23 @@ export function TrashView() {
     setBusy(true);
     try {
       const todos = conId(items);
-      const quedan = privateData
+      const resultado = privateData
         ? await privateData.purge(todos)
-        : (await enTandas(todos, (x) => drive.purge(x.id, x.kind))).fallidos.length;
+        : { failed: (await enTandas(todos, (x) => drive.purge(x.id, x.kind))).fallidos.length };
+      const quedan = resultado.failed;
+      const retained = (resultado.sourceRetained ?? 0) > 0;
       toast.notify(
         quedan === 0
-          ? { tone: 'success', title: t('trash.emptiedAll') }
-          : { tone: 'danger', title: t('trash.emptyAllPartial', { count: quedan }) },
+          ? {
+              tone: retained ? 'warning' : 'success',
+              title: t('trash.emptiedAll'),
+              ...(retained ? { description: t('trash.purgeSourceRetained') } : {}),
+            }
+          : {
+              tone: 'danger',
+              title: t('trash.emptyAllPartial', { count: quedan }),
+              ...(retained ? { description: t('trash.purgeSourceRetained') } : {}),
+            },
       );
       setEmptyAllOpen(false);
       await load();

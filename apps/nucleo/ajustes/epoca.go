@@ -108,10 +108,10 @@ func EpocaLegible() error {
 	if err != nil {
 		return err
 	}
-	_, err = leerEpoca(dir)
-	if err == nil || errors.Is(err, os.ErrNotExist) || errors.Is(err, os.ErrInvalid) {
-		return nil
+	if _, err = leerEpoca(dir); err != nil && !errors.Is(err, os.ErrNotExist) && !errors.Is(err, os.ErrInvalid) {
+		return err
 	}
+	_, err = leerEquipo(dir) // la de este equipo sin cuenta sale vacía por lo mismo
 	return err
 }
 

@@ -4,11 +4,13 @@
 package catalogos
 
 import (
+	"bytes"
 	"encoding/json"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -58,6 +60,7 @@ var catalogo = map[string][]string{
 	// Los cuatro editores comparten el catálogo de la ofimática (`@sytue/office`).
 	"diapos":        {"office"},
 	"editor":        {"office"},
+	"lectura":       {"office"},
 	"calcus":        {"office"},
 	"apps/certipdf": {"office"},
 	"cmd/docus":     {"office"},
@@ -83,20 +86,20 @@ var catalogo = map[string][]string{
 	// Sytue Office, la edición local (PLAN-EDICION-LOCAL §5.14): cada app, el catálogo de
 	// su par conectado. Sus textos PROPIOS (Ajustes, cuentas, nube…) no tienen web: van
 	// en tablas `map[string][2]string` de su paquete, que clavesPropias da de alta.
-	"cmd-local/docus":    {"office"},
-	"cmd-local/calcus":   {"office"},
-	"cmd-local/diapos":   {"office"},
-	"cmd-local/certipdf": {"office"},
-	"cmd-local/mail":     {"mail"},
-	"cmd-local/calendar": {"calendar"},
-	"cmd-local/contacts": {"contacts"},
-	"cmd-local/notes":    {"notes"},
-	"cmd-local/photos":   {"photos"},
-	"cmd-local/rooms":    {"rooms"},
-	"cmd-local/cast":     {"cast"},
-	"cmd-local/bases":    {"bases"},
-	"cmd-local/erp":      {"erp"},
-	"cmd-local/drive":    {"drive"},
+	"local/apps/docus":    {"office"},
+	"local/apps/calcus":   {"office"},
+	"local/apps/diapos":   {"office"},
+	"local/apps/certipdf": {"office"},
+	"local/apps/mail":     {"mail"},
+	"local/apps/calendar": {"calendar"},
+	"local/apps/contacts": {"contacts"},
+	"local/apps/notes":    {"notes"},
+	"local/apps/photos":   {"photos"},
+	"local/apps/rooms":    {"rooms"},
+	"local/apps/cast":     {"cast"},
+	"local/apps/bases":    {"bases"},
+	"local/apps/erp":      {"erp"},
+	"local/apps/drive":    {"drive"},
 }
 
 // fuenteWeb es dónde está en la web el catálogo de un directorio: el de una app, en
@@ -439,7 +442,39 @@ var literalesQueNoSonClaves = map[string]bool{
 	"offline.store":             true,
 	"offline.shared":            true,
 	"offline.key":               true,
+	"matrix.sso":                true,
+	"matrix.denied":             true,
 	"matrix.recovery":           true,
+	"matrix.recovery_exists":    true,
+	"matrix.identity":           true,
+	"matrix.store":              true,
+	"matrix.in_use":             true,
+	"matrix.device_lost":        true,
+	"matrix.closed":             true,
+	"matrix.not_ready":          true,
+	"matrix.unverified":         true,
+	"matrix.token":              true,
+	// El ejemplo de «ruta de los datos» de una API en Calcus (`calcus/traer_datos_pasos.go`):
+	// lo que se teclea, igual en todos los idiomas.
+	"data.items": true,
+}
+
+// tablaDeTiposDeAviso es la de «Por tipo» del Hub: qué tipos de aviso calla cada fila. Se
+// comparan con el `type` que llega y no se traducen; que sean los de la web lo mira
+// `TestLosTiposDeAvisosSonLosDeLaWeb`.
+const tablaDeTiposDeAviso = "apps/hub/avisos_tipos.go"
+
+// esTipoDeAviso: el campo `Tipos` de una fila o la tabla `TiposPartidos`. El resto de ese
+// fichero, sus rótulos incluidos, se mira como cualquier otro.
+func esTipoDeAviso(n ast.Node) bool {
+	switch n := n.(type) {
+	case *ast.KeyValueExpr:
+		campo, ok := n.Key.(*ast.Ident)
+		return ok && campo.Name == "Tipos"
+	case *ast.ValueSpec:
+		return n.Names[0].Name == "TiposPartidos"
+	}
+	return false
 }
 
 // clavesDelArbol recorre `apps/fyne` y devuelve cada literal con forma de clave con el
@@ -479,6 +514,9 @@ func clavesDelArbol(t *testing.T) []usoDeClave {
 		rel, _ := filepath.Rel("..", p)
 		rel = filepath.ToSlash(rel)
 		ast.Inspect(arbol, func(n ast.Node) bool {
+			if rel == tablaDeTiposDeAviso && esTipoDeAviso(n) {
+				return false
+			}
 			lit, ok := n.(*ast.BasicLit)
 			if !ok || lit.Kind != token.STRING {
 				return true
@@ -522,22 +560,61 @@ func appDe(fichero string) []string {
 	return mejor
 }
 
-// appsEmbebidas son los directorios que `//go:embed */*.json` ha recogido, que es la
-// lista de catálogos de verdad y no una escrita a mano al lado.
+// abrirlos es cada catálogo por su directorio. appsEmbebidas la ata a los que hay.
+var abrirlos = map[string]func() fs.FS{
+	"bases": Bases, "calendar": Calendar, "cast": Cast, "console": Console, "contacts": Contacts,
+	"drive": Drive, "erp": ERP, "mail": Mail, "notes": Notes, "office": Docs,
+	"photos": Photos, "portal": Portal, "rooms": Rooms,
+}
+
+func de(app string) fs.FS { return abrirlos[app]() }
+
+// appsEmbebidas son los directorios con catálogo que hay en la carpeta, que es la lista de
+// verdad y no una escrita a mano al lado. Que el binario lleve los mismos lo mira
+// TestSeEmbebeLaCarpetaEntera.
 func appsEmbebidas(t *testing.T) []string {
 	t.Helper()
-	entradas, err := fs.ReadDir(catalogos, ".")
+	ingleses, err := filepath.Glob("*/en.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var apps []string
-	for _, e := range entradas {
-		if e.IsDir() {
-			apps = append(apps, e.Name())
-		}
+	apps := make([]string, 0, len(ingleses))
+	for _, f := range ingleses {
+		apps = append(apps, filepath.Dir(f))
 	}
 	slices.Sort(apps)
+	if !slices.Equal(apps, slices.Sorted(maps.Keys(abrirlos))) {
+		t.Fatalf("en la carpeta hay %v y se abren %v", apps, slices.Sorted(maps.Keys(abrirlos)))
+	}
 	return apps
+}
+
+// TestSeEmbebeLaCarpetaEntera: cada función abre SU carpeta, entera. Con las apps en
+// variables sueltas es fácil copiar la línea de al lado, y ninguna otra prueba lo nota: las
+// claves del catálogo equivocado también existen. Vale igual para los comprimidos
+// (`go test -tags comprimido`).
+//
+// VISTO EN ROJO abriendo `portal` en Console.
+func TestSeEmbebeLaCarpetaEntera(t *testing.T) {
+	for _, app := range appsEmbebidas(t) {
+		en, err := filepath.Glob(app + "/*.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		dentro, err := fs.Glob(de(app), "*.json")
+		if err != nil || len(dentro) != len(en) {
+			t.Errorf("%s: se embeben %d idiomas y hay %d (%v)", app, len(dentro), len(en), err)
+		}
+		for _, f := range en {
+			quiero, err := os.ReadFile(f) //nolint:gosec // G304: la carpeta de este paquete.
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, err := fs.ReadFile(de(app), filepath.Base(f)); err != nil || !bytes.Equal(got, quiero) {
+				t.Errorf("%s no es el que se embebe (%v)", f, err)
+			}
+		}
+	}
 }
 
 func claves(t *testing.T, sub fs.FS, fichero string) map[string]bool {
@@ -558,14 +635,18 @@ func claves(t *testing.T, sub fs.FS, fichero string) map[string]bool {
 }
 
 // clavesPropias son las claves de las tablas de textos PROPIAS de Sytue Office, por
-// directorio: los `map[string][2]string` (español, inglés) de `local/` y `cmd-local/`. Es
+// directorio: los `map[string][2]string` (español, inglés) de `local/` (con sus apps), `cmd-local/`, `ui/textos_modo.go` y `subida/`. Es
 // el «catálogo local» de PLAN-EDICION-LOCAL §5.14, dado de alta aquí en vez de colarlo
 // en `pendientes`: una clave de esas tablas no sale en pantalla tal cual, porque la
 // traduce su propia tabla. Se leen del árbol sintáctico, no de una lista a mano.
 func clavesPropias(t *testing.T) map[string]map[string]bool {
 	t.Helper()
 	out := map[string]map[string]bool{}
-	for _, raiz := range []string{filepath.Join("..", "local"), filepath.Join("..", "cmd-local")} {
+	for _, raiz := range []string{
+		filepath.Join("..", "local"), filepath.Join("..", "cmd-local"),
+		filepath.Join("..", "ui", "textos_modo.go"), // sin cuenta en las apps de siempre (ADR 0116)
+		filepath.Join("..", "subida"),               // y copiar luego a la cuenta lo guardado sin ella
+	} {
 		err := filepath.WalkDir(raiz, func(ruta string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(ruta, ".go") || strings.HasSuffix(ruta, "_test.go") {
 				return err

@@ -5,6 +5,7 @@ package ui
 
 import (
 	"image/color"
+	"math"
 	"regexp"
 	"strings"
 	"testing"
@@ -29,7 +30,7 @@ func TestElContratoDelMenuEsElDeDropdownTsx(t *testing.T) {
 		{"const MARGEN_VENTANA = 8", "el aire con el borde de la ventana"},
 		{"min-w-[220px]", "el ancho mínimo del panel"},
 		{"max-w-[calc(100vw-16px)]", "el tope de ancho, que son dos márgenes"},
-		{"rounded-lg", "la esquina del panel: 8"},
+		{"border-border rounded-card fixed", "la esquina del panel: 8"},
 		{"p-1 shadow-[var(--shadow-md)]", "el relleno del panel y su elevación"},
 		{"d.bottom + 6", "los 6 px entre el disparador y el panel"},
 		{"const ALTO_MINIMO = 120", "el suelo del hueco: por debajo, el panel se queda en la ventana"},
@@ -41,7 +42,7 @@ func TestElContratoDelMenuEsElDeDropdownTsx(t *testing.T) {
 		{`<Icon name="chevronDown" size={14} />`, "la flecha del aviso"},
 		{"px-3 py-2 text-base", "la densidad normal de un ítem"},
 		{"px-2.5 py-1.5 text-sm", "la densidad densa de un ítem"},
-		{"'flex w-full items-center gap-2 rounded-md marco:rounded-lg text-left", "la base de un ítem"},
+		{"'flex w-full items-center gap-2 rounded-md text-left", "la base de un ítem"},
 		{"-mx-1 my-1 h-px", "el separador, que se come el relleno del panel"},
 	} {
 		if !strings.Contains(fuente, c.trozo) {
@@ -561,7 +562,7 @@ func TestLaOpcionEnfocadaConElTecladoLlevaElAro(t *testing.T) {
 	fuente := webref.Read(t, "apps/frontend/packages/ui/src/components/Dropdown.tsx")
 	for _, c := range []struct{ donde, trozo string }{
 		{hoja, ":where(:focus-visible) {\n  outline: none;\n  box-shadow: 0 0 0 2px var(--sytue-focus-ring);\n}"},
-		{fuente, `'flex w-full items-center gap-2 rounded-md marco:rounded-lg text-left transition-colors duration-150',`},
+		{fuente, `'flex w-full items-center gap-2 rounded-md text-left transition-colors duration-150',`},
 		{fuente, `'active:bg-border focus-visible:outline-none',`},
 		{fuente, `: 'text-text hover:bg-bg-subtle focus-visible:bg-bg-subtle',`},
 	} {
@@ -813,5 +814,179 @@ func TestLasTransicionesDeColorLlevanLaCurvaDeLaHoja(t *testing.T) {
 	// 0,84. Con eso basta para que no se cuele la otra.
 	if m := CurvaColores(0.5); m < 0.8 {
 		t.Errorf("a mitad de tiempo el hover va por %v: eso es la curva de Tailwind", m)
+	}
+}
+
+// TestElMenuAbiertoNoSaltaSiSuBotonSeRehace: la pantalla de debajo se repinta con el menú
+// puesto —llega un correo, pasa el minuto— y el botón del que colgaba ya no está.
+//
+// VISTO EN ROJO (2026-12-28, en la portada del Hub): el menú saltaba a la esquina.
+func TestElMenuAbiertoNoSaltaSiSuBotonSeRehace(t *testing.T) {
+	b := NuevoBoton("Más", nil)
+	b.Resize(fyne.NewSize(60, 32))
+	b.Move(fyne.NewPos(400, 200))
+	pantalla := container.NewWithoutLayout(b)
+	w := test.NewTempWindow(t, pantalla)
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(900, 700))
+	for nombre, abrir := range map[string]func() (fyne.CanvasObject, func()){
+		"menú": func() (fyne.CanvasObject, func()) {
+			m := NuevoMenu(NuevoElementoMenu("Abrir", iconos.Ninguno, nil))
+			m.Mostrar(b)
+			return m, m.Cerrar
+		},
+		"emergente": func() (fyne.CanvasObject, func()) {
+			e := MostrarEmergente(b, fcanvas.NewText("x", color.Black), 8)
+			return e, e.Cerrar
+		},
+	} {
+		pantalla.Objects = []fyne.CanvasObject{b}
+		panel, cerrar := abrir()
+		antes := panel.Position()
+		if antes.X < 100 {
+			t.Fatalf("%s: no se ha colocado bajo su botón, está en %v", nombre, antes)
+		}
+		pantalla.Objects = nil
+		w.Canvas().Overlays().Top().Refresh()
+		if panel.Position() != antes {
+			t.Errorf("%s: salta de %v a %v", nombre, antes, panel.Position())
+		}
+		cerrar()
+	}
+}
+
+// TestLaNotaDeUnItemVaAlOtroExtremo: la fecha de cada opción de «Posponer» de Mail
+// (PosponerMenu.tsx: `flex flex-1 items-center justify-between gap-4`, `text-text-subtle
+// text-sm`) acaba en el relleno derecho, cuenta para el ancho del panel y se lee en alto.
+func TestLaNotaDeUnItemVaAlOtroExtremo(t *testing.T) {
+	sin := NuevoElementoMenu("Mañana", iconos.Ninguno, nil)
+	con := NuevoElementoMenu("Mañana", iconos.Ninguno, nil)
+	con.Nota = "sáb, 8:00"
+	nota := Medir(con.Nota, tema.TextoSM, Normal).Width
+	if got, quiero := MedidaElementoMenu(con).Width, MedidaElementoMenu(sin).Width+tema.Espacio(4)+nota; got != quiero {
+		t.Errorf("con nota mide %v y su texto con `gap-4` pide %v", got, quiero)
+	}
+	if got := con.AccessibilityLabel(); got != "Mañana sáb, 8:00" {
+		t.Errorf("se anuncia %q sin decir la fecha", got)
+	}
+	r := test.WidgetRenderer(con).(*elementoRenderer)
+	con.Resize(fyne.NewSize(300, MedidaElementoMenu(con).Height))
+	if fin := r.nota.Position().X + r.nota.MinSize().Width; math.Abs(float64(fin-(300-margenElemento[0].Width))) > 0.5 {
+		t.Errorf("la nota acaba en %v y el relleno derecho empieza en %v", fin, 300-margenElemento[0].Width)
+	}
+	if v := tema.De(fyne.CurrentApp().Settings().ThemeVariant()); r.nota.Color != tema.Color("text-subtle", v) {
+		t.Errorf("la nota va en %v y la web la pinta en text-subtle", r.nota.Color)
+	}
+}
+
+func TestNotaYAccionCompartenElAnchoSinPisarse(t *testing.T) {
+	e := NuevoElementoMenu("Programar recordatorio para mañana", iconos.Ninguno, nil)
+	e.Nota = "miércoles, 15 de septiembre"
+	r := test.WidgetRenderer(e).(*elementoRenderer)
+	e.Resize(fyne.NewSize(180, 44))
+	e.Refresh()
+	if r.rotulo.Text == "" || r.nota.Text == "" || r.rotulo.Position().X+r.rotulo.MinSize().Width > r.nota.Position().X {
+		t.Fatal("la acción y la fecha se pisan")
+	}
+	e.Resize(fyne.NewSize(800, 44))
+	if r.rotulo.Text != e.Texto || r.nota.Text != e.Nota {
+		t.Fatal("se perdió texto al ensanchar")
+	}
+}
+
+func TestExtremosDelMenuSaltanLosInertes(t *testing.T) {
+	b := NuevoBoton("Acciones", nil)
+	w := test.NewTempWindow(t, b)
+	w.Resize(fyne.NewSize(1100, 500))
+	a := NuevoElementoMenu("Uno", iconos.Ninguno, nil)
+	z := NuevoElementoMenu("Último", iconos.Ninguno, nil)
+	fuera := NuevoElementoMenu("Fuera", iconos.Ninguno, nil)
+	fuera.Inerte = true
+	m := NuevoMenu(NuevoSeparadorMenu(), a, z, fuera)
+	m.Mostrar(b)
+	a.TypedKey(&fyne.KeyEvent{Name: fyne.KeyEnd})
+	if w.Canvas().Focused() != z {
+		t.Fatal("Fin no llegó a la última acción")
+	}
+	z.TypedKey(&fyne.KeyEvent{Name: fyne.KeyHome})
+	if w.Canvas().Focused() != a {
+		t.Fatal("Inicio no volvió a la primera acción")
+	}
+}
+
+func TestPaginacionDelMenuNoCircula(t *testing.T) {
+	b := NuevoBoton("Opciones", nil)
+	w := test.NewTempWindow(t, b)
+	w.Resize(fyne.NewSize(1100, 500))
+	filas := make([]fyne.CanvasObject, 0, 40)
+	for range 40 {
+		filas = append(filas, NuevoElementoMenu("Destino", iconos.Ninguno, nil))
+	}
+	m := NuevoMenu(filas...)
+	m.Mostrar(b)
+	primero := m.elemento(0)
+	primero.TypedKey(&fyne.KeyEvent{Name: fyne.KeyPageUp})
+	if w.Canvas().Focused() != primero {
+		t.Fatal("retrocedió más allá del principio")
+	}
+	primero.TypedKey(&fyne.KeyEvent{Name: fyne.KeyPageDown})
+	got := w.Canvas().Focused()
+	if got == primero || got == m.elemento(1) || got == m.elemento(39) {
+		t.Fatal("no avanzó una página")
+	}
+	got.TypedKey(&fyne.KeyEvent{Name: fyne.KeyPageUp})
+	if w.Canvas().Focused() != primero {
+		t.Fatal("no volvió al principio")
+	}
+
+	primero.TypedKey(&fyne.KeyEvent{Name: fyne.KeyEnd})
+	ultimo := m.elemento(39)
+	ultimo.TypedKey(&fyne.KeyEvent{Name: fyne.KeyPageDown})
+	if w.Canvas().Focused() != ultimo {
+		t.Fatal("avanzó más allá del final")
+	}
+	ultimo.TypedKey(&fyne.KeyEvent{Name: fyne.KeyPageUp})
+	got = w.Canvas().Focused()
+	if got == nil || got == primero || got == m.elemento(38) || got == ultimo {
+		t.Fatal("no retrocedió una página")
+	}
+	got.TypedKey(&fyne.KeyEvent{Name: fyne.KeyPageDown})
+	if w.Canvas().Focused() != ultimo {
+		t.Fatal("no volvió al final")
+	}
+}
+
+func TestPrefijoDeMenuOmiteInertesYTildes(t *testing.T) {
+	b := NuevoBoton("Acciones", nil)
+	w := test.NewTempWindow(t, b)
+	w.Resize(fyne.NewSize(1100, 500))
+	a := NuevoElementoMenu("Inicio", iconos.Ninguno, nil)
+	z := NuevoElementoMenu("Álbum", iconos.Ninguno, func() { t.Fatal("activación inesperada") })
+	fuera := NuevoElementoMenu("Abrir", iconos.Ninguno, nil)
+	fuera.Inerte = true
+	m := NuevoMenu(a, fuera, z)
+	m.Mostrar(b)
+	a.TypedRune('a')
+	if w.Canvas().Focused() != z {
+		t.Fatal("no encontró Álbum")
+	}
+}
+
+func TestReemplazarMenuConservaAccion(t *testing.T) {
+	b := NuevoBoton("Acciones", nil)
+	w := test.NewTempWindow(t, b)
+	w.Resize(fyne.NewSize(1100, 500))
+	a := NuevoElementoMenu("Abrir", iconos.Ninguno, nil)
+	m := NuevoMenu(a)
+	m.Mostrar(b)
+	nuevo := NuevoElementoMenu("Abrir", iconos.Ninguno, nil)
+	otro := NuevoElementoMenu("Guardar", iconos.Ninguno, nil)
+	m.Reemplazar(otro, nuevo)
+	if w.Canvas().Focused() != nuevo || a.menu != nil {
+		t.Fatal("el foco quedó en una acción retirada")
+	}
+	m.Reemplazar(otro)
+	if w.Canvas().Focused() != otro {
+		t.Fatal("al retirar la acción se perdió el foco")
 	}
 }

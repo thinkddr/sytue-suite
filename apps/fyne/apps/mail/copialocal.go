@@ -80,6 +80,7 @@ func (b *Buzon) copiaDe(br Borrador) (correo.Copia, error) {
 // se recupera un redactor vacío. Devuelve si quedó guardada y cuántos adjuntos no
 // cupieron.
 func (b *Buzon) guardarCopia(rd *redaccion) (bool, int) {
+	rd.r.soltarOriginal() // recuperada, la copia se guardaría encima del borrador que dice
 	if !b.conCopia() {
 		return false, 0
 	}

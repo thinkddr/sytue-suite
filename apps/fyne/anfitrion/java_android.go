@@ -22,7 +22,7 @@ import (
 // la máquina y entrega el contexto vigente: guardar los punteros una vez los dejaría viejos
 // en cuanto Android recree la actividad.
 func init() {
-	sistema.EnAndroid = func(f func(vm, env, ctx uintptr) error) error {
+	sistema.PonerEnAndroid(func(f func(vm, env, ctx uintptr) error) error {
 		return driver.RunNative(func(c any) error {
 			ac, ok := c.(*driver.AndroidContext)
 			if !ok {
@@ -30,7 +30,7 @@ func init() {
 			}
 			return f(ac.VM, ac.Env, ac.Ctx)
 		})
-	}
+	})
 }
 
 // PrepararCasa da a Go en Android las carpetas que en un escritorio salen de $HOME: sin

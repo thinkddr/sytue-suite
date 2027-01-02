@@ -436,10 +436,6 @@ export const es: AppCatalog<typeof en> = {
   'orgColor.description':
     'El color de la suite: barras, botones y enlaces en todas las apps. Cada persona puede elegir el suyo en su menú de cuenta; este es el que ve quien no ha elegido.',
   'orgColor.error': 'No se ha podido guardar el color. Inténtalo de nuevo.',
-  'orgForma.title': 'Forma de la organización',
-  'orgForma.description':
-    'La forma de la suite: «Marco», con la barra y el menú formando un marco de color y el contenido en una hoja, o «Carril», con el color solo en el menú lateral. Cada persona puede elegir la suya en su menú de cuenta; esta es la que ve quien no ha elegido.',
-  'orgForma.error': 'No se ha podido guardar la forma. Inténtalo de nuevo.',
   'logo.title': 'Logotipo de la organización',
   'logo.description':
     'Sustituye la marca de Sytue en la barra superior de todas las aplicaciones. Sin logotipo propio se usa la nuestra, con un color propio de tu organización.',

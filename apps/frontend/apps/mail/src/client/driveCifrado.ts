@@ -15,19 +15,14 @@
  * Va aparte de `driveDeLaBoveda.ts` porque trae el motor de Drive entero: Mail lo baja
  * con `import()` solo cuando abre el Drive de la bóveda.
  */
-import { DriveClient } from '@sytue/api-clients';
 import type { PrivateDriveRepository } from '@sytue/offline/matrix';
 import {
   collectPrivateDriveFile,
-  consumerPrivateDriveFailure,
   guardarAdjuntoPrivado,
-  openConsumerPrivateDrive,
   privateDriveFolderEntries,
-  type PrivateDriveSource,
 } from '@sytue/offline/vault/drive';
-import type { PqVault, PqVaultOpenOptions } from '@sytue/offline/vault';
 import type { PickerItem, PaginaDeFicheros } from '@sytue/shell';
-import { baseDelBffDrive, type DriveAbierto, type MotivoDrive } from './driveDeLaBoveda.js';
+import type { DriveAbierto } from './driveDeLaBoveda.js';
 
 export { CARPETA_ADJUNTOS } from '@sytue/offline/vault/drive';
 
@@ -41,38 +36,6 @@ const texto = (fila: Record<string, unknown>, clave: string): string => {
   const valor = fila[clave];
   return typeof valor === 'string' ? valor : '';
 };
-
-export function motivoDrive(error: unknown): MotivoDrive {
-  const motivo = consumerPrivateDriveFailure(error);
-  return motivo === 'signin' ? 'entrar' : motivo === 'pending' ? 'pendiente' : 'fallo';
-}
-
-/** El cliente de Drive del navegador sobre las rutas de la bóveda de Drive de Mail. */
-function fuenteDelNavegador(): PrivateDriveSource {
-  return new DriveClient({ baseUrl: window.location.origin + baseDelBffDrive() });
-}
-
-/**
- * Abre el Drive de la bóveda: solo si ya existe y tiene el recibo de la migración
- * (nunca lo crea ni lo migra: eso es de Drive). Lanza lo que haya que contar
- * (`motivoDrive`).
- */
-export async function abrirDriveCifrado(options: {
-  actor: string;
-  tenant?: string | undefined;
-  /** Sustituibles en pruebas. */
-  abrir?: (options: PqVaultOpenOptions) => Promise<PqVault>;
-  fuente?: () => PrivateDriveSource;
-}): Promise<DriveAbierto<RepositorioMail>> {
-  const drive = await openConsumerPrivateDrive({
-    actor: options.actor,
-    tenant: options.tenant,
-    basePath: baseDelBffDrive(),
-    source: options.fuente ?? fuenteDelNavegador,
-    open: options.abrir,
-  });
-  return { repositorio: drive.repository, signal: drive.signal, cerrar: drive.close };
-}
 
 /** Guarda un adjunto en «Attachments» del Drive de la bóveda y dice con qué nombre quedó. */
 export function guardarAdjuntoEnDrive(

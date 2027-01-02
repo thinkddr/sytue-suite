@@ -10,6 +10,9 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
+	"git.sytue.eu/sytue/one/apps/nucleo/auth"
 )
 
 // El Hub en la bandeja lanza la tarea de cada app hermana tras la primera espera y
@@ -71,5 +74,36 @@ func TestTareaEnFondoEscritorio(t *testing.T) {
 	resultado = Fallo
 	if c := TareaEnFondoEscritorio("eu.sytue.photos", "fotos"); c != 1 {
 		t.Errorf("una ronda que falla sale con %d", c)
+	}
+}
+
+// TestTareaEnFondoEscritorioUsaSesionDeEscritorio: fuera de móvil y de Mac App Store, la
+// sesión guardada por la app abierta es la del cliente de escritorio (`sytue-desktop`), no
+// `sytue-mobile`. Antes de este arreglo, leerSinVentana miraba siempre `sytue-mobile` y
+// la tarea de escritorio nunca encontraba la sesión.
+func TestTareaEnFondoEscritorioUsaSesionDeEscritorio(t *testing.T) {
+	nuevoBancoSinVentana(t)
+	movilSinVentana = false
+	soltar, err := ajustes.CerrojoSesion(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok := auth.Tokens{Refresh: "r-escritorio", Subject: "ana", Organizacion: "acme", Expiry: time.Now().Add(time.Hour)}
+	if err := oidcDe(apexSinVentana, false).Almacen().Guardar(tok); err != nil {
+		soltar()
+		t.Fatal(err)
+	}
+	soltar()
+
+	var cuenta string
+	conTarea(t, func(_ context.Context, f EnFondo) Resultado {
+		cuenta = f.Cuenta
+		return Nuevos
+	})
+	if c := TareaEnFondoEscritorio("eu.sytue.photos", "fotos"); c != 0 {
+		t.Fatalf("tarea de escritorio salió con %d", c)
+	}
+	if want := IdentidadDeCuenta(urlSinVentana("id"), "ana", "acme"); cuenta != want {
+		t.Fatalf("cuenta = %q, quiero %q (no leyó la sesión de escritorio)", cuenta, want)
 	}
 }

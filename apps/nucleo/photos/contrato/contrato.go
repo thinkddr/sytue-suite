@@ -14,11 +14,14 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"image"
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"testing"
@@ -28,6 +31,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/photos"
+	"git.sytue.eu/sytue/one/apps/nucleo/photos/historia"
 	"git.sytue.eu/sytue/one/apps/nucleo/photos/model"
 )
 
@@ -81,6 +85,9 @@ func Probar(t *testing.T, p Puerto) {
 		{"cálculos", calculos},
 		{"álbumes", albumes},
 		{"editar", editar},
+		{"otra foto encima", otraEncima},
+		{"otra foto igual", otraIgual},
+		{"lo que va con la receta", conLaReceta},
 		{"enlazados", enlazados},
 		{"vídeos", videos},
 		{"borrar para siempre", borrarParaSiempre},
@@ -678,6 +685,177 @@ func editar(t *testing.T, p Puerto) {
 	}
 	if _, err := f.Variant(ctx, uuid.NewString(), api.PhotoThumb); !errors.Is(err, photos.ErrNotFound) {
 		t.Error("la miniatura de una que no existe:", err)
+	}
+}
+
+// Una foto con otra encima: se pinta con ella, girada como dice su EXIF, en las derivadas y al
+// descargar. Tirar la otra no la quita; borrarla para siempre, sí, y la primera sigue saliendo.
+//
+// VISTO EN ROJO (2026-12-28) sin contar las de la papelera, sin su orientación, y sin decir de
+// dónde salen al hacer las derivadas.
+func otraEncima(t *testing.T, p Puerto) {
+	ctx := t.Context()
+	_, f, _ := abrir(t, p, t.TempDir())
+	foto := importar(t, f, "fondo.jpg", JPEG(80, 40, 30))
+	otra := importar(t, f, "encima.jpg", ConExif(JPEG(40, 20, 250), time.Time{}, 6, nil))
+	con := func(opacidad float64) string {
+		t.Helper()
+		h, err := f.GuardarRecetaDesde(ctx, foto.ID, api.Receta{Version: 1, Pasos: []api.PasoReceta{{
+			Tipo: model.PasoImagen, Foto: otra.ID, Params: map[string]float64{"x": 0.5, "y": 0.5, "ancho": 0.25, "opacidad": opacidad},
+		}}}, "")
+		if err != nil {
+			t.Fatal("guardar con otra foto:", err)
+		}
+		return h
+	}
+	mirar := func(que string, puesta bool) {
+		t.Helper()
+		img := imagen(t)(f.Export(ctx, foto.ID, "png"))
+		// Girada mide 20×40 y llega arriba; tumbada, no.
+		dentro, _, _, _ := img.At(40, 3).RGBA()
+		fuera, _, _, _ := img.At(20, 20).RGBA()
+		if (dentro>>8 > 200) != puesta || fuera>>8 > 60 {
+			t.Errorf("%s: en la otra hay %d y fuera %d", que, dentro>>8, fuera>>8)
+		}
+	}
+	h := con(1)
+	mirar("puesta", true)
+	if r, _, _, _ := imagen(t)(f.VariantDe(ctx, foto.ID, api.PhotoPreview, h)).At(40, 3).RGBA(); r>>8 < 200 {
+		t.Error("la previa no la lleva")
+	}
+	if err := f.Trash(ctx, otra.ID); err != nil {
+		t.Fatal(err)
+	}
+	con(0.99)
+	mirar("la otra en la papelera", true)
+	if _, err := f.Purgar(ctx, otra.ID); err != nil {
+		t.Fatal(err)
+	}
+	con(0.98)
+	mirar("la otra borrada para siempre", false)
+}
+
+// Otra foto igual lleva los mismos bytes y nada de lo hecho en la primera, y cada una sigue por su lado.
+func otraIgual(t *testing.T, p Puerto) {
+	ctx := t.Context()
+	repo, f, _ := abrir(t, p, t.TempDir())
+	datos := ConExif(JPEG(80, 40, 30), time.Date(2020, 5, 4, 3, 2, 1, 0, time.UTC), 1, nil)
+	una := importar(t, f, "mar.jpg", datos)
+	girada := api.Receta{Version: 1, Pasos: []api.PasoReceta{{Tipo: model.PasoGiro, Params: map[string]float64{"grados": 90}}}}
+	if _, err := f.GuardarRecetaDesde(ctx, una.ID, girada, ""); err != nil {
+		t.Fatal(err)
+	}
+	otra, err := f.OtraIgual(ctx, nil, una)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if otra.ID == una.ID || otra.Name != "mar.jpg" || !otra.TakenAt.Equal(una.TakenAt) {
+		t.Fatalf("otra: %+v", otra)
+	}
+	var suya bytes.Buffer
+	if err := repo.Original(ctx, otra.ID, &suya); err != nil || !bytes.Equal(suya.Bytes(), datos) {
+		t.Fatal("no lleva los mismos bytes:", err)
+	}
+	if r, err := f.LeerReceta(ctx, otra.ID); err != nil || len(r.Pasos) != 0 {
+		t.Fatal("la otra nace sin nada hecho:", r, err)
+	}
+	if _, err := f.Purgar(ctx, una.ID); err == nil {
+		t.Fatal("sin tirarla no se purga")
+	}
+	if err := f.Trash(ctx, una.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Purgar(ctx, una.ID); err != nil {
+		t.Fatal(err)
+	}
+	if imagen(t)(f.Export(ctx, otra.ID, "jpeg")).Bounds().Dx() != 80 {
+		t.Fatal("borrar la primera se lleva a la otra")
+	}
+	if _, err := f.OtraIgual(ctx, nil, una); err == nil {
+		t.Fatal("de una borrada no sale otra")
+	}
+}
+
+// Lo de la receta que no son pasos vuelve como se guardó, también con un historial larguísimo, y lo que
+// se quita se va.
+//
+// VISTO EN ROJO (2026-12-30): guardar una selección dejaba la foto sin poder leerse, y quitarle los
+// efectos a una capa, también.
+func conLaReceta(t *testing.T, p Puerto) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	_, f, cerrar := abrir(t, p, dir)
+	foto := importar(t, f, "con-todo.jpg", JPEG(40, 30, 90))
+	invertir := func(nombre string) model.Paso {
+		return model.Paso{Tipo: model.PasoInvertir, Nombre: nombre, Params: map[string]float64{"opacidad": 1}}
+	}
+	guardar := func(que string, r model.Receta) api.Receta {
+		t.Helper()
+		h, err := f.GuardarRecetaDesde(ctx, foto.ID, api.Receta(r), "")
+		if err != nil {
+			t.Fatal(que, "al guardar:", err)
+		}
+		leida, err := f.LeerReceta(ctx, foto.ID)
+		if err != nil || leida.Huella() != h {
+			t.Fatal(que, "al leer:", err)
+		}
+		return leida
+	}
+	toda := model.Receta{
+		Version: model.VersionReceta,
+		Pasos: []model.Paso{{
+			Tipo: model.PasoForma, Nombre: "Marco", Etiqueta: 2, Bloqueo: true,
+			Params:  map[string]float64{"figura": 0, "x": 0.5, "y": 0.5, "ancho": 0.2, "alto": 0.2, "grosor": 0, "r": 1, "g": 0, "b": 0, "opacidad": 1},
+			Efectos: []model.Efecto{{Tipo: model.EfectoDesenfoque, Params: map[string]float64{"radio": 0.1}}},
+		}, {
+			Tipo:   model.PasoTrazado,
+			Params: map[string]float64{"x": 0.5, "y": 0.5, "ancho": 0.3, "estirar": 0.5, "lineatinta": model.TintaLineal, "grosor": 0.01, "opacidad": 1},
+			Curvas: []model.Curva{{Cerrada: true, Nudos: []float64{0, 0, 0, 0, 0, 0.1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0.5, 1, 0, 0, 0, 0}}},
+			Puntos: []float64{0, 0.5, 1, 1}, ParadasLinea: []float64{0, 1, 0, 0, 1, 1, 0, 0, 1, 1},
+		}, {
+			Tipo: model.PasoTrazado, Figura: model.FiguraQR, Texto: "https://sytue.eu",
+			Params: map[string]float64{"x": 0.2, "y": 0.2, "ancho": 0.2, "tinta": model.TintaLisa, "opacidad": 1},
+		}, {
+			Tipo: model.PasoTrazado, Figura: model.FiguraCompuesta,
+			Params: map[string]float64{"x": 0.7, "y": 0.2, "ancho": 0.2, "tinta": model.TintaLisa, "opacidad": 1},
+			Pasos: []model.Paso{{
+				Tipo: model.PasoTrazado, Figura: model.FiguraElipse, Params: map[string]float64{"x": 0.7, "y": 0.2, "ancho": 0.2},
+			}, {
+				Tipo: model.PasoTrazado, Figura: model.FiguraElipse,
+				Params: map[string]float64{"x": 0.7, "y": 0.2, "ancho": 0.1, "op": model.JuntaResta},
+			}},
+		}},
+		Estados:     []model.Estado{{Nombre: "Noche"}},
+		Selecciones: []model.Seleccion{{Nombre: "Todo", Mascara: model.Mascara{Tipo: "compuesta"}}},
+		Ayudas:      &model.Ayudas{Verticales: []float64{0.5}},
+		Capturas:    []model.Captura{{Nombre: "Antes", Cuando: 5, Pasos: []model.Paso{invertir("a")}}},
+	}
+	if err := toda.Valida(); err != nil {
+		t.Fatal(err)
+	}
+	if leida := guardar("entera", toda); !reflect.DeepEqual(model.Receta(leida), toda) {
+		t.Errorf("vuelve\n%+v\ny era\n%+v", leida, toda)
+	}
+	limpia := model.Receta{Version: model.VersionReceta, Pasos: []model.Paso{{Tipo: model.PasoForma, Params: toda.Pasos[0].Params}}}
+	if leida := guardar("sin nada de más", limpia); !reflect.DeepEqual(model.Receta(leida), limpia) {
+		t.Errorf("al quitarlo queda %+v", leida)
+	}
+
+	larga := historia.De(model.RecetaVacia())
+	for n := range int64(model.MaxMomentos) - 1 {
+		larga = larga.Con(model.Receta{Version: 1, Pasos: []model.Paso{invertir(fmt.Sprint("Capa número ", n))}}, "", n)
+	}
+	con := larga.ConCaptura("La última", 7).ParaGuardar(historia.MaxBytes)
+	guardar("con historial", con)
+	cerrar()
+	_, f, _ = abrir(t, p, dir)
+	leida, err := f.LeerReceta(ctx, foto.ID)
+	if err != nil {
+		t.Fatal("al reabrir:", err)
+	}
+	va, _ := json.Marshal(con)
+	if vuelve, _ := json.Marshal(leida); !bytes.Equal(va, vuelve) || len(con.Historia.Momentos) != model.MaxMomentos {
+		t.Errorf("con el historial vuelven %d bytes, y eran %d con %d momentos", len(vuelve), len(va), len(con.Historia.Momentos))
 	}
 }
 

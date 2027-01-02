@@ -164,6 +164,9 @@ func (d *dialogoExportar) lasSuyas() pdfoficina.Opciones {
 		if d.Formato == pdfoficina.JPEG {
 			o.Calidad = d.Calidad
 		}
+		if d.Formato == pdfoficina.PNG {
+			o.Entrelazado = d.Entrelazado
+		}
 	case pdfoficina.PPTX, pdfoficina.Plano:
 	}
 	return o

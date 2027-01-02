@@ -1,6 +1,8 @@
 [
   { "nombre": "sytue-one-linux-amd64.tar.xz", "plataforma": "linux", "arquitectura": "amd64" },
   { "nombre": "sytue-one-linux-arm64.tar.xz", "plataforma": "linux", "arquitectura": "arm64" },
+  { "nombre": "sytue-one-linux-amd64.deb", "plataforma": "linux", "arquitectura": "amd64" },
+  { "nombre": "sytue-one-linux-arm64.deb", "plataforma": "linux", "arquitectura": "arm64" },
   {
     "nombre": "sytue-drive-windows-amd64-installer.exe",
     "plataforma": "windows",

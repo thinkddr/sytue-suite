@@ -3,7 +3,15 @@
  * y reparto en columnas de los eventos solapados. Sin DOM. Hora local.
  */
 import { describe, expect, test } from 'bun:test';
-import { dayMinutes, layoutTimed, snapMin, DAY_MINUTES } from './timeLayout.js';
+import {
+  cubreElDia,
+  dayMinutes,
+  encuadreDia,
+  layoutTimed,
+  minutoTocado,
+  snapMin,
+  DAY_MINUTES,
+} from './timeLayout.js';
 
 const DAY = new Date(2026, 6, 10, 12, 0, 0); // 10 jul 2026 (mediodía: referencia estable)
 const at = (h: number, m = 0) => new Date(2026, 6, 10, h, m, 0);
@@ -91,5 +99,47 @@ describe('layoutTimed', () => {
     const out = layoutTimed([iv(540, 600, 'x'), iv(700, 760, 'y'), iv(545, 590, 'z')]);
     expect(out).toHaveLength(3);
     expect(out.map((e) => e.id).sort()).toEqual(['x', 'y', 'z']);
+  });
+});
+
+// El día del teléfono: los mismos vectores, con el mismo nombre, en
+// `apps/fyne/calendario/vistadiacompacta_test.go`.
+describe('el día del teléfono', () => {
+  const iv = (startMin: number, endMin: number) => ({ startMin, endMin });
+
+  test('T1 un toque cae en la media hora que lo contiene', () => {
+    expect([0, 29, 30, 614, 629.9, 1439].map(minutoTocado)).toEqual([0, 0, 30, 600, 600, 1410]);
+    expect(minutoTocado(-5)).toBe(0);
+    expect(minutoTocado(2000)).toBe(1410);
+  });
+
+  test('T2 cubre el día solo si va de medianoche a medianoche', () => {
+    expect(cubreElDia(iv(0, DAY_MINUTES))).toBe(true);
+    expect(cubreElDia(iv(0, 1439))).toBe(false);
+    expect(cubreElDia(iv(1, DAY_MINUTES))).toBe(false);
+  });
+
+  test('E1 la primera vez: hoy, ahora; otro día, su primer evento; vacío, la reserva', () => {
+    expect(encuadreDia([iv(540, 600)], 1176, null)).toBe(1116);
+    expect(encuadreDia([iv(840, 900), iv(660, 720)], null, null)).toBe(600);
+    expect(encuadreDia([], null, null)).toBe(420);
+    expect(encuadreDia([], null, null, 360)).toBe(300);
+    expect(encuadreDia([iv(30, 60)], null, null)).toBe(0);
+  });
+
+  test('E2 si ya se ve algo del día, no se mueve', () => {
+    expect(encuadreDia([iv(540, 600)], null, iv(480, 900))).toBeNull();
+    expect(encuadreDia([], null, iv(480, 900))).toBeNull();
+    expect(encuadreDia([iv(1200, 1260)], null, iv(480, 900))).toBe(1140);
+  });
+
+  test('E3 hoy manda ahora, aunque haya eventos a la vista', () => {
+    expect(encuadreDia([iv(540, 600)], 1176, iv(480, 900))).toBe(1116);
+    expect(encuadreDia([], 600, iv(480, 900))).toBeNull();
+  });
+
+  test('E4 lo que viene de anoche no dice cuándo arranca el día, salvo que sea lo único', () => {
+    expect(encuadreDia([iv(0, 60), iv(660, 720)], null, null)).toBe(600);
+    expect(encuadreDia([iv(0, 60)], null, null)).toBe(0);
   });
 });

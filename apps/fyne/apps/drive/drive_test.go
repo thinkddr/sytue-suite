@@ -43,7 +43,7 @@ import (
 func TestMain(m *testing.M) {
 	// No `test.NewTempApp(t)`: rompe TestLaLetraEsFigtree en otro fichero.
 	test.NewApp().Settings().SetTheme(tema.Sytue{})
-	tema.FormaDeLosGuardianes()
+	tema.SistemaDeLosGuardianes()
 	// Sin animaciones (`prefers-reduced-motion`). En el driver de pruebas el reloj de las
 	// animaciones corre en SU rutina y refresca la rueda o el esqueleto mientras esta
 	// captura el lienzo: una carrera que en la app no existe (ahí el reloj va en la rutina
@@ -354,6 +354,15 @@ func recorrer(o fyne.CanvasObject, f func(fyne.CanvasObject)) {
 	}
 }
 
+// lateralMontado deja que el armazón asigne al menú su ancho real. En un
+// lateral sin colocar el ancho es cero y los rótulos se recortan por completo.
+func lateralMontado(p *Pantalla) fyne.CanvasObject {
+	arm := ui.NuevoArmazon(nil)
+	arm.Menu = p.lateral.Objeto(p.variante())
+	p.win.SetContent(arm)
+	return arm.Menu
+}
+
 // contieneTexto busca un rótulo en el árbol. Es lo que permite comprobar que una fase
 // escribe SU texto sin depender de dónde lo coloque el layout.
 func contieneTexto(o fyne.CanvasObject, busca string) bool {
@@ -548,5 +557,21 @@ func TestElConmutadorDeVistaEsElSegmentadoDeLaSuite(t *testing.T) {
 	}
 	if NuevoConmutadorVista("Vista", "Lista", "Cuadrícula", false, nil).Elegida != 0 {
 		t.Error("en lista el conmutador no elige la lista")
+	}
+}
+
+// TestLasFechasDeDriveSonLasDeAqui: el servicio las manda en UTC; las de la lista y la de
+// purga se cuentan en la hora de quien mira.
+func TestLasFechasDeDriveSonLasDeAqui(t *testing.T) {
+	hecho := time.Date(2026, 12, 4, 23, 30, 0, 0, time.UTC)
+	p := DePapelera(api.DriveTrash{
+		RetentionSeconds: 3600,
+		Folders:          []api.Folder{{ID: "c", UpdatedAt: hecho, DeletedAt: &hecho}},
+		Files:            []api.File{{ID: "f", UpdatedAt: hecho, DeletedAt: &hecho}},
+	})
+	for _, e := range p {
+		if !e.Modificado.Equal(hecho) || e.Modificado.Location() != time.Local || e.Purga.Location() != time.Local {
+			t.Errorf("%s: modificado %v y purga %v; los quiero en la hora de aquí", e.ID, e.Modificado, e.Purga)
+		}
 	}
 }

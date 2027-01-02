@@ -80,13 +80,24 @@ function BasesAppBody({ locale, user, hubBaseUrl }: Props): JSX.Element {
   const [error, setError] = useState('');
   const [nombre, setNombre] = useState('');
   const [creando, setCreando] = useState(false);
+  const [permiso, setPermiso] = useState('*');
+  const [soloFavoritas, setSoloFavoritas] = useState(false);
+  const filtrado = permiso !== '*' || soloFavoritas;
   const [q, setQ] = useState('');
   const [plantilla, setPlantilla] = useState<Plantilla | ''>('');
   const [generales, setGenerales] = useState(() => generalesDe(null));
-  const vistas = useMemo(
-    () => ordenarBases(filtrarBases(bases, q), generales.favoritas, generales.orden),
-    [bases, q, generales],
-  );
+  const vistas = useMemo(() => {
+    const favoritas = new Set(generales.favoritas);
+    return ordenarBases(
+      filtrarBases(bases, q).filter(
+        (b) =>
+          (permiso === '*' || (b.role ?? '') === permiso) &&
+          (!soloFavoritas || favoritas.has(b.id)),
+      ),
+      generales.favoritas,
+      generales.orden,
+    );
+  }, [bases, q, generales, permiso, soloFavoritas]);
 
   // Al montar y no al pintar en el servidor, que no tiene almacenamiento.
   useEffect(() => setGenerales(leerGenerales(user.id)), [user.id]);
@@ -189,6 +200,11 @@ function BasesAppBody({ locale, user, hubBaseUrl }: Props): JSX.Element {
         {error ? (
           <p role="alert" class="text-danger-text text-sm">
             {error}
+            {!cargando && !bases.length && (
+              <Button variant="secondary" onClick={() => void cargar()}>
+                {t('report.retry')}
+              </Button>
+            )}
           </p>
         ) : null}
 
@@ -209,7 +225,7 @@ function BasesAppBody({ locale, user, hubBaseUrl }: Props): JSX.Element {
             />
           ) : (
             <div class="flex flex-col gap-3">
-              {bases.length > 1 || q ? (
+              {bases.length > 1 || q || filtrado ? (
                 <div role="search" class="flex flex-wrap items-center gap-2">
                   <Input
                     class="min-w-0 flex-1 basis-56"
@@ -229,11 +245,48 @@ function BasesAppBody({ locale, user, hubBaseUrl }: Props): JSX.Element {
                     <option value="fecha">{t('bases.order.date')}</option>
                     <option value="nombre">{t('bases.order.name')}</option>
                   </Select>
+                  <Select
+                    class="w-auto"
+                    aria-label={t('share.role')}
+                    value={permiso}
+                    onChange={(e) => setPermiso(e.currentTarget.value)}
+                  >
+                    <option value="*">{t('share.role')}</option>
+                    {(['owner', 'editor', 'commenter', 'viewer'] as const).map((r) => (
+                      <option key={r} value={r}>
+                        {t(`role.${r}`)}
+                      </option>
+                    ))}
+                    <option value="">{t('bases.partial')}</option>
+                  </Select>
+                  <Button
+                    variant="ghost"
+                    aria-pressed={soloFavoritas}
+                    aria-label={t('bases.favoritesOnly')}
+                    onClick={() => setSoloFavoritas(!soloFavoritas)}
+                  >
+                    {soloFavoritas ? '♥' : '♡'} {t('bases.favoritesOnly')}
+                  </Button>
+                  <span class="text-text-muted text-sm" role="status">
+                    {vistas.length} / {bases.length}
+                  </span>
+                  {(q || filtrado) && (
+                    <Button
+                      variant="ghost"
+                      onClick={() => {
+                        setQ('');
+                        setSoloFavoritas(false);
+                        setPermiso('*');
+                      }}
+                    >
+                      {t('report.clearSelection')}
+                    </Button>
+                  )}
                 </div>
               ) : null}
-              {vistas.length === 0 && q.trim() ? (
+              {vistas.length === 0 && (q.trim() || filtrado) ? (
                 <p role="status" class="text-text-muted text-sm">
-                  {t('bases.noMatches', { q: q.trim() })}
+                  {q.trim() ? t('bases.noMatches', { q: q.trim() }) : t('grid.noMatches')}
                 </p>
               ) : null}
               <ul class="flex flex-col gap-2">

@@ -5,6 +5,7 @@ package escritorio
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path"
 	"path/filepath"
@@ -39,6 +40,15 @@ import (
 //     con su instalador.
 //
 // En los tres, quien llama cierra la app en cuanto [Instalar] vuelve sin error.
+//
+// Para la actualización AUTOMÁTICA está [Poner]: lo mismo sin enseñar nada, sin abrir y sin
+// cerrar. La versión nueva queda en su sitio y se usa la próxima vez que se abra la app.
+// Qué se puede poner así lo dice [EstaApp]. Con cuenta la baja el Hub (`fyne/sesion`); sin
+// ella, `nucleo/local/novedades`, de la release pública.
+
+// ErrSinPermiso es que la carpeta donde está instalada la app no es de la persona (un .deb,
+// `sudo ./instalar.sh`): ahí no se pone nada solo.
+var ErrSinPermiso = errors.New("escritorio: la app está instalada donde esta persona no puede escribir")
 
 // Plataforma es el nombre de este sistema en el catálogo de instaladores: macos,
 // windows o linux. Vacía en los que no se actualizan así: el móvil, que tiene tienda, y
@@ -163,3 +173,38 @@ func InstalarHermana(ctx context.Context, ruta, destino string) error {
 // termina el trabajo. `ctx` acota lo que se hace aquí (montar, extraer, copiar); lo que
 // se lanza para después —el instalador, la app nueva— sigue aunque acabe.
 func Instalar(ctx context.Context, ruta string) error { return instalar(ctx, ruta) }
+
+// EstaApp es la instalación de esta misma app, si se puede poner al día sola: instalada con
+// el instalador de su bundle, en una carpeta de la persona. No lo es un `go run`, ni lo que
+// pone al día una tienda (Mac App Store, Flatpak, Snap) o el sistema (un .deb).
+func EstaApp() (Hermana, bool) {
+	if Plataforma() == "" || EnTiendaDeLinux() {
+		return Hermana{}, false
+	}
+	exe, err := os.Executable()
+	if err == nil {
+		exe, err = filepath.EvalSymlinks(exe)
+	}
+	if err != nil {
+		return Hermana{}, false
+	}
+	app := AppDeEjecutable(exe)
+	if app == "" {
+		return Hermana{}, false
+	}
+	destino, ok := destinoDe(exe)
+	return Hermana{App: app, Destino: destino}, ok
+}
+
+// EnTiendaDeLinux dice si la app corre dentro de Flatpak o de Snap, que la ponen al día.
+func EnTiendaDeLinux() bool { return os.Getenv("FLATPAK_ID") != "" || os.Getenv("SNAP") != "" }
+
+// Poner deja en `destinos` (esta app, o [Hermanas] del MISMO bundle) lo que trae el instalador
+// `ruta`, ya comprobado, sin enseñar nada ni abrir ni cerrar ninguna. La que esté abierta
+// sigue con la versión vieja hasta que se vuelva a abrir. Si una falla, las demás se ponen.
+func Poner(ctx context.Context, ruta string, destinos []string) error {
+	if len(destinos) == 0 {
+		return nil
+	}
+	return poner(ctx, ruta, destinos)
+}

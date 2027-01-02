@@ -86,10 +86,9 @@ func segmento(rotulo, cuenta string, elegido bool, v tema.Variante, accion func(
 
 // filaDePagina deja una Opcion como una fila de una página (`.notes-row`): sobre el
 // papel y, al pasar, con el velo de tinta. La fila guarda el NOMBRE del color y lo busca en
-// cada repintado, también al cambiar de Marco a Carril: por eso `FondoHojaEn`.
+// cada repintado.
 func filaDePagina(o *Opcion) *Opcion {
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	o.Superficie, o.VeloEncima = ui.FondoHojaEn(v), true
+	o.Superficie, o.VeloEncima = ui.FondoHoja, true
 	return o
 }
 

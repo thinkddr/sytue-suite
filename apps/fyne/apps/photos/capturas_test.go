@@ -17,6 +17,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/photos/exif"
 	"git.sytue.eu/sytue/one/apps/nucleo/photos/galeriacifrada"
+	"git.sytue.eu/sytue/one/apps/nucleo/photos/model"
 )
 
 // TestCapturasDeLoQueSeAnyadio pinta las pantallas de la selección, el álbum, la
@@ -190,11 +191,21 @@ func TestCapturasDeLoQueSeAnyadio(t *testing.T) {
 			a.ed.lienzo.ponerMarco(&marco)
 			foto("editor-recorte")
 			a.cancelarRecorte()
+			a.runaEditor('n')
+			arrastrarFoto(a.ed.lienzo, punto{0.2, 0.3}, punto{0.4, 0.5}, punto{0.6, 0.3})
+			foto("editor-pincel")
+			a.ed.lienzo.DragEnd()
+			a.runaEditor('t')
+			tocarFoto(a.ed.lienzo, punto{0.5, 0.4})
+			foto("editor-texto")
+			a.ed.taller.anyadir(model.PasoCurvas)
+			a.ed.taller.ponerMascara(model.MascaraRadial)
+			foto("editor-curvas-mascara")
 			a.salirDelEditor()
 			foto("editor-salir")
 			quitar()
 			mas, menos := 0.25, -0.4
-			a.ed.pestanaIA = true
+			a.ed.pestana = pestanaDeIA
 			a.ed.iaResultado = &api.EdicionIA{Explicacion: "Más luz y un tono más frío."}
 			a.ed.iaResultado.Ajustes.Exposicion, a.ed.iaResultado.Ajustes.Contraste = &mas, &mas
 			a.ed.iaResultado.Ajustes.Saturacion, a.ed.iaResultado.Ajustes.Temperatura = &menos, &menos

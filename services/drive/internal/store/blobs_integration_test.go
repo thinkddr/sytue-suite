@@ -23,6 +23,7 @@ import (
 // para el siguiente barrido. Es la pieza que impide que una purga de una
 // organización borre bytes que otra sigue usando.
 func TestBlobsCandidatos(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := context.Background()
@@ -77,6 +78,7 @@ func TestBlobsCandidatos(t *testing.T) {
 // seguir referenciado desde varias. Que una lo suelte no lo borra: la purga mira
 // las filas de TODAS, y solo cuando ninguna lo usa lo entrega para borrar.
 func TestLaPurgaNoBorraLoQueOtraOrganizacionUsa(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := context.Background()

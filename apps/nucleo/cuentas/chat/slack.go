@@ -4,14 +4,18 @@
 package chat
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // ----- Lo movido del servicio de integraciones (external_chat_slack.go) -----
@@ -19,8 +23,8 @@ import (
 // Identificadores de Slack que se aceptan en una petición: un canal (`C…`, `D…`, `G…`)
 // y la marca de tiempo de un mensaje. Eran `externalSlackID` y `externalSlackTS`.
 var (
-	IDCanalSlack = regexp.MustCompile(`^[CDG][A-Z0-9]{2,31}$`)
-	TSSlack      = regexp.MustCompile(`^\d{1,20}\.\d{1,10}$`)
+	IDCanalSlack = expresion.Perezosa(`^[CDG][A-Z0-9]{2,31}$`)
+	TSSlack      = expresion.Perezosa(`^\d{1,20}\.\d{1,10}$`)
 )
 
 // HoraSlack pasa un `ts` de Slack («1700000000.000200») a tiempo, en UTC. Era la cuenta
@@ -184,4 +188,83 @@ func (s *Slack) leer(ctx context.Context, metodo, destino string, cuerpo, out an
 		return ErrRespuesta
 	}
 	return nil
+}
+
+// ArchivoSlack es un fichero con el nombre que verá la conversación.
+type ArchivoSlack struct {
+	Nombre string
+	Fichero
+}
+
+// subirUno sube un fichero por el camino de 2024 (`files.getUploadURLExternal` y la
+// dirección que da) y devuelve su identificador; se comparte después, al completar.
+func (s *Slack) subirUno(ctx context.Context, f ArchivoSlack, transporte HTTPDoer) (string, error) {
+	var r struct {
+		URL string `json:"upload_url"`
+		ID  string `json:"file_id"`
+	}
+	if err := s.Llamar(ctx, "files.getUploadURLExternal", url.Values{"filename": {f.Nombre}, "length": {strconv.FormatInt(f.Tamano, 10)}}, &r); err != nil {
+		return "", err
+	}
+	if r.ID == "" || r.URL == "" || f.Abrir == nil {
+		return "", ErrRespuesta
+	}
+	rc, err := f.Abrir()
+	if err != nil {
+		return "", err
+	}
+	defer rc.Close()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, r.URL, rc)
+	if err != nil {
+		return "", err
+	}
+	req.ContentLength = f.Tamano
+	req.Header.Set("Content-Type", cmp.Or(f.Tipo, "application/octet-stream"))
+	resp, err := transporte.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("chat: Slack no aceptó el fichero (%d)", resp.StatusCode)
+	}
+	return r.ID, nil
+}
+
+// CompartirFicheros usa el cliente autenticado solo para la Web API. Los bytes
+// van por separado a la dirección de subida de Slack, sin credenciales OAuth.
+func (s *Slack) CompartirFicheros(ctx context.Context, canal, raiz, texto string, fs []ArchivoSlack, transporte HTTPDoer) ([]string, error) {
+	if len(fs) == 0 || canal == "" || transporte == nil {
+		return nil, ErrEntrada
+	}
+	type uno struct {
+		ID    string `json:"id"`
+		Title string `json:"title"`
+	}
+	var subidos []uno
+	for _, f := range fs {
+		id, err := s.subirUno(ctx, f, transporte)
+		if err != nil {
+			return nil, err
+		}
+		subidos = append(subidos, uno{ID: id, Title: f.Nombre})
+	}
+	raw, _ := json.Marshal(subidos)
+	p := url.Values{"files": {string(raw)}, "channel_id": {canal}}
+	if strings.TrimSpace(texto) != "" {
+		p.Set("initial_comment", texto)
+	}
+	if raiz != "" {
+		p.Set("thread_ts", raiz)
+	}
+	if err := s.Llamar(ctx, "files.completeUploadExternal", p, nil); err != nil {
+		return nil, err
+	}
+
+	ids := make([]string, len(subidos))
+	for i, f := range subidos {
+		ids[i] = f.ID
+	}
+	return ids, nil
 }

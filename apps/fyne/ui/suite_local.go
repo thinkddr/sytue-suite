@@ -37,8 +37,7 @@ type suiteSesion struct {
 // estadoSesion es [sesion.Estado] con lo que lee la barra.
 type estadoSesion struct {
 	Sujeto, GeneracionSesion, EpocaSesion string
-	Tema, Color, Forma                    string
-	ColorPropio, FormaPropia              string
+	Tema, Color, ColorPropio              string
 	ConOrganizacion                       bool
 	ColorOrg, Idioma                      string
 	Presencia                             api.EstadoPresencia
@@ -76,6 +75,7 @@ func (*suiteSesion) FalloAnterior() string                                      
 func (*suiteSesion) OlvidarFallo()                                                {}
 func (*suiteSesion) PausaEnFondo() bool                                           { return false }
 func (*suiteSesion) AvisoDelHub(string)                                           {}
+func (*suiteSesion) FlujoReabierto()                                              {}
 func (*suiteSesion) Apex() string                                                 { return "" }
 func (*suiteSesion) URL(string) string                                            { return "" }
 func (*suiteSesion) Entrar(context.Context) error                                 { return errSinSesion }
@@ -98,6 +98,9 @@ func (*suiteSesion) SubirNotepadsAutorizado(context.Context, autorizacionSalida)
 func (*suiteSesion) DespertarDisponible() bool { return false }
 func (*suiteSesion) DespertarEncendido() bool  { return false }
 func (*suiteSesion) PonerDespertar(bool) error { return errSinSesion }
+
+// AvisoPuesto: sin Hub no hay quien repita un recordatorio.
+func (*suiteSesion) AvisoPuesto(string, string) bool { return false }
 
 // avisoDeRespaldo es el de siempre, sin `sesion` (vive en `anfitrion`).
 func avisoDeRespaldo(a fyne.App, titulo, cuerpo string) { anfitrion.AvisoDeRespaldo(a, titulo, cuerpo) }

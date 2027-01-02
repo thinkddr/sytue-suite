@@ -300,7 +300,7 @@ export const sv: AppCatalog<typeof en> = {
   'files.doc.created': 'Dokumentet har skapats.',
   'files.doc.createdWhere': 'Du hittar det under ”Dokument” i sidofältet.',
   'files.doc.failed': 'Dokumentet kunde inte skapas.',
-  'files.new.bases': 'Sytue Bases-vy',
+  'files.new.bases': 'Sytue Dashboards-vy',
   'files.bases.prompt':
     'Klistra in token för en skrivskyddad anslutning som beviljats Sytue Drive. Vyn sparas i den här mappen som CSV.',
   'files.bases.confirm': 'Exportera hit',
@@ -557,6 +557,8 @@ export const sv: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'Det finns redan ett objekt som heter ”{name}” i dess mapp.',
   'trash.restoreFailed': 'Det gick inte att återställa.',
   'trash.purged': '”{name}” har raderats permanent.',
+  'trash.purgeSourceRetained':
+    'Servern behåller fortfarande en del av den gamla kopian (till exempel om den delas eller har ändrats efter krypteringen).',
   'trash.purgeDenied': '”{name}” kan inte raderas',
   'trash.purgeFailed': 'Det gick inte att radera.',
   'trash.emptyAll': 'Töm papperskorgen',

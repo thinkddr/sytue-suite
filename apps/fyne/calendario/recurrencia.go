@@ -7,13 +7,13 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Las series: `buildRRule`/`parseRecurrence` de lib/ical.ts y la edición y el borrado
@@ -64,7 +64,7 @@ func diaDe(t time.Time) string { return DiasSemana[(int(t.Weekday())+6)%7] }
 
 // posicionValida son las que el formulario ofrece y sabe releer: del 1.º al 4.º y el
 // último. El 5.º no: hay meses sin él, y quien lo quiere suele querer decir «el último».
-var posicionValida = regexp.MustCompile(`^(?:-1|(?:[1-4]|-1)(?:MO|TU|WE|TH|FR|SA|SU))$`)
+var posicionValida = expresion.Perezosa(`^(?:-1|(?:[1-4]|-1)(?:MO|TU|WE|TH|FR|SA|SU))$`)
 
 // PosicionesMensuales son aquellas en las que cae `t`: el 27 de enero de 2026 es el
 // cuarto martes y también el último; el 31, el último sábado y el último día. Salen de la

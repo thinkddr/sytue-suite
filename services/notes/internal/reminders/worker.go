@@ -12,6 +12,7 @@ package reminders
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"git.sytue.eu/sytue/one/platform/pkg/hubnotify"
@@ -40,11 +41,16 @@ type Worker struct {
 	interval  time.Duration
 	hub       *hubnotify.Client
 	publicURL string
-	// unaVez es el freno de repetidos: si una transacción avisa y luego no confirma, la
-	// fila vuelve a salir; el mismo vencimiento no se avisa dos veces en la ventana.
-	unaVez *hubnotify.UnaVez
-	ahora  func() time.Time
+	ahora     func() time.Time
+	// pendientes son los avisos que el Hub no aceptó: se reintentan en cada ciclo.
+	//
+	// ponytail: en memoria. Reclamarlo ya reprograma lo que repite, así que devolverlo a
+	// la cola pediría otra columna; si el proceso muere con el Hub caído, se pierden.
+	pendientes []store.RecordatorioVencido
 }
+
+// margenAtrasado es hasta cuándo se reintenta un aviso: más tarde ya no recuerda nada.
+const margenAtrasado = time.Hour
 
 // NewWorker construye el worker. Un interval <= 0 se normaliza a un minuto.
 func NewWorker(st Reclamador, interval time.Duration, hub *hubnotify.Client, publicURL string) *Worker {
@@ -53,7 +59,7 @@ func NewWorker(st Reclamador, interval time.Duration, hub *hubnotify.Client, pub
 	}
 	return &Worker{
 		st: st, interval: interval, hub: hub, publicURL: publicURL,
-		unaVez: hubnotify.NuevaUnaVez(time.Hour), ahora: time.Now,
+		ahora: time.Now,
 	}
 }
 
@@ -74,14 +80,23 @@ func (w *Worker) Run(ctx context.Context) error {
 	}
 }
 
-// Vaciar reclama lotes hasta que no quede nada vencido.
+// Vaciar reclama lotes hasta que no quede nada vencido, y reintenta lo que el Hub no
+// aceptó en el ciclo anterior.
+//
+// Se avisa DESPUÉS de confirmar la transacción: con el envío dentro, un Hub lento la
+// alargaba y una que no confirmaba había avisado ya de algo que volvía a salir.
 func (w *Worker) Vaciar(ctx context.Context) {
+	previos := w.pendientes
+	w.pendientes = nil
+	w.entregar(ctx, previos)
 	for {
-		n, err := w.st.ReclamarRecordatorios(ctx, w.ahora(), Lote, func(v store.RecordatorioVencido) { w.avisar(ctx, v) })
+		var lote []store.RecordatorioVencido
+		n, err := w.st.ReclamarRecordatorios(ctx, w.ahora(), Lote, func(v store.RecordatorioVencido) { lote = append(lote, v) })
 		if err != nil {
 			log.From(ctx).Warn("vaciar recordatorios de notas", "error", err)
 			return
 		}
+		w.entregar(ctx, lote)
 		if n < Lote {
 			return
 		}
@@ -110,10 +125,26 @@ func Aviso(publicURL string, v store.RecordatorioVencido) hubnotify.Notification
 	return n
 }
 
-func (w *Worker) avisar(ctx context.Context, v store.RecordatorioVencido) {
-	if w.hub == nil || v.OwnerSub == "" ||
-		!w.unaVez.Primera(v.Tenant+"|"+v.OwnerSub+"|"+v.NoteID.String()+"|"+v.DueAt.UTC().Format(time.RFC3339)) {
+// entregar manda los avisos al Hub y deja en pendientes los que no han llegado y aún
+// tienen margen.
+func (w *Worker) entregar(ctx context.Context, lote []store.RecordatorioVencido) {
+	lote = slices.DeleteFunc(lote, func(v store.RecordatorioVencido) bool { return v.OwnerSub == "" })
+	if w.hub == nil || len(lote) == 0 {
 		return
 	}
-	w.hub.SendAsync(ctx, Aviso(w.publicURL, v))
+	avisos := make([]hubnotify.Notification, len(lote))
+	for i, v := range lote {
+		avisos[i] = Aviso(w.publicURL, v)
+	}
+	perdidos := 0
+	for _, i := range w.hub.EntregarTodos(ctx, avisos) {
+		if w.ahora().Sub(lote[i].DueAt) < margenAtrasado {
+			w.pendientes = append(w.pendientes, lote[i])
+		} else {
+			perdidos++
+		}
+	}
+	if perdidos > 0 {
+		log.From(ctx).Warn("recordatorios de notas sin entregar al Hub", "perdidos", perdidos)
+	}
 }

@@ -146,6 +146,32 @@ func (b *bancoSuite) leidas() int {
 	return n
 }
 
+// TestAlAbrirConCuentaSeRetiraLoDeEsteEquipo: si se quedó puesta la época de este equipo (en
+// Android la app que la puso no es la que cambia de modo), la app con cuenta la quita al
+// abrirse y publica lo suyo.
+//
+// VISTO EN ROJO (2026-12-29): sin CerrarEquipo, la cuenta no puede publicar nada.
+func TestAlAbrirConCuentaSeRetiraLoDeEsteEquipo(t *testing.T) {
+	t.Cleanup(widgets.SimularLector(true))
+	aparte(t)
+	equipo, err := widgets.AbrirEquipo(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := widgets.PublishDetail(t.Context(), "eu.sytue.docus", "docs", equipo, conDocumentos(7), widgets.Vigencia); err != nil {
+		t.Fatal(err)
+	}
+	if n := publicado(t, "eu.sytue.docus"); n != 7 {
+		t.Fatalf("sin cuenta hay publicados %d", n)
+	}
+	app := test.NewApp()
+	defer app.Quit()
+	nuevoBancoSuite(t, widgetApp{app}, nil)
+	if n := publicado(t, "eu.sytue.docus"); n != 1 {
+		t.Errorf("con cuenta el widget enseña %d", n)
+	}
+}
+
 // TestLosDisparadoresComunesPublican: entrar, volver a primer plano, un aviso del Hub
 // del producto (y de los que el Hub sigue), quitar el bloqueo y entrar con otra persona
 // vuelven a publicar; poner el bloqueo y salir pausan y borran. Pausar no es terminal.
@@ -294,7 +320,7 @@ func TestCrearUnEventoDeHoyLlegaAlWidget(t *testing.T) {
 	srv := httptest.NewServer(servicio)
 	defer srv.Close()
 	a := appDeWidget{App: app, id: "eu.sytue.calendar", esquema: "sytue-calendar"}
-	b := nuevoBancoSuite(t, a, fuentes.Calendar(fuentes.Comunes{}, api.NewCalendars(srv.URL, nil, nil)))
+	b := nuevoBancoSuite(t, a, fuentes.Calendar(fuentes.Comunes{}, api.NewCalendars(srv.URL, nil, nil), nil))
 	b.leidas()
 	// El cliente de la pantalla, envuelto como lo envuelve cmd/calendar.
 	pantalla := api.NewCalendars(srv.URL, nil, b.s.ClienteConAviso(nil))
@@ -332,7 +358,7 @@ func TestSalirAlFondoPublicaLaSegundaEscritura(t *testing.T) {
 	srv := httptest.NewServer(servicio)
 	defer srv.Close()
 	a := appDeWidget{App: app, id: "eu.sytue.calendar", esquema: "sytue-calendar"}
-	b := nuevoBancoSuite(t, a, fuentes.Calendar(fuentes.Comunes{}, api.NewCalendars(srv.URL, nil, nil)))
+	b := nuevoBancoSuite(t, a, fuentes.Calendar(fuentes.Comunes{}, api.NewCalendars(srv.URL, nil, nil), nil))
 	pantalla := api.NewCalendars(srv.URL, nil, b.s.ClienteConAviso(nil))
 	inicio := time.Now().Add(time.Hour)
 	crear := func(titulo string) {

@@ -1,0 +1,22 @@
+As suas fotografias e um editor de imagem não destrutivo completo, sem sair da Europa.
+
+• Linha temporal por dia, mês ou ano, álbuns, comparação lado a lado e galeria cifrada ponto a ponto.
+• Camadas não destrutivas, grupos, máscaras, modos de mistura, efeitos de camada, ajustes e filtros em direto.
+• Retoque completo, Liquefazer, pintura com pincéis próprios e ABR, malha de deformação, projeção 360° e caneta vetorial.
+• Cada edição é uma receita: o original no Drive nunca é alterado, com histórico ramificado e instantâneos.
+• Os originais vivem no seu Sytue Drive, os dados EXIF são lidos localmente, as fotografias e álbuns cifrados ponto a ponto funcionam sem atrito e a exportação sai em resolução total.
+• Pilha completa de camadas: grupos encaixados, máscaras de recorte, opacidade, todos os modos de mistura, intervalos tonais, bloquear, ligar, etiquetas de cor, pesquisa, isolar, estados e 10 efeitos de camada.
+• Seleções completas: retângulo/elipse, laços livre/poligonal/magnético, varinha mágica, pincel de seleção, seleção de sujeito e objeto no dispositivo, por cor, luz, canal ou camada, pincel de afinar, guardar e exportar.
+• Máscaras não destrutivas: pincel, gradientes multiponto, luminosidade, cor, canal, banda de frequência, forma da camada e máscaras compostas — movíveis, rodáveis e afináveis.
+• Ajustes de luz e cor: exposição, níveis, curvas, HSL por cor, recolorir, misturador de canais, cor seletiva, mapa de gradiente, tonalização dividida, ponto cinzento, correção de lente, mapa de normais, predefinições e LUT 3D (importação e exportação .cube, .3dl, .csp, .look).
+• Filtros em direto: desfocagens gaussiana, mediana, bilateral, pontual e profundidade de campo, nitidez, detalhe e ruído, pó e riscos, remoção espectral de padrões, iluminação, relevo, meio-tom, distorção, Voronoi, deslocamento e equações próprias.
+• Retoque completo: preenchimento sensível ao conteúdo no dispositivo, remoção de imperfeições, remendo, clonar e corrigir (com escala, rotação, inversão ou origem noutra fotografia), esfuminho, clarear/escurecer tonal, olhos vermelhos, camadas de retoque e separação de frequências.
+• Liquefazer em malha: empurrar, inchar, encolher, redemoinho, turbulência, clonar, reconstruir e congelar áreas com força e perfil de pincel configuráveis.
+• Camadas de pintura com 32 pincéis incluídos, pincel de píxel, pincel misturador de luz ou pigmentos, substituição de cor, balde de preenchimento, borrachas de fundo e de cor, pincel de histórico, simetria, estabilizador e duas cores.
+• Editor e categorias de pincéis personalizados: crie pincéis de raiz, de uma imagem ou de uma seleção, importe/exporte pacotes .abr e desenhe com pressão, borracha e duplo toque com Apple Pencil, S Pen e canetas digitais.
+• Redimensionamento de imagem (7 algoritmos incluindo xBR e EPX para pixel art, com PPP) e de tela; recorte por medida, proporção, seleção ou fora do enquadramento com guias, revelar recortado e endireitar por linha.
+• Camadas de geometria não destrutivas: malha de deformação Bézier, perspetiva de um e dois planos, pinos de ancoragem e projeção em direto para editar de frente superfícies inclinadas ou fotografias 360°.
+• 25 formas vetoriais paramétricas com medidas editáveis, códigos QR vivos, preenchimentos e traços sólidos ou em gradiente, tracejados, extremidades, pontas de seta, perfis de pressão e blocos de texto.
+• Ferramenta Caneta e edição de nós Bézier (agudos, suaves e automáticos), além de formas compostas não destrutivas e operações booleanas (adicionar, subtrair, intersetar, excluir, dividir e fundir).
+
+Cifrado em trânsito (TLS 1.3). A infraestrutura da Sytue está na UE. A localização dos serviços externos depende do respetivo fornecedor.

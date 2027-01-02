@@ -35,9 +35,10 @@ type progresos struct {
 	// enviar es la puerta al sistema, para que una prueba la sustituya.
 	enviar func(float64) error
 
-	mu       sync.Mutex
-	trabajos map[string]float64
-	pintando bool
+	mu        sync.Mutex
+	trabajos  map[string]float64
+	pintando  bool
+	pendiente bool
 	// sinIcono: este sistema no enseña progreso, y no se vuelve a intentar.
 	sinIcono bool
 }
@@ -45,35 +46,46 @@ type progresos struct {
 func (p *progresos) poner(clave string, f float64) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if f < 0 || math.IsNaN(f) {
-		delete(p.trabajos, clave)
-		return
-	}
 	if p.sinIcono {
 		return
 	}
-	if p.trabajos == nil {
-		p.trabajos = map[string]float64{}
+	antes, activo := p.trabajos[clave]
+	if f < 0 || math.IsNaN(f) {
+		if !activo {
+			return
+		}
+		delete(p.trabajos, clave)
+	} else {
+		f = min(f, 1)
+		if activo && antes == f {
+			return
+		}
+		if p.trabajos == nil {
+			p.trabajos = map[string]float64{}
+		}
+		p.trabajos[clave] = f
 	}
-	p.trabajos[clave] = min(f, 1)
+	p.pendiente = true
 	if !p.pintando {
 		p.pintando = true
 		go p.pintar()
 	}
 }
 
-// pintar vive mientras quede algún trabajo. Es una sola rutina para que lo último que llegue
-// al icono sea siempre «nada».
+// Una ráfaga mantiene un único pintor. Si no llega otro cambio durante
+// el intervalo, la rutina termina aunque la transferencia esté pausada.
+// La siguiente actualización (incluida la retirada del icono) la reanuda.
 func (p *progresos) pintar() {
-	enIcono := -1.0
+	enIcono := -2.0 // también hay que enviar -1 al terminar un trabajo pausado
 	for {
 		p.mu.Lock()
-		media := p.media()
-		if p.sinIcono || (media < 0 && enIcono < 0) {
+		if p.sinIcono || !p.pendiente {
 			p.pintando = false
 			p.mu.Unlock()
 			return
 		}
+		p.pendiente = false
+		media := p.media()
 		p.mu.Unlock()
 		if media != enIcono {
 			enIcono = media

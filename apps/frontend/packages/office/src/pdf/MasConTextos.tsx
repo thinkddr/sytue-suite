@@ -24,7 +24,8 @@ const conRenglones = (x: TextoDePagina): boolean =>
 export function loQueCabe(elegidos: readonly TextoDePagina[]): Set<HacerConTextos> {
   const out = new Set<HacerConTextos>(['trazar']);
   const [uno] = elegidos;
-  if (elegidos.length > 1) out.add('unir');
+  const mismaPagina = elegidos.every((x) => x.pagina === uno?.pagina);
+  if (elegidos.length > 1 && mismaPagina) out.add('unir');
   if (elegidos.length > 1 && elegidos.every((x) => !x.solo_mover)) out.add('enlazar');
   // De un solo renglón no hay por dónde, salvo escribiendo en él.
   if (elegidos.length === 1 && uno && conRenglones(uno)) out.add('partir');
@@ -50,8 +51,14 @@ export function MasConTextos(p: {
 }) {
   const { t, escribiendo } = p;
   const cabe = loQueCabe(p.elegidos);
+  const punto = (clave: DocsKey, puede: boolean, hacer: () => void) => (
+    <MenuItem key={clave} size="sm" disabled={!puede} onClick={hacer}>
+      {t(clave)}
+    </MenuItem>
+  );
   return (
     <Dropdown
+      cierraAlElegir
       align="start"
       label={t('ribbon.more')}
       trigger={(tp) => (
@@ -66,37 +73,22 @@ export function MasConTextos(p: {
         </button>
       )}
     >
-      {(cerrar) => {
-        const punto = (clave: DocsKey, puede: boolean, hacer: () => void) => (
-          <MenuItem
-            key={clave}
-            size="sm"
-            disabled={!puede}
-            onClick={() => {
-              cerrar();
-              hacer();
-            }}
-          >
-            {t(clave)}
-          </MenuItem>
-        );
-        if (escribiendo) {
-          const { texto, en } = escribiendo;
-          return punto('pdf.block.splitHere', en > 0 && en < cuantos(texto), () =>
-            p.onPartirAqui(en),
-          );
-        }
-        return (
-          <>
-            {HACER.map(([op, clave]) => punto(clave, cabe.has(op), () => p.onHacer(op)))}
-            <MenuSeparator />
-            {punto('pdf.block.outline', cabe.has('trazar'), () => p.onHacer('trazar'))}
-            <p class="text-text-muted max-w-64 px-2.5 pb-1.5 text-xs">
-              {t('pdf.block.outline.hint')}
-            </p>
-          </>
-        );
-      }}
+      {escribiendo ? (
+        punto(
+          'pdf.block.splitHere',
+          escribiendo.en > 0 && escribiendo.en < cuantos(escribiendo.texto),
+          () => p.onPartirAqui(escribiendo.en),
+        )
+      ) : (
+        <>
+          {HACER.map(([op, clave]) => punto(clave, cabe.has(op), () => p.onHacer(op)))}
+          <MenuSeparator />
+          {punto('pdf.block.outline', cabe.has('trazar'), () => p.onHacer('trazar'))}
+          <p class="text-text-muted max-w-64 px-2.5 pb-1.5 text-xs">
+            {t('pdf.block.outline.hint')}
+          </p>
+        </>
+      )}
     </Dropdown>
   );
 }

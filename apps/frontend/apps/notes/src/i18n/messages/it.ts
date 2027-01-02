@@ -8,6 +8,10 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const it: AppCatalog<typeof en> = {
+  'notebook.review': 'Revisione del taccuino',
+  'notebook.titles': 'Titoli duplicati',
+  'notebook.bodies': 'Testo duplicato',
+  'notebook.untagged': 'Senza etichette',
   'tasks.title': 'Attività',
   'tasks.cancelled': 'Annullate',
   'tasks.empty.open': 'Nessuna attività in sospeso',
@@ -146,7 +150,7 @@ export const it: AppCatalog<typeof en> = {
 
   'layout.label': 'Disposizione',
   'layout.tree': 'Albero',
-  'layout.tree.hint': 'Le note ad albero a sinistra e la nota a destra. È la vista predefinita.',
+  'layout.tree.hint': 'Le note ad albero a sinistra e la nota a destra.',
   'tree.rename': 'Rinomina',
   'tree.newInside': 'Nuova nota dentro',
   'tree.unnest': 'Sposta fuori dalla nota padre',

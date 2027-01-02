@@ -113,17 +113,16 @@ func MedidaPestana(p *Pestana) fyne.Size {
 	return fyne.NewSize(ancho, altoPestana())
 }
 
-// CreateRenderer construye rótulo, ficha modernized (Marco) y subrayado (Carril).
+// CreateRenderer construye el rótulo y el subrayado.
 func (p *Pestana) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &pestanaRenderer{
 		p:         p,
-		aro:       NuevoAro(0, SinHueco, v).Abierto(), // no tiene caja en Carril
-		ficha:     NuevaCaja(color.NRGBA{}, color.NRGBA{}, tema.Forma("radius-control")),
+		aro:       NuevoAro(0, SinHueco, v).Abierto(), // no tiene caja
 		subrayado: canvas.NewRectangle(color.NRGBA{}),
 	}
 	r.rotulo = NuevoVersal(p.Rotulo, tema.TextoBase, Medio, color.NRGBA{})
-	r.objetos = append(r.aro.Antes(r.ficha.Objetos()...), r.subrayado)
+	r.objetos = r.aro.Antes(r.subrayado)
 	if p.Icono != nil {
 		r.objetos = append(r.objetos, p.Icono)
 	}
@@ -139,7 +138,6 @@ func (p *Pestana) CreateRenderer() fyne.WidgetRenderer {
 type pestanaRenderer struct {
 	p         *Pestana
 	aro       *Aro
-	ficha     *Caja
 	subrayado *canvas.Rectangle
 	rotulo    *Versal
 	objetos   []fyne.CanvasObject
@@ -149,30 +147,9 @@ func (r *pestanaRenderer) MinSize() fyne.Size           { return MedidaPestana(r
 func (r *pestanaRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *pestanaRenderer) Destroy()                     {}
 
-// Layout coloca icono y rótulo centrados en el hueco que deja el subrayado (Carril) o
-// dentro de la ficha con esquina de control (Marco, estilos modernized; fue una píldora
-// hasta el 2026-12-20).
+// Layout coloca icono y rótulo centrados en el hueco que deja el subrayado.
 func (r *pestanaRenderer) Layout(t fyne.Size) {
-	if tema.EsMarco() {
-		altoFicha := min(t.Height, max(t.Height-tema.Espacio(2), tema.Espacio(9)))
-		py := (t.Height - altoFicha) / 2
-		MoverCaja(r.ficha, fyne.NewPos(0, py), fyne.NewSize(t.Width, altoFicha))
-		r.ficha.CambiarRadio(tema.Forma("radius-control"))
-		r.aro.CambiarRadio(tema.Forma("radius-control"))
-		r.aro.Colocar(t)
-		r.subrayado.Hide()
-		x := pestanaPX
-		if r.p.Icono != nil {
-			r.p.Icono.Move(fyne.NewPos(x, (t.Height-CajaIcono)/2))
-			r.p.Icono.Resize(fyne.NewSize(CajaIcono, CajaIcono))
-			x += CajaIcono + huecoFila
-		}
-		r.rotulo.Colocar(x, (t.Height-tema.TextoBase.Linea)/2)
-		return
-	}
-	r.aro.CambiarRadio(0)
 	r.aro.Colocar(t)
-	r.subrayado.Show()
 	r.subrayado.Move(fyne.NewPos(0, t.Height-SubrayadoPestana))
 	r.subrayado.Resize(fyne.NewSize(t.Width, SubrayadoPestana))
 
@@ -189,24 +166,6 @@ func (r *pestanaRenderer) Layout(t fyne.Size) {
 // Refresh pinta los tres estados de Tabs.tsx: activa, al pasar por encima y en reposo.
 func (r *pestanaRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	if tema.EsMarco() {
-		texto, fondo, borde := tema.Color("text-muted", v), tema.Color("surface-raised", v), tema.Color("border-subtle", v)
-		switch {
-		case r.p.Activa:
-			texto, fondo, borde = tema.Color("text", v), tema.Color("selected", v), tema.Color("border-strong", v)
-		case r.p.encima:
-			texto, fondo, borde = tema.Color("text", v), tema.Color("bg-subtle", v), tema.Color("border-strong", v)
-		}
-		r.ficha.Pintar(fondo, borde)
-		r.subrayado.Hide()
-		r.aro.Ver(r.p.enfocado)
-		r.aro.Pintar(v)
-		r.rotulo.Pintar(texto)
-		r.Layout(r.p.Size())
-		return
-	}
-	r.ficha.Pintar(color.NRGBA{}, color.NRGBA{})
-	r.subrayado.Show()
 	texto, linea := tema.Color("text-muted", v), color.NRGBA{}
 	switch {
 	case r.p.Activa:
@@ -243,7 +202,7 @@ type Pestanas struct {
 	// AlCambiar avisa del cambio. La pestaña se activa igual sin él.
 	AlCambiar func(int)
 	// Fondo es el token de lo que hay detrás, en el que se funde la tira cuando no cabe.
-	// Vacío, la hoja (FondoHojaEn); en un diálogo, `surface`.
+	// Vacío, el fondo de la página (FondoHoja); en un diálogo, `surface`.
 	Fondo string
 
 	pestanas []*Pestana
@@ -339,7 +298,7 @@ func (p *Pestanas) CreateRenderer() fyne.WidgetRenderer {
 		enTira = append(enTira, t)
 	}
 	p.tira = NuevaTiraDeslizable(0, huecoTira, enTira...)
-	p.tira.AnchoPropio, p.tira.Difuminar = true, cmp.Or(p.Fondo, FondoHojaEn(v))
+	p.tira.AnchoPropio, p.tira.Difuminar = true, cmp.Or(p.Fondo, FondoHoja)
 	if t := p.PestanaActiva(); t != nil {
 		p.tira.Elegido = t
 	}
@@ -383,7 +342,6 @@ func (r *pestanasRenderer) Layout(t fyne.Size) {
 // Refresh repinta la línea y cambia el panel visible.
 func (r *pestanasRenderer) Refresh() {
 	r.linea.FillColor = tema.Color("border", tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
-	r.linea.Hidden = tema.EsMarco()
 	r.linea.Refresh()
 	for _, t := range r.p.pestanas {
 		t.Refresh()

@@ -300,7 +300,7 @@
   "error.code.fourEyes": "Ne morete odobriti dokumenta, ki ste ga sami ustvarili ali za katerega ste sami zaprosili za odobritev.",
   "error.code.importNotSimulable": "Te datoteke ni mogoče predogledati: simulirati je mogoče le uvoze CSV.",
   "error.code.invalidAction": "Tega dejanja ni mogoče uporabiti na več zapisih hkrati.",
-  "error.code.invalidBasesConnection": "Ta povezava s Sytue Bases ne velja za ERP: morda je bila preklicana, je potekla ali pripada drugemu izdelku ali drugi organizaciji.",
+  "error.code.invalidBasesConnection": "Ta povezava s Sytue Dashboards ne velja za ERP: morda je bila preklicana, je potekla ali pripada drugemu izdelku ali drugi organizaciji.",
   "error.code.invalidCsv": "Datoteke ni bilo mogoče prebrati kot CSV.",
   "error.code.invalidIds": "Za izvoz izberite največ 500 zapisov.",
   "error.code.invalidReport": "To poročilo ni veljavno.",

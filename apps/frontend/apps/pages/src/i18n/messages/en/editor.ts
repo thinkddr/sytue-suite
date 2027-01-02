@@ -13,18 +13,18 @@ export const editor = {
   'editor.conflict.cancel': 'Cancel',
   'editor.conflict.overwrite': 'Overwrite',
   'editor.conflict.reload': 'Reload draft',
-  'editor.bases.insert': 'Table from Sytue Bases',
+  'editor.bases.insert': 'Table from Sytue Dashboards',
   'editor.bases.desc': 'The records of a view, as they are now',
-  'editor.bases.title': 'Table from Sytue Bases',
+  'editor.bases.title': 'Table from Sytue Dashboards',
   'editor.bases.prompt':
     'Paste the token of a read-only connection granted to Sytue Webs. The data of that view will become site content and will be public once published.',
   'editor.bases.confirm': 'Bring the view',
   'editor.bases.invalid':
     'That connection is not valid for Sytue Webs: it may be revoked, expired, or granted to another product or organisation.',
   'editor.bases.large':
-    'The view does not fit in a site table (50 rows and 8 columns at most). Narrow it in Sytue Bases.',
-  'editor.bases.forbidden': 'Only administrators can bring Sytue Bases data into a site.',
-  'editor.bases.generic': 'Could not read from Sytue Bases. Try again.',
+    'The view does not fit in a site table (50 rows and 8 columns at most). Narrow it in Sytue Dashboards.',
+  'editor.bases.forbidden': 'Only administrators can bring Sytue Dashboards data into a site.',
+  'editor.bases.generic': 'Could not read from Sytue Dashboards. Try again.',
   'editor.pages.title': 'Site pages ({count})',
   'editor.pages.add': 'Add',
   'editor.pages.new_title': 'Title of the new page',

@@ -14,6 +14,8 @@ import {
   mismasMarcas,
   mismoAspecto,
   normal,
+  ordenDePaginas,
+  reordenarMarcas,
   tintaDe,
 } from './aspectoDeCensura';
 import type { MarcaCensura, Zona } from './censurarBusqueda';
@@ -164,5 +166,49 @@ describe('con el documento releído', () => {
   });
   test('la que ya no está en el documento se va', () => {
     expect(alDia([z(1, { indice: 0 })], [z(1, { indice: 0 })], [])).toEqual([]);
+  });
+});
+
+describe('al reordenar o quitar páginas', () => {
+  const m = (pagina: number, mas: Partial<MarcaCensura> = {}): MarcaCensura => ({
+    pagina,
+    rect: [10, 20, 40, 50] as Zona,
+    ...mas,
+  });
+  const hojas = (n: number) => Array.from({ length: n }, () => ({ ancho: 595, alto: 842 }));
+  test('las zonas sin guardar siguen a su página y se caen si se borra', () => {
+    // 4 páginas (0..3) pasan a [3, 1, 0] (la 2 se borra).
+    expect(reordenarMarcas([m(0), m(1), m(2), m(3)], [3, 1, 0])).toEqual([m(0), m(1), m(2)]);
+    // Con x distinto por página para verificar que cada marca aterriza en su página nueva.
+    const a: MarcaCensura = { pagina: 0, rect: [1, 0, 5, 5] };
+    const b: MarcaCensura = { pagina: 1, rect: [2, 0, 5, 5] };
+    const c: MarcaCensura = { pagina: 2, rect: [3, 0, 5, 5] };
+    const d: MarcaCensura = { pagina: 3, rect: [4, 0, 5, 5] };
+    expect(reordenarMarcas([a, b, c, d], [3, 1, 0])).toEqual([
+      { ...d, pagina: 0 },
+      { ...b, pagina: 1 },
+      { ...a, pagina: 2 },
+    ]);
+    // Duplicar una página duplica la marca sin arrastrar el mismo `indice`.
+    const conId: MarcaCensura = { indice: 7, pagina: 0, rect: [1, 0, 5, 5] };
+    expect(reordenarMarcas([conId], [0, 0])).toEqual([
+      { indice: 7, pagina: 0, rect: [1, 0, 5, 5] },
+      { pagina: 1, rect: [1, 0, 5, 5] },
+    ]);
+  });
+  test('ordenDePaginas calcula la permutación de extraer, borrar, invertir, insertar y reemplazar', () => {
+    expect(ordenDePaginas({ op: 'extraer', paginas: '3, 1, 2' }, 3, hojas(3))).toEqual([2, 0, 1]);
+    expect(ordenDePaginas({ op: 'borrar', paginas: '2' }, 4, hojas(4))).toEqual([0, 2, 3]);
+    expect(ordenDePaginas({ op: 'invertir' }, 3, hojas(3))).toEqual([2, 1, 0]);
+    expect(ordenDePaginas({ op: 'invertir', paginas: '2-4' }, 5, hojas(5))).toEqual([
+      0, 3, 2, 1, 4,
+    ]);
+    expect(ordenDePaginas({ op: 'insertar', tras: '1' }, 3, hojas(3), 5)).toEqual([
+      0, -1, -1, 1, 2,
+    ]);
+    expect(ordenDePaginas({ op: 'indice', tras: '0' }, 3, hojas(3), 4)).toEqual([-1, 0, 1, 2]);
+    expect(ordenDePaginas({ op: 'reemplazar', paginas: '2' }, 3, hojas(3), 4)).toEqual([
+      0, -1, -1, 2,
+    ]);
   });
 });

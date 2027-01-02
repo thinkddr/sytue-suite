@@ -375,3 +375,40 @@ func TestExportarSinPermisoDeCopiar(t *testing.T) {
 		t.Errorf("sin permiso: apagado %v, con motivo %v", inerte, porQue)
 	}
 }
+
+// TestExportarPNGEntrelazado comprueba de extremo a extremo que el motor escribe PNG Adam7
+// (byte 28 del IHDR == 1) cuando se marca la casilla de entrelazado y 0 cuando no.
+func TestExportarPNGEntrelazado(t *testing.T) {
+	p, _, _ := abrirDeVerdad(t, paginasDeTexto(1, "entrelazado"))
+	for _, entrelazado := range []bool{false, true} {
+		antes := escribirComo
+		var datos []byte
+		escribirComo = func(_, _ string, b []byte, _ ...string) (string, error) {
+			datos = b
+			return "out.png", nil
+		}
+		a := abrirElDeVista(t, p, DialogoExportar)
+		d := nuevoDialogoExportar(a)
+		a.pintar = d.vista
+		d.Formato = pdfoficina.PNG
+		d.PPP = 72
+		d.Entrelazado = entrelazado
+		d.exportar()
+		hasta(t, func() bool { return !d.haciendo })
+		escribirComo = antes
+		if a.abierto() {
+			a.cerrar()
+		}
+		// Cabecera PNG: 8 bytes de firma + 4 longitud IHDR + 4 "IHDR" + 13 datos IHDR (el byte 12 de IHDR, índice 28, es el método de entrelazado).
+		if len(datos) < 29 || string(datos[12:16]) != "IHDR" {
+			t.Fatalf("entrelazado=%v: PNG inválido (%d bytes)", entrelazado, len(datos))
+		}
+		quiere := byte(0)
+		if entrelazado {
+			quiere = 1
+		}
+		if got := datos[28]; got != quiere {
+			t.Errorf("entrelazado=%v: byte IHDR[12] = %d; quería %d", entrelazado, got, quiere)
+		}
+	}
+}

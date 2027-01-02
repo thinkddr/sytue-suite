@@ -58,7 +58,7 @@ func TestLoBuscadoSeMarcaEnLosResultados(t *testing.T) {
 	}{
 		{"el remitente", "Ana ", "Presupuesto", r.nombre, tema.TextoBase, ui.Normal},
 		{"el asunto", "Reunión del ", "presupuesto", r.asunto, tema.TextoSM, ui.Normal},
-		{"el extracto", "Te paso el ", "presupuesto", r.extracto, tema.TextoSM, ui.Normal},
+		{"el extracto", "Te paso el ", "presupuesto", r.extracto, escalonExtracto, ui.Normal},
 	} {
 		ms := marcasBajo(r, l.t)
 		if len(ms) != 1 {
@@ -76,12 +76,13 @@ func TestLoBuscadoSeMarcaEnLosResultados(t *testing.T) {
 			t.Errorf("%s: la marca es %v y no el amarillo de la web", l.nombre, ms[0].FillColor)
 		}
 	}
-	guardarCaptura(t, w.Canvas().Capture(), "mail-escritorio-resaltar-busqueda")
+	capturarCanvas(t, w, "mail-escritorio-resaltar-busqueda")
 
-	// Al pasar por encima el extracto deja sitio a la tira de triaje, y su marca se va.
+	// Al pasar por encima el extracto sigue ahí —el triaje flota sobre el remitente—, y su
+	// marca con él.
 	f.MouseIn(nil)
-	if len(marcasBajo(r, r.extracto)) != 0 {
-		t.Error("la marca del extracto se queda sobre la tira de triaje")
+	if len(marcasBajo(r, r.extracto)) != 1 {
+		t.Error("al pasar por encima se pierde la marca del extracto")
 	}
 	f.MouseOut()
 

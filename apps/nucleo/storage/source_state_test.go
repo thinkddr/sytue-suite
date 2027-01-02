@@ -9,6 +9,7 @@ import (
 )
 
 func TestAppMigrationCapabilitiesRoundtripAndValidate(t *testing.T) {
+	t.Parallel()
 	scope := Scope{Tenant: "acme", Subject: "alice", Product: "mail"}
 	want := AppMigrationState{Version: 1, Scope: scope, Mode: "legacy", MaxBodyBytes: 100 << 20, PrivateIngressReady: true}
 	raw, err := json.Marshal(want)
@@ -32,6 +33,7 @@ func TestAppMigrationCapabilitiesRoundtripAndValidate(t *testing.T) {
 // VISTO EN ROJO (2026-12-22), con source_retires_at fuera del JSON: «source_retires_at no
 // viaja: <nil>».
 func TestAppMigrationStateLlevaLaRetiradaDeLaFuente(t *testing.T) {
+	t.Parallel()
 	scope := Scope{Tenant: "acme", Subject: "alice", Product: "mail"}
 	sin := AppMigrationState{Version: 1, LegacyMigrationState: LegacyMigrationState{Scope: scope, Mode: "legacy"}}
 	raw, err := json.Marshal(sin)

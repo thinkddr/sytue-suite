@@ -1,1 +1,1 @@
-database,CSV,JSON,Gedeelde,relationele,tabellen
+database,SQL,CSV,JSON,Gedeelde,relationele,tabellen

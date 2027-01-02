@@ -13,86 +13,75 @@ import (
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
-	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
 
-// Carril a 768 conserva sus dos laterales: sólo quedan 156 para el canal. Las
+// A 768 se conservan los dos laterales: sólo quedan 156 para el canal. Las
 // fichas deben ceder y los mandos de la cabecera se alcanzan con gesto y foco.
 func TestElPanelAbiertoNoExpulsaLosMandosDelCanalAlGirar(t *testing.T) {
 	t.Cleanup(ui.TactilDePrueba(true))
-	original := "marco"
-	if !tema.EsMarco() {
-		original = "carril"
-	}
-	t.Cleanup(func() { tema.ElegirForma(original) })
-	for _, forma := range []string{"marco", "carril"} {
-		t.Run(forma, func(t *testing.T) {
-			tema.ElegirForma(forma)
-			sa, _, w := salaEn(t, servicioConHilo(), 1280)
-			sa.Arrancar(context.Background())
-			sa.AbrirHilo(sa.P.Canal.Historial.Mensajes[3])
-			c := sa.P.Canal
-			for _, comp := range []*Compositor{c.Compositor, sa.hilo.Compositor} {
-				comp.FormatoVisible = true
-				comp.PonerTexto("Borrador que sobrevive al giro")
-				comp.PonerPendientes([]Pendiente{
-					{Local: "1", Nombre: "revisión-del-proyecto.pdf", Subido: &api.RoomsAttachment{}},
-					{Local: "2", Nombre: "presupuesto-completo.ods", Subido: &api.RoomsAttachment{}},
-				})
-			}
-			for _, tam := range []fyne.Size{
-				{Width: 768, Height: 1024},
-				{Width: 1024, Height: 768},
-				{Width: 844, Height: 390},
-				{Width: 568, Height: 320},
-				{Width: 1024, Height: 768},
-				{Width: 768, Height: 1024},
-			} {
-				w.Resize(tam)
-				sa.P.Objeto().Resize(tam)
-				sa.P.Refrescar()
-				if tam.Width == 1024 && (!c.Compositor.Visible() || !sa.hilo.Visible() || sa.hilo.Size().Width != AnchoPanelDerecho) {
-					t.Fatal("a 1024 se perdió la convivencia del canal y el panel")
-				}
-				if forma == "carril" && tam.Width == 768 && c.Compositor.Size().Width != 156 {
-					t.Fatalf("el caso dejó de reproducir el canal entre los dos laterales: %v", c.Compositor.Size())
-				}
-				for _, comp := range []*Compositor{c.Compositor, sa.hilo.Compositor} {
-					if comp.Texto() != "Borrador que sobrevive al giro" || len(comp.Pendientes) != 2 {
-						t.Fatal("el giro perdió el borrador o los adjuntos")
-					}
-					if !comp.Visible() {
-						continue
-					}
-					for _, o := range comp.objPendientes {
-						f := o.(*FichaPendiente)
-						if f.Position().X < 0 || f.Position().X+f.Size().Width > comp.Size().Width {
-							t.Fatalf("a %v una ficha sale del canal de %v: %v/%v", tam, comp.Size(), f.Position(), f.Size())
-						}
-						q := f.quitar
-						if q.Position().X < 0 || q.Position().X+q.Size().Width > f.Size().Width || q.Size().Width < 44 || q.Size().Height < 44 {
-							t.Fatalf("a %v Quitar no cabe o pierde tamaño táctil: %v/%v en %v", tam, q.Position(), q.Size(), f.Size())
-						}
-					}
-				}
-				if c.Compositor.Visible() {
-					comprobarCabeceraReducida(t, w, c.Cabecera)
-					if c.Cabecera.menu != nil {
-						t.Fatal("el canal estrecho añadió una hamburguesa aunque el menú lateral ya está visible")
-					}
-				}
-				if dir := os.Getenv("SYTUE_ROTACION_CAPTURAS"); dir != "" && tam.Width == 1024 {
-					capturarCompositorEn(t, w, dir, fmt.Sprintf("native-rotacion-rooms-panel-%s-%gx%g", forma, tam.Width, tam.Height))
-				}
-			}
-			comp := c.Compositor
-			test.Tap(comp.objPendientes[0].(*FichaPendiente).quitar)
-			if len(comp.Pendientes) != 1 {
-				t.Fatal("Quitar no responde tras volver al canal estrecho")
-			}
+	sa, _, w := salaEn(t, servicioConHilo(), 1280)
+	sa.Arrancar(context.Background())
+	sa.AbrirHilo(sa.P.Canal.Historial.Mensajes[3])
+	c := sa.P.Canal
+	for _, comp := range []*Compositor{c.Compositor, sa.hilo.Compositor} {
+		comp.FormatoVisible = true
+		comp.PonerTexto("Borrador que sobrevive al giro")
+		comp.PonerPendientes([]Pendiente{
+			{Local: "1", Nombre: "revisión-del-proyecto.pdf", Subido: &api.RoomsAttachment{}},
+			{Local: "2", Nombre: "presupuesto-completo.ods", Subido: &api.RoomsAttachment{}},
 		})
+	}
+	for _, tam := range []fyne.Size{
+		{Width: 768, Height: 1024},
+		{Width: 1024, Height: 768},
+		{Width: 844, Height: 390},
+		{Width: 568, Height: 320},
+		{Width: 1024, Height: 768},
+		{Width: 768, Height: 1024},
+	} {
+		w.Resize(tam)
+		sa.P.Objeto().Resize(tam)
+		sa.P.Refrescar()
+		if tam.Width == 1024 && (!c.Compositor.Visible() || !sa.hilo.Visible() || sa.hilo.Size().Width != AnchoPanelDerecho) {
+			t.Fatal("a 1024 se perdió la convivencia del canal y el panel")
+		}
+		if tam.Width == 768 && c.Compositor.Size().Width != 156 {
+			t.Fatalf("el caso dejó de reproducir el canal entre los dos laterales: %v", c.Compositor.Size())
+		}
+		for _, comp := range []*Compositor{c.Compositor, sa.hilo.Compositor} {
+			if comp.Texto() != "Borrador que sobrevive al giro" || len(comp.Pendientes) != 2 {
+				t.Fatal("el giro perdió el borrador o los adjuntos")
+			}
+			if !comp.Visible() {
+				continue
+			}
+			for _, o := range comp.objPendientes {
+				f := o.(*FichaPendiente)
+				if f.Position().X < 0 || f.Position().X+f.Size().Width > comp.Size().Width {
+					t.Fatalf("a %v una ficha sale del canal de %v: %v/%v", tam, comp.Size(), f.Position(), f.Size())
+				}
+				q := f.quitar
+				if q.Position().X < 0 || q.Position().X+q.Size().Width > f.Size().Width || q.Size().Width < 44 || q.Size().Height < 44 {
+					t.Fatalf("a %v Quitar no cabe o pierde tamaño táctil: %v/%v en %v", tam, q.Position(), q.Size(), f.Size())
+				}
+			}
+		}
+		if c.Compositor.Visible() {
+			comprobarCabeceraReducida(t, w, c.Cabecera)
+			if c.Cabecera.menu != nil {
+				t.Fatal("el canal estrecho añadió una hamburguesa aunque el menú lateral ya está visible")
+			}
+		}
+		if dir := os.Getenv("SYTUE_ROTACION_CAPTURAS"); dir != "" && tam.Width == 1024 {
+			capturarCompositorEn(t, w, dir, fmt.Sprintf("native-rotacion-rooms-panel-%gx%g", tam.Width, tam.Height))
+		}
+	}
+	comp := c.Compositor
+	test.Tap(comp.objPendientes[0].(*FichaPendiente).quitar)
+	if len(comp.Pendientes) != 1 {
+		t.Fatal("Quitar no responde tras volver al canal estrecho")
 	}
 }
 

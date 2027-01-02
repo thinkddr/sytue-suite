@@ -59,6 +59,8 @@ import {
   A1,
   DATA_VALIDATION_OPS,
   DATA_VALIDATION_TYPES,
+  PIVOT_CHART_TYPES,
+  origenGrafico,
   formatCellValue,
   verCelda,
   parseEsDate,
@@ -80,11 +82,15 @@ import type {
 } from '../../sheets/solver';
 import { SCENARIO_MAX_CELLS } from '../../sheets/scenario';
 import { BloquesGroup } from '../BloquesGroup';
+import { BotonImagen } from '../BotonImagen';
+import { RibbonPopover } from '../emergente';
+import { GaleriaFormas } from '../../GaleriaFormas';
 import { FUNCIONES_AUTOSUMA, type FuncionAutosuma } from '../../sheets/autosuma';
 import { MODOS_TEXTO_CELDAS, type ModoTextoCeldas } from '../../sheets/textoCeldas';
 import { TABLE_STYLES, TABLE_TOTAL_FNS } from '../../sheets/table';
 import type { SheetTable, Sparkline, TableTotalFn } from '../../types';
 import type { DocsKey } from '../../../i18n';
+import { personaPorCorreo } from '../../../lib/personas';
 
 // El anillo canónico vive en `@sytue/ui/styles.css` (.sytue-focus-ring): una sola
 // definición para toda la suite, en vez de la copia que cada fichero perdía a su manera.
@@ -285,6 +291,11 @@ export function DatosTab(): JSX.Element {
           active={st?.autofilter ?? false}
           onAction={() => dispatchSheetCommand('autofilter')}
         />
+        <RibbonButton
+          commandId="advfilter"
+          icon="advFilter"
+          onAction={() => dispatchSheetCommand('advfilter')}
+        />
         <SlicerMenu />
       </RibbonGroup>
 
@@ -298,11 +309,22 @@ export function DatosTab(): JSX.Element {
 
       <RibbonGroup label={t('names.group')}>
         <NameManagerMenu />
+        <RibbonButton
+          commandId="namesfrom"
+          icon="namesFrom"
+          onAction={() => dispatchSheetCommand('namesfrom')}
+        />
       </RibbonGroup>
 
       <RibbonSeparator />
 
       <RibbonGroup label={t('group.tools')}>
+        <RibbonButton
+          commandId="quickanalysis"
+          icon="quickAnalysis"
+          keys="Control+Q"
+          onAction={() => dispatchSheetCommand('quickanalysis')}
+        />
         <RibbonButton
           commandId="dedupe"
           icon="trash"
@@ -312,6 +334,17 @@ export function DatosTab(): JSX.Element {
           commandId="series"
           icon="series"
           onAction={() => dispatchSheetCommand('series')}
+        />
+        <RibbonButton
+          commandId="flashfill"
+          icon="flashFill"
+          keys="Ctrl+E"
+          onAction={() => dispatchSheetCommand('flashfill')}
+        />
+        <RibbonButton
+          commandId="consolidate"
+          icon="consolidate"
+          onAction={() => dispatchSheetCommand('consolidate')}
         />
         <RibbonButton
           commandId="checkbox"
@@ -374,6 +407,34 @@ export function DatosTab(): JSX.Element {
 
       <RibbonSeparator />
 
+      <RibbonGroup label={t('blocks.shapes')}>
+        <BotonImagen
+          commandId="imageadd"
+          onImagen={(src) => dispatchSheetCommand('imageadd', src)}
+        />
+        <RibbonPopover
+          commandId="shapeadd"
+          icon="arrange"
+          label={t('blocks.shapes')}
+          render={({ close }) => (
+            <GaleriaFormas
+              onElegir={(id) => {
+                dispatchSheetCommand('shapeadd', id);
+                close();
+              }}
+            />
+          )}
+        />
+        <RibbonButton
+          commandId="shapeadd"
+          icon="textBox"
+          label={t('slides.textBox')}
+          onAction={() => dispatchSheetCommand('shapeadd', 'text')}
+        />
+      </RibbonGroup>
+
+      <RibbonSeparator />
+
       <BloquesGroup kind="spreadsheet" />
       <RibbonSeparator />
 
@@ -417,6 +478,32 @@ export function DatosTab(): JSX.Element {
             dispatchSheetCommand('outline', JSON.stringify({ axis: 'col', op: 'ungroup' }))
           }
         />
+        <RibbonButton
+          commandId="outline"
+          icon="autoOutline"
+          label={t('sheet.autoOutline')}
+          onAction={() => dispatchSheetCommand('outline', JSON.stringify({ op: 'auto' }))}
+        />
+        <RibbonButton
+          commandId="outline"
+          icon="summaryAbove"
+          label={t('sheet.outline.above')}
+          active={st?.outline.above ?? false}
+          disabled={!st?.outline.rows}
+          onAction={() =>
+            dispatchSheetCommand('outline', JSON.stringify({ axis: 'row', op: 'side' }))
+          }
+        />
+        <RibbonButton
+          commandId="outline"
+          icon="summaryLeft"
+          label={t('sheet.outline.left')}
+          active={st?.outline.left ?? false}
+          disabled={!st?.outline.cols}
+          onAction={() =>
+            dispatchSheetCommand('outline', JSON.stringify({ axis: 'col', op: 'side' }))
+          }
+        />
         <SubtotalMenu />
       </RibbonGroup>
 
@@ -424,6 +511,12 @@ export function DatosTab(): JSX.Element {
 
       <RibbonGroup label={t('group.window')}>
         <RibbonButton commandId="freeze" icon="freeze" active={frozen} onAction={toggleFreeze} />
+        <RibbonButton
+          commandId="split"
+          icon="splitWindow"
+          active={st?.split ?? false}
+          onAction={() => dispatchSheetCommand('split')}
+        />
       </RibbonGroup>
 
       <RibbonSeparator />
@@ -502,9 +595,20 @@ export function FormulasTab({ ctx }: { ctx: EditorContext }): JSX.Element {
           onAction={() => dispatchSheetCommand('traceclear')}
         />
         <RibbonButton
+          commandId="evalformula"
+          icon="evaluate"
+          onAction={() => dispatchSheetCommand('evalformula')}
+        />
+        <RibbonButton
           commandId="gotospecial"
           icon="pointer"
           onAction={() => dispatchSheetCommand('gotospecial')}
+        />
+        <RibbonButton
+          commandId="watch"
+          icon="eye"
+          active={readSheetState()?.watching ?? false}
+          onAction={() => dispatchSheetCommand('watch')}
         />
       </RibbonGroup>
 
@@ -515,6 +619,11 @@ export function FormulasTab({ ctx }: { ctx: EditorContext }): JSX.Element {
         <SolverMenu />
         <DataTableMenu />
         <ScenarioMenu />
+        <RibbonButton
+          commandId="forecast"
+          icon="forecast"
+          onAction={() => dispatchSheetCommand('forecast')}
+        />
       </RibbonGroup>
     </>
   );
@@ -809,6 +918,15 @@ const CHART_TYPE_OPTIONS: { value: ChartSpec['type']; labelKey: DocsKey }[] = [
   { value: 'donut', labelKey: 'chart.kind.doughnut' },
   { value: 'scatter', labelKey: 'chart.kind.scatter' },
   { value: 'radar', labelKey: 'chart.kind.radar' },
+  { value: 'waterfall', labelKey: 'chart.type.waterfall' },
+  { value: 'histogram', labelKey: 'chart.type.histogram' },
+  { value: 'pareto', labelKey: 'chart.type.pareto' },
+  { value: 'funnel', labelKey: 'chart.type.funnel' },
+  { value: 'box', labelKey: 'chart.type.box' },
+  { value: 'treemap', labelKey: 'chart.type.treemap' },
+  { value: 'sunburst', labelKey: 'chart.type.sunburst' },
+  { value: 'bubble', labelKey: 'chart.type.bubble' },
+  { value: 'stock', labelKey: 'chart.type.stock' },
 ];
 
 function ChartMenu(): JSX.Element {
@@ -817,12 +935,22 @@ function ChartMenu(): JSX.Element {
   const { open, setOpen, rootRef } = usePopover();
   const [range, setRange] = useState('A1:B4');
   const [type, setType] = useState<ChartSpec['type']>('bar');
+  /** Con la celda en una tabla dinámica, el gráfico es de esa tabla. */
+  const [pivot, setPivot] = useState<string | undefined>();
 
-  const valid = parseRangeRef(range) !== null;
+  const st = open ? readSheetState() : null;
+  const origen = origenGrafico(range, st?.sheetNames ?? [], st?.activeSheet ?? '');
   const insert = (): void => {
-    if (!valid) return;
-    dispatchSheetCommand('chartadd', JSON.stringify({ type, range: range.trim() }));
+    if (!origen) return;
+    dispatchSheetCommand('chartadd', JSON.stringify({ type, ...origen, pivot }));
     setOpen(false);
+  };
+  const abrir = (): void => {
+    const st = readSheetState();
+    const pv = st?.pivotAt;
+    setPivot(pv?.name);
+    setRange(pv ? (pv.range ?? pv.anchor) : (st?.selection ?? 'A1:B4')); // la selección
+    if (pv && !PIVOT_CHART_TYPES.includes(type)) setType('bar');
   };
 
   return (
@@ -842,7 +970,7 @@ function ChartMenu(): JSX.Element {
         disabled={bloqueado}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => {
-          if (!open) setRange(readSheetState()?.selection ?? 'A1:B4'); // prellena con la selección
+          if (!open) abrir();
           setOpen(!open);
         }}
       >
@@ -855,29 +983,35 @@ function ChartMenu(): JSX.Element {
           class={`${POPOVER_SHELL} left-0 w-56 p-2`}
         >
           <div class="text-text pb-1 text-xs font-medium">{t('data.chart.insert')}</div>
-          <label class="block pb-1.5">
-            <span class="sytue-meta-dense mb-0.5 block">{t('data.chart.range')}</span>
-            <input
-              class={
-                'border-border bg-surface text-text h-6 w-full rounded-sm border px-1.5 text-xs ' +
-                FOCUS_RING
-              }
-              value={range}
-              onInput={(e) => setRange(e.currentTarget.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  insert();
+          {pivot !== undefined ? (
+            <p class="sytue-meta-dense m-0 pb-1.5">{t('chart.fromPivot', { name: pivot })}</p>
+          ) : (
+            <label class="block pb-1.5">
+              <span class="sytue-meta-dense mb-0.5 block">{t('data.chart.range')}</span>
+              <input
+                class={
+                  'border-border bg-surface text-text h-6 w-full rounded-sm border px-1.5 text-xs ' +
+                  FOCUS_RING
                 }
-              }}
-            />
-          </label>
+                value={range}
+                onInput={(e) => setRange(e.currentTarget.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    insert();
+                  }
+                }}
+              />
+            </label>
+          )}
           <div class="pb-2">
             <RibbonSelect
               label={t('chart.type')}
               value={type}
               width={208}
-              options={CHART_TYPE_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
+              options={CHART_TYPE_OPTIONS.filter(
+                (o) => pivot === undefined || PIVOT_CHART_TYPES.includes(o.value),
+              ).map((o) => ({ value: o.value, label: t(o.labelKey) }))}
               onSelect={(v) => setType(v as ChartSpec['type'])}
             />
           </div>
@@ -888,7 +1022,7 @@ function ChartMenu(): JSX.Element {
               'disabled:pointer-events-none disabled:opacity-40 ' +
               FOCUS_RING
             }
-            disabled={!valid}
+            disabled={!origen}
             onClick={insert}
           >
             {t('action.insert')}
@@ -909,6 +1043,8 @@ function SlicerMenu(): JSX.Element {
   const [field, setField] = useState('0');
   // '' = un rango (el autofiltro); si no, el nombre de la tabla dinámica que segmenta.
   const [pivot, setPivot] = useState('');
+  // Lista de valores, o una regla de fechas.
+  const [escala, setEscala] = useState(false);
 
   const pivots = open ? (readSheetState()?.pivots ?? []) : [];
   const pv = pivots.find((p) => p.name === pivot) ?? null;
@@ -930,8 +1066,9 @@ function SlicerMenu(): JSX.Element {
 
   const create = (): void => {
     if (!canCreate) return;
+    const dates = escala ? 'months' : undefined;
     if (pv) {
-      dispatchSheetCommand('sliceradd', JSON.stringify({ pivot: pv.name, col: fi }));
+      dispatchSheetCommand('sliceradd', JSON.stringify({ pivot: pv.name, col: fi, dates }));
       setOpen(false);
       return;
     }
@@ -939,7 +1076,7 @@ function SlicerMenu(): JSX.Element {
     // col ABSOLUTA = 1.ª columna del rango + índice del campo elegido.
     dispatchSheetCommand(
       'sliceradd',
-      JSON.stringify({ range: range.trim().toUpperCase(), col: rr.c1 + fi }),
+      JSON.stringify({ range: range.trim().toUpperCase(), col: rr.c1 + fi, dates }),
     );
     setOpen(false);
   };
@@ -1027,7 +1164,22 @@ function SlicerMenu(): JSX.Element {
               />
             </label>
           )}
-          <div class="sytue-meta-dense pb-2">{t('data.slicer.explain')}</div>
+          <label class="block pb-2">
+            <span class="sytue-meta-dense mb-0.5 block">{t('timeline.filterWith')}</span>
+            <RibbonSelect
+              label={t('timeline.filterWith')}
+              value={escala ? 'dates' : ''}
+              width={240}
+              options={[
+                { value: '', label: t('timeline.values') },
+                { value: 'dates', label: t('timeline.title') },
+              ]}
+              onSelect={(v) => setEscala(v === 'dates')}
+            />
+          </label>
+          <div class="sytue-meta-dense pb-2">
+            {t(escala ? 'timeline.explain' : 'data.slicer.explain')}
+          </div>
           <button
             type="button"
             class={
@@ -1062,6 +1214,7 @@ function ValidationMenu(): JSX.Element {
   const [b, setB] = useState('');
   const [integer, setInteger] = useState(false); // solo número
   const [formula, setFormula] = useState('');
+  const [errorTitle, setErrorTitle] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [strict, setStrict] = useState(false);
   const [origen, setOrigen] = useState(''); // lista: un rango o un nombre
@@ -1101,6 +1254,7 @@ function ValidationMenu(): JSX.Element {
   const apply = (): void => {
     if (!canApply) return;
     const payload: Record<string, unknown> = { range: selection, strict };
+    if (errorTitle.trim() !== '') payload['errorTitle'] = errorTitle.trim();
     if (errorMsg.trim() !== '') payload['error'] = errorMsg.trim();
     if (aviso.trim() !== '') payload['prompt'] = aviso.trim();
     if (avisoTitulo.trim() !== '') payload['promptTitle'] = avisoTitulo.trim();
@@ -1134,6 +1288,7 @@ function ValidationMenu(): JSX.Element {
     setA('');
     setB('');
     setFormula('');
+    setErrorTitle('');
     setErrorMsg('');
     setInteger(false);
     setStrict(false);
@@ -1339,6 +1494,15 @@ function ValidationMenu(): JSX.Element {
               value={aviso}
               maxLength={255}
               onInput={(e) => setAviso(e.currentTarget.value)}
+            />
+          </label>
+          <label class="block pb-1.5">
+            <span class="sytue-meta-dense mb-0.5 block">{t('sheet.valid.errorTitle')}</span>
+            <input
+              class={inputCls}
+              value={errorTitle}
+              maxLength={32}
+              onInput={(e) => setErrorTitle(e.currentTarget.value)}
             />
           </label>
           <label class="block pb-1.5">
@@ -3188,27 +3352,22 @@ function RangosEditablesCampo({
       setError(t('data.protect.rangeBad'));
       return;
     }
-    try {
-      const res = await fetch(`/api/people?resolve=${encodeURIComponent(email.trim())}`);
-      const persona = res.ok ? ((await res.json()) as { sub?: string; email?: string }) : null;
-      if (!persona?.sub) {
-        setError(t('data.protect.rangeUnknown'));
-        return;
-      }
-      onChange([
-        ...value,
-        {
-          ref: ref.trim().toUpperCase().replace(/\$/g, ''),
-          sub: persona.sub,
-          email: persona.email ?? email,
-        },
-      ]);
-      setRef('');
-      setEmail('');
-      setError('');
-    } catch {
+    const persona = await personaPorCorreo(email);
+    if (!persona) {
       setError(t('data.protect.rangeUnknown'));
+      return;
     }
+    onChange([
+      ...value,
+      {
+        ref: ref.trim().toUpperCase().replace(/\$/g, ''),
+        sub: persona.sub,
+        email: persona.email,
+      },
+    ]);
+    setRef('');
+    setEmail('');
+    setError('');
   };
   return (
     <>

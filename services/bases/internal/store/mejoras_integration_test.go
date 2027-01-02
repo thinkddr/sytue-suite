@@ -16,6 +16,7 @@ import (
 // Duplicar copia valores y enlaces en un registro NUEVO de la misma tabla, sin los
 // adjuntos; quien solo lee no puede, y la copia cuenta para el límite de la tabla.
 func TestDuplicarRegistro(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	pedidos, err := e.s.CrearTabla(e.ctx, ana, e.base.ID, "Pedidos")
 	e.ok(err)
@@ -42,6 +43,7 @@ func TestDuplicarRegistro(t *testing.T) {
 
 // El pie suma TODO lo que pasa la vista, no la ventana cargada, y respeta la búsqueda.
 func TestResumirVista(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	for _, f := range []struct{ nombre, importe string }{{`"Ana"`, `10`}, {`"Bea"`, `5.5`}, {`"Cleo"`, `null`}} {
 		_, err := e.s.CrearRegistro(e.ctx, ana, e.tabl.ID, dato(e.txt.ID, f.nombre, e.num.ID, f.importe), nil)
@@ -64,6 +66,7 @@ func TestResumirVista(t *testing.T) {
 
 // Exportar una vista baja lo que la vista enseña; sin vista, la tabla entera.
 func TestExportarVista(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	for _, n := range []string{`1`, `20`, `300`} {
 		_, err := e.s.CrearRegistro(e.ctx, ana, e.tabl.ID, dato(e.num.ID, n), nil)
@@ -89,6 +92,7 @@ func TestExportarVista(t *testing.T) {
 // El defecto llega a las altas que no traen el campo, también desde un formulario
 // público, y «hoy» es el día que dice quien da el alta.
 func TestValoresPorDefecto(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	estado, err := e.s.CrearCampo(e.ctx, ana, e.tabl.ID, domain.EntradaCampo{Name: "Estado", Kind: domain.TipoSeleccion, Choices: []string{"Nuevo", "Hecho"}})
 	e.ok(err)
@@ -122,6 +126,7 @@ func TestValoresPorDefecto(t *testing.T) {
 // Un formulario con un campo obligatorio rechaza el envío que no lo trae, también si se
 // llama a la API sin la página; y deja de serlo si lo quitan del formulario.
 func TestFormularioConObligatorios(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	v, err := e.s.CrearVista(e.ctx, ana, e.tabl.ID, "Alta", domain.VistaFormulario,
 		domain.ConfigVista{Fields: []string{e.txt.ID, e.num.ID}, Required: []string{e.txt.ID}})
@@ -139,6 +144,7 @@ func TestFormularioConObligatorios(t *testing.T) {
 
 // «Últimos 7 días» cuenta hoy y los seis de antes, con el día de quien mira.
 func TestFiltroDeFechaRelativo(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	alta, err := e.s.CrearCampo(e.ctx, ana, e.tabl.ID, domain.EntradaCampo{Name: "Alta", Kind: domain.TipoFecha})
 	e.ok(err)

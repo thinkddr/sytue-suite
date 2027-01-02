@@ -36,7 +36,7 @@ export function EditorLayout(props: EditorLayoutProps): JSX.Element {
     <div
       data-suelo-tactil
       data-kind={props.kind}
-      class="sytue-editor sytue-sheet-corners bg-surface text-text flex h-full min-h-0 flex-col"
+      class="sytue-editor bg-surface text-text flex h-full min-h-0 flex-col"
     >
       {/* Las zonas de altura fija no se comprimen aunque el lienzo desborde. */}
       <div class="shrink-0">{props.header}</div>

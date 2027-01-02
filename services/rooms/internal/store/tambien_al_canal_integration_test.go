@@ -21,6 +21,7 @@ import (
 )
 
 func TestRespuestaTambienAlCanalEntraEnElFeed(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -118,6 +119,7 @@ func TestRespuestaTambienAlCanalEntraEnElFeed(t *testing.T) {
 }
 
 func TestIndicadorDeHiloConParticipantesYUltimaRespuesta(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -203,6 +205,7 @@ func TestIndicadorDeHiloConParticipantesYUltimaRespuesta(t *testing.T) {
 // Una respuesta PROGRAMADA con «También enviar al canal» guarda la casilla y, al vencer, se
 // publica también en el feed; la marca no se guarda en una raíz programada.
 func TestRespuestaProgramadaTambienAlCanal(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")

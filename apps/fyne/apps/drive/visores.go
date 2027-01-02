@@ -323,7 +323,7 @@ func (vp *vistaPrevia) vistaTexto(el Elemento, texto string) fyne.CanvasObject {
 
 // anchoCuerpo es el del cuerpo del diálogo.
 func (vp *vistaPrevia) anchoCuerpo() float32 {
-	return AnchoCuerpoDialogo(ui.DialogoLG, vp.p.win.Canvas().Size().Width)
+	return AnchoCuerpoDialogo(ui.DialogoLG, ui.AreaUtil(vp.p.win.Canvas()).Width)
 }
 
 // vistaMarkdown pinta los bloques de LeerMarkdown. Un enlace es su texto y una imagen, su
@@ -439,7 +439,7 @@ func (vp *vistaPrevia) vistaTabla(texto string, tope float32) fyne.CanvasObject 
 	n := max(len(filas)-1, 0)
 	tabla := ui.NuevaTabla(cols, func() int { return n }, func(f, c int) string { return celda(f+1, c) })
 	tabla.Vacia = ""
-	alto := min(ui.AltoCabeceraTabla+float32(max(n, 1))*ui.AltoFilaTabla(), tope)
+	alto := min(ui.AltoCabeceraTabla+float32(max(n, 1))*ui.AltoFilaTabla, tope)
 	marco := ui.DentroDeCaja(marcoLista(vp.v, tema.RadioMD), ui.MargenXY(tema.Borde, tema.Borde),
 		container.New(ui.AltoFijo(alto), container.NewHScroll(container.New(&medidaFija{fyne.NewSize(total, 0)}, tabla))))
 	if !recortada {

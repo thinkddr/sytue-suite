@@ -41,7 +41,16 @@ export const setSelectedImage = (img: HTMLImageElement | null): void => {
 export const MANAGED_ATTR = 'data-sytue-image';
 
 /** Atributos `data-*` que gobierna el modelo (se limpian antes de reescribir). */
-const DATA_KEYS = ['data-wrap', 'data-align', 'data-w', 'data-h', 'data-crop', 'data-x', 'data-y'];
+const DATA_KEYS = [
+  'data-wrap',
+  'data-align',
+  'data-w',
+  'data-h',
+  'data-crop',
+  'data-tone',
+  'data-x',
+  'data-y',
+];
 
 /** Modelo actual de una imagen (lee `data-*` + alt). NO lee `src`: puede ser un
  *  dataURL de ~1 MB y readModel corre en cada render/scroll del overlay; el

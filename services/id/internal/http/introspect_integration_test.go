@@ -53,6 +53,7 @@ func (l *liveServer) introspect(t *testing.T, basic, token string) (*httptest.Re
 }
 
 func TestIntrospectAccessToken(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	u := l.mkUser(t, "ada@id.test", "")
 	basic := l.setClientSecret(t, "sytue-console", "console-secret-1")
@@ -121,6 +122,7 @@ func TestIntrospectAccessToken(t *testing.T) {
 // copie ese identificador podría preguntar por cualquier token. RFC 7662 §2.1
 // pide proteger el endpoint, y la discovery ya no anuncia `none` para él.
 func TestIntrospectRechazaClientPublico(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	u := l.mkUser(t, "publico@id.test", "")
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "pubcli", Name: "Pub Cli"})
@@ -160,6 +162,7 @@ func TestIntrospectRechazaClientPublico(t *testing.T) {
 }
 
 func TestIntrospectRefreshToken(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	u := l.mkUser(t, "grace@id.test", "")
 	basic := l.setClientSecret(t, "sytue-console", "console-secret-1")
@@ -202,6 +205,7 @@ func TestIntrospectRefreshToken(t *testing.T) {
 }
 
 func TestMeProfileUpdate(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	u := l.mkUser(t, "self@id.test", "")
 	other := l.mkUser(t, "other@id.test", "")

@@ -450,6 +450,7 @@ type privateShutdown struct {
 }
 
 func (s *Suite) salirProtegido(ctx context.Context, discard bool) error {
+	s.prepararSalidaConEsperas(ctx)
 	identity := s.Sesion.SnapshotIdentity()
 	available, err := ajustes.EstadoTrabajoSesionCompartido()
 	if err != nil {
@@ -555,6 +556,7 @@ func (s *Suite) salirProtegidoConTestigo(ctx context.Context, discard bool, witn
 		work.Close()
 	}
 	s.mu.Lock()
+	s.aplicarMarcaPropia()
 	s.generacionSesion = ""
 	s.mu.Unlock()
 	s.aplicarSesionCerrada(ctx)

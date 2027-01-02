@@ -11,6 +11,10 @@ func CountDirectory(string, ...string) (int, error) { return 0, ErrEncryptedStor
 
 func OpenContext(context.Context, string) (*Store, error) { return nil, ErrEncryptedStore }
 
+func OpenDerivedContext(context.Context, string, func(string) ([]byte, error)) (*Store, error) {
+	return nil, ErrEncryptedStore
+}
+
 func ClearDirectoryKeepingContext(context.Context, string, ...string) error { return ErrEncryptedStore }
 
 func DiscardDirectoryOwnerContext(context.Context, string, string, ...string) error {

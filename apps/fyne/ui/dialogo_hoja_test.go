@@ -410,3 +410,51 @@ func TestCambioDeCampoYRecogidaDeTecladoEnDialogoMovil(t *testing.T) {
 		t.Fatalf("el desplazamiento quedó fuera de rango al cerrar el teclado: %v > %v", d.Desplazador().Offset.Y, maxScroll)
 	}
 }
+
+// Un teclado que tarda en salir más que la primera espera también levanta la hoja, aunque nadie
+// vuelva a pedir el foco; y si deja de escribirse antes de que salga, no se sigue mirando.
+//
+// VISTO EN ROJO: a los 0,6 s se dejaba de mirar y el pie se quedaba debajo del teclado.
+func TestElTecladoQueTardaTambienLevantaLaHoja(t *testing.T) {
+	telefono(t)
+	antesMovil, antesAlto := esMovil, AltoTeclado
+	var alto, miradas atomic.Int32
+	esMovil = func() bool { return true }
+	AltoTeclado = func(fyne.Canvas) float32 { miradas.Add(1); return float32(alto.Load()) }
+	t.Cleanup(func() { esMovil, AltoTeclado = antesMovil, antesAlto })
+
+	w := test.NewTempWindow(t, fcanvas.NewRectangle(tema.Color("bg", tema.Claro)))
+	w.Resize(fyne.NewSize(390, 844))
+	c := w.Canvas()
+	campo := NuevaEntrada("Título")
+	d := NuevoDialogo("Nuevo evento", campo).Con(DialogoMD, NuevoBoton("Guardar", nil))
+	d.Mostrar(c)
+	t.Cleanup(d.Cerrar)
+	hasta := func(que string, listo func() bool) {
+		t.Helper()
+		for fin := time.Now().Add(20 * time.Second); !listo(); time.Sleep(10 * time.Millisecond) {
+			if time.Now().After(fin) {
+				t.Fatal(que)
+			}
+			fyne.DoAndWait(func() {})
+		}
+	}
+	sigue := func() bool {
+		tecladoMu.Lock()
+		defer tecladoMu.Unlock()
+		return tecladoSeguimientos[c] != nil
+	}
+
+	Enfocar(c, campo.editor)
+	desde := miradas.Load()
+	hasta("a la segunda espera ya no lo mira", func() bool { return miradas.Load() > desde+30 })
+	alto.Store(300)
+	hasta("la hoja no sube con el teclado", func() bool { return d.Position().Y+d.Size().Height == 844-300 })
+	alto.Store(0)
+	hasta("la hoja no baja al irse el teclado", func() bool { return d.Position().Y+d.Size().Height == 844 && !sigue() })
+
+	c.Unfocus()
+	Enfocar(c, campo.editor)
+	c.Unfocus()
+	hasta("sin nada enfocado sigue esperando el teclado", func() bool { return !sigue() })
+}

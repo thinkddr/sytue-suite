@@ -640,7 +640,7 @@ try {
       await page.screenshot({ path: join(OUT, `${id}-lista.png`) });
       // PEDIDO (2026-12-20, «Arregla ese detalle de notepads en móviles»): abierto, el
       // filtro medía 176 px y en un teléfono se leía «Filtrar las nota». En el teléfono va
-      // en su propia línea a todo el ancho, y en las dos formas lleva esquina, no píldora.
+      // en su propia línea a todo el ancho, y lleva esquina, no píldora.
       contextoActual.fase = 'filtro';
       const grupoFiltro = page.getByRole('group', { name: es['filter.placeholder'], exact: true });
       await grupoFiltro.getByRole('button').click();

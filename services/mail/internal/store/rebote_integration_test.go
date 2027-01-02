@@ -31,6 +31,7 @@ import (
 //     aplazada, que sigue intentándose;
 //   - y otra organización no cierra nada.
 func TestElReboteEsUnAvisoPorMensaje(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	const tenant = "mail-rebote-agrupado"
@@ -186,6 +187,7 @@ func TestElReboteEsUnAvisoPorMensaje(t *testing.T) {
 // el último reintento de todas las filas de un mensaje cae en el mismo instante.
 // Una aplazada más allá de la espera no se espera.
 func TestElReboteEsperaALaAplazadaQueVaAReintentarseYa(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	const tenant = "mail-rebote-aplazada-vencida"
@@ -234,6 +236,7 @@ func TestElReboteEsperaALaAplazadaQueVaAReintentarseYa(t *testing.T) {
 // no la nombra, porque diría que se sigue intentando. Y MarkBounced, el cierre sin
 // agrupar (antes de la bóveda), la deja sin espera: quien cierra así avisa por ella.
 func TestElAvisoPendienteNoEntraEnElDeRetraso(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	const tenant = "mail-rebote-y-retraso"
@@ -294,6 +297,7 @@ func TestElAvisoPendienteNoEntraEnElDeRetraso(t *testing.T) {
 // su aviso (Rebotar). Si después la bóveda la volviera a cerrar, contaría el
 // intento dos veces y avisaría otra vez de la misma dirección.
 func TestRebotarReclamadaNoCierraLoQueYaCerroUnaHermana(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	const tenant = "mail-rebote-boveda"
@@ -361,6 +365,7 @@ func TestRebotarReclamadaNoCierraLoQueYaCerroUnaHermana(t *testing.T) {
 // Sin copia en Enviados (MessageID nulo) no se sabe de qué mensaje es una fila, y
 // rebota sola, como siempre, aunque otra de la cuenta se esté entregando.
 func TestElReboteSinCopiaVaSolo(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	const tenant = "mail-rebote-sin-copia"

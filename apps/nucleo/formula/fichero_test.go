@@ -11,6 +11,7 @@ import (
 )
 
 func TestLosNombresDeFuncionDeUnFichero(t *testing.T) {
+	t.Parallel()
 	casos := []struct{ editor, excel, odf string }{
 		{`SUM(A1:A3)`, `SUM(A1:A3)`, `SUM(A1:A3)`},
 		{
@@ -30,6 +31,9 @@ func TestLosNombresDeFuncionDeUnFichero(t *testing.T) {
 		{`@A1:A10*2+@INDEX(A1:A9,1)`, `_xlfn.SINGLE(A1:A10)*2+_xlfn.SINGLE(INDEX(A1:A9,1))`, `@A1:A10*2+@INDEX(A1:A9,1)`},
 		{`1E5+SHEET+Ventas[IFS(]`, `1E5+SHEET+Ventas[IFS(]`, `1E5+SHEET+Ventas[IFS(]`},
 		{`MAP(A1:A3,LAMBDA(x,[y],x+y))`, `_xlfn.MAP(A1:A3,_xlfn.LAMBDA(_xlpm.x,_xlop.y,_xlpm.x+_xlpm.y))`, `COM.MICROSOFT.MAP(A1:A3,COM.MICROSOFT.LAMBDA(x,[y],x+y))`},
+		{`LAMBDA(x,x*2)(5)`, `_xlfn.LAMBDA(_xlpm.x,_xlpm.x*2)(5)`, `COM.MICROSOFT.LAMBDA(x,x*2)(5)`},
+		{`LAMBDA(x,LAMBDA(y,x+y))(2)(3)`, `_xlfn.LAMBDA(_xlpm.x,_xlfn.LAMBDA(_xlpm.y,_xlpm.x+_xlpm.y))(2)(3)`, `COM.MICROSOFT.LAMBDA(x,COM.MICROSOFT.LAMBDA(y,x+y))(2)(3)`},
+		{`LAMBDA(a,[b],IF(ISOMITTED(b),a,a+b))(4)`, `_xlfn.LAMBDA(_xlpm.a,_xlop.b,IF(_xlfn.ISOMITTED(_xlpm.b),_xlpm.a,_xlpm.a+_xlpm.b))(4)`, `COM.MICROSOFT.LAMBDA(a,[b],IF(ISOMITTED(b),a,a+b))(4)`},
 	}
 	for _, c := range casos {
 		if s := ParaExcel(c.editor, "Ventas"); s != c.excel {
@@ -52,6 +56,7 @@ func TestLosNombresDeFuncionDeUnFichero(t *testing.T) {
 
 // En un .xlsx la tabla va siempre con su nombre, las áreas en inglés y la fila sin «@».
 func TestLasTablasDeUnaParaExcel(t *testing.T) {
+	t.Parallel()
 	for editor, excel := range map[string]string{
 		`[@Coste]*2`:                   `Ventas[[#This Row],[Coste]]*2`,
 		`Pagos[@Coste]`:                `Pagos[[#This Row],[Coste]]`,
@@ -70,6 +75,7 @@ func TestLasTablasDeUnaParaExcel(t *testing.T) {
 }
 
 func TestLasHojasConNombreDeCeldaVanEntreComillas(t *testing.T) {
+	t.Parallel()
 	for editor, excel := range map[string]string{
 		`T1!B2+Ene!B2`: `'T1'!B2+Ene!B2`, `SUM(T1:T4!B2:B3)`: `SUM('T1:T4'!B2:B3)`, `'T1'!B2`: `'T1'!B2`, `RC!A1&"T1!A1"`: `'RC'!A1&"T1!A1"`,
 	} {
@@ -82,6 +88,7 @@ func TestLasHojasConNombreDeCeldaVanEntreComillas(t *testing.T) {
 // Una celda que no es de matriz lee el valor de su fila donde solo cabe uno: el editor lo dice
 // con «@», y el fichero no lo escribe.
 func TestLaInterseccionQueUnFicheroNoEscribe(t *testing.T) {
+	t.Parallel()
 	e := New(Options{})
 	for a1, raw := range map[string]string{"A1": "1", "A2": "2", "A3": "3", "B1": "10", "B2": "20", "B3": "30"} {
 		_ = e.SetCell("Hoja1", a1, raw)
@@ -117,6 +124,7 @@ func TestLaInterseccionQueUnFicheroNoEscribe(t *testing.T) {
 
 // Las tablas solo nombran funciones que existen.
 func TestLasTablasDeNombresSonDelMotor(t *testing.T) {
+	t.Parallel()
 	for _, tabla := range []map[string]bool{posterioresExcel, deMicrosoftODF} {
 		for _, n := range slices.Sorted(maps.Keys(tabla)) {
 			if !esFuncion(n) {
@@ -127,6 +135,7 @@ func TestLasTablasDeNombresSonDelMotor(t *testing.T) {
 }
 
 func TestExtensionDeUnaFormula(t *testing.T) {
+	t.Parallel()
 	e := New(Options{})
 	for a1, raw := range map[string]string{
 		"A1": "1", "A2": "2", "A3": "3", "C1": "=A1:A3*2", "D1": "=SUM(A1:A3)", "E1": "=SUM(A1:A3*A1:A3)", "F1": "=SUMPRODUCT(A1:A3*A1:A3)",

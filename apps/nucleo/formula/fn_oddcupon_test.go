@@ -40,6 +40,7 @@ func tfFecha(y, m, d int) string { return fmt.Sprintf("DATE(%d,%d,%d)", y, m, d)
 // Los mismos casos que packages/formula/src/functions/oddcupon.test.ts: los ejemplos de la
 // documentación de Microsoft y las identidades con PRICE.
 func TestCuponesIrregularesComoLaWeb(t *testing.T) {
+	t.Parallel()
 	f := tfFecha(2008, 11, 11) + "," + tfFecha(2021, 3, 1) + "," + tfFecha(2008, 10, 15) + "," + tfFecha(2009, 3, 1)
 	l := tfFecha(2008, 2, 7) + "," + tfFecha(2008, 6, 15) + "," + tfFecha(2007, 10, 15)
 	tfCasi(t, "ODDFPRICE", tfNum(t, "=ODDFPRICE("+f+",0.0785,0.0625,100,2,1)"), 113.597717, 1e-8)
@@ -78,6 +79,7 @@ func TestCuponesIrregularesComoLaWeb(t *testing.T) {
 
 // BESSELK contra la serie A&S 9.6.11 en precisión arbitraria (como bessel.test.ts).
 func TestBesselKAPrecisionDeDoble(t *testing.T) {
+	t.Parallel()
 	for _, c := range [][3]float64{
 		{1.5, 1, 0.2773878004568438},
 		{1, 0, 0.42102443824070834},

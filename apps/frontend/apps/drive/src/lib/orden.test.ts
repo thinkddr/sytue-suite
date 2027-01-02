@@ -7,7 +7,6 @@
  */
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { partirEnTeselas } from './teselas';
 import {
   guardarOrden,
   guardarVista,
@@ -105,11 +104,6 @@ test('por tamaño, lo más grande primero; las carpetas siguen delante', () => {
     'árbol.txt',
     'informe 2.pdf',
   ]);
-});
-
-test('la selección por rango sigue el orden visible: enOrden sale de la lista ordenada', () => {
-  const visibles = ordenarRecursos(items, { campo: 'size', sentido: 'desc' }, 'es');
-  expect(nombres([...partirEnTeselas(visibles, true).enOrden])).toEqual(nombres(visibles));
 });
 
 test('solo el nombre ascendente es el orden del servicio', () => {

@@ -1,0 +1,88 @@
+[
+  {
+    "que": "en un documento en blanco",
+    "html": "<p><br></p>",
+    "valor": {
+      "id": "clasica",
+      "titulo": "Plan <A> & B",
+      "subtitulo": "Subtítulo",
+      "autor": "Ana Ruiz",
+      "fecha": "29 de diciembre de 2026",
+      "organizacion": "Organización"
+    },
+    "queda": "<p style=\"margin-top:38px;text-align:center;text-transform:uppercase;letter-spacing:1px;color:#475569;\">Organización</p><p data-sytue-style=\"title\" style=\"margin-top:189px;margin-bottom:16px;text-align:center;border-top:2px solid #1e40af;border-bottom:2px solid #1e40af;padding:16px 0px;line-height:1.2;font-size:32pt;font-weight:700;\">Plan &lt;A&gt; &amp; B</p><p data-sytue-style=\"subtitle\" style=\"text-align:center;font-size:14pt;color:#475569;\">Subtítulo</p><p style=\"margin-top:341px;text-align:center;font-weight:700;\">Ana Ruiz</p><p style=\"text-align:center;color:#475569;\">29 de diciembre de 2026</p><div data-page-break=\"\" data-portada=\"\" contenteditable=\"false\" style=\"page-break-after:always;break-after:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div><p><br></p>"
+  },
+  {
+    "que": "del color de sus títulos y a la medida de su hoja, detrás de las capas",
+    "html": "<div data-sytue-page=\"\" data-size=\"A4\" data-orientation=\"landscape\" data-margin=\"48\" contenteditable=\"false\"></div><h1 style=\"color:#9a3412\">Uno</h1><p>Dos</p>",
+    "valor": {
+      "id": "banda",
+      "titulo": "Plan <A> & B",
+      "subtitulo": "Subtítulo",
+      "autor": "Ana Ruiz",
+      "fecha": "29 de diciembre de 2026",
+      "organizacion": "Organización"
+    },
+    "queda": "<div data-sytue-page=\"\" data-size=\"A4\" data-orientation=\"landscape\" data-margin=\"48\" contenteditable=\"false\"></div><table style=\"width:100%;border-collapse:collapse;\"><tbody><tr><td style=\"border:none;padding:12px 20px;background-color:#9a3412;\"><p data-sytue-style=\"title\" style=\"margin-top:139px;margin-bottom:8px;line-height:1.2;font-size:32pt;font-weight:700;color:#ffffff;\">Plan &lt;A&gt; &amp; B</p><p data-sytue-style=\"subtitle\" style=\"margin-bottom:38px;font-size:14pt;color:#ffffff;\">Subtítulo</p></td></tr></tbody></table><p style=\"margin-top:391px;margin-bottom:4px;font-weight:700;\">Organización</p><p style=\"margin-bottom:4px;\">Ana Ruiz</p><p style=\"color:#475569;\">29 de diciembre de 2026</p><div data-page-break=\"\" data-portada=\"\" contenteditable=\"false\" style=\"page-break-after:always;break-after:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div><h1 style=\"color:#9a3412\">Uno</h1><p>Dos</p>"
+  },
+  {
+    "que": "sobre un color claro, la letra es oscura; y lo que falta queda en blanco",
+    "html": "<h2 style=\"color:#facc15\">Uno</h2>",
+    "valor": {
+      "id": "pie",
+      "titulo": "Uno"
+    },
+    "queda": "<p style=\"text-transform:uppercase;letter-spacing:1px;color:#475569;\"><br></p><p data-sytue-style=\"title\" style=\"margin-top:379px;margin-bottom:8px;line-height:1.2;font-size:36pt;font-weight:700;\">Uno</p><p data-sytue-style=\"subtitle\" style=\"margin-bottom:177px;font-size:14pt;color:#475569;\"><br></p><table style=\"width:100%;border-collapse:collapse;\"><tbody><tr><td style=\"width:50%;border:none;padding:12px 20px;background-color:#facc15;\"><p style=\"margin-bottom:0px;font-weight:700;color:#0a0a0a;\"><br></p></td><td style=\"width:50%;border:none;padding:12px 20px;background-color:#facc15;\"><p style=\"margin-bottom:0px;text-align:right;color:#0a0a0a;\"><br></p></td></tr></tbody></table><div data-page-break=\"\" data-portada=\"\" contenteditable=\"false\" style=\"page-break-after:always;break-after:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div><h2 style=\"color:#facc15\">Uno</h2>"
+  },
+  {
+    "que": "sin el encabezado ni el pie de las demás, y sin contar",
+    "html": "<div data-doc-header=\"\" style=\"font-size:12px\">Informe</div><div data-doc-footer=\"\" style=\"font-size:12px\"><span data-page-field=\"\" contenteditable=\"false\">1</span></div><p>Uno</p>",
+    "valor": {
+      "id": "lateral",
+      "titulo": "Plan <A> & B",
+      "subtitulo": "Subtítulo",
+      "autor": "Ana Ruiz",
+      "fecha": "29 de diciembre de 2026",
+      "organizacion": "Organización"
+    },
+    "queda": "<div data-doc-header=\"\" style=\"font-size:12px\" data-first-page-different=\"\">Informe</div><div data-doc-footer=\"\" style=\"font-size:12px\" data-first-page-different=\"\"><span data-page-field=\"decimal 0\" contenteditable=\"false\">0</span></div><p style=\"margin-top:177px;border-left:6px solid #1e40af;padding:4px 16px;margin-bottom:0px;text-transform:uppercase;letter-spacing:1px;color:#475569;\">Organización</p><p data-sytue-style=\"title\" style=\"margin-top:0px;border-left:6px solid #1e40af;padding:4px 16px;margin-bottom:0px;line-height:1.2;font-size:32pt;font-weight:700;\">Plan &lt;A&gt; &amp; B</p><p data-sytue-style=\"subtitle\" style=\"margin-top:0px;border-left:6px solid #1e40af;padding:4px 16px;margin-bottom:0px;font-size:14pt;color:#475569;\">Subtítulo</p><p style=\"margin-top:391px;margin-bottom:4px;font-weight:700;\">Ana Ruiz</p><p style=\"color:#475569;\">29 de diciembre de 2026</p><div data-page-break=\"\" data-portada=\"\" contenteditable=\"false\" style=\"page-break-after:always;break-after:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div><p>Uno</p>"
+  },
+  {
+    "que": "la numeración que ya empieza en otro sitio se queda",
+    "html": "<div data-doc-header=\"\" style=\"font-size:12px\">Informe</div><div data-doc-footer=\"\" style=\"font-size:12px\"><span data-page-field=\"decimal 3\" contenteditable=\"false\">3</span></div><p>Uno</p>",
+    "valor": {
+      "id": "linea",
+      "titulo": "Plan <A> & B",
+      "subtitulo": "Subtítulo",
+      "autor": "Ana Ruiz",
+      "fecha": "29 de diciembre de 2026",
+      "organizacion": "Organización"
+    },
+    "queda": "<div data-doc-header=\"\" style=\"font-size:12px\" data-first-page-different=\"\">Informe</div><div data-doc-footer=\"\" style=\"font-size:12px\" data-first-page-different=\"\"><span data-page-field=\"decimal 3\" contenteditable=\"false\">3</span></div><p data-sytue-style=\"title\" style=\"margin-top:227px;margin-bottom:12px;border-bottom:4px solid #1e40af;padding:0px 0px 12px;line-height:1.2;font-size:32pt;font-weight:700;color:#1e40af;\">Plan &lt;A&gt; &amp; B</p><p data-sytue-style=\"subtitle\" style=\"font-size:14pt;color:#475569;\">Subtítulo</p><p style=\"margin-top:341px;margin-bottom:4px;text-align:right;font-weight:700;\">Ana Ruiz</p><p style=\"margin-bottom:4px;text-align:right;\">Organización</p><p style=\"text-align:right;color:#475569;\">29 de diciembre de 2026</p><div data-page-break=\"\" data-portada=\"\" contenteditable=\"false\" style=\"page-break-after:always;break-after:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div><p>Uno</p>"
+  },
+  {
+    "que": "en lugar de la que hubiera",
+    "html": "<p style=\"margin-top:38px;text-align:center;text-transform:uppercase;letter-spacing:1px;color:#475569;\">Organización</p><p data-sytue-style=\"title\" style=\"margin-top:189px;margin-bottom:16px;text-align:center;border-top:2px solid #1e40af;border-bottom:2px solid #1e40af;padding:16px 0px;line-height:1.2;font-size:32pt;font-weight:700;\">Plan &lt;A&gt; &amp; B</p><p data-sytue-style=\"subtitle\" style=\"text-align:center;font-size:14pt;color:#475569;\">Subtítulo</p><p style=\"margin-top:341px;text-align:center;font-weight:700;\">Ana Ruiz</p><p style=\"text-align:center;color:#475569;\">29 de diciembre de 2026</p><div data-page-break=\"\" data-portada=\"\" contenteditable=\"false\" style=\"page-break-after:always;break-after:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div><p><br></p>",
+    "valor": {
+      "id": "academica",
+      "titulo": "Plan <A> & B",
+      "subtitulo": "Subtítulo",
+      "autor": "Ana Ruiz",
+      "fecha": "29 de diciembre de 2026",
+      "organizacion": "Organización"
+    },
+    "queda": "<p style=\"text-align:center;font-family:'Times New Roman';font-size:16pt;font-weight:700;text-transform:uppercase;\">Organización</p><p data-sytue-style=\"title\" style=\"margin-top:227px;margin-bottom:8px;text-align:center;font-family:'Times New Roman';line-height:1.2;font-size:24pt;font-weight:700;\">Plan &lt;A&gt; &amp; B</p><p data-sytue-style=\"subtitle\" style=\"text-align:center;font-family:'Times New Roman';font-size:14pt;font-style:italic;\">Subtítulo</p><p style=\"margin-top:139px;text-align:center;font-family:'Times New Roman';font-size:14pt;\">Ana Ruiz</p><p style=\"margin-top:202px;text-align:center;font-family:'Times New Roman';\">29 de diciembre de 2026</p><div data-page-break=\"\" data-portada=\"\" contenteditable=\"false\" style=\"page-break-after:always;break-after:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div><p><br></p>"
+  },
+  {
+    "que": "al quitarla vuelven el encabezado, el pie y la cuenta",
+    "html": "<div data-doc-header=\"\" style=\"font-size:12px\" data-first-page-different=\"\">Informe</div><div data-doc-footer=\"\" style=\"font-size:12px\" data-first-page-different=\"\"><span data-page-field=\"decimal 0\" contenteditable=\"false\">0</span></div><p style=\"margin-top:177px;border-left:6px solid #1e40af;padding:4px 16px;margin-bottom:0px;text-transform:uppercase;letter-spacing:1px;color:#475569;\">Organización</p><p data-sytue-style=\"title\" style=\"margin-top:0px;border-left:6px solid #1e40af;padding:4px 16px;margin-bottom:0px;line-height:1.2;font-size:32pt;font-weight:700;\">Plan &lt;A&gt; &amp; B</p><p data-sytue-style=\"subtitle\" style=\"margin-top:0px;border-left:6px solid #1e40af;padding:4px 16px;margin-bottom:0px;font-size:14pt;color:#475569;\">Subtítulo</p><p style=\"margin-top:391px;margin-bottom:4px;font-weight:700;\">Ana Ruiz</p><p style=\"color:#475569;\">29 de diciembre de 2026</p><div data-page-break=\"\" data-portada=\"\" contenteditable=\"false\" style=\"page-break-after:always;break-after:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div><p>Uno</p>",
+    "valor": "",
+    "queda": "<div data-doc-header=\"\" style=\"font-size:12px\">Informe</div><div data-doc-footer=\"\" style=\"font-size:12px\"><span data-page-field=\"\" contenteditable=\"false\">0</span></div><p>Uno</p>"
+  },
+  {
+    "que": "al quitarla de un documento sin más queda donde escribir",
+    "html": "<p style=\"margin-top:38px;text-align:center;text-transform:uppercase;letter-spacing:1px;color:#475569;\">Organización</p><p data-sytue-style=\"title\" style=\"margin-top:189px;margin-bottom:16px;text-align:center;border-top:2px solid #1e40af;border-bottom:2px solid #1e40af;padding:16px 0px;line-height:1.2;font-size:32pt;font-weight:700;\">Plan &lt;A&gt; &amp; B</p><p data-sytue-style=\"subtitle\" style=\"text-align:center;font-size:14pt;color:#475569;\">Subtítulo</p><p style=\"margin-top:341px;text-align:center;font-weight:700;\">Ana Ruiz</p><p style=\"text-align:center;color:#475569;\">29 de diciembre de 2026</p><div data-page-break=\"\" data-portada=\"\" contenteditable=\"false\" style=\"page-break-after:always;break-after:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div>",
+    "valor": "",
+    "queda": "<p><br></p>"
+  }
+]

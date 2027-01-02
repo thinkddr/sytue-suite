@@ -248,6 +248,7 @@ func TestRepintarConservaElMesDelTelefonoYLaAgenda(t *testing.T) {
 		hecha       func(*Pantalla) fyne.CanvasObject
 	}{
 		{"movil/mes", 390, 844, VistaMes, func(p *Pantalla) fyne.CanvasObject { return p.compactaHecha }},
+		{"movil/dia", 390, 844, VistaDia, func(p *Pantalla) fyne.CanvasObject { return p.compactaHecha }},
 		{"escritorio/agenda", 1280, 800, VistaAgenda, func(p *Pantalla) fyne.CanvasObject { return p.agendaHecha }},
 	} {
 		t.Run(c.nombre, func(t *testing.T) {

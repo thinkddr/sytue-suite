@@ -49,7 +49,7 @@ export const onRequest = sequence(
   middlewareDeOrganizacion({
     base: '/rooms',
     sesion: async (context) => bff.getSession(toBffContext(context)),
-    sinOrg: ['.well-known', 'channels', 'pip', 'share', 'matrix'],
+    sinOrg: ['.well-known', 'channels', 'pip', 'share', 'matrix', 'zoom.html'],
   }),
   // Rooms es la única superficie con cámara, micrófono y captura de pantalla:
   // su Permissions-Policy las concede a su propio origen y apaga el resto, y su

@@ -17,6 +17,7 @@ package camara
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #include <pipewire/pipewire.h>
 #include <spa/param/video/format-utils.h>
 #include <spa/param/buffers.h>
@@ -47,12 +48,13 @@ PW(pw_stream_dequeue_buffer);
 PW(pw_stream_queue_buffer);
 PW(pw_stream_destroy);
 
-static int sytuePWCargar(void) {
-	static int hecho = 0;
-	if (hecho) return hecho;
+static int sytuePWHecho = 0;
+static pthread_once_t sytuePWUna = PTHREAD_ONCE_INIT;
+
+static void sytuePWCargarUna(void) {
 	void *h = dlopen("libpipewire-0.3.so.0", RTLD_NOW | RTLD_LOCAL);
-	if (h == NULL) return hecho = -1;
-#define CARGA(f) if ((p_##f = dlsym(h, #f)) == NULL) return hecho = -1
+	if (h == NULL) { sytuePWHecho = -1; return; }
+#define CARGA(f) if ((p_##f = dlsym(h, #f)) == NULL) { sytuePWHecho = -1; return; }
 	CARGA(pw_init); CARGA(pw_thread_loop_new); CARGA(pw_thread_loop_get_loop);
 	CARGA(pw_thread_loop_start); CARGA(pw_thread_loop_stop); CARGA(pw_thread_loop_lock);
 	CARGA(pw_thread_loop_unlock); CARGA(pw_thread_loop_destroy); CARGA(pw_context_new);
@@ -61,7 +63,12 @@ static int sytuePWCargar(void) {
 	CARGA(pw_stream_add_listener); CARGA(pw_stream_connect); CARGA(pw_stream_update_params);
 	CARGA(pw_stream_dequeue_buffer); CARGA(pw_stream_queue_buffer); CARGA(pw_stream_destroy);
 	p_pw_init(NULL, NULL);
-	return hecho = 1;
+	sytuePWHecho = 1;
+}
+
+static int sytuePWCargar(void) {
+	pthread_once(&sytuePWUna, sytuePWCargarUna);
+	return sytuePWHecho;
 }
 
 // Una captura: el hilo de PipeWire deja el último fotograma en `buf` (RGBA) y Go lo
@@ -107,6 +114,10 @@ static void alProcesar(void *d) {
 	sytuePW *c = d;
 	struct pw_buffer *b = p_pw_stream_dequeue_buffer(c->flujo);
 	if (b == NULL) return;
+	if (b->buffer == NULL || b->buffer->n_datas == 0 || b->buffer->datas[0].chunk == NULL) {
+		p_pw_stream_queue_buffer(c->flujo, b);
+		return;
+	}
 	struct spa_data *sd = &b->buffer->datas[0];
 	int w = c->formato.size.width, h = c->formato.size.height;
 	int paso = sd->chunk->stride ? sd->chunk->stride : w * 4;
@@ -158,9 +169,22 @@ static sytuePW *sytuePWAbrir(int fd, uint32_t nodo) {
 	if (c->ctx == NULL) goto mal;
 	p_pw_thread_loop_start(c->bucle);
 	p_pw_thread_loop_lock(c->bucle);
-	c->core = fd >= 0 ? p_pw_context_connect_fd(c->ctx, fcntl(fd, F_DUPFD_CLOEXEC, 3), NULL, 0)
-	                  : p_pw_context_connect(c->ctx, NULL, 0);
-	if (c->core == NULL) { p_pw_thread_loop_unlock(c->bucle); goto mal; }
+	if (fd >= 0) {
+		int dupfd = fcntl(fd, F_DUPFD_CLOEXEC, 3);
+		if (dupfd < 0) {
+			p_pw_thread_loop_unlock(c->bucle);
+			goto mal;
+		}
+		c->core = p_pw_context_connect_fd(c->ctx, dupfd, NULL, 0);
+		if (c->core == NULL) {
+			close(dupfd);
+			p_pw_thread_loop_unlock(c->bucle);
+			goto mal;
+		}
+	} else {
+		c->core = p_pw_context_connect(c->ctx, NULL, 0);
+		if (c->core == NULL) { p_pw_thread_loop_unlock(c->bucle); goto mal; }
+	}
 	c->flujo = p_pw_stream_new(c->core, "Sytue Rooms",
 		p_pw_properties_new(PW_KEY_MEDIA_TYPE, "Video", PW_KEY_MEDIA_CATEGORY, "Capture",
 			PW_KEY_MEDIA_ROLE, "Screen", PW_KEY_NODE_NAME, "sytue-rooms-pantalla", NULL));

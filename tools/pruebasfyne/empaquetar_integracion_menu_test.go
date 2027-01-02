@@ -64,6 +64,7 @@ func empaquetarEntradaDeLaCLI(t *testing.T, ruta, ejecutable, id string) {
 //
 // VISTO EN ROJO (24-12-2026) sin las comillas del enlace y sin quitar la línea `Keywords=fyne;`.
 func TestElMenuDeLinuxDeCadaApp(t *testing.T) {
+	t.Parallel()
 	d := empaquetarDirs(t)
 	catalogos, _ := filepath.Glob(filepath.Join(d.raiz, "apps", "nucleo", "i18n", "locales", "*.json"))
 	if len(catalogos) != 26 {
@@ -117,8 +118,11 @@ func TestElMenuDeLinuxDeCadaApp(t *testing.T) {
 						t.Fatalf("la acción %q no tiene su grupo: %q", a, e.orden)
 					}
 					g := e.grupos[e.orden[i+1]]
-					if g["Name"] == "" || g["Name"] != g["Name[en]"] || g["Name[es]"] == g["Name"] || len(g) != 2+len(catalogos) {
+					if g["Name"] == "" || g["Name"] != g["Name[en]"] || g["Name[es]"] == g["Name"] || len(g) != 3+len(catalogos) {
 						t.Errorf("la acción %q no está en todos los idiomas: %v", a, g)
+					}
+					if g["Icon"] == "" || g["Icon"] != p["Icon"] {
+						t.Errorf("la acción %q perdió el icono del lanzador", a)
 					}
 					enlaces = append(enlaces, strings.TrimSuffix(strings.TrimPrefix(g["Exec"], `sytue-prueba "`+esquema+":"), `"`))
 				}
@@ -155,6 +159,7 @@ func TestElMenuDeLinuxDeCadaApp(t *testing.T) {
 // VISTO EN ROJO (24-12-2026) pasando `$*` en el guion, sin borrar los de antes por su marca y
 // sin quitar la búsqueda.
 func TestElBotonDerechoDelGestorDeFicherosEnLinux(t *testing.T) {
+	t.Parallel()
 	d := empaquetarDirs(t)
 	tmp := t.TempDir()
 	b := filepath.Join(tmp, "sytue-prueba")

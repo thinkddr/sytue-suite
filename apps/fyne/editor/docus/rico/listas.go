@@ -47,7 +47,7 @@ func RotuloDeLista(n int, estilo string) string { return numeracion.Rotulo(n, es
 // subirA es el ancestro de n —él incluido— con una de esas etiquetas, o nil.
 func subirA(n *html.Node, etiquetas ...atom.Atom) *html.Node {
 	for ; n != nil && n.DataAtom != atom.Body; n = n.Parent {
-		if n.Namespace == "" && slices.Contains(etiquetas, n.DataAtom) {
+		if n.Namespace == "" && slices.Contains(etiquetas, n.DataAtom) && !esProtegida(n) { // no es de las que escribe el editor
 			return n
 		}
 	}
@@ -116,15 +116,8 @@ func (d *Documento) listaElegida(bloques []Bloque, desde, hasta int) *html.Node 
 		return nil
 	}
 	if li := bloques[desde].elementoDeLista(); li != nil {
-		l := li.Parent
-		if tieneAtributo(l, "data-checklist") {
-			quitarAtributo(l, "data-checklist")
-			for h := l.FirstChild; h != nil; h = h.NextSibling {
-				quitarAtributo(h, "data-checked")
-			}
-		}
-		l.Data, l.DataAtom = "ol", atom.Ol
-		return l
+		ponerClase(li.Parent, Numerada)
+		return li.Parent
 	}
 	var ps []*html.Node
 	for i := desde; i <= hasta; i++ {

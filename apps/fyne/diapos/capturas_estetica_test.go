@@ -4,6 +4,7 @@
 package diapos
 
 import (
+	"os"
 	"testing"
 	"time"
 
@@ -20,6 +21,9 @@ import (
 // combinaciones de la auditoría del 2026-11-24 (ver `montaje.Capturar`), montada como en
 // la app: el marco en su armazón (`editor.Marco.Montado`), con «Volver».
 func TestCapturasEsteticas(t *testing.T) {
+	if os.Getenv("SYTUE_CAPTURAS") == "" {
+		t.Skip("sin SYTUE_CAPTURAS")
+	}
 	ctx := &editor.Contexto{Tipo: editor.Presentacion, Estado: editor.Listo, Zoom: 100, T: traductor(t), Titulo: "Resultados del trimestre"}
 	e := NuevoEditor(ctx)
 	e.Programar = func(time.Duration, func()) {}

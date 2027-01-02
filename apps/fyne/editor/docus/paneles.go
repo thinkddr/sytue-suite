@@ -157,8 +157,24 @@ func (f *Folio) IrACoincidencia(i int) {
 	f.pag.Refresh()
 }
 
+// desplazarA mueve el desplazamiento de la página y avisa a OnScrolled (que ScrollToOffset
+// no llama), para repintar la ventana visible y actualizar el número de página.
+func (f *Folio) desplazarA(pos fyne.Position) {
+	if f.scroll == nil {
+		return
+	}
+	antes := f.scroll.Offset
+	f.scroll.ScrollToOffset(pos)
+	if f.scroll.Offset != antes && f.scroll.OnScrolled != nil {
+		f.scroll.OnScrolled(f.scroll.Offset)
+	}
+}
+
 // llevarAVista desplaza la página para que q quede a la vista, hacia el centro.
 func (f *Folio) llevarAVista(q punto) {
+	if f.caja != nil || f.scroll == nil {
+		return
+	}
 	_, y, alto, ok := f.caretEnMaqueta(q)
 	if !ok {
 		return
@@ -168,7 +184,7 @@ func (f *Folio) llevarAVista(q punto) {
 	vista := f.scroll.Size().Height
 	destino := oy + y*z + alto*z/2 - vista/2 // `block: 'center'`
 	tope := max(f.pag.MinSize().Height-vista, 0)
-	f.scroll.ScrollToOffset(fyne.NewPos(f.scroll.Offset.X, min(max(destino, 0), tope)))
+	f.desplazarA(fyne.NewPos(f.scroll.Offset.X, min(max(destino, 0), tope)))
 }
 
 // Reemplazar cambia la coincidencia activa por `por`, y la siguiente pasa a ser la
@@ -394,7 +410,7 @@ func panelesDe(f *Folio, t func(string, i18n.Vars) string, loc i18n.Locale) func
 			return f.PanelRevision(t, loc)
 		case editor.PanelAccesibilidad:
 			return f.PanelAccesibilidad()
-		case editor.SinPanel, editor.PanelComentarios, editor.PanelIA:
+		case editor.SinPanel, editor.PanelComentarios, editor.PanelActividad, editor.PanelIA:
 		}
 		return nil
 	}

@@ -11,7 +11,7 @@
 // lectura: aquí no se cachea nada, así que revocar corta en el acto.
 //
 // ponytail: Sytue Docs (Calcus) conserva su copia anterior en
-// services/docs/internal/connectors/bases.go, atada a su `Result` y a sus límites; pasarla
+// platform/pkg/connectors/bases.go, atada a su `Result` y a sus límites; pasarla
 // aquí es quitar esa función y adaptar su test.
 package basesconn
 

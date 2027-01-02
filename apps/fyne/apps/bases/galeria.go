@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	_ "image/jpeg" // las miniaturas que sirve el servicio son JPEG
+	"maps"
 	"slices"
 	"strings"
 
@@ -114,7 +115,18 @@ func (p *Pantalla) tarjetaDeGaleria(v tema.Variante, r api.BasesRecord, que loDe
 	// El borde va ENCIMA: el `hover` del botón no lo tapa.
 	borde := canvas.NewRectangle(color.NRGBA{})
 	borde.CornerRadius, borde.StrokeWidth, borde.StrokeColor = tema.RadioLG, tema.Borde, tema.Color("border", v)
-	return container.NewStack(fondo, boton, borde)
+	return container.NewStack(fondo, container.New(ui.Pila{}, boton, p.pieDeGaleria(v, r, nombre)), borde)
+}
+
+// pieDeGaleria es lo que queda fuera del botón de la tarjeta (`px-3 pb-2`): quién más está en
+// el registro y, a la derecha, sus comentarios.
+func (p *Pantalla) pieDeGaleria(v tema.Variante, r api.BasesRecord, nombre string) fyne.CanvasObject {
+	fila := []fyne.CanvasObject{p.botonComentar(r, nombre)}
+	if quienes := p.enTarjeta(p.abierta, r.ID); len(quienes) > 0 {
+		fila = append([]fyne.CanvasObject{etiquetaPresentes(p.t("rt.inCell", i18n.Vars{"names": strings.Join(quienes, ", ")}), v)}, fila...)
+	}
+	return container.New(ui.Margen{Izq: margenGaleria, Der: margenGaleria, Abj: tema.Espacio(2)},
+		container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: len(fila) - 1}, fila...))
 }
 
 // portadaDeTarjeta es la miniatura a `aspect-[4/3] object-cover`, o el hueco
@@ -131,6 +143,9 @@ func (p *Pantalla) portadaDeTarjeta(v tema.Variante, r api.BasesRecord, ancho fl
 				if p.abierta.portadas.recortadas == nil {
 					p.abierta.portadas.recortadas = map[portadaRecortada]image.Image{}
 				}
+				// Todas las tarjetas miden lo mismo: las de otro ancho son de antes de mover el
+				// borde de la ventana, y se quedaban una por cada píxel recorrido.
+				maps.DeleteFunc(p.abierta.portadas.recortadas, func(k portadaRecortada, _ image.Image) bool { return k.ancho != ancho })
 				rec = ui.RecorteRedondeadoArriba(img, tam.Width, tam.Height, tema.RadioLG)
 				p.abierta.portadas.recortadas[clave] = rec
 			}

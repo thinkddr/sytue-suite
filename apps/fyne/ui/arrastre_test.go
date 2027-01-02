@@ -86,6 +86,45 @@ func TestElAsaCancelaSinGuardarYRevalidaAntesDeSoltar(t *testing.T) {
 	}
 }
 
+// TestSoltarElRatonLejosDelAsaMueve: el driver de escritorio, al soltar el botón, le quita el foco
+// a lo que no está debajo del puntero y DESPUÉS avisa con DragEnd. Perder el foco por otra cosa
+// —un diálogo, otra ventana— sí deja el gesto.
+//
+// VISTO EN ROJO (2026-12-27, en la ventana de verdad): el asa se cancelaba al perder el foco, así
+// que con el ratón no se ha podido mover nunca nada con ella.
+func TestSoltarElRatonLejosDelAsaMueve(t *testing.T) {
+	var despues []func()
+	t.Cleanup(TrasSoltarDePrueba(func(f func()) { despues = append(despues, f) }))
+	acabarEvento := func() {
+		for _, f := range despues {
+			f()
+		}
+		despues = nil
+	}
+	asa := NuevaAsaArrastre("Mover")
+	w := test.NewWindow(asa)
+	t.Cleanup(w.Close)
+	guardados, cancelados := 0, 0
+	asa.AlSoltar = func(fyne.Position) { guardados++ }
+	asa.AlCancelar = func() { cancelados++ }
+	e := &fyne.DragEvent{AbsolutePosition: fyne.NewPos(40, 50), Dragged: fyne.NewDelta(0, 10)}
+	asa.Dragged(e)
+	w.Canvas().Unfocus()
+	asa.DragEnd()
+	acabarEvento()
+	if guardados != 1 || cancelados != 0 {
+		t.Fatalf("al soltar lejos: guardados=%d cancelados=%d", guardados, cancelados)
+	}
+	asa.Dragged(e)
+	w.Canvas().Unfocus()
+	acabarEvento()
+	asa.Dragged(e)
+	asa.DragEnd()
+	if guardados != 1 || cancelados != 1 {
+		t.Fatalf("al perder el foco a medias: guardados=%d cancelados=%d", guardados, cancelados)
+	}
+}
+
 // La ayuda se abre con el foco, y taparía dónde se va a soltar.
 func TestElAsaCierraSuAyudaAlArrastrar(t *testing.T) {
 	asa := NuevaAsaArrastre("Mover")

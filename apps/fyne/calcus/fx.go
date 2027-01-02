@@ -324,6 +324,7 @@ func (c *Lienzo) terminarFx() {
 	}
 	c.fx = nil
 	c.refrescarFx()
+	c.volverALaFormula()
 }
 
 // refrescarFx repinta lo que depende de la edición de fórmula: los marcos de la rejilla,

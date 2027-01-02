@@ -91,6 +91,7 @@ var blanco = [3]uint8{255, 255, 255}
 // La miniatura de un documento es la franja superior de su primera página, con su texto:
 // el encabezado se ve arriba y lo de la página tres no pinta nada.
 func TestMiniaturaDeUnDocumentoEnseñaSuPrimeraPagina(t *testing.T) {
+	t.Parallel()
 	img := miniaturaDe(t, KindDocument, `<h1>Informe trimestral</h1><p>Ventas y gastos del trimestre.</p>`)
 	if b := img.Bounds(); b.Dx() != MiniaturaAncho || b.Dy() != miniaturaAltoDocumento {
 		t.Fatalf("tamaño %v, se esperaba %d×%d", b.Size(), MiniaturaAncho, miniaturaAltoDocumento)
@@ -110,6 +111,7 @@ func TestMiniaturaDeUnDocumentoEnseñaSuPrimeraPagina(t *testing.T) {
 // La de una hoja es su rejilla: cabeceras de columna y fila, el relleno de una celda y
 // su texto en su sitio, empezando en A1 aunque el contenido empiece más abajo.
 func TestMiniaturaDeUnaHojaEsSuRejilla(t *testing.T) {
+	t.Parallel()
 	modelo := map[string]any{"active": 0, "sheets": []map[string]any{{
 		"name":   "Hoja1",
 		"cells":  map[string]string{"B2": "<b>Total</b>", "C3": "=2+3"},
@@ -151,6 +153,7 @@ func TestMiniaturaDeUnaHojaEsSuRejilla(t *testing.T) {
 // color, las imágenes embebidas y el texto (también el griego, que la letra de la marca
 // no trae y pone la de reserva).
 func TestMiniaturaDeUnaPresentacionEsSuPrimeraDiapositiva(t *testing.T) {
+	t.Parallel()
 	modelo := map[string]any{"theme": "carbon", "slides": []map[string]any{
 		{"id": "a", "boxes": []map[string]any{
 			{"id": "t", "x": 5, "y": 5, "w": 90, "h": 30, "kind": "text", "html": "<h1>Καλημέρα κόσμε</h1>"},
@@ -182,6 +185,7 @@ func TestMiniaturaDeUnaPresentacionEsSuPrimeraDiapositiva(t *testing.T) {
 // Una imagen que declara cincuenta mil por cincuenta mil píxeles no se decodifica: la
 // caja sale como marcador y el servidor no reserva 10 GB.
 func TestMiniaturaNoDecodificaUnaImagenDescomunal(t *testing.T) {
+	t.Parallel()
 	var b bytes.Buffer
 	if err := png.Encode(&b, image.NewGray(image.Rect(0, 0, 1, 1))); err != nil {
 		t.Fatal(err)
@@ -201,6 +205,7 @@ func TestMiniaturaNoDecodificaUnaImagenDescomunal(t *testing.T) {
 // se comparten entre llamadas; una cara de opentype no admite uso concurrente, así que
 // dos hojas o diapositivas a la vez no pueden pisarse el búfer del glifo (con -race).
 func TestMiniaturasALaVezNoSePisanLaLetra(t *testing.T) {
+	t.Parallel()
 	hoja := estadoCon(t, KindSpreadsheet, jsonMini(t, map[string]any{"active": 0, "sheets": []map[string]any{{
 		"name": "Hoja1", "cells": map[string]string{"A1": "Presupuesto mensual", "B2": "1234,5"},
 	}}}))
@@ -243,6 +248,7 @@ func TestMiniaturasALaVezNoSePisanLaLetra(t *testing.T) {
 }
 
 func TestMiniaturaEsDeterministaYRechazaOtrosTipos(t *testing.T) {
+	t.Parallel()
 	st := estadoCon(t, KindDocument, `<p>Hola</p>`)
 	a, err := Miniatura(KindDocument, st)
 	if err != nil {
@@ -260,6 +266,7 @@ func TestMiniaturaEsDeterministaYRechazaOtrosTipos(t *testing.T) {
 // Crear con contenido (una plantilla, una importación) programa la miniatura; crear un
 // documento vacío, no: no hay nada que dibujar y la portada pinta el glifo.
 func TestCrearConContenidoProgramaLaMiniatura(t *testing.T) {
+	t.Parallel()
 	svc := NewService(&fakeStore{})
 	var docs []string
 	svc.AlGuardar = func(_ context.Context, id string) { docs = append(docs, id) }

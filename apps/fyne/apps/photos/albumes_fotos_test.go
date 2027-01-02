@@ -27,7 +27,7 @@ func TestBuscarOrdenarYFijarAlbumes(t *testing.T) {
 	a.alb.lista = []api.Album{{ID: "a", Title: "Ávila"}, {ID: "b", Title: "Boda"}, {ID: "c", Title: "Cabo de Gata"}}
 	a.alb.cargando = false
 	a.pintar()
-	ver := func() []string { ts, _, _ := recorrerAlbumes(a.scroll.Content); return ts }
+	ver := func() []string { ts, _ := recorrerAlbumes(a.scroll.Content); return ts }
 	a.alternarFijado("c")
 	if got := ver(); len(got) != 3 || got[0] != "Cabo de Gata" {
 		t.Fatalf("con «Cabo de Gata» fijado se ven %q", got)
@@ -162,6 +162,45 @@ func TestPararUnaSubida(t *testing.T) {
 	a.subidaAcabada(encargoSubida{}, s, res, nil)
 	if quiero := a.v.T.T("gallery.uploadStopped", i18n.Vars{"done": 1, "total": 3}); !slices.Contains(titulos(a), quiero) {
 		t.Fatalf("avisos %q; quiero %q", titulos(a), quiero)
+	}
+}
+
+// TestSoltarMasDuranteUnaSubidaEspera: lo que se suelta con una tanda en marcha sube cuando
+// acaba, como en la web. Antes se perdía sin decirlo. Y «Parar» también para lo que espera:
+// lo cuenta entre lo que falta y borra sus temporales.
+//
+// VISTO EN ROJO (2026-12-28): sin `siguienteTanda` al acabar, b.jpg no sube nunca; sin
+// `vaciarCola` en pararSubida, el aviso dice «1 de 3» y el temporal se queda.
+func TestSoltarMasDuranteUnaSubidaEspera(t *testing.T) {
+	d := &driveFalso{}
+	a := appConCopia(t, nuevaGaleria(t), d)
+	a.Arrancar()
+	dir := t.TempDir()
+	una, otra := filepath.Join(dir, "a.jpg"), filepath.Join(dir, "b.jpg")
+	for _, r := range []string{una, otra} {
+		if err := os.WriteFile(r, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// `alAcabar` corre con la primera todavía en marcha.
+	a.subirA(encargoSubida{rutas: []string{una}, alAcabar: func() { a.subir([]string{otra}) }})
+	esperar(t, "la segunda tanda no sube", func() bool {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		return a.sub == nil && d.subidos["a.jpg"] == "x" && d.subidos["b.jpg"] == "x"
+	})
+
+	s, limpia := &subidaEnCurso{total: 3}, false
+	a.sub = s
+	a.subirA(encargoSubida{rutas: []string{otra}, alAcabar: func() { limpia = true }})
+	if limpia || len(a.enCola) != 1 {
+		t.Fatalf("no espera: %d en cola", len(a.enCola))
+	}
+	a.pararSubida()
+	s.hechas, a.sub = 1, nil
+	a.subidaAcabada(encargoSubida{}, s, resultadoSubida{}, nil)
+	if quiero := a.v.T.T("gallery.uploadStopped", i18n.Vars{"done": 1, "total": 4}); !limpia || len(a.enCola) != 0 || !slices.Contains(titulos(a), quiero) {
+		t.Fatalf("parada: %d en cola, temporal borrado %v, avisos %q", len(a.enCola), limpia, titulos(a))
 	}
 }
 

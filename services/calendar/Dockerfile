@@ -23,7 +23,7 @@ COPY . .
 
 # Compila el binario estatico del servicio (CGO desactivado -> distroless/static).
 ARG VERSION=dev
-RUN CGO_ENABLED=0 GOOS=linux \
+RUN --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=linux \
     go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" \
         -o /out/calendar ./services/calendar/cmd/calendar
 

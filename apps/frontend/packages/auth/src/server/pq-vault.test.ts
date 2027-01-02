@@ -55,6 +55,49 @@ describe('rutaBovedaPq', () => {
     });
   });
 
+  // La mitad de la sesión con la que cada equipo recuerda la bóveda abierta (ADR 0098).
+  test('bootstrap da un sello propio de la sesión, la persona y el producto', async () => {
+    const pedir = async (
+      cambios: { generation?: string; id?: string; tenant?: string },
+      product: 'drive' | 'mail' = 'drive',
+      mas: Record<string, string> = { SYTUE_SESSION_SECRET: 's'.repeat(32) },
+    ): Promise<string | undefined> => {
+      const handler = rutaBovedaPq({
+        bff: fakeBff({
+          ...session,
+          user: { id: cambios.id ?? 'sub-alice', tenant: cambios.tenant ?? 'acme' },
+          ...(cambios.generation === undefined ? {} : { generation: cambios.generation }),
+        } as never),
+        env: { ...env, ...mas },
+        product,
+      });
+      const req = new Request('https://drive.sytue.eu/api/pq-vault/bootstrap');
+      const res = await handler({
+        request: req,
+        url: new URL(req.url),
+        params: { ruta: 'bootstrap' },
+        cookies: {} as never,
+      } as never);
+      return ((await res.json()) as { session_seal?: string }).session_seal;
+    };
+    const generation = 'a'.repeat(64);
+    const sello = await pedir({ generation });
+    expect(sello).toMatch(/^[A-Za-z0-9+/]{43}=$/u);
+    // La misma sesión da siempre el mismo: refrescar los tokens no hace olvidar nada.
+    expect(await pedir({ generation })).toBe(sello!);
+    const otros = [
+      await pedir({ generation: 'b'.repeat(64) }),
+      await pedir({ generation, id: 'sub-bob' }),
+      await pedir({ generation, tenant: 'otra' }),
+      await pedir({ generation }, 'mail'),
+      await pedir({ generation }, 'drive', { SYTUE_SESSION_SECRET: 't'.repeat(32) }),
+    ];
+    expect(new Set([sello, ...otros]).size).toBe(6);
+    // Una sesión de antes, sin generación, o un BFF sin secreto: no hay sello.
+    expect(await pedir({})).toBeUndefined();
+    expect(await pedir({ generation }, 'drive', {})).toBeUndefined();
+  });
+
   test('bootstrap respeta SYTUE_CIFRADO_E2E=desactivado', async () => {
     const handler = rutaBovedaPq({
       bff: fakeBff(session),

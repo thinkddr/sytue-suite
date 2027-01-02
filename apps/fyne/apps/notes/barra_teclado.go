@@ -44,17 +44,27 @@ func (z *zonaEdicion) vigilarTeclado() {
 	}
 	parar := make(chan struct{})
 	z.pararTeclado = parar
+	medir := ui.AltoTeclado // se lee aquí, en el hilo de la interfaz
 	go func() {
 		reloj := time.NewTicker(intervaloTeclado)
 		defer reloj.Stop()
+		ultimo := float32(-1)
 		for {
 			select {
 			case <-parar:
 				return
 			case <-reloj.C:
 			}
-			alto := ui.AltoTeclado(c)
-			fyne.Do(func() { z.e.ponerTeclado(alto) })
+			alto := medir(c)
+			if alto == ultimo {
+				continue // sin cambios no se despierta al hilo de la interfaz, diez veces por segundo
+			}
+			ultimo = alto
+			fyne.Do(func() {
+				if z.pararTeclado == parar { // si no, ha llegado tarde: ya no se escribe
+					z.e.ponerTeclado(alto)
+				}
+			})
 		}
 	}()
 }
@@ -76,6 +86,9 @@ func (e *EditorNota) ponerTeclado(alto float32) {
 	e.tecladoAlto = alto
 	e.Refresh()
 	llamar0(e.AlCrecer)
+	if alto > 0 {
+		e.seguirCursor() // que no se quede debajo del teclado
+	}
 }
 
 // tapaTeclado es lo que el teclado pisa del portal: su alto menos lo que queda de

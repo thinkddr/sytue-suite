@@ -1,17 +1,20 @@
 Ihre Videos und Ihre Livestreams, auf Abruf und in Echtzeit, ohne Europa zu verlassen.
 
-• Ein Video hochladen, und es wird in mehreren Qualitäten für jeden Bildschirm umgewandelt.
-• Live gehen aus einer Sendesoftware, aus dem Browser oder aus der App.
+• Videos hochladen, Transkodierstufen wählen und in 8 Formate umwandeln.
+• Live gehen aus Sendesoftware, Browser oder App — oder offline aufnehmen und zuschneiden.
 • Vier Sichtbarkeitsstufen: öffentlich, ungelistet, Organisation oder bestimmte Personen.
-• Live-Chat und Kommentare, mit einfacher Moderation durch die veröffentlichende Person.
-• Videos bis 8 GiB hochladen; das Original bleibt erhalten.
-• Livestreaming aus einer Sendesoftware über RTMP, mit einem Streamschlüssel pro Person.
-• Live aus dem Browser oder der App: Kamera und Mikrofon. Bildschirmfreigabe in unterstützten Browsern, Desktopsystemen und Android; nicht in der iOS/iPadOS-App verfügbar.
-• Aufzeichnungen von Livestreams werden automatisch zu Videos auf Abruf.
-• Eine öffentliche Startseite und ein Kanal pro Organisation, indexierbar.
+• Kapitel, Untertitel, zeitgestempelte Notizen, Live-Chat und moderierte Kommentare.
+• Videos bis 8 GiB mit Warteschlange und Fortschritt hochladen, Transkodierstufen samt Speicherabschätzung wählen und das Original behalten.
+• Original herunterladen oder Videos in MP4, WebM, MOV, MKV, GIF, MP3, M4A oder Opus umwandeln.
+• Kapitel auf der Zeitleiste, anklickbare Zeitstempel, Bild-für-Bild-Fortschaltung, Abschnittsschleife, Einzelbild speichern/kopieren und ab Zeitstempel teilen.
+• Livestreaming aus Sendesoftware über RTMP mit persönlichem Stream-Schlüssel, der jederzeit erneuert werden kann.
+• Aus Browser oder App mit Kamera-/Mikrofonwahl und Pegelanzeige live gehen — oder ohne Livestream aufnehmen und vor dem Veröffentlichen schneiden.
+• Bildschirmfreigabe in unterstützten Browsern, auf Desktop-Systemen und unter Android; Live-Aufnahmen werden automatisch zu Videos auf Abruf.
+• Öffentliche Startseite und indexierbarer Kanal pro Organisation.
 • Ungelistete Links, Videos nur für die Organisation oder Zugriff für bestimmte Personen per @Benutzername.
-• Live-Chat und Kommentare in Threads, moderiert von der veröffentlichenden Person und der Organisationsverwaltung.
-• Der Speicher zählt zu Ihrem Kontingent in Sytue Drive; alles in der Europäischen Union.
-• „In Cast hochladen“ aus Sytue Drive: Eine Kopie des Videos geht an Cast, die Datei bleibt in Drive.
+• Live-Chat und zeitgestempelte Kommentarstränge (durchsuch- und sortierbar), moderiert von der veröffentlichenden Person und der Organisationsadministration.
+• Persönliche Bibliothek: Weiterschauen, „Später ansehen“-Liste, private Notizen mit Zeitstempel, Kapiteleditor und Stapelverwaltung.
+• Speicherplatz zählt zum Kontingent von Sytue Drive; alles in der Europäischen Union.
+• „Zu Cast hochladen“ aus Sytue Drive: eine Kopie des Videos geht an Cast und die Datei bleibt in Drive.
 
 Verschlüsselt bei der Übertragung (TLS 1.3). Die Infrastruktur von Sytue befindet sich in der EU. Der Standort externer Dienste hängt von ihrem Anbieter ab.

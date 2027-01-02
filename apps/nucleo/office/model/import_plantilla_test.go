@@ -15,6 +15,7 @@ import (
 // como plantilla (abrirla crea un documento nuevo), tanto por la extensión como por lo
 // que declara el paquete cuando viene renombrado. Y un documento normal NO es plantilla.
 func TestPlantillasDeOficinaIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	casos := []struct {
 		kind   Kind
 		format BlobFormat
@@ -77,6 +78,7 @@ func TestPlantillasDeOficinaIdaYVuelta(t *testing.T) {
 }
 
 func TestComoPlantillaRechazaLoQueNoTiene(t *testing.T) {
+	t.Parallel()
 	if _, _, _, err := ComoPlantilla(KindDocument, FormatPDF, []byte("x")); !errors.Is(err, ErrInvalidFormat) {
 		t.Fatalf("PDF: %v", err)
 	}
@@ -91,6 +93,7 @@ func TestComoPlantillaRechazaLoQueNoTiene(t *testing.T) {
 }
 
 func TestEsPlantillaDeOficinaPorExtension(t *testing.T) {
+	t.Parallel()
 	for _, n := range []string{"a.dotx", "A.XLTX", "x.potm", "y.ott", "y.ots", "y.otp"} {
 		if !esPlantillaDeOficina(n, nil) {
 			t.Errorf("%s debería ser plantilla", n)

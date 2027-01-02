@@ -16,6 +16,7 @@ func logoDePrueba(hash string, ancho, alto int) *LogoMarca {
 // El logo va con la marca a la cabecera de un documento: una vez, sin tocar el texto, se
 // cambia cuando cambia su versión y se va con cualquier otro tema.
 func TestLogoDeMarcaEnDocumento(t *testing.T) {
+	t.Parallel()
 	marca := marcaDePrueba().Tema().ConLogo(logoDePrueba("aaaa", 200, 50))
 	if marca.LogoHash != "aaaa" {
 		t.Fatalf("la versión del logo no viaja en el tema: %+v", marca)
@@ -79,6 +80,7 @@ func TestLogoDeMarcaEnDocumento(t *testing.T) {
 }
 
 func TestLogoDeMarcaEnPresentacionYHoja(t *testing.T) {
+	t.Parallel()
 	const pres = `{"slides":[{"id":"s1","boxes":[{"id":"t","x":1,"y":2,"w":3,"h":4,"html":"<h1>Hola</h1>"}]},{"id":"s2","boxes":[]}]}`
 	marca := marcaDePrueba().Tema().ConLogo(logoDePrueba("aaaa", 160, 90))
 	out, err := AplicarTema(KindPresentation, pres, marca)
@@ -136,6 +138,7 @@ func TestLogoDeMarcaEnPresentacionYHoja(t *testing.T) {
 // El diff de «Actualizar a la marca vigente» nombra el logo cuando es lo que cambia, y no
 // descuadra el resto (el párrafo del logo desplaza los nodos del documento).
 func TestPreviaConLogo(t *testing.T) {
+	t.Parallel()
 	sin := marcaDePrueba().Tema()
 	con := sin.ConLogo(logoDePrueba("aaaa", 100, 50))
 	for _, c := range []struct {

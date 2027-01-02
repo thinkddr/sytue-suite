@@ -63,6 +63,7 @@ func cookieNamed(cookies []*http.Cookie, name string) *http.Cookie {
 }
 
 func TestPlatformAdminExigeSegundoFactorEnAuthorize(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	u := l.mkUser(t, "global@id.test", "")
 
@@ -115,6 +116,7 @@ func TestPlatformAdminExigeSegundoFactorEnAuthorize(t *testing.T) {
 // NO administra una empresa: exigirle step-up MFA en cada authorize la metía en
 // un bucle de redirecciones infinito (ADR 0038).
 func TestCuentaPersonalNoExigeSegundoFactorEnAuthorize(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{
 		Slug: domain.PersonalSlug("consumidor@personal.test"), Name: "consumidor@personal.test", Kind: domain.OrgKindPersonal,

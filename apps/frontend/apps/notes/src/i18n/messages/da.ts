@@ -6,6 +6,10 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const da: AppCatalog<typeof en> = {
+  'notebook.review': 'Oversigt over notesbog',
+  'notebook.titles': 'Dublerede titler',
+  'notebook.bodies': 'Dubleret tekst',
+  'notebook.untagged': 'Uden mærker',
   'tasks.title': 'Opgaver',
   'tasks.cancelled': 'Annullerede',
   'tasks.empty.open': 'Ingen ventende opgaver',
@@ -141,7 +145,7 @@ export const da: AppCatalog<typeof en> = {
   'notebook.title': 'Navn',
   'layout.label': 'Layout',
   'layout.tree': 'Træ',
-  'layout.tree.hint': 'Noter som træ til venstre, noten til højre. Standard.',
+  'layout.tree.hint': 'Noter som træ til venstre, noten til højre.',
   'tree.rename': 'Omdøb',
   'tree.newInside': 'Ny note indeni',
   'tree.unnest': 'Flyt ud af sin forælder',

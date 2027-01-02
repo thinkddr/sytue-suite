@@ -7,9 +7,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"math"
-	"regexp"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/fyne/editor/dibujo"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // # Copiar, cortar, pegar y duplicar cajas
@@ -138,7 +140,7 @@ func cajaRecortada(b json.RawMessage) (Caja, bool) {
 var (
 	trazadosConector = map[string]bool{"straight": true, "elbow": true, "curved": true}
 	ladosConector    = map[string]bool{"top": true, "right": true, "bottom": true, "left": true}
-	reHex            = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+	reHex            = expresion.Perezosa(`^#[0-9a-fA-F]{6}$`)
 )
 
 // sanearConectores es `sanitizeConnectors`: trazado con reserva a 'straight', extremos
@@ -174,9 +176,9 @@ func sanearConectores(crudo json.RawMessage, ids map[string]bool) []Conector {
 			c.Trazo = s
 		}
 		if n, ok := o["strokeWidth"].(float64); ok && n > 0 {
-			c.Grosor = puntero(acotar(n, grosorMin, grosorMax))
+			c.Grosor = puntero(dibujo.GrosorDe(&n, 0))
 		}
-		if d, _ := o["dash"].(string); rayas[d] != nil {
+		if d, _ := o["dash"].(string); dibujo.RayasDe(d, 1) != "" {
 			c.Raya = d
 		}
 		fuera = append(fuera, c)

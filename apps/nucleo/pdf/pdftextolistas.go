@@ -362,7 +362,12 @@ func (c *compositor) sangriaDeLista(ini, fin int, primero, resto float64) (float
 		return primero, primero
 	case que != "" && !era && c.nuevo[ini+largo-1] == '\t':
 		primero = min(primero, resto)
-		return primero, primero + emDeLista*c.b.em*c.escala
+		em := c.b.em * c.escala
+		sangria := emDeLista * em
+		if c.celda && c.cabe > 0 && c.cabe-primero-sangria < 2.5*em {
+			sangria = max(0.9*em, min(sangria, (c.cabe-primero)*0.35))
+		}
+		return primero, primero + sangria
 	}
 	return primero, resto
 }

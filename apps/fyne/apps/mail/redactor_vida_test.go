@@ -166,12 +166,15 @@ func TestLimpiezaProgramadaNoAdoptaLaSiguienteSesion(t *testing.T) {
 
 func TestGuardarUnRedactorCerradoNoCierraElSiguiente(t *testing.T) {
 	s := servicioConTodas()
-	b, _, _ := buzonConVentana(t, s, fyne.NewSize(1280, 744))
+	// Con dónde dejar la copia, que es cuando se cierra sin esperar al servicio.
+	b, _ := buzonConCopia(t, s, almacenDePrueba(t))
 	b.abrirRedactor(Borrador{Asunto: "Primer borrador"})
 	anterior := b.redaccion
 	var guardar func()
+	lanzar := b.Lanzar
 	b.Lanzar = func(f func()) { guardar = f }
 	b.guardarBorrador(anterior, false, true)
+	b.Lanzar = lanzar // el segundo redactor pide sus plantillas
 	b.cerrarGuardando(anterior)
 	b.abrirRedactor(Borrador{Asunto: "Segundo borrador"})
 	actual := b.redaccion

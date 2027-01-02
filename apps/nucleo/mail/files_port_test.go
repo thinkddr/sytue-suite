@@ -24,6 +24,7 @@ type stoppedFileScope struct {
 
 func (f stoppedFileScope) Prepare(context.Context) error { return f.err }
 func TestPrivateMailUsesExplicitBoundFileCapabilityWithoutManufacturingHTTPGateway(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	cfg := f.repo.cfg
@@ -43,6 +44,7 @@ func TestPrivateMailUsesExplicitBoundFileCapabilityWithoutManufacturingHTTPGatew
 }
 
 func TestPrivateMailFileCapabilityCannotClaimReadyAfterSDKAccessStopped(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	cfg := f.repo.cfg

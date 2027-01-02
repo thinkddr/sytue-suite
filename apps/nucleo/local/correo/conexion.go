@@ -202,7 +202,11 @@ func (b *Buzon) abrirIMAP(ctx context.Context, c Cuenta) (*imapclient.Client, er
 // abrirIMAPCon es abrirIMAP con quien atiende lo que el servidor cuenta sin que se le
 // pregunte (EXISTS, EXPUNGE y FETCH durante IDLE); nil, se descarta.
 func (b *Buzon) abrirIMAPCon(ctx context.Context, c Cuenta, h *imapclient.UnilateralDataHandler) (*imapclient.Client, error) {
-	cred, err := b.credencial(ctx, c)
+	return b.abrirIMAPConSecretos(ctx, b.secretos, c, h)
+}
+
+func (b *Buzon) abrirIMAPConSecretos(ctx context.Context, s Secretos, c Cuenta, h *imapclient.UnilateralDataHandler) (*imapclient.Client, error) {
+	cred, err := credencialCon(ctx, s, b.red, c)
 	if err != nil {
 		return nil, err
 	}
@@ -350,18 +354,72 @@ func errorSMTP(err error) error {
 	return conCausa(ErrSinRed, "", err)
 }
 
+// secretoTemporal sustituye una clave en memoria durante ProbarConSecreto sin escribir
+// en el llavero del sistema hasta confirmar que la conexión funciona.
+type secretoTemporal struct {
+	base         Secretos
+	clave, valor string
+}
+
+func (s secretoTemporal) Guardar(clave, valor string) error {
+	if clave == s.clave {
+		return nil
+	}
+	if s.base != nil {
+		return s.base.Guardar(clave, valor)
+	}
+	return nil
+}
+
+func (s secretoTemporal) Leer(clave string) (string, error) {
+	if clave == s.clave {
+		return s.valor, nil
+	}
+	if s.base != nil {
+		return s.base.Leer(clave)
+	}
+	return "", ErrAcceso
+}
+
+func (s secretoTemporal) Borrar(clave string) error {
+	if clave == s.clave {
+		return nil
+	}
+	if s.base != nil {
+		return s.base.Borrar(clave)
+	}
+	return nil
+}
+
 // Probar comprueba una cuenta antes de darla de alta: entra por IMAP y por SMTP (sin
 // enviar nada).
 func (b *Buzon) Probar(ctx context.Context, c Cuenta) error {
+	return b.probarConSecretos(ctx, b.secretos, c)
+}
+
+// ProbarConSecreto comprueba una cuenta usando `secreto` sin escribirlo todavía en el
+// llavero: si falla la conexión, no quedan secretos huérfanos ni se pisa una cuenta viva.
+func (b *Buzon) ProbarConSecreto(ctx context.Context, c Cuenta, secreto string) error {
+	if err := validar(&c); err != nil {
+		return err
+	}
+	clave := claveContrasena(c.ID)
+	if c.Acceso == AccesoMicrosoft {
+		clave = claveRefresco(c.ID)
+	}
+	return b.probarConSecretos(ctx, secretoTemporal{base: b.secretos, clave: clave, valor: secreto}, c)
+}
+
+func (b *Buzon) probarConSecretos(ctx context.Context, s Secretos, c Cuenta) error {
 	ctx, parar := context.WithTimeout(ctx, PlazoConexion)
 	defer parar()
-	cli, err := b.abrirIMAP(ctx, c)
+	cli, err := b.abrirIMAPConSecretos(ctx, s, c, nil)
 	if err != nil {
 		return err
 	}
 	_ = cli.Logout().Wait()
 	_ = cli.Close()
-	cred, err := b.credencial(ctx, c)
+	cred, err := credencialCon(ctx, s, b.red, c)
 	if err != nil {
 		return err
 	}

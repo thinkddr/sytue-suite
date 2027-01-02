@@ -20,7 +20,9 @@ import (
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
+	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ui/recorrido"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
 
@@ -154,13 +156,35 @@ func correoDePrueba(t *testing.T, s *correoFalso) *correoExterno {
 	ctx, cancel := context.WithCancel(b.ctx)
 	t.Cleanup(cancel)
 	c := &correoExterno{b: b, ctx: ctx, cancelar: cancel, proveedor: "imap", smtpSecurity: "tls", instancia: "fixture", campos: map[string]*ui.Entrada{}}
-	for _, key := range []string{"name", "address", "host", "port", "username", "password", "smtpHost", "smtpPort", "smtpUser", "smtpPassword"} {
-		c.campos[key] = ui.NuevaEntrada("")
-	}
-	c.cuerpo = container.NewVBox()
+	c.crearCampos()
+	c.cuerpo = container.New(ui.Columna{Hueco: tema.Espacio(4)})
 	c.pie = container.NewHBox()
-	c.d = ui.NuevoDialogo("Fixture", c.cuerpo)
+	c.d = ui.NuevoDialogo("Fixture", c.cuerpo).Con(ui.DialogoLG, c.pie)
 	return c
+}
+
+// enCorreo son los objetos de un tipo que hay a la vista en el diálogo, de arriba abajo y
+// con el pie al final. Se busca a fondo: las cuentas van en su caja y el alta, en el
+// asistente, no sueltas en la columna.
+func enCorreo[T fyne.CanvasObject](c *correoExterno) (out []T) {
+	for _, raiz := range []fyne.CanvasObject{c.cuerpo, c.pie} {
+		for _, o := range recorrido.Buscar(raiz, func(o fyne.CanvasObject) bool { _, ok := o.(T); return ok }) {
+			if v, ok := o.(T); ok {
+				out = append(out, v)
+			}
+		}
+	}
+	return out
+}
+
+// botonDelCorreo es el primer botón con ese rótulo, o nil.
+func botonDelCorreo(c *correoExterno, key string) *ui.Boton {
+	for _, b := range enCorreo[*ui.Boton](c) {
+		if b.Texto == c.t(key) {
+			return b
+		}
+	}
+	return nil
 }
 
 func TestExternalConfigurationKeepsExplicitTLSModeAndClearsSecrets(t *testing.T) {
@@ -253,13 +277,9 @@ func TestMailServicesRequireMailAndBlockUnsupportedNotes(t *testing.T) {
 	c := correoDePrueba(t, &correoFalso{})
 	c.proveedor = "gmail"
 	c.cuentas.Providers = []api.ExternalMailProvider{{Provider: "gmail", Available: true, Services: []api.LinkedServiceCapability{{Service: "mail", Available: true}, {Service: "calendar", Available: true}, {Service: "notes", Reason: "workspace_admin_required"}}}}
-	c.pintarServicios()
-	choices := []*ui.Eleccion{}
-	for _, item := range c.cuerpo.Objects {
-		if choice, ok := item.(*ui.Eleccion); ok {
-			choices = append(choices, choice)
-		}
-	}
+	c.asistente, c.paso = true, 1
+	c.pintar()
+	choices := enCorreo[*ui.Eleccion](c)
 	if len(choices) != 3 {
 		t.Fatalf("missing service choices %d", len(choices))
 	}
@@ -527,12 +547,8 @@ func TestAlreadyConnectedFocusesTheExistingAccount(t *testing.T) {
 	if w.Canvas().Focused() != fyne.Focusable(botonDeCuenta(t, c, 0, "externalMail.open")) {
 		t.Fatalf("OAuth repetido: el foco está en %s, no en «Abrir» de la cuenta que ya estaba", enfocado(w))
 	}
-	// Usar la lista responde al foco pendiente.
-	for _, o := range c.pie.Objects {
-		if b, ok := o.(*ui.Boton); ok && b.Texto == c.t("nav.refresh") {
-			b.AlPulsar()
-		}
-	}
+	// Usar la lista responde al foco pendiente. Era con «Actualizar», que la web no tiene.
+	botonDeCuenta(t, c, 1, "externalMail.disconnect").AlPulsar()
 	if c.foco != "" {
 		t.Fatalf("el foco pendiente sobrevive a usar la lista: %q", c.foco)
 	}
@@ -543,17 +559,12 @@ func botonDeCuenta(t *testing.T, c *correoExterno, n int, key string) *ui.Boton 
 	t.Helper()
 	texto := c.t(key)
 	vistos := -1
-	for _, o := range c.cuerpo.Objects {
-		b, ok := o.(*ui.Boton)
-		if !ok {
-			continue
+	for _, b := range enCorreo[*ui.Boton](c) {
+		if b.Texto == texto && vistos == n-1 {
+			return b
 		}
 		if b.Texto == c.t("externalMail.disconnect") {
 			vistos++
-			continue
-		}
-		if b.Texto == texto && vistos == n-1 {
-			return b
 		}
 	}
 	t.Fatalf("no hay «%s» en la cuenta %d", texto, n)
@@ -626,10 +637,8 @@ func TestAuthorizationCanBeCancelledWhileWaitingForTheBrowser(t *testing.T) {
 			}
 			continue
 		}
-		for _, o := range c.pie.Objects {
-			if b, ok := o.(*ui.Boton); ok && b.Texto == c.t("common.cancel") && b.Inerte {
-				t.Fatal("«Cancelar» está inerte mientras se espera al navegador")
-			}
+		if b := botonDelCorreo(c, "common.cancel"); b == nil || b.Inerte {
+			t.Fatal("«Cancelar» no está, o está inerte, mientras se espera al navegador")
 		}
 		pulsarPieCorreo(t, c, "common.cancel")
 		trabajo()
@@ -680,8 +689,8 @@ func TestICloudFormLinksToAppleAccount(t *testing.T) {
 	c.b.Abridor = abridor
 	c.asistente, c.instancia = true, ""
 	enlace := func() *ui.Enlace {
-		for _, o := range c.cuerpo.Objects {
-			if e, ok := o.(*ui.Enlace); ok && e.Texto == c.t("externalMail.icloudLink") {
+		for _, e := range enCorreo[*ui.Enlace](c) {
+			if e.Texto == c.t("externalMail.icloudLink") {
 				return e
 			}
 		}
@@ -739,11 +748,10 @@ func TestICloudIsNamedInTheListAndCloudyInTheSidebar(t *testing.T) {
 	c := correoDePrueba(t, s)
 	c.cuentas = s.cuentas
 	c.pintar()
-	var textos []string
-	for _, o := range c.cuerpo.Objects {
-		if p, ok := o.(*ui.Parrafo); ok {
-			textos = append(textos, p.Texto)
-		}
+	parrafos := enCorreo[*ui.Parrafo](c)
+	textos := make([]string, 0, len(parrafos))
+	for _, p := range parrafos {
+		textos = append(textos, p.Texto)
 	}
 	for _, want := range []string{"ana@icloud.com · iCloud Mail", "ana@example.eu · IMAP"} {
 		if !slices.Contains(textos, want) {
@@ -767,12 +775,12 @@ func TestLasCasillasDeServiciosNombranElServicio(t *testing.T) {
 	c := correoDePrueba(t, &correoFalso{})
 	c.proveedor = "gmail"
 	c.cuentas.Providers = []api.ExternalMailProvider{{Provider: "gmail", Available: true, Services: []api.LinkedServiceCapability{{Service: "mail", Available: true}, {Service: "calendar", Available: true}, {Service: "contacts", Available: true}, {Service: "notes", Available: true}}}}
-	c.pintarServicios()
-	var etiquetas []string
-	for _, item := range c.cuerpo.Objects {
-		if choice, ok := item.(*ui.Eleccion); ok {
-			etiquetas = append(etiquetas, choice.Etiqueta)
-		}
+	c.asistente, c.paso = true, 1
+	c.pintar()
+	casillas := enCorreo[*ui.Eleccion](c)
+	etiquetas := make([]string, 0, len(casillas))
+	for _, choice := range casillas {
+		etiquetas = append(etiquetas, choice.Etiqueta)
 	}
 	quiero := []string{c.t("dataflow.item.mail"), c.t("dataflow.item.events"), c.t("dataflow.item.contacts"), c.t("dataflow.item.notes")}
 	if !reflect.DeepEqual(etiquetas, quiero) {
@@ -781,6 +789,38 @@ func TestLasCasillasDeServiciosNombranElServicio(t *testing.T) {
 	for _, e := range etiquetas {
 		if e == c.t("app.calendar.description") || strings.HasPrefix(e, "dataflow.") {
 			t.Errorf("casilla sin nombre de servicio: %q", e)
+		}
+	}
+}
+
+func TestAccionesDeCuentasExternasIdentificanCadaBuzon(t *testing.T) {
+	c := correoDePrueba(t, &correoFalso{})
+	c.cuentas = cuentaGmailNueva()
+	c.cuentas.Items[0].Name = "Trabajo"
+	otra := c.cuentas.Items[0]
+	otra.InstanceID, otra.Address = "otra", "otra@example.eu"
+	c.cuentas.Items = append(c.cuentas.Items, otra)
+	c.pintar()
+	for i, cuenta := range c.cuentas.Items {
+		for _, clave := range []string{"externalMail.open", "externalMail.connect", "externalMail.disconnect"} {
+			b := botonDeCuenta(t, c, i, clave)
+			if !strings.Contains(b.AccessibilityLabel(), cuenta.Address) {
+				t.Errorf("el botón %q no identifica a %s", b.AccessibilityLabel(), cuenta.Address)
+			}
+		}
+	}
+}
+
+func TestLaCuentaExternaSeReparteAlGirar(t *testing.T) {
+	test.NewTempApp(t)
+	texto := textoAjuste("ana@example.eu", ui.Medio, tema.Claro)
+	acciones := container.New(ui.Flujo{Hueco: tema.Espacio(2)}, ui.NuevoBoton("Conectar", nil), ui.NuevoBoton("Desconectar", nil))
+	fila := container.New(filaCuentaExterna{}, texto, acciones)
+	for _, ancho := range []float32{760, 240, 760} {
+		fila.Resize(fyne.NewSize(ancho, ui.AltoA(fila, ancho)))
+		debajo := acciones.Position().Y >= texto.Position().Y+texto.Size().Height
+		if debajo != (ancho == 240) || acciones.Position().Y+acciones.Size().Height > fila.Size().Height {
+			t.Errorf("a %v el texto mide %v y las acciones quedan en %v con tamaño %v", ancho, texto.Size(), acciones.Position(), acciones.Size())
 		}
 	}
 }

@@ -24,7 +24,7 @@ type basesExporter interface {
 }
 
 var errConexionBases = httpx.NewError(http.StatusUnprocessableEntity, "bases_connection_invalid",
-	"That Sytue Bases connection is not valid for Sytue Drive: it may be revoked, expired, granted to another product or to another organisation.")
+	"That Sytue Dashboards connection is not valid for Sytue Drive: it may be revoked, expired, granted to another product or to another organisation.")
 
 // ExportarVistaDeBases — POST /api/v1/folders/{id}/imports/bases {token}: deja en la carpeta
 // un CSV con la vista que abarca el token de conexión, y devuelve el fichero y su procedencia.

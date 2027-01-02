@@ -11,6 +11,8 @@ import (
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/office/escena"
 )
 
 // Las herramientas de la imagen (`images.ts` y `canvas/imageDom.ts` de la web): el modelo
@@ -99,6 +101,9 @@ func estiloImagen(im *Imagen) string {
 	if banda != [4]float32{} {
 		poner("clip-path", inset)
 	}
+	if f := escena.FiltroDe(im.Tono); f != "" {
+		poner("filter", f)
+	}
 	var hueco [4]float32
 	switch im.Ajuste {
 	case "square", "tight":
@@ -168,6 +173,9 @@ func datosImagen(im *Imagen) []html.Attribute {
 		c := im.Recorte
 		poner("data-crop", milesima(c[0])+","+milesima(c[1])+","+milesima(c[2])+","+milesima(c[3]))
 	}
+	if im.Tono != "" {
+		poner("data-tone", im.Tono)
+	}
 	if im.Absoluta() {
 		poner("data-x", numero(im.X))
 		poner("data-y", numero(im.Y))
@@ -176,7 +184,7 @@ func datosImagen(im *Imagen) []html.Attribute {
 }
 
 // clavesImagen son las que gobierna el modelo (`DATA_KEYS`): se quitan antes de reescribir.
-var clavesImagen = []string{"data-wrap", "data-align", "data-w", "data-h", "data-crop", "data-x", "data-y"}
+var clavesImagen = []string{"data-wrap", "data-align", "data-w", "data-h", "data-crop", "data-tone", "data-x", "data-y"}
 
 // PonerImagen es `writeModel`: vuelca el modelo a su `<img>` —los `data-*`, la marca de
 // gestionada, el alt, `contenteditable` y el `style` derivado— con los atributos en el
@@ -188,7 +196,7 @@ func (d *Documento) PonerImagen(im *Imagen) bool {
 	if n == nil || !d.contiene(n) {
 		return false
 	}
-	im.Recorte = ClampRecorte(im.Recorte)
+	im.Recorte, im.Tono = ClampRecorte(im.Recorte), escena.SanearCorreccion(im.Tono)
 	n.Attr = slices.DeleteFunc(n.Attr, func(a html.Attribute) bool { return a.Namespace == "" && slices.Contains(clavesImagen, a.Key) })
 	n.Attr = append(n.Attr, datosImagen(im)...)
 	ponerAtributo(n, "data-sytue-image", "")

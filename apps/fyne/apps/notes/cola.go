@@ -164,9 +164,7 @@ func (p *Pantalla) vaciar() {
 		return
 	}
 	defer p.vaciando.Store(false)
-	ctxEdiciones, cancelEdiciones := p.ctx()
-	errEdiciones := p.vaciarEdiciones(ctxEdiciones)
-	cancelEdiciones()
+	errEdiciones := p.vaciarEdiciones()
 	if errors.Is(errEdiciones, api.ErrDatosCifradosNotas) {
 		p.enHilo(func() {
 			if !p.avisoBorradorBloqueado {
@@ -218,7 +216,7 @@ func (p *Pantalla) vaciar() {
 // vigilarCola arranca la cola: lo que quedó de la última vez, al volver la red y cada
 // cadaReintento mientras quede algo. Una vez por Pantalla.
 func (p *Pantalla) vigilarCola() {
-	if p.Almacen == nil || !p.vigente() {
+	if !p.vigente() {
 		return
 	}
 	p.vigilando.Do(func() {
@@ -227,7 +225,12 @@ func (p *Pantalla) vigilarCola() {
 				if e == offline.Online {
 					p.iniciar(p.vaciar)
 				}
-				p.enHilo(p.Repintar)
+				p.enHilo(func() {
+					if e == offline.Online {
+						p.reintentarFallidos()
+					}
+					p.Repintar()
+				})
 			})
 		}
 		p.iniciar(func() {
@@ -236,6 +239,7 @@ func (p *Pantalla) vigilarCola() {
 			defer reloj.Stop()
 			for {
 				p.vaciar()
+				p.enHilo(p.reintentarFallidos) // también sin almacén: ahí es lo único que insiste
 				select {
 				case <-ctxTrabajo.Done():
 					return

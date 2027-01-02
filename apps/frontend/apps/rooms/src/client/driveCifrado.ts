@@ -6,16 +6,8 @@
  *
  * Trae el motor de Drive entero: se baja con `import()` al pulsar el botón.
  */
-import { DriveClient } from '@sytue/api-clients';
-import {
-  consumerPrivateDriveFailure,
-  guardarAdjuntoPrivado,
-  openSharedConsumerPrivateDrive,
-  type OpenConsumerPrivateDriveOptions,
-} from '@sytue/offline/vault/drive';
-import { withBase } from '@sytue/ui';
-
-const base = (): string => withBase(import.meta.env.BASE_URL ?? '/', '/api/drive-cifrado');
+import { guardarAdjuntoPrivado, motivoDeDrive } from '@sytue/offline/vault/drive';
+import { abrirRepositorioCifrado } from '@sytue/shell/drive-boveda';
 
 /** El nombre con que quedó, o la clave de la frase que dice qué falta para poder guardar. */
 export type Guardado =
@@ -27,16 +19,10 @@ export async function guardarEnDriveCifrado(
   nombre: string,
   tipo: string,
   /** Sustituible en pruebas. */
-  abrir: (
-    o: OpenConsumerPrivateDriveOptions,
-  ) => ReturnType<typeof openSharedConsumerPrivateDrive> = openSharedConsumerPrivateDrive,
+  abrir: typeof abrirRepositorioCifrado = abrirRepositorioCifrado,
 ): Promise<Guardado> {
   try {
-    const drive = await abrir({
-      ...duena,
-      basePath: base(),
-      source: () => new DriveClient({ baseUrl: window.location.origin + base() }),
-    });
+    const drive = await abrir(duena);
     try {
       return {
         nombre: await guardarAdjuntoPrivado(drive.repository, datos, nombre, tipo, drive.signal),
@@ -45,9 +31,9 @@ export async function guardarEnDriveCifrado(
       await drive.close();
     }
   } catch (error) {
-    const motivo = consumerPrivateDriveFailure(error);
-    if (motivo === 'signin') return { motivo: 'drive.vaultSignIn' };
-    if (motivo === 'pending') return { motivo: 'drive.vaultPending' };
+    const motivo = motivoDeDrive(error);
+    if (motivo === 'entrar') return { motivo: 'drive.vaultSignIn' };
+    if (motivo === 'pendiente') return { motivo: 'drive.vaultPending' };
     throw error;
   }
 }

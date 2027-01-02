@@ -4,9 +4,15 @@
 package certipdf
 
 import (
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
 	"errors"
 	"image/color"
 	"maps"
+	"math/big"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -14,11 +20,13 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"fyne.io/fyne/v2"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ui/recorrido"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	motor "git.sytue.eu/sytue/one/apps/nucleo/pdf"
 	"git.sytue.eu/sytue/one/apps/nucleo/webref"
@@ -31,7 +39,7 @@ func TestLosPasosSonLosDeLaWeb(t *testing.T) {
 	if bloque == nil {
 		t.Fatal("listaDeAcciones.ts ya no tiene TIPOS: ¿ha cambiado su forma?")
 	}
-	uno := regexp.MustCompile(`rotulo: '([^']+)',\s*(?:dialogo: '([a-z]+)',\s*)?paso: (?:dePaginas\('([a-z-]+)'(?:, \{ capas: '([a-z]+)' \})?\)|\{ op: '([a-z-]+)'(?:, datos: \{ tipos: \['JavaScript'\] \})? \})`)
+	uno := regexp.MustCompile(`rotulo: '([^']+)',\s*(?:dialogo: '([a-z-]+)',\s*)?paso: (?:dePaginas\('([a-z-]+)'(?:, \{ capas: '([a-z]+)' \})?\)|\{ op: '([a-z-]+)'(?:, datos: \{ tipos: \['JavaScript'\] \})? \})`)
 	leidos := uno.FindAllStringSubmatch(bloque[1], -1)
 	web, aqui := make([]string, len(leidos)), make([]string, 0, len(tiposDePaso))
 	for i, m := range leidos {
@@ -43,7 +51,11 @@ func TestLosPasosSonLosDeLaWeb(t *testing.T) {
 		if op != "" {
 			suelta = ""
 		}
-		aqui = append(aqui, strings.Join([]string{x.rotulo, dialogos[x.dialogo], op, x.paso.Campos["capas"], suelta}, "|"))
+		dlg := dialogos[x.dialogo]
+		if suelta == opProtegerCertificado || suelta == opExportarFormulario {
+			dlg = suelta
+		}
+		aqui = append(aqui, strings.Join([]string{x.rotulo, dlg, op, x.paso.Campos["capas"], suelta}, "|"))
 	}
 	if !slices.Equal(web, aqui) {
 		t.Errorf("en la web:\n%s\naquí:\n%s", strings.Join(web, "\n"), strings.Join(aqui, "\n"))
@@ -293,6 +305,10 @@ func TestLosPasosDelTamanoYDeLaImprenta(t *testing.T) {
 	aplicarEl(t, a)
 	if sale() != nil || p.dialogo != a || !entradaDe(t, a, "Sangre (mm)").Invalida {
 		t.Error("vale una sangre que no hay")
+	}
+	// La marca se ve: se ponía después de repintar el número y el borde rojo no salía.
+	if mal := recorrido.SinRepintar(fyne.CurrentApp().Driver().CanvasForObject(entradaDe(t, a, "Sangre (mm)"))); len(mal) > 0 {
+		t.Errorf("la sangre corregida no se ve marcada: %v", mal)
 	}
 	entradaDe(t, a, "Sangre (mm)").PonerTexto("3")
 	if entradaDe(t, a, "Sangre (mm)").Invalida {
@@ -730,5 +746,193 @@ func TestPararUnaAccionDejaLosQueFaltan(t *testing.T) {
 	a.dlg.Descartar()
 	if p.dialogo != nil {
 		t.Error("acabada, no se cierra")
+	}
+}
+
+// Exportar datos de formulario en lote: va al final, admite XFDF/FDF/JSON/CSV, se guarda y se
+// ejecuta dejando la copia exportada y omitiendo sin fallo los PDF sin campos.
+func TestUnaAccionExportaDatosDeFormulario(t *testing.T) {
+	memoria := memoriaDePrueba{}
+	p, d, _ := abrirDeVerdad(t, formularioDeDatos(t, "Ana"), func(p *Pantalla) { p.Almacen = memoria })
+	d.meter("sinCampos.pdf", paginasDeTexto(1, "solo texto"))
+	p.AlAbrirRuta = func(string) {}
+
+	a := abrirAcciones(t, p)
+	iconoDe(t, a, "Nueva acción").AlPulsar()
+	entradaDe(t, a, "Nombre").PonerTexto("Datos")
+	paso := anadirPaso(t, p, p.t("pdf.batch.exportForm"))
+	if paso == nil {
+		t.Fatal("exportar-formulario no abrió su diálogo")
+	}
+	sel := selectorDe(t, paso, p.t("pdf.batch.exportFormFormat"))
+	if !slices.Equal(sel.Opciones, []string{"XFDF", "FDF", "JSON", "CSV"}) {
+		t.Errorf("formatos = %q", sel.Opciones)
+	}
+	elegirDe(t, paso, p.t("pdf.batch.exportFormFormat"), "JSON")
+	pulsarDelPie(t, paso)
+
+	// Como paso terminal, no ofrece otro terminal y los demás se insertan antes.
+	if s := selectorDe(t, a, "Nuevo paso"); slices.Contains(s.Opciones, p.t("pdf.batch.exportForm")) ||
+		slices.Contains(s.Opciones, p.t("pdf.batch.protectCert")) ||
+		slices.Contains(s.Opciones, "Exportar a otro formato") {
+		t.Errorf("tras un terminal siguen ofreciéndose terminales: %q", s.Opciones)
+	}
+	anadirPaso(t, p, "Quitar los metadatos")
+	nombreJSON := p.t("pdf.batch.exportForm") + ": JSON"
+	if dice := enElDialogo(a); !strings.Contains(dice, "1. Quitar los metadatos") || !strings.Contains(dice, "2. "+nombreJSON) {
+		t.Errorf("orden de pasos:\n%s", dice)
+	}
+	if subir, bajar := iconoDe(t, a, "Subir: "+nombreJSON).Inerte, iconoDe(t, a, "Bajar: "+nombreJSON).Inerte; !subir || !bajar {
+		t.Errorf("el terminal se puede mover: subir=%v bajar=%v", subir, bajar)
+	}
+
+	// Reabrir para editar recuerda JSON y permite pasar a CSV.
+	iconoDe(t, a, "Editar: "+nombreJSON).AlPulsar()
+	paso = p.dialogo
+	if s := selectorDe(t, paso, p.t("pdf.batch.exportFormFormat")); s.Opciones[s.Elegida] != "JSON" {
+		t.Errorf("al editar trae %q", s.Opciones[s.Elegida])
+	}
+	elegirDe(t, paso, p.t("pdf.batch.exportFormFormat"), "CSV")
+	pulsarDelPie(t, paso)
+	// Dejar solo exportar-formulario para comprobar que sinCampos.pdf queda «Sin cambios».
+	iconoDe(t, a, "Quitar: Quitar los metadatos").AlPulsar()
+	pulsarDelPie(t, a)
+
+	if guardado := memoria["pdfAcciones"]; !strings.Contains(guardado, `"op":"exportar-formulario"`) || !strings.Contains(guardado, `"formato":"csv"`) {
+		t.Errorf("se guardó %s", guardado)
+	}
+	leidas := p.leerAcciones()
+	if len(leidas) != 4 || len(leidas[3].Pasos) != 1 || leidas[3].Pasos[0].Op != opExportarFormulario || leidas[3].Pasos[0].Campos["formato"] != "csv" {
+		t.Fatalf("al recargar sale %+v", leidas)
+	}
+
+	rutasDe(t, a).PonerTexto("/Nóminas/Contrato.pdf\n/Nóminas/sinCampos.pdf")
+	informe := ejecutarHasta(t, a)
+	if !strings.HasPrefix(informe, "Hechos: 1. Sin cambios: 1. Con fallo: 0.") {
+		t.Fatalf("informe:\n%s", informe)
+	}
+	for _, o := range objetosDe(a.cuerpo) {
+		if x, es := o.(*ui.Enlace); es {
+			t.Errorf("%q no debería abrirse como PDF", x.Texto)
+		}
+	}
+	csv := string(d.datosDe(t, "Contrato (Datos).csv"))
+	if !strings.Contains(csv, "Ana") {
+		t.Errorf("CSV exportado = %q", csv)
+	}
+}
+
+func parCertificadoRSADePrueba(t *testing.T) (certPEM, keyPEM []byte) {
+	t.Helper()
+	clave, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plantilla := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: "Destinatario Lote"},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+		KeyUsage:     x509.KeyUsageKeyEncipherment | x509.KeyUsageDataEncipherment,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, plantilla, plantilla, &clave.PublicKey, clave)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pk, err := x509.MarshalPKCS8PrivateKey(clave)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}),
+		pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pk})
+}
+
+// Proteger con certificado en lote: carga PEM desde fichero o texto, guarda permisos, va al
+// final y cifra el PDF con Adobe.PubSec para el destinatario.
+func TestUnaAccionProtegeConCertificado(t *testing.T) {
+	memoria := memoriaDePrueba{}
+	p, d, _ := abrirDeVerdad(t, paginasDeTexto(1, "Documento reservado del lote"), func(p *Pantalla) { p.Almacen = memoria })
+	p.AlAbrirRuta = func(string) {}
+	certPEM, keyPEM := parCertificadoRSADePrueba(t)
+	rutaCert := filepath.Join(t.TempDir(), "dest.pem")
+	if err := os.WriteFile(rutaCert, certPEM, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	anterior := elegirCertificadosLote
+	t.Cleanup(func() { elegirCertificadosLote = anterior })
+	elegirCertificadosLote = func(string) ([]string, error) { return []string{rutaCert}, nil }
+
+	a := abrirAcciones(t, p)
+	iconoDe(t, a, "Nueva acción").AlPulsar()
+	entradaDe(t, a, "Nombre").PonerTexto("Sobre")
+	paso := anadirPaso(t, p, p.t("pdf.batch.protectCert"))
+	if paso == nil {
+		t.Fatal("proteger-certificado no abrió su diálogo")
+	}
+	if !paso.botonAplicar.Inerte {
+		t.Error("sin certificados se puede aplicar")
+	}
+	if !strings.Contains(enElDialogo(paso), p.t("pdf.batch.protectCertLast")) ||
+		!strings.Contains(enElDialogo(paso), p.t("pdf.batch.protectCertHint")) {
+		t.Errorf("faltan avisos en el diálogo:\n%s", enElDialogo(paso))
+	}
+	area, _ := primero[*ui.AreaTexto](objetosDe(paso.cuerpo))
+	area.PonerTexto("esto no es un certificado")
+	pulsarDelPie(t, paso)
+	if p.dialogo != paso || paso.fallo == "" {
+		t.Fatal("un PEM inválido no muestra fallo")
+	}
+	area.PonerTexto("")
+	accionQueEmpieza(t, paso, p.t("pdf.batch.protectCertPick")).AlPulsar()
+	hasta(t, func() bool { return strings.Contains(area.Texto(), "BEGIN CERTIFICATE") })
+	// Quitar copiar y modificar, dejando imprimir.
+	marcarEn(t, paso, p.t("pdf.permission.copiar"))
+	marcarEn(t, paso, p.t("pdf.permission.modificar"))
+	pulsarDelPie(t, paso)
+
+	if p.dialogo != a || !strings.Contains(enElDialogo(a), p.t("pdf.batch.protectCertLast")) {
+		t.Fatalf("no vuelve a la acción con el aviso de paso final:\n%s", enElDialogo(a))
+	}
+	if s := selectorDe(t, a, "Nuevo paso"); slices.Contains(s.Opciones, p.t("pdf.batch.protectCert")) ||
+		slices.Contains(s.Opciones, p.t("pdf.batch.exportForm")) ||
+		slices.Contains(s.Opciones, "Exportar a otro formato") {
+		t.Errorf("tras proteger-certificado siguen ofreciéndose terminales: %q", s.Opciones)
+	}
+	pulsarDelPie(t, a)
+
+	guardado := memoria["pdfAcciones"]
+	if !strings.Contains(guardado, `"op":"proteger-certificado"`) || !strings.Contains(guardado, "BEGIN CERTIFICATE") {
+		t.Errorf("se guardó %s", guardado)
+	}
+	leidas := p.leerAcciones()
+	ultimo := leidas[len(leidas)-1].Pasos[0]
+	if ultimo.Op != opProtegerCertificado || strings.Contains(ultimo.Campos["permisos"], "copiar") || strings.Contains(ultimo.Campos["permisos"], "modificar") {
+		t.Fatalf("paso recargado = %+v", ultimo)
+	}
+
+	rutasDe(t, a).PonerTexto("/Nóminas/Contrato.pdf")
+	informe := ejecutarHasta(t, a)
+	if !strings.HasPrefix(informe, "Hechos: 1. Sin cambios: 0. Con fallo: 0.") {
+		t.Fatalf("informe:\n%s", informe)
+	}
+	copia := d.datosDe(t, "Contrato (Sobre).pdf")
+	if _, err := motor.LeerPDF(copia); !errors.Is(err, motor.ErrPDFCertificadoNecesario) {
+		t.Fatalf("sin certificado esperaba ErrPDFCertificadoNecesario, salió %v", err)
+	}
+	ficha, err := motor.FichaDeCertificadoPDF(copia, motor.CertificadoApertura{CertificadoPEM: certPEM, ClavePEM: keyPEM})
+	if err != nil {
+		t.Fatalf("FichaDeCertificadoPDF: %v", err)
+	}
+	doc, err := motor.LeerPDFConClave(copia, ficha)
+	if err != nil {
+		t.Fatalf("LeerPDFConClave: %v", err)
+	}
+	txt, err := doc.TextoPlano(0)
+	if err != nil || !strings.Contains(txt, "Documento reservado del lote") {
+		t.Errorf("texto descifrado = %q, err=%v", txt, err)
+	}
+	perms := doc.PermisosDelDocumento()
+	if perms.Copiar || perms.Modificar || !perms.Imprimir {
+		t.Errorf("permisos aplicados = %+v", perms)
 	}
 }

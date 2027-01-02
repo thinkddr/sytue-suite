@@ -126,15 +126,13 @@ func (p *Prosa) botonesDeLectura() []fyne.CanvasObject {
 // botonImagen es la imagen `n` como botón que la amplía, con la caja de su trozo en `y`.
 func (p *Prosa) botonImagen(n int, y float32, t Trozo) fyne.CanvasObject {
 	if n == len(p.botones.imagenes) {
-		im := canvas.NewImageFromImage(t.img.img)
-		im.FillMode, im.ScaleMode = canvas.ImageFillStretch, canvas.ImageScaleSmooth
+		im := &canvas.Image{FillMode: canvas.ImageFillStretch, ScaleMode: canvas.ImageScaleSmooth}
 		o := NuevaOpcion("", im, nil)
 		o.SinFondo, o.Radio = true, tema.RadioMD
 		p.botones.imagenes = append(p.botones.imagenes, o)
 	}
 	o := p.botones.imagenes[n]
-	if im, ok := o.Contenido.(*canvas.Image); ok && im.Image != t.img.img {
-		im.Image = t.img.img
+	if im, ok := o.Contenido.(*canvas.Image); ok && ponerFoto(im, t.img.img) {
 		im.Refresh()
 	}
 	img, alt := t.img.img, t.img.alt
@@ -246,7 +244,7 @@ func casillas(d *Documento) (hechas, total int) {
 	if d == nil {
 		return 0, 0
 	}
-	for _, b := range d.Bloques {
+	for _, b := range d.leidos() {
 		if b.Tipo == Tarea {
 			total++
 			if b.Marcada {

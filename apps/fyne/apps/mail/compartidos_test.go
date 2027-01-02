@@ -183,3 +183,39 @@ func TestLasCarpetasCargandoLlevanSuRueda(t *testing.T) {
 		t.Error("cargando carpetas, el lateral no lleva rueda")
 	}
 }
+
+// TestVolverDeACLRecargaSoloSiCambio: volver de editar los accesos de un buzón
+// compartido recarga la lista si se concedió o retiró algún permiso, y no pide nada si
+// no hubo cambios (`SharedMailboxesModal.tsx:151,213-222`).
+func TestVolverDeACLRecargaSoloSiCambio(t *testing.T) {
+	s := servicioConCompartidos()
+	s.compartidos[0].Permission = "manage"
+	b, _, _ := buzonConVentana(t, s, fyne.NewSize(1280, 744))
+	g := b.verCompartidos()
+	tr := b.P.T
+
+	g.abrirACL(g.gestionados()[0])
+	antes := s.pidio("SharedMailboxes")
+	atras := botonDe(g.caja, tr.T("common.back", nil))
+	if atras == nil {
+		t.Fatal("falta el botón de volver en la vista de accesos")
+	}
+	atras.AlPulsar()
+	if s.pidio("SharedMailboxes") != antes {
+		t.Error("volver sin cambios recargó la lista de compartidos")
+	}
+
+	g.abrirACL(g.gestionados()[0])
+	g.personaACL.PonerTexto("agente@example.org")
+	g.permACL = "read"
+	g.darAcceso()
+	antes = s.pidio("SharedMailboxes")
+	atras = botonDe(g.caja, tr.T("common.back", nil))
+	if atras == nil {
+		t.Fatal("falta el botón de volver tras dar acceso")
+	}
+	atras.AlPulsar()
+	if s.pidio("SharedMailboxes") != antes+1 {
+		t.Errorf("volver tras cambiar accesos pidió SharedMailboxes %d veces (antes %d)", s.pidio("SharedMailboxes"), antes)
+	}
+}

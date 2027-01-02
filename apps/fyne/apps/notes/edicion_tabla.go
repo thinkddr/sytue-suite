@@ -4,6 +4,7 @@
 package notes
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 
@@ -25,6 +26,9 @@ const (
 	EstiloTablaNueva = "border-collapse: collapse; width: 100%"
 )
 
+// TablaDeCorreo es el valor con que el redactor de Mail pide su tabla (la orden «tabla»).
+const TablaDeCorreo = "correo"
+
 // Las órdenes de la barra de tabla, con su clave de catálogo, en el orden de la web.
 var OrdenesTabla = []struct{ Orden, Clave string }{
 	{"filaEncima", "editor.rowAbove"},
@@ -45,12 +49,27 @@ func celdaNueva() CeldaTabla {
 	return CeldaTabla{Atributos: []html.Attribute{{Key: "style", Val: EstiloCelda}}}
 }
 
-// InsertarTabla mete una tabla de filas × columnas en el cursor y detrás un párrafo
-// vacío (`<table>…</table><p><br></p>`), con el cursor en él, que es donde lo deja el
-// `insertHTML` del navegador. Dentro de una celda no hace nada: una tabla anidada no se
-// edita (va opaca, ver documento.go), y meter algo que no se puede rellenar es peor que
-// no meterlo.
+// InsertarTabla mete en el cursor la tabla de una nota, de filas × columnas con la primera de
+// cabecera, y detrás un párrafo vacío; el cursor va a la primera celda (`insertarTabla` de
+// RichText.tsx). Sin estilos: el servicio no los guarda, y los bordes y la cabecera los pinta la
+// prosa. Dentro de una celda no hace nada: una tabla anidada no se edita (va opaca, ver
+// documento.go), y meter algo que no se puede rellenar es peor que no meterlo.
 func (d *Documento) InsertarTabla(p Pos, filas, columnas int) Pos {
+	if len(d.Bloques) > 0 && d.Bloques[p.B].Celda.EnTabla() {
+		return p
+	}
+	t := &Tabla{Filas: make([]FilaTabla, filas)}
+	for f := range t.Filas {
+		t.Filas[f] = FilaTabla{Seccion: "tbody", Celdas: make([]CeldaTabla, columnas)}
+	}
+	ponerCabeceraFila(t.Filas, true)
+	return Pos{d.ponerConParrafo(p, aplanar(t, nil)), 0}
+}
+
+// insertarTablaDeCorreo es la del redactor de Mail (`insertarTabla` de RichTextEditor.tsx): con
+// los estilos en línea, que en un correo no hay hoja que valga, y el cursor en el párrafo de
+// detrás, que es donde lo deja el `insertHTML` del navegador.
+func (d *Documento) insertarTablaDeCorreo(p Pos, filas, columnas int) Pos {
 	if len(d.Bloques) > 0 && d.Bloques[p.B].Celda.EnTabla() {
 		return p
 	}
@@ -78,6 +97,12 @@ func (d *Documento) ponerConParrafo(p Pos, nuevos []Bloque) int {
 		return 0
 	}
 	actual := d.Bloques[p.B]
+	parrafo.Caja = actual.Caja
+	for i := range nuevos {
+		if !nuevos[i].Celda.Tabla.EsColumnas() {
+			nuevos[i].Caja = actual.Caja // en un panel, la tabla es del panel
+		}
+	}
 	if vacio(actual) {
 		d.Bloques = slices.Concat(d.Bloques[:p.B], nuevos, []Bloque{parrafo}, d.Bloques[p.B+1:])
 		return p.B
@@ -102,6 +127,17 @@ func vacio(b Bloque) bool {
 // `Celda`. Una celda sin bloques recibe uno vacío: sin él no habría dónde poner el cursor.
 func aplanar(t *Tabla, celdas [][][]Bloque) []Bloque {
 	var out []Bloque
+	// La caja en la que está una tabla es de toda ella: también de las celdas que nacen.
+	var caja *Caja
+	if !t.EsColumnas() {
+		for _, fila := range celdas {
+			for _, bs := range fila {
+				if len(bs) > 0 {
+					caja = cmp.Or(caja, bs[0].Caja)
+				}
+			}
+		}
+	}
 	for f, fila := range t.Filas {
 		for c := range fila.Celdas {
 			var bs []Bloque
@@ -113,6 +149,9 @@ func aplanar(t *Tabla, celdas [][][]Bloque) []Bloque {
 			}
 			for _, b := range bs {
 				b.Celda = Celda{Tabla: t, Fila: f, Col: c}
+				if !t.EsColumnas() {
+					b.Caja = caja
+				}
 				out = append(out, b)
 			}
 		}
@@ -451,36 +490,69 @@ func (d *Documento) quitarTabla(i, j int) Pos {
 	return Pos{}
 }
 
-// enCelda prepara lo que se pega DENTRO de una celda: todo pasa a ser de esa celda, y una
-// tabla o unas columnas pegadas van enteras como bloque opaco, que es como se leen dentro
-// de otra (documento.go). Aplanada, sus bloques partirían la de fuera en dos.
-func enCelda(bloques []Bloque, celda Celda) []Bloque {
+// acomodar prepara lo que se pega para el sitio de `destino`: todo pasa a ser de su celda y de
+// su caja, y lo que allí el modelo no lleva —una tabla dentro de otra, unas columnas o un panel
+// dentro de una celda o de otro panel— va entero como bloque opaco, que es como se lee
+// (documento.go). Aplanado, sus bloques partirían lo de fuera en dos.
+func acomodar(bloques []Bloque, destino Bloque) []Bloque {
+	celda, caja := destino.Celda, destino.Caja
 	var out []Bloque
 	for i := 0; i < len(bloques); i++ {
-		b := bloques[i]
-		if b.Celda.EnTabla() {
-			j := i + 1
-			for j < len(bloques) && bloques[j].Celda.Tabla == b.Celda.Tabla {
-				j++
-			}
-			var h strings.Builder
-			escribirTabla(&h, bloques[i:j])
-			var texto []string
-			for _, c := range bloques[i:j] {
-				texto = append(texto, c.Texto())
-			}
-			etiqueta := "table"
-			if b.Celda.Tabla.EsColumnas() {
-				etiqueta = opacoColumnas // unas columnas se pintan como columnas, no con rejilla
-			}
-			b = Bloque{
-				Tipo: BloqueOpaco, Etiqueta: etiqueta, Crudo: h.String(),
-				Tramos: []Tramo{{Texto: strings.Join(texto, " ")}},
-			}
+		if j, escribir := corrida(bloques, i); escribir != nil {
+			out = append(out, acomodarCorrida(slices.Clone(bloques[i:j]), destino, escribir)...)
 			i = j - 1
+			continue
 		}
-		b.Celda = celda
+		b := bloques[i]
+		b.Celda, b.Caja = celda, caja
+		if caja != nil && b.Tipo == Parrafo && b.Etiqueta == "" && !celda.EnTabla() {
+			b.Etiqueta = "p"
+		}
 		out = append(out, b)
 	}
 	return out
+}
+
+// acomodarCorrida es lo mismo con los bloques de UNA tabla, de unas columnas o de una caja.
+func acomodarCorrida(run []Bloque, destino Bloque, escribir func(*strings.Builder, []Bloque)) []Bloque {
+	celda, caja := destino.Celda, destino.Caja
+	switch {
+	case run[0].Celda.Tabla.EsColumnas():
+		if !celda.EnTabla() && caja == nil {
+			return run
+		}
+		return []Bloque{opaco(run, destino, opacoColumnas, escribir)}
+	case run[0].Caja != nil:
+		conTabla := slices.ContainsFunc(run, func(b Bloque) bool { return b.Celda.EnTabla() })
+		if caja != nil || celda.EnTabla() && (!celda.Tabla.EsColumnas() || conTabla) {
+			return []Bloque{opaco(run, destino, opacoSuelto, escribir)}
+		}
+		if celda.EnTabla() {
+			for k := range run {
+				run[k].Celda = celda
+			}
+		}
+		return run
+	case celda.EnTabla():
+		return []Bloque{opaco(run, destino, "table", escribir)}
+	default:
+		for k := range run {
+			run[k].Caja = caja
+		}
+		return run
+	}
+}
+
+// opaco guarda unos bloques tal como se escriben en uno solo, en el sitio de `destino`.
+func opaco(run []Bloque, destino Bloque, etiqueta string, escribir func(*strings.Builder, []Bloque)) Bloque {
+	var h strings.Builder
+	escribir(&h, run)
+	texto := make([]string, len(run))
+	for i, b := range run {
+		texto[i] = b.Texto()
+	}
+	return Bloque{
+		Tipo: BloqueOpaco, Etiqueta: etiqueta, Crudo: h.String(), Celda: destino.Celda, Caja: destino.Caja,
+		Tramos: []Tramo{{Texto: strings.Join(texto, " ")}},
+	}
 }

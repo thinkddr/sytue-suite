@@ -270,7 +270,7 @@ export const mt: AppCatalog<typeof en> = {
     "Dik l-azzjoni ma tistax tiġi applikata għal diversi rekords f'daqqa.",
   'error.code.noIds': 'Agħżel mill-inqas rekord wieħed.',
   'error.code.invalidBasesConnection':
-    "Dik il-konnessjoni ta' Sytue Bases mhijiex valida għall-ERP: setgħet ġiet revokata, skadiet jew tappartjeni lil prodott ieħor jew lil organizzazzjoni oħra.",
+    "Dik il-konnessjoni ta' Sytue Dashboards mhijiex valida għall-ERP: setgħet ġiet revokata, skadiet jew tappartjeni lil prodott ieħor jew lil organizzazzjoni oħra.",
   'error.code.attachmentType':
     "Tella' PDF, immaġni (JPEG, PNG jew WebP) jew l-XML ta' fattura elettronika.",
   'error.code.attachmentTooLarge': 'Il-fajl huwa akbar minn 10 MB.',

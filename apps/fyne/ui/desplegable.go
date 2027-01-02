@@ -70,6 +70,7 @@ var TextoBaseMenu = tema.TextoBase
 // encima de él, así que Escape se lleva primero el menú, que es lo que espera cualquiera.
 type Menu struct {
 	widget.BaseWidget
+	prefijo prefijoLista
 	// Elementos son *ElementoMenu y *SeparadorMenu, en orden.
 	Elementos []fyne.CanvasObject
 	// AlInicio es `align='start'`: el panel se alinea con el borde IZQUIERDO del
@@ -170,10 +171,14 @@ var rellenoHojaMenu = tema.Espacio(2)
 // un ancho puesto a mano.
 func anchoEnHoja(disparador fyne.CanvasObject) float32 {
 	c := lienzoDe(disparador)
-	if c == nil || !enHoja(c.Size()) {
+	if c == nil {
 		return 0
 	}
-	return max(c.Size().Width-2*(tema.Borde+rellenoHojaMenu), 0)
+	util := AreaUtil(c)
+	if !enHoja(util) {
+		return 0
+	}
+	return max(util.Width-2*(tema.Borde+rellenoHojaMenu), 0)
 }
 
 // FraccionAltoHojaMenu es su `max-h-[80dvh]`.
@@ -253,19 +258,22 @@ func (m *Menu) Mostrar(disparador fyne.CanvasObject) {
 	if c == nil || m.capa != nil {
 		return
 	}
+	m.prefijo = prefijoLista{}
 	m.disparador = disparador
+	var sitio SitioAncla
 	// En el teléfono el menú es una HOJA inferior, como los diálogos (Dropdown.tsx,
 	// `useEnHoja`): el velo de los diálogos detrás, que también cierra al pulsarlo.
-	hoja := enHoja(c.Size())
 	velo := nuevoVeloCruzado(m.Descartar)
-	if hoja {
-		velo = NuevoVelo(true, m.Descartar)
-	}
 	m.capa = nuevaCapa(velo, m, func(ventana fyne.Size) (fyne.Position, fyne.Size) {
+		// Al pasar de menú a hoja el toque exterior cierra sin pulsar lo de debajo.
+		if hoja := enHoja(ventana); velo.Opaco != hoja {
+			velo.Opaco, velo.cruzado = hoja, !hoja
+			velo.Refresh()
+		}
 		m.ventana = ventana
 		tam := MedidaMenu(m, ventana)
 		if enHoja(ventana) {
-			disponible := max(ventana.Height-tapadoEnCapa(c, m.capa, ventana), 0)
+			disponible := max(ventana.Height-tapadoEnCapa(c), 0)
 			visible := min(tam.Height, FraccionAltoHojaMenu*disponible)
 			m.desplazado = min(m.desplazado, max(tam.Height-visible, 0))
 			return fyne.NewPos(0, disponible-visible), fyne.NewSize(ventana.Width, visible)
@@ -274,30 +282,21 @@ func (m *Menu) Mostrar(disparador fyne.CanvasObject) {
 		if m.Ancla != nil {
 			ancla = m.Ancla
 		}
-		abs := fyne.CurrentApp().Driver().AbsolutePositionForObject(ancla)
+		abs, mide := sitio.De(ancla)
 		separacion := float32(SeparacionMenu)
 		if m.Separacion > 0 {
 			separacion = m.Separacion
 		}
 		// Lo que no cabe en el hueco se desplaza por dentro: el panel mide el hueco.
-		pos, tope := encajarMenu(abs, ancla.Size(), tam, ventana, m.AlInicio, m.Arriba, separacion)
+		pos, tope := encajarMenu(abs, mide, tam, ventana, m.AlInicio, m.Arriba, separacion)
 		visible := min(tam.Height, tope)
 		m.desplazado = min(m.desplazado, max(tam.Height-visible, 0))
 		return pos, fyne.NewSize(tam.Width, visible)
 	})
-	// `shadow-[var(--shadow-md)]` de Dropdown.tsx, con su `rounded-lg`. La hoja no lleva.
-	if !hoja {
-		m.capa.sombra = NuevaSombra(tema.SombraMD, tema.RadioLG)
-	}
+	m.capa.conHoja("menu-surface", NuevaSombra(tema.SombraMD, tema.RadioLG))
 	m.capa.alDescartar = m.Descartar
 	m.desplazado = 0
 	m.previo = mostrar(c, m.capa)
-	if hoja {
-		// Zona segura inferior (`env(safe-area-inset-bottom)` de Dropdown.tsx), igual que
-		// los diálogos en hoja.
-		m.capa.faldon = canvas.NewRectangle(tema.Color("menu-surface", tema.De(fyne.CurrentApp().Settings().ThemeVariant())))
-		m.capa.Refresh()
-	}
 	// `menuRef.current?.querySelector('[role="menuitem"]')?.focus()`.
 	if e := m.elemento(0); e != nil {
 		// `:focus-visible` hereda la modalidad: abierto con el ratón —nada tenía el foco,
@@ -307,7 +306,7 @@ func (m *Menu) Mostrar(disparador fyne.CanvasObject) {
 		e.sinAro = m.previo == nil
 		enfocar(c, e)
 	}
-	if hoja {
+	if enHoja(m.capa.Size()) {
 		// `sytue-hoja-in`: 220 ms desde `translateY(100%)`, igual que Dropdown.tsx y los diálogos.
 		m.capa.entrar(c, DuracionHoja, m.Size().Height, 1, 1)
 	} else {
@@ -321,6 +320,21 @@ func (m *Menu) Mostrar(disparador fyne.CanvasObject) {
 // asignar `Elementos` y refrescar no bastaba, porque el renderer se quedaba con la
 // lista de objetos y el tamaño del momento de abrir.
 func (m *Menu) Reemplazar(elementos ...fyne.CanvasObject) {
+	// Una actualización de los datos puede reconstruir los botones.
+	// Conserva la acción enfocada si sigue, o su posición entre las activas.
+	var foco *ElementoMenu
+	indice := -1
+	if m.capa != nil {
+		foco, _ = m.capa.lienzo.Focused().(*ElementoMenu)
+	}
+	if foco != nil {
+		indice = slices.Index(m.pulsables(), foco)
+	}
+	for _, obj := range m.Elementos {
+		if e, ok := obj.(*ElementoMenu); ok && e.menu == m {
+			e.menu = nil
+		}
+	}
 	m.Elementos = elementos
 	for _, e := range elementos {
 		if it, es := e.(*ElementoMenu); es {
@@ -330,7 +344,32 @@ func (m *Menu) Reemplazar(elementos ...fyne.CanvasObject) {
 	m.Refresh()
 	if m.capa != nil {
 		m.capa.Refresh() // vuelve a pedir MedidaMenu y recoloca el panel
+		if indice >= 0 {
+			m.restaurarAccion(foco, indice)
+		}
 	}
+}
+
+func (m *Menu) restaurarAccion(foco *ElementoMenu, indice int) {
+	lista := m.pulsables()
+	if len(lista) == 0 {
+		enfocar(m.capa.lienzo, nil)
+		return
+	}
+	if slices.Contains(lista, foco) {
+		m.enfocarElemento(foco)
+		return
+	}
+	destino := lista[min(indice, len(lista)-1)]
+	if destino.AccessibilityLabel() != foco.AccessibilityLabel() {
+		for _, e := range lista {
+			if e.AccessibilityLabel() == foco.AccessibilityLabel() {
+				destino = e
+				break
+			}
+		}
+	}
+	m.enfocarElemento(destino)
 }
 
 // Abierto dice si el menú está desplegado.
@@ -438,11 +477,38 @@ func (m *Menu) mover(desde *ElementoMenu, paso int) {
 			break
 		}
 	}
-	siguiente := lista[((i+paso)%len(lista)+len(lista))%len(lista)]
+	m.enfocarElemento(lista[((i+paso)%len(lista)+len(lista))%len(lista)])
+}
+
+func (m *Menu) enfocarElemento(siguiente *ElementoMenu) {
 	if c := lienzoDe(m); c != nil {
 		enfocar(c, siguiente)
 	}
 	m.revelar(siguiente)
+}
+
+// pagina avanza una altura visible según las posiciones reales de las
+// filas. Los separadores y los elementos inertes ocupan sitio, sin tomar foco.
+func (m *Menu) pagina(desde *ElementoMenu, paso int) {
+	lista := m.pulsables()
+	alto := m.Size().Height - 2*m.margenInterior()
+	for i, e := range lista {
+		if e != desde {
+			continue
+		}
+		destino := i
+		for j := i + paso; j >= 0 && j < len(lista); j += paso {
+			// Una página mide el desplazamiento entre los inicios de las filas.
+			// Sumar también la fila de destino restaba un paso en ambos sentidos.
+			distancia := float32(paso) * (lista[j].Position().Y - e.Position().Y)
+			if destino != i && distancia > alto {
+				break
+			}
+			destino = j
+		}
+		m.enfocarElemento(lista[destino])
+		return
+	}
 }
 
 // Scrolled desplaza el contenido por dentro del panel, hasta el final: es su
@@ -472,6 +538,13 @@ func (m *Menu) desplazar(a float32) {
 	}
 }
 
+func (m *Menu) margenInterior() float32 {
+	if enHoja(m.ventana) {
+		return tema.Borde + rellenoHojaMenu
+	}
+	return tema.Borde + rellenoPanelMenu
+}
+
 // revelar trae a la vista el elemento que acaba de recibir el foco, que es lo que hace
 // el navegador con `focus()` dentro de un contenedor que se desplaza.
 //
@@ -479,7 +552,7 @@ func (m *Menu) desplazar(a float32) {
 // suelto (el grupo de la apariencia, el selector de idioma) al que se llega con el
 // tabulador no se revela; se alcanza con la rueda.
 func (m *Menu) revelar(e *ElementoMenu) {
-	dentro := tema.Borde + rellenoPanelMenu
+	dentro := m.margenInterior()
 	arriba, abajo := e.Position().Y, e.Position().Y+e.Size().Height
 	switch {
 	case arriba < dentro:
@@ -565,10 +638,7 @@ func (r *menuRenderer) Layout(t fyne.Size) {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	propio := r.m.ContenidoAjustable && len(r.m.Elementos) == 1
 	r.aviso.colocar(t, !propio && QuedaMasAbajo(MedidaMenu(r.m, r.m.ventana).Height, r.m.desplazado, t.Height), v)
-	dentro := tema.Borde + rellenoPanelMenu
-	if hoja {
-		dentro = tema.Borde + rellenoHojaMenu
-	}
+	dentro := r.m.margenInterior()
 	y := dentro - r.m.desplazado
 	for _, e := range r.m.Elementos {
 		alto := altoElementoEnHoja(e, e.MinSize().Height, hoja)
@@ -590,10 +660,6 @@ func (r *menuRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r.caja.Pintar(tema.Color("menu-surface", v), tema.Color("border", v))
 	r.marco.StrokeColor = tema.Color("border", v)
-	if f := r.m.capa.faldonDe(); f != nil {
-		f.FillColor = tema.Color("menu-surface", v)
-		f.Refresh()
-	}
 	r.componer()
 	r.Layout(r.m.Size())
 }
@@ -656,6 +722,10 @@ type ElementoMenu struct {
 	// el MISMO dibujo, y lo apagaría dos veces.
 	apagado    *iconos.Dibujo
 	tintaGlifo color.NRGBA
+	// Nota es lo que va al otro extremo de la fila, en pequeño y `text-subtle`: la fecha de
+	// cada opción de «Posponer» de Sytue Mail (`justify-between gap-4` de
+	// PosponerMenu.tsx). También se lee en voz alta, tras el Texto.
+	Nota string
 	// TintaTic es el token del tic de Marcada. Vacío: el del rótulo, que es el de la
 	// presencia; las etiquetas de Mail lo piden en `primary-text`.
 	TintaTic string
@@ -699,8 +769,11 @@ func (e *ElementoMenu) AcceptsTab() bool {
 
 // AccessibilityLabel es el Rotulo si lo hay, y si no el texto escrito.
 func (e *ElementoMenu) AccessibilityLabel() string {
-	if e.Rotulo != "" {
+	switch {
+	case e.Rotulo != "":
 		return e.Rotulo
+	case e.Nota != "":
+		return e.Texto + " " + e.Nota
 	}
 	return e.Texto
 }
@@ -745,10 +818,16 @@ func MedidaElementoMenu(e *ElementoMenu) fyne.Size {
 	if e.Marcada {
 		ancho += e.tamTic() + huecoElemento
 	}
+	if e.Nota != "" {
+		ancho += huecoNota + Medir(e.Nota, tema.TextoSM, Normal).Width
+	}
 	// Con el dedo, 44 como un botón (`pointer-coarse:min-h-[max(44px,2.75rem)]` de
 	// MenuItem): medían 33 y 26.
 	return fyne.NewSize(ancho+2*m.Width, sueloTactil(esc.Linea+2*m.Height))
 }
+
+// huecoNota es el `gap-4` entre el rótulo y su Nota.
+var huecoNota = tema.Espacio(4)
 
 // TamTicMenu es el `<Icon name="check" size={16} />` del ítem marcado, y LadoPuntoMenu
 // el `h-2.5 w-2.5` del punto de presencia.
@@ -836,6 +915,10 @@ func (e *ElementoMenu) CreateRenderer() fyne.WidgetRenderer {
 		r.objetos = append(r.objetos, r.tic.Objeto())
 	}
 	r.objetos = append(r.objetos, r.rotulo)
+	if e.Nota != "" {
+		r.nota = Texto(e.Nota, tema.TextoSM, Normal, r.tintaNota(v))
+		r.objetos = append(r.objetos, r.nota)
+	}
 	return r
 }
 
@@ -889,8 +972,17 @@ func (e *ElementoMenu) FocusGained() { e.enfocado = true; e.Refresh() }
 // FocusLost lo devuelve al reposo.
 func (e *ElementoMenu) FocusLost() { e.enfocado, e.sinAro = false, false; e.Refresh() }
 
-// TypedRune ignora el texto.
-func (e *ElementoMenu) TypedRune(rune) {}
+// TypedRune localiza acciones por el comienzo de su nombre, sin ejecutarlas.
+func (e *ElementoMenu) TypedRune(r rune) {
+	if e.menu == nil {
+		return
+	}
+	lista := e.menu.pulsables()
+	actual := slices.Index(lista, e)
+	if i := e.menu.prefijo.buscarDesde(r, actual, len(lista), func(i int) string { return lista[i].Texto }); i >= 0 {
+		e.menu.enfocarElemento(lista[i])
+	}
+}
 
 // TypedKey es la navegación del menú: flechas que circulan, Intro y espacio que
 // activan, y Escape que recoge.
@@ -902,29 +994,48 @@ func (e *ElementoMenu) TypedKey(ev *fyne.KeyEvent) {
 		e.sinAro = false
 		e.Refresh()
 	}
-	switch ev.Name {
-	case fyne.KeyDown:
-		if e.menu != nil {
-			e.menu.mover(e, 1)
-		}
-	case fyne.KeyUp:
-		if e.menu != nil {
-			e.menu.mover(e, -1)
-		}
-	case fyne.KeyReturn, fyne.KeyEnter, fyne.KeySpace:
+	if ev.Name == fyne.KeyReturn || ev.Name == fyne.KeyEnter || ev.Name == fyne.KeySpace {
 		e.Tapped(nil)
-	case fyne.KeyEscape, mobile.KeyBack:
-		if e.menu != nil {
-			e.menu.cerrarConEscape()
-		}
-	case fyne.KeyTab:
-		if e.menu != nil {
-			e.menu.salirConTab(conMayusculas())
-		}
-	default:
-		// Las demás teclas no son del menú y se dejan pasar. El `default` es
-		// obligatorio: `exhaustive` cuenta las setenta y pico de `fyne.KeyName`.
+		return
 	}
+	m := e.menu
+	if m == nil {
+		return
+	}
+	switch ev.Name {
+	case fyne.KeyEscape, mobile.KeyBack:
+		m.cerrarConEscape()
+	case fyne.KeyTab:
+		m.salirConTab(conMayusculas())
+	default:
+		m.navegar(e, ev.Name)
+	}
+}
+
+func (m *Menu) navegar(e *ElementoMenu, tecla fyne.KeyName) {
+	switch tecla {
+	case fyne.KeyPageDown:
+		m.pagina(e, 1)
+	case fyne.KeyPageUp:
+		m.pagina(e, -1)
+	case fyne.KeyHome, fyne.KeyEnd:
+		lista := m.pulsables()
+		if len(lista) == 0 {
+			return
+		}
+		i := 0
+		if tecla == fyne.KeyEnd {
+			i = len(lista) - 1
+		}
+		m.enfocarElemento(lista[i])
+	case fyne.KeyDown:
+		m.mover(e, 1)
+	case fyne.KeyUp:
+		m.mover(e, -1)
+	default:
+		return // las teclas de texto continúan el prefijo en TypedRune
+	}
+	m.prefijo = prefijoLista{}
 }
 
 type elementoRenderer struct {
@@ -934,10 +1045,11 @@ type elementoRenderer struct {
 	fondo    transicion // `transition-colors duration-150` de MenuItem
 	ico, tic *iconos.Dibujo
 	// propio dice que el glifo es el `Glifo` de quien llama y no se tiñe.
-	propio  bool
-	punto   *canvas.Rectangle
-	rotulo  *canvas.Text
-	objetos []fyne.CanvasObject
+	propio bool
+	punto  *canvas.Rectangle
+	// nota es la Nota, o nil.
+	rotulo, nota *canvas.Text
+	objetos      []fyne.CanvasObject
 }
 
 func (r *elementoRenderer) MinSize() fyne.Size { return MedidaElementoMenu(r.e) }
@@ -964,33 +1076,40 @@ func (r *elementoRenderer) Layout(t fyne.Size) {
 		r.punto.Resize(fyne.NewSize(LadoPuntoMenu, LadoPuntoMenu))
 		x += d + huecoElemento
 	}
-	ColocarTexto(r.rotulo, esc, x, (t.Height-esc.Linea)/2)
+	fin := t.Width - m.Width
 	if r.tic != nil {
 		// Al final de la fila estirada, que es donde lo deja el `flex-1` del rótulo.
 		tic := r.e.tamTic()
-		r.tic.Colocar(t.Width-m.Width-tic, (t.Height-tic)/2, tic)
+		r.tic.Colocar(fin-tic, (t.Height-tic)/2, tic)
+		fin -= tic + huecoElemento
 	}
-}
-
-func radioElementoMenu() float32 {
-	if tema.EsMarco() {
-		return tema.RadioLG
+	if r.nota != nil {
+		// En caso de disputa, reservamos al menos el 60 % para la acción.
+		disponible := max(0, fin-x-huecoNota)
+		limite := max(disponible-Medir(r.e.Texto, esc, Normal).Width, disponible*0.4)
+		nota := Truncar(r.nota, r.e.Nota, tema.TextoSM, Normal, limite)
+		ColocarTexto(r.nota, tema.TextoSM, fin-nota, (t.Height-tema.TextoSM.Linea)/2)
+		if nota > 0 {
+			fin -= nota + huecoNota
+		}
 	}
-	return tema.RadioMD
+	Truncar(r.rotulo, r.e.Texto, esc, Normal, max(0, fin-x))
+	ColocarTexto(r.rotulo, esc, x, (t.Height-esc.Linea)/2)
 }
 
 func (r *elementoRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	radio := radioElementoMenu()
-	r.caja.CambiarRadio(radio)
-	r.aro.CambiarRadio(radio)
 	fondo, texto, icono := r.e.colores(v)
 	r.fondo.hacia(fondo, r.pintarFondo)
 	r.aro.Pintar(v)
 	r.aro.Ver(r.e.focoVisible())
-	r.rotulo.Text = r.e.Texto
+	r.Layout(r.e.Size())
 	r.rotulo.Color = texto
 	r.rotulo.Refresh()
+	if r.nota != nil {
+		r.nota.Color = r.tintaNota(v)
+		r.nota.Refresh()
+	}
 	switch {
 	case r.propio:
 		r.e.apagarGlifo(v)
@@ -1007,6 +1126,11 @@ func (r *elementoRenderer) Refresh() {
 }
 
 func (r *elementoRenderer) pintarFondo(c color.NRGBA) { r.caja.Pintar(c, color.NRGBA{}) }
+
+// tintaNota es el `text-text-subtle` de la Nota, apagada con el resto del ítem.
+func (r *elementoRenderer) tintaNota(v tema.Variante) color.NRGBA {
+	return atenuar(tema.Color("text-subtle", v), r.e.Inerte, tema.Color("menu-surface", v))
+}
 
 // tintaTic es el color del tic: el de TintaTic, o el del rótulo si no hay.
 func (r *elementoRenderer) tintaTic(texto color.NRGBA) color.NRGBA {

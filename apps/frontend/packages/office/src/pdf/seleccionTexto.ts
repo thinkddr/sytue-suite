@@ -9,6 +9,7 @@
  * Se pregunta a SVG y no a `Range.getClientRects`, que en Chromium no cuenta con ese estirado:
  * da el sitio que tendrían las letras sin él, y resaltar media palabra pintaba otra cosa.
  */
+import { cursorEnPunto } from '../cursorEnPunto';
 
 /** Un rectángulo de la ventana: izquierda, arriba, derecha y abajo. */
 export type Cuadro = [number, number, number, number];
@@ -112,15 +113,7 @@ export function textoSeleccionado(): string {
  * apunta una inserción. Sin texto debajo, el propio punto.
  */
 export function huecoDeTexto(x: number, y: number): [number, number] {
-  // `caretRangeFromPoint` es lo mismo en los Safari que aún no tienen el de la norma.
-  const cursor = document.caretPositionFromPoint?.(x, y);
-  const rango = cursor
-    ? null
-    : (
-        document as { caretRangeFromPoint?: (x: number, y: number) => Range | null }
-      ).caretRangeFromPoint?.(x, y);
-  const nodo = cursor?.offsetNode ?? rango?.startContainer;
-  const en = cursor?.offset ?? rango?.startOffset ?? 0;
+  const { nodo, en } = cursorEnPunto(x, y) ?? { nodo: null, en: 0 };
   if (!(nodo instanceof Text) || nodo.length === 0) return [x, y];
   // La letra de antes del hueco o, al principio, la de después.
   const antes = en > 0;

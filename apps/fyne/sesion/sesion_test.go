@@ -96,6 +96,42 @@ func TestLaSesionEsUnaParaLasTrece(t *testing.T) {
 	}
 }
 
+func TestArranqueConfirmaLaEpocaSinVolverATomarElCerrojo(t *testing.T) {
+	aparte(t)
+	a := test.NewApp()
+	defer a.Quit()
+	s := Abrir(a, "sytue.eu")
+	if err := s.Sesion.AdoptarCon(t.Context(), auth.Tokens{Access: "a", Refresh: "r", Subject: "ada", Expiry: time.Now().Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	ajustes.MarcarSesion() // otra app escribió una generación sin confirmar la época
+	antes := ajustes.Leer()
+	if antes.Sesion == antes.EpocaConfirmada {
+		t.Fatal("falta la generación pendiente de confirmar")
+	}
+
+	// El contexto limita la espera del cerrojo. Agotarlo al terminar de leer
+	// impide una segunda toma sin tener que sincronizar dos procesos por reloj.
+	ctx, cancelar := context.WithCancel(t.Context())
+	defer cancelar()
+	leer := cargarAlmacen
+	t.Cleanup(func() { cargarAlmacen = leer })
+	lecturas := 0
+	cargarAlmacen = func(almacen *auth.AlmacenSesion) (auth.Tokens, error) {
+		lecturas++
+		tokens, err := leer(almacen)
+		cancelar()
+		return tokens, err
+	}
+	tokens, marcas, err := s.migrarYLeerSesion(ctx, true)
+	if err != nil || lecturas != 1 || tokens.Subject != "ada" {
+		t.Fatalf("arranque con %d lecturas, sujeto %q, error %v", lecturas, tokens.Subject, err)
+	}
+	if marcas.generacion != antes.Sesion || marcas.epoca == "" || marcas.epoca != antes.Epoca || ajustes.Leer().EpocaConfirmada != antes.Sesion {
+		t.Fatal("la generación no quedó confirmada junto con la identidad leída")
+	}
+}
+
 // Cerrar sesión en una la cierra en las trece: Drive se entera por la marca, sin que
 // nadie le diga nada, y en menos de lo que tarda en mirar.
 func TestCerrarEnUnaCierraEnLaOtra(t *testing.T) {
@@ -1025,9 +1061,7 @@ func TestEntrarRecuerdaElDispositivoEnEscritorioYMovil(t *testing.T) {
 	if suiteMovil.oidc.Cliente != auth.ClientIDMovil {
 		t.Fatalf("en móvil el cliente OIDC es %q; quiero %q", suiteMovil.oidc.Cliente, auth.ClientIDMovil)
 	}
-	if err := suiteMovil.Entrar(context.Background()); err != nil {
-		t.Fatal(err)
-	}
+	comprobarPrimeraEntradaBoveda(t, suiteMovil, "mail")
 	if preguntas != 1 || !suiteMovil.Estado().Dentro() {
 		t.Fatalf("primer login móvil: preguntas = %d, estado = %+v", preguntas, suiteMovil.Estado())
 	}
@@ -1048,9 +1082,7 @@ func TestEntrarRecuerdaElDispositivoEnEscritorioYMovil(t *testing.T) {
 	appDriveMovil.esquema = "sytue-drive"
 	suiteMovil = Abrir(appDriveMovil, "sytue.eu")
 	apuntarIDP(suiteMovil)
-	if err := suiteMovil.Entrar(context.Background()); err != nil {
-		t.Fatal(err)
-	}
+	comprobarPrimeraEntradaBoveda(t, suiteMovil, "drive")
 	if preguntas != 2 {
 		t.Fatalf("otra app móvil no pidió consentimiento la primera vez: %d preguntas", preguntas)
 	}
@@ -1073,5 +1105,33 @@ func TestEntrarRecuerdaElDispositivoEnEscritorioYMovil(t *testing.T) {
 	}
 	if preguntas != 3 {
 		t.Fatalf("un dispositivo nuevo no pidió consentimiento: %d preguntas", preguntas)
+	}
+}
+
+func TestGuardarSesionNoEsperaALaInterfaz(t *testing.T) {
+	aparte(t)
+	a := test.NewApp()
+	defer a.Quit()
+	s := Abrir(a, "sytue.eu")
+	fin := make(chan error, 1)
+	s.mu.Lock()
+	go func() {
+		fin <- s.Sesion.AdoptarCon(t.Context(), auth.Tokens{Access: "a", Refresh: "r", Subject: "ada", Expiry: time.Now().Add(time.Hour)})
+	}()
+	select {
+	case err := <-fin:
+		s.mu.Unlock()
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		s.mu.Unlock()
+		<-fin
+		t.Fatal("guardar la sesión esperó al cerrojo de la interfaz")
+	}
+	e := ajustes.Leer()
+	estado := s.Estado()
+	if estado.GeneracionSesion == "" || estado.GeneracionSesion != e.Sesion || estado.EpocaSesion != e.Epoca {
+		t.Fatal("la interfaz no adoptó las marcas de la sesión guardada")
 	}
 }

@@ -1,18 +1,21 @@
 Številke, ki imajo smisel, v preglednici, ki dela z vami.
 
-• Formule, pogojno oblikovanje in preverjanje veljavnosti podatkov.
-• Uvozite zunanje podatke in jih poizvedujte brez zapuščanja preglednice.
-• Grafikoni, grafikoni v celici, razčlenjevalniki in podatkovne tabele.
-• Izvoz v ODS in XLSX; odpiranje datotek Excel.
-• Formule s kontekstno pomočjo in takojšnjim preračunom.
-• Pogojno oblikovanje, preverjanje veljavnosti podatkov in oblike števil glede na področne nastavitve.
-• Grafikoni različnih vrst, grafikoni v celici in razčlenjevalniki.
-• Podatkovne tabele z vsotami in razvrščanjem; vrtilna tabela.
-• Zunanji podatki: povežite vir in ga poizvedujte iz preglednice.
-• Reševalec za iskanje vrednosti, ki doseže cilj.
-• Makri za avtomatizacijo ponavljajočih se opravil.
-• Sodelovanje v realnem času s prisotnostjo in komentarji.
-• Filtri, razčlenjevalniki in iskanje v preglednici.
-• Izvoz v ODS, XLSX in PDF; odpiranje datotek Excel iz Drive.
+• Več kot 850 formul, upravljanje imen, hitra analiza in revizija formul.
+• Uvozite in preoblikujte zunanje podatke iz zbirk SQL, API-jev in Sytue Dashboards.
+• Napredne vrtilne tabele, časovnice, razčlenjevalniki in več kot 15 vrst grafikonov.
+• Izvoz v ODS, XLSX in PDF; odpiranje datotek Excel.
+• Več kot 850 formul s kontekstno pomočjo, takojšnjim preračunom in upravljanjem imen (na ravni delovnega zvezka ali lista).
+• Revizija formul: prikaz formul, sledenje predhodnikom in odvisnikom, postopno vrednotenje, nadzorno okno, razdeljena podokna in Pojdi na posebno.
+• Oblikovanje: slogi celic, pogojno oblikovanje (povprečja, datumi, ikone, vrstice), dvojno in računovodsko podčrtavanje, sukanje besedila, pomanjšanje po meri in področne oblike števil.
+• Osebni poimenovani pogledi filtrov, napredni filter s kriteriji, razvrščanje po več stolpcih ter razvrščanje in filtriranje po barvi ali ikoni.
+• Grafikoni in prikazi: slapovni, histogram, Pareto, lijak, škatlasti, drevesni zemljevid, sončni, mehurčni, borzni, vrtilni grafikoni, grafikoni v celici, trendi, stolpci napak in sekundarne osi.
+• Vrtilne tabele z izračunanimi polji in postavkami, združevanjem, razlikami, razvrstitvami, časovnicami, razčlenjevalniki in poglobljenim vpogledom.
+• Zunanji podatki: pridobite, po korakih preoblikujte in osvežujte podatke iz PostgreSQL, MySQL, MariaDB, SQL Server, REST API in Sytue Dashboards.
+• Reševalec za iskanje vrednosti, ki doseže cilj, ter uporabniški skripti in makri.
+• Oblike in slike na listu: 62 oblik Office z rumenimi ročicami, prelivi, odsev, sij, posnetje in popravki slik.
+• Zaščiteni listi z obsegi za urejanje po osebah, komentarji, pripeti celicam, in sodelovanje v realnem času s prisotnostjo.
+• Nastavitev tiskanja: območje tiskanja, ponavljajoče se naslovne vrstice/stolpci, robovi, velikost papirja in prilagoditev na strani.
+• Iskanje po celotnem delovnem zvezku, označevanje aktivne vrstice in stolpca ter skrivanje in prikazovanje listov.
+• Izvoz v ODS, XLSX in PDF; odpiranje datotek Excel in Calc iz Drive.
 
 Šifrirano med prenosom (TLS 1.3). Infrastruktura Sytue je v EU. Lokacija zunanjih storitev je odvisna od njihovega ponudnika.

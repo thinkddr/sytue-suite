@@ -34,13 +34,14 @@ func pngRojo(t *testing.T, w, h int) string {
 	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(b.Bytes())
 }
 
-// dibujoCon es el bloque «Dibujo» de la web con una escena de 400 × 200 y ese respaldo.
+// dibujoCon es el bloque «Dibujo» de la web con una escena de 400 × 200 y ese respaldo. La
+// escena es de una versión que este editor no conoce: es lo que se ve por el respaldo.
 func dibujoCon(respaldo string) string {
 	img := ""
 	if respaldo != "" {
 		img = `<img data-dibujo-respaldo="" hidden="" alt="Plano" width="400" height="200" data-w="400" data-h="200" src="` + respaldo + `">`
 	}
-	return `<figure data-dibujo="" data-escena="{&quot;v&quot;:1,&quot;ancho&quot;:400,&quot;alto&quot;:200,&quot;titulo&quot;:&quot;Plano&quot;,&quot;capas&quot;:[]}" ` +
+	return `<figure data-dibujo="" data-escena="{&quot;v&quot;:2,&quot;ancho&quot;:400,&quot;alto&quot;:200,&quot;titulo&quot;:&quot;Plano&quot;,&quot;capas&quot;:[]}" ` +
 		`contenteditable="false" tabindex="0" style="margin:1em auto;width:100%"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" width="100%">` +
 		`<rect width="400" height="200" fill="#FF0000"></rect></svg>` + img + `</figure>`
 }
@@ -82,7 +83,7 @@ func TestElDibujoYElEmbedNoBloqueanElDocumento(t *testing.T) {
 	}
 }
 
-// TestElDibujoSePintaConSuRespaldo: el PNG de respaldo, estirado a lo ancho del folio con la
+// TestElDibujoSePintaConSuRespaldo: el de una versión más nueva. El PNG de respaldo, estirado a lo ancho del folio con la
 // proporción de la escena (400 × 200: medio ancho de alto), es lo que se ve en su centro.
 func TestElDibujoSePintaConSuRespaldo(t *testing.T) {
 	f := folioCon(t, `<p>Antes</p>`+dibujoCon(pngRojo(t, 8, 4))+`<p>Después</p>`)
@@ -98,8 +99,8 @@ func TestElDibujoSePintaConSuRespaldo(t *testing.T) {
 }
 
 // TestSinRespaldoSePintaLaTarjeta: el informe de Power BI (460 de alto, como `--embed-h`) y
-// un dibujo sin respaldo, o con uno que pasa del tope de la web, son una tarjeta con su
-// título y «se edita en la web»; el dibujo, del tamaño que tendría.
+// un dibujo que no se entiende y va sin respaldo, o con uno que pasa del tope de la web, son
+// una tarjeta con su título y «se edita en la web»; el dibujo, del tamaño que tendría.
 func TestSinRespaldoSePintaLaTarjeta(t *testing.T) {
 	enorme := "data:image/png;base64," + strings.Repeat("A", MaxImagen)
 	for _, c := range []struct {

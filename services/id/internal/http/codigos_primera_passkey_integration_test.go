@@ -106,6 +106,7 @@ func (l *liveServer) altaDePasskey(t *testing.T, userID, credID string) map[stri
 // Sin ver en rojo aquí: necesita Postgres, que en este entorno no hay. La regla tiene
 // su prueba unitaria vista en rojo (TestCodigosConLaPrimeraPasskey).
 func TestLaPrimeraPasskeyDeUnaCuentaSSODaCodigos(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	u := l.cuentaSSO(t, "sso-codigos@id.test", "corp-codigos")
 
@@ -149,6 +150,7 @@ func TestLaPrimeraPasskeyDeUnaCuentaSSODaCodigos(t *testing.T) {
 // Sin ver en rojo aquí: necesita Postgres, que en este entorno no hay. La regla tiene
 // su prueba unitaria vista en rojo (TestSalidasDelCandado).
 func TestUnlockExitsDiceSiLaPasskeyCreaLaClave(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	salidas := func(u domain.User) map[string]any {
 		t.Helper()
@@ -207,6 +209,7 @@ func (l *liveServer) activarTOTP(t *testing.T, userID string) map[string]any {
 // Sin ver en rojo aquí: necesita Postgres, que en este entorno no hay. La respuesta
 // tiene su prueba unitaria vista en rojo (TestActivarTOTPDiceQueSustituyeLosCodigos).
 func TestActivarTOTPTrasLaPrimeraPasskeyAvisaDeLosCodigos(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	sso := l.cuentaSSO(t, "sso-totp@id.test", "corp-totp")
 	if out := l.altaDePasskey(t, sso.ID, "passkey-antes-del-totp"); out["recovery_codes"] == nil {

@@ -113,6 +113,11 @@ func construirConsulta(campos []domain.Campo, cfg domain.ConfigVista) consulta {
 			}
 		}
 	}
+	for _, l := range cfg.EnLista {
+		if c, ok := porID[l.Field]; ok {
+			where = append(where, condicionEnLista(c, l, add))
+		}
+	}
 	if b := strings.TrimSpace(cfg.Search); b != "" {
 		where = append(where, condicionBusqueda(campos, porID, b, add))
 	}

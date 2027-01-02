@@ -44,6 +44,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
+	"git.sytue.eu/sytue/one/apps/nucleo/storage/ingress/matrixproof"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/pqvault"
 )
 
@@ -87,6 +88,11 @@ func NuevaAplicacionCorreo(cfg AplicacionCorreoConfig) (*AplicacionCorreo, error
 	}
 	servicios := CorreoBovedaConfig{MailURL: suite.URL("mail"), DriveURL: suite.URL("drive"), RoomsURL: suite.URL("rooms")}
 	translate := cfg.Matrix.Translate
+	var autoridadLeida struct {
+		mu    sync.Mutex
+		owner auth.IdentitySnapshot
+		auth  *matrixproof.Authority
+	}
 	host := &anfitrionCorreo{
 		translate: translate,
 		identity: func() (auth.IdentitySnapshot, bool) {
@@ -95,7 +101,18 @@ func NuevaAplicacionCorreo(cfg AplicacionCorreoConfig) (*AplicacionCorreo, error
 		puede: cfg.Matrix.CanStart,
 		elegir: func(ctx context.Context, owner auth.IdentitySnapshot) AlmacenCorreo {
 			scope := storage.Scope{Tenant: owner.Organization, Subject: owner.Subject, Product: "mail"}
-			return ElegirAlmacenCorreo(ctx, api.NewRooms(suite.URL("rooms"), nuevaSesionDeCuenta(suite.Sesion, owner), nil), scope)
+			almacen, autoridad := ElegirAlmacenCorreoConAutoridad(ctx, api.NewRooms(suite.URL("rooms"), nuevaSesionDeCuenta(suite.Sesion, owner), nil), scope)
+			autoridadLeida.mu.Lock()
+			if almacen == CorreoEnBoveda && autoridad != nil {
+				copia := *autoridad
+				autoridadLeida.owner = owner
+				autoridadLeida.auth = &copia
+			} else {
+				autoridadLeida.owner = auth.IdentitySnapshot{}
+				autoridadLeida.auth = nil
+			}
+			autoridadLeida.mu.Unlock()
+			return almacen
 		},
 		puerta: func(modo modoPuerta, lista func(context.Context, *pqvault.Vault)) (puertaDrive, error) {
 			return puertaCorreoDeSesion(suite, translate, modo, lista)
@@ -112,7 +129,18 @@ func NuevaAplicacionCorreo(cfg AplicacionCorreoConfig) (*AplicacionCorreo, error
 			return vault.RegisterSigningKey(ctx, api.NewAccount(suite.URL("id"), nuevaSesionDeCuenta(suite.Sesion, owner), nil), handover)
 		},
 		abrir: func(ctx context.Context, vault *pqvault.Vault) (recursosCorreo, repositorioCorreo, error) {
-			recursos, repository, err := AbrirCorreoBoveda(ctx, fabrica, servicios, vault)
+			cfgAbrir := servicios
+			if vault != nil {
+				scope := vault.Scope()
+				autoridadLeida.mu.Lock()
+				if autoridadLeida.auth != nil && autoridadLeida.owner.Organization == scope.Tenant && autoridadLeida.owner.Subject == scope.Subject {
+					cfgAbrir.Authority = autoridadLeida.auth
+				}
+				autoridadLeida.owner = auth.IdentitySnapshot{}
+				autoridadLeida.auth = nil
+				autoridadLeida.mu.Unlock()
+			}
+			recursos, repository, err := AbrirCorreoBoveda(ctx, fabrica, cfgAbrir, vault)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -161,6 +189,13 @@ func (a *AplicacionCorreo) Start() {
 
 // Retry vuelve a intentar lo que toque.
 func (a *AplicacionCorreo) Retry() { a.host.reintentar() }
+
+// CancelarEspera corta cualquier espera al navegador abierta en la puerta de la bóveda.
+func (a *AplicacionCorreo) CancelarEspera() {
+	if a != nil && a.host != nil && a.host.vigente != nil {
+		a.host.vigente.CancelarEspera()
+	}
+}
 
 // Close desmonta lo de la bóveda y cierra la app de Matrix.
 func (a *AplicacionCorreo) Close() {
@@ -644,7 +679,11 @@ func (h *anfitrionCorreo) registrarFirma(entrar bool) {
 	go func() {
 		var err error
 		if entrar {
-			err = h.reidentificar(life)
+			espera, dejar := context.WithCancel(life)
+			soltarEspera := registrarEsperaNavegador(dejar)
+			err = h.reidentificar(espera)
+			soltarEspera()
+			dejar()
 		}
 		ctx := life
 		if err == nil {

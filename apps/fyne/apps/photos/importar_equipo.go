@@ -10,7 +10,7 @@ import "git.sytue.eu/sytue/one/apps/fyne/ui"
 // En la edición local no hay copia de seguridad a Drive: lo que la conectada sube a
 // «/Fotos», aquí se IMPORTA a la fototeca del equipo —del carrete en el móvil, de una
 // carpeta o de las carpetas vigiladas en el escritorio— con el mismo motor de copia.go
-// (cada foto una vez, por su huella), que monta `cmd-local/photos`. Esto es lo poco que
+// (cada foto una vez, por su huella), que monta `local/apps/photos`. Esto es lo poco que
 // ese `main` necesita de la pantalla: avisar y que lo importado aparezca.
 
 // Avisar enseña un aviso de la casa. Va en el hilo de la interfaz.

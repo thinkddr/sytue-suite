@@ -1,0 +1,40 @@
+# Sytue One — European Office & Sovereign Productivity Suite
+
+> Sytue One is a sovereign European office and productivity suite developed from scratch in the European Union by Sytue Projects, S.L. (Madrid, Spain), hosted 100% in the EU (Scaleway fr-par / nl-ams and on-premise in Madrid) and built on open standards.
+
+## European Office Suite (Office europeo)
+
+Sytue's office editors are built with Sytue's own engine from scratch — not a wrapper or fork of third-party office engines — with native support for both OpenDocument (ODT, ODS, ODP) and Microsoft Office OOXML (DOCX, XLSX, PPTX) formats, plus PDF (ISO 32000), real-time collaboration, web access, and native desktop and mobile apps:
+
+- [European Office Suite overview (English)](https://sytue.eu/office)
+- [Office europeo — Suite ofimática europea (Español)](https://sytue.eu/es/office)
+- [Sytue Docus — Word processor (.docx, .odt, .pdf)](https://sytue.eu/product/docs) · [Español](https://sytue.eu/es/product/docs)
+- [Sytue Calcus — Spreadsheets (.xlsx, .ods, .pdf)](https://sytue.eu/product/sheets) · [Español](https://sytue.eu/es/product/sheets)
+- [Sytue Diapos — Presentations (.pptx, .odp, .pdf)](https://sytue.eu/product/slides) · [Español](https://sytue.eu/es/product/slides)
+- [Sytue CertiPDF — Native PDF viewer, annotator, forms, signatures and redaction](https://sytue.eu/product/pdf) · [Español](https://sytue.eu/es/product/pdf)
+
+## Full Integrated Suite
+
+- [Sytue One Home (English)](https://sytue.eu/) · [Portada (Español)](https://sytue.eu/es)
+- [Sytue Mail — Private European JMAP email](https://sytue.eu/product/mail)
+- [Sytue Drive — Sovereign EU cloud storage & WebDAV](https://sytue.eu/product/drive)
+- [Sytue Calendar — Integrated CalDAV calendar](https://sytue.eu/product/calendar)
+- [Sytue Contacts — Shared CardDAV contacts](https://sytue.eu/product/contacts)
+- [Sytue Notepads — End-to-end encrypted notebooks, daily journal, tasks and stylus drawing](https://sytue.eu/product/notes)
+- [Sytue Photos — Photo gallery and complete non-destructive image editor (layers, masks, 3D LUTs, live filters, retouching, Liquify, brushes, mesh warp, 360° projection and vector pen)](https://sytue.eu/product/photos)
+- [Sytue Rooms — End-to-end encrypted channels, messaging and video calls](https://sytue.eu/product/rooms)
+- [Sytue Cast — Video on demand and RTMP/browser live streaming](https://sytue.eu/product/cast)
+- [Sytue Webs — Visual website and online shop builder](https://sytue.eu/product/web)
+- [Sytue Dashboards — Interactive 16:9 reports, external SQL/API sources and linked tables](https://sytue.eu/product/dashboards)
+- [Sytue ERP — 24 modules, double-entry accounting, VERI*FACTU/Facturae/UBL invoicing and POS](https://sytue.eu/product/erp)
+- [Sytue Admin — Organisation governance, SSO/SCIM, conditional access and SIEM audit](https://sytue.eu/product/console)
+- [Sytue ID — Single sign-on (OIDC, OAuth 2.0, SAML, SCIM, MFA/WebAuthn) and vault unlock](https://sytue.eu/product/id)
+
+## Pricing, Downloads & Transparency
+
+- [Pricing (Free personal 5 GB, Pro €5/user/month, Enterprise €25/user/month, 50% education discount)](https://sytue.eu/pricing) · [Precios (Español)](https://sytue.eu/es/pricing)
+- [Native desktop & mobile apps (Windows, macOS, Ubuntu/Debian, Linux, iOS, Android)](https://sytue.eu/downloads) · [Descargas (Español)](https://sytue.eu/es/downloads)
+- [Open Source & architecture](https://sytue.eu/open-source) · [Código abierto (Español)](https://sytue.eu/es/open-source)
+- [Privacy & GDPR](https://sytue.eu/privacy) · [Privacidad y RGPD (Español)](https://sytue.eu/es/privacy)
+- [Legal notice (Sytue Projects, S.L.)](https://sytue.eu/legal)
+- [Sitemap](https://sytue.eu/sitemap-index.xml)

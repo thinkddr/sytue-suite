@@ -1,0 +1,22 @@
+Az Ön fotói és egy teljes, roncsolásmentes képszerkesztő, Európa elhagyása nélkül.
+
+• Napi, havi vagy éves idővonal, albumok, egymás melletti összehasonlítás és végpontok között titkosított galéria.
+• Roncsolásmentes rétegek, csoportok, maszkok, keverési módok, rétegeffektusok, korrekciók és élő szűrők.
+• Teljes retusálás, cseppfolyósítás, festés saját és ABR ecsetekkel, hálótorzítás, 360°-os vetítés és vektortoll.
+• Minden szerkesztés egy recept: a Drive-ban lévő eredeti érintetlen marad, elágazó előzményekkel és pillanatképekkel.
+• Az eredetik a Sytue Drive-jában maradnak, az EXIF-adatok helyben olvasódnak, a titkosított fotók és albumok zökkenőmentesen működnek, teljes felbontású exporttal.
+• Teljes rétegsor: beágyazott csoportok, vágómaszkok, átlátszatlanság, minden keverési mód és tónustartomány, zárolás, csatolás, színcímkék, keresés, izolálás, állapotok és 10 effektus.
+• Teljes kijelölések: keretek, lasszók (szabad, sokszög, mágneses), varázspálca, ecset, eszközön futó téma- és objektumkijelölés, szín/fény/csatorna/réteg szerint, finomítás, mentés és export.
+• Roncsolásmentes maszkok: ecset, többpontos színátmenet, fényerő, szín, csatorna, frekvenciasáv, rétegalakzat és összetett maszkok — mozgathatóan, forgathatóan, finomíthatóan.
+• Fény- és színkorrekciók: expozíció, szintek, görbék, HSL, átszínezés, csatornakeverő, szelektív szín, színátmenet-térkép, osztott tónus, szürkepont, objektív, normáltérkép, készletek és 3D LUT (.cube, .3dl, .csp, .look).
+• Élő szűrők: elmosások (Gauss, medián, bilaterális, pont, mélységélesség), élesítés, zaj, por és karcok, spektrális mintaeltávolítás, megvilágítás, domborítás, raszter, torzítás, Voronoi, eltolás és képletek.
+• Teljes retusálás: helyi tartalomérzékeny kitöltés, bőrhibák eltávolítása, javítófolt, klónozás és javítás (méret, forgatás, tükrözés vagy másik fotó), maszatolás, világosítás/sötétítés, vörös szem, retusrétegek és frekvenciaelválasztás.
+• Hálóalapú cseppfolyósítás: tolás, fújás, összehúzás, örvény, turbulencia, klónozás, visszaállítás és területek fagyasztása egyéni erővel és ecsetprofillal.
+• Festőrétegek 32 beépített ecsettel, pixelecset, fény- vagy pigmentkeverő ecset, színcsere, kitöltés, háttér- és színradír, előzményecset, szimmetria, stabilizátor és két szín.
+• Egyéni ecsetszerkesztő és kategóriák: ecsetek létrehozása alapról, képből vagy kijelölésből, .abr csomagok importja/exportja, és nyomás-, radír- és duplakoppintás-támogatás Apple Pencil, S Pen és tollakkal.
+• Képméretezés (7 algoritmus, köztük pixel art xBR és EPX, DPI-vel) és vászonméret; vágás pontos méretre, arányra, kijelölésre vagy kereten kívülre segédvonalakkal és vonal szerinti kiegyenesítéssel.
+• Roncsolásmentes geometriarétegek: Bézier-hálótorzítás, egy- és kétsíkú perspektíva, rögzítőpontok és élő vetítés ferde felületek vagy 360°-os fotók szemből történő szerkesztéséhez.
+• 25 parametrikus vektoralakzat szerkeszthető méretekkel, élő QR-kódok, egyszínű és átmenetes kitöltések és körvonalak, szaggatott vonalak, végződések, nyílhegyek, nyomásprofilok és szövegblokkok.
+• Toll eszköz és Bézier-csomópontok szerkesztése (hegyes, sima, automatikus), roncsolásmentes összetett alakzatok és Boole-műveletek (összeadás, kivonás, metszet, kizárás, felosztás és egyesítés).
+
+Titkosítás átvitel közben (TLS 1.3). A Sytue infrastruktúrája az EU-ban található. A külső szolgáltatások helye a szolgáltatójuktól függ.

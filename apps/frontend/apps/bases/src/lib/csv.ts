@@ -27,12 +27,16 @@ export function emparejar(
   cabecera: readonly string[],
 ): Record<string, number> {
   const out: Record<string, number> = {};
-  const usadas = new Set<number>();
+  const indices = new Map<string, number[]>();
+  cabecera.forEach((titulo, i) => {
+    const clave = plegar(titulo.trim());
+    const grupo = indices.get(clave) ?? [];
+    grupo.push(i);
+    indices.set(clave, grupo);
+  });
   for (const c of camposDeCsv(campos)) {
-    const i = cabecera.findIndex((x, j) => !usadas.has(j) && plegar(x) === plegar(c.name.trim()));
-    if (i < 0) continue;
-    out[c.id] = i;
-    usadas.add(i);
+    const i = indices.get(plegar(c.name.trim()))?.shift();
+    if (i !== undefined) out[c.id] = i;
   }
   return out;
 }
@@ -47,10 +51,11 @@ export function registrosDeCsv(
   filas: readonly (readonly string[])[],
 ): { nuevos: Record<string, BasesValue>[]; saltados: number } {
   const nuevos: Record<string, BasesValue>[] = [];
+  const activos = camposDeCsv(campos);
   let saltados = 0;
   for (const fila of filas) {
     const datos: Record<string, BasesValue> = {};
-    for (const c of camposDeCsv(campos)) {
+    for (const c of activos) {
       const crudo = fila[parejas[c.id] ?? -1];
       if (crudo === undefined || crudo.trim() === '') continue;
       const v = valorPegado(c, crudo);

@@ -301,7 +301,7 @@ func (p *VistaPapelera) ayuda() (fyne.CanvasObject, float32) {
 func (p *VistaPapelera) listado(v tema.Variante) fyne.CanvasObject {
 	visibles := p.Visibles()
 	hijos := make([]fyne.CanvasObject, 0, 2+len(visibles))
-	hijos = append(hijos, canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)))
+	hijos = append(hijos, canvas.NewRectangle(tema.Color(ui.FondoHoja, v)))
 	// El ancho de las filas, que es de lo que depende su alto (ver filaPapelera).
 	canalon := canalonLista(p.Ventana)
 	l := &listaPapelera{canalon: canalon, ancho: max(ui.AnchoHoja(p.Ventana, ui.AnchoMenu(false), 0)-2*canalon, 0)}

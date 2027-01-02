@@ -21,6 +21,7 @@ var htmlDelEditor = []struct{ nombre, html string }{
 	{"SmartArt (smartart.ts)", `<figure data-smartart="process" data-items="[&quot;Uno&quot;,&quot;Dos&quot;]" data-layout="process" contenteditable="false"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 100"><g><path d="M0 0 L100 0 L100 60 Z" fill="currentColor" fill-opacity="0.12"/><foreignObject x="4" y="4" width="92" height="52"><div xmlns="http://www.w3.org/1999/xhtml" style="display:flex;gap:0.4em"><span aria-hidden="true" style="opacity:0.55;flex:0 0 auto">&#8226;</span><span style="min-width:0">Uno</span></div></foreignObject></g></svg></figure>`},
 	{"marca de agua de imagen (pagedecor.ts)", `<div data-sytue-watermark="image" data-kind="image" data-opacity="0.2" style="background-image:url(data:image/png;base64,iVBORw0KGgo=);background-repeat:no-repeat;opacity:0.2"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 10 10"><image href="data:image/png;base64,iVBORw0KGgo=" x="0" y="0" width="10" height="10" preserveAspectRatio="xMidYMid meet"/></svg></div>`},
 	{"campo de formulario (formfields.ts)", `<p>Nombre: <span data-formfield="text" data-name="nombre" data-placeholder="Tu nombre" contenteditable="false" class="ff">&nbsp;</span> <span data-formfield="checkbox" data-checked="true" contenteditable="false">&#9745;</span></p>`},
+	{"ecuación (ecuaciones.ts)", `<p style="text-align: center;"><span data-sytue-eq="\frac{a}{b} &lt; \text{&#34;x&#34;}" data-display="block" contenteditable="false">a/b&lt;&#34;x&#34;</span></p>`},
 	{"tabla, imagen y enlaces", `<table style="width: 100%;"><tbody><tr><th colspan="2" style="width: 50%;">A &amp; B</th></tr><tr><td rowspan="1">1 &lt; 2</td><td><img src="data:image/png;base64,iVBORw0KGgo=" alt="logo" width="40" height="40" data-sytue-image="1" data-wrap="inline" loading="lazy"><a href="https://sytue.eu/a?b=1&amp;c=2" target="_blank" rel="noopener">web</a> <a href="mailto:ada@example.eu">correo</a> <a href="#nota-1">ancla</a> <a href="/ruta">ruta</a></td></tr></tbody></table>`},
 	{"notas, índice y salto de página", `<p>Texto<sup data-footnote-ref="1"><a href="#fn-1">1</a></sup></p><div data-page-break="true"></div><nav data-toc="true"><p data-level="1"><a href="#h-1">Uno</a></p></nav><section data-footnotes="true"><p id="fn-1">Nota</p></section>`},
 	{"medio con subtítulos (slides/subtitulos.ts)", `<video src="data:video/mp4;base64,AAAA" poster="data:image/png;base64,iVBORw0KGgo=" controls><track kind="subtitles" srclang="es" src="data:text/vtt;base64,V0VCVlRU"></video><audio src="https://media.example.eu/voz.mp3" controls></audio>`},
@@ -28,6 +29,7 @@ var htmlDelEditor = []struct{ nombre, html string }{
 }
 
 func TestSanearHTMLNoTocaLoQueElEditorEscribe(t *testing.T) {
+	t.Parallel()
 	for _, c := range htmlDelEditor {
 		if got := SanearHTML(c.html); got != c.html {
 			t.Errorf("%s: el saneador cambió contenido legítimo\n   era: %s\n queda: %s", c.nombre, c.html, got)
@@ -76,6 +78,7 @@ var htmlQueNoEntra = []struct{ nombre, entra, queda string }{
 }
 
 func TestSanearHTMLQuitaLoQueEjecuta(t *testing.T) {
+	t.Parallel()
 	for _, c := range htmlQueNoEntra {
 		got := SanearHTML(c.entra)
 		if got != c.queda {
@@ -91,6 +94,7 @@ func TestSanearHTMLQuitaLoQueEjecuta(t *testing.T) {
 // Una hoja lleva HTML en sus celdas y una presentación en el `html` de sus cajas; lo demás
 // del modelo no se toca. Un modelo sin nada que quitar sale idéntico.
 func TestSanearContenidoDeHojasYPresentaciones(t *testing.T) {
+	t.Parallel()
 	// Como en `hojaDeMuestra` (editor/dev/superficies-fixtures.ts), con formato en celdas.
 	hoja := `{"active":0,"sheets":[{"name":"Ventas","cells":{"A1":"<b>Mes</b>","B1":"<div style=\"text-align: right;\"><i>Unidades</i></div>","A2":"Ene","B2":"120","B3":"=SUM(B2:B2)","C3":"=IF(B2&lt;200,&quot;bajo&quot;,&quot;alto&quot;)","D3":"=A2&amp;B2"},"formats":{"B2":{"id":"thousands"}},"styles":{"A1":{"fill":"#d9e9f8"}},"freeze":{"cols":1,"rows":1},"charts":[{"id":"g1","type":"bar","range":"A1:B13","title":"Unidades <por> mes","x":700.5,"y":70}]},{"name":"Notas","cells":{}}]}`
 	// Como en `presentacionDeMuestra`, con patrón y diseño.
@@ -148,6 +152,7 @@ func TestSanearContenidoDeHojasYPresentaciones(t *testing.T) {
 // El almacén sanea los `set` de los tres registros de contenido, y solo esos; el valor
 // de un lote sin nada que quitar queda como llegó.
 func TestSanearOps(t *testing.T) {
+	t.Parallel()
 	set := func(clave, contenido string) Op {
 		return Op{Kind: OpSet, Key: clave, Value: jsonString(contenido)}
 	}
@@ -178,6 +183,7 @@ func TestSanearOps(t *testing.T) {
 // Lo guardado antes de sanear al guardar puede no estarlo: el HTML que se exporta —el
 // que se descarga y el que enseña un enlace público— sale saneado igualmente.
 func TestElHTMLExportadoSaleSaneado(t *testing.T) {
+	t.Parallel()
 	estado := func(clave, contenido string) *State {
 		st := NewState()
 		if _, err := st.Apply(Op{Kind: OpSet, Key: clave, Value: jsonString(contenido), Dot: Dot{Actor: "a", Counter: 1}, Lamport: 1}); err != nil {

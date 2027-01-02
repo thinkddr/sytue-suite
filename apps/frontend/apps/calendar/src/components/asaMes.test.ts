@@ -124,7 +124,9 @@ describe('toque, teclado y vistas', () => {
     expect(posicionTrasPaso('agenda', -2)).toBe('mes');
   });
   test('D3 vistas', () => {
-    expect(posicionDeVista('day')).toBeNull();
+    // El día es la hoja plegada a la semana, con sus horas debajo; los varios días, no.
+    expect(posicionDeVista('day')).toBe('semana');
+    expect(posicionDeVista('days')).toBeNull();
     for (const p of ['mes', 'semana', 'agenda'] as PosicionAsa[]) {
       expect(posicionDeVista(vistaDePosicion(p))).toBe(p);
     }

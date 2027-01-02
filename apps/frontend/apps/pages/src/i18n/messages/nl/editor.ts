@@ -14,19 +14,19 @@ export const editor = {
   'editor.conflict.cancel': 'Annuleren',
   'editor.conflict.overwrite': 'Overschrijven',
   'editor.conflict.reload': 'Concept opnieuw laden',
-  'editor.bases.insert': 'Tabel uit Sytue Bases',
+  'editor.bases.insert': 'Tabel uit Sytue Dashboards',
   'editor.bases.desc': 'De records van een weergave, zoals ze nu zijn',
-  'editor.bases.title': 'Tabel uit Sytue Bases',
+  'editor.bases.title': 'Tabel uit Sytue Dashboards',
   'editor.bases.prompt':
     'Plak het token van een alleen-lezenkoppeling die aan Sytue Webs is verleend. De gegevens van die weergave worden inhoud van de site en zijn openbaar zodra je publiceert.',
   'editor.bases.confirm': 'Weergave ophalen',
   'editor.bases.invalid':
     'Die koppeling werkt niet voor Sytue Webs: ze is mogelijk ingetrokken, verlopen of verleend aan een ander product of een andere organisatie.',
   'editor.bases.large':
-    'De weergave past niet in een tabel van de site (maximaal 50 rijen en 8 kolommen). Beperk ze in Sytue Bases.',
+    'De weergave past niet in een tabel van de site (maximaal 50 rijen en 8 kolommen). Beperk ze in Sytue Dashboards.',
   'editor.bases.forbidden':
-    'Alleen wie de organisatie beheert, kan gegevens uit Sytue Bases naar een site halen.',
-  'editor.bases.generic': 'Lezen uit Sytue Bases is niet gelukt. Probeer het opnieuw.',
+    'Alleen wie de organisatie beheert, kan gegevens uit Sytue Dashboards naar een site halen.',
+  'editor.bases.generic': 'Lezen uit Sytue Dashboards is niet gelukt. Probeer het opnieuw.',
   'editor.pages.title': "Pagina's van de site ({count})",
   'editor.pages.add': 'Toevoegen',
   'editor.pages.new_title': 'Titel van de nieuwe pagina',

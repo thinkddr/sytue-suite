@@ -40,6 +40,7 @@ let borrados: (readonly number[])[] = [];
 /** «Elegir varios» puesto. */
 let varios = false;
 let trabajando = false;
+let resultadoCambio = true;
 
 const pintar = (): void => {
   void act(() => {
@@ -55,7 +56,7 @@ const pintar = (): void => {
           }}
           onCambiar={(x) => {
             cambios.push(x);
-            return Promise.resolve(true);
+            return Promise.resolve(resultadoCambio);
           }}
           onBorrar={(c) => borrados.push(c)}
           trabajando={trabajando}
@@ -104,7 +105,14 @@ const mango = (cual: number): string => `[data-comentario="${cual}"] rect:nth-of
 beforeEach(() => {
   host = document.createElement('div');
   document.body.appendChild(host);
-  [elegidos, cambios, borrados, varios, trabajando] = [[], [], [], false, false];
+  [elegidos, cambios, borrados, varios, trabajando, resultadoCambio] = [
+    [],
+    [],
+    [],
+    false,
+    false,
+    true,
+  ];
 });
 afterEach(() => {
   act(() => render(null, host));
@@ -501,4 +509,19 @@ test('al elegir un grupo, el teclado se queda en el que se pulsó', () => {
   pintar();
   expect(document.activeElement).toBe(el('[data-comentario="7"]') as unknown as HTMLElement);
   sinMas();
+});
+
+test('si falla el guardado, el selector de grosor vuelve al valor guardado', async () => {
+  resultadoCambio = false;
+  elegidos = [3];
+  pintar();
+  const grosor = el('select') as HTMLSelectElement;
+  expect(grosor.value).toBe('2');
+  grosor.value = '6';
+  await act(async () => {
+    grosor.dispatchEvent(new Event('change', { bubbles: true }));
+    await Promise.resolve();
+  });
+  expect(cambios).toEqual([[{ indice: 3, grosor: 6 }]]);
+  expect(grosor.value).toBe('2');
 });

@@ -33,9 +33,10 @@ func ordenarT(t *testing.T, permisos, estilosAntes, estilosDespues mj, antes, de
 }
 
 // TestOrdenarUnaHojaProtegidaSigueValiendo: con «ordenar» concedido, las fórmulas bloqueadas
-// van con su fila y cambian de texto (los casos comunes de `calcus-funciones.json`). Lo que
-// no es una fila que cambia de sitio se sigue rechazando.
+// van con su fila, o con su columna, y cambian de texto (los casos comunes de
+// `calcus-funciones.json`). Lo que no es una fila que cambia de sitio se sigue rechazando.
 func TestOrdenarUnaHojaProtegidaSigueValiendo(t *testing.T) {
+	t.Parallel()
 	crudo, err := os.ReadFile("../../../frontend/packages/office/test/vectores/calcus-funciones.json")
 	if err != nil {
 		t.Fatal(err)
@@ -67,12 +68,13 @@ func TestOrdenarUnaHojaProtegidaSigueValiendo(t *testing.T) {
 			t.Errorf("%s, sin el permiso: %v", x.Nota, err)
 		}
 	}
-	if probados < 4 {
+	if probados < 6 {
 		t.Fatalf("solo hay %d casos de ordenar", probados)
 	}
 }
 
 func TestOrdenarNoAbreLasFormulasBloqueadas(t *testing.T) {
+	t.Parallel()
 	antes := mj{"A2": "2", "B2": "10", "C2": "=B2*2", "A3": "1", "B3": "20", "C3": "=B3*3", "A4": "3", "B4": "5", "C4": "=Otra!B4"}
 	orden := mj{"A2": "1", "B2": "20", "C2": "=B2*3", "A3": "2", "B3": "10", "C3": "=B3*2", "A4": "3", "B4": "5", "C4": "=Otra!B4"}
 	con := func(cambios mj) mj {
@@ -113,6 +115,25 @@ func TestOrdenarNoAbreLasFormulasBloqueadas(t *testing.T) {
 		}
 		if !x.vale && !errors.Is(err, ErrProtegido) {
 			t.Errorf("%s: se acepta (%v)", x.nombre, err)
+		}
+	}
+	// De izquierda a derecha: D pasa a B, y B y C corren un puesto.
+	antes = mj{"B1": "3", "C1": "2", "D1": "1", "B2": "=B1*2", "C2": "=C1*3", "D2": "=B1+D1"}
+	orden = mj{"B1": "1", "C1": "3", "D1": "2", "B2": "=#REF!+B1", "C2": "=C1*2", "D2": "=D1*3"}
+	for _, x := range []struct {
+		nombre  string
+		despues mj
+		vale    bool
+	}{
+		{"ordenada", orden, true},
+		{"otra fórmula", con(mj{"C2": "=C1*4"}), false},
+		{"una fórmula repetida en vez de la suya", con(mj{"C2": "=C1*3"}), false},
+		{"una fórmula en una fila que no es la suya", con(mj{"C2": "", "C3": "=C2*2"}), false},
+		{"un #REF! donde había otra cosa", con(mj{"B2": "=#REF!+B2"}), false},
+	} {
+		err := ordenarT(t, mj{"sort": true}, mj{}, mj{}, []mj{hojaT("H", antes, nil)}, []mj{hojaT("H", x.despues, nil)})
+		if x.vale != (err == nil) {
+			t.Errorf("de izquierda a derecha, %s: %v", x.nombre, err)
 		}
 	}
 	// Otro permiso que mueve celdas no basta: las suyas las reescribe de otra manera.

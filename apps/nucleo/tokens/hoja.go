@@ -11,21 +11,21 @@ import (
 	"sync"
 )
 
-// # Las paletas y las formas de arranque, generadas al compilar
+// # Las paletas y las medidas de arranque, generadas al compilar
 //
 // paletas_generadas.go trae ya resueltas las crudas de los juegos que se piden al
 // arrancar —el de la casa y el del cromo «papel»— y los colores de la suite que declara
-// la hoja; formas_generadas.go, las medidas de las dos formas que se leen de theme.css
+// la hoja; formas_generadas.go, las medidas de la forma que se leen de theme.css
 // (forma.go). Los escribe `go generate ./tokens`, que corre los guardianes que los
 // comparan con lo que sale de leer las hojas embebidas
-// (TestLas{Paletas,Formas}GeneradasSonLasDeLaHoja con `-generar`): así el lector de la
+// (TestLas{Paletas,Medidas}GeneradasSonLasDeLaHoja con `-generar`): así el lector de la
 // hoja sigue siendo UNO, el de colores.go y forma.go, y lo generado es su salida tal cual.
 //
 // Lo generado lleva la huella de las hojas de las que salió. Si scripts/sync-branding.sh
 // trae una hoja nueva y nadie regenera, la huella no coincide y se lee la hoja como antes:
 // más lento, nunca con colores ni medidas viejos. Y el guardián se pone en rojo.
 
-//go:generate go test -run ^TestLas(Paletas|Formas)GeneradasSonLasDeLaHoja$ -generar
+//go:generate go test -run ^TestLas(Paletas|Medidas)GeneradasSonLasDeLaHoja$ -generar
 
 // tokenGenerado es un token en los juegos generados: su nombre y su color crudo, como
 // 0xRRGGBBAA, en cada juego (en el orden de pedidosGenerados) y cada variante.
@@ -40,8 +40,8 @@ var pedidosGenerados = [...]pedido{{}, {papel: true}}
 // huellaHojas es la huella de las dos hojas de color, en el orden en que se apilan.
 func huellaHojas() uint64 { return huella(coloresCSS, aparienciaCSS) }
 
-// huellaFormas es la de las dos hojas de las que salen las formas.
-func huellaFormas() uint64 { return huella(temaCSS, aparienciaCSS) }
+// huellaMedidas es la de la hoja de la que salen las medidas.
+func huellaMedidas() uint64 { return huella(temaCSS) }
 
 // castagnoli es la tabla de la segunda CRC de la huella.
 var castagnoli = crc32.MakeTable(crc32.Castagnoli)
@@ -137,13 +137,13 @@ func juegoDe(crudas [variantes]map[string]color.NRGBA) *juego {
 	return j
 }
 
-// leerFormas da las medidas de las dos formas: las generadas si son de estas hojas, y si
-// no, leyendo theme.css.
-func leerFormas() [2]map[string]Medida { return leerFormasCon(huellaFormasGenerada == huellaFormas()) }
+// leerMedidas da las medidas de la forma: las generadas si son de esta hoja, y si no,
+// leyendo theme.css.
+func leerMedidas() map[string]Medida { return leerMedidasCon(huellaMedidasGenerada == huellaMedidas()) }
 
-func leerFormasCon(generadas bool) [2]map[string]Medida {
+func leerMedidasCon(generadas bool) map[string]Medida {
 	if !generadas {
-		return mustFormas(temaCSS, aparienciaCSS)
+		return mustMedidas(temaCSS)
 	}
-	return formasGeneradas
+	return medidasGeneradas
 }

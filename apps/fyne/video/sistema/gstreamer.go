@@ -22,8 +22,8 @@
 // Media Foundation en Windows (`mediafoundation_windows.go`, con el lector de origen en Go
 // puro en `video/sistema/mediafoundation`), los dos sin probar aún en un dispositivo.
 // GStreamer por proceso no vale en Windows: `exec.Cmd.ExtraFiles` (la tubería fd=3) no
-// existe allí, así que este fichero no entra. Por hacer (ver `video/sistema.go`):
-// AVFoundation en macOS e iOS (`AVAssetReader`, puente en Objective-C).
+// existe allí, así que este fichero no entra. En macOS e iOS, AVFoundation
+// (`avfoundation_darwin.go`), que de momento solo usa Diapos, con [Abrir].
 package sistema
 
 import (
@@ -243,10 +243,17 @@ func (pr *proceso) cerrar() {
 // lanzar (re)arranca los procesos y descarta hasta t. Con f.mu tomado o antes de usar.
 // Si no arranca, queda acabado (Siguiente da io.EOF): antes quedaba una pista sin
 // terminar y sin proceso, y el Siguiente de después era un puntero nulo.
+// escaparUbicacionGStreamer entrecomilla una ruta para `gst-launch-1.0` (`filesrc location="..."`)
+// escapando comillas y barras invertidas para admitir espacios, `!`, `(` y demás metacaracteres.
+func escaparUbicacionGStreamer(ruta string) string {
+	esc := strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(ruta)
+	return `location="` + esc + `"`
+}
+
 func (f *Fichero) lanzar(t time.Duration) error {
 	f.cerrarProcesos()
 	f.cuadro, f.muestras, f.finVid, f.finAud = 0, 0, !f.d.Video, !f.d.Audio
-	fuente := []string{"filesrc", "location=" + f.ruta, "!", "decodebin", "!"}
+	fuente := []string{"filesrc", escaparUbicacionGStreamer(f.ruta), "!", "decodebin", "!"}
 	var err error
 	if f.d.Video {
 		rama := append(append([]string{}, fuente...), "queue", "!", "videoconvert", "!", "videoscale", "!",
@@ -294,9 +301,17 @@ func (f *Fichero) cerrarProcesos() {
 	f.finVid, f.finAud = true, true
 }
 
+func pasosGStreamerI420(ancho, alto int) (yPaso, cPaso, cw, ch int) {
+	cw, ch = (ancho+1)/2, (alto+1)/2
+	// GStreamer alinea cada fila de video/x-raw,format=I420 a múltiplos de 4 bytes (GST_ROUND_UP_4).
+	yPaso = (ancho + 3) &^ 3
+	cPaso = (cw + 3) &^ 3
+	return yPaso, cPaso, cw, ch
+}
+
 func (f *Fichero) tamCuadro() int {
-	cw, ch := (f.d.Ancho+1)/2, (f.d.Alto+1)/2
-	return f.d.Ancho*f.d.Alto + 2*cw*ch
+	yPaso, cPaso, _, ch := pasosGStreamerI420(f.d.Ancho, f.d.Alto)
+	return yPaso*f.d.Alto + 2*cPaso*ch
 }
 
 // Info es lo que dijo el discoverer.
@@ -337,21 +352,40 @@ func (f *Fichero) Siguiente() (video.Muestra, error) {
 	}
 }
 
+func leerPlanoConPaso(r io.Reader, dst []byte, ancho, alto, paso int) error {
+	if paso == ancho {
+		_, err := io.ReadFull(r, dst[:ancho*alto])
+		return err
+	}
+	relleno := make([]byte, paso-ancho)
+	for y := range alto {
+		if _, err := io.ReadFull(r, dst[y*ancho:(y+1)*ancho]); err != nil {
+			return err
+		}
+		if _, err := io.ReadFull(r, relleno); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (f *Fichero) leerCuadro() (video.Muestra, error) {
 	if f.vid == nil {
 		return video.Muestra{}, io.EOF
 	}
 	img := image.NewYCbCr(image.Rect(0, 0, f.d.Ancho, f.d.Alto), image.YCbCrSubsampleRatio420)
-	cw, ch := (f.d.Ancho+1)/2, (f.d.Alto+1)/2
-	// Las tres capas van seguidas y sin relleno (videoconvert a I420 de ese tamaño); la
-	// imagen de Go tiene sus pasos, que con estos anchos son los mismos.
+	yPaso, cPaso, cw, ch := pasosGStreamerI420(f.d.Ancho, f.d.Alto)
 	if img.YStride != f.d.Ancho || img.CStride != cw {
 		return video.Muestra{}, errors.New("sistema: pasos inesperados")
 	}
-	for _, plano := range [][]byte{img.Y[:f.d.Ancho*f.d.Alto], img.Cb[:cw*ch], img.Cr[:cw*ch]} {
-		if _, err := io.ReadFull(f.vid.datos, plano); err != nil {
-			return video.Muestra{}, err
-		}
+	if err := leerPlanoConPaso(f.vid.datos, img.Y, f.d.Ancho, f.d.Alto, yPaso); err != nil {
+		return video.Muestra{}, err
+	}
+	if err := leerPlanoConPaso(f.vid.datos, img.Cb, cw, ch, cPaso); err != nil {
+		return video.Muestra{}, err
+	}
+	if err := leerPlanoConPaso(f.vid.datos, img.Cr, cw, ch, cPaso); err != nil {
+		return video.Muestra{}, err
 	}
 	m := video.Muestra{Tiempo: f.tiempoCuadro(), Imagen: img}
 	f.cuadro++

@@ -61,13 +61,16 @@ const calendarPrivateOwnedRowsSQL = `WITH managed_resources AS MATERIALIZED (
  )
 )`
 
+// Lo de los calendarios compartidos (migración 0035) no viaja en el recordatorio: una cuenta
+// que comparte no llega a capturarse, y sin quitarlo cambiaría la huella de lo que ya
+// estuviera capturado y a medias.
 const calendarPrivateInventorySQL = calendarPrivateOwnedRowsSQL + `, source(kind,id,payload) AS (
  SELECT 'calendar',c.id::text,convert_to(to_jsonb(c)::text,'UTF8') FROM owned_calendars c
  UNION ALL SELECT 'object',o.id::text,convert_to(to_jsonb(o)::text,'UTF8') FROM owned_objects o
  UNION ALL SELECT 'event',e.id::text,convert_to(to_jsonb(e)::text,'UTF8') FROM owned_events e
  UNION ALL SELECT 'attendee',a.id::text,convert_to(to_jsonb(a)::text,'UTF8') FROM attendees a JOIN owned_events e ON e.tenant=a.tenant AND e.id=a.event_id
  UNION ALL SELECT 'invitation',i.id::text,convert_to(to_jsonb(i)::text,'UTF8') FROM owned_invitations i
- UNION ALL SELECT 'reminder',r.id::text,convert_to(to_jsonb(r)::text,'UTF8') FROM calendar_reminders r JOIN owned_calendars c ON c.tenant=r.tenant AND c.id=r.calendar_id
+ UNION ALL SELECT 'reminder',r.id::text,convert_to((to_jsonb(r)-ARRAY['copia_de','share_id','faltan'])::text,'UTF8') FROM calendar_reminders r JOIN owned_calendars c ON c.tenant=r.tenant AND c.id=r.calendar_id
  UNION ALL SELECT 'subscription',s.id::text,convert_to(to_jsonb(s)::text,'UTF8') FROM calendar_subscriptions s JOIN owned_calendars c ON c.tenant=s.tenant AND c.id=s.calendar_id
  UNION ALL SELECT 'share',s.id::text,convert_to(to_jsonb(s)::text,'UTF8') FROM calendar_shares s JOIN owned_calendars c ON c.tenant=s.tenant AND c.id=s.calendar_id
  UNION ALL SELECT 'request',encode(digest(convert_to(p.calendar_id::text||':'||p.sujeto,'UTF8'),'sha256'),'hex'),convert_to(to_jsonb(p)::text,'UTF8') FROM calendar_peticiones_edicion p JOIN owned_calendars c ON c.tenant=p.tenant AND c.id=p.calendar_id

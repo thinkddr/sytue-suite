@@ -46,6 +46,46 @@ func TestMailNoEjecutaPeticionesEncoladasDeOtraCuenta(t *testing.T) {
 	}
 }
 
+// Al desbloquear (o entrar), la lista espera por las carpetas: eso es «cargando», no
+// el «sin acceso» con el que se queda el buzón sin nadie dentro. El hilo de un aviso
+// pulsado mientras tanto espera también, y se abre con la primera lista.
+func TestAlDesbloquearLaListaDiceQueCarga(t *testing.T) {
+	b, _ := buzonDePrueba(t, servicioDeEjemplo())
+	var trabajo []func()
+	b.Lanzar = func(f func()) { trabajo = append(trabajo, f) }
+	b.CambiarSesion(context.Background(), "emisor-a\x00persona\x00org-a")
+	if b.P.Bandeja.Estado != Cargando {
+		t.Fatalf("con las carpetas en camino la lista está en %d, no cargando", b.P.Bandeja.Estado)
+	}
+	b.AbrirHilo("h1")
+	for len(trabajo) > 0 { // cada respuesta puede encolar otra petición
+		f := trabajo[0]
+		trabajo = trabajo[1:]
+		f()
+	}
+	if b.P.Bandeja.Estado != Listo || len(b.P.Bandeja.Conversaciones) == 0 {
+		t.Fatalf("con la lista ya aquí, la bandeja está en %d", b.P.Bandeja.Estado)
+	}
+	if b.hiloID != "h1" {
+		t.Errorf("el hilo del aviso no quedó abierto: %q", b.hiloID)
+	}
+	b.CambiarSesion(context.Background(), "")
+	if b.P.Bandeja.Estado != SinPermiso {
+		t.Errorf("sin nadie dentro la lista está en %d", b.P.Bandeja.Estado)
+	}
+}
+
+// Una cuenta sin carpetas no tiene lista que esperar: no se queda cargando.
+func TestSinCarpetasLaListaNoSeQuedaCargando(t *testing.T) {
+	s := servicioDeEjemplo()
+	s.carpetas = nil
+	b, _ := buzonDePrueba(t, s)
+	b.CambiarSesion(context.Background(), "emisor-a\x00persona\x00org-a")
+	if b.P.Bandeja.Estado != Vacio {
+		t.Fatalf("sin carpetas la lista está en %d", b.P.Bandeja.Estado)
+	}
+}
+
 func TestMailIgnoraRespuestaTardiaAunqueElTransporteNoCancele(t *testing.T) {
 	b, _ := buzonDePrueba(t, servicioDeEjemplo())
 	b.CambiarSesion(context.Background(), "emisor-a\x00persona-a\x00org")

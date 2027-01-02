@@ -6,6 +6,7 @@ package mail
 import (
 	"context"
 	"image/color"
+	"slices"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -165,6 +166,16 @@ func selectorColor(t *i18n.Translator, elegido string, alElegir func(string)) *f
 	return container.New(ui.Flujo{Hueco: huecoMuestrasEtiqueta()}, objs...)
 }
 
+// elegirMuestra marca el color elegido en un selector que ya está en pantalla.
+func elegirMuestra(selector *fyne.Container, elegido string) {
+	for _, o := range selector.Objects {
+		if m, es := o.(*muestraEtiqueta); es && m.Elegida != (m.token == elegido) {
+			m.Elegida = !m.Elegida
+			m.Refresh()
+		}
+	}
+}
+
 // ---- El diálogo ----
 
 // gestorEtiquetas es el estado del diálogo abierto.
@@ -179,7 +190,20 @@ type gestorEtiquetas struct {
 	nombre   *ui.Entrada
 	color    string
 	creando  bool
+	// filas son los controles de cada etiqueta; colores y anadir, los de la nueva.
+	filas   map[string]*filaEtiquetas
+	colores *fyne.Container
+	anadir  *ui.Boton
 }
+
+// filaEtiquetas es una fila con su selector de color.
+type filaEtiquetas struct {
+	*filaEditable
+	colores *fyne.Container
+}
+
+// maxNombreEtiqueta es el `maxLength` del nombre.
+const maxNombreEtiqueta = 128
 
 // verEtiquetas abre «Etiquetas».
 func (b *Buzon) verEtiquetas() { b.abrirEtiquetas() }
@@ -201,7 +225,7 @@ func (b *Buzon) abrirEtiquetas() *gestorEtiquetas {
 	g := &gestorEtiquetas{b: b, ancho: AnchoCuerpoDialogo(ui.DialogoLG, lienzo.Size().Width), color: colorNuevaEtiqueta}
 	g.nombre = ui.NuevaEntrada(t.T("labels.namePlaceholder", nil))
 	g.nombre.Ancho = g.ancho
-	g.nombre.AlCambiar(func(string) { g.pintar() })
+	conTope(g.nombre, maxNombreEtiqueta, func(string) { g.pintar() })
 	g.nombre.AlTeclear = func(k *fyne.KeyEvent) bool {
 		if k.Name == fyne.KeyReturn || k.Name == fyne.KeyEnter {
 			g.crear()
@@ -270,8 +294,9 @@ func (g *gestorEtiquetas) pintar() {
 	case g.estado == Cargando:
 		rueda := ui.NuevaRueda(16, "text-subtle", v)
 		rueda.Rotulo = t.T("labels.loading", nil)
-		tuyas = container.New(extremosIzq{hueco: tema.Espacio(2)}, rueda,
-			ui.NuevoRotulo(t.T("common.loading", nil), tema.TextoSM, ui.Normal, "text-subtle"))
+		tuyas = container.New(ui.Margen{Arr: tema.Espacio(4), Abj: tema.Espacio(4)},
+			container.New(extremosIzq{hueco: tema.Espacio(2)}, rueda,
+				ui.NuevoRotulo(t.T("common.loading", nil), tema.TextoSM, ui.Normal, "text-subtle")))
 	case g.estado == Error:
 		tuyas = errorConReintento(t.T("labels.loadError", nil), t.T("common.retry", nil), g.cargar, tema.Espacio(2), g.ancho, v)
 	case len(g.lista) == 0:
@@ -299,25 +324,54 @@ func (g *gestorEtiquetas) pintar() {
 	}
 	g.nombre.Invalida = dup
 	g.nombre.Refresh()
-	anadir := ui.NuevoBoton(t.T("labels.addLabel", nil), g.crear)
-	anadir.Icono, anadir.Cargando = iconos.Mas, g.creando
-	anadir.Inerte = strings.TrimSpace(g.nombre.Texto()) == "" || dup
+	if g.anadir == nil {
+		g.anadir = ui.NuevoBoton(t.T("labels.addLabel", nil), g.crear)
+		g.anadir.Icono = iconos.Mas
+		g.colores = selectorColor(t, g.color, func(c string) { g.color = c; elegirMuestra(g.colores, c) })
+	}
+	g.anadir.Cargando = g.creando
+	g.anadir.Inerte = strings.TrimSpace(g.nombre.Texto()) == "" || dup
 	nueva := seccion(t.T("labels.newTitle", nil), t.T("labels.newDescription", nil), g.ancho,
 		ui.GrupoCampo(t.T("common.name", nil), false, g.nombre, pista, err),
-		ui.GrupoCampo(t.T("labels.colour", nil), false, selectorColor(t, g.color, func(c string) { g.color = c; g.pintar() }),
-			t.T("labels.colourHint", nil), ""),
-		container.New(&extremos{}, canvas.NewRectangle(color.NRGBA{}), anadir))
+		ui.GrupoCampo(t.T("labels.colour", nil), false, g.colores, t.T("labels.colourHint", nil), ""),
+		container.New(&extremos{}, canvas.NewRectangle(color.NRGBA{}), g.anadir))
 
-	g.caja.Objects = []fyne.CanvasObject{
-		ayuda,
+	rehacer(g.caja, ayuda,
 		seccion(t.T("labels.yoursTitle", nil), t.T("labels.yoursDescription", nil), g.ancho, tuyas),
-		container.New(ui.Columna{Hueco: aireSeccionNueva}, canvasFilete(v), nueva),
-	}
-	g.caja.Refresh()
+		container.New(ui.Columna{Hueco: aireSeccionNueva}, canvasFilete(v), nueva))
 	if g.d != nil {
 		g.d.Recolocar() // el diálogo se vuelve a medir con su contenido nuevo
 	}
 }
+
+// etiqueta es la de ese id como está ahora: su fila vive más que cada versión de ella.
+func (g *gestorEtiquetas) etiqueta(id string) (api.MailLabel, bool) {
+	i := slices.IndexFunc(g.lista, func(l api.MailLabel) bool { return l.ID == id })
+	if i < 0 {
+		return api.MailLabel{}, false
+	}
+	return g.lista[i], true
+}
+
+func (g *gestorEtiquetas) nuevaFila(id string) *filaEtiquetas {
+	con := func(f func(api.MailLabel)) {
+		if l, hay := g.etiqueta(id); hay {
+			f(l)
+		}
+	}
+	f := &filaEtiquetas{}
+	f.filaEditable = g.b.nuevaFilaEditable(maxNombreEtiqueta,
+		func(escrito string) { con(func(l api.MailLabel) { g.renombrar(l, escrito) }) },
+		func() { g.preguntar(id); g.b.enfocar(f.si) },
+		func() { g.b.soltarFoco(); con(g.borrar) },
+		func() { g.preguntar(""); g.b.enfocar(f.quitar) })
+	f.quitar.SoloIcono, f.quitar.Icono, f.quitar.TamIcono = true, iconos.Cerrar, 16
+	f.colores = selectorColor(g.b.P.T, "", func(c string) { con(func(l api.MailLabel) { g.guardar(l, l.Name, c) }) })
+	return f
+}
+
+// preguntar abre el «¿Borrar?» de una fila, o lo cierra sin id.
+func (g *gestorEtiquetas) preguntar(id string) { g.borrando = id; g.pintar() }
 
 // fila es `LabelRow`: el punto, el nombre editable, el color y borrar (que pregunta en
 // la propia fila).
@@ -328,29 +382,21 @@ func (g *gestorEtiquetas) fila(l api.MailLabel) fyne.CanvasObject {
 	punto.Resize(fyne.NewSize(puntoFilaEtiqueta, puntoFilaEtiqueta))
 	marco := container.NewWithoutLayout(punto)
 	marco.Resize(punto.Size())
-	nombre := ui.NuevaEntrada("")
-	nombre.PonerTexto(l.Name)
-	nombre.AlEnfocar = func(si bool) {
-		if !si {
-			g.renombrar(l, strings.TrimSpace(nombre.Texto()))
+	f := g.filas[l.ID]
+	if f == nil {
+		if g.filas == nil {
+			g.filas = map[string]*filaEtiquetas{}
 		}
+		f = g.nuevaFila(l.ID)
+		g.filas[l.ID] = f
 	}
-	colores := selectorColor(t, l.Color, func(c string) { g.guardar(l, l.Name, c) })
-	var fin fyne.CanvasObject
-	if g.borrando == l.ID {
-		si := ui.NuevoBoton(t.T("common.yes", nil), func() { g.borrar(l) }).Con(ui.Peligro, ui.TallaSM)
-		no := ui.NuevoBoton(t.T("common.no", nil), func() { g.borrando = ""; g.pintar() }).Con(ui.Secundario, ui.TallaSM)
-		fin = container.New(ui.Fila{Hueco: tema.Espacio(1.5)},
-			ui.NuevoRotulo(t.T("labels.confirmDelete", nil), tema.TextoXS, ui.Normal, "text-muted"), si, no)
-	} else {
-		x := ui.NuevoBoton(t.T("labels.deleteLabel", i18n.Vars{"label": l.Name}), func() { g.borrando = l.ID; g.pintar() }).
-			Con(ui.Fantasma, ui.TallaSM)
-		x.SoloIcono, x.Icono, x.TamIcono = true, iconos.Cerrar, 16
-		fin = x
-	}
+	de := i18n.Vars{"label": l.Name}
+	f.poner(l.Name, t.T("labels.rowName", de), t.T("labels.deleteLabel", de))
+	elegirMuestra(f.colores, l.Color)
+	fin := f.fin(t, g.borrando == l.ID, "labels.confirmDelete")
 	tel := enTelefono(g.b)
 	return container.New(ui.Margen{Izq: margenXFilaEtiqueta, Der: margenXFilaEtiqueta, Arr: margenYFilaEtiqueta, Abj: margenYFilaEtiqueta},
-		container.New(&filaEtiqueta{lado: puntoFilaEtiqueta, coloresAbajo: tel, finAbajo: tel && g.borrando == l.ID, ancho: g.ancho - 2*margenXFilaEtiqueta}, marco, nombre, colores, fin))
+		container.New(&filaEtiqueta{lado: puntoFilaEtiqueta, coloresAbajo: tel, finAbajo: tel && g.borrando == l.ID, ancho: g.ancho - 2*margenXFilaEtiqueta}, marco, f.nombre, f.colores, fin))
 }
 
 // filaEtiqueta reparte `flex items-center gap-3`: el punto, el nombre `flex-1`, el
@@ -497,7 +543,7 @@ func (g *gestorEtiquetas) crear() {
 		g.creando = false
 		if err != nil {
 			g.pintar()
-			g.b.avisar(ui.AvisoPeligro, "labels.createFailed", nil)
+			g.b.avisarFallo(err, "labels.createFailed", nil)
 			return
 		}
 		g.nombre.PonerTexto("")
@@ -507,9 +553,12 @@ func (g *gestorEtiquetas) crear() {
 	})
 }
 
-// renombrar es `commitName`: vacío o igual, se deja como estaba.
+// renombrar es `commitName`: vacío o igual, vuelve a lo que había.
 func (g *gestorEtiquetas) renombrar(l api.MailLabel, nombre string) {
 	if nombre == "" || nombre == l.Name {
+		if f := g.filas[l.ID]; f != nil {
+			f.restaurar()
+		}
 		return
 	}
 	g.guardar(l, nombre, l.Color)
@@ -531,7 +580,7 @@ func (g *gestorEtiquetas) guardar(l api.MailLabel, nombre, tono string) {
 		if err != nil {
 			g.lista = antes
 			g.pintar()
-			g.b.avisar(ui.AvisoPeligro, "labels.saveFailed", nil)
+			g.b.avisarFallo(err, "labels.saveFailed", nil)
 			return
 		}
 		g.cambiado()
@@ -554,7 +603,7 @@ func (g *gestorEtiquetas) borrar(l api.MailLabel) {
 		if err != nil {
 			g.lista = antes
 			g.pintar()
-			g.b.avisar(ui.AvisoPeligro, "labels.deleteFailed", nil)
+			g.b.avisarFallo(err, "labels.deleteFailed", nil)
 			return
 		}
 		g.cambiado()

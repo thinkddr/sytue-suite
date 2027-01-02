@@ -20,6 +20,8 @@ import (
 // para siempre, Contacts una libreta vacía, el ERP un resumen a cero (visto en una
 // ventana real el 2026-09-27).
 //
+// Entrar es una opción: al lado va «Usar sin cuenta» (modo.go, ADR 0116).
+//
 // `entrar` es lo que hace el botón; si ya hay un inicio de sesión esperando al navegador,
 // `sesion.Entrar` lo vuelve a abrir donde estaba.
 func NuevaPaginaSinSesion(t *i18n.Translator, entrar func()) fyne.CanvasObject {
@@ -32,6 +34,7 @@ func NuevaPaginaSinSesionCon(traducir func(string) string, entrar func()) fyne.C
 	v := NuevoVacio(traducir("account.signedOutTitle"), traducir("account.signedOutDescription"))
 	v.Glifo = iconos.Trazo(iconos.Usuario, 32, "text-subtle", tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
 	v.Accion = NuevoBoton(traducir("account.signIn"), entrar).Con(Primario, TallaMD)
+	v.AccionSecundaria = BotonSinCuenta(TallaMD)
 	return v // sobre el fondo de la ventana, que es el `bg` del tema
 }
 

@@ -1634,6 +1634,7 @@ function EncryptedVideoRoom({
         {/* EL «…» LLEVA TODO LO SECUNDARIO, y también lo que arriba se esconde
             por debajo de `sm`: así en un teléfono nada queda inalcanzable. */}
         <Dropdown
+          cierraAlElegir
           label={t('meet.more')}
           align="end"
           trigger={(props) => (

@@ -34,6 +34,7 @@ const (
 	etCabecera   = "TH"
 	etCelda      = "TD"
 	etFigura     = "Figure"
+	etPie        = "Caption"
 	etEnlace     = "Link"
 	etCampo      = "Form"
 	etAnotacion  = "Annot"
@@ -139,10 +140,10 @@ func (d *PDFDoc) leerPagina(i int, fuentes map[string]*fuentePDF) (*lecturaDePag
 	for k := range l.annots {
 		l.annots[k].caja = l.cajaEnSusEjes(l.annots[k].caja)
 	}
-	hs, vs := l.rayas(d, contenido)
+	rayas := l.rayas(d, contenido)
 	objetos := slices.DeleteFunc(d.objetosColocados(p, contenido, i, true), func(o ObjetoDePagina) bool { return esDeFuera(o.ID) })
 	renglones := enRenglones(sinIrHaciaAtras(textos))
-	tablas, sueltos := l.conRayas(renglones, rejillas(hs, vs), l.graficos(objetos, renglones))
+	tablas, sueltos := l.conRayas(renglones, rejillas(rayas.hs, rayas.vs), l.graficos(objetos, renglones), rayas.rellenos, rayas.trazos)
 	dibujos, sueltos := l.dibujos(objetos, tablas, sueltos)
 	indices, sueltos := l.indices(sueltos)
 	otras, sueltos := l.sinRayas(sueltos)
@@ -440,26 +441,70 @@ const (
 )
 
 // imagenes añade las de la página y los dibujos. La que va detrás del texto es un fondo o lo
-// escaneado, y los pedazos en que algunos programas cortan una foto son una sola.
+// escaneado (salvo si el único texto está en el margen, como un escaneo con numeración), y los
+// pedazos en que algunos programas cortan una foto son una sola.
 func (l *lecturaDePagina) imagenes(objetos []ObjetoDePagina, dibujos []*piezaDePagina) {
 	var figuras []*piezaDePagina
-	hayTexto := len(l.piezas) > 0
+	hayCuerpo := slices.ContainsFunc(l.piezas, func(z *piezaDePagina) bool {
+		return !l.enElMargenVertical(z.caja)
+	})
 	for i, im := range objetos {
 		if im.Tipo != "" || slices.ContainsFunc(dibujos, func(z *piezaDePagina) bool { return slices.Contains(z.ops, im.ID) }) {
 			continue
 		}
 		caja := cajaComun(l.cajaEnSusEjes(im.Rect), l.ancho)
-		if hayTexto && l.casiTodaLaHoja(caja) {
+		if hayCuerpo && l.casiTodaLaHoja(caja) {
 			continue
 		}
 		figuras = append(figuras, &piezaDePagina{tipo: etFigura, caja: caja, ops: []string{im.ID}, orden: maxOperadoresDeTexto + i, bloque: -1, huella: huellaDeFigura(objetos, []int{i}, nil)})
 	}
 	for _, f := range juntarPedazos(figuras) {
 		if min(f.caja[2]-f.caja[0], f.caja[3]-f.caja[1]) >= ladoMinimoDeFigura {
+			l.absorberRotulosDeImagen(f)
 			l.piezas = append(l.piezas, f)
 		}
 	}
 	l.piezas = append(l.piezas, dibujos...)
+}
+
+// enElMargenVertical dice si la caja cae entera en el margen superior o inferior de la hoja.
+func (l *lecturaDePagina) enElMargenVertical(c [4]float64) bool {
+	alto := l.ancho[3] - l.ancho[1]
+	return alto > 0 && (c[1] >= l.ancho[3]-margenDePagina*alto || c[3] <= l.ancho[1]+margenDePagina*alto)
+}
+
+// absorberRotulosDeImagen junta con una foto que no llena la hoja los rótulos cortos escritos
+// encima de ella (diagramas con texto superpuesto), dejando fuera párrafos largos y pies.
+func (l *lecturaDePagina) absorberRotulosDeImagen(f *piezaDePagina) {
+	if l.casiTodaLaHoja(f.caja) {
+		return
+	}
+	var encima []*piezaDePagina
+	letras := 0
+	for _, z := range l.piezas {
+		if z.tipo != etParrafo || len(z.renglones) == 0 || !casiDentro(f.caja, z.caja) {
+			continue
+		}
+		if len(z.renglones) > 2 || len(strings.Fields(z.texto)) > palabrasDeEtiqueta || rePieDeFigura.MatchString(z.texto) {
+			return // encima hay prosa o un pie: no es un diagrama con rótulos
+		}
+		letras += utf8.RuneCountInString(z.texto)
+		if letras >= letrasDeProsa {
+			return
+		}
+		encima = append(encima, z)
+	}
+	if len(encima) == 0 {
+		return
+	}
+	absorbido := make(map[*piezaDePagina]bool, len(encima))
+	for _, z := range encima {
+		absorbido[z] = true
+		f.ops = append(f.ops, z.ops...)
+		f.renglones = append(f.renglones, z.renglones...)
+		f.caja = cajaQueJunta(f.caja, z.caja)
+	}
+	l.piezas = slices.DeleteFunc(l.piezas, func(z *piezaDePagina) bool { return absorbido[z] })
 }
 
 // juntarPedazos une las imágenes que se tocan y encajan: del mismo ancho una sobre otra, o
@@ -499,7 +544,7 @@ const maxPiezasQueSeOrdenan = 1500
 func (l *lecturaDePagina) ordenar() {
 	slices.SortStableFunc(l.piezas, func(a, b *piezaDePagina) int { return cmp.Compare(a.orden, b.orden) })
 	l.intercalarFiguras()
-	if len(l.piezas) <= maxPiezasQueSeOrdenan && contradice(l.piezas) {
+	if len(l.piezas) <= maxPiezasQueSeOrdenan && contradice(l.piezas, l.rtl) {
 		l.piezas = l.porColumnas(l.piezas)
 	}
 }
@@ -508,21 +553,31 @@ func (l *lecturaDePagina) ordenar() {
 // orden contrario al de la página para no fiarse de cómo se pintan.
 const saltosQueContradicen = 0.3
 
-// contradice dice si el orden que traen lee a menudo lo de abajo antes que lo de arriba.
-func contradice(zs []*piezaDePagina) bool {
+// contradice dice si el orden que traen lee a menudo lo de abajo antes que lo de arriba, o la
+// segunda columna antes que la primera (p. ej. una página girada pintada en orden de PDF).
+func contradice(zs []*piezaDePagina, rtl bool) bool {
 	pares, mal := 0, 0
+	paresCol, malCol := 0, 0
 	for i, a := range zs {
 		for _, b := range zs[i+1:] {
-			if !compartenAncho(a.caja, b.caja) {
+			if compartenAncho(a.caja, b.caja) {
+				pares++
+				if a.caja[1]+a.caja[3] < b.caja[1]+b.caja[3] {
+					mal++
+				}
 				continue
 			}
-			pares++
-			if a.caja[1]+a.caja[3] < b.caja[1]+b.caja[3] {
-				mal++
+			// Misma franja vertical en columnas distintas (solo texto/tablas): comprobar orden de columnas.
+			if a.tipo != etFigura && b.tipo != etFigura && min(a.caja[3], b.caja[3])-max(a.caja[1], b.caja[1]) > 0 {
+				paresCol++
+				if (a.caja[0] > b.caja[0]) != rtl {
+					malCol++
+				}
 			}
 		}
 	}
-	return float64(mal) > saltosQueContradicen*float64(pares)
+	return float64(mal) > saltosQueContradicen*float64(pares) ||
+		paresCol >= 2 && float64(malCol) > saltosQueContradicen*float64(paresCol)
 }
 
 // intercalarFiguras coloca cada imagen, que no dice su orden, por dónde está.
@@ -567,8 +622,8 @@ func (l *lecturaDePagina) sitioDeFigura(f [4]float64) int {
 
 // antes dice si la pieza i se lee antes que la j por dónde están: si comparten ancho, la de
 // arriba, y si no, la de la columna de antes, salvo que algo que cruza las dos vaya entre
-// medias.
-func (l *lecturaDePagina) antes(zs []*piezaDePagina, i, j int) bool {
+// medias. `puentes` son las piezas lo bastante anchas para poder cruzar dos columnas.
+func (l *lecturaDePagina) antes(zs []*piezaDePagina, puentes []int, i, j int) bool {
 	a, b := zs[i].caja, zs[j].caja
 	if compartenAncho(a, b) {
 		return a[1]+a[3] > b[1]+b[3]
@@ -576,9 +631,16 @@ func (l *lecturaDePagina) antes(zs []*piezaDePagina, i, j int) bool {
 	if (a[0] < b[0]) == l.rtl {
 		return false
 	}
-	for k, z := range zs {
-		c := z.caja
-		if k != i && k != j && c[1]+c[3] < b[1]+b[3] && c[1]+c[3] > a[1]+a[3] && compartenAncho(a, c) && compartenAncho(b, c) {
+	ay, by := a[1]+a[3], b[1]+b[3]
+	if ay >= by {
+		return true
+	}
+	for _, k := range puentes {
+		if k == i || k == j {
+			continue
+		}
+		c := zs[k].caja
+		if cy := c[1] + c[3]; cy < by && cy > ay && compartenAncho(a, c) && compartenAncho(b, c) {
 			return false
 		}
 	}
@@ -595,13 +657,33 @@ func compartenAncho(a, b [4]float64) bool {
 // porColumnas las ordena de forma que cada una vaya detrás de las que se leen antes. Entre
 // las que no se estorban manda el orden que traen.
 func (l *lecturaDePagina) porColumnas(zs []*piezaDePagina) []*piezaDePagina {
+	// Solo las piezas que tocan a dos que no comparten ancho pueden cruzar entre columnas.
+	// Precalcularlas reduce porColumnas de O(N³) a O(N²) en páginas con cientos de bloques.
+	var puentes []int
+	for k, z := range zs {
+		c := z.caja
+		primero := -1
+		for m, o := range zs {
+			if m == k || !compartenAncho(c, o.caja) {
+				continue
+			}
+			if primero < 0 {
+				primero = m
+				continue
+			}
+			if !compartenAncho(zs[primero].caja, o.caja) {
+				puentes = append(puentes, k)
+				break
+			}
+		}
+	}
 	puesta := make([]bool, len(zs))
 	out := make([]*piezaDePagina, 0, len(zs))
 	var poner func(j int)
 	poner = func(j int) {
 		puesta[j] = true
 		for i := range zs {
-			if !puesta[i] && l.antes(zs, i, j) {
+			if !puesta[i] && l.antes(zs, puentes, i, j) {
 				poner(i)
 			}
 		}

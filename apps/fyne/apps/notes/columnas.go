@@ -68,9 +68,9 @@ func esColumnas(n *xhtml.Node) bool {
 }
 
 // admiteCaja dice si lo que se está leyendo puede abrir un panel o un desplegable: fuera
-// de toda tabla o dentro de una columna.
+// de toda tabla o dentro de una columna, y no en otro.
 func (d *Documento) admiteCaja() bool {
-	return !d.celda.EnTabla() || d.celda.Tabla.EsColumnas()
+	return d.caja == nil && (!d.celda.EnTabla() || d.celda.Tabla.EsColumnas())
 }
 
 // leerColumnas aplana unas columnas: una «tabla» de una fila con una celda por columna.
@@ -86,10 +86,11 @@ func (d *Documento) leerColumnas(n *xhtml.Node) {
 		d.celda = Celda{Tabla: t, Fila: 0, Col: len(fila.Celdas)}
 		fila.Celdas = append(fila.Celdas, CeldaTabla{Atributos: h.Attr})
 		d.abrir(Bloque{Tipo: Parrafo})
+		d.contexto = Bloque{}
 		for c := h.FirstChild; c != nil; c = c.NextSibling {
 			d.recorrer(c, Tramo{}, 0)
 		}
-		d.cerrarSuelto(Celda{})
+		d.cerrarSuelto(Celda{}, nil)
 	}
 	t.Filas = []FilaTabla{fila}
 	d.celda = Celda{}
@@ -234,19 +235,7 @@ func (m *Maquetado) columnas(bloques []Bloque, indice func(int) int, x, y, ancho
 // una celda, de otra columna o de un panel) desde (x, y) y con `ancho`: se leen aparte y
 // todo lo suyo cuenta como del bloque `i`.
 func (m *Maquetado) columnasOpacas(i int, b Bloque, x, y, ancho float32, v tema.Variante) float32 {
-	var d *Documento
-	if m.doc != nil {
-		if m.doc.opacos == nil {
-			m.doc.opacos = map[string]*Documento{}
-		}
-		d = m.doc.opacos[b.Crudo]
-		if d == nil {
-			d = Leer(b.Crudo)
-			m.doc.opacos[b.Crudo] = d
-		}
-	} else {
-		d = Leer(b.Crudo)
-	}
+	d := m.leerOpaco(b)
 	if len(d.Bloques) == 0 || !d.Bloques[0].Celda.Tabla.EsColumnas() {
 		return 0
 	}
@@ -256,6 +245,34 @@ func (m *Maquetado) columnasOpacas(i int, b Bloque, x, y, ancho float32, v tema.
 	}
 	alto, _ := m.columnas(d.Bloques[:j], func(int) int { return i }, x, y, ancho, v)
 	return alto
+}
+
+// leerOpaco lee lo de dentro de un bloque opaco, una vez por documento: sus desplegables se
+// abren y se cierran al leer, y se reconocen por ser los mismos.
+func (m *Maquetado) leerOpaco(b Bloque) *Documento {
+	if m.doc == nil {
+		return Leer(b.Crudo)
+	}
+	if d := m.doc.opacos[b.Crudo]; d != nil {
+		return d
+	}
+	if m.doc.opacos == nil {
+		m.doc.opacos = map[string]*Documento{}
+	}
+	d := Leer(b.Crudo)
+	m.doc.opacos[b.Crudo] = d
+	return d
+}
+
+// sueltoOpaco maqueta un bloque guardado entero porque esta vista no sabe reescribirlo
+// (LeerNota) desde (x, y) y con `ancho`: se lee como el resto de la nota y todo lo suyo cuenta
+// como del bloque `i`.
+func (m *Maquetado) sueltoOpaco(i int, b Bloque, x, y, ancho float32, v tema.Variante) float32 {
+	doc := *m.leerOpaco(b)
+	doc.Imagenes, doc.Pie, doc.franjaCodigo, doc.desplegado, doc.rotuloExpandir, doc.alternadas = m.imagenes, m.pie, m.franjaCodigo, m.desplegado, m.rotulo, m.alternadas
+	cm := maquetarEn(&doc, ancho, m.ventana, v, m.letra)
+	m.ponerColumna(cm, func(int) int { return i }, x, y, ancho)
+	return cm.Alto
 }
 
 // QuitarColumnas es «Quitar columnas»: deshace las columnas del bloque `p` y deja su

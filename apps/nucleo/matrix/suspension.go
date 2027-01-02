@@ -6,7 +6,11 @@ package matrix
 import (
 	"context"
 	"errors"
+	"net/http"
 	"sync"
+	"time"
+
+	"maunium.net/go/mautrix"
 )
 
 // ErrDeviceLost ends a client whose device another process opened while this one
@@ -158,7 +162,7 @@ func (c *Client) syncRounds(ctx context.Context) error {
 		if paused {
 			stop()
 		} else {
-			err := c.cli.SyncWithContext(round)
+			err := c.runSyncRound(round)
 			stop()
 			c.mu.Lock()
 			c.stopRound = nil
@@ -175,6 +179,69 @@ func (c *Client) syncRounds(ctx context.Context) error {
 			return c.syncEnd(ctx, ctx.Err())
 		}
 	}
+}
+
+func (c *Client) runSyncRound(ctx context.Context) error {
+	if err := c.ensureSyncFilter(ctx); err != nil {
+		return err
+	}
+	return c.cli.SyncWithContext(ctx)
+}
+
+// ensureSyncFilter creates and persists the SDK sync filter with retry on transient
+// network/5xx errors. mautrix's SyncWithContext calls CreateFilter once without
+// invoking OnFailedSync, so a dead socket or transient blip right after waking on
+// iOS would otherwise terminate Sync on a brand-new device.
+func (c *Client) ensureSyncFilter(ctx context.Context) error {
+	if c.cli.Store == nil || c.cli.Syncer == nil {
+		return nil
+	}
+	filterID, err := c.cli.Store.LoadFilterID(ctx, c.cli.UserID)
+	if err != nil || filterID != "" {
+		return err
+	}
+	filterJSON := c.cli.Syncer.GetFilterJSON(c.cli.UserID)
+	for {
+		resFilter, err := c.cli.CreateFilter(ctx, filterJSON)
+		if err == nil {
+			return c.cli.Store.SaveFilterID(ctx, c.cli.UserID, resFilter.FilterID)
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if !retryableFilterError(err) {
+			return err
+		}
+		wait, fatal := c.cli.Syncer.OnFailedSync(nil, err)
+		if fatal != nil {
+			return fatal
+		}
+		if wait <= 0 {
+			continue
+		}
+		timer := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
+
+func retryableFilterError(err error) bool {
+	if errors.Is(err, mautrix.MUnknownToken) {
+		return false
+	}
+	var httpErr mautrix.HTTPError
+	if errors.As(err, &httpErr) {
+		if httpErr.Response == nil {
+			return httpErr.RespError == nil
+		}
+		s := httpErr.Response.StatusCode
+		return s == http.StatusRequestTimeout || s == http.StatusTooManyRequests || s >= http.StatusInternalServerError
+	}
+	return true
 }
 
 func (c *Client) syncEnd(ctx context.Context, err error) error {

@@ -192,7 +192,7 @@ func (b *Barra) botonesDeReglas() []fyne.CanvasObject {
 		boton(iconos.Cajas, "pdf.view.boxes", sinCajas, func(v *vistaDeReglas) *bool { return &v.Cajas }),
 		boton(iconos.LineasFinas, "pdf.view.thinLines", "", func(v *vistaDeReglas) *bool { return &v.Finas }),
 		boton(iconos.Iman, "pdf.snap", "", func(v *vistaDeReglas) *bool { return &v.Ajustar }),
-		b.pista(selectorDeFranja(b.t("pdf.rulers.unit"), nombres, elegida, func(i int) {
+		b.pista(ui.NuevoSelectorDeFranja(b.t("pdf.rulers.unit"), nombres, elegida, func(i int) {
 			p.ponerMedidas(func(v *vistaDeReglas) { v.Unidad = unidades[i] })
 		}), b.t("pdf.rulers.unit")),
 		quitar,
@@ -406,12 +406,14 @@ func (x *reglaRenderer) rehacer() {
 	o, largo := p.origenDeHoja(h).X, ancho
 	// cruz pone lo que mide `a` a lo largo desde `en`, y `b` a lo ancho desde `de`.
 	cruz := func(q fyne.CanvasObject, en, a, de, b float32) {
-		q.Move(fyne.NewPos(en, de))
-		q.Resize(fyne.NewSize(a, b))
+		pos, tam := fyne.NewPos(en, de), fyne.NewSize(a, b)
 		if r.vertical {
-			q.Move(fyne.NewPos(de, en))
-			q.Resize(fyne.NewSize(b, a))
+			pos, tam = fyne.NewPos(de, en), fyne.NewSize(b, a)
 		}
+		// Una vez: poner las rayas tumbadas y luego de pie las volvía a dibujar en cada colocación
+		// y pedía otro fotograma, que las colocaba otra vez.
+		q.Move(pos)
+		q.Resize(tam)
 		x.objs = append(x.objs, q)
 	}
 	seVe := banda.Width
@@ -508,6 +510,7 @@ func (h *Hoja) generarCuadricula(w, alto int) image.Image {
 	h.mu.Lock()
 	u, pag := h.cuadricula, h.pagina
 	h.mu.Unlock()
+	w, alto = acotarRaster(w, alto)
 	img := image.NewNRGBA(image.Rect(0, 0, max(w, 1), max(alto, 1)))
 	if u == "" || w <= 0 || alto <= 0 {
 		return img

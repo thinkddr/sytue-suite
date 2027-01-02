@@ -312,8 +312,11 @@ func (x *miniaturaPuesta) pintar(h uintptr) error {
 			continue
 		}
 		u, err := windows.UTF16FromString(x.botones[i].Titulo)
+		if err != nil {
+			continue
+		}
 		icono := crearIcono(x.botones[i].Icono)
-		if err != nil || icono == 0 {
+		if icono == 0 {
 			continue
 		}
 		iconos = append(iconos, icono)

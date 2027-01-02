@@ -20,6 +20,7 @@ import (
 )
 
 func TestMatrixNativeConsumerIsImmutableAndCannotUseLegacyExchange(t *testing.T) {
+	t.Parallel()
 	harness := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	service := store.New(harness.Pool, testCipher(t))
 	ctx := tenantCtx("acme")
@@ -68,6 +69,7 @@ func TestMatrixNativeConsumerIsImmutableAndCannotUseLegacyExchange(t *testing.T)
 }
 
 func TestMatrixNativeConsumerRollbackSeesAnotherTenantBeforeDroppingBinding(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	service := store.New(h.Pool, testCipher(t))
 	ctx := tenantCtx("acme")
@@ -114,6 +116,7 @@ func TestMatrixNativeConsumerRollbackSeesAnotherTenantBeforeDroppingBinding(t *t
 // A rolling-deploy peer still runs the old SELECT/UPDATE/DELETE statements.
 // Even its maintenance identity cannot observe or consume new consumer grants.
 func TestMatrixNativeConsumerFenceRejectsOldBinaryButKeepsLegacyGrants(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	service := store.New(h.Pool, testCipher(t))
 	ctx := tenantCtx("acme")
@@ -159,6 +162,7 @@ func TestMatrixNativeConsumerFenceRejectsOldBinaryButKeepsLegacyGrants(t *testin
 }
 
 func TestMatrixNativeConsumerOldRevocationCannotReviveGrantAfterReactivation(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"identity", "tenant"} {
 		t.Run(kind, func(t *testing.T) {
 			h := pgtest.New(t, db.Migrations, db.MigrationsDir)

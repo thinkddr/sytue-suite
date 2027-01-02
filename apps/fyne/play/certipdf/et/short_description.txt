@@ -1,1 +1,1 @@
-Esiletõstmine, allajoonimine, kommentaarid ja joonistamine dokumendil.
+Mugav lugemine, esiletõstmine, kommentaarid, joonistus, mõõtmine ja võrdlus.

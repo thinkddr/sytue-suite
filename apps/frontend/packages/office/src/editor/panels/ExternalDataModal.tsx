@@ -58,7 +58,10 @@ import {
   queryErrorAdvice,
   querySpecToForm,
   resultToGrid,
-  SSL_MODES,
+  esSql,
+  PUERTO_SQL,
+  SQL_KINDS,
+  sslModes,
   type ConnKind,
   type ConnectionForm,
   type DataConnection,
@@ -345,6 +348,7 @@ export function ExternalDataModal({
         // PostgreSQL siempre pide contraseña; en REST, OAuth2 es el camino preferido.
         // La pasarela no pide ninguna: la credencial la guarda la organización.
         authType: newKindOf === 'rest' ? 'oauth2_client_credentials' : 'none',
+        sslmode: sslModes(newKindOf)[0] ?? '',
       });
     }
     setPreview(null);
@@ -480,10 +484,9 @@ export function ExternalDataModal({
     if (!spec) {
       setAdvice({
         title: t('extdata.advice.incomplete.title'),
-        action:
-          kind === 'postgres'
-            ? 'Escribe una sentencia SELECT con las columnas que quieres traer.'
-            : 'Rellena los campos marcados de arriba y vuelve a probar.',
+        action: esSql(kind)
+          ? 'Escribe una sentencia SELECT con las columnas que quieres traer.'
+          : 'Rellena los campos marcados de arriba y vuelve a probar.',
         fix: 'query',
       });
       return;
@@ -659,6 +662,19 @@ export function ExternalDataModal({
             selected={choice === 'new:postgres'}
             onSelect={() => chooseSource('new:postgres')}
           />
+          {(['mysql', 'sqlserver'] as const).map((k) => (
+            <ChoiceCard
+              key={k}
+              name="ext-source"
+              value={`new:${k}`}
+              icon="database"
+              title={NOMBRE_MOTOR[k]}
+              description={t('extdata.source.pg.desc')}
+              footnote={t('extdata.source.pg.note')}
+              selected={choice === `new:${k}`}
+              onSelect={() => chooseSource(`new:${k}`)}
+            />
+          ))}
         </fieldset>
 
         {canEditConnection(selected) && selected ? (
@@ -677,6 +693,8 @@ export function ExternalDataModal({
   const ACCESS_HEADING: Record<ConnKind, string> = {
     rest: t('extdata.access.heading.rest'),
     postgres: t('extdata.access.heading.postgres'),
+    mysql: t('extdata.access.heading.postgres'),
+    sqlserver: t('extdata.access.heading.postgres'),
     gateway: t('extdata.access.heading.gateway'),
     bases: t('extdata.access.heading.bases'),
   };
@@ -917,10 +935,10 @@ export function ExternalDataModal({
               ]
                 .filter(Boolean)
                 .join(' · ') || '—'
-            : kind === 'postgres'
+            : esSql(kind)
               ? query.sql.trim() || '—'
               : `${query.method} ${query.path.trim() || '/'}${query.params.length > 0 ? ` · ${t('extdata.paramCount', { count: query.params.length })}` : ''}`,
-      mono: kind === 'postgres',
+      mono: esSql(kind),
       onEdit: () => setStep(queryStepIndex),
     },
     {
@@ -1081,7 +1099,8 @@ function NextStep({
 
 /** Tipo de origen que representa una tarjeta «conectar uno nuevo». */
 function kindOfChoice(choice: string): ConnKind {
-  if (choice === 'new:postgres') return 'postgres';
+  const motor = SQL_KINDS.find((k) => choice === `new:${k}`);
+  if (motor) return motor;
   if (choice === 'new:gateway') return 'gateway';
   if (choice === 'new:bases') return 'bases';
   return 'rest';
@@ -1090,17 +1109,22 @@ function kindOfChoice(choice: string): ConnKind {
 /** Icono de cada tipo de origen en la lista de «ya conectados». */
 const SOURCE_ICON: Record<ConnKind, 'database' | 'globe' | 'cloud'> = {
   postgres: 'database',
+  mysql: 'database',
+  sqlserver: 'database',
   rest: 'globe',
   gateway: 'cloud',
   bases: 'database',
 };
+
+/** Nombres de producto: iguales en todos los idiomas. */
+const NOMBRE_MOTOR = { mysql: 'MySQL / MariaDB', sqlserver: 'SQL Server / Azure SQL' } as const;
 
 /** ¿Están los datos mínimos para que el backend acepte la conexión? */
 function connFormComplete(form: ConnectionForm): boolean {
   if (form.name.trim() === '') return false;
   if (form.kind === 'gateway') return form.instanceId !== '';
   if (form.kind === 'bases') return form.secret.trim().startsWith('sbc_');
-  if (form.kind === 'postgres')
+  if (esSql(form.kind))
     return form.host.trim() !== '' && form.database.trim() !== '' && form.user.trim() !== '';
   if (form.baseUrl.trim() === '') return false;
   if (form.authType === 'api_key') return form.apiKeyName.trim() !== '' && form.secret !== '';
@@ -1112,7 +1136,7 @@ function connFormComplete(form: ConnectionForm): boolean {
 
 /** Etiqueta del secreto según cómo se acredite (no todos son «una contraseña»). */
 function secretLabel(form: ConnectionForm, t: DocsT): string {
-  if (form.kind === 'postgres') return t('extdata.secret.password');
+  if (esSql(form.kind)) return t('extdata.secret.password');
   switch (form.authType) {
     case 'basic':
       return t('extdata.secret.password');
@@ -1127,7 +1151,7 @@ function secretLabel(form: ConnectionForm, t: DocsT): string {
 
 /** Dónde encontrar ese secreto y qué permiso hace falta. */
 function secretHint(form: ConnectionForm, t: DocsT): string {
-  if (form.kind === 'postgres') return t('extdata.secret.hint.postgres');
+  if (esSql(form.kind)) return t('extdata.secret.hint.postgres');
   switch (form.authType) {
     case 'basic':
       return t('extdata.secret.hint.basic');
@@ -1322,7 +1346,7 @@ function GatewayQueryFields({
   );
 }
 
-/** Campos de la conexión nueva (API REST o PostgreSQL), con ayuda por campo. */
+/** Campos de la conexión nueva (API REST o base de datos), con ayuda por campo. */
 function ConnectionFields({
   form,
   onChange,
@@ -1332,7 +1356,7 @@ function ConnectionFields({
 }): JSX.Element {
   const t = useT();
   const set = (patch: Partial<ConnectionForm>): void => onChange({ ...form, ...patch });
-  const showSecret = form.kind === 'postgres' || form.authType !== 'none';
+  const showSecret = esSql(form.kind) || form.authType !== 'none';
   const auth = AUTH_OPTIONS.find((a) => a.value === form.authType);
   const urlLooksWrong = form.baseUrl.trim() !== '' && !/^https?:\/\/.+/i.test(form.baseUrl.trim());
   const tokenUrlLooksWrong =
@@ -1345,7 +1369,7 @@ function ConnectionFields({
           id="cf-name"
           value={form.name}
           placeholder={
-            form.kind === 'postgres'
+            esSql(form.kind)
               ? t('extdata.field.name.placeholder.postgres')
               : t('extdata.field.name.placeholder.rest')
           }
@@ -1516,7 +1540,7 @@ function ConnectionFields({
                 id="cf-port"
                 type="number"
                 value={form.port}
-                placeholder="5432"
+                placeholder={PUERTO_SQL[esSql(form.kind) ? form.kind : 'postgres']}
                 onInput={(e) => set({ port: e.currentTarget.value })}
               />
             </FieldGroup>
@@ -1556,7 +1580,7 @@ function ConnectionFields({
               aria-describedby="cf-ssl-hint"
               onChange={(e) => set({ sslmode: e.currentTarget.value })}
             >
-              {SSL_MODES.map((m) => (
+              {sslModes(form.kind).map((m) => (
                 <option key={m} value={m}>
                   {m}
                 </option>
@@ -1688,7 +1712,7 @@ function RestQueryFields({
   );
 }
 
-/** Campo de consulta PostgreSQL: una sentencia SELECT. */
+/** Campo de consulta de una base de datos: una sentencia SELECT. */
 function PostgresQueryFields({
   form,
   onChange,

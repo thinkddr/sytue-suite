@@ -70,8 +70,13 @@ type fundido struct {
 	// anclaY es el `transform-origin` en alto: 0,5 el centro (el de por defecto), 0 el
 	// borde de arriba (`origin-top` de Popover.tsx cuando cuelga hacia abajo), 1 el de abajo.
 	anclaY   float32
+	anim     *fyne.Animation
 	alAcabar func()
 }
+
+// arrancarFundido pone en marcha la animación. Las pruebas la cambian para quedarse a
+// media entrada: el driver de pruebas salta cada animación a su final.
+var arrancarFundido = (*fyne.Animation).Start
 
 // fundir arranca la entrada de `panel`: de `dy` px desplazado, a `escala` y
 // transparente, a su sitio, a su tamaño y opaco, en `dur` con CurvaEstandar. `poner` es
@@ -90,6 +95,36 @@ func fundirDesplazado(c fyne.Canvas, panel fyne.CanvasObject, sombra *Sombra, du
 	if c == nil || MenosMovimiento() || panel.Size().IsZero() {
 		return
 	}
+	// En un lienzo de software (pruebas sin ventana), el driver de Fyne salta
+	// `Animation.Start` directo al final (`p=1`) de forma síncrona: si el test no
+	// interceptó `arrancarFundido`, nadie llega a pintar el mapa de bits y capturar el
+	// subárbol desperdicia una rasterización completa en cada diálogo o menú.
+	if _, sinVentana := c.(interface{ SetScale(float32) }); sinVentana {
+		f := &fundido{panel: panel, sombra: sombra, pos: panel.Position(), tam: panel.Size(), dx: dx, dy: dy, escala: escala, anclaY: anclaY}
+		if sombra != nil {
+			f.sPos, f.sTam = sombra.img.Position(), sombra.img.Size()
+		}
+		f.img = &canvas.Image{FillMode: canvas.ImageFillStretch, ScaleMode: canvas.ImageScaleSmooth}
+		panel.Hide()
+		f.alAcabar = func() { poner(nil) }
+		poner(f)
+		a := fyne.NewAnimation(dur, func(p float32) {
+			f.fotograma(p)
+			if p >= 1 {
+				f.acabar()
+			}
+		})
+		a.Curve = CurvaEstandar
+		f.anim = a
+		arrancarFundido(a)
+		if f.img != nil {
+			panel.Show()
+			f.img.Image = instantanea(panel, c.Scale())
+			panel.Hide()
+			f.fotograma(0)
+		}
+		return
+	}
 	f := nuevoFundido(c, panel, sombra, dy, escala)
 	f.anclaY = anclaY
 	f.dx = dx
@@ -103,7 +138,22 @@ func fundirDesplazado(c fyne.Canvas, panel fyne.CanvasObject, sombra *Sombra, du
 		}
 	})
 	a.Curve = CurvaEstandar
-	a.Start()
+	f.anim = a
+	arrancarFundido(a)
+}
+
+// cancelar corta la entrada de un panel que se cierra antes de que acabe: lo deja en su
+// sitio y a la vista, por si se vuelve a abrir, y no avisa a la capa, que ya no está. Con
+// el teléfono ocupado, entre abrir y el último fotograma caben un toque y un cierre.
+func (f *fundido) cancelar() {
+	if f == nil {
+		return
+	}
+	if f.anim != nil {
+		f.anim.Stop()
+	}
+	f.alAcabar = nil
+	f.acabar()
 }
 
 // nuevoFundido pinta el panel a su imagen, la pone en el primer fotograma y esconde el
@@ -124,6 +174,9 @@ func nuevoFundido(c fyne.Canvas, panel fyne.CanvasObject, sombra *Sombra, dy, es
 
 // fotograma pone la imagen (y la sombra) en el punto `p` de la entrada.
 func (f *fundido) fotograma(p float32) {
+	if f.img == nil {
+		return // ya acabó, o la cortó cancelar
+	}
 	s := f.escala + (1-f.escala)*p
 	desp := f.dy * (1 - p)
 	escalar := func(o fyne.CanvasObject, pos fyne.Position, tam fyne.Size) {

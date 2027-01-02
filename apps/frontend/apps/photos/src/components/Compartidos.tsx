@@ -28,8 +28,7 @@ import { posicionVisor } from '../lib/posicionVisor.js';
 import { RUTA } from '../lib/ruta.js';
 import { REJILLA_COMPARTIDOS } from '../lib/rejilla.js';
 import { conAvisos, FalloDeCarga, useAvisoDeFallo } from './Fallo.js';
-import { Marco, PAGINA } from './Marco.js';
-import { Nav } from './Nav.js';
+import { Cabecera, Marco, PAGINA } from './Marco.js';
 import { EsqueletoAlbumes, EsqueletoFilas } from './Esqueletos.js';
 import { VisorCompartido } from './VisorCompartido.js';
 
@@ -79,7 +78,6 @@ function CompartidoConmigo({
   // nunca lo estuvo), y lo honesto es la lista vacía, no «Reintentar».
   const yaNoCompartido = fallo instanceof ErrorDeFotos && fallo.status === 404;
 
-  const titulo = abierto?.album.title ?? tc('sharedWithMe.title');
   const quien = (a: AlbumCompartido) =>
     tc('sharedWithMe.by', { name: a.sharedByName ?? tc('sharePeople.someone') });
 
@@ -109,45 +107,44 @@ function CompartidoConmigo({
   };
 
   return (
-    <Marco user={user} hubBaseUrl={hubBaseUrl} locale={locale} title={titulo}>
-      <div class={PAGINA}>
-        <Nav t={t} locale={locale} activa="shared" />
-        {album ? (
-          <header class="mb-4 flex flex-wrap items-center gap-2">
-            <Button
-              href={`${RUTA}shared`}
-              variant="ghost"
-              size="sm"
-              leadingIcon={<Icon name="chevronLeft" />}
-            >
-              {tc('sharedWithMe.title')}
-            </Button>
-            <h1 class="truncate text-lg font-semibold">{abierto?.album.title ?? ''}</h1>
-            {abierto ? (
-              <>
-                <span class="text-text-muted text-sm">
-                  {t('gallery.photoCount', { count: abierto.items.length })}
-                </span>
-                <span class="text-text-muted text-sm">{quien(abierto.album)}</span>
-                <Badge>{tc(editable ? 'sharePeople.write' : 'sharedWithMe.readOnly')}</Badge>
-                {editable ? (
-                  <span class="ml-auto">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      leadingIcon={<Icon name="pen" />}
-                      onClick={() => void renombrar()}
-                    >
-                      {tc('sharedAlbum.rename')}
-                    </Button>
-                  </span>
-                ) : null}
-              </>
-            ) : null}
-          </header>
+    <Marco
+      user={user}
+      hubBaseUrl={hubBaseUrl}
+      locale={locale}
+      title={tc('sharedWithMe.title')}
+      activa="shared"
+      cabecera={
+        album ? (
+          <Cabecera
+            volver={{ href: `${RUTA}shared`, rotulo: tc('sharedWithMe.title') }}
+            titulo={abierto?.album.title ?? ''}
+            {...(abierto
+              ? {
+                  detalle: `${t('gallery.photoCount', { count: abierto.items.length })} · ${quien(abierto.album)}`,
+                  acciones: (
+                    <>
+                      <Badge>{tc(editable ? 'sharePeople.write' : 'sharedWithMe.readOnly')}</Badge>
+                      {editable ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          leadingIcon={<Icon name="pen" />}
+                          onClick={() => void renombrar()}
+                        >
+                          {tc('sharedAlbum.rename')}
+                        </Button>
+                      ) : null}
+                    </>
+                  ),
+                }
+              : {})}
+          />
         ) : (
-          <h1 class="mb-4 text-lg font-semibold">{tc('sharedWithMe.title')}</h1>
-        )}
+          <Cabecera titulo={tc('sharedWithMe.title')} />
+        )
+      }
+    >
+      <div class={PAGINA}>
         {editable && abierto ? (
           <p class="text-text-muted mb-4 text-sm">
             {tc('sharedAlbum.addHint', {

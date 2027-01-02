@@ -18,6 +18,7 @@ import (
 // `groups`) incluye la membresía dinámica, el aislamiento por tenant, y que un grupo
 // dinámico RECHAZA la asignación manual.
 func TestDynamicGroups(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 
 	acme, err := st.CreateOrg(ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})

@@ -17,6 +17,7 @@ import (
 // cuenta personal, solo se le quita de esta. Para el directorio es lo mismo: 204, y después
 // la persona ya no existe.
 func TestSCIMBorrarNoCierraLaCuentaDeOtraOrganizacion(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: itSCIMOrg, Name: "SCIM Org"})
 	if err != nil {

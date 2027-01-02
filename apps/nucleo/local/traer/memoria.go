@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/local/traidos"
 )
 
 // # Lo que ya se trajo
@@ -49,9 +51,6 @@ import (
 // contacto por su UID, un documento por su origen, un correo por su Message-ID— no se
 // repite tampoco).
 
-// ficheroMemoria es el nombre de la memoria, en la raíz de Drive.
-const ficheroMemoria = ".traido-de-sytue.json"
-
 // memoria es lo que «Traer» recuerda de otras vueltas.
 type memoria struct {
 	V int `json:"v"`
@@ -65,7 +64,7 @@ type memoria struct {
 	Libretas    map[string]*coleccion `json:"libretas,omitempty"`
 	// Documentos son, por su ruta en la copia, el documento de aquí que la tiene.
 	Documentos map[string]*docTraido `json:"documentos,omitempty"`
-	// Correos son las claves (huellaCorta del Message-ID o del .eml) de los correos que
+	// Correos son las claves (origen.Huella del Message-ID o del .eml) de los correos que
 	// se llevaron a «Importados»: uno que la persona quitó de allí no vuelve.
 	Correos map[string]bool `json:"correos,omitempty"`
 }
@@ -115,7 +114,7 @@ func leerMemoria(drive string) *memoria {
 		V: 1, Ficheros: map[string][]dejado{}, Convertidas: map[string]string{}, Calendarios: map[string]*coleccion{},
 		Libretas: map[string]*coleccion{}, Documentos: map[string]*docTraido{}, Correos: map[string]bool{},
 	}
-	datos, err := os.ReadFile(filepath.Join(drive, ficheroMemoria)) //nolint:gosec // G304: la nuestra
+	datos, err := os.ReadFile(filepath.Join(drive, traidos.Fichero)) //nolint:gosec // G304: la nuestra
 	if err != nil {
 		return m
 	}
@@ -172,13 +171,13 @@ func (m *memoria) guardar(drive string) error {
 	if err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(drive, ficheroMemoria+".*")
+	f, err := os.CreateTemp(drive, traidos.Fichero+".*")
 	if err != nil {
 		return err
 	}
 	_, err = f.Write(datos)
 	if err = errors.Join(err, f.Sync(), f.Close()); err == nil {
-		err = os.Rename(f.Name(), filepath.Join(drive, ficheroMemoria))
+		err = os.Rename(f.Name(), filepath.Join(drive, traidos.Fichero))
 	}
 	if err != nil {
 		_ = os.Remove(f.Name())
@@ -333,14 +332,6 @@ func (r *repartidor) recorrerDrive() {
 		}
 		return nil
 	})
-}
-
-// huellaCorta es la de unos bytes en la memoria de lo traído: la mitad del SHA-256, en
-// hexadecimal (sobra para saber si algo cambió, y la memoria de miles de eventos o
-// correos se queda en poco).
-func huellaCorta(datos []byte) string {
-	suma := sha256.Sum256(datos)
-	return hex.EncodeToString(suma[:16])
 }
 
 // huellaSin es la huella corta de un iCalendar o una vCard sin las propiedades sin

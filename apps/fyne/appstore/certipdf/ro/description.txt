@@ -1,17 +1,21 @@
-PDF de la început până la sfârșit, în browser.
+PDF de la început până la sfârșit, în browser și în aplicațiile native.
 
-• Evidențiere, subliniere, comentarii și desen pe document.
-• Formulare: completarea câmpurilor sau crearea propriilor formulare.
-• Îmbinare, extragere, rotire, numerotare și filigran.
-• Panou de semnături, înnegrire permanentă și documente protejate prin parolă.
-• Vizualizator rapid cu cuprins, miniaturi, căutare și zoom pe pagină sau lățime.
-• Adnotări: evidențiere, subliniere, tăiere, comentarii, desen, forme, săgeți și ștampile.
-• Casete de text, măsurători și capturi de zone.
-• Formulare: completarea câmpurilor existente sau adăugarea unor câmpuri proprii.
-• Panou de semnare a documentelor.
-• Înnegrire permanentă: ce marcați dispare din fișier, nu doar din vizualizare.
-• Pagini: îmbinare, extragere, ștergere, rotire, numerotare (inclusiv Bates), anteturi și subsoluri.
-• Filigran, fundal și metadate editabile.
-• Documente și permisiuni protejate prin parolă.
+• Citiți comod, evidențiați, comentați, desenați, măsurați și comparați documente.
+• Semnați cu certificatul dvs., solicitați semnături externe și verificați revocarea.
+• Organizator vizual de pagini: îmbinare, împărțire, intercalare, broșură, decupare și filigran.
+• Formulare, înnegrire permanentă, OCR, parole și suport complet pentru seif pe dispozitiv.
+• Vizualizator rapid cu cuprins, miniaturi, căutare evidențiată, revenire la punctul anterior, reluare de unde ați rămas, moduri de hârtie întunecată și sepia, derulare automată și mod prezentare.
+• Adnotări: evidențiere, subliniere, tăiere, comentarii în fir, desen liber, forme, săgeți, ștampile proprii și controale de contur, umplere și opacitate.
+• Casete de text, măsurători de distanță și arie, capturi de zone și extragerea imaginilor.
+• Formulare: completați câmpurile existente sau creați și editați propriile câmpuri.
+• Semnături digitale: semnați cu certificatul sistemului (inclusiv sigilii calificate) și solicitați semnături de la persoane din interiorul sau exteriorul organizației.
+• Panou de verificare a semnăturilor cu verificări opționale de revocare OCSP/CRL și suport pentru Lista de încredere a UE.
+• Înnegrire permanentă: ce marcați dispare din fișierul însuși, nu doar din vizualizare.
+• Organizator vizual de pagini: îmbinare, împărțire în fișiere, extragere, ștergere, reordonare, rotire, intercalare, împărțirea paginilor duble, mai multe pe coală și broșură.
+• Decupare vizuală sau tăiere automată a marginilor albe, numerotare de pagini (inclusiv Bates), anteturi, subsoluri, filigrane, fundaluri și metadate editabile.
+• Comparare alăturată a două PDF-uri și imprimare selectivă a paginilor alese.
+• Strat de text OCR pentru căutare în PDF-uri scanate (când organizația activează Sytue AI).
+• Documente protejate prin parolă și permisiuni granulare.
+• Suport complet pe dispozitiv pentru PDF-urile din seiful criptat Drive: protejați, înnegriți, semnați, comparați și certificați fără ca fișierele să părăsească dispozitivul.
 
 Criptare în tranzit (TLS 1.3). Infrastructura Sytue se află în UE. Locația serviciilor externe depinde de furnizorul lor.

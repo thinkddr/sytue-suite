@@ -21,6 +21,8 @@ import (
 	"regexp"
 	"strconv"
 
+	"maunium.net/go/mautrix"
+
 	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
@@ -58,6 +60,8 @@ var centinelas = []struct {
 	// soltó nada y la misma petición sirve cuando acabe. Quien lo enseña dice
 	// `vault.releaseMerging`; el código es para el registro y «Más información».
 	{api.ErrFusionEnCurso, "source.merging"},
+	{api.ErrMatrixSSO, "matrix.sso"},
+	{api.ErrOAuthDenied, "matrix.denied"},
 	{auth.ErrAuthorizationChanged, "auth.changed"},
 	{auth.ErrLoginRequired, "auth.login"},
 	{auth.ErrTrabajoSesion, "auth.work"},
@@ -67,6 +71,15 @@ var centinelas = []struct {
 	{offline.ErrEncryptedStore, "offline.store"},
 	{offline.ErrCacheKey, "offline.key"},
 	{mx.ErrRecoveryRequired, "matrix.recovery"},
+	{mx.ErrRecoveryExists, "matrix.recovery_exists"},
+	{mx.ErrIdentity, "matrix.identity"},
+	{mx.ErrSecureStore, "matrix.store"},
+	{mx.ErrDeviceInUse, "matrix.in_use"},
+	{mx.ErrDeviceLost, "matrix.device_lost"},
+	{mx.ErrClosed, "matrix.closed"},
+	{mx.ErrNotReady, "matrix.not_ready"},
+	{mx.ErrUnverified, "matrix.unverified"},
+	{mautrix.MUnknownToken, "matrix.token"},
 	{ErrPrivateResources, "resources"},
 	{storage.ErrRecord, "record"},
 	{context.Canceled, "canceled"},
@@ -102,6 +115,14 @@ func CodigoFallo(err error) string {
 			codigo += "." + code
 		}
 		return codigo
+	}
+	var matrixHTTP mautrix.HTTPError
+	if errors.As(err, &matrixHTTP) && matrixHTTP.Response != nil && matrixHTTP.Response.StatusCode > 0 {
+		return "matrix.http." + strconv.Itoa(matrixHTTP.Response.StatusCode)
+	}
+	var red net.Error
+	if errors.As(err, &red) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return "network"
 	}
 	return "other"
 }

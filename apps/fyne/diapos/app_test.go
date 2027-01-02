@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/driver/mobile"
@@ -225,9 +226,13 @@ func TestDiaposDescargaYVersionaConLaPiezaComun(t *testing.T) {
 	a.EnlaceDoc = func(id string) string { return "https://docs.test/edit?id=" + id }
 	dir := t.TempDir()
 	a.Carpeta = func() (string, error) { return dir, nil }
+	a.Llamadas = &editor.Llamadas{Rooms: api.NewRooms(srv.URL, nil, srv.Client()), Lanzar: a.lanzar, Programar: func(time.Duration, func()) {}}
 	test.NewTempWindow(t, a.Objeto()).Resize(fyne.NewSize(1280, 800))
 	a.AbrirID("d1", "Plan")
 	ctx := a.Contexto()
+	if ctx.Llamada == nil || !ctx.Llamada.Activa || !slices.Contains(rutas, "GET /api/v1/rooms/by-source") {
+		t.Errorf("la presentación no mira su llamada: %+v", ctx.Llamada)
+	}
 	if ctx.Exportar == nil || ctx.GuardarVersion == nil || ctx.Versiones == nil || ctx.RestaurarVersion == nil ||
 		ctx.HacerCopia == nil || ctx.GuardarYa == nil {
 		t.Fatal("abierta con permiso, el menú descarga, versiona y hace copias, y el chip reintenta")

@@ -113,9 +113,10 @@ var ordenRoles = []string{"inbox", "drafts", "sent", "archive", "junk", "trash"}
 
 // Buzon es el estado de Sytue Mail con datos.
 type Buzon struct {
-	P             *Pantalla
-	S             Servicio
-	ilegibleDicho bool // el aviso de lo que no se puede leer ya salió
+	P               *Pantalla
+	S               Servicio
+	ilegibleDicho   bool // el aviso de lo que no se puede leer ya salió
+	porRevisarDicho bool // el aviso de envíos saltados o retenidos ya salió
 	// AlCambiarDatos avisa al widget nativo de que el vivo ha traído cambios (el
 	// sondeo o el flujo de eventos): lo que se ve en él lo lee su propia Fuente, que
 	// mira siempre Recibidos (ADR 0078, enmienda del 2026-11-06). nil: nadie escucha.
@@ -138,6 +139,9 @@ type Buzon struct {
 	// la app que toca. Sin cualquiera de los dos, el botón no se ofrece.
 	Hub     Intents
 	Abridor api.Abridor
+	// SinRooms omite «Compartir en Rooms» del lector (p. ej. en Sytue Office, donde no
+	// hay Rooms de la suite a la que compartir).
+	SinRooms bool
 	// Apex es el dominio de la suite (vacío: producción) y Org la organización de la
 	// sesión: con ellos se escribe el enlace de un correo que se comparte en Rooms.
 	Apex string
@@ -180,6 +184,9 @@ type Buzon struct {
 	// LeerHTML es el HTML del portapapeles del sistema, para pegar con formato. Los
 	// guardianes lo sustituyen.
 	LeerHTML func() (string, error)
+	// Nombre es cómo se llama quien ha entrado (`session.user.name`), para el «De». Sin él,
+	// el correo sale con la dirección sola.
+	Nombre func(context.Context) (string, error)
 	// Entrar vuelve a iniciar sesión en Sytue ID (`sesion.Suite.Entrar`). BLOQUEA hasta
 	// volver del navegador. Sin él, una sesión caducada se dice pero no se ofrece botón.
 	Entrar              func(context.Context) error
@@ -211,6 +218,15 @@ type Buzon struct {
 	// esperandoCarpeta dice que la carpeta recordada es de una cuenta externa, o un
 	// buzón unificado, y se abre al llegar el resumen (carpeta_recordada.go).
 	esperandoCarpeta bool
+	// NotificarSistema entrega al sistema operativo los avisos de correo nuevo
+	// (Sytue en bóveda y cuentas externas, notificaciones.go). Nil: no anuncia.
+	NotificarSistema    func(AvisoCorreo)
+	avisadosSytue       map[string]bool
+	baseSytueLista      bool
+	pidiendoBaseSytue   bool
+	externasBase        map[string]*vigiliaBuzon
+	avisoExterno        *api.MailMessage
+	pararVigiliaExterna func()
 
 	ctx         context.Context
 	cancelar    context.CancelFunc
@@ -252,6 +268,8 @@ type Buzon struct {
 	hiloID  string
 	hilo    []api.MailMessage
 	cuerpos map[string]Cuerpo
+	// juntando es cuántas veces se están leyendo varios a la vez (conCuerpos).
+	juntando int
 
 	// leyendoTodo es «Marcar todo como leído» en camino (leertodo.go).
 	leyendoTodo bool
@@ -282,9 +300,15 @@ type Buzon struct {
 	ancla int
 
 	// La identidad del redactor —firma y direcciones «De»— y el redactor abierto.
-	firma, principal string
-	alias            []string
-	redaccion        *redaccion
+	firma, principal, nombre string
+	// plantillas son las de respuesta de la cuenta, para el menú del redactor (plantillas.go).
+	plantillas []api.MailTemplate
+	alias      []string
+	redaccion  *redaccion
+	// escrito es el texto tal cual (original o adjunto) en el que se ha elegido algo, y
+	// escritoVivo, si su diálogo sigue abierto (vista_previa.go).
+	escrito     *textoLargo
+	escritoVivo func() bool
 	// porAdjuntar son los ficheros que esperan a su tanda, y pararAdjuntar esa espera
 	// (AdjuntarANuevo).
 	porAdjuntar   []string
@@ -333,6 +357,9 @@ type Buzon struct {
 	// mientras tanto: al volver se pregunta otra vez sin esperar.
 	deltaEnCurso, otraVuelta bool
 	segundoPlano             bool
+	// sinRed es lo que dijo la última respuesta (sin_red.go), y vistaSoloLectura, si la vista
+	// ya lo era con red: un buzón compartido o una cuenta POP3.
+	sinRed, vistaSoloLectura bool
 	// pararLeido para el reloj de «Tras 3 segundos» (al_abrir.go); nil, no corre.
 	pararLeido func()
 	// conocidos es lo encontrado de cada dirección al mirar si es la primera vez que
@@ -347,10 +374,12 @@ type Buzon struct {
 	// soloCarpeta acota los resultados de la búsqueda a la carpeta de debajo.
 	soloCarpeta bool
 	// enPantalla es la clave de la vista que se enseña, sitios dónde se quedó la lista de
-	// cada una y porVolver, que la de ahora aún no se ha puesto en el suyo (sitio.go).
+	// cada una y porVolver, que la de ahora aún no se ha puesto en el suyo; arriba pide que
+	// la próxima carga la deje al principio (sitio.go).
 	enPantalla string
 	sitios     map[string]sitioLista
 	porVolver  bool
+	arriba     bool
 }
 
 // Cuerpo es lo que se enseña de un mensaje abierto.
@@ -369,6 +398,10 @@ type Cuerpo struct {
 	// HTML es el cuerpo con formato ya saneado (`SanearHTML`), solo cuando el lector
 	// pinta formato (ConFormato, formato_lector.go). Vacío: se pinta Texto, como siempre.
 	HTML string
+	// original es el HTML tal como vino, para pintarlo con sus cajas (paraPantalla), y medios,
+	// las condiciones de sus `@media`. Sin él se pinta HTML.
+	original string
+	medios   []string
 	// Adjuntos son las partes que no son el cuerpo, con sus bytes: salen del mismo
 	// .eml, así que descargarlos o guardarlos en Drive no pide nada más al servidor.
 	Adjuntos []eml.Adjunto
@@ -432,14 +465,14 @@ func NuevoBuzon(p *Pantalla, s Servicio) *Buzon {
 	p.Bandeja.AlCategoria = b.ElegirCategoria
 	p.Bandeja.AlSeguirFiltro = b.seguirFiltrando
 	p.AlCambiarModoMovil = func(bool) {
-		if e := b.P.Bandeja.Estado; e == Listo || e == Vacio {
+		if b.hayLista() {
 			b.pintarLista()
 		} else {
 			b.P.Bandeja.Refresh()
 		}
 	}
 	p.Bandeja.AlReintentar = b.Reintentar
-	p.Bandeja.Refresco.Actualizar = b.Reintentar
+	p.Bandeja.Refresco.Actualizar = b.actualizarAlTirar
 	p.Bandeja.Refresco.Puede = func() bool {
 		return b.S != nil && b.ctx != nil && b.ctx.Err() == nil && !b.segundoPlano &&
 			p.Bandeja.Estado != Cargando && p.Bandeja.Estado != SinPermiso &&
@@ -455,9 +488,14 @@ func NuevoBuzon(p *Pantalla, s Servicio) *Buzon {
 	p.Lector.AlDarseDeBaja = b.darseDeBaja
 	p.Menu.AlRedactar, p.Bandeja.AlRedactar, p.Lector.AlRedactar = b.Redactar, b.Redactar, b.Redactar
 	p.Lector.AlResponder = b.responder
-	p.Lector.AlNavegar = b.moverCursor
+	p.Lector.AlCitar = func(m Mensaje, texto string) { b.responderCitando(m, Responder, texto) }
+	p.Lector.AlEnviarRapida, p.Lector.AlResponderCon, p.Lector.AlDescartarRapida = b.enviarRapida, b.responderCon, b.descarteRapido
+	p.Lector.EsPropia = func(d string) bool {
+		return slices.ContainsFunc(b.direccionesPropias(), func(p string) bool { return mismaDireccion(p) == mismaDireccion(d) })
+	}
+	p.Lector.AlNavegar = func(siguiente bool) { b.moverCursor(siguiente, false) }
 	p.Menu.AlAbrir = b.abrirAjuste
-	p.AlVolver = func() { b.cerrarHilo(); b.P.Refrescar() }
+	p.AlVolver = b.cerrarLector
 	p.Lector.AlDescargarAdjunto = b.descargarAdjunto
 	p.Lector.AlCopiarDireccion = func(d string) {
 		fyne.CurrentApp().Clipboard().SetContent(d)
@@ -476,12 +514,13 @@ func NuevoBuzon(p *Pantalla, s Servicio) *Buzon {
 	p.Lector.AlVerAdjunto, p.Lector.AlDescargarTodo = b.verAdjunto, b.descargarTodo
 	p.Lector.AlCopiarCodigo = b.copiarCodigo
 	p.Lector.AlReenviarAdjunto, p.Lector.AlUsarComoNuevo, p.Lector.AlVerOriginal = b.reenviarComoAdjunto, b.usarComoNuevo, b.verOriginal
-	p.Lector.AlAbrirEnlace = b.abrirEnlace
+	p.Lector.AlAbrirEnlace, p.Lector.AlCopiarEnlace = b.abrirEnlace, b.copiar
 	p.Lector.AlReintentar, p.Lector.AlReleer = b.reintentarHilo, b.releerCuerpo
 	p.Lector.VaAMas = func(m Mensaje) bool { return MasDestinatarios(m, b.direccionesPropias()) }
 	p.Lector.AlTamano = b.ponerTamanoTexto
 	p.Lector.PrimeraVez = b.esPrimeraVez
 	p.Lector.AlAdjuntosDelHilo, p.Lector.AlCopiarConversacion = b.verAdjuntosDelHilo, b.copiarConversacion
+	p.Lector.AlImprimir = b.imprimirConversacion
 	p.Lector.AlEnlaces = b.verEnlaces
 	p.Lector.Importante, p.Lector.AlImportante = b.esImportante, b.marcarImportante
 	p.Lector.AlLimpiar = b.limpiarRemitente
@@ -513,7 +552,7 @@ func (b *Buzon) ConDrive(d Guardador) *Buzon {
 func (b *Buzon) ConImportar(i *api.Integraciones, alPolitica func()) *Buzon {
 	d := ui.NuevoImportarDatos(b.P.T, i, "mail", "contacts")
 	d.AlPolitica = alPolitica
-	d.AlTerminar = b.Refrescar
+	d.AlTerminar = b.cargarLista
 	d.AlCambiar = b.P.Refrescar
 	b.P.Menu.Importar = d
 	return b
@@ -526,7 +565,7 @@ func (b *Buzon) ConHub(h Intents, a api.Abridor) *Buzon {
 	if h != nil && a != nil {
 		b.P.Lector.AlCrearEvento = b.crearEvento
 	}
-	if a != nil {
+	if a != nil && !b.SinRooms {
 		b.P.Lector.AlCompartirEnRooms = b.compartirEnRooms
 	}
 	return b
@@ -564,6 +603,12 @@ func (b *Buzon) Arrancar(ctx context.Context) {
 	b.ctx = ctx
 	ciclo := b.ciclo + 1
 	b.ciclo = ciclo
+	// Los callbacks del ciclo anterior ya no pueden soltar sus peticiones.
+	b.pidiendoBaseSytue = false
+	for _, v := range b.externasBase {
+		v.enCurso = false
+	}
+	b.juntando = 0 // los del ciclo anterior ya no contestan
 	// Los guardados del ciclo anterior ya no contestan: sus copias vuelven a ser de
 	// «Redactar».
 	b.copiasEnVuelo = nil
@@ -649,8 +694,15 @@ func ordenarPorRol[C any](l i18n.Locale, cs []C, rolYNombre func(C) (string, str
 
 func (b *Buzon) cargarCarpetas() {
 	b.P.Menu.EstadoCarpetas = Cargando
+	// Sin nada a la vista, la lista espera por las carpetas y TAMBIÉN está cargando:
+	// recién abierta la bóveda descifrarlas tarda, y hasta que llegaban se quedaba en el
+	// «sin acceso» de olvidarBuzon.
+	if b.sinVista() {
+		b.P.Bandeja.Estado = Cargando
+	}
 	b.P.Refrescar()
 	pedir(b, b.S.Mailboxes, func(cs []api.Mailbox, err error) {
+		b.mirarRed(err)
 		if err != nil {
 			b.P.Menu.EstadoCarpetas = Error
 			// La lista TAMBIÉN lo dice: en un teléfono el menú es un cajón cerrado y
@@ -661,6 +713,7 @@ func (b *Buzon) cargarCarpetas() {
 		}
 		b.ponerCarpetas(cs)
 		b.avisarDeLoIlegible()
+		b.avisarEnviosPorRevisar()
 		// La última carpeta elegida en este dispositivo; sin ella, Recibidos.
 		if b.sinVista() && b.abrirLaRecordada() {
 			return
@@ -696,6 +749,7 @@ func (b *Buzon) ponerCarpetas(cs []api.Mailbox) {
 	}
 	b.ponerArbol()    // los no leídos de Sytue cuentan en «Buzones»
 	b.ponerAcciones() // los destinos del triaje salen de las carpetas
+	b.iniciarBaseSytue()
 }
 
 // refrescarContadores es `refreshMailboxCounts`: vuelve a pedir las carpetas para
@@ -759,6 +813,7 @@ func (b *Buzon) cargarCuota() {
 			m.EstadoCuota = Error
 		} else {
 			m.EstadoCuota, m.CuotaFraccion, m.CuotaPorcentaje, m.CuotaUso, m.CuotaNota = Cuota(b.P.T, b.P.Locale, q)
+			m.CuotaDe = b.P.T.T("storage.of", i18n.Vars{"total": i18n.FormatBytes(b.P.Locale, float64(q.QuotaBytes))})
 		}
 		b.P.Refrescar()
 	})
@@ -782,6 +837,7 @@ func (b *Buzon) verCarpeta(c Carpeta) {
 	b.dejarAjustes()
 	b.dejarCompartido()
 	b.dejarExterna()
+	b.arriba = c.ID == b.carpetaID
 	b.carpetaID, b.etiquetaID = c.ID, ""
 	b.P.Menu.CarpetaID, b.P.Menu.EtiquetaID = c.ID, ""
 	b.P.Bandeja.Titulo = RotuloCarpeta(b.P.T, c.Nombre, c.Rol)
@@ -801,6 +857,7 @@ func (b *Buzon) ElegirEtiqueta(e Etiqueta) {
 	b.dejarAjustes()
 	b.dejarCompartido()
 	b.dejarExterna()
+	b.arriba = e.ID == b.etiquetaID
 	b.etiquetaID, b.carpetaID = e.ID, ""
 	b.P.Menu.EtiquetaID, b.P.Menu.CarpetaID = e.ID, ""
 	b.P.Bandeja.Titulo = e.Nombre
@@ -812,9 +869,14 @@ func (b *Buzon) limpiarBusqueda() {
 	if b.pararBusca != nil {
 		b.pararBusca()
 	}
-	b.consulta, b.resultados, b.soloCarpeta = "", nil, false
+	b.ponerConsulta("")
+	b.resultados, b.soloCarpeta = nil, false
 	b.P.Bandeja.Buscando, b.P.Bandeja.Consulta, b.P.Bandeja.BusquedaMovilAbierta = false, "", false
 }
+
+// ponerConsulta cambia lo que se busca y, con ello, cuál de las guardadas va marcada en el
+// lateral, que se rehace con el próximo Refrescar.
+func (b *Buzon) ponerConsulta(q string) { b.consulta, b.P.Menu.BusquedaActiva = q, q }
 
 // cargarLista pide la primera página de la vista. Es el efecto de `[viewKind, viewId,
 // listTry]`: cambiar de vista suelta la conversación abierta y la selección.
@@ -846,6 +908,7 @@ func (b *Buzon) cargarLista() {
 		}
 		return b.pagina(ctx, carpeta, etiqueta, "")
 	}, func(p pagina, err error) {
+		b.mirarRed(err)
 		if vista != b.vista {
 			return
 		}
@@ -856,6 +919,8 @@ func (b *Buzon) cargarLista() {
 		}
 		if comp != nil {
 			b.carpetaComp = p.carpeta
+		} else if etiqueta == "" {
+			b.registrarBaseSytue(carpeta, p.mensajes)
 		}
 		b.mensajes, b.cursor = p.mensajes, p.siguiente
 		b.pintarLista()
@@ -920,8 +985,14 @@ func (b *Buzon) Reintentar() {
 	}
 }
 
-// Refrescar es el botón de actualizar de la carpeta activa: vuelve a pedir la lista.
-func (b *Buzon) Refrescar() { b.cargarLista() }
+// Refrescar es el botón de actualizar de la carpeta activa: vuelve a pedir la lista, desde
+// arriba, y con ella lo del lateral que cambia desde otro sitio (el `listTry` de la web).
+func (b *Buzon) Refrescar() {
+	b.arriba = true
+	b.cargarLista()
+	b.cargarProgramados()
+	b.cargarCuota()
+}
 
 // MasPagina es el scroll infinito: `handleLoadMore`. No hace nada si ya hay una en
 // camino o no quedan. En búsqueda pagina por posición (lo ya recibido), en carpeta y
@@ -1029,7 +1100,8 @@ func (b *Buzon) Buscar(q string) {
 	}
 	b.P.Bandeja.Consulta = q
 	if strings.TrimSpace(q) == "" {
-		b.consulta, b.resultados, b.soloCarpeta = "", nil, false
+		b.ponerConsulta("")
+		b.resultados, b.soloCarpeta = nil, false
 		b.P.Bandeja.Buscando = false
 		if b.listaCaducada {
 			b.cargarLista()
@@ -1050,7 +1122,7 @@ func (b *Buzon) buscarYa(q string) {
 	q = strings.TrimSpace(q)
 	b.vista++
 	vista := b.vista
-	b.consulta = q
+	b.ponerConsulta(q)
 	b.cambiarDeVista()
 	b.cerrarHilo()
 	b.P.Bandeja.Buscando = true
@@ -1061,6 +1133,7 @@ func (b *Buzon) buscarYa(q string) {
 	pedir(b, func(ctx context.Context) ([]api.MailMessage, error) {
 		return b.S.Search(ctx, q, 0, PorPagina)
 	}, func(ms []api.MailMessage, err error) {
+		b.mirarRed(err)
 		if vista != b.vista {
 			return
 		}
@@ -1088,15 +1161,20 @@ func (b *Buzon) visibles() []api.MailMessage {
 }
 
 // ElegirCategoria cambia la categoría móvil activa de la bandeja de entrada y repinta.
+// Si había un filtro que cruza categorías (destacados, adjuntos, importantes), lo quita
+// antes de repintar para no filtrar dos veces.
 func (b *Buzon) ElegirCategoria(cat CategoriaBandeja) {
 	if cat == "" {
 		cat = CategoriaPrincipal
 	}
 	b.P.Bandeja.Categoria = cat
+	if b.P.Bandeja.Filtro.cruzaCategorias() {
+		b.P.Bandeja.Filtro = FiltroTodas
+	}
 	b.P.Bandeja.Marcadas, b.ancla = map[string]bool{}, -1
 	b.cursorAtajo = 0
 	b.paginasFiltro = 0
-	if e := b.P.Bandeja.Estado; e != Listo && e != Vacio {
+	if !b.hayLista() {
 		b.P.Bandeja.Refresh()
 		return
 	}
@@ -1115,6 +1193,15 @@ func (b *Buzon) noLeidosVista(todas []Conversacion) int {
 			if m.ID == b.carpetaID {
 				return max(m.UnreadEmails, n)
 			}
+		}
+	}
+	// Una carpeta externa y «Todos los recibidos» también dicen el total, no lo cargado.
+	if v := b.externa; b.consulta == "" && v != nil {
+		if f, hay := b.carpetaExterna(v.Cuenta, func(f api.ExternalMailFolder) bool { return f.ID == v.Carpeta }); hay {
+			return max(int(f.Unread), n)
+		}
+		if v.Unificado == "inbox" {
+			return max(noLeidosDeEntrada(ArbolDeBuzones{Unificados: b.P.Menu.Unificados}), n)
 		}
 	}
 	return n
@@ -1150,8 +1237,15 @@ func (b *Buzon) quedaMas() bool {
 	return b.cursor != ""
 }
 
+// hayLista dice si lo que se ve es la lista, con o sin correos, y no el esqueleto ni un
+// fallo: lo que llega tarde solo puede repintarla entonces.
+func (b *Buzon) hayLista() bool {
+	return b.P.Bandeja.Estado == Listo || b.P.Bandeja.Estado == Vacio
+}
+
 // pintarLista pasa a la bandeja las conversaciones que tocan.
 func (b *Buzon) pintarLista() {
+	b.P.Bandeja.ModoMovil = b.P.esMovil()
 	acotada := b.soloCarpeta && b.consulta != ""
 	todas := b.plegadas(acotada)
 	b.P.Bandeja.ConImportantes = len(b.importantes()) > 0
@@ -1160,11 +1254,14 @@ func (b *Buzon) pintarLista() {
 	b.P.Bandeja.ConteosFiltro = &conteos
 	b.P.Bandeja.CategoriaNoLeidos = NoLeidosPorCategoria(todas)
 	b.P.Bandeja.TotalNoLeidos = b.noLeidosVista(todas)
-	b.P.Bandeja.SinLeerCarpeta = b.sinLeerDeLaVista()
 	filtradas := todas
-	if b.P.Bandeja.ModoMovil && b.consulta == "" && b.rolVista() == "inbox" &&
-		!b.P.Bandeja.Filtro.cruzaCategorias() {
+	conCategoria := b.P.Bandeja.ModoMovil && b.rolDeLaVista() == "inbox" &&
+		!b.P.Bandeja.Filtro.cruzaCategorias()
+	if conCategoria {
+		b.P.Bandeja.SinLeerCarpeta = nil
 		filtradas = FiltrarPorCategoria(todas, b.P.Bandeja.categoriaActiva(), b.hiloID)
+	} else {
+		b.P.Bandeja.SinLeerCarpeta = b.sinLeerDeLaVista()
 	}
 	b.P.Bandeja.Conversaciones = FiltrarConversaciones(filtradas, b.P.Bandeja.Filtro, b.hiloID)
 	b.ponerRecordatorios()
@@ -1174,12 +1271,17 @@ func (b *Buzon) pintarLista() {
 	if len(b.P.Bandeja.Conversaciones) == 0 {
 		b.P.Bandeja.Estado = Vacio
 	}
-	// Un filtro que no deja ver NADA de lo cargado no tiene filas que lleguen al final
-	// de la lista, así que nadie pediría la página siguiente: se pide aquí, hasta
-	// TopePaginasFiltro seguidas; después el vacío ofrece «Cargar más». Igual una búsqueda
-	// acotada a su carpeta que deja ver pocas, aunque ahí lo ofrece el pie.
-	pocas := b.P.Bandeja.Estado == Vacio || acotada && len(b.P.Bandeja.Conversaciones) < pocosResultados
-	pedirMas := (b.P.Bandeja.Filtro != FiltroTodas || acotada) && pocas && b.P.Bandeja.HayMas
+	// Una lista sin NADA a la vista no tiene filas que lleguen al final, así que nadie pediría
+	// la página siguiente: se pide aquí, hasta TopePaginasFiltro seguidas; después el vacío
+	// ofrece «Cargar más». Con un filtro y sin él: «Social» en el teléfono decía que no había
+	// nada con el correo en la segunda página, y archivar la primera entera, que ya estabas
+	// al día. Igual con un filtro, una categoría o una búsqueda acotada que dejan ver pocas:
+	// el final está siempre a la vista, y sin el tope tres destacados en un buzón enorme se
+	// traían la carpeta entera. Ahí «Cargar más» lo ofrece el pie.
+	catActiva := conCategoria && (b.P.Bandeja.categoriaActiva() != CategoriaPrincipal || len(filtradas) < len(todas))
+	filtrada := acotada || catActiva || b.P.Bandeja.Filtro != FiltroTodas
+	pocas := b.P.Bandeja.Estado == Vacio || filtrada && len(b.P.Bandeja.Conversaciones) < pocosResultados
+	pedirMas := pocas && b.P.Bandeja.HayMas
 	b.P.Bandeja.FiltroTope = pedirMas && !b.pidiendo && b.paginasFiltro >= TopePaginasFiltro
 	b.P.Bandeja.FalloMas, b.P.Bandeja.SinAutoPagina = b.falloMas, b.falloMas || pedirMas
 	b.pintarHilo()
@@ -1208,12 +1310,18 @@ func (b *Buzon) pintarLista() {
 // también con uno de Sytue (abreRedactor), y el de una cuenta se lee. Un resultado de
 // búsqueda siempre se lee.
 func (b *Buzon) Abrir(c Conversacion) {
+	b.abrirConversacion(c, nil)
+}
+
+// Si se pulsó un aviso antiguo, el sobre puede estar fuera de la página visible.
+func (b *Buzon) abrirConversacion(c Conversacion, hilo []api.MailMessage) {
 	if abreRedactor(b.externa, b.rolVista(), c.Ultimo.ID, b.consulta != "") {
 		b.abrirBorrador(c.Ultimo)
 		return
 	}
+	b.soltarLeidos(c)
 	b.hiloID = c.HiloID
-	b.hilo = nil
+	b.hilo = hilo
 	b.ponerLector(esExterno(c.Ultimo.ID))
 	// Uno de una cuenta POP3 mezclado en un buzón unificado se lee sin triaje.
 	b.P.Lector.SoloLectura = b.P.Bandeja.SoloLectura || b.sinAcciones(c.Ultimo.ID)
@@ -1333,6 +1441,11 @@ func (b *Buzon) marcar(ids []string, marca string, poner bool) {
 			}
 		}
 	}
+	if !b.hayLista() { // leyendo desde un aviso con la lista aún cargando o caída
+		b.pintarHilo()
+		b.P.Refrescar()
+		return
+	}
 	b.pintarLista()
 }
 
@@ -1386,6 +1499,14 @@ func (b *Buzon) bajarCuerpo(id string, luego func()) {
 // conCuerpos lee, de uno en uno, los mensajes que falten y dice si están todos. Uno que
 // falló antes se vuelve a intentar: quien lo pide los necesita enteros.
 func (b *Buzon) conCuerpos(ids []string, luego func(todos bool)) {
+	b.juntando++
+	b.leerLosQueFalten(ids, func(todos bool) {
+		b.juntando--
+		luego(todos)
+	})
+}
+
+func (b *Buzon) leerLosQueFalten(ids []string, luego func(todos bool)) {
 	for i, id := range ids {
 		if c, ya := b.cuerpos[id]; ya && !c.Fallo {
 			continue
@@ -1395,7 +1516,7 @@ func (b *Buzon) conCuerpos(ids []string, luego func(todos bool)) {
 				luego(false)
 				return
 			}
-			b.conCuerpos(ids[i+1:], luego)
+			b.leerLosQueFalten(ids[i+1:], luego)
 		})
 		return
 	}
@@ -1470,8 +1591,11 @@ func (b *Buzon) vueltaDelta() {
 	if b.segundoPlano || b.ctx.Err() != nil {
 		return
 	}
-	if b.consulta != "" || (b.carpetaID == "" && b.etiquetaID == "") {
-		b.sondear() // en búsqueda no aplica: es una vista de paso
+	// En búsqueda no aplica: es una vista de paso. Sin red se pregunta igual, que es como se
+	// sabe que ha vuelto.
+	aplica := b.consulta == "" && (b.carpetaID != "" || b.etiquetaID != "")
+	if !aplica && !b.sinRed {
+		b.sondear()
 		return
 	}
 	vista, desde := b.vista, b.estadoDelta
@@ -1484,13 +1608,18 @@ func (b *Buzon) vueltaDelta() {
 			b.otraVuelta = false
 			defer func() { b.pararSondeo(); b.vueltaDelta() }()
 		}
+		b.mirarRed(err)
 		if err != nil {
-			b.esperaSondeo = min(b.esperaSondeo*2, SondeoTope)
+			// Sin red no se espacia: la pregunta no llega a nadie a quien aliviar, y es lo que
+			// dice que ha vuelto.
+			if !b.sinRed {
+				b.esperaSondeo = min(b.esperaSondeo*2, SondeoTope)
+			}
 			b.sondear()
 			return
 		}
 		b.esperaSondeo = SondeoBase
-		if vista == b.vista {
+		if aplica && vista == b.vista {
 			arrancado := b.estadoDelta != ""
 			b.estadoDelta = c.State
 			if arrancado && (len(c.Changed) > 0 || len(c.Destroyed) > 0) {
@@ -1510,8 +1639,12 @@ func (b *Buzon) aplicarDelta(c api.MailCambios) {
 	if b.AlCambiarDatos != nil && (len(c.Changed) > 0 || len(c.Destroyed) > 0) {
 		b.AlCambiarDatos()
 	}
-	b.mensajes = AplicarDelta(b.mensajes, c, b.carpetaID, b.etiquetaID)
-	b.pintarLista()
+	// Con la lista cargando o caída, lo cambiado no es la lista: pintarlo quitaba el
+	// esqueleto o el «Reintentar» y dejaba dos correos como si fueran todos.
+	if b.hayLista() {
+		b.mensajes = AplicarDelta(b.mensajes, c, b.carpetaID, b.etiquetaID)
+		b.pintarLista()
+	}
 	b.refrescarContadores()
 }
 
@@ -1545,15 +1678,17 @@ func AplicarDelta(ms []api.MailMessage, c api.MailCambios, carpeta, etiqueta str
 	for _, m := range porID {
 		out = append(out, m)
 	}
-	slices.SortFunc(out, func(a, x api.MailMessage) int {
-		// Por la fecha de orden, como el servicio: lo vuelto de «Pospuestos» no baja a
-		// su sitio de antes con el primer delta.
-		if d := x.FechaDeOrden().Compare(a.FechaDeOrden()); d != 0 {
-			return d
-		}
-		return strings.Compare(x.ID, a.ID)
-	})
+	slices.SortFunc(out, porOrdenDeLista)
 	return out
+}
+
+// porOrdenDeLista ordena por la fecha de orden, como el servicio: lo vuelto de «Pospuestos» no
+// baja a su sitio de antes con el primer delta.
+func porOrdenDeLista(a, x api.MailMessage) int {
+	if d := x.FechaDeOrden().Compare(a.FechaDeOrden()); d != 0 {
+		return d
+	}
+	return strings.Compare(x.ID, a.ID)
 }
 
 // Parar suelta los temporizadores: la ventana se cierra.
@@ -1569,6 +1704,7 @@ func (b *Buzon) Parar() {
 		b.cerrarCorreoExterno()
 	}
 	b.pararRefrescoExterno()
+	b.pararVigiliaExternas()
 	for _, f := range []func(){b.pararBusca, b.pararSondeo} {
 		if f != nil {
 			f()
@@ -1583,17 +1719,18 @@ func (b *Buzon) Parar() {
 
 // MensajeDe traduce un sobre del servicio a lo que pinta la pantalla. Es
 // `toEmailSummary` de `lib/mailrest.ts`: las marcas de IMAP pasan a ser estado y el
-// resto de keywords son ids de etiqueta.
+// resto de keywords son ids de etiqueta. Las fechas llegan en UTC y pasan a la hora de aquí.
 func MensajeDe(m api.MailMessage) Mensaje {
 	x := Mensaje{
 		ID: m.ID, MessageID: m.MessageID, HiloID: m.ThreadID, CarpetaID: m.MailboxID,
-		Asunto: m.Subject, Extracto: m.Preview, Recibido: m.ReceivedAt,
+		Asunto: m.Subject, Extracto: m.Preview, Recibido: m.ReceivedAt.Local(),
 		Leido: m.Has(api.MailFlagSeen), Destacado: m.Has(api.MailFlagFlagged),
 		Respondido: m.Has(api.MailFlagAnswered),
 		ConAdjunto: m.HasAttachment, EnHilo: m.ThreadCount,
+		Autenticacion: Autenticacion{SPF: m.AuthSPF, DKIM: m.AuthDKIM, DMARC: m.AuthDMARC},
 	}
 	if m.UnsnoozedAt != nil {
-		x.Vuelto = *m.UnsnoozedAt
+		x.Vuelto = m.UnsnoozedAt.Local()
 	}
 	if m.From != "" {
 		x.De = []Direccion{{Nombre: m.FromName, Correo: m.From}}

@@ -285,8 +285,17 @@ async function galleryBounds(page) {
   return geometry;
 }
 
+/** El carril de la suite; por debajo de 768 px es un cajón y hay que abrirlo. */
+const RAIL = ".sytue-nav-drawer nav";
+const isPhone = (page) => page.viewportSize().width < 768;
+
 async function navigationBounds(page) {
-  const nav = page.locator("main nav");
+  const nav = page.locator(RAIL);
+  if (isPhone(page)) {
+    await expect(nav).toBeHidden();
+    await page.locator('button[aria-controls^="sytue-app-nav-"]').click();
+  }
+  await expect(nav).toBeVisible();
   const links = nav.getByRole("link");
   await expect(links).toHaveCount(6);
   expect(
@@ -321,31 +330,27 @@ async function navigationBounds(page) {
     expect(measured.receivesPointer).toBe(true);
     geometry.push(measured);
   }
-  await nav.evaluate((element) => {
-    element.scrollLeft = 0;
-  });
+  if (isPhone(page)) {
+    await page.keyboard.press("Escape");
+    await expect(nav).toBeHidden();
+  }
   return geometry;
 }
 
 async function viewportBounds(page) {
   const geometry = await page.evaluate(() => {
-    const nav = document.querySelector("main nav");
-    const navRow = nav?.parentElement;
-    const rows = [...document.querySelectorAll("main form")];
-    if (navRow && getComputedStyle(navRow).flexWrap === "wrap")
-      rows.push(navRow);
+    // La cabecera de la vista: lo que hay en su línea no se pisa ni se sale.
+    const header = document.querySelector("main h1")?.closest(".border-b");
+    const rows = header
+      ? [header, ...header.querySelectorAll("*")].filter(
+          (element) => getComputedStyle(element).display === "flex",
+        )
+      : [];
     return {
       overflow: document.documentElement.scrollWidth > innerWidth + 1,
-      collapsedNavigation:
-        !nav ||
-        nav.getBoundingClientRect().height <
-          (matchMedia("(pointer: coarse)").matches ? 44 : 24),
-      // Horizontal strips are intentional; their VIEWPORT still stays inside main.
-      outside: [
-        ...document.querySelectorAll(
-          'main nav, main input[type="search"], main form',
-        ),
-      ].some((element) => {
+      missingHeader: !header,
+      outside: [...(header?.querySelectorAll("button, input") ?? [])].some(
+        (element) => {
         const rect = element.getBoundingClientRect();
         return (
           rect.width > 0 && (rect.left < -1 || rect.right > innerWidth + 1)
@@ -371,7 +376,7 @@ async function viewportBounds(page) {
   });
   expect(geometry).toEqual({
     overflow: false,
-    collapsedNavigation: false,
+    missingHeader: false,
     outside: false,
     overlappingControls: false,
   });
@@ -417,7 +422,14 @@ async function galleryInteractions(page, id) {
     .click();
   await expect(dialog).toHaveCount(0);
   await page
-    .getByRole("button", { name: es["gallery.select"], exact: true })
+    .getByRole("button", { name: es["gallery.options"], exact: true })
+    .click();
+  await page.screenshot({
+    path: join(out, `${id}-options.png`),
+    animations: "disabled",
+  });
+  await page
+    .getByRole("menuitem", { name: es["gallery.select"], exact: true })
     .click();
   const tile = page.getByRole("button", {
     name: es["gallery.selectTile"].replace("{name}", photos[0].name),
@@ -560,7 +572,7 @@ try {
             "photos",
           );
           await expect(
-            page.locator('main nav [aria-current="page"]'),
+            page.locator(`${RAIL} [aria-current="page"]`),
           ).toHaveText(es[view === "gallery" ? "nav.photos" : "nav.albums"]);
           await loadedImages(
             page,
@@ -585,15 +597,28 @@ try {
           else {
             const title = "Álbum creado en la prueba";
             await page
-              .getByRole("textbox", { name: es["albums.title"], exact: true })
+              .getByRole("button", { name: es["albums.new"], exact: true })
+              .click();
+            const dialog = page.getByRole("dialog");
+            await dialog
+              .getByRole("textbox", { name: es["albums.title"] })
               .fill(title);
-            await page
+            await page.screenshot({
+              path: join(out, `${id}-new-album.png`),
+              animations: "disabled",
+            });
+            await dialog
               .getByRole("button", { name: es["albums.create"], exact: true })
               .click();
+            // Navegar a `/album` abre una isla distinta (`vista=album` → `AlbumView`): en
+            // `astro dev` bajo carga la primera compilación e hidratación superan los 5 s por defecto.
             await expect(page).toHaveURL(
               /\/photos\/prueba\/album\/?\?id=album-creado$/,
+              { timeout: 60000 },
             );
-            await expect(page.locator("main h1")).toHaveText(title);
+            await expect(page.locator("main h1")).toHaveText(title, {
+              timeout: 60000,
+            });
           }
           await viewportBounds(page);
           expect(diagnostics.unexpected).toEqual([]);

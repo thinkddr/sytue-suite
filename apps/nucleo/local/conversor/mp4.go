@@ -31,7 +31,7 @@ func SondearMP4(ruta string) (Info, error) {
 	if err != nil {
 		return Info{}, err
 	}
-	return leerMP4(f, st.Size())
+	return LeerMP4(f, st.Size())
 }
 
 type caja struct {
@@ -112,7 +112,8 @@ var codecs = map[string]string{
 	".mp3": "mp3", "alac": "alac", "lpcm": "pcm", "sowt": "pcm", "twos": "pcm",
 }
 
-func leerMP4(r io.ReaderAt, tam int64) (Info, error) {
+// LeerMP4 es SondearMP4 de algo que no es un fichero: solo lee las cabeceras de sus cajas.
+func LeerMP4(r io.ReaderAt, tam int64) (Info, error) {
 	raiz, err := cajas(r, 0, tam)
 	if err != nil && len(raiz) == 0 {
 		return Info{}, ErrNoEsMP4

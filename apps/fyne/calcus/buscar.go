@@ -256,9 +256,9 @@ func (b *busqueda) ReemplazarTodo(por, q string, mayus, palabra bool) {
 			}
 			avisado = true
 		default:
-			if msg, no := l.rechaza(k.C, k.F, e.Raw); no {
+			if titulo, msg, no := l.rechazaConTitulo(k.C, k.F, e.Raw); no {
 				if !avisado && rj.AlRechazar != nil {
-					rj.AlRechazar(msg)
+					rj.AlRechazar(titulo, msg)
 				}
 				avisado = true
 				return

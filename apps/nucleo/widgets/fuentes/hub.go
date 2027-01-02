@@ -118,7 +118,7 @@ func agendaDeHoy(eventos []api.EventoDeHoy, ahora time.Time) []widgets.Item {
 var appsDeActividad = map[string]string{
 	"mail": "Mail", "calendar": "Calendar", "drive": "Drive", "notes": "Notepads",
 	"docs": "Docus", "sheets": "Calcus", "slides": "Diapos", "pdf": "CertiPDF",
-	"photos": "Photos", "bases": "Bases", "erp": "ERP", "contacts": "Contacts",
+	"photos": "Photos", "bases": "Dashboards", "erp": "ERP", "contacts": "Contacts",
 	"rooms": "Rooms", "cast": "Cast",
 }
 

@@ -22,9 +22,9 @@ import {
   useAvisoAlSalir,
 } from '@sytue/ui';
 import type { Locale } from '@sytue/i18n';
+import { useSesionCaida } from '@sytue/shell';
 import { useT } from '../i18n/index.js';
 import { useTHerramientas } from '../i18n/herramientas/index.js';
-import { volverAEntrarSinSesion } from '../lib/reautenticar.js';
 import {
   borradorDeSp,
   cambiosSamlSp,
@@ -62,6 +62,9 @@ export default function EditarSamlSp({
   const [b, setB] = useState<BorradorSamlSp>(() => borradorDeSp(sp));
   const [guardando, setGuardando] = useState(false);
   const [rechazo, setRechazo] = useState('');
+  // Con la sesión caída no se navega esta pestaña: se entra en otra para no perder los
+  // metadatos ni el certificado pegados (useSesionCaida, como en RegisterSamlSpWizard).
+  const sesion = useSesionCaida({ locale });
 
   const cambios = cambiosSamlSp(sp, b);
   const hayCambios = Object.keys(cambios).length > 0;
@@ -86,12 +89,12 @@ export default function EditarSamlSp({
     setGuardando(true);
     setRechazo('');
     try {
-      const res = await fetch(`/api/admin/apps/saml-sps/${encodeURIComponent(sp.id)}`, {
+      const res = await sesion.mandar(`/api/admin/apps/saml-sps/${encodeURIComponent(sp.id)}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(cambios),
       });
-      if (await volverAEntrarSinSesion(res)) return;
+      if (!res) return;
       if (!res.ok) {
         setRechazo(arreglo(res.status, t));
         return;
@@ -231,6 +234,7 @@ export default function EditarSamlSp({
         {puedeCortar ? (
           <InlineHelp tone="warning">{th('herr.saml.puedeCortar', { name: sp.name })}</InlineHelp>
         ) : null}
+        {sesion.aviso}
         {rechazo ? (
           <p class="text-danger-text text-sm" role="alert">
             {rechazo}

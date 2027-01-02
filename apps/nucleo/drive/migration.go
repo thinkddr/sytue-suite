@@ -282,25 +282,28 @@ func inventoryRow(out hash.Hash, row storage.LegacySourceRow) {
 }
 
 func (r *Repository) refresh(ctx context.Context) error {
-	snapshot, heads, err := r.load(ctx)
+	raw, snapshot, heads, err := r.loadCatalog(ctx)
 	if err != nil {
 		return err
 	}
-	return r.installObservation(ctx, snapshot, heads)
+	return r.installObservationWithRaw(ctx, raw, snapshot, heads)
 }
 
 func (r *Repository) installObservation(ctx context.Context, snapshot storage.AtomicCatalogSnapshot, heads map[string][]storage.ObjectVersion) error {
+	return r.installObservationWithRaw(ctx, storage.AtomicCatalogSnapshot{}, snapshot, heads)
+}
+
+func (r *Repository) installObservationWithRaw(ctx context.Context, raw, snapshot storage.AtomicCatalogSnapshot, heads map[string][]storage.ObjectVersion) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.closed {
-		clearObservation(&observation{snapshot: snapshot})
 		return ErrClosed
 	}
 	if err := ctx.Err(); err != nil {
-		clearObservation(&observation{snapshot: snapshot})
 		return err
 	}
 	previous := r.observation
+	r.rawCatalog = raw
 	r.binding, r.entries, r.heads, r.snapshot = snapshot.Binding, snapshot.Entries, heads, snapshot
 	r.observation = &observation{snapshot: snapshot}
 	if previous != nil {

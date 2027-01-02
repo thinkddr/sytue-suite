@@ -27,10 +27,16 @@
 "widgets.recent" = "Nedávne";
 "widgets.albums" = "Albumy";
 "widgets.noEventsToday" = "Na dnes nie je nič naplánované.";
+"widgets.noUpcoming" = "Žiadne nadchádzajúce udalosti";
+"widgets.events" = "Dnešné udalosti";
+"widgets.withEvents" = "S udalosťami";
+"widgets.toSign" = "Na podpis";
 "widgets.greetingMorning" = "Dobré ráno";
 "widgets.greetingAfternoon" = "Dobré popoludnie";
 "widgets.greetingEvening" = "Dobrý večer";
 "widgets.complete" = "Hotovo";
+"widgets.sampleMeeting" = "Tímová porada";
+"widgets.sampleLunch" = "Obed";
 "app.bases.description" = "Spoločné relačné tabuľky";
 "app.sheets.description" = "Tabuľky";
 "app.calendar.description" = "Udalosti, pripomienky a pozvánky";
@@ -47,7 +53,6 @@
 "app.photos.description" = "Fotky, albumy a úpravy";
 "app.rooms.description" = "Kanály, správy a hovory";
 "dataflow.item.files" = "Súbory";
-"dataflow.item.events" = "Kalendár";
 "dataflow.item.documents" = "Dokumenty";
 "dataflow.item.contacts" = "Kontakty";
 "widgets.updatedAgo" = "Aktualizované %@";

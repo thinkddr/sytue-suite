@@ -16,6 +16,11 @@ import (
 // (`sytue-rooms:/share?…`, `api.RutaCompartir`). Tapa la sala con la pantalla de
 // compartir, con el mensaje ya escrito; elegir un canal lo publica y lo abre.
 func (sa *Sala) Compartir(c api.Compartir) {
+	if sa.ctx == nil {
+		copia := c
+		sa.compartirPendiente = &copia
+		return
+	}
 	t := sa.P.T
 	p := NuevoCompartir(t, sa.P.Locale, c.Origen)
 	r := []rune(c.Texto)

@@ -5,10 +5,11 @@ package formula
 
 import (
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Fecha y hora (functions/datetime.ts).
@@ -173,12 +174,12 @@ func expandYear(y float64) float64 {
 }
 
 var (
-	reFechaISO  = regexp.MustCompile(`^(\d{4})-(\d{1,2})-(\d{1,2})$`)
-	reFechaBar  = regexp.MustCompile(`^(\d{1,4})/(\d{1,2})/(\d{1,4})$`)
-	reHora      = regexp.MustCompile(`^(\d{1,4}):(\d{1,2})(?::(\d{1,2})(?:[.,](\d{1,3}))?)?` + jsS + `*([APap][Mm])?$`)
-	reConMes    = regexp.MustCompile(`(?i)^(?:(\d{1,2})(?:-|` + jsS + `)+([a-z]{3,9})\.?|([a-z]{3,9})\.?` + jsS + `+(\d{1,2}))(?:,` + jsS + `*|(?:-|` + jsS + `)+)(\d{4}|\d{2})$`)
-	reFechaHora = regexp.MustCompile(`^(.+?)(?:[Tt]|` + jsS + `+)(\d{1,2}:.*)$`)
-	reSieteBits = regexp.MustCompile(`^[01]{7}$`)
+	reFechaISO  = expresion.Perezosa(`^(\d{4})-(\d{1,2})-(\d{1,2})$`)
+	reFechaBar  = expresion.Perezosa(`^(\d{1,4})/(\d{1,2})/(\d{1,4})$`)
+	reHora      = expresion.Perezosa(`^(\d{1,4}):(\d{1,2})(?::(\d{1,2})(?:[.,](\d{1,3}))?)?` + jsS + `*([APap][Mm])?$`)
+	reConMes    = expresion.Perezosa(`(?i)^(?:(\d{1,2})(?:-|` + jsS + `)+([a-z]{3,9})\.?|([a-z]{3,9})\.?` + jsS + `+(\d{1,2}))(?:,` + jsS + `*|(?:-|` + jsS + `)+)(\d{4}|\d{2})$`)
+	reFechaHora = expresion.Perezosa(`^(.+?)(?:[Tt]|` + jsS + `+)(\d{1,2}:.*)$`)
+	reSieteBits = expresion.Perezosa(`^[01]{7}$`)
 )
 
 func atof(s string) float64 {

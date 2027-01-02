@@ -23,15 +23,11 @@ import (
 // encima. Lo que la web deja sin fondo enseña la hoja: no se pinta de papel, como una
 // tarjeta, ni se queda en el gris del marco.
 
-// enPapel pone Marco y papel para el test y los devuelve al acabar.
+// enPapel pone el papel para el test y lo devuelve al acabar.
 func enPapel(t *testing.T) tema.Variante {
 	t.Helper()
-	tema.ElegirForma("marco")
 	tema.ElegirCromo(tema.CromoPapel)
-	t.Cleanup(func() {
-		tema.ElegirCromo("")
-		tema.FormaDeLosGuardianes()
-	})
+	t.Cleanup(func() { tema.ElegirCromo("") })
 	return tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 }
 
@@ -54,13 +50,12 @@ func distancia(a, b color.NRGBA) int {
 	return max(d(a.R, b.R), d(a.G, b.G), d(a.B, b.B))
 }
 
-// hojaDePapel es el color de la hoja, y corta si no se distingue de sus dos vecinos: el
-// papel (`surface`) de encima y el marco (`frame-bg`) de alrededor. Del lienzo (`bg`) no
-// se distingue, y es a propósito: en papel la hoja ES la zona de trabajo. Sin esos dos
-// pasos, un «pinta la hoja» de este fichero pasaría pintase lo que pintase.
+// hojaDePapel es el color de la zona de trabajo (`bg`), y corta si no se distingue de sus
+// dos vecinos: el papel (`surface`) de encima y el cromo (`frame-bg`) de alrededor. Sin
+// esos dos pasos, un «pinta la hoja» de este fichero pasaría pintase lo que pintase.
 func hojaDePapel(t *testing.T, v tema.Variante) color.NRGBA {
 	t.Helper()
-	hoja := tema.Color("sheet-bg", v)
+	hoja := tema.Color(ui.FondoHoja, v)
 	for _, vecino := range []string{"surface", "frame-bg"} {
 		if distancia(hoja, tema.Color(vecino, v)) < 8 {
 			t.Fatalf("en papel la hoja y `%s` deberían distinguirse", vecino)

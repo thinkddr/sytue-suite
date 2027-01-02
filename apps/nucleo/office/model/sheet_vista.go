@@ -4,16 +4,19 @@
 package model
 
 import (
-	"bytes"
 	"encoding/json"
 	"encoding/xml"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
+	"git.sytue.eu/sytue/one/apps/nucleo/formula"
+	"git.sytue.eu/sytue/one/apps/nucleo/formula/analisis"
 )
 
-// La vista de una hoja —lo inmovilizado, la cuadrícula y los encabezados— y la hoja que se abre.
+// La vista de una hoja —lo inmovilizado o partido, la cuadrícula y los encabezados— y la hoja que
+// se abre.
 // En un .xlsx va con cada hoja; en un .ods, en settings.xml. Y lo que un libro trae y aquí no se
 // guarda, que se dice en vez de callarlo.
 
@@ -36,11 +39,50 @@ func panelesDe(cols, filas int) *paneles {
 type panelXlsx struct {
 	Cols   float64 `xml:"xSplit,attr"`
 	Filas  float64 `xml:"ySplit,attr"`
+	Abre   string  `xml:"topLeftCell,attr"`
 	Estado string  `xml:"state,attr"`
 }
 
-// inmovil son los paneles que no se mueven. Los de una ventana solo dividida van en puntos, y
-// aquí no los hay.
+// Una ventana dividida se guarda por lo que miden los primeros paneles, y ahí el fichero cuenta
+// también sus encabezados: lo que ocupan de serie los de Excel y los de LibreOffice, en px. Un
+// .xlsx lo dice en vigésimos de punto (ECMA-376 §18.3.1.66) y un .ods, en px.
+const (
+	anchoNumerosFila  = 26
+	altoLetrasColumna = 20
+	twipsPorPx        = 15
+)
+
+// partida es la ventana solo dividida; nil si no lo está.
+func (p *panelXlsx) partida() *analisis.Division {
+	if p == nil || p.Estado != "split" && p.Estado != "" {
+		return nil
+	}
+	fila, col, _ := ParseA1(p.Abre)
+	return divisionDe(p.Cols/twipsPorPx, p.Filas/twipsPorPx, col-1, fila-1)
+}
+
+// divisionDe es la de un fichero que cuenta los encabezados.
+func divisionDe(x, y float64, col, fila int) *analisis.Division {
+	quitar := func(px, cabecera float64) float64 {
+		if px <= 0 {
+			return 0
+		}
+		return max(px-cabecera, analisis.PanelMin)
+	}
+	return analisis.SanearDivision(map[string]any{
+		"x": quitar(x, anchoNumerosFila), "col": float64(col), "y": quitar(y, altoLetrasColumna), "row": float64(fila),
+	})
+}
+
+// dividida es la ventana dividida de la hoja, si manda: lo inmovilizado gana.
+func (s sheetData) dividida() *analisis.Division {
+	if s.Freeze != nil && *s.Freeze != (paneles{}) || !s.Split.Hay() {
+		return nil
+	}
+	return s.Split
+}
+
+// inmovil son los paneles que no se mueven.
 func (p *panelXlsx) inmovil() *paneles {
 	if p == nil || p.Estado != "frozen" && p.Estado != "frozenSplit" {
 		return nil
@@ -50,7 +92,7 @@ func (p *panelXlsx) inmovil() *paneles {
 
 // vistaHojaXlsx son los `sheetViews` de una hoja que no se ve como las de serie.
 func vistaHojaXlsx(sd sheetData) string {
-	if !sd.HideGrid && !sd.HideHeadings && sd.Freeze == nil {
+	if !sd.HideGrid && !sd.HideHeadings && sd.Freeze == nil && sd.dividida() == nil {
 		return ""
 	}
 	x := `<sheetViews><sheetView`
@@ -62,22 +104,60 @@ func vistaHojaXlsx(sd sheetData) string {
 	}
 	x += ` workbookViewId="0"`
 	if p := sd.Freeze; p != nil && *p != (paneles{}) {
-		x += `><pane`
-		activo := "bottomRight"
-		if p.Cols > 0 {
-			x += ` xSplit="` + strconv.Itoa(p.Cols) + `"`
-		} else {
-			activo = "bottomLeft"
+		return x + `>` + paneXlsx(p.Cols, p.Rows, p.Cols, p.Rows, "frozen") + `</sheetView></sheetViews>`
+	}
+	if d := sd.dividida(); d != nil {
+		xs, ys := 0, 0
+		if d.X > 0 {
+			xs = (d.X + anchoNumerosFila) * twipsPorPx
 		}
-		if p.Rows > 0 {
-			x += ` ySplit="` + strconv.Itoa(p.Rows) + `"`
-		} else {
-			activo = "topRight"
+		if d.Y > 0 {
+			ys = (d.Y + altoLetrasColumna) * twipsPorPx
 		}
-		return x + ` topLeftCell="` + A1Ref(p.Rows+1, p.Cols+1) + `" activePane="` + activo +
-			`" state="frozen"/><selection pane="` + activo + `"/></sheetView></sheetViews>`
+		return x + `>` + paneXlsx(xs, ys, d.Col, d.Row, "split") + `</sheetView></sheetViews>`
 	}
 	return x + `/></sheetViews>`
+}
+
+// paneXlsx es el `<pane>` de una vista partida en (xs, ys), con la celda que abre el último panel.
+func paneXlsx(xs, ys, col, fila int, estado string) string {
+	x, activo := `<pane`, "bottomRight"
+	if xs > 0 {
+		x += ` xSplit="` + strconv.Itoa(xs) + `"`
+	} else {
+		activo = "bottomLeft"
+	}
+	if ys > 0 {
+		x += ` ySplit="` + strconv.Itoa(ys) + `"`
+	} else {
+		activo = "topRight"
+	}
+	return x + ` topLeftCell="` + A1Ref(fila+1, col+1) + `" activePane="` + activo +
+		`" state="` + estado + `"/><selection pane="` + activo + `"/>`
+}
+
+// ejeODS es cómo se parte un eje de la vista en settings.xml: `modo` 2 si es lo inmovilizado y 1
+// si solo está dividido, por dónde, y qué columna o fila abre el segundo trozo.
+type ejeODS struct {
+	modo        string
+	corte, abre int
+}
+
+// ejesODS son los dos de una hoja, a lo ancho y a lo alto; nil si no está partida.
+func ejesODS(sd sheetData) []ejeODS {
+	eje := func(modo string, n, corte, abre int) ejeODS {
+		if n <= 0 {
+			return ejeODS{}
+		}
+		return ejeODS{modo: modo, corte: corte, abre: abre}
+	}
+	if p := sd.Freeze; p != nil && *p != (paneles{}) {
+		return []ejeODS{eje("2", p.Cols, p.Cols, p.Cols), eje("2", p.Rows, p.Rows, p.Rows)}
+	}
+	if d := sd.dividida(); d != nil {
+		return []ejeODS{eje("1", d.X, d.X+anchoNumerosFila, d.Col), eje("1", d.Y, d.Y+altoLetrasColumna, d.Row)}
+	}
+	return nil
 }
 
 // ajustesODS es settings.xml: la hoja que se abre y la vista de cada una. "" si todo es lo de
@@ -94,21 +174,23 @@ func ajustesODS(m *sheetModel) string {
 			sd.Name = "Hoja" + strconv.Itoa(i+1)
 		}
 		hojas.WriteString(`<config:config-item-map-entry config:name="` + xmlEscape(sd.Name) + `">`)
-		if p := sd.Freeze; p != nil {
+		if ejes := ejesODS(sd); ejes != nil {
 			propia = true
-			for _, eje := range []struct {
-				modo, sitio, trozo string
-				n                  int
-			}{{"HorizontalSplitMode", "HorizontalSplitPosition", "PositionRight", p.Cols}, {"VerticalSplitMode", "VerticalSplitPosition", "PositionBottom", p.Rows}} {
-				if eje.n > 0 {
-					n := strconv.Itoa(eje.n)
-					hojas.WriteString(item(eje.modo, "short", "2") + item(eje.sitio, "int", n) + item(eje.trozo, "int", n))
+			for i, eje := range ejes {
+				if eje.modo == "" {
+					continue
 				}
+				nombre, trozo := "Horizontal", "PositionRight"
+				if i > 0 {
+					nombre, trozo = "Vertical", "PositionBottom"
+				}
+				hojas.WriteString(item(nombre+"SplitMode", "short", eje.modo) +
+					item(nombre+"SplitPosition", "int", strconv.Itoa(eje.corte)) + item(trozo, "int", strconv.Itoa(eje.abre)))
 			}
 			cuadrante := "3" // abajo a la derecha
-			if p.Cols == 0 {
+			if ejes[0].modo == "" {
 				cuadrante = "2"
-			} else if p.Rows == 0 {
+			} else if ejes[1].modo == "" {
 				cuadrante = "1"
 			}
 			hojas.WriteString(item("ActiveSplitRange", "short", cuadrante))
@@ -193,14 +275,17 @@ func (v vistasODS) poner(m *sheetModel) {
 			m.Active = i
 		}
 		h := v.hojas[sd.Name]
-		fijo := func(modo, sitio string) int {
-			if h[modo] != "2" { // 1 es solo dividida
+		numero := func(k string) int { n, _ := strconv.Atoi(h[k]); return n }
+		corte := func(eje, modo string) int { // 2 es inmovilizada; 1, solo dividida
+			if h[eje+"SplitMode"] != modo {
 				return 0
 			}
-			n, _ := strconv.Atoi(h[sitio])
-			return n
+			return numero(eje + "SplitPosition")
 		}
-		sd.Freeze = panelesDe(fijo("HorizontalSplitMode", "HorizontalSplitPosition"), fijo("VerticalSplitMode", "VerticalSplitPosition"))
+		sd.Freeze = panelesDe(corte("Horizontal", "2"), corte("Vertical", "2"))
+		if sd.Freeze == nil {
+			sd.Split = divisionDe(float64(corte("Horizontal", "1")), float64(corte("Vertical", "1")), numero("PositionRight"), numero("PositionBottom"))
+		}
 		sd.HideGrid, sd.HideHeadings = h["ShowGrid"] == "false", h["HasColumnRowHeaders"] == "false"
 	}
 }
@@ -208,68 +293,41 @@ func (v vistasODS) poner(m *sheetModel) {
 // Lo que un libro puede traer y aquí no se guarda: las claves de `lost`, que cada app dice en su
 // idioma (`sheet.lost.*`).
 const (
-	perdidasMacros  = "macros"
-	perdidasImagen  = "images"
-	perdidasImprime = "print"
+	perdidasMacros = "macros"
+	perdidasImagen = "images"
 )
 
-var (
-	reRespaldo      = regexp.MustCompile(`(?s)<(?:\w+:)?Fallback\b.*?</(?:\w+:)?Fallback>`)
-	reDibujoXlsx    = regexp.MustCompile(`<(?:\w+:)?(?:pic|sp|cxnSp)[ />]`)
-	reImprimirXlsx  = regexp.MustCompile(`<(?:\w+:)?pageSetup\b[^>]*(?:orientation="landscape"|scale="(?:[1-9]\d|1[1-9]\d|10[1-9]|[2-4]\d\d)"|fitToHeight="0")`)
-	reAjustarAXlsx  = regexp.MustCompile(`<(?:\w+:)?pageSetUpPr\b[^>]*fitToPage="(?:1|true)"`)
-	reImprimirODS   = regexp.MustCompile(`style:print-orientation="landscape"|style:scale-to(?:-[XY]|-pages)?="`)
-	finDatosXlsx    = []byte("sheetData>")
-	dibujosSueltos  = [][]byte{[]byte("<draw:custom-shape"), []byte("<draw:line"), []byte("<draw:rect"), []byte("<draw:ellipse"), []byte("<draw:poly"), []byte("<draw:path"), []byte("<draw:connector"), []byte("<draw:text-box")}
-	marcasDeImpresa = [][]byte{[]byte(`table:print-ranges="`), []byte("<table:table-header-rows>"), []byte("<table:table-header-columns>")}
-)
+var reDibujoXlsx = expresion.Perezosa(`<(?:\w+:)?(?:pic|sp|cxnSp|contentPart|relIds)[ />]`)
 
-// perdidasXlsx es lo que trae un .xlsx (o un .xlsm) y el modelo no guarda. Un gráfico o un
-// segmentador sí se guardan, y el dibujo de respaldo que llevan no es un dibujo.
-func perdidasXlsx(files map[string][]byte, nombres []xlsxDefinedName) []string {
-	var macros, dibujos, imprime bool
-	for ruta, datos := range files {
-		switch {
-		case strings.HasSuffix(ruta, "vbaProject.bin"), strings.Contains(ruta, "/macrosheets/"):
-			macros = true
-		case strings.Contains(ruta, "/drawings/") && strings.HasSuffix(ruta, ".xml") && !strings.Contains(ruta, "/_rels/"):
-			dibujos = dibujos || reDibujoXlsx.Match(reRespaldo.ReplaceAll(datos, nil))
-		case strings.Contains(ruta, "/worksheets/") && strings.HasSuffix(ruta, ".xml"):
-			// Delante y detrás de los datos, que son casi todo el fichero.
-			imprime = imprime || reAjustarAXlsx.Match(datos[:min(len(datos), 4096)]) ||
-				reImprimirXlsx.Match(datos[max(bytes.LastIndex(datos, finDatosXlsx), 0):])
-		}
-	}
-	imprime = imprime || slices.ContainsFunc(nombres, func(n xlsxDefinedName) bool {
-		return n.Name == "_xlnm.Print_Area" || n.Name == "_xlnm.Print_Titles"
-	})
-	return perdidas(macros, dibujos, imprime)
-}
-
-// perdidasODS es lo mismo de un .ods.
-func perdidasODS(files map[string][]byte) []string {
-	macros := false
+// macrosXlsx dice si un .xlsx (o un .xlsm) trae macros.
+func macrosXlsx(files map[string][]byte) bool {
 	for ruta := range files {
-		macros = macros || strings.HasPrefix(ruta, "Scripts/") && !strings.HasSuffix(ruta, "/") ||
-			strings.HasPrefix(ruta, "Basic/") && !strings.HasSuffix(ruta, "/") && !strings.Contains(ruta, "script-l")
+		if strings.HasSuffix(ruta, "vbaProject.bin") || strings.Contains(ruta, "/macrosheets/") {
+			return true
+		}
 	}
-	contenido := files["content.xml"]
-	trae := func(marca []byte) bool { return bytes.Contains(contenido, marca) }
-	// Cada gráfico lleva además su imagen.
-	imagenes := bytes.Count(contenido, []byte("<draw:image")) > bytes.Count(contenido, []byte("<draw:object "))
-	return perdidas(macros, imagenes || slices.ContainsFunc(dibujosSueltos, trae),
-		slices.ContainsFunc(marcasDeImpresa, trae) || reImprimirODS.Match(files["styles.xml"]))
+	return false
 }
 
-func perdidas(macros, dibujos, imprime bool) []string {
-	var out []string
-	for _, x := range []struct {
-		hay   bool
-		clave string
-	}{{macros, perdidasMacros}, {dibujos, perdidasImagen}, {imprime, perdidasImprime}} {
-		if x.hay {
-			out = append(out, x.clave)
+// macrosODS es lo mismo de un .ods.
+func macrosODS(files map[string][]byte) bool {
+	for ruta := range files {
+		if strings.HasPrefix(ruta, "Scripts/") && !strings.HasSuffix(ruta, "/") ||
+			strings.HasPrefix(ruta, "Basic/") && !strings.HasSuffix(ruta, "/") && !strings.Contains(ruta, "script-l") {
+			return true
 		}
+	}
+	return false
+}
+
+// perdidas es lo que traía el fichero y el modelo no guarda: las macros y los dibujos que no se
+// han podido leer.
+func (m *sheetModel) perdidas(macros bool) (out []string) {
+	if macros {
+		out = append(out, perdidasMacros)
+	}
+	if slices.ContainsFunc(m.Sheets, func(s sheetData) bool { return s.sinFiguras }) {
+		out = append(out, perdidasImagen)
 	}
 	return out
 }
@@ -286,4 +344,44 @@ func perdidasDelLibro(kind Kind, content string) []string {
 		return nil
 	}
 	return m.Lost
+}
+
+// maxVigiladas son las celdas que caben en la ventana de inspección, como en los editores.
+const maxVigiladas = 200
+
+// sanearVigiladas deja las celdas sueltas de la hoja, sin repetir.
+func sanearVigiladas(refs []string) (out []string) {
+	for _, x := range refs {
+		r, ok := formula.ParseRangeRef(x)
+		if !ok || r.C1 != r.C2 || r.R1 != r.R2 || r.C1 >= maxColumnasHoja || r.R1 >= maxFilasHoja || len(out) >= maxVigiladas {
+			continue
+		}
+		if ref := formula.NumToCol(r.C1) + strconv.Itoa(r.R1+1); !slices.Contains(out, ref) {
+			out = append(out, ref)
+		}
+	}
+	return out
+}
+
+// vigiladasXlsx son las `cellWatches` (ECMA-376 §18.3.1.8), que van tras los saltos de página.
+func vigiladasXlsx(refs []string) string {
+	refs = sanearVigiladas(refs)
+	if len(refs) == 0 {
+		return ""
+	}
+	return `<cellWatches><cellWatch r="` + strings.Join(refs, `"/><cellWatch r="`) + `"/></cellWatches>`
+}
+
+func vigiladasDeXlsx(dec *xml.Decoder, se xml.StartElement) []string {
+	var x struct {
+		Celdas []struct {
+			R string `xml:"r,attr"`
+		} `xml:"cellWatch"`
+	}
+	_ = dec.DecodeElement(&x, &se)
+	refs := make([]string, len(x.Celdas))
+	for i, c := range x.Celdas {
+		refs[i] = c.R
+	}
+	return sanearVigiladas(refs)
 }

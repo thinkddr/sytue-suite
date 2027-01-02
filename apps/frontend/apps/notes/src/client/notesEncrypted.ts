@@ -63,6 +63,33 @@ export async function abrirContenidoNota(
   };
 }
 
+/**
+ * `abrirContenidoNota` que no repite: guardar una nota o marcar una tarea cambia la lista
+ * entera, y se volvía a descifrar y a sanear el cuaderno completo. Lo leído va colgado de
+ * la clave (`WeakMap`): al bloquear, se va con ella.
+ */
+export function lectorDeNotas(): typeof abrirContenidoNota {
+  type Leidas = Map<string, { nota: Note; lectura: ReturnType<typeof abrirContenidoNota> }>;
+  const leidas = new WeakMap<CryptoKey, Leidas>();
+  return (key, n) => {
+    const deLaClave: Leidas = leidas.get(key) ?? new Map();
+    leidas.set(key, deLaClave);
+    const antes = deLaClave.get(n.id);
+    if (
+      antes &&
+      antes.nota.content_cipher === n.content_cipher &&
+      antes.nota.title === n.title &&
+      antes.nota.content === n.content &&
+      antes.nota.data_json === n.data_json &&
+      igual(antes.nota.data, n.data)
+    )
+      return antes.lectura;
+    const lectura = abrirContenidoNota(key, n);
+    deLaClave.set(n.id, { nota: n, lectura });
+    return lectura;
+  };
+}
+
 export class NoteDataPrecisionError extends Error {
   constructor() {
     super('notes: editing this data could lose numeric precision');

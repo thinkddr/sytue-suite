@@ -6,13 +6,18 @@ package cifrado
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -22,9 +27,11 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/auth/authtest"
 	privateDrive "git.sytue.eu/sytue/one/apps/nucleo/drive"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
+	"git.sytue.eu/sytue/one/apps/nucleo/recoverywrap"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/pqvault"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/pqvaulttest"
+	"git.sytue.eu/sytue/one/apps/nucleo/storage/vaultfiles"
 )
 
 // Desde el 2026-12-06 el Drive de las apps nativas va siempre por la bóveda: ni
@@ -510,4 +517,422 @@ func TestDriveRetenidoNoSeQuedaLaBoveda(t *testing.T) {
 	if vault.Closed() {
 		t.Fatal("preguntar cerró la bóveda que la puerta va a entregar")
 	}
+}
+
+const (
+	soloRaizID    = "1b3c6f9e-5d1a-4c2b-9e7f-1a2b3c4d5e60"
+	soloCarpetaID = "1b3c6f9e-5d1a-4c2b-9e7f-1a2b3c4d5e61"
+	soloFicheroID = "1b3c6f9e-5d1a-4c2b-9e7f-1a2b3c4d5e62"
+)
+
+var soloInforme = []byte("acta cifrada de la bóveda de Drive para One")
+
+// fuenteSoloLecturaPrueba imita el servidor de migración de Drive y cuenta cualquier
+// intento de escritura o importación.
+type fuenteSoloLecturaPrueba struct {
+	mu     sync.Mutex
+	state  storage.LegacyMigrationState
+	rows   []storage.LegacySourceRow
+	begins atomic.Int32
+	pages  atomic.Int32
+	opens  atomic.Int32
+}
+
+func nuevaFuenteSoloLecturaPrueba(scope storage.Scope) *fuenteSoloLecturaPrueba {
+	sum := sha256.Sum256(soloInforme)
+	stamp := `"created_at":"2026-01-01T10:00:00Z","updated_at":"2026-01-02T10:00:00Z"`
+	return &fuenteSoloLecturaPrueba{
+		state: storage.LegacyMigrationState{Scope: scope, Mode: FuenteLegacy},
+		rows: []storage.LegacySourceRow{
+			{Kind: "file", ID: soloFicheroID, Payload: []byte(`{"id":"` + soloFicheroID + `","folder_id":"` + soloCarpetaID + `","name":"informe.txt","size_bytes":` + strconv.Itoa(len(soloInforme)) + `,"content_type":"text/plain","checksum":"` + hex.EncodeToString(sum[:]) + `","version":1,` + stamp + `}`)},
+			{Kind: "folder", ID: soloRaizID, Payload: []byte(`{"id":"` + soloRaizID + `","parent_id":null,"name":"Mi unidad","is_root":true,` + stamp + `}`)},
+			{Kind: "folder", ID: soloCarpetaID, Payload: []byte(`{"id":"` + soloCarpetaID + `","parent_id":"` + soloRaizID + `","name":"Documentos","is_root":false,` + stamp + `}`)},
+		},
+	}
+}
+
+func (f *fuenteSoloLecturaPrueba) PrivateStorageState(_ context.Context, s storage.Scope) (storage.LegacyMigrationState, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if s != f.state.Scope {
+		return storage.LegacyMigrationState{}, privateDrive.ErrSource
+	}
+	return f.state, nil
+}
+
+func (f *fuenteSoloLecturaPrueba) BeginPrivateStorageMigration(_ context.Context, s storage.Scope, epoch string) (storage.LegacyMigrationState, error) {
+	f.begins.Add(1)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if s != f.state.Scope || !storage.MigrationEpoch(epoch) {
+		return storage.LegacyMigrationState{}, privateDrive.ErrSource
+	}
+	if f.state.Mode == FuenteLegacy {
+		now := time.Date(2026, 11, 23, 9, 0, 0, 0, time.UTC)
+		f.state = storage.LegacyMigrationState{Scope: s, Mode: "frozen", Epoch: epoch, StartedAt: &now, Rows: int64(len(f.rows)), Blobs: 1}
+	}
+	return f.state, nil
+}
+
+func (f *fuenteSoloLecturaPrueba) PrivateStorageSourcePage(_ context.Context, s storage.Scope, epoch string, cursor storage.LegacySourceCursor) (storage.LegacySourcePage, error) {
+	f.pages.Add(1)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if s != f.state.Scope || epoch != f.state.Epoch || cursor != (storage.LegacySourceCursor{}) {
+		return storage.LegacySourcePage{}, privateDrive.ErrSource
+	}
+	rows := make([]storage.LegacySourceRow, len(f.rows))
+	for i, row := range f.rows {
+		rows[i] = storage.LegacySourceRow{Kind: row.Kind, ID: row.ID, Payload: bytes.Clone(row.Payload)}
+	}
+	return storage.LegacySourcePage{Scope: s, Epoch: epoch, Rows: rows}, nil
+}
+
+func (f *fuenteSoloLecturaPrueba) OpenPrivateStorageSource(_ context.Context, s storage.Scope, epoch, kind, id string, size int64) (io.ReadCloser, error) {
+	f.opens.Add(1)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if s != f.state.Scope || epoch != f.state.Epoch || kind != "file" || id != soloFicheroID || size != int64(len(soloInforme)) {
+		return nil, privateDrive.ErrSource
+	}
+	return io.NopCloser(bytes.NewReader(soloInforme)), nil
+}
+
+// servidorEspiaPQVault cuenta cualquier intento de escritura o vaciado sobre la bóveda.
+type servidorEspiaPQVault struct {
+	base   pqvault.Server
+	puts   atomic.Int32
+	append atomic.Int32
+	erases atomic.Int32
+}
+
+func (s *servidorEspiaPQVault) PQVaultKeys(ctx context.Context, scope storage.Scope) (api.PQVaultState, error) {
+	return s.base.PQVaultKeys(ctx, scope)
+}
+
+func (s *servidorEspiaPQVault) PutPQVaultKey(ctx context.Context, scope storage.Scope, w recoverywrap.PQVaultWrapper, force bool, exp *api.PQVaultExpect) (api.PQVaultState, error) {
+	s.puts.Add(1)
+	return s.base.PutPQVaultKey(ctx, scope, w, force, exp)
+}
+
+func (s *servidorEspiaPQVault) AppendPQVaultRecord(ctx context.Context, scope storage.Scope, vaultID, txn string, payload json.RawMessage) (api.PQVaultRecord, error) {
+	s.append.Add(1)
+	return s.base.AppendPQVaultRecord(ctx, scope, vaultID, txn, payload)
+}
+
+func (s *servidorEspiaPQVault) PQVaultRecord(ctx context.Context, scope storage.Scope, vaultID, eventID string) (api.PQVaultRecord, error) {
+	return s.base.PQVaultRecord(ctx, scope, vaultID, eventID)
+}
+
+func (s *servidorEspiaPQVault) PQVaultRecords(ctx context.Context, scope storage.Scope, vaultID, after string, limit int) (api.PQVaultRecordPage, error) {
+	return s.base.PQVaultRecords(ctx, scope, vaultID, after, limit)
+}
+
+func (s *servidorEspiaPQVault) ErasePQVault(ctx context.Context, scope storage.Scope, req api.PQVaultErase) (api.PQVaultErased, error) {
+	s.erases.Add(1)
+	return s.base.ErasePQVault(ctx, scope, req)
+}
+
+// sembrarBovedaDriveMigrada crea una bóveda de Drive ya migrada con un fichero inicial
+// y devuelve el repositorio de escritura para añadir ficheros después en pruebas.
+func sembrarBovedaDriveMigrada(t *testing.T, scope storage.Scope, clave []byte) (*pqvaulttest.Fake, *api.Drive, *fuenteSoloLecturaPrueba, *privateDrive.Repository) {
+	t.Helper()
+	fake, gateway, account := pqvaulttest.New(t, scope)
+	journal, err := offline.OpenWithSecrets(t.TempDir(), new(authtest.Secrets))
+	if err != nil {
+		t.Fatal(err)
+	}
+	vault, err := pqvault.Open(t.Context(), pqvault.Config{Scope: scope, Server: gateway, Registry: account, UnlockKey: clave})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(vault.Close)
+	store, err := vaultfiles.New(vault)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fuente := nuevaFuenteSoloLecturaPrueba(scope)
+	repo, err := privateDrive.New(privateDrive.Config{
+		Context: t.Context(), Scope: scope, Crypto: store, Gateway: gateway, Source: fuente, Journal: journal, DirectImport: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(repo.Close)
+	if err := repo.Initialize(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	return fake, gateway, fuente, repo
+}
+
+// AbrirDriveSoloLectura lee los ficheros recientes de una bóveda ya migrada, recoge
+// ficheros nuevos al refrescar, rechaza cualquier escritura sin tocar el servidor ni el
+// diario y cierra y borra las claves de memoria con Close.
+func TestAbrirDriveSoloLecturaLeeRecientesYRefresca(t *testing.T) {
+	clave := claveBoveda(11)
+	_, gateway, fuente, escritor := sembrarBovedaDriveMigrada(t, scopeDriveBoveda, clave)
+	beginsAntes, pagesAntes, opensAntes := fuente.begins.Load(), fuente.pages.Load(), fuente.opens.Load()
+	espia := &servidorEspiaPQVault{base: gateway}
+
+	solo, err := AbrirDriveSoloLectura(t.Context(), ConfigDriveSoloLectura{
+		Context:   t.Context(),
+		Scope:     scopeDriveBoveda,
+		Gateway:   gateway,
+		Server:    espia,
+		Source:    fuente,
+		UnlockKey: clave,
+	})
+	if err != nil {
+		t.Fatalf("AbrirDriveSoloLectura: %v", err)
+	}
+	defer solo.Close()
+
+	lector := api.RecientesDeDrive(solo.Repository, api.ApexProd)
+	hits, err := lector(t.Context(), 20)
+	if err != nil {
+		t.Fatalf("RecientesDeDrive: %v", err)
+	}
+	if len(hits) != 1 || hits[0].Title != "informe.txt" || hits[0].Source != "drive" || !hits[0].DelDispositivo {
+		t.Fatalf("recientes iniciales = %+v; quería solo informe.txt de drive en dispositivo", hits)
+	}
+
+	// Subir un fichero desde otro repositorio y refrescar el de solo lectura.
+	contenido := []byte("nuevo presupuesto 2026")
+	if _, err := escritor.Upload(t.Context(), soloCarpetaID, "presupuesto.txt", "text/plain", bytes.NewReader(contenido), int64(len(contenido))); err != nil {
+		t.Fatalf("Upload: %v", err)
+	}
+	if err := solo.Repository.Refresh(t.Context()); err != nil {
+		t.Fatalf("Refresh en solo lectura: %v", err)
+	}
+	hits, err = lector(t.Context(), 20)
+	if err != nil {
+		t.Fatalf("RecientesDeDrive tras refrescar: %v", err)
+	}
+	titulos := make([]string, 0, len(hits))
+	for _, h := range hits {
+		titulos = append(titulos, h.Title)
+	}
+	if !slices.Contains(titulos, "presupuesto.txt") || !slices.Contains(titulos, "informe.txt") {
+		t.Fatalf("tras refrescar = %v; faltan presupuesto.txt e informe.txt", titulos)
+	}
+
+	// Cualquier intento de mutación sobre el repositorio de solo lectura falla sin tocar el servidor.
+	if _, err := solo.Repository.CreateFolder(t.Context(), soloRaizID, "Prohibida"); !errors.Is(err, ErrBovedaSoloLectura) {
+		t.Fatalf("CreateFolder en solo lectura = %v; quería ErrBovedaSoloLectura", err)
+	}
+	if espia.puts.Load() != 0 || espia.append.Load() != 0 || espia.erases.Load() != 0 {
+		t.Fatalf("solo lectura escribió en la bóveda: puts=%d append=%d erases=%d", espia.puts.Load(), espia.append.Load(), espia.erases.Load())
+	}
+	if fuente.begins.Load() != beginsAntes || fuente.pages.Load() != pagesAntes || fuente.opens.Load() != opensAntes {
+		t.Fatalf("solo lectura tocó la migración: begins %d->%d pages %d->%d opens %d->%d",
+			beginsAntes, fuente.begins.Load(), pagesAntes, fuente.pages.Load(), opensAntes, fuente.opens.Load())
+	}
+
+	// Close es idempotente y cierra repositorio y bóveda.
+	solo.Close()
+	solo.Close()
+	if !solo.Vault.Closed() {
+		t.Fatal("Close no cerró la bóveda")
+	}
+	if _, _, err := solo.Repository.Recent(t.Context(), ""); !errors.Is(err, privateDrive.ErrClosed) {
+		t.Fatalf("tras Close, Recent = %v; quería ErrClosed", err)
+	}
+}
+
+// AbrirDriveSoloLectura nunca crea bóveda, nunca reinicia una vacía con otra clave, nunca
+// congela ni importa una cuenta legacy o a medias y nunca escribe en el servidor.
+func TestAbrirDriveSoloLecturaNoCreaNiImportaNiTocaDiario(t *testing.T) {
+	t.Run("legacy", func(t *testing.T) {
+		_, gateway, _ := pqvaulttest.New(t, scopeDriveBoveda)
+		espia := &servidorEspiaPQVault{base: gateway}
+		fuente := nuevaFuenteSoloLecturaPrueba(scopeDriveBoveda)
+		_, err := AbrirDriveSoloLectura(t.Context(), ConfigDriveSoloLectura{
+			Scope: scopeDriveBoveda, Gateway: gateway, Server: espia, Source: fuente, UnlockKey: claveBoveda(1),
+		})
+		if !errors.Is(err, ErrSinBoveda) {
+			t.Fatalf("legacy = %v; quería ErrSinBoveda", err)
+		}
+		if espia.puts.Load() != 0 || espia.append.Load() != 0 || espia.erases.Load() != 0 || fuente.begins.Load() != 0 || fuente.pages.Load() != 0 || fuente.opens.Load() != 0 {
+			t.Fatal("legacy provocó escrituras o migración")
+		}
+	})
+
+	t.Run("sin boveda todavia", func(t *testing.T) {
+		_, gateway, _ := pqvaulttest.New(t, scopeDriveBoveda)
+		espia := &servidorEspiaPQVault{base: gateway}
+		fuente := nuevaFuenteSoloLecturaPrueba(scopeDriveBoveda)
+		fuente.state = fuenteDrive("frozen")
+		_, err := AbrirDriveSoloLectura(t.Context(), ConfigDriveSoloLectura{
+			Scope: scopeDriveBoveda, Gateway: gateway, Server: espia, Source: fuente, UnlockKey: claveBoveda(1),
+		})
+		if !errors.Is(err, ErrSinBoveda) {
+			t.Fatalf("sin bóveda = %v; quería ErrSinBoveda", err)
+		}
+		if espia.puts.Load() != 0 || espia.erases.Load() != 0 || fuente.begins.Load() != 0 {
+			t.Fatal("sin bóveda creó o tocó el servidor")
+		}
+	})
+
+	t.Run("clave incorrecta en boveda vacia no reinicia", func(t *testing.T) {
+		_, gateway, account := pqvaulttest.New(t, scopeDriveBoveda)
+		creada, err := pqvault.Open(t.Context(), pqvault.Config{Scope: scopeDriveBoveda, Server: gateway, Registry: account, UnlockKey: claveBoveda(2)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		creada.Close()
+		espia := &servidorEspiaPQVault{base: gateway}
+		fuente := nuevaFuenteSoloLecturaPrueba(scopeDriveBoveda)
+		fuente.state = fuenteDrive("frozen")
+		_, err = AbrirDriveSoloLectura(t.Context(), ConfigDriveSoloLectura{
+			Scope: scopeDriveBoveda, Gateway: gateway, Server: espia, Source: fuente, UnlockKey: claveBoveda(3),
+		})
+		if !errors.Is(err, pqvault.ErrWrong) {
+			t.Fatalf("clave incorrecta en bóveda vacía = %v; quería ErrWrong", err)
+		}
+		if espia.puts.Load() != 0 || espia.erases.Load() != 0 {
+			t.Fatalf("clave incorrecta reinició la bóveda: puts=%d erases=%d", espia.puts.Load(), espia.erases.Load())
+		}
+	})
+
+	t.Run("sin clave de desbloqueo", func(t *testing.T) {
+		_, gateway, fuente, _ := sembrarBovedaDriveMigrada(t, scopeDriveBoveda, claveBoveda(4))
+		espia := &servidorEspiaPQVault{base: gateway}
+		_, err := AbrirDriveSoloLectura(t.Context(), ConfigDriveSoloLectura{
+			Scope: scopeDriveBoveda, Gateway: gateway, Server: espia, Source: fuente, UnlockKey: nil,
+		})
+		if !errors.Is(err, pqvault.ErrSignin) {
+			t.Fatalf("sin clave = %v; quería ErrSignin", err)
+		}
+		if espia.puts.Load() != 0 || espia.append.Load() != 0 {
+			t.Fatal("sin clave tocó la bóveda")
+		}
+	})
+
+	t.Run("boveda existente sin recibo no importa", func(t *testing.T) {
+		_, gateway, account := pqvaulttest.New(t, scopeDriveBoveda)
+		creada, err := pqvault.Open(t.Context(), pqvault.Config{Scope: scopeDriveBoveda, Server: gateway, Registry: account, UnlockKey: claveBoveda(5)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		creada.Close()
+		espia := &servidorEspiaPQVault{base: gateway}
+		fuente := nuevaFuenteSoloLecturaPrueba(scopeDriveBoveda)
+		fuente.state = fuenteDrive("frozen")
+		_, err = AbrirDriveSoloLectura(t.Context(), ConfigDriveSoloLectura{
+			Scope: scopeDriveBoveda, Gateway: gateway, Server: espia, Source: fuente, UnlockKey: claveBoveda(5),
+		})
+		if !errors.Is(err, privateDrive.ErrNotReady) {
+			t.Fatalf("sin recibo = %v; quería ErrNotReady", err)
+		}
+		if espia.puts.Load() != 0 || espia.append.Load() != 0 || fuente.begins.Load() != 0 || fuente.pages.Load() != 0 || fuente.opens.Load() != 0 {
+			t.Fatal("sin recibo intentó importar o escribir")
+		}
+	})
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// AbrirDriveSoloLecturaDeSesion usa la sesión y clave de desbloqueo del dispositivo sin
+// abrir el navegador ni escribir nada: sin sesión o sin clave falla rápido; con bóveda
+// migrada y clave válida devuelve los recientes y Close cierra la bóveda.
+func TestAbrirDriveSoloLecturaDeSesion(t *testing.T) {
+	if _, err := AbrirDriveSoloLecturaDeSesion(t.Context(), nil); !errors.Is(err, ErrPrivateResources) {
+		t.Fatalf("sin suite = %v; quería ErrPrivateResources", err)
+	}
+
+	s := suiteConCuenta(t)
+	// Sin clave de desbloqueo todavía (sesión bloqueada): falla sin red con ErrSignin.
+	if _, err := AbrirDriveSoloLecturaDeSesion(t.Context(), s); !errors.Is(err, pqvault.ErrSignin) {
+		t.Fatalf("sin clave = %v; quería ErrSignin", err)
+	}
+
+	clave := claveBoveda(12)
+	fake, _, fuente, _ := sembrarBovedaDriveMigrada(t, scopeDriveBoveda, clave)
+	estado, err := fuente.PrivateStorageState(t.Context(), scopeDriveBoveda)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/private-storage/migration") && r.Method == http.MethodGet {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(estado)
+			return
+		}
+		if r.Method != http.MethodGet {
+			t.Errorf("petición de escritura inesperada en solo lectura: %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		r.Header.Set("Authorization", "Bearer artificial")
+		fake.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+
+	prevTransport := api.Transporte
+	api.Transporte = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		clon := req.Clone(req.Context())
+		clon.URL.Scheme = "http"
+		clon.URL.Host = strings.TrimPrefix(srv.URL, "http://")
+		return srv.Client().Transport.RoundTrip(clon)
+	})
+	t.Cleanup(func() { api.Transporte = prevTransport })
+
+	tokens := auth.Tokens{
+		Issuer: s.URL("id"), Cliente: auth.ClientID, Access: "tok-drive", Refresh: "r",
+		Subject: "alice", Organizacion: "acme", Expiry: time.Now().Add(time.Hour),
+		Desbloqueo: &auth.Desbloqueo{Clave: clave},
+	}
+	if err := s.Sesion.AdoptarCon(t.Context(), tokens); err != nil {
+		t.Fatalf("AdoptarCon: %v", err)
+	}
+
+	solo, err := AbrirDriveSoloLecturaDeSesion(t.Context(), s)
+	if err != nil {
+		t.Fatalf("AbrirDriveSoloLecturaDeSesion: %v", err)
+	}
+	hits, err := api.RecientesDeDrive(solo.Repository, s.Apex())(t.Context(), 10)
+	if err != nil || len(hits) != 1 || hits[0].Title != "informe.txt" {
+		t.Fatalf("RecientesDeDrive de sesión = %+v, %v", hits, err)
+	}
+	solo.Close()
+	if !solo.Vault.Closed() {
+		t.Fatal("Close no cerró la bóveda abierta desde sesión")
+	}
+}
+
+func TestFuenteDriveRetenidaConReutilizaCopiaInicialSinLlamarPQVaultKeys(t *testing.T) {
+	var keysCalls int
+	servidor := &estadoDriveContado{
+		estado: fuenteDrive("legacy"),
+		onKeys: func() { keysCalls++ },
+	}
+	marca := &api.PQVaultCopy{ID: "copia", Kind: api.PQVaultCopyKind}
+	modo, epoca, state, err := fuenteDriveRetenidaCon(t.Context(), servidor, scopeDriveBoveda, true, marca, func(context.Context, storage.LegacyMigrationState) (bool, error) {
+		t.Fatal("no debía preguntar a la bóveda en legacy")
+		return false, nil
+	})
+	if err != nil || modo != FuenteLegacy || epoca != "" || state.Mode != FuenteLegacy {
+		t.Fatalf("con copia inicial: modo=%q epoca=%q state=%+v err=%v", modo, epoca, state, err)
+	}
+	if keysCalls != 0 {
+		t.Fatalf("llamó PQVaultKeys %d veces pese a tener copia inicial", keysCalls)
+	}
+}
+
+type estadoDriveContado struct {
+	estado storage.LegacyMigrationState
+	onKeys func()
+}
+
+func (e *estadoDriveContado) PrivateStorageState(context.Context, storage.Scope) (storage.LegacyMigrationState, error) {
+	return e.estado, nil
+}
+
+func (e *estadoDriveContado) PQVaultKeys(context.Context, storage.Scope) (api.PQVaultState, error) {
+	if e.onKeys != nil {
+		e.onKeys()
+	}
+	return api.PQVaultState{}, nil
 }

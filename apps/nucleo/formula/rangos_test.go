@@ -14,6 +14,7 @@ import (
 // Espejo de packages/formula/src/rangos.test.ts.
 
 func TestUnTotalSeEnteraDeLoQueCambiaPorOtraFormula(t *testing.T) {
+	t.Parallel()
 	e := New(Options{})
 	e.DefineName("Todo", "Hoja1!$A:$A", "Hoja1")
 	escribe(t, e, "B1", "1")
@@ -40,6 +41,7 @@ func TestUnTotalSeEnteraDeLoQueCambiaPorOtraFormula(t *testing.T) {
 }
 
 func TestUnTotalDeColumnaCuentaLoDerramado(t *testing.T) {
+	t.Parallel()
 	e := New(Options{})
 	escribe(t, e, "B1", "=SUM(A:A)")
 	valor(t, e, "B1")
@@ -55,6 +57,7 @@ func TestUnTotalDeColumnaCuentaLoDerramado(t *testing.T) {
 }
 
 func TestTrasCadaEdicionLoMismoQueUnLibroRecienAbierto(t *testing.T) {
+	t.Parallel()
 	semilla := 7
 	azar := func(n int) int {
 		semilla = semilla * 48271 % 2147483647
@@ -109,6 +112,7 @@ func TestTrasCadaEdicionLoMismoQueUnLibroRecienAbierto(t *testing.T) {
 }
 
 func TestMilesDeBusquedasSobreLaMismaTabla(t *testing.T) {
+	t.Parallel()
 	const n = 3000
 	e := New(Options{})
 	for i := range n {

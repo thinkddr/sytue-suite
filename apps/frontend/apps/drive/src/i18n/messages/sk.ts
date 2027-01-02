@@ -321,7 +321,7 @@ export const sk: AppCatalog<typeof en> = {
   'files.doc.created': 'Dokument bol vytvorený.',
   'files.doc.createdWhere': 'Nájdete ho na bočnom paneli v časti „Dokumenty“.',
   'files.doc.failed': 'Dokument sa nepodarilo vytvoriť.',
-  'files.new.bases': 'Pohľad Sytue Bases',
+  'files.new.bases': 'Pohľad Sytue Dashboards',
   'files.bases.prompt':
     'Vložte token pripojenia len na čítanie udeleného pre Sytue Drive. Pohľad sa uloží do tohto priečinka ako CSV.',
   'files.bases.confirm': 'Exportovať sem',
@@ -609,6 +609,8 @@ export const sk: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'V jej priečinku už existuje položka s názvom „{name}“.',
   'trash.restoreFailed': 'Obnovenie sa nepodarilo.',
   'trash.purged': '„{name}“ bolo natrvalo odstránené.',
+  'trash.purgeSourceRetained':
+    'Server stále uchováva časť starej kópie (napríklad ak je zdieľaná alebo sa po zašifrovaní zmenila).',
   'trash.purgeDenied': '„{name}“ nemožno odstrániť',
   'trash.purgeFailed': 'Odstránenie sa nepodarilo.',
   'trash.emptyAll': 'Vyprázdniť kôš',

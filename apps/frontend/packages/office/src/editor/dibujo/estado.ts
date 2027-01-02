@@ -6,7 +6,7 @@
  * de los nodos de cada herramienta. Sin Preact ni DOM, para probarlo con bun
  * (test/docs-dibujo.test.ts); el componente solo lo llama.
  */
-import { nuevoId } from '@sytue/escena';
+import { cajaDeForma, nuevoId } from '@sytue/escena';
 import type { Escena, Nodo, TipoForma } from '@sytue/escena';
 
 /* ---------- Historial ---------- */
@@ -87,12 +87,9 @@ export function nodoNuevo(
       ...(herramienta === 'flecha' ? { flechaFin: true } : {}),
     };
   }
-  const w = arrastrado ? Math.max(8, Math.abs(x1 - x0)) : TAM_DEFECTO.w;
-  const h = arrastrado
-    ? Math.max(8, Math.abs(y1 - y0))
-    : herramienta === 'texto'
-      ? 32
-      : TAM_DEFECTO.h;
+  const deClic = cajaDeForma(herramienta, TAM_DEFECTO.w, TAM_DEFECTO.h);
+  const w = arrastrado ? Math.max(8, Math.abs(x1 - x0)) : deClic.w;
+  const h = arrastrado ? Math.max(8, Math.abs(y1 - y0)) : herramienta === 'texto' ? 32 : deClic.h;
   const x = arrastrado ? Math.min(x0, x1) : x0 - w / 2;
   const y = arrastrado ? Math.min(y0, y1) : y0 - h / 2;
   const caja = { x: redondear(x), y: redondear(y), w: redondear(w), h: redondear(h) };

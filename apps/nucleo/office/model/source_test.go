@@ -9,6 +9,7 @@ import (
 )
 
 func TestSourceIdentityUsesExactCompositePrimaryKey(t *testing.T) {
+	t.Parallel()
 	a, err := SourceObjectID("operation", map[string]json.RawMessage{"document_id": json.RawMessage(`"d"`), "seq": json.RawMessage(`9007199254740993`)})
 	if err != nil {
 		t.Fatal(err)

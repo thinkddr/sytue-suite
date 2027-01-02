@@ -230,25 +230,48 @@ export async function firmarEnBoveda(options: {
  * `certificado`), el PDF (`cifrado`, `bloqueado`, `ilegible`), la bóveda (`entrar`,
  * `pendiente`) o cualquier otra cosa (`fallo`).
  */
+const IMAGENES_BOVEDA = /\.(jpe?g|png|gif|webp|bmp|tiff?)$/i;
+
+/** Si una fila de la bóveda es una imagen que el motor sabe convertir a PDF. */
+export const esImagenDeBoveda = (fila: Record<string, unknown>): boolean => {
+  const tipo = texto(fila, 'content_type').toLowerCase();
+  return tipo.startsWith('image/') || IMAGENES_BOVEDA.test(texto(fila, 'name'));
+};
+
+/** Baja y descifra en memoria el fichero de la fila `fila` (con el tope de siempre). */
+export async function bajarFichero(
+  repositorio: Pick<RepositorioFirma, 'download'>,
+  fila: Record<string, unknown>,
+  tipo: string,
+  signal?: AbortSignal,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const blob = await collectPrivateDriveFile({
+    size: fila.size_bytes,
+    maximum: MAX_PDF_LOCAL,
+    type: tipo,
+    run: (sink) => repositorio.download(texto(fila, 'id'), sink, signal),
+  });
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
 /** Baja y descifra en memoria el PDF de la fila `fila` (con el tope de siempre). */
 export async function bajarPdf(
   repositorio: Pick<RepositorioFirma, 'download'>,
   fila: Record<string, unknown>,
   signal?: AbortSignal,
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const blob = await collectPrivateDriveFile({
-    size: fila.size_bytes,
-    maximum: MAX_PDF_LOCAL,
-    type: 'application/pdf',
-    run: (sink) => repositorio.download(texto(fila, 'id'), sink, signal),
-  });
-  return new Uint8Array(await blob.arrayBuffer());
+  return bajarFichero(repositorio, fila, 'application/pdf', signal);
 }
 
 /** Un PDF de la bóveda abierto en memoria para el estudio: solo verlo y firmarlo. */
 export interface PdfAbierto extends PdfDeBoveda {
   /** Los bytes en claro: NO salen del navegador; quien los usa los borra al terminar. */
   datos: Uint8Array<ArrayBuffer>;
+}
+
+/** Un PDF o una imagen de la bóveda abiertos en memoria (p. ej. para combinar). */
+export interface FicheroAbierto extends PdfAbierto {
+  tipo: 'pdf' | 'imagen';
 }
 
 /** «/Contratos/acta.pdf» → ['Contratos', 'acta.pdf'], sin vacíos ni «.»/«..». */
@@ -287,6 +310,42 @@ export async function pdfsDeCarpeta(
 }
 
 /**
+ * Busca por su RUTA un PDF o una imagen del Drive de la bóveda, bajando carpeta a carpeta desde
+ * la raíz, y lo descifra en memoria. `null` si no está o no es ni PDF ni imagen admitida.
+ */
+export async function abrirFicheroDeBoveda(
+  repositorio: Pick<RepositorioFirma, 'download' | 'children'> &
+    Pick<PrivateDriveRepository, 'root'>,
+  ruta: string,
+  signal?: AbortSignal,
+): Promise<FicheroAbierto | null> {
+  const trozos = trozosDeRuta(ruta);
+  if (!trozos) return null;
+  const carpeta = await carpetaDeBoveda(repositorio, trozos.slice(0, -1), signal);
+  if (carpeta === null) return null;
+  const { files } = await privateDriveFolderEntries(repositorio, carpeta, signal);
+  const fila = files.find((f) => texto(f, 'name') === trozos[trozos.length - 1]);
+  if (!fila) return null;
+  const tipo: 'pdf' | 'imagen' | null = esPdf(fila)
+    ? 'pdf'
+    : esImagenDeBoveda(fila)
+      ? 'imagen'
+      : null;
+  if (!tipo) return null;
+  const mime =
+    tipo === 'pdf' ? 'application/pdf' : texto(fila, 'content_type') || 'application/octet-stream';
+  const datos = await bajarFichero(repositorio, fila, mime, signal);
+  return {
+    id: texto(fila, 'id'),
+    nombre: texto(fila, 'name'),
+    ruta: `/${trozos.join('/')}`,
+    modificado: texto(fila, 'updated_at') || null,
+    tipo,
+    datos,
+  };
+}
+
+/**
  * Busca por su RUTA (la de `/pdf?path=`) un PDF del Drive de la bóveda, bajando
  * carpeta a carpeta desde la raíz, y lo descifra en memoria. `null` si no está (o no
  * es un PDF). Nada de esto toca el servidor en claro: se leen registros cifrados.
@@ -297,21 +356,14 @@ export async function abrirPdfDeBoveda(
   ruta: string,
   signal?: AbortSignal,
 ): Promise<PdfAbierto | null> {
-  const trozos = trozosDeRuta(ruta);
-  if (!trozos) return null;
-  const carpeta = await carpetaDeBoveda(repositorio, trozos.slice(0, -1), signal);
-  if (carpeta === null) return null;
-  const { files } = await privateDriveFolderEntries(repositorio, carpeta, signal);
-  const fila = files.find((f) => texto(f, 'name') === trozos[trozos.length - 1]);
-  if (!fila || !esPdf(fila)) return null;
-  const datos = await bajarPdf(repositorio, fila, signal);
-  return {
-    id: texto(fila, 'id'),
-    nombre: texto(fila, 'name'),
-    ruta: `/${trozos.join('/')}`,
-    modificado: texto(fila, 'updated_at') || null,
-    datos,
-  };
+  const encontrado = await abrirFicheroDeBoveda(repositorio, ruta, signal);
+  if (!encontrado) return null;
+  if (encontrado.tipo !== 'pdf') {
+    encontrado.datos.fill(0);
+    return null;
+  }
+  const { tipo: _, ...pdf } = encontrado;
+  return pdf;
 }
 
 export type MotivoFirmaLocal =

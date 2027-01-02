@@ -6,8 +6,8 @@ package model
 import (
 	"encoding/json"
 	"slices"
-	"strconv"
-	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/formula/analisis"
 )
 
 // Rangos editables por persona o grupo dentro de una hoja protegida (ROADMAP-OFFICE
@@ -108,30 +108,8 @@ func (rs RangosEditables) Contiene(col, fila int) bool {
 
 // leerRangoEditable acepta «B2», «B2:D10», columnas enteras «B:D» y filas enteras «3:5».
 func leerRangoEditable(ref string) (rangoEditable, bool) {
-	ref = strings.ToUpper(strings.TrimSpace(ref))
-	a, b, par := strings.Cut(ref, ":")
-	if !par {
-		b = a
-	}
-	if c1, f1, ok := leerCelda(a); ok {
-		c2, f2, ok2 := leerCelda(b)
-		if !ok2 {
-			return rangoEditable{}, false
-		}
-		return rangoEditable{min(c1, c2), min(f1, f2), max(c1, c2), max(f1, f2)}, true
-	}
-	if c1, ok := leerColumna(a); ok { // «B:D»
-		if c2, ok2 := leerColumna(b); ok2 {
-			return rangoEditable{c1: min(c1, c2), c2: max(c1, c2)}, true
-		}
-		return rangoEditable{}, false
-	}
-	f1, e1 := strconv.Atoi(a) // «3:5»
-	f2, e2 := strconv.Atoi(b)
-	if e1 != nil || e2 != nil || f1 < 1 || f2 < 1 || f1 > maxFila || f2 > maxFila {
-		return rangoEditable{}, false
-	}
-	return rangoEditable{f1: min(f1, f2), f2: max(f1, f2)}, true
+	r, ok := analisis.LeerRango(ref)
+	return rangoEditable{r.C1, r.F1, r.C2, r.F2}, ok
 }
 
 const (
@@ -139,32 +117,5 @@ const (
 	maxFila    = 1048576 // idem
 )
 
-// leerColumna: «A» → 1, «AA» → 27.
-func leerColumna(s string) (int, bool) {
-	if s == "" || len(s) > 3 {
-		return 0, false
-	}
-	n := 0
-	for _, r := range s {
-		if r < 'A' || r > 'Z' {
-			return 0, false
-		}
-		n = n*26 + int(r-'A') + 1
-	}
-	return n, n <= maxColumna
-}
-
 // leerCelda: «B12» → (2, 12).
-func leerCelda(ref string) (col, fila int, ok bool) {
-	ref = strings.ToUpper(strings.TrimSpace(ref))
-	i := 0
-	for i < len(ref) && ref[i] >= 'A' && ref[i] <= 'Z' {
-		i++
-	}
-	c, okc := leerColumna(ref[:i])
-	f, err := strconv.Atoi(ref[i:])
-	if !okc || err != nil || f < 1 || f > maxFila || strings.ContainsAny(ref[i:], "+-") {
-		return 0, 0, false
-	}
-	return c, f, true
-}
+func leerCelda(ref string) (col, fila int, ok bool) { return analisis.LeerCelda(ref) }

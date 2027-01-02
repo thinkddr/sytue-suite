@@ -57,6 +57,27 @@ func (a *App) conPegado(pantalla *fyne.Container) *fyne.Container {
 	return pantalla
 }
 
+// posicionEn devuelve la posición de `buscado` dentro de `raiz`, sumando contenedores
+// intermedios (la reserva del flotante o la sección de álbumes cifrados).
+func posicionEn(raiz, buscado fyne.CanvasObject) (fyne.Position, bool) {
+	if raiz == nil || buscado == nil {
+		return fyne.Position{}, false
+	}
+	if raiz == buscado {
+		return fyne.Position{}, true
+	}
+	c, es := raiz.(*fyne.Container)
+	if !es {
+		return fyne.Position{}, false
+	}
+	for _, h := range c.Objects {
+		if pos, ok := posicionEn(h, buscado); ok {
+			return h.Position().Add(pos), true
+		}
+	}
+	return fyne.Position{}, false
+}
+
 // pegar pone en la capa la copia de lo que ha salido por arriba. Se llama al desplazarse
 // y al repintar.
 func (a *App) pegar() {
@@ -68,17 +89,27 @@ func (a *App) pegar() {
 		a.despegar()
 		return
 	}
+	if b := p.barra; b != nil && b.Size().Width == 0 && a.scroll.Size().Width > 0 {
+		a.scroll.Resize(a.scroll.Size())
+	}
 	s := a.scroll.Offset.Y
 	origen := p.pila.Position()
+	posDe := func(o fyne.CanvasObject) fyne.Position {
+		if pos, ok := posicionEn(a.scroll.Content, o); ok {
+			return pos
+		}
+		return origen.Add(o.Position())
+	}
 	var objs []fyne.CanvasObject
 	tope := float32(0)
 	if b := p.barra; b != nil {
+		posB := posDe(b)
 		// La barra se pega en cuanto su borde de arriba pasa del borde de la vista.
-		if origen.Y+b.Position().Y < s {
+		if posB.Y < s {
 			if p.copiaBarra == nil {
 				p.copiaBarra = barraSeleccion(a.v, p.d)
 			}
-			p.copiaBarra.Move(fyne.NewPos(origen.X+b.Position().X, 0))
+			p.copiaBarra.Move(fyne.NewPos(posB.X, 0))
 			p.copiaBarra.Resize(b.Size())
 			objs = append(objs, p.copiaBarra)
 		} else {
@@ -89,8 +120,8 @@ func (a *App) pegar() {
 	}
 	cual, y := -1, float32(0)
 	for i, m := range p.meses {
-		arriba := origen.Y + m.cabecera.Position().Y
-		fin := origen.Y + m.rejilla.Position().Y + m.rejilla.Size().Height
+		arriba := posDe(m.cabecera).Y
+		fin := posDe(m.rejilla).Y + m.rejilla.Size().Height
 		if arriba < s+tope && fin > s+tope {
 			// El final de la sección empuja la copia hacia arriba.
 			cual, y = i, min(tope, fin-s-m.cabecera.Size().Height)
@@ -104,7 +135,7 @@ func (a *App) pegar() {
 	}
 	if p.copiaMes != nil {
 		m := p.meses[cual]
-		p.copiaMes.Move(fyne.NewPos(origen.X+m.cabecera.Position().X, y))
+		p.copiaMes.Move(fyne.NewPos(posDe(m.cabecera).X, y))
 		p.copiaMes.Resize(m.cabecera.Size())
 		// El mes va DEBAJO de la barra: primero en la capa, y la barra encima.
 		objs = append([]fyne.CanvasObject{p.copiaMes}, objs...)

@@ -779,6 +779,7 @@ func (w *vistaPortada) vacio() *ui.Vacio {
 		e = ui.NuevoVacioError(p.t("list.error.title"), p.t("pdf.error.session"))
 		if p.AlEntrar != nil {
 			e.Accion = ui.NuevoBoton(p.t("account.signIn"), p.AlEntrar).Con(ui.Primario, ui.TallaSM)
+			e.AccionSecundaria = ui.BotonSinCuenta(ui.TallaSM)
 		}
 	case SinPermiso:
 		e = ui.NuevoVacioError(p.t("forbidden.title"), p.t("forbidden.description"))
@@ -1142,7 +1143,7 @@ func (r *vistaRenderer) Layout(t fyne.Size) {
 		y += pap.Height + BajoCabeceraMovil
 	} else {
 		// El h1 de DocList puede partir: la papelera conserva su tamaño y el lema baja
-		// después del título completo, también con la tipografía de Marco.
+		// después del título completo.
 		r.titulo.Texto, r.titulo.Escalon, r.titulo.Peso = p.t(claveCabeceraPortada(p.Tipo)), ui.EscalonTitulo(2), ui.PesoTitulo(2)
 		r.titulo.Move(fyne.NewPos(x, y))
 		r.titulo.Resize(ui.MedidaParrafo(r.titulo, izq))

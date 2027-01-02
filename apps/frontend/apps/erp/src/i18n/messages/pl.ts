@@ -268,7 +268,7 @@ export const pl: AppCatalog<typeof en> = {
   'error.code.invalidAction': 'Tej czynności nie można zastosować do kilku rekordów naraz.',
   'error.code.noIds': 'Wybierz co najmniej jeden rekord.',
   'error.code.invalidBasesConnection':
-    'To połączenie z Sytue Bases nie jest ważne dla ERP: mogło zostać cofnięte, wygasnąć albo należeć do innego produktu lub innej organizacji.',
+    'To połączenie z Sytue Dashboards nie jest ważne dla ERP: mogło zostać cofnięte, wygasnąć albo należeć do innego produktu lub innej organizacji.',
   'error.code.attachmentType':
     'Prześlij plik PDF, obraz (JPEG, PNG lub WebP) albo plik XML faktury elektronicznej.',
   'error.code.attachmentTooLarge': 'Plik jest większy niż 10 MB.',

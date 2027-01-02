@@ -14,10 +14,11 @@ import (
 
 // TestContratoDeLaFototeca (§8.2 del plan de la edición local): el juego de pruebas de
 // comportamiento de la fototeca (`photos/contrato`) sobre este repositorio y el almacén
-// en claro, abierto como lo abría `cmd-local/photos` (los formatos de Sytue Office y
+// en claro, abierto como lo abría `local/apps/photos` (los formatos de Sytue Office y
 // soltar los originales al purgar; los bytes se van al compactar). El mismo juego corre
 // sobre la fototeca de SQLite (`local/fototeca`).
 func TestContratoDeLaFototeca(t *testing.T) {
+	t.Parallel()
 	contrato.Probar(t, contrato.Puerto{
 		Abrir: func(t *testing.T, dir string) (contrato.Fototeca, func()) {
 			t.Helper()

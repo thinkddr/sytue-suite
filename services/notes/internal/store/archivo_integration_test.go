@@ -21,6 +21,7 @@ import (
 // Hub, que no pide `archivados`), y desarchivar la devuelve ÍNTEGRA: con sus
 // notas, y sin arrastrar a un hijo que ya estaba archivado por su cuenta.
 func TestArchivoSacaDeLaBusquedaYVuelveIntegro(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -141,6 +142,7 @@ func TestArchivoSacaDeLaBusquedaYVuelveIntegro(t *testing.T) {
 // Un diario no se archiva: ya vive fuera del árbol, y la 0015 lo prohíbe además en
 // la base de datos.
 func TestElDiarioNoSeArchiva(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

@@ -14,6 +14,7 @@ import (
 // cerrar sesión se borra mail-private-outbound-canceled-v1 y su MIME se queda» y lo
 // mismo con mail-private-retained-dismissed-v1.
 func TestRegistrosDeEnviosSeConservanSinSerPendientes(t *testing.T) {
+	t.Parallel()
 	for _, namespace := range []string{MailOutboundCanceledNamespace, MailRetainedDismissedNamespace} {
 		if !slices.Contains(PrivateStagingNamespaces("mail"), namespace) || !slices.Contains(PrivateStagingNamespaces("mail"), MailOutboundStagingNamespace) {
 			t.Errorf("al cerrar sesión se borra %s y su MIME se queda", namespace)

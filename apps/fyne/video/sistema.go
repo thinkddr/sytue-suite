@@ -15,7 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"git.sytue.eu/sytue/one/apps/fyne/llamada"
+	"git.sytue.eu/sytue/one/apps/fyne/llamada/comun"
 )
 
 // # Descodificadores del sistema (PLAN-EDICION-LOCAL §6.10, CA-08)
@@ -33,9 +33,8 @@ import (
 // por el puente JNI (`video/sistema/mediacodec_android.go`) y Windows con el lector de origen
 // de Media Foundation (`IMFSourceReader` con `MFVideoFormat_I420` o NV12 y
 // `MFAudioFormat_PCM`, en Go puro sin cgo: `video/sistema/mediafoundation`). Android y
-// Windows, sin probar aún en un dispositivo. Por hacer, con la misma interfaz: AVFoundation
-// (`AVAssetReader` con `kCVPixelFormatType_420YpCbCr8Planar` y PCM `kAudioFormatLinearPCM`
-// a 48 kHz) en macOS e iOS.
+// Windows, sin probar aún en un dispositivo. En macOS e iOS, AVFoundation (`AVAssetReader`),
+// que nadie registra aún: Diapos lo abre él con `sistema.Abrir`.
 
 // Muestra es lo que da un descodificador del sistema: un fotograma (Imagen) o un trozo
 // de audio (PCM mono a 48 kHz), con su instante.
@@ -247,7 +246,7 @@ func (f fuenteSistema) Buscar(t time.Duration) (time.Duration, error) { return f
 
 // NuevoDeSistema crea un Reproductor sobre un descodificador del sistema. El
 // Reproductor se queda con él y lo cierra en Cerrar.
-func NuevoDeSistema(s Sistema, dispositivo llamada.Dispositivo) (*Reproductor, error) {
+func NuevoDeSistema(s Sistema, dispositivo comun.Dispositivo) (*Reproductor, error) {
 	in := s.Info()
 	if !in.ConVideo && !in.ConAudio {
 		_ = s.Close()
@@ -259,7 +258,7 @@ func NuevoDeSistema(s Sistema, dispositivo llamada.Dispositivo) (*Reproductor, e
 		r.video = &Pista{Numero: pistaVideoSistema, Tipo: TipoVideo, Ancho: in.Ancho, Alto: in.Alto}
 	}
 	if in.ConAudio {
-		r.audio = &Pista{Numero: pistaAudioSistema, Tipo: TipoAudio, Muestreo: llamada.Muestreo, Canales: 1}
+		r.audio = &Pista{Numero: pistaAudioSistema, Tipo: TipoAudio, Muestreo: comun.Muestreo, Canales: 1}
 		r.canalesAudio = 1
 	}
 	return r, nil
@@ -341,7 +340,7 @@ func fotogramaEnGo(w *WebM, en time.Duration) (image.Image, error) {
 		if ultima != nil && p.Tiempo > en {
 			break
 		}
-		ultima = llamada.ImagenI420(f)
+		ultima = comun.ImagenI420(f)
 		if p.Tiempo >= en {
 			break
 		}

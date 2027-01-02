@@ -64,6 +64,7 @@ type Worker struct {
 	cfg        Config
 	gate       *offline.WorkGate
 	pollMu     sync.Mutex
+	wake       chan struct{}
 	pollAfter  string
 	retryAfter string
 }
@@ -72,7 +73,7 @@ func New(cfg Config) (*Worker, error) {
 	if cfg.Context == nil || !cfg.Scope.Valid() || !storage.MigrationEpoch(cfg.Epoch) || !cfg.Journal.Encrypted() || cfg.Lease == nil || cfg.Source == nil || cfg.Device == nil || cfg.Executor == nil {
 		return nil, contract.ErrContract
 	}
-	return &Worker{cfg: cfg, gate: offline.NewWorkGateWithLease(cfg.Context, cfg.Lease)}, nil
+	return &Worker{cfg: cfg, gate: offline.NewWorkGateWithLease(cfg.Context, cfg.Lease), wake: make(chan struct{}, 1)}, nil
 }
 
 func (w *Worker) owner() string {

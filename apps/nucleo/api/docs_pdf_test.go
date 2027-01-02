@@ -124,9 +124,9 @@ func (d *driveDePrueba) motorHTTP(w http.ResponseWriter, r *http.Request) {
 			"firmas":[{"nombre":"Grace Hopper","fecha":"D:20260920","cubre_todo":true}],"cifrado":true,
 			"permisos":{"Imprimir":true,"Modificar":false,"Ensamblar":true},"huella":{"Autor":"Ada","Productor":"Sytue","ConJS":true}}`)
 	case r.URL.Path == "/api/v1/pdf/render" && d.motor.campos["formato"] == "png":
-		// «iVBOR» es la cabecera de un PNG en base64; la página 2 no se pudo dibujar.
+		// La 1 es un PNG de un píxel en base64; la página 2 no se pudo dibujar.
 		w.Header().Set("X-Sytue-Prueba", "png")
-		_, _ = io.WriteString(w, `{"paginas":{"1":"iVBORw0KGgo=","3":"no es base64!"},"total":3,"formato":"png"}`)
+		_, _ = io.WriteString(w, `{"paginas":{"1":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGP4DwABAQEAsTj2FAAAAABJRU5ErkJggg==","3":"no es base64!"},"total":3,"formato":"png"}`)
 	case r.URL.Path == "/api/v1/pdf/render":
 		w.Header().Set("Content-Type", "image/svg+xml; charset=utf-8")
 		_, _ = io.WriteString(w, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 595 842"/>`)
@@ -396,22 +396,22 @@ func TestElBFFDelPDFEnElCliente(t *testing.T) {
 		}
 	}
 
-	// El PNG por lotes: base64 decodificado, y lo que no se pudo dibujar no está.
-	png, err := p.RenderPNG(ctx, doc, "1-3", 2.5, "")
+	// Las páginas por lotes: el PNG en base64, ya descodificado, y lo que no se pudo dibujar no está.
+	dibujos, err := p.Dibujar(ctx, doc, "1-3", 2.5, "")
 	if err != nil || d.motor.campos["formato"] != "png" || d.motor.campos["paginas"] != "1-3" || d.motor.campos["escala"] != "2.5" {
-		t.Fatalf("RenderPNG: %v; llegó %+v", err, d.motor.campos)
+		t.Fatalf("Dibujar: %v; llegó %+v", err, d.motor.campos)
 	}
-	if len(png) != 1 || !bytes.HasPrefix(png[1], []byte("\x89PNG")) {
-		t.Fatalf("RenderPNG = %v", png)
+	if len(dibujos) != 1 || dibujos[1] == nil || dibujos[1].Bounds().Dx() != 1 {
+		t.Fatalf("Dibujar = %v", dibujos)
 	}
 
 	if d.motor.campos["firma"] != "" {
-		t.Errorf("RenderPNG pide la versión firmada: %+v", d.motor.campos)
+		t.Errorf("Dibujar pide la versión firmada: %+v", d.motor.campos)
 	}
 	// El mismo, como estaba al firmarlo.
-	png, err = p.RenderPNGFirmado(ctx, doc, "2", 1, "k", 3)
-	if err != nil || len(png) != 1 || d.motor.campos["firma"] != "3" || d.motor.campos["paginas"] != "2" || d.motor.campos["clave"] != "k" {
-		t.Fatalf("RenderPNGFirmado: %v; llegó %+v", err, d.motor.campos)
+	dibujos, err = p.DibujarFirmado(ctx, doc, "2", 1, "k", 3)
+	if err != nil || len(dibujos) != 1 || d.motor.campos["firma"] != "3" || d.motor.campos["paginas"] != "2" || d.motor.campos["clave"] != "k" {
+		t.Fatalf("DibujarFirmado: %v; llegó %+v", err, d.motor.campos)
 	}
 
 	// Anotar SOBRESCRIBE: mismo nombre, misma carpeta; el JSON va en el campo de la tabla.
@@ -463,7 +463,7 @@ func TestElBFFDelPDFEnElCliente(t *testing.T) {
 // nativo lo que en la web se guarda aparte.
 func TestLaTablaDeAplicarEsLaDeLaWeb(t *testing.T) {
 	fuente := webref.Read(t, "apps/frontend/packages/office/src/pages/api/pdf-aplicar.ts")
-	fila := regexp.MustCompile(`(?m)^\s+'?([a-z-]+)'?: \{ ruta: '([^']+)'(?:, motor: '([^']+)')?(, siempreCopia: true)? \},`)
+	fila := regexp.MustCompile(`(?m)^\s+'?([a-z-]+)'?:\s*\{\s*ruta:\s*'([^']+)'(?:,\s*motor:\s*'([^']+)')?(,\s*siempreCopia:\s*true)?,?\s*\},`)
 	web := map[string]pdfOperacion{}
 	for _, m := range fila.FindAllStringSubmatch(fuente, -1) {
 		web[m[1]] = pdfOperacion{ruta: m[2], motor: m[3], siempreCopia: m[4] != ""}

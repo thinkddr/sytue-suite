@@ -15,6 +15,14 @@ import {
   type FuncionAutosuma,
   type TotalAutosuma,
 } from '../src/editor/sheets/autosuma';
+import {
+  campoDeDinamica,
+  planDeMinigraficos,
+  planDeTotales,
+  saneaAnalisis,
+  type LadoTotal,
+  type TotalRapido,
+} from '../src/editor/sheets/analisisRapido';
 import { BOM_UTF8, csvDeFilas, nombreCsv } from '../src/editor/sheets/csv';
 import { parseRangeRef } from '../src/editor/sheets/format';
 import { transformarTextoCelda, type ModoTextoCeldas } from '../src/editor/sheets/textoCeldas';
@@ -35,6 +43,17 @@ interface Vectores {
   texto: { modo: ModoTextoCeldas; entrada: string; sale: string }[];
   csv: { filas: string[][]; sale: string }[];
   nombres: { base: string; hoja: string; sale: string }[];
+  analisis: (CasoHoja & { total: TotalRapido; side: LadoTotal })[];
+  minigraficos: CasoHoja[];
+  dinamicas: CasoHoja[];
+}
+interface CasoHoja {
+  nombre: string;
+  numeros: string[];
+  llenas: string[];
+  sel: string;
+  topes?: { cols: number; filas: number };
+  sale: unknown;
 }
 const vectores = JSON.parse(
   readFileSync(new URL('./vectores/calcus-herramientas.json', import.meta.url), 'utf8'),
@@ -72,6 +91,57 @@ describe('Autosuma con los vectores compartidos', () => {
       expect(formulaDeAutosuma(f.fn, rect(f.rango))).toBe(f.sale);
     });
   }
+});
+
+describe('Análisis rápido con los vectores compartidos', () => {
+  const hoja = (caso: CasoHoja) => {
+    const numeros = new Set(caso.numeros);
+    const llenas = new Set(caso.llenas);
+    return {
+      esNumero: (c: number, r: number) => numeros.has(a1(c, r)),
+      vacia: (c: number, r: number) => !numeros.has(a1(c, r)) && !llenas.has(a1(c, r)),
+    };
+  };
+  const topes = { cols: 16_384, filas: 1_048_576 };
+  for (const caso of vectores.analisis) {
+    test(`totales: ${caso.nombre}`, () => {
+      const plan = planDeTotales(
+        rect(caso.sel),
+        caso.total,
+        caso.side,
+        hoja(caso),
+        caso.topes ?? topes,
+      );
+      expect(
+        typeof plan === 'string'
+          ? plan
+          : {
+              formulas: Object.fromEntries(plan.formulas.map((x) => [a1(x.c, x.r), x.formula])),
+              ...(plan.rotulo ? { rotulo: a1(plan.rotulo.c, plan.rotulo.r) } : {}),
+            },
+      ).toEqual(caso.sale as never);
+    });
+  }
+  for (const caso of vectores.minigraficos) {
+    test(`minigráficos: ${caso.nombre}`, () => {
+      const plan = planDeMinigraficos(rect(caso.sel), hoja(caso), topes);
+      expect(
+        typeof plan === 'string' ? plan : Object.fromEntries(plan.map((x) => [x.cell, x.range])),
+      ).toEqual(caso.sale as never);
+    });
+  }
+  for (const caso of vectores.dinamicas) {
+    test(`tabla dinámica: ${caso.nombre}`, () => {
+      expect(campoDeDinamica(rect(caso.sel), hoja(caso))).toEqual(caso.sale as never);
+    });
+  }
+  test('una orden que no se entiende no es nada', () => {
+    expect(saneaAnalisis({ total: 'SUM', side: 'below' })).toEqual({ total: 'SUM', side: 'below' });
+    expect(saneaAnalisis({ spark: 'line' })).toEqual({ spark: 'line' });
+    expect(saneaAnalisis({ clear: true })).toEqual({ clear: true });
+    for (const mala of [null, 'x', {}, { total: 'SUM' }, { total: 'X', side: 'right' }])
+      expect(saneaAnalisis(mala)).toBeNull();
+  });
 });
 
 describe('Limpiar texto con los vectores compartidos', () => {

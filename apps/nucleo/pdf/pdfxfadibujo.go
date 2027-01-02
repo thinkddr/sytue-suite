@@ -20,6 +20,8 @@ import (
 	"strings"
 	"unicode"
 
+	"golang.org/x/text/unicode/norm"
+
 	"git.sytue.eu/sytue/one/apps/nucleo/pdffuente"
 )
 
@@ -740,13 +742,16 @@ func (le letraXFA) ancho(s string) float64 {
 // milesimas es el ancho de r: el que dice el documento (`doc`) si lo dice, y
 // si no el de la fuente estándar o el de la Liberation para lo que no es WinAnsi.
 func (le letraXFA) milesimas(r rune, tabla *[95]uint16, def float64, doc *[256]float64) float64 {
+	if noSeEscribe(r) {
+		return 0
+	}
 	c, ok := winAnsiDe(r)
 	if !ok {
 		f := le.reservaXFA()
 		if g := f.Glifo(r); g != 0 {
 			return float64(f.Avance(g))
 		}
-		return 0
+		return anchoSinGlifo(r)
 	}
 	if doc != nil && doc[c] > 0 {
 		return doc[c]
@@ -878,6 +883,8 @@ func (r *lectorRico) cerrar() {
 
 // estiloCSS aplica lo que se entiende de un `style` de XHTML.
 func estiloCSS(style string, le *letraXFA, alinea *byte) {
+	var dir string
+	vioAlinea := false
 	for decl := range strings.SplitSeq(style, ";") {
 		clave, valor, ok := strings.Cut(decl, ":")
 		if !ok {
@@ -904,6 +911,17 @@ func estiloCSS(style string, le *letraXFA, alinea *byte) {
 			le.subraya = strings.Contains(valor, "underline")
 		case "text-align":
 			*alinea = alineaCSS(valor, *alinea)
+			vioAlinea = true
+		case "direction":
+			dir = strings.ToLower(valor)
+		}
+	}
+	if !vioAlinea {
+		switch dir {
+		case "rtl":
+			*alinea = 'r'
+		case "ltr":
+			*alinea = 'l'
 		}
 	}
 }
@@ -980,6 +998,12 @@ func colapsarEspacios(s string) string {
 func (r *lectorRico) elemento(h *nodoXML, le letraXFA, prof int) {
 	hija := le
 	alinea := r.actual.alinea
+	switch strings.ToLower(strings.TrimSpace(h.attr("dir"))) {
+	case "rtl":
+		alinea = 'r'
+	case "ltr":
+		alinea = 'l'
+	}
 	estiloCSS(h.attr("style"), &hija, &alinea)
 	switch h.local() {
 	case "br":
@@ -991,6 +1015,12 @@ func (r *lectorRico) elemento(h *nodoXML, le letraXFA, prof int) {
 		hija.cursiva = true
 	case "u":
 		hija.subraya = true
+	case "body":
+		previa := r.actual.alinea
+		r.actual.alinea = alinea
+		r.recorrer(h, hija, prof+1)
+		r.actual.alinea = previa
+		return
 	case "p", "div", "li", "h1", "h2", "h3", "h4", "h5", "h6":
 		if len(r.actual.trozos) > 0 {
 			r.cerrar()
@@ -1169,6 +1199,134 @@ func partirXFA(ps []parrafoXFA, limite, interlineado float64) bloqueXFA {
 	return b
 }
 
+// atomoXFA es una unidad mínima de reordenación bidi en una línea XFA: una letra
+// (con sus marcas combinantes, o la ligadura lam-alef) y la letra con que se pinta.
+type atomoXFA struct {
+	texto     string
+	clase     rune
+	letra     letraXFA
+	espejable bool
+}
+
+// ordenarLineaBidiXFA pasa a orden visual (de izquierda a derecha) una línea con
+// escritura de derecha a izquierda, dando su forma contextual al árabe y
+// conservando la letra de cada tramo.
+func ordenarLineaBidiXFA(ln lineaXFA) lineaXFA {
+	if !lineaTieneRTLXFA(ln.piezas) {
+		return ln
+	}
+	atomos := atomosBidiXFA(ln.piezas)
+	clases := make([]rune, len(atomos))
+	for i, a := range atomos {
+		clases[i] = a.clase
+	}
+	orden, espejada := ordenBidi(clases)
+	if orden == nil {
+		return ln
+	}
+	return rearmarLineaBidiXFA(ln, atomos, orden, espejada)
+}
+
+func lineaTieneRTLXFA(piezas []piezaLineaXFA) bool {
+	for _, pz := range piezas {
+		if strings.ContainsFunc(pz.texto, esRTL) {
+			return true
+		}
+	}
+	return false
+}
+
+func atomosBidiXFA(piezas []piezaLineaXFA) []atomoXFA {
+	var completo strings.Builder
+	var letras []letraXFA
+	for _, pz := range piezas {
+		s := norm.NFC.String(pz.texto)
+		completo.WriteString(s)
+		for range s {
+			letras = append(letras, pz.letra)
+		}
+	}
+	texto := completo.String()
+	if necesitaModelado(texto) {
+		if atomos, ok := atomosArabesXFA(texto, letras); ok {
+			return atomos
+		}
+	}
+	rs := []rune(texto)
+	atomos := make([]atomoXFA, len(rs))
+	for i, r := range rs {
+		atomos[i] = atomoXFA{texto: string(r), clase: r, letra: letras[i], espejable: true}
+	}
+	return atomos
+}
+
+func atomosArabesXFA(texto string, letras []letraXFA) ([]atomoXFA, bool) {
+	piezas, err := piezasArabes(texto, [2]bool{})
+	if err != nil {
+		return nil, false
+	}
+	pos := 0
+	atomos := make([]atomoXFA, 0, len(piezas))
+	for _, p := range piezas {
+		le := letras[min(pos, len(letras)-1)]
+		for range p.texto {
+			pos++
+		}
+		pos += len(p.marcas)
+		pres := rune(0)
+		if p.forma >= 0 {
+			pres = formaDePresentacion(p.texto, p.forma)
+		}
+		t := p.texto
+		if pres != 0 {
+			t = string(pres)
+		}
+		if len(p.marcas) > 0 {
+			t += string(p.marcas)
+		}
+		atomos = append(atomos, atomoXFA{texto: t, clase: primeraRunaDe(p.texto), letra: le, espejable: pres == 0})
+	}
+	return atomos, true
+}
+
+func rearmarLineaBidiXFA(ln lineaXFA, atomos []atomoXFA, orden []int, espejada []bool) lineaXFA {
+	var nuevas []piezaLineaXFA
+	for _, idx := range orden {
+		t := textoAtomoBidiXFA(atomos[idx], espejada[idx])
+		if t == "" {
+			continue
+		}
+		if n := len(nuevas); n > 0 && nuevas[n-1].letra == atomos[idx].letra {
+			nuevas[n-1].texto += t
+		} else {
+			nuevas = append(nuevas, piezaLineaXFA{texto: t, letra: atomos[idx].letra})
+		}
+	}
+	ln.piezas = nuevas
+	ln.ancho = 0
+	for i := range ln.piezas {
+		ln.piezas[i].ancho = ln.piezas[i].letra.ancho(ln.piezas[i].texto)
+		ln.ancho += ln.piezas[i].ancho
+	}
+	return ln
+}
+
+func textoAtomoBidiXFA(a atomoXFA, espejado bool) string {
+	var b strings.Builder
+	for _, r := range a.texto {
+		if noSeEscribe(r) {
+			continue
+		}
+		if a.espejable && espejado {
+			if par, ok := espejo[r]; ok {
+				r = par
+			}
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
 // dibujar escribe el bloque en (x, y, w, h), alineado en vertical según `v`.
 func (b bloqueXFA) dibujar(m *maquetadorXFA, l *lapizXFA, x, y, w, h float64, v byte) {
 	switch v {
@@ -1178,6 +1336,7 @@ func (b bloqueXFA) dibujar(m *maquetadorXFA, l *lapizXFA, x, y, w, h float64, v 
 		y += h - b.alto
 	}
 	for _, ln := range b.lineas {
+		ln = ordenarLineaBidiXFA(ln)
 		lx := x
 		switch ln.alinea {
 		case 'c':
@@ -1202,7 +1361,8 @@ func (b bloqueXFA) dibujar(m *maquetadorXFA, l *lapizXFA, x, y, w, h float64, v 
 }
 
 // escribirTexto pone `s` con su línea base en (x, base). Lo que WinAnsi tiene va
-// con la fuente estándar; lo demás, con la Liberation incrustada, glifo a glifo.
+// con la fuente estándar; lo que tiene glifo en Liberation, con la incrustada;
+// el resto (árabe, CJK, emojis…), con la letra del visor (/XV).
 func (m *maquetadorXFA) escribirTexto(l *lapizXFA, le letraXFA, x, base float64, s string) {
 	if s == "" {
 		return
@@ -1213,64 +1373,119 @@ func (m *maquetadorXFA) escribirTexto(l *lapizXFA, le letraXFA, x, base float64,
 		estandar, n := tramoWinAnsi(s)
 		tramo := s[:n]
 		s = s[n:]
-		l.op("BT")
-		var w float64
 		if estandar {
-			m.usarLetra(le.recurso())
-			l.b.WriteString("/" + le.recurso() + " ")
-			l.nums(le.tam)
-			l.op("Tf")
-			l.nums(1, 0, 0, -1, x, base)
-			l.op("Tm")
-			// Con los anchos del documento, el tramo se estrecha (o se
-			// ensancha) hasta lo que se midió: así ocupa lo maquetado, y
-			// las letras no se pisan ni se separan.
-			doc := le.anchosDoc()
-			var estandarW float64
-			for _, r := range tramo {
-				w += le.milesimas(r, tabla, def, doc)
-				estandarW += le.milesimas(r, tabla, def, nil)
-			}
-			escala := 100.0
-			if doc != nil && estandarW > 0 {
-				escala = math.Min(200, math.Max(50, 100*w/estandarW))
-			}
-			if escala != 100 {
-				l.nums(escala)
-				l.op("Tz")
-			}
-			l.b.WriteByte('(')
-			for _, r := range tramo {
-				c, _ := winAnsiDe(r)
-				escribirByteLiteral(&l.b, c)
-			}
-			l.op(") Tj")
-			if escala != 100 {
-				l.op("100 Tz")
-			}
+			x += m.escribirTramoWinAnsi(l, le, x, base, tramo, tabla, def)
 		} else {
-			f := le.reservaXFA()
+			x += m.escribirTramoUnicode(l, le, x, base, tramo)
+		}
+	}
+}
+
+func (m *maquetadorXFA) escribirTramoWinAnsi(l *lapizXFA, le letraXFA, x, base float64, tramo string, tabla *[95]uint16, def float64) float64 {
+	l.op("BT")
+	m.usarLetra(le.recurso())
+	l.b.WriteString("/" + le.recurso() + " ")
+	l.nums(le.tam)
+	l.op("Tf")
+	l.nums(1, 0, 0, -1, x, base)
+	l.op("Tm")
+	// Con los anchos del documento, el tramo se estrecha (o se ensancha) hasta lo
+	// que se midió: así ocupa lo maquetado, y las letras no se pisan ni se separan.
+	doc := le.anchosDoc()
+	var w, estandarW float64
+	for _, r := range tramo {
+		w += le.milesimas(r, tabla, def, doc)
+		estandarW += le.milesimas(r, tabla, def, nil)
+	}
+	escala := 100.0
+	if doc != nil && estandarW > 0 {
+		escala = math.Min(200, math.Max(50, 100*w/estandarW))
+	}
+	if escala != 100 {
+		l.nums(escala)
+		l.op("Tz")
+	}
+	l.b.WriteByte('(')
+	for _, r := range tramo {
+		c, _ := winAnsiDe(r)
+		escribirByteLiteral(&l.b, c)
+	}
+	l.op(") Tj")
+	if escala != 100 {
+		l.op("100 Tz")
+	}
+	l.op("ET")
+	return w * le.tam / 1000
+}
+
+func (m *maquetadorXFA) escribirTramoUnicode(l *lapizXFA, le letraXFA, x, base float64, tramo string) float64 {
+	f := le.reservaXFA()
+	avanceTotal := 0.0
+	for tramo != "" {
+		enLib, n := tramoConGlifo(tramo, f)
+		trozo := tramo[:n]
+		tramo = tramo[n:]
+		var hexes strings.Builder
+		w := 0.0
+		var recurso string
+		if enLib {
 			sub := m.subconjunto(le.variante())
-			l.b.WriteString("/XL" + strconv.Itoa(le.variante()) + " ")
-			l.nums(le.tam)
-			l.op("Tf")
-			l.nums(1, 0, 0, -1, x, base)
-			l.op("Tm")
-			l.b.WriteByte('<')
-			for _, r := range tramo {
-				g := f.Glifo(r)
-				if g == 0 {
+			recurso = "/XL" + strconv.Itoa(le.variante())
+			for _, r := range trozo {
+				if noSeEscribe(r) {
 					continue
 				}
+				g := f.Glifo(r)
 				sub.Usar(g, r)
-				l.b.WriteString(hex4(g))
+				hexes.WriteString(hex4(g))
 				w += float64(f.Avance(g))
 			}
-			l.op("> Tj")
+		} else {
+			vis := m.letraVisor(le.variante())
+			recurso = "/XV" + strconv.Itoa(le.variante())
+			for _, r := range trozo {
+				c := vis.codigoDe(r)
+				if c == 0 {
+					continue
+				}
+				hexes.WriteString(hex4(c))
+				w += vis.anchoDe(r)
+			}
 		}
+		if hexes.Len() == 0 {
+			continue
+		}
+		l.op("BT")
+		l.b.WriteString(recurso + " ")
+		l.nums(le.tam)
+		l.op("Tf")
+		l.nums(1, 0, 0, -1, x+avanceTotal, base)
+		l.op("Tm")
+		l.b.WriteByte('<')
+		l.b.WriteString(hexes.String())
+		l.op("> Tj")
 		l.op("ET")
-		x += w * le.tam / 1000
+		avanceTotal += w * le.tam / 1000
 	}
+	return avanceTotal
+}
+
+// tramoConGlifo dice si `s` empieza por runas presentes en `f` y cuántos bytes
+// ocupa el tramo que sigue igual.
+func tramoConGlifo(s string, f *pdffuente.Fuente) (bool, int) {
+	primero := true
+	tiene := false
+	for i, r := range s {
+		ok := f.Glifo(r) != 0
+		if primero {
+			tiene, primero = ok, false
+			continue
+		}
+		if ok != tiene {
+			return tiene, i
+		}
+	}
+	return tiene, len(s)
 }
 
 // tramoWinAnsi dice si `s` empieza por caracteres de WinAnsi y cuántos bytes

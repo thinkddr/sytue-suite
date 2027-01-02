@@ -173,6 +173,7 @@ func (l *liveServer) conDerecho(t *testing.T, org domain.Organization) bool {
 // Un centro educativo paga el Pro a mitad: su primer pago lo activa, su
 // mensualidad se acepta, y desmarcarlo como educativo no le cierra la puerta.
 func TestCobroDeUnCentroEducativo(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	m := l.conMollie()
 	org := l.organizacionConCheckout(t, "colegio", true, commerce.PlanPro, 4, 250)
@@ -217,6 +218,7 @@ func TestCobroDeUnCentroEducativo(t *testing.T) {
 // Enterprise subió de 20 a 25 EUR el 2026-09-22: quien lo firmó a 20 sigue
 // pagando 20, y sus cobros se aceptan.
 func TestUnContratoAnteriorALaSubidaSigueCobrando(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	m := l.conMollie()
 	org := l.organizacionConCheckout(t, "veterana", false, commerce.PlanEnterprise, 3, 2000)
@@ -256,6 +258,7 @@ func (l *liveServer) marcarEducativa(t *testing.T, admin string, org domain.Orga
 // con el precio de antes; una nueva, solo con el de ahora. Desmarcarla no le sube
 // el precio, y si Mollie no acepta el cambio no se marca nada.
 func TestMarcarEducativaRebajaElContratoVivo(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	m := l.conMollie()
 	admin := pimActor(t, l, "plataforma@id.test")

@@ -243,6 +243,13 @@ spec:
             - name: DEFAULT_QUOTA_GB
               value: {{ .Values.config.defaultQuotaGb | quote }}
             {{- end }}
+            # Auto-purga de papelera. El worker corre en TODAS las replicas: el
+            # DELETE es idempotente asi que no hace falta coordinarlas.
+            - name: TRASH_RETENTION
+              value: {{ .Values.config.trashRetention | quote }}
+            # Fase 2 de D7 (ADR 0091): omitir lo compartido en capturas nuevas.
+            - name: PRIVATE_STORAGE_SKIP_SHARED
+              value: {{ .Values.config.privateStorageSkipShared | default false | quote }}
             # DSN DIRECTO a la RDB (bypass del pooler) para estado de sesion:
             # LISTEN/NOTIFY y advisory locks de migraciones (platform/pkg/pg).
             # Opcional: sin PgBouncer (staging/dev) no existe y se usa DATABASE_URL.
@@ -302,6 +309,9 @@ spec:
                   key: secret-key
             - name: S3_LOCAL_TENANTS
               value: {{ $remote.localTenants | default "" | quote }}
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
             {{- end }}
           startupProbe:
             httpGet:

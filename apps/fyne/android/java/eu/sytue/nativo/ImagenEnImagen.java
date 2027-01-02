@@ -139,11 +139,12 @@ public final class ImagenEnImagen {
         }
         // Cerrar la ventana de la esquina (la X, o arrastrarla fuera) para la actividad sin
         // volver a primer plano: si al pausarse estaba en la esquina y ahora se para, se cerró.
+        final Activity objetivo = a;
         a.getApplication().registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
-            @Override public void onActivityPaused(Activity x) { enEsquina = activa(x); }
-            @Override public void onActivityResumed(Activity x) { enEsquina = false; }
+            @Override public void onActivityPaused(Activity x) { if (x == objetivo) { enEsquina = activa(x); } }
+            @Override public void onActivityResumed(Activity x) { if (x == objetivo) { enEsquina = false; } }
             @Override public void onActivityStopped(Activity x) {
-                if (enEsquina) {
+                if (x == objetivo && enEsquina) {
                     enEsquina = false;
                     suceso(CERRADA);
                 }

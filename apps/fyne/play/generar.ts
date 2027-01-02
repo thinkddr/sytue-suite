@@ -31,7 +31,8 @@ const distintos: string[] = [];
 // Todo lo que este generador escribe pasa por aquí: en `--comprobar`, compara.
 const writeFileSync = (f: string, contenido: string) => {
   if (!COMPROBAR) return escribirEnDisco(f, contenido);
-  if (!existsSync(f) || readFileSync(f, "utf8") !== contenido) distintos.push(f);
+  if (!existsSync(f) || readFileSync(f, "utf8") !== contenido)
+    distintos.push(f);
 };
 const quitar = (f: string) => {
   if (!COMPROBAR) return rmSync(f, { force: true });
@@ -98,7 +99,151 @@ const APPLE: Record<string, string> = {
   sv: "sv",
 };
 const APPSTORE = join(AQUI, "../appstore");
+const WINDOWS = join(AQUI, "../windows");
+const LINUX_METAINFO = join(AQUI, "../linux/metainfo");
 const NUCLEO = join(AQUI, "../../nucleo/i18n/locales");
+
+// Las siete apps publicadas en las tiendas de escritorio (Apple, Microsoft Store/WinGet,
+// Flathub y Snap): las de cmd/ que no van contenidas dentro de otra por `conjunto_apple`.
+const APPS_TIENDA_ESCRITORIO = [
+  "calendar",
+  "drive",
+  "hub",
+  "mail",
+  "notes",
+  "photos",
+  "rooms",
+] as const;
+
+const LINUX_CATEGORIAS: Record<string, string[]> = {
+  hub: ["Office", "Network"],
+  mail: ["Network", "Email", "Office"],
+  calendar: ["Office", "Calendar"],
+  notes: ["Office", "Utility"],
+  drive: ["Network", "FileTransfer", "Utility"],
+  photos: ["Graphics", "Photography", "Viewer"],
+  rooms: ["Network", "Chat", "VideoConference"],
+};
+
+const LINUX_BRANDING: Record<string, { light: string; dark: string }> = {
+  hub: { light: "#eef2ff", dark: "#1e293b" },
+  mail: { light: "#e0f2fe", dark: "#0c4a6e" },
+  calendar: { light: "#fef3c7", dark: "#78350f" },
+  notes: { light: "#fef9c3", dark: "#713f12" },
+  drive: { light: "#dcfce7", dark: "#14532d" },
+  photos: { light: "#fce7f3", dark: "#831843" },
+  rooms: { light: "#ede9fe", dark: "#4c1d95" },
+};
+
+const LINUX_OARS: Record<string, Record<string, string>> = {
+  hub: {
+    "social-chat": "intense",
+    "social-audio": "intense",
+    "social-info": "moderate",
+  },
+  mail: {
+    "social-chat": "moderate",
+  },
+  rooms: {
+    "social-chat": "intense",
+    "social-audio": "intense",
+    "social-info": "moderate",
+  },
+};
+
+const appIdDe = (app: string) =>
+  /^\s*ID\s*=\s*"([^"]+)"/m.exec(
+    readFileSync(join(AQUI, `../cmd/${app}/FyneApp.toml`), "utf8"),
+  )![1];
+
+const xmlEsc = (s: string) =>
+  s
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+
+const sinPuntoFinal = (s: string) => s.trim().replace(/[.。]+$/, "");
+
+type PartesDescripcion = {
+  intro: string[];
+  puntos: string[];
+  cierre: string[];
+};
+
+const partirDescripcion = (texto: string): PartesDescripcion => {
+  const intro: string[] = [];
+  const puntos: string[] = [];
+  const cierre: string[] = [];
+  let vioPuntos = false;
+  for (const cruda of texto.split("\n")) {
+    const l = cruda.trim();
+    if (!l) continue;
+    if (l.startsWith("• ")) {
+      vioPuntos = true;
+      puntos.push(l.slice(2).trim());
+    } else if (!vioPuntos) {
+      intro.push(l);
+    } else {
+      cierre.push(l);
+    }
+  }
+  return { intro, puntos, cierre };
+};
+
+// AppStream 1.0 localiza cada <p> y cada <li> dentro de un único <ul> (sin repetir
+// <ul> por idioma ni poner xml:lang en <description> ni en <ul>).
+const descripcionAppStreamXML = (
+  trs: Record<string, TraduccionEscritorio>,
+  idiomas: string[],
+): string[] => {
+  const base = partirDescripcion(trs.en.larga);
+  const porIdioma = new Map<string, PartesDescripcion>();
+  for (const id of idiomas) {
+    if (id !== "en") porIdioma.set(id, partirDescripcion(trs[id].larga));
+  }
+  const lineas: string[] = ["  <description>"];
+  for (let i = 0; i < base.intro.length; i++) {
+    lineas.push(`    <p>${xmlEsc(base.intro[i])}</p>`);
+    for (const [id, p] of porIdioma) {
+      if (p.intro[i]) {
+        lineas.push(`    <p xml:lang="${id}">${xmlEsc(p.intro[i])}</p>`);
+      }
+    }
+  }
+  if (base.puntos.length > 0) {
+    lineas.push("    <ul>");
+    for (let i = 0; i < base.puntos.length; i++) {
+      lineas.push(`      <li>${xmlEsc(base.puntos[i])}</li>`);
+      for (const [id, p] of porIdioma) {
+        if (p.puntos.length === base.puntos.length && p.puntos[i]) {
+          lineas.push(`      <li xml:lang="${id}">${xmlEsc(p.puntos[i])}</li>`);
+        }
+      }
+    }
+    lineas.push("    </ul>");
+  }
+  for (let i = 0; i < base.cierre.length; i++) {
+    lineas.push(`    <p>${xmlEsc(base.cierre[i])}</p>`);
+    for (const [id, p] of porIdioma) {
+      if (p.cierre.length === base.cierre.length && p.cierre[i]) {
+        lineas.push(`    <p xml:lang="${id}">${xmlEsc(p.cierre[i])}</p>`);
+      }
+    }
+  }
+  lineas.push("  </description>");
+  return lineas;
+};
+
+type TraduccionEscritorio = {
+  corta: string;
+  larga: string;
+};
+const escritorioTraducciones: Record<
+  string,
+  Record<string, TraduccionEscritorio>
+> = {};
+for (const app of APPS_TIENDA_ESCRITORIO) escritorioTraducciones[app] = {};
 
 /** El nombre de cada servicio en el catálogo común (`LINKED_SERVICE_LABEL` de la web). */
 const SERVICIO: Record<string, string> = {
@@ -121,11 +266,11 @@ const SIGLAS: Record<string, string[]> = {
   calendar: ["CalDAV", "ICS"],
   contacts: ["CardDAV", "CSV", "vCard"],
   notes: ["notes", "HTML", "PDF"],
-  photos: ["EXIF", "album"],
+  photos: ["EXIF", "album", "editor", "LUT"],
   rooms: ["chat", "video", "meeting"],
   cast: ["video", "live", "streaming"],
   erp: ["ERP", "invoicing", "accounting"],
-  bases: ["database", "CSV", "JSON"],
+  bases: ["database", "SQL", "CSV", "JSON"],
 };
 
 // `corta`: candidatas por orden; vale la primera que quepa en los 80 de Play en ESE idioma.
@@ -150,58 +295,61 @@ const FICHAS: Record<string, Ficha> = {
   hub: {
     producto: "one",
     corta: ["product.one.blurb", "product.one.tagline"],
-    claves: [...pp("one", [2]), ...pf("one", 8, [4])],
+    claves: [...pp("one", [2]), ...pf("one", 11, [4])],
   },
   mail: {
     producto: "mail",
     corta: ["product.mail.tagline"],
-    claves: [...pp("mail"), ...pf("mail", 12, [12])],
+    claves: [...pp("mail"), ...pf("mail", 16, [16])],
   },
   drive: {
     producto: "drive",
     corta: ["product.drive.tagline"],
-    claves: [...pp("drive"), ...pf("drive", 10, [2, 9])],
+    claves: [...pp("drive"), ...pf("drive", 14, [2, 12])],
   },
+  // La lectura en voz alta (f10) es solo de la web en móviles.
   docus: {
     producto: "docs",
-    corta: ["product.docs.p1", "product.docs.standard"],
-    entrada: "product.docs.standard",
-    claves: [...pp("docs", [1, 2, 3]), ...pf("docs", 11)],
+    corta: ["product.docs.blurb", "product.docs.p1", "product.docs.standard"],
+    entrada: "product.docs.tagline",
+    claves: [...pp("docs"), ...pf("docs", 15, [10])],
   },
+  // f4 menciona el atajo de teclado Ctrl+Q (p1 ya cubre Análisis rápido).
   calcus: {
     producto: "sheets",
     corta: ["product.sheets.blurb", "product.sheets.tagline"],
-    entrada: "product.sheets.tagline",
-    claves: [...pp("sheets"), ...pf("sheets", 10)],
+    claves: [...pp("sheets"), ...pf("sheets", 14, [4])],
   },
+  // f6 menciona atajos de teclado L/D/E/G (p2 ya cubre vista de presentador, láser y lápiz).
   diapos: {
     producto: "slides",
     corta: ["product.slides.blurb", "product.slides.tagline"],
-    entrada: "product.slides.tagline",
-    claves: [...pp("slides"), ...pf("slides", 8)],
+    claves: [...pp("slides"), ...pf("slides", 13, [6])],
   },
-  // «en tu navegador» (tagline) y la lectura en voz alta (f10) son de la web.
+  // La lectura en voz alta (f13) es de la web.
   certipdf: {
     producto: "pdf",
     corta: ["product.pdf.blurb", "product.pdf.p1"],
-    claves: [...pp("pdf"), ...pf("pdf", 10, [10])],
+    claves: [...pp("pdf"), ...pf("pdf", 14, [13])],
   },
   calendar: {
     producto: "calendar",
     corta: ["product.calendar.tagline"],
-    claves: [...pp("calendar"), ...pf("calendar", 11)],
+    claves: [...pp("calendar"), ...pf("calendar", 14)],
   },
   contacts: {
     producto: "contacts",
     corta: ["product.contacts.tagline"],
-    claves: [...pp("contacts"), ...pf("contacts", 10)],
+    claves: [...pp("contacts"), ...pf("contacts", 13)],
   },
-  // p3 y f6: el cifrado ocurre «en tu navegador»; en la app es en la app, y la clave no lo dice.
   notes: {
     producto: "notes",
     corta: ["product.notes.tagline"],
-    claves: [...pp("notes", [3]), ...pf("notes", 12, [6])],
+    claves: [...pp("notes"), ...pf("notes", 16)],
   },
+  // Las 20 claves f1..f20 juntas superan los 4000 caracteres de Play/App Store en idiomas
+  // largos (lituano, griego, francés): p1 y p4 cubren cronología, álbumes, motor por receta
+  // e historial ramificado/instantáneas, y f3,f5,f7..f18 detallan todo el editor.
   photos: {
     producto: "photos",
     corta: [
@@ -209,19 +357,19 @@ const FICHAS: Record<string, Ficha> = {
       "product.photos.blurb",
       "product.photos.p4",
     ],
-    claves: [...pp("photos"), ...pf("photos", 12, [3, 5])],
+    claves: [...pp("photos"), ...pf("photos", 20, [1, 2, 4, 6, 19, 20])],
   },
-  // Sin Ctrl+G (f13). El adaptador de contenido cifrado no implementa búsqueda
-  // (p4/f11), programados (f5) ni comandos remotos/votos de tarjetas (f6). f7
+  // Sin Ctrl+G (f15). El adaptador de contenido cifrado no implementa búsqueda
+  // (p4/f13), programados (f6) ni comandos remotos/votos de tarjetas (f7). f8
   // promete pantalla y grabación en todos los destinos: iOS no tiene ReplayKit
   // y una llamada cifrada no admite la grabación del servidor. p2 cubre la llamada.
   rooms: {
     producto: "rooms",
     corta: ["product.rooms.tagline", "product.rooms.blurb", "product.rooms.p1"],
-    claves: [...pp("rooms", [4]), ...pf("rooms", 13, [5, 6, 7, 11, 13])],
+    claves: [...pp("rooms", [4]), ...pf("rooms", 16, [6, 7, 8, 13, 15])],
   },
   // En el teléfono se ve la versión WebM de 720p, no el HLS adaptativo que elige el
-  // navegador (f2), y el reproductor incrustable con oEmbed es de la web (f9; ADR 0061:
+  // navegador (f3), y el reproductor incrustable con oEmbed es de la web (f12; ADR 0061:
   // «la única excepción es el incrustado»).
   cast: {
     producto: "cast",
@@ -231,16 +379,16 @@ const FICHAS: Record<string, Ficha> = {
       "product.cast.p1",
       "product.cast.p2",
     ],
-    claves: [...pp("cast"), ...pf("cast", 11, [2, 9])],
+    claves: [...pp("cast"), ...pf("cast", 14, [3, 12])],
   },
   erp: {
     producto: "erp",
     corta: ["product.erp.tagline", "product.erp.blurb"],
-    entrada: "product.erp.blurb",
-    claves: [...pp("erp"), ...pf("erp", 10)],
+    claves: [...pp("erp"), ...pf("erp", 14)],
   },
-  // f3 habla del teclado y del lector de pantalla de la web; f5, de importar un CSV, y
-  // f6, del registro de cambios: la app exporta pero no importa, y no enseña el registro.
+  // En nativo todavía son solo web el editor de informes 16:9 (p1, f3, f4), el asistente de
+  // orígenes externos (p2, f5), los formularios públicos y scripts (p3, f7), los atajos de
+  // rejilla de teclado (f8) y la creación de tabla nueva desde CSV (f11).
   bases: {
     producto: "bases",
     corta: [
@@ -250,8 +398,7 @@ const FICHAS: Record<string, Ficha> = {
       "product.bases.p3",
       "product.bases.p2",
     ],
-    entrada: "product.bases.tagline",
-    claves: [...pp("bases"), ...pf("bases", 6, [3, 5, 6])],
+    claves: [...pp("bases", [1, 2, 3]), ...pf("bases", 12, [3, 4, 5, 7, 8, 11])],
   },
 };
 
@@ -319,19 +466,28 @@ for (const [suite, play] of Object.entries(IDIOMAS)) {
       : [`product.${f.producto}.tagline`, `product.${f.producto}.blurb`]
           .map(t)
           .find((v) => v !== corta)!;
-    const larga = [
+    let larga = [
       entrada,
       "",
       ...f.claves.map((k) => `• ${t(k)}`),
       "",
       t(CIERRE),
     ].join("\n");
-    writeFileSync(join(dir, "title.txt"), nombre(app) + "\n");
+    const apple = APPLE[suite];
+    const propios = TEXTOS_PROPIOS_APPLE.has(app);
+    if (propios && apple) {
+      const fHub = join(APPSTORE, app, apple, "description.txt");
+      if (existsSync(fHub)) larga = readFileSync(fHub, "utf8").trim();
+    }
+    if ([...larga].length > 4000)
+      throw new Error(
+        `${suite}/${app}: la descripción larga supera los 4000 caracteres (${[...larga].length})`,
+      );
+    writeFileSync(join(dir, "title.txt"), nombreApple(app) + "\n");
     writeFileSync(join(dir, "short_description.txt"), corta + "\n");
     writeFileSync(join(dir, "full_description.txt"), larga + "\n");
 
     // ---- App Store: los mismos textos, con sus nombres y sus límites.
-    const apple = APPLE[suite];
     if (!apple) continue;
     const dirA = join(APPSTORE, app, apple);
     crearDirectorio(dirA);
@@ -343,7 +499,6 @@ for (const [suite, play] of Object.entries(IDIOMAS)) {
     const servicio = nucleo[SERVICIO[app] ?? ""]?.trim();
     const sub = [breve, corta, servicio].find((v) => v && [...v].length <= 30);
     const fsub = join(dirA, "subtitle.txt");
-    const propios = TEXTOS_PROPIOS_APPLE.has(app);
     if (propios) {
       // A mano: ver «SYTUE ONE EN LAS TIENDAS DE APPLE», arriba.
     } else if (sub) writeFileSync(fsub, sub.replace(/\.$/, "") + "\n");
@@ -364,6 +519,155 @@ for (const [suite, play] of Object.entries(IDIOMAS)) {
     if (!propios) writeFileSync(join(dirA, "description.txt"), larga + "\n");
     writeFileSync(join(dirA, "keywords.txt"), claves.join(",") + "\n");
   }
+}
+
+// ---- Tiendas de escritorio (Windows Store/WinGet y Linux Flathub/Snap AppStream)
+// Las siete apps de `APPS_TIENDA_ESCRITORIO` reutilizan exactamente el mismo catálogo
+// de 24 idiomas (y, para Sytue One, la descripción de conjunto de `appstore/hub/`).
+for (const [suite, play] of Object.entries(IDIOMAS)) {
+  const mod = await import(join(WWW, `${suite}.ts`));
+  const cat = Object.values(mod)[0] as Record<string, string>;
+  const t = (k: string) => cat[k]!.trim();
+  const nucleo: Record<string, string> = JSON.parse(
+    readFileSync(join(NUCLEO, `${suite}.json`), "utf8"),
+  );
+  for (const app of APPS_TIENDA_ESCRITORIO) {
+    const f = FICHAS[app];
+    const corta = f.corta.map(t).find((v) => [...v].length <= 80)!;
+    const entrada = f.entrada
+      ? t(f.entrada)
+      : [`product.${f.producto}.tagline`, `product.${f.producto}.blurb`]
+          .map(t)
+          .find((v) => v !== corta)!;
+    let larga = [
+      entrada,
+      "",
+      ...f.claves.map((k) => `• ${t(k)}`),
+      "",
+      t(CIERRE),
+    ].join("\n");
+    const appleLoc = APPLE[suite];
+    if (TEXTOS_PROPIOS_APPLE.has(app) && appleLoc) {
+      const fHub = join(APPSTORE, app, appleLoc, "description.txt");
+      if (existsSync(fHub)) larga = readFileSync(fHub, "utf8").trim();
+    }
+    escritorioTraducciones[app][suite] = { corta, larga };
+
+    const dirW = join(WINDOWS, app, play);
+    crearDirectorio(dirW);
+    const breve = nucleo[`app.${f.producto}.description`]?.trim() ?? "";
+    const delNombre = nombreApple(app).toLowerCase().split(/\s+/);
+    const etiquetas: string[] = [];
+    for (const c of [...SIGLAS[app], ...breve.split(/[^\p{L}\p{N}]+/u)]) {
+      const ya = etiquetas.some((x) => x.toLowerCase() === c.toLowerCase());
+      if ([...c].length < 3 && !SIGLAS[app].includes(c)) continue;
+      if (ya || delNombre.includes(c.toLowerCase())) continue;
+      if (etiquetas.length >= 7) break;
+      etiquetas.push(c);
+    }
+    writeFileSync(join(dirW, "title.txt"), nombreApple(app) + "\n");
+    writeFileSync(join(dirW, "short_description.txt"), corta + "\n");
+    writeFileSync(join(dirW, "description.txt"), larga + "\n");
+    writeFileSync(join(dirW, "keywords.txt"), etiquetas.join("\n") + "\n");
+  }
+}
+
+crearDirectorio(LINUX_METAINFO);
+for (const app of APPS_TIENDA_ESCRITORIO) {
+  const appid = appIdDe(app);
+  const titulo = nombreApple(app);
+  const trs = escritorioTraducciones[app];
+  const en = trs.en;
+  const colores = LINUX_BRANDING[app];
+  const oars = LINUX_OARS[app] ?? {};
+  const capturasDir = join(APPSTORE, app, "capturas");
+  const capturasMac = [1, 2, 3, 4]
+    .map((n) => `mac-${n}.png`)
+    .filter((n) => existsSync(join(capturasDir, n)));
+  const lineas: string[] = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    "<!-- SPDX-License-Identifier: CC0-1.0 -->",
+    "<!-- Generado por apps/fyne/play/generar.ts; no editar a mano. -->",
+    '<component type="desktop-application">',
+    `  <id>${appid}</id>`,
+    "  <metadata_license>CC0-1.0</metadata_license>",
+    "  <project_license>Apache-2.0</project_license>",
+    '  <developer id="eu.sytue">',
+    "    <name>Sytue Projects, S.L.</name>",
+    "  </developer>",
+    `  <name>${xmlEsc(titulo)}</name>`,
+    `  <summary>${xmlEsc(sinPuntoFinal(en.corta))}</summary>`,
+  ];
+  for (const suite of Object.keys(IDIOMAS)) {
+    if (suite === "en") continue;
+    lineas.push(
+      `  <summary xml:lang="${suite}">${xmlEsc(sinPuntoFinal(trs[suite].corta))}</summary>`,
+    );
+  }
+  lineas.push(...descripcionAppStreamXML(trs, Object.keys(IDIOMAS)));
+  lineas.push(`  <launchable type="desktop-id">${appid}.desktop</launchable>`);
+  lineas.push("  <branding>");
+  lineas.push(
+    `    <color type="primary" scheme_preference="light">${colores.light}</color>`,
+  );
+  lineas.push(
+    `    <color type="primary" scheme_preference="dark">${colores.dark}</color>`,
+  );
+  lineas.push("  </branding>");
+  lineas.push("  <categories>");
+  for (const c of LINUX_CATEGORIAS[app])
+    lineas.push(`    <category>${c}</category>`);
+  lineas.push("  </categories>");
+  lineas.push("  <keywords>");
+  for (const k of ["Sytue", ...SIGLAS[app]])
+    lineas.push(`    <keyword>${xmlEsc(k)}</keyword>`);
+  lineas.push("  </keywords>");
+  lineas.push('  <url type="homepage">https://sytue.eu</url>');
+  lineas.push('  <url type="help">https://sytue.eu</url>');
+  lineas.push(
+    '  <url type="bugtracker">https://github.com/thinkddr/sytue-suite/issues</url>',
+  );
+  lineas.push(
+    '  <url type="vcs-browser">https://github.com/thinkddr/sytue-suite</url>',
+  );
+  if (Object.keys(oars).length === 0) {
+    lineas.push('  <content_rating type="oars-1.1" />');
+  } else {
+    lineas.push('  <content_rating type="oars-1.1">');
+    for (const [clave, valor] of Object.entries(oars)) {
+      lineas.push(
+        `    <content_attribute id="${clave}">${valor}</content_attribute>`,
+      );
+    }
+    lineas.push("  </content_rating>");
+  }
+  lineas.push("  <supports>");
+  lineas.push("    <control>pointing</control>");
+  lineas.push("    <control>keyboard</control>");
+  lineas.push("    <control>touch</control>");
+  lineas.push("  </supports>");
+  lineas.push("  <requires>");
+  lineas.push('    <display_length compare="ge">360</display_length>');
+  lineas.push("  </requires>");
+  lineas.push("  <screenshots>");
+  capturasMac.forEach((fichero, idx) => {
+    const attr = idx === 0 ? ' type="default"' : "";
+    lineas.push(`    <screenshot${attr}>`);
+    lineas.push(`      <caption>${xmlEsc(titulo)}</caption>`);
+    lineas.push(
+      `      <image>https://github.com/thinkddr/sytue-suite/raw/main/apps/fyne/appstore/${app}/capturas/${fichero}</image>`,
+    );
+    lineas.push("    </screenshot>");
+  });
+  lineas.push("  </screenshots>");
+  lineas.push("  <releases>");
+  lineas.push('    <release version="4.3.0" date="2026-12-27" />');
+  lineas.push("  </releases>");
+  lineas.push("</component>");
+  writeFileSync(
+    join(LINUX_METAINFO, `${appid}.metainfo.xml`),
+    lineas.join("\n") + "\n",
+  );
 }
 
 // ------------------------------------------------------------ Seguridad de los datos
@@ -559,7 +863,32 @@ const csv = (celdas: string[]) =>
     .map((c) => (/[",\n]/.test(c) ? `"${c.replaceAll('"', '""')}"` : c))
     .join(",");
 for (const app of Object.keys(FICHAS)) {
-  const datos = { ...CUENTA, ...DATOS[app] };
+  const datos: Record<string, Dato> = { ...CUENTA, ...DATOS[app] };
+  // En Android, igual que en Apple, Sytue One y Sytue Mail integran sus secciones
+  // (`conjunto_apple`), así que su «Seguridad de los datos» en Google Play suma lo que
+  // recoge cada sección contenida.
+  for (const s of conjuntoApple(app)) {
+    const extra = DATOS[s];
+    if (!extra) throw new Error(`${app}: ${s} (conjunto_apple) no tiene datos`);
+    for (const [r, d] of Object.entries(extra)) {
+      const prev = datos[r];
+      if (!prev) {
+        datos[r] = {
+          ...(d.efimero ? { efimero: true } : {}),
+          opcional: true,
+          para: [...d.para],
+        };
+      } else {
+        const para = [...prev.para];
+        for (const p of d.para) if (!para.includes(p)) para.push(p);
+        datos[r] = {
+          ...(prev.efimero && d.efimero ? { efimero: true } : {}),
+          ...(prev.opcional ? { opcional: true } : {}),
+          para,
+        };
+      }
+    }
+  }
   const filas = [
     [
       "Question ID (machine readable)",
@@ -685,7 +1014,8 @@ for (const app of Object.keys(FICHAS)) {
   const fuentes = [
     datos,
     ...conjuntoApple(app).map((s) => {
-      if (!DATOS[s]) throw new Error(`${app}: ${s} (conjunto_apple) no tiene datos`);
+      if (!DATOS[s])
+        throw new Error(`${app}: ${s} (conjunto_apple) no tiene datos`);
       return DATOS[s];
     }),
   ];

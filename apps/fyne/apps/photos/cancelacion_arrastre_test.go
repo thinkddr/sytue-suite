@@ -19,7 +19,7 @@ func TestCancelarElRecorteRecuperaElMarcoAnterior(t *testing.T) {
 		l := NuevoLienzoEditor()
 		l.Recortando = true
 		l.Resize(fyne.NewSize(400, 300))
-		l.Poner(image.NewNRGBA(image.Rect(0, 0, 400, 300)), api.RecetaVacia(), FondoCrema)
+		l.Poner(image.NewNRGBA(image.Rect(0, 0, 400, 300)), image.Pt(400, 300), api.RecetaVacia(), FondoCrema)
 		anterior := Marco{X: 0.1, Y: 0.1, W: 0.5, H: 0.5}
 		if conMarco {
 			l.Marco = &anterior

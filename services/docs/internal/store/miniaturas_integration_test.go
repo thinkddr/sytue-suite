@@ -15,6 +15,7 @@ import (
 // La miniatura de la portada solo avanza, no mueve el documento en la lista y viaja en
 // ella; la de otra organización no se ve, y la de un documento en la papelera tampoco.
 func TestMiniaturaDePortada(t *testing.T) {
+	t.Parallel()
 	st := newStore(t)
 	ctx := tenantCtx("acme")
 	sujeto := domain.Subject{Sub: "user-ada", Tenant: "acme"}

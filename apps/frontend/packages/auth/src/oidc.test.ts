@@ -103,12 +103,6 @@ test('el color de la organización solo entra si tiene forma de nombre de color'
   expect(userFromClaims({ sub: 'u-6', org_color: 'x; Domain=evil' }).orgColor).toBeUndefined();
 });
 
-test('la forma de la organización entra por la misma puerta que el color', () => {
-  expect(userFromClaims({ sub: 'u-7', org_forma: 'carril' }).orgForma).toBe('carril');
-  expect(userFromClaims({ sub: 'u-8' }).orgForma).toBeUndefined();
-  expect(userFromClaims({ sub: 'u-9', org_forma: 'x; Domain=evil' }).orgForma).toBeUndefined();
-});
-
 test('userFromClaims lee la clase de organización, el plan y la cuota', () => {
   const personal = userFromClaims({
     sub: 'u-9',

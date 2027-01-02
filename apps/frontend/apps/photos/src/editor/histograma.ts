@@ -2,16 +2,88 @@
  * SPDX-License-Identifier: Apache-2.0
  * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  *
- * Cuánta luz hay en la foto (el histograma) y qué exposición y contraste le irían bien.
+ * Cuánto hay de cada tono en la foto (el histograma) y qué exposición y contraste le irían bien.
  * Todo se calcula aquí, con los píxeles de la vista previa: no sale nada a ningún sitio,
  * así que vale también para una foto cifrada y sin conexión.
  *
- * Fyne hace la MISMA cuenta en `apps/fyne/apps/photos/histograma.go`, con los mismos casos
- * en `testdata/histograma.json` y `testdata/ajuste-automatico.json`.
+ * Go hace la MISMA cuenta en `apps/nucleo/photos/visores/contar.go` y Fyne el ajuste en
+ * `apps/fyne/apps/photos/histograma.go`, con los mismos casos en los `testdata` de los dos.
  */
-import { luminancia } from './motor.js';
+import { luminancia } from './color.js';
+import type { Cobertura } from './nucleo.js';
+import type { Plano } from './plano.js';
+
+/** Los canales, en el orden en que se cuentan: el rojo, el verde, el azul y la luz. */
+export const LUZ = 3;
+type Canales = readonly [number[], number[], number[], number[]];
+
+/** Cuántos píxeles hay de cada tono en cada canal. */
+export interface Cuenta {
+  canales: Canales;
+  pixeles: number;
+}
+
+/** Cuenta los de una foto, o los de lo que coja `coge`. Los que no se ven no cuentan. */
+export function contar({ width: w, height: h, data }: Plano, coge?: Cobertura | null): Cuenta {
+  const canales = [0, 1, 2, LUZ].map(() => new Array<number>(256).fill(0)) as unknown as Canales;
+  let pixeles = 0;
+  for (let y = 0; y < h; y += 1) {
+    const suya = coge && Math.floor((y * coge.height) / h) * coge.width;
+    for (let x = 0; x < w; x += 1) {
+      const i = 4 * (y * w + x);
+      if (data[i + 3] === 0) continue;
+      if (coge && coge.data[suya! + Math.floor((x * coge.width) / w)]! < 128) continue;
+      const [r, g, b] = [data[i]!, data[i + 1]!, data[i + 2]!];
+      canales[0][r]! += 1;
+      canales[1][g]! += 1;
+      canales[2][b]! += 1;
+      // El peso de cada canal suma 1 con el error del coma flotante: sin la holgura, un gris
+      // de 60 exacto podría ser de 59.
+      canales[LUZ][Math.min(255, Math.floor(luminancia([r, g, b]) + 1e-9))]! += 1;
+      pixeles += 1;
+    }
+  }
+  return { canales, pixeles };
+}
+
+export interface Medidas {
+  media: number;
+  desviacion: number;
+  mediana: number;
+  minimo: number;
+  maximo: number;
+}
+
+/** Lo de un canal; de nada, ceros. */
+export function medir({ canales, pixeles }: Cuenta, canal: number): Medidas {
+  const tonos = canales[canal]!;
+  if (pixeles === 0) return { media: 0, desviacion: 0, mediana: 0, minimo: 0, maximo: 0 };
+  const sumar = (de: (v: number) => number) => tonos.reduce((s, n, v) => s + n * de(v), 0);
+  const media = sumar((v) => v) / pixeles;
+  let mediana = 0;
+  for (let van = tonos[0]!; 2 * van < pixeles; van += tonos[mediana]!) mediana += 1;
+  return {
+    media,
+    desviacion: Math.sqrt(Math.max(0, sumar((v) => v * v) / pixeles - media * media)),
+    mediana,
+    minimo: tonos.findIndex((n) => n > 0),
+    maximo: tonos.findLastIndex((n) => n > 0),
+  };
+}
+
+/** El tanto por ciento de los píxeles que llegan, como mucho, a ese tono. */
+export const hastaElTono = ({ canales, pixeles }: Cuenta, canal: number, tono: number): number =>
+  pixeles === 0
+    ? 0
+    : (100 * canales[canal]!.slice(0, tono + 1).reduce((a, b) => a + b, 0)) / pixeles;
 
 export const BARRAS = 64;
+
+/** Los tonos de cuatro en cuatro: así una foto pequeña no sale a dientes. */
+export const enBarras = (tonos: readonly number[]): number[] =>
+  Array.from({ length: BARRAS }, (_, i) =>
+    tonos.slice(4 * i, 4 * i + 4).reduce((a, b) => a + b, 0),
+  );
 
 export interface Histograma {
   /** 64 barras, de lo más oscuro a lo más claro: cuántos píxeles caen en cada una. */
@@ -21,16 +93,10 @@ export interface Histograma {
   luces: number;
 }
 
-export function histograma(rgba: ArrayLike<number>): Histograma {
-  const barras = new Array<number>(BARRAS).fill(0);
-  for (let i = 0; i + 3 < rgba.length; i += 4) {
-    const L = luminancia([rgba[i]!, rgba[i + 1]!, rgba[i + 2]!]);
-    // El peso de cada canal suma 1 con el error del coma flotante: sin la holgura, un gris
-    // de 60 exacto podría caer en la barra de al lado.
-    barras[Math.min(BARRAS - 1, Math.floor((L + 1e-9) / 4))]! += 1;
-  }
-  const total = barras.reduce((a, b) => a + b, 0);
-  const pct = (n: number) => (total === 0 ? 0 : Math.floor((n * 100) / total + 0.5));
+/** El de la luz. */
+export function histograma({ canales, pixeles }: Cuenta): Histograma {
+  const barras = enBarras(canales[LUZ]);
+  const pct = (n: number) => (pixeles === 0 ? 0 : Math.floor((n * 100) / pixeles + 0.5));
   return { barras, sombras: pct(barras[0]!), luces: pct(barras[BARRAS - 1]!) };
 }
 

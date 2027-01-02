@@ -19,6 +19,7 @@ import (
 // la verificación, no dispara el barrido y no para la fusión. Con historia de
 // soltar sí sale, porque eso es de alguien.
 func TestLoVacioQueRenaceEnElHubNoEsUnResto(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, hubdb.Migrations, hubdb.MigrationsDir)
 	ctx := t.Context()
 	admin := h.PoolSinRLS(t)

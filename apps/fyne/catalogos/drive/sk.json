@@ -257,7 +257,7 @@
     "other": "Presun sa nepodarilo dokončiť; {count} položiek už bolo presunutých."
   },
   "files.new": "Nový",
-  "files.new.bases": "Pohľad Sytue Bases",
+  "files.new.bases": "Pohľad Sytue Dashboards",
   "files.new.document": "Dokument",
   "files.new.folder": "Priečinok",
   "files.new.presentation": "Prezentácia",
@@ -894,6 +894,7 @@
   "trash.purgeBodyFolder": "Obsah „{name}“ a všetkého, čo je vo vnútri, sa vymaže zo serverov Sytue vrátane histórie verzií. Potom ho už nemožno získať späť, ani odtiaľto, ani cez podporu. Výmenou uvoľníte miesto, ktoré zaberal.",
   "trash.purgeDenied": "„{name}“ nemožno odstrániť",
   "trash.purgeFailed": "Odstránenie sa nepodarilo.",
+  "trash.purgeSourceRetained": "Server stále uchováva časť starej kópie (napríklad ak je zdieľaná alebo sa po zašifrovaní zmenila).",
   "trash.purgeTitle": "Odstrániť natrvalo?",
   "trash.purged": "„{name}“ bolo natrvalo odstránené.",
   "trash.restore": "Obnoviť",

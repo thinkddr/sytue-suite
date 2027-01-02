@@ -11,8 +11,9 @@
  */
 import { LOCALES } from '@sytue/i18n';
 import MarketingLayout from '../../layouts/MarketingLayout.astro';
-import { localeFromParam, localeParams, useT } from '../../i18n';
+import { localeFromParam, localeParams, localePath, useT } from '../../i18n';
 import { PUBLIC_REPO_URL } from '../../lib/repo';
+import { breadcrumbJsonLd } from '../../lib/seo';
 
 export const getStaticPaths = localeParams;
 
@@ -23,6 +24,13 @@ const proyectos = [
   { nombre: 'LiveKit', body: t('oss.livekit.body') },
   { nombre: 'PostgreSQL', body: t('oss.postgres.body') },
 ] as const;
+
+const jsonLd = [
+  breadcrumbJsonLd([
+    { name: 'Sytue One', url: localePath(locale, '/') },
+    { name: t('oss.title'), url: localePath(locale, '/open-source') },
+  ]),
+];
 ---
 
 <MarketingLayout
@@ -31,6 +39,7 @@ const proyectos = [
   title={t('meta.openSource.title')}
   description={t('meta.openSource.description')}
   alternates={LOCALES}
+  jsonLd={jsonLd}
 >
   <article class="mx-auto max-w-2xl px-6 py-16 md:py-20">
     <span class="sytue-overline text-primary-text">{t('legal.overline')}</span>

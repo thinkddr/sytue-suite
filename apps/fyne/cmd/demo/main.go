@@ -12,9 +12,8 @@
 // y ← y → pasan de una a otra; `SYTUE_SECCION=<sección>` lo abre en esa (`botones`,
 // `campos`, `dialogo`…; una que no existe lista las que hay). `SYTUE_TEMA` (`claro`,
 // `oscuro`, `traslucido`) elige el modo, como con `SYTUE_AROS`, y `SYTUE_COLOR`
-// (`petroleo`, `cobalto`) y `SYTUE_FORMA` (`marco`, `carril`) los otros dos ejes: los
-// mismos que el muestrario de la web (`packages/ui/test/muestrario.tsx`), para ponerlos
-// lado a lado.
+// (`petroleo`, `cobalto`) el color: los mismos ejes que el muestrario de la web
+// (`packages/ui/test/muestrario.tsx`), para ponerlos lado a lado.
 package main
 
 import (
@@ -52,9 +51,8 @@ func main() {
 	w.ShowAndRun()
 }
 
-// muestrario abre el muestrario de `ui` en la sección `seccion`, con el modo, el color y
-// la forma de `SYTUE_TEMA`, `SYTUE_COLOR` y `SYTUE_FORMA`; ← y → cambian de sección. El
-// diálogo y el menú se abren cuando la ventana ya está puesta, porque cuelgan del lienzo.
+// muestrario abre el muestrario de `ui` en la sección `seccion`, con el modo y el color
+// de `SYTUE_TEMA` y `SYTUE_COLOR`; ← y → cambian de sección. El diálogo y el menú se abren cuando la ventana ya está puesta, porque cuelgan del lienzo.
 func muestrario(a fyne.App, seccion string) int {
 	claves := pantalla.Secciones()
 	i := slices.Index(claves, seccion)
@@ -62,7 +60,7 @@ func muestrario(a fyne.App, seccion string) int {
 		fmt.Fprintf(os.Stderr, "no hay sección %q; las secciones son: %s\n", seccion, strings.Join(claves, ", "))
 		return 2
 	}
-	comb := pantalla.Combinacion{Color: os.Getenv("SYTUE_COLOR"), Modo: os.Getenv("SYTUE_TEMA"), Forma: os.Getenv("SYTUE_FORMA")}
+	comb := pantalla.Combinacion{Color: os.Getenv("SYTUE_COLOR"), Modo: os.Getenv("SYTUE_TEMA")}
 	v := comb.Aplicar()
 	defer pantalla.IdiomaDelMuestrario()()
 	w := a.NewWindow("")

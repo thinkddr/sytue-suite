@@ -9,6 +9,7 @@ import (
 	"fyne.io/fyne/v2"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
+	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
@@ -76,6 +77,7 @@ func (r *lectorRenderer) montarHilo(c Conversacion) {
 		}
 	} else {
 		r.tocado, r.medioVisto, r.ancla = false, false, anclaHilo{}
+		r.x.verDestino("") // el enlace que lo decía era del que se va
 	}
 	r.hiloID, r.nHilo, r.todas = c.HiloID, len(c.Mensajes), nil
 	leidos := make([]bool, 0, len(c.Mensajes))
@@ -101,6 +103,9 @@ func (r *lectorRenderer) montarHilo(c Conversacion) {
 			r.ocultos[t.Mensaje.ID] = !t.Expandida
 		}
 	}
+	if len(c.Mensajes) > 0 {
+		r.rapida.poner(c.HiloID, c.Mensajes[0])
+	}
 	r.ponerPila()
 	if !r.tocado {
 		r.desplaza.ScrollToTop()
@@ -120,7 +125,11 @@ func (r *lectorRenderer) ponerPila() {
 			cuantos++
 		}
 	}
-	for _, t := range r.todas {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	for i, t := range r.todas {
+		if i > 0 && (!r.ocultos[t.Mensaje.ID] || r.medio == nil) {
+			r.pila.Add(nuevoConector(v))
+		}
 		if !r.ocultos[t.Mensaje.ID] {
 			r.pila.Add(t)
 			continue
@@ -134,6 +143,9 @@ func (r *lectorRenderer) ponerPila() {
 			r.medio.IconoDetras, r.medio.TamIcono = iconos.ChevronAbajo, TallaGlifoLector
 			r.pila.Add(r.medio)
 		}
+	}
+	if r.x.hayRapida() {
+		r.pila.Add(r.rapida)
 	}
 }
 
@@ -157,6 +169,26 @@ func (r *lectorRenderer) dondeVoy() anclaHilo {
 	return anclaHilo{}
 }
 
+// traer desplaza lo justo para que se vea lo que ha cogido el foco dentro de una tarjeta: su
+// cabecera o un enlace, que empiezan en `desde` y ocupan `mide`.
+func (r *lectorRenderer) traer(t *TarjetaMensaje, desde, mide float32) {
+	arriba, alto := t.Position().Y+desde, r.desplaza.Size().Height
+	y := r.desplaza.Offset.Y
+	switch {
+	case arriba < y || mide > alto-2*aireDestino:
+		y = arriba - aireDestino
+	case arriba+mide > y+alto:
+		y = arriba + mide - alto + aireDestino
+	default:
+		return
+	}
+	r.tocado = true // desde aquí, el hilo ya no se coloca solo
+	r.desplaza.ScrollToOffset(fyne.NewPos(0, max(y, 0)))
+}
+
+// aireDestino es el aire que `ponerArriba` deja encima del mensaje por el que se abre.
+const aireDestino float32 = 8
+
 // colocarDestino desplaza el hilo a donde toca: al ancla, una vez, o al mensaje por el que se
 // abre mientras la persona no se haya movido, porque al llegar el cuerpo de los de encima
 // este baja.
@@ -167,7 +199,10 @@ func (r *lectorRenderer) colocarDestino() {
 		if r.tocado || r.destino == "" {
 			return
 		}
-		a = anclaHilo{r.destino, -r.hilo.hueco}
+		a = anclaHilo{r.destino, -aireDestino}
+		if !r.hilo.plana {
+			a.resto -= altoConector // `ponerArriba` mide desde el conector del mensaje
+		}
 		if r.destino == r.todas[0].Mensaje.ID {
 			a.resto = -r.desplaza.Content.MinSize().Height // el primero: arriba del todo
 		}

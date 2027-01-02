@@ -100,6 +100,9 @@ type estadoCifradas struct {
 	// cargando: abriendo el Drive de la bóveda o leyendo su índice.
 	cargando bool
 	fallo    string
+	// enFusion: `fallo` es que la organización se está fusionando. No es de las fotos, así
+	// que se dice sin rojo.
+	enFusion bool
 	galeria  *galeriacifrada.Galeria
 	drive    *api.Drive
 	indice   galeriacifrada.Indice
@@ -314,7 +317,7 @@ func (a *App) cargarCifradas(abrir bool) {
 		}
 		var leido estadoCifradas
 		if err == nil {
-			leido, err = leerCifradas(c, drive)
+			leido, err = leerCifradas(c, drive, a.EnPausa)
 		}
 		fyne.Do(func() {
 			if vida.Err() != nil {
@@ -357,7 +360,7 @@ func (a *App) recibirCifradas(leido estadoCifradas, err error, abrir bool, antes
 		if clave == "" {
 			clave = "gallery.encrypted.failed"
 		}
-		a.cif.fallo = a.v.Traduce(clave)
+		a.cif.fallo, a.cif.enFusion = a.v.Traduce(clave), clave == claveFusion
 	}
 	a.minisCif.poner(a.cif.galeria, a.cif.indice)
 	// La miniatura de lo que cambió (otra versión, una que faltaba) se vuelve a pedir, y la
@@ -391,24 +394,25 @@ func sumasCifradas(indice galeriacifrada.Indice) map[string]string {
 }
 
 // leerCifradas lee el índice y rehace unas pocas entradas pendientes. Las miniaturas
-// se descifran después, las que se vayan a ver.
-func leerCifradas(ctx context.Context, drive *api.Drive) (estadoCifradas, error) {
+// se descifran después, las que se vayan a ver. `pausa` es App.EnPausa.
+func leerCifradas(ctx context.Context, drive *api.Drive, pausa func() bool) (estadoCifradas, error) {
 	g := galeriacifrada.Nueva(drive, nil)
 	indice, err := g.Leer(ctx)
 	if err != nil {
 		return estadoCifradas{}, err
 	}
-	indice = reconstruirPendientes(ctx, g, indice)
+	indice = reconstruirPendientes(ctx, g, indice, pausa)
 	return estadoCifradas{galeria: g, drive: drive, indice: indice}, nil
 }
 
 // reconstruirPendientes rehace unas pocas entradas que faltan o son de otro contenido
 // y vuelve a leer el índice si cambió algo. Lo que no se rehace sigue saliendo con lo
-// que dice Drive: nunca se pierde nada.
-func reconstruirPendientes(ctx context.Context, g *galeriacifrada.Galeria, indice galeriacifrada.Indice) galeriacifrada.Indice {
+// que dice Drive: nunca se pierde nada. Cada una baja y descomprime la foto entera, así que
+// con `pausa` (la app fuera de la pantalla en iOS) se deja para la siguiente lectura.
+func reconstruirPendientes(ctx context.Context, g *galeriacifrada.Galeria, indice galeriacifrada.Indice, pausa func() bool) galeriacifrada.Indice {
 	hechas := 0
 	for _, f := range indice.Fotos {
-		if hechas >= reconstruirPorVez || ctx.Err() != nil {
+		if hechas >= reconstruirPorVez || ctx.Err() != nil || pausa() {
 			break
 		}
 		if f.Pendiente && g.Reconstruir(ctx, f.Fichero) == nil {
@@ -530,6 +534,7 @@ func (a *App) datosCifradas() DatosCifradas {
 		Cerrada:  a.cif.cerrada,
 		Cargando: a.cif.cargando,
 		Fallo:    a.cif.fallo,
+		EnFusion: a.cif.enFusion,
 		Vacia:    a.cif.galeria != nil && len(a.cif.indice.Fotos) == 0,
 		AlAbrir: func() {
 			// Ya pedido, el botón se va y la sección dice «Descifrando…» mientras abre.
@@ -550,8 +555,10 @@ type DatosCifradas struct {
 	Cerrada bool
 	// Cargando: abriéndolo o leyendo el índice («Descifrando…»).
 	Cargando bool
-	// Fallo es por qué no se abrió o no se leyó.
-	Fallo string
+	// Fallo es por qué no se abrió o no se leyó; EnFusion, que basta con esperar a que
+	// acabe la fusión de la organización.
+	Fallo    string
+	EnFusion bool
 	// Vacia: el índice se leyó y no hay ninguna foto.
 	Vacia bool
 	// SinNota es que la nota de lo que no las incluye ya se cerró en este dispositivo;
@@ -608,7 +615,11 @@ func bloquesCifradas(v Vista, titulo string, d DatosCifradas, extra fyne.CanvasO
 	case d.Cargando:
 		estado = ParrafoEn(v.Traduce("gallery.encrypted.opening"), tema.TextoSM, ui.Normal, "text-muted", v.Variante)
 	case d.Fallo != "":
-		estado = ui.NuevoParrafo(d.Fallo, tema.TextoSM, ui.Normal, "danger-text", v.Variante)
+		tinta := "danger-text"
+		if d.EnFusion {
+			tinta = "text-muted"
+		}
+		estado = ui.NuevoParrafo(d.Fallo, tema.TextoSM, ui.Normal, tinta, v.Variante)
 	case d.Cerrada:
 	case d.Vacia:
 		vacio := ui.NuevoVacio(v.Traduce("gallery.encrypted.empty"), "")
@@ -654,13 +665,27 @@ func (a *App) escribirCifrada(escribir func(context.Context, *galeriacifrada.Gal
 				return
 			}
 			if err != nil {
-				a.avisar(ui.AvisoPeligro, a.v.Traduce("gallery.encrypted.actionFailed"), "")
+				a.avisarFalloCifrado(err)
 			} else if f.Fichero.ID != "" {
 				a.cambiarLista(func() { a.cambiarCifrada(f) })
 			}
 			a.pintar()
 		})
 	})
+}
+
+// claveFusion es lo que se dice, como la puerta de la bóveda, mientras la organización se
+// está fusionando y nada se puede escribir.
+const claveFusion = "vault.releaseMerging"
+
+// avisarFalloCifrado dice que no se pudo escribir en la bóveda; en plena fusión, que hay
+// que esperar, sin tono de error (el `avisoDeFallo` de la web).
+func (a *App) avisarFalloCifrado(err error) {
+	if errors.Is(err, api.ErrFusionEnCurso) {
+		a.avisar(ui.AvisoInfo, a.v.Traduce(claveFusion), "")
+		return
+	}
+	a.avisar(ui.AvisoPeligro, a.v.Traduce("gallery.encrypted.actionFailed"), "")
 }
 
 // favoritaCifrada marca o desmarca una foto cifrada, solo en la bóveda.
@@ -719,7 +744,7 @@ func (a *App) albumCifradoCreado(album galeriacifrada.Album, foto galeriacifrada
 		}
 	}
 	if err != nil {
-		a.avisar(ui.AvisoPeligro, a.v.Traduce("gallery.encrypted.actionFailed"), "")
+		a.avisarFalloCifrado(err)
 	} else {
 		if foto.Fichero.ID != "" {
 			a.cambiarCifrada(foto)
@@ -761,7 +786,7 @@ func (a *App) escribirAlbumCifrado(escribir func(context.Context, *galeriacifrad
 				return
 			}
 			if err != nil {
-				a.avisar(ui.AvisoPeligro, a.v.Traduce("gallery.encrypted.actionFailed"), "")
+				a.avisarFalloCifrado(err)
 			} else {
 				listo()
 			}
@@ -893,7 +918,11 @@ func SeccionAlbumesCifrados(v Vista, d DatosAlbumesCifrados) fyne.CanvasObject {
 			bloques = append(bloques, ui.Bloque{Obj: filaDeBusqueda(v, d.Buscador, selectorOrdenFotos(v, d.Orden, d.AlOrdenar)), Margen: tema.Espacio(3)})
 		}
 		if d.Teselas.EnSeleccion {
-			bloques = append(bloques, ui.Bloque{Obj: barraSeleccion(v, d.Teselas), Margen: tema.Espacio(3)})
+			barra := barraSeleccion(v, d.Teselas)
+			if d.Teselas.AlBarra != nil {
+				d.Teselas.AlBarra(barra)
+			}
+			bloques = append(bloques, ui.Bloque{Obj: barra, Margen: tema.Espacio(3)})
 		}
 		switch {
 		case len(d.Fotos) == 0 && d.Buscado != "" && d.Todas > 0:
@@ -1004,6 +1033,7 @@ func (a *App) seccionAlbumesCifrados(texto string) fyne.CanvasObject {
 		if d.Teselas.EnSeleccion {
 			d.Teselas.Lote = a.loteDelAlbumCifrado(d.Fotos)
 		}
+		a.recoger(&d.Teselas)
 	}
 	return SeccionAlbumesCifrados(a.v, d)
 }

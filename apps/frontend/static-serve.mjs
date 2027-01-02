@@ -68,7 +68,8 @@ function response(file, request, status, path) {
  * cabecera haría que Google indexara la raíz como alemana si un día rastrea con
  * `Accept-Language: de`.
  */
-const BOT = /bot|crawl|spider|slurp|facebookexternalhit|lighthouse/i;
+const BOT =
+  /bot|crawl|spider|slurp|facebookexternalhit|lighthouse|google-inspectiontool|googleother|apis-google|mediapartners-google|bingpreview|whatsapp|telegram|linkedin|twitter|slack|discord|ia_archiver/i;
 
 /**
  * Solo la RAÍZ negocia: `/de`, `/fr/downloads`… son URLs explícitas y se sirven

@@ -1,0 +1,23 @@
+Einkapóstur frá Evrópu yfir JMAP — án rekjara og án auglýsinga.
+
+• Hraðvirkt innhólf með þráðum, merkjum, síum, frestun og vistuðum leitum.
+• Tengdu ytri reikninga (Gmail, Outlook, Yahoo, iCloud, IMAP og POP3).
+• Valfrjáls skammtaþolin dulkóðuð hvelfing, viðhengi úr Drive og tenglar í Calendar.
+• Dulkóðað í flutningi (TLS 1.3). Innviðir Sytue eru innan ESB. Staðsetning ytri þjónustu fer eftir þjónustuveitanda hennar.
+• Samtalsþræðir með lestri, svari, áframsendingu sem viðhengi, leit innan þráðar og prentun alls þráðarins.
+• Möppur, litamerki, mikilvæg VIP-netföng, vistaðar og nýlegar leitir og leitarvirkjar (from:, has:attachment, is:unread…).
+• Sjálfvirkar reglur við móttöku eða á núverandi póst, frestun, þöggun þráða, festing samtala og eftirfylgniáminningar.
+• Tímasett sending (einnig senda strax), „Afturkalla sendingu“, senda og skjalavista og biðröð án nettengingar.
+• Margar undirskriftir, vistuð svarsniðmát, aukanetföng og sjálfvirkt sumarleyfissvar.
+• Sameiginleg og framseld pósthólf með heimildum til að lesa og senda.
+• Ríkulegur textaritill með viðhengjum úr Drive án tvítekningar skráa, smækkun mynda, draga-og-sleppa og viðvörun vegna ytri netfanga.
+• Ytra efni lokað sjálfgefið, rekjarateljari, viðvaranir vegna villandi tengla og afskráning af póstlistum í einum smelli.
+• Sannvottun uppruna (SPF, DKIM, DMARC) og undirritaður póstur (PGP og S/MIME) yfirfarin og merkt; hráir hausar og upprunaleg .eml-sýn.
+• Valfrjálst pósthólf í skammtaþolnu dulkóðuðu hvelfingunni með öllum leitarvirkjum, reglum og samþættingu við Drive.
+• Ytri reikningar inni í Mail: tengdu Gmail, Outlook, Yahoo, iCloud, IMAP og POP3 við hlið Sytue-pósthólfsins þíns.
+• Aðgangur líka úr Thunderbird, Outlook, Apple Mail eða símanum, með forritalykilorðum.
+• Forskoðun viðhengja beint í pósti, niðurhal allra viðhengja sem ZIP og afritun staðfestingarkóða í einum smelli.
+• Netfangakubbar með Contacts í einum smelli, sjálfvirkur BCC fyrir mörg netföng og viðvörun ef þú nefnir „viðhengi“ án þess að hengja við.
+• Regla á innhólfinu: hreinsaðu allan póst frá sama netfangi, sjáðu hvað tekur mest pláss og færðu eða sæktu í bunka.
+
+Dulkóðað í flutningi (TLS 1.3). Innviðir Sytue eru innan ESB. Staðsetning ytri þjónustu fer eftir þjónustuveitanda hennar.

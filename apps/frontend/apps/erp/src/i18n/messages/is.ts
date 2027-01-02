@@ -250,7 +250,7 @@ export const is: AppCatalog<typeof en> = {
   'error.code.invalidAction': 'Ekki er hægt að beita þeirri aðgerð á margar færslur í einu.',
   'error.code.noIds': 'Veldu að minnsta kosti eina færslu.',
   'error.code.invalidBasesConnection':
-    'Sú tenging við Sytue Bases gildir ekki fyrir ERP: hún gæti hafa verið afturkölluð, runnið út eða tilheyrt annarri vöru eða öðru fyrirtæki.',
+    'Sú tenging við Sytue Dashboards gildir ekki fyrir ERP: hún gæti hafa verið afturkölluð, runnið út eða tilheyrt annarri vöru eða öðru fyrirtæki.',
   'error.code.attachmentType':
     'Hladdu upp PDF-skjali, mynd (JPEG, PNG eða WebP) eða XML-skrá rafræns reiknings.',
   'error.code.attachmentTooLarge': 'Skráin er stærri en 10 MB.',

@@ -60,7 +60,7 @@ var rotuloTipo = map[FiltroTipo]string{
 var (
 	extImagen = conjunto("png", "jpg", "jpeg", "gif", "webp", "svg", "heic", "heif", "avif", "bmp", "tif", "tiff")
 	extMedia  = conjunto("mp4", "m4v", "mov", "mkv", "webm", "avi", "mp3", "wav", "flac", "ogg", "oga", "m4a", "opus", "aac")
-	extDoc    = conjunto("doc", "docx", "odt", "rtf", "txt", "md", "pages", "xls", "xlsx", "ods", "csv", "numbers",
+	extDoc    = conjunto("doc", "docx", "odt", "rtf", "txt", "md", "pages", "xls", "xlsx", "xlsm", "ods", "csv", "numbers",
 		"ppt", "pptx", "odp", "key", "sytue-doc", "sytue-sheet", "sytue-slides")
 	// mimeDoc es `MIME_DOC`: trozos del content-type que dicen «documento».
 	mimeDoc = []string{"officedocument", "opendocument", "msword", "ms-excel", "ms-powerpoint", "rtf", "csv"}
@@ -138,9 +138,13 @@ func FiltrarPorTipo(els []Elemento, f FiltroTipo) []Elemento {
 func (e *Explorador) filtrando() bool { return e.Tipo != "" && e.Tipo != FiltroTodo }
 
 // Visibles es lo que se ve con el filtro puesto: todo, si no hay. Es lo que pintan la
-// lista y la rejilla y sobre lo que cuentan la selección y la vista previa.
+// lista y la rejilla y sobre lo que cuentan la selección y la vista previa. «Recientes» va
+// junto por tramos.
 func (e *Explorador) Visibles() []Elemento {
 	els := FiltrarPorTipo(e.Elementos, e.Tipo)
+	if e.Plana == Recientes {
+		return e.enTramos(els)
+	}
 	if !e.afinando() {
 		return els
 	}
@@ -241,7 +245,7 @@ func (e *Explorador) franjaFiltros(v tema.Variante) fyne.CanvasObject {
 	if e.Ventana > 0 && e.Ventana < ui.CorteSM {
 		tira := ui.NuevaTiraDeslizable(ui.MedidaBoton("", ui.TallaXS, 0).Height, HuecoFiltros, botones...)
 		tira.AnchoPropio = true
-		tira.Difuminar = ui.FondoHojaEn(v)
+		tira.Difuminar = ui.FondoHoja
 		// La franja se rehace al filtrar, con una tira nueva: sin esto, «Vídeo y audio»
 		// desaparecía detrás del difuminado justo al elegirlo.
 		tira.Elegido = elegido
@@ -254,7 +258,7 @@ func (e *Explorador) franjaFiltros(v tema.Variante) fyne.CanvasObject {
 	if afinar := e.filaAfinar(); afinar != nil {
 		contenido = container.New(ui.Columna{Hueco: tema.Espacio(2)}, afinar, contenido)
 	}
-	fondo := canvas.NewRectangle(tema.Color(ui.FondoHoja(), v))
+	fondo := canvas.NewRectangle(tema.Color(ui.FondoHoja, v))
 	return container.New(&filaFiltros{ventana: e.Ventana, contenido: contenido}, fondo, contenido)
 }
 
@@ -312,7 +316,9 @@ func (e *Explorador) vacioFiltro(v tema.Variante) fyne.CanvasObject {
 	}
 	x := ui.NuevoVacio(e.t("files.type.empty"), "")
 	x.Ilustracion = ilustracion(iconos.VacioBusqueda, v)
-	if e.AlFiltrar != nil {
+	if e.HayMas && e.AlCargarMas != nil { // la página siguiente falló: aún no se sabe
+		x.Titulo, x.Accion = e.t("files.loadMoreFailed"), e.botonCargarMas()
+	} else if e.AlFiltrar != nil {
 		x.Accion = ui.NuevoBoton(e.t("files.type.all"), func() { e.AlFiltrar(FiltroTodo) }).Con(ui.Secundario, ui.TallaSM)
 	}
 	return centrar(x, v)

@@ -48,6 +48,10 @@ type Cinta struct {
 	avisoTira *fyne.Container
 	cuerpo    fyne.CanvasObject
 	banda     *ui.DesplazaLado
+	// anchoBanda y altoBanda son el sitio que tiene la banda, antes de recortarla (ver
+	// recortarBanda).
+	anchoBanda, altoBanda float32
+	recortando            bool
 
 	// «Más»: su botón, el separador que lo antecede y la banda desplegada, si lo está.
 	mas        *ChipCinta
@@ -71,6 +75,7 @@ func NuevaCinta(ctx *Contexto, r *Registro) *Cinta {
 	c.tira = ui.NuevoDesplazaLado(container.NewWithoutLayout(), 0, nil)
 	c.avisoTira = ui.ConFundidos(c.tira, c.tira, "bg-subtle")
 	c.banda = ui.NuevoDesplazaLado(container.NewWithoutLayout(), 0, nil)
+	c.banda.AlDesplazar = c.recortarBanda
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	c.sepMas = canvas.NewRectangle(tema.Color("border", v))
 	c.mas = NuevoChipCinta(ctx.Traducir("ribbon.more"), ctx.Traducir("ribbon.moreHint"), c.alternarMas)
@@ -127,8 +132,15 @@ func (c *Cinta) Alto(ancho float32) float32 {
 // un panel de los suyos —una paleta, una lista— no reconstruye, y no la pliega.
 func (c *Cinta) Reconstruir() {
 	c.plegarMas()
+	viejo := campoTallaEn(c.cuerpo, (*CampoTalla).escribiendo)
 	c.reconstruir()
 	c.Refresh()
+	if viejo == nil {
+		return
+	}
+	if nuevo := campoTallaEn(c.cuerpo, func(*CampoTalla) bool { return true }); nuevo != nil {
+		nuevo.seguir(viejo)
+	}
 }
 
 func (c *Cinta) reconstruir() {
@@ -199,6 +211,9 @@ func seguirFoco(o fyne.CanvasObject, mostrar func(fyne.CanvasObject)) {
 		for _, h := range x.Controles {
 			seguirFoco(h, mostrar)
 		}
+	case *CampoTalla:
+		x.mostrar = func() { mostrar(x) }
+		seguirFoco(x.flecha, mostrar)
 	case interface{ pulsableDeCinta() *ui.Pulsable }:
 		p := x.pulsableDeCinta()
 		previo := p.AlEnfocar
@@ -228,7 +243,7 @@ func (c *Cinta) alternarMas() {
 	if lienzo == nil || len(vis) == 0 || vis[c.activa].Cuerpo == nil {
 		return
 	}
-	ancho := lienzo.Size().Width
+	ancho := ui.AreaUtil(lienzo).Width
 	estrecha := ancho < ui.CorteMD
 	cuerpo := vis[c.activa].Cuerpo(c.ctx)
 	objs := objetosDeBanda(cuerpo)
@@ -407,14 +422,26 @@ func (r *cintaRenderer) Layout(t fyne.Size) {
 		c.mas.Resize(m)
 	}
 	c.banda.Move(fyne.NewPos(0, tira))
-	c.banda.Resize(fyne.NewSize(max(ancho, 0), alto-tema.Borde))
-	if c.mas.Visible() {
-		// Con «Más», la banda acaba tras el último control que cabe ENTERO: cortada en
-		// `ancho`, la galería de estilos de Docus dejaba un retal de su cuarta ficha
-		// pegado a «Más» (auditoría del 2026-11-24).
-		if corte := c.corteEntero(ancho); corte > 0 && corte < ancho {
-			c.banda.Resize(fyne.NewSize(corte, alto-tema.Borde))
-		}
+	c.anchoBanda, c.altoBanda = max(ancho, 0), alto-tema.Borde
+	c.recortarBanda()
+}
+
+// recortarBanda le da su ancho a la banda. Con «Más» acaba tras el último control que cabe
+// ENTERO: cortada en `anchoBanda`, la galería de estilos de Docus dejaba un retal de su
+// cuarta ficha pegado a «Más» (auditoría del 2026-11-24). Se rehace al desplazarla: con el
+// corte de antes, el control que entraba salía a medias o no salía aunque cupiera.
+func (c *Cinta) recortarBanda() {
+	if c.recortando || c.compacta { // cambiarle el ancho también avisa; compacta no lleva «Más»
+		return
+	}
+	c.recortando = true
+	defer func() { c.recortando = false }()
+	c.banda.Resize(fyne.NewSize(c.anchoBanda, c.altoBanda))
+	if !c.mas.Visible() {
+		return
+	}
+	if corte := c.corteEntero(c.anchoBanda); corte > 0 && corte < c.anchoBanda {
+		c.banda.Resize(fyne.NewSize(corte, c.altoBanda))
 	}
 }
 
@@ -444,6 +471,13 @@ func (c *Cinta) corteEntero(hasta float32) float32 {
 		case *Grupo:
 			for _, n := range h.Controles {
 				ir(n, x)
+			}
+			return
+		case *container.Scroll: // la galería de estilos: entera o, si no, las fichas que caben
+			if fin := x + h.Size().Width; fin <= limite {
+				corte = max(corte, fin)
+			} else {
+				ir(h.Content, x)
 			}
 			return
 		}

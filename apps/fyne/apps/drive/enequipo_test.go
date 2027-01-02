@@ -11,6 +11,8 @@ import (
 	"sync"
 	"testing"
 
+	"fyne.io/fyne/v2"
+
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/archivos"
@@ -86,7 +88,9 @@ func TestEnElEquipoElMenuNoComparteYCopiaA(t *testing.T) {
 		"action.copy", "details.action", "action.addFavorite", "action.delete"); !slices.Equal(got, quiero) {
 		t.Errorf("carpeta:\n got %q\nwant %q", got, quiero)
 	}
-	if got, quiero := textos(p.accionesPlano(notas, false)), k("«copiarA»", "«mostrarCarpeta»", "action.showInFolder"); !slices.Equal(got, quiero) {
+	quiero := slices.Insert(textos(p.AccionesDe(notas, false, false)), 2, tr.T("action.showInFolder", nil))
+	p.entrarEn(Recientes)
+	if got := textos(p.AccionesDe(notas, false, false)); !slices.Equal(got, quiero) {
 		t.Errorf("recientes:\n got %q\nwant %q", got, quiero)
 	}
 	if FuncionIA(nil) != nil {
@@ -183,5 +187,72 @@ func TestResumirConLaIADeLaPersona(t *testing.T) {
 	}
 	if pedido.Contexto != "Se aprueba el presupuesto." || pedido.Accion != "puntos" {
 		t.Fatalf("petición: %+v", pedido)
+	}
+}
+
+// TestResumirDeLaBovedaEsperaAQueSePida: con un fichero de la bóveda, abrir «Resumir» no
+// manda nada: sale el aviso de lo que se envía y el botón, y cambiar a «puntos» tampoco
+// pide. En Sytue Office no hay bóveda: pide al abrir, sin aviso.
+//
+// VISTO EN ROJO (2026-12-28): pidiendo al abrir, o al cambiar de forma antes de pedirlo, a
+// Sytue AI llega el texto sin que nadie lo pida; sin mirar `enEquipo`, Sytue Office espera.
+func TestResumirDeLaBovedaEsperaAQueSePida(t *testing.T) {
+	disco, err := archivos.Abrir(filepath.Join(t.TempDir(), "Drive"), archivos.Opciones{Instalacion: "i"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(disco.Raiz(), "acta.txt"), []byte("Se aprueba el presupuesto."), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	srv := (&servicioEtiquetas{}).servidor(t)
+	p := pantallaDePrueba(t, srv)
+	if p.svc, err = p.svc.WithPrivateData(disco); err != nil {
+		t.Fatal(err)
+	}
+	raiz, err := p.svc.Root(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	hijos, err := p.svc.Children(t.Context(), raiz.ID, "")
+	if err != nil || len(hijos.Files) != 1 {
+		t.Fatal(hijos, err)
+	}
+	var pedidos []string
+	p.IA = FuncionIA(func(_ context.Context, q api.PeticionIA) (string, error) {
+		pedidos = append(pedidos, q.Accion+" "+q.Contexto)
+		return "- Un presupuesto aprobado.", nil
+	})
+	aviso := p.tr.T("vault.aiNote", nil)
+	if aviso == "vault.aiNote" {
+		t.Fatal("el aviso no está en el catálogo")
+	}
+	conAviso := func(dr *dialogoResumen) bool {
+		hay := false
+		recorrer(dr.cuerpo, func(o fyne.CanvasObject) {
+			if x, ok := o.(*ui.Parrafo); ok && x.Texto == aviso {
+				hay = true
+			}
+		})
+		return hay
+	}
+
+	dr := p.pedirResumen(DeFichero(hijos.Files[0]))
+	if dr == nil || !conAviso(dr) || dr.ocupado {
+		t.Fatalf("sin el aviso de lo que se envía: %+v", dr)
+	}
+	pulsarEn(t, p, p.tr.T("ai.asBullets", nil))
+	if len(pedidos) != 0 {
+		t.Fatalf("ha salido del cifrado sin pedirlo: %q", pedidos)
+	}
+	pulsarEn(t, p, p.tr.T("ai.summarize", nil))
+	if !slices.Equal(pedidos, []string{"puntos Se aprueba el presupuesto."}) || len(dr.bloques) != 1 || !conAviso(dr) {
+		t.Fatalf("pedido = %q, bloques = %+v", pedidos, dr.bloques)
+	}
+	dr.d.Cerrar()
+
+	p.EnEquipo = (&equipoDoble{}).enEquipo()
+	dr = p.pedirResumen(DeFichero(hijos.Files[0]))
+	if len(pedidos) != 2 || conAviso(dr) {
+		t.Fatalf("en Sytue Office se pide al abrir y sin aviso: %q", pedidos)
 	}
 }

@@ -6,12 +6,13 @@ package pdf
 import (
 	"cmp"
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Qué es cada pieza de una página: lo que solo se sabe mirando el documento entero. Un título
@@ -40,7 +41,8 @@ func (d *PDFDoc) leerPaginas(paginas []int) []*lecturaDePagina {
 		}
 	}
 	apartarLoQueSeRepite(out)
-	ponerTitulos(out)
+	ponerPies(out)
+	ponerTitulosConMarcadores(out, d.IndiceDelDocumento())
 	for _, l := range out {
 		l.juntarListas()
 		l.anotaciones()
@@ -100,7 +102,8 @@ func (d *PDFDoc) paginasLeidas(paginas []int, deUnaVez int) *paginasLeidas {
 		x.decididas[l.indice] = de
 	}
 	x.conTitulos, _ = letraCorriente(todas)
-	ponerTitulos(todas)
+	ponerPies(todas)
+	ponerTitulosConMarcadores(todas, d.IndiceDelDocumento())
 	for _, l := range todas {
 		de := x.decididas[l.indice]
 		for _, z := range l.piezas {
@@ -266,7 +269,7 @@ func (l *lecturaDePagina) enElMargen(z *piezaDePagina, corriente float64) (s sit
 	return sitioDePagina{texto, int(math.Round((z.caja[1] - l.ancho[1]) / altoDeSitio))}, abajo, true
 }
 
-var rePaginaDeTantas = regexp.MustCompile(`^(\D*)(\d+)(\D+\d+\D*)$`)
+var rePaginaDeTantas = expresion.Perezosa(`^(\D*)(\d+)(\D+\d+\D*)$`)
 
 // sinSuPagina quita el número de la página del que dice también cuántas hay: «Página 2 de 9».
 // Con 0, sea la que sea.
@@ -304,30 +307,101 @@ const (
 	renglonesDeTitulo = 4
 )
 
-// ponerTitulos busca los títulos del documento y su nivel.
-func ponerTitulos(paginas []*lecturaDePagina) {
-	corriente, cuentaNegrita := letraCorriente(paginas)
-	cada := func(ver func(z *piezaDePagina)) {
-		for _, l := range paginas {
-			for _, z := range l.piezas {
-				if z.tipo == etParrafo && z.texto != "" {
-					ver(z)
-				}
+// rePieDeFigura reconoce el comienzo habitual de un pie de figura o tabla en los
+// idiomas principales («Figure 1», «Fig. 2.1», «Figura 3», «Tabla 1», «Abb. 4», «Tableau 2»...).
+var rePieDeFigura = expresion.Perezosa(`(?i)^(fig(?:ure|ura|s)?|ilustraci[oó]n|gr[aá]fico|cuadro|imagen|tabla|table|chart|graph|diagram|plate|abb(?:ildung)?|tab(?:elle)?|tableau|sch[eé]ma|bild|foto|photo|map|mapa)\s*\.?\s*(?:\d+(?:[.\-]\d+)*|[IVXLCDM]+)\b`)
+
+// ponerPies marca como /Caption los pies de figura o tabla: párrafos cortos junto a
+// una figura o tabla que empiezan por su rótulo («Figura 1…», «Table 2…»). Va antes
+// de ponerTitulos para que un pie en negrita no se confunda con un título.
+func ponerPies(paginas []*lecturaDePagina) {
+	for _, l := range paginas {
+		for i, z := range l.piezas {
+			if z.tipo != etParrafo || z.conPunto || len(z.renglones) > renglonesDeTitulo || utf8.RuneCountInString(z.texto) > 300 {
+				continue
 			}
+			if !rePieDeFigura.MatchString(strings.TrimSpace(z.texto)) {
+				continue
+			}
+			if l.juntoAFiguraOTabla(i, z) {
+				z.tipo = etPie
+			}
+		}
+	}
+}
+
+func (l *lecturaDePagina) juntoAFiguraOTabla(i int, z *piezaDePagina) bool {
+	margen := 3.5 * max(z.tam, 10)
+	cerca := func(otro *piezaDePagina) bool {
+		if otro.tipo != etFigura && otro.tipo != etTabla {
+			return false
+		}
+		if !compartenAncho(z.caja, otro.caja) {
+			return false
+		}
+		hueco := max(otro.caja[1]-z.caja[3], z.caja[1]-otro.caja[3])
+		return hueco <= margen
+	}
+	for j := i - 1; j >= 0; j-- {
+		if l.piezas[j].tipo == etArtefacto {
+			continue
+		}
+		if cerca(l.piezas[j]) {
+			return true
+		}
+		break
+	}
+	for j := i + 1; j < len(l.piezas); j++ {
+		if l.piezas[j].tipo == etArtefacto {
+			continue
+		}
+		return cerca(l.piezas[j])
+	}
+	return false
+}
+
+// ponerTitulos busca los títulos del documento y su nivel.
+func ponerTitulos(paginas []*lecturaDePagina) { ponerTitulosConMarcadores(paginas, nil) }
+
+// ponerTitulosConMarcadores usa los marcadores de /Outlines como pista adicional
+// para reconocer títulos (incluso en el mismo cuerpo que la prosa) y su nivel.
+func ponerTitulosConMarcadores(paginas []*lecturaDePagina, marcadores []Marcador) {
+	corriente, cuentaNegrita := letraCorriente(paginas)
+	porPagina := map[int][]Marcador{}
+	for _, m := range marcadores {
+		if m.Pagina >= 0 && normTitulo(m.Titulo) != "" {
+			porPagina[m.Pagina] = append(porPagina[m.Pagina], m)
 		}
 	}
 	for _, l := range paginas {
 		l.juntarTitulos(corriente)
 	}
 	var titulos []*piezaDePagina
+	nivelMarcador := map[*piezaDePagina]int{}
 	tamanos := map[float64]bool{}
-	cada(func(z *piezaDePagina) {
-		if !z.pareceTitulo(corriente, cuentaNegrita) {
-			return
+	for _, l := range paginas {
+		ms := porPagina[l.indice]
+		usado := make([]bool, len(ms))
+		for _, z := range l.piezas {
+			if z.tipo != etParrafo || z.texto == "" {
+				continue
+			}
+			mIdx := -1
+			if len(ms) > 0 && len(z.renglones) <= renglonesDeTitulo && utf8.RuneCountInString(z.texto) <= letrasDeTitulo && !reEntradaDeIndice.MatchString(z.texto) {
+				mIdx = casarMarcador(z, ms, usado)
+			}
+			esVisual := z.pareceTitulo(corriente, cuentaNegrita)
+			if !esVisual && mIdx < 0 {
+				continue
+			}
+			titulos = append(titulos, z)
+			if mIdx >= 0 {
+				usado[mIdx] = true
+				nivelMarcador[z] = min(ms[mIdx].Nivel+1, maxNivelDeEt)
+			}
+			tamanos[z.tamDeTitulo(corriente)] = true
 		}
-		titulos = append(titulos, z)
-		tamanos[z.tamDeTitulo(corriente)] = true
-	})
+	}
 	nivel := map[float64]int{}
 	n, ultimo := 0, math.Inf(1)
 	for _, tam := range ordenadosAlReves(tamanos) {
@@ -338,9 +412,46 @@ func ponerTitulos(paginas []*lecturaDePagina) {
 	}
 	antes := 0
 	for _, z := range titulos {
-		antes = min(nivel[z.tamDeTitulo(corriente)], antes+1)
+		deseado := nivel[z.tamDeTitulo(corriente)]
+		if nm, ok := nivelMarcador[z]; ok {
+			deseado = nm
+		}
+		antes = min(deseado, antes+1)
 		z.tipo = pdfName("H" + strconv.Itoa(antes))
 	}
+}
+
+func normTitulo(s string) string {
+	return strings.ToLower(strings.Join(strings.Fields(s), " "))
+}
+
+// casarMarcador busca el marcador de la página cuyo título coincide con el párrafo.
+func casarMarcador(z *piezaDePagina, ms []Marcador, usado []bool) int {
+	tz := normTitulo(z.texto)
+	if tz == "" {
+		return -1
+	}
+	for i, m := range ms {
+		if usado[i] {
+			continue
+		}
+		if tm := normTitulo(m.Titulo); tm == tz {
+			return i
+		}
+	}
+	// Si el marcador lleva o quita el número de apartado («1. Introducción» vs «Introducción»),
+	// aceptar coincidencia por sufijo o prefijo con al menos 4 letras.
+	for i, m := range ms {
+		if usado[i] {
+			continue
+		}
+		tm := normTitulo(m.Titulo)
+		if utf8.RuneCountInString(tm) >= 4 && utf8.RuneCountInString(tz) >= 4 &&
+			(strings.HasSuffix(tz, " "+tm) || strings.HasSuffix(tm, " "+tz)) {
+			return i
+		}
+	}
+	return -1
 }
 
 // juntarTitulos hace uno del que ocupa varios renglones: van en el mismo bloque, con la misma
@@ -442,7 +553,7 @@ func (l *lecturaDePagina) juntarListas() {
 	var out []*piezaDePagina
 	var lista *piezaDePagina
 	for i, z := range l.piezas {
-		if z.tipo != etParrafo || !z.conPunto || lista == nil && z.signoDudoso() && !sigueLaLista(l.piezas[i+1:]) {
+		if z.tipo != etParrafo || !z.conPunto || lista == nil && z.signoDudoso() && !sigueLaLista(z, l.piezas[i+1:]) {
 			if z.tipo != etArtefacto {
 				lista = nil
 			}
@@ -459,17 +570,89 @@ func (l *lecturaDePagina) juntarListas() {
 	l.piezas = out
 }
 
-// signoDudoso: uno solo no hace una lista. Una letra que no se sabe cuál es puede ser un «©», y
-// un número con puntos por dentro («3.1», «D.3.4»), el de un apartado o una clave.
+// signoDudoso: uno solo no hace una lista. Una letra que no se sabe cuál es puede ser un «©»,
+// un número con puntos por dentro («3.1», «D.3.4»), el de un apartado, y una inicial o número
+// con punto pegado («A. Smith», «2. Edition», «14. April» en una portada) solo es una lista
+// si lo sigue otro elemento alineado de la misma serie.
 func (z *piezaDePagina) signoDudoso() bool {
 	signo, _, _ := strings.Cut(strings.Join(strings.Fields(z.texto), " "), " ")
-	return signo == letraIlegible || strings.Contains(strings.TrimRight(signo, ".)"), ".")
+	if signo == letraIlegible || strings.Contains(strings.TrimRight(signo, ".)"), ".") {
+		return true
+	}
+	if strings.HasSuffix(signo, ".") {
+		nucleo := strings.TrimSuffix(signo, ".")
+		if nucleo != "" && (strings.Trim(nucleo, "0123456789") == "" || strings.ContainsFunc(nucleo, unicode.IsLetter)) {
+			return true
+		}
+	}
+	return false
 }
 
-// sigueLaLista dice si lo siguiente que se lee es otro elemento.
-func sigueLaLista(zs []*piezaDePagina) bool {
-	i := slices.IndexFunc(zs, func(z *piezaDePagina) bool { return z.tipo != etArtefacto })
-	return i >= 0 && zs[i].tipo == etParrafo && zs[i].conPunto
+// sigueLaLista dice si lo siguiente que se lee es otro elemento coherente con `z`:
+// mismo cuerpo, margen izquierdo parecido (no líneas centradas de portada) y, cuando
+// lleva número o letra con punto, otro marcador de la misma serie en orden creciente.
+func sigueLaLista(z *piezaDePagina, zs []*piezaDePagina) bool {
+	i := slices.IndexFunc(zs, func(x *piezaDePagina) bool { return x.tipo != etArtefacto })
+	if i < 0 || zs[i].tipo != etParrafo || !zs[i].conPunto {
+		return false
+	}
+	sig := zs[i]
+	em := max(z.tam, sig.tam, 10)
+	if math.Abs(z.tam-sig.tam) > 0.15*em || math.Abs(z.caja[0]-sig.caja[0]) > 2*em {
+		return false
+	}
+	s1, _, _ := strings.Cut(strings.Join(strings.Fields(z.texto), " "), " ")
+	s2, _, _ := strings.Cut(strings.Join(strings.Fields(sig.texto), " "), " ")
+	if strings.HasSuffix(s1, ".") {
+		if !strings.HasSuffix(s2, ".") {
+			return false
+		}
+		n1, n2 := strings.TrimSuffix(s1, "."), strings.TrimSuffix(s2, ".")
+		if !strings.Contains(n1, ".") && !strings.Contains(n2, ".") {
+			return ordenDeMarcador(n1, n2)
+		}
+	}
+	return true
+}
+
+// ordenDeMarcador comprueba que dos marcadores numerados o alfabéticos con punto siguen
+// una secuencia (1→2, A→B, I→II) y no iniciales o fechas sueltas («M. Garcia» / «2. Edition»).
+func ordenDeMarcador(a, b string) bool {
+	if na, err := strconv.Atoi(a); err == nil {
+		nb, err2 := strconv.Atoi(b)
+		return err2 == nil && nb == na+1
+	}
+	ra, la := utf8.DecodeRuneInString(a)
+	rb, lb := utf8.DecodeRuneInString(b)
+	if la == len(a) && lb == len(b) && unicode.IsLetter(ra) && unicode.IsLetter(rb) {
+		return rb == ra+1
+	}
+	if va, okA := valorRomano(strings.ToLower(a)); okA {
+		vb, okB := valorRomano(strings.ToLower(b))
+		return okB && vb == va+1
+	}
+	return false
+}
+
+func valorRomano(s string) (int, bool) {
+	if s == "" {
+		return 0, false
+	}
+	val := map[byte]int{'i': 1, 'v': 5, 'x': 10, 'l': 50, 'c': 100}
+	total, prev := 0, 0
+	for i := len(s) - 1; i >= 0; i-- {
+		v := val[s[i]]
+		if v == 0 {
+			return 0, false
+		}
+		if v < prev {
+			total -= v
+		} else {
+			total += v
+		}
+		prev = v
+	}
+	return total, total > 0
 }
 
 // elementoDeLista parte el párrafo en su signo y lo que dice. Si van en el mismo operador no

@@ -12,6 +12,7 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/test"
 
+	"git.sytue.eu/sytue/one/apps/fyne/editor"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 )
@@ -69,14 +70,14 @@ func TestLosDatosDelGraficoSeEditan(t *testing.T) {
 	if e.panel != panel {
 		t.Error("teclear en una celda ha rehecho el panel: el campo pierde el foco")
 	}
-	botones := buscar[*botonPanel](e.panel)
+	botones := buscar[*editor.BotonPanel](e.panel)
 	test.Tap(botones[0]) // + Fila
 	if g := e.m.caja(0, "g").Grafico; len(g.Rejilla) != 4 || len(g.Rejilla[3]) != 2 {
 		t.Errorf("«+ Fila» deja %d filas y la nueva con %d columnas", len(g.Rejilla), len(g.Rejilla[3]))
 	}
-	botones = buscar[*botonPanel](e.panel)
+	botones = buscar[*editor.BotonPanel](e.panel)
 	test.Tap(botones[2]) // − Fila
-	test.Tap(buscar[*botonPanel](e.panel)[2])
+	test.Tap(buscar[*editor.BotonPanel](e.panel)[2])
 	if g := e.m.caja(0, "g").Grafico; len(g.Rejilla) != 2 {
 		t.Errorf("«− Fila» deja %d filas y el suelo es 2", len(g.Rejilla))
 	}
@@ -228,7 +229,7 @@ func TestLaSecuenciaDeAnimacionesSeEdita(t *testing.T) {
 	if e.abajo != abajoAnim {
 		t.Fatal("el botón de animaciones abre su panel")
 	}
-	if n := len(buscar[*botonPanel](e.panelAnim())); n != 3 {
+	if n := len(buscar[*editor.BotonPanel](e.panelAnim())); n != 3 {
 		t.Errorf("una animación en la secuencia son 3 botones (subir, bajar, quitar) y hay %d", n)
 	}
 }

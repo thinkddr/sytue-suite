@@ -26,7 +26,25 @@ func lectorEnVentana(t *testing.T, ancho float32) (*Lector, *lectorRenderer) {
 	return l, test.WidgetRenderer(l).(*lectorRenderer)
 }
 
-// TestElLectorDelTelefonoLlevaElCanalonDeLaLista: `px-4 py-4 sm:px-6 sm:py-5` en la
+// TestElLectorCambiaDeBarraConLaVentana: al ensanchar la ventana (o girar el teléfono) con un
+// correo abierto y la lista sin poder cargar, la barra de arriba no salía y se quedaba la de
+// abajo, y al revés: quien cambia el tamaño recoloca, y la barra solo se elegía al repintar.
+func TestElLectorCambiaDeBarraConLaVentana(t *testing.T) {
+	b, w, _ := buzonConVentana(t, servicioDeEjemplo(), fyne.NewSize(390, 800))
+	b.Abrir(b.P.Bandeja.Conversaciones[0])
+	b.P.Refrescar()
+	r := test.WidgetRenderer(b.P.Lector).(*lectorRenderer)
+	b.P.Bandeja.Estado = Error
+	for _, ancho := range []float32{390, 1280, 700, 1024, 390} {
+		w.Resize(fyne.NewSize(ancho, 800))
+		arriba, abajo := r.barra.Visible(), r.dock != nil && r.dock.Visible()
+		if quiero := ancho >= ui.Estrecho; arriba != quiero || abajo == quiero {
+			t.Errorf("a %v: barra de arriba %v, muelle de abajo %v", ancho, arriba, abajo)
+		}
+	}
+}
+
+// TestElLectorDelTelefonoLlevaElCanalonDeLaLista: `px-4 py-3 sm:px-6 sm:py-4` en la
 // cabecera y `px-4 sm:px-6` en el hilo. Por debajo de `sm:` (640) el asunto, la barra y
 // las tarjetas empiezan a 16 del borde, como la lista; desde ahí, a 24 como estaban.
 //
@@ -34,7 +52,7 @@ func lectorEnVentana(t *testing.T, ancho float32) (*Lector, *lectorRenderer) {
 // empezaban en x = 24 en un teléfono de 390.
 func TestElLectorDelTelefonoLlevaElCanalonDeLaLista(t *testing.T) {
 	for _, c := range []struct{ ancho, margen, relleno float32 }{
-		{390, 16, 16}, {360, 16, 16}, {700, 24, 20}, {1280, 24, 20},
+		{390, 16, 12}, {360, 16, 12}, {700, 24, 16}, {1280, 24, 16},
 	} {
 		_, r := lectorEnVentana(t, c.ancho)
 		if len(r.titulo) == 0 {
@@ -43,8 +61,10 @@ func TestElLectorDelTelefonoLlevaElCanalonDeLaLista(t *testing.T) {
 		if x := r.titulo[0].Position().X; x != c.margen {
 			t.Errorf("a %v el asunto empieza en x = %v y su canalón son %v", c.ancho, x, c.margen)
 		}
-		if y := r.titulo[0].Position().Y; y < c.relleno || y > c.relleno+ui.EscalonTitulo(3).Linea {
-			t.Errorf("a %v el asunto empieza en y = %v y su `py` son %v", c.ancho, y, c.relleno)
+		// La caja de la letra es más alta que su línea (`leading-[1.25]`): se mira el centro.
+		medio := r.titulo[0].Position().Y + r.titulo[0].MinSize().Height/2
+		if quiero := c.relleno + letraAsunto(c.ancho).Linea/2; medio < quiero-1.5 || medio > quiero+1.5 {
+			t.Errorf("a %v el asunto va centrado en y = %v y con su `py` de %v son %v", c.ancho, medio, c.relleno, quiero)
 		}
 		if c.ancho >= ui.Estrecho {
 			if !r.barra.Visible() {
@@ -66,7 +86,7 @@ func TestElLectorDelTelefonoLlevaElCanalonDeLaLista(t *testing.T) {
 		}
 	}
 	// El hilo: de borde a borde (`px-0 py-3`) en móvil (<640); lo demás, como estaba.
-	for ventana, quiero := range map[float32]float32{390: 0, 639: 0, 640: 24, 1279: 24, 1280: 32, 1536: 40} {
+	for ventana, quiero := range map[float32]float32{390: 0, 639: 0, 640: 24, 1279: 24, 1280: 32, 1536: 32} {
 		if got := margenHilo(ventana); got != quiero {
 			t.Errorf("margenHilo(%v) = %v y son %v", ventana, got, quiero)
 		}
@@ -92,23 +112,23 @@ func TestLaCuentaDeMensajesBajaBajoElAsuntoEnElTelefono(t *testing.T) {
 	if x := r.cuenta.Position().X; x != margen {
 		t.Errorf("en el teléfono la cuenta empieza en x = %v y va en la columna del asunto (%v)", x, margen)
 	}
-	if y, fin := r.cuenta.Position().Y, ultima.Position().Y+ui.EscalonTitulo(3).Linea; y < fin {
+	if y, fin := r.cuenta.Position().Y, ultima.Position().Y+letraAsunto(390).Linea; y < fin {
 		t.Errorf("en el teléfono la cuenta va en y = %v, encima del asunto (que acaba en %v)", y, fin)
 	}
 	if r.barra.Visible() {
 		t.Error("en el teléfono la barra superior tiene que estar oculta (`max-md:hidden`)")
 	}
-	if fin := r.cuenta.Position().Y + tema.TextoSM.Linea; r.banda.Size().Height < fin+RellenoDelLector(390) {
+	if fin := r.cuenta.Position().Y + tema.TextoXS.Linea; r.banda.Size().Height < fin+RellenoDelLector(390) {
 		t.Errorf("la banda acaba en %v y la cuenta en %v: falta el relleno inferior", r.banda.Size().Height, fin)
 	}
 	// El asunto dispone de todo menos las flechas.
 	cabe := r.x.Size().Width - 2*margen - r.nav.MinSize().Width - HuecoAcciones
-	if got := len(r.lineasAsunto(r.x.Size().Width)); got != len(repartirPre(r.x.asunto(), ui.EscalonTitulo(3), ui.PesoTitulo(3), cabe)) {
+	if got := len(r.lineasAsunto(r.x.Size().Width)); got != len(repartirPre(r.x.asunto(), letraAsunto(390), ui.PesoTitulo(3), cabe)) {
 		t.Errorf("el asunto se reparte en %d líneas y con %v de ancho son otras", got, cabe)
 	}
 
 	_, r = lectorEnVentana(t, 1280)
-	if y, base := r.cuenta.Position().Y, r.titulo[0].Position().Y; y > base+ui.EscalonTitulo(3).Linea {
+	if y, base := r.cuenta.Position().Y, r.titulo[0].Position().Y; y > base+letraAsunto(1280).Linea {
 		t.Errorf("en escritorio la cuenta va en y = %v, bajo el asunto (y = %v), y va a su lado", y, base)
 	}
 	if r.cuenta.Position().X <= r.titulo[0].Position().X {
@@ -116,24 +136,24 @@ func TestLaCuentaDeMensajesBajaBajoElAsuntoEnElTelefono(t *testing.T) {
 	}
 }
 
-// TestGuardarEnDriveBajaDeRenglonSiNoCabe: `flex-wrap` en la fila de un adjunto. El
-// botón va al lado del enlace mientras quepa con el nombre ENTERO; si no, baja de
-// renglón, el enlace se queda con la fila y la tarjeta crece lo que ocupa.
+// TestGuardarEnDriveBajaDeRenglonSiNoCabe: `flex-wrap` en un adjunto. Los botones van al
+// lado del enlace mientras a este le queden sus 12 rem (`basis-48`); si no, bajan de
+// renglón, el enlace se queda con el ancho y la tarjeta crece lo que ocupan.
 //
 // VISTO EN ROJO con repartoAdjunto dejando siempre el botón al lado: en un teléfono de
 // 360 «presupuesto.pdf» se quedaba en «presup…».
 func TestGuardarEnDriveBajaDeRenglonSiNoCabe(t *testing.T) {
-	if enlace, baja := repartoAdjunto(100, 120, 400); baja || enlace != 100 {
-		t.Errorf("con sitio el botón va al lado y el enlace mide lo suyo: %v, baja=%v", enlace, baja)
+	if enlace, baja := repartoAdjunto(120, baseEnlace+huecoAdjuntos+120); baja || enlace != baseEnlace {
+		t.Errorf("con sitio el botón va al lado y el enlace se queda con el resto: %v, baja=%v", enlace, baja)
 	}
-	if enlace, baja := repartoAdjunto(300, 120, 400); !baja || enlace != 400 {
-		t.Errorf("sin sitio el botón baja y el enlace se queda con la fila: %v, baja=%v", enlace, baja)
+	if enlace, baja := repartoAdjunto(120, baseEnlace+100); !baja || enlace != baseEnlace+100 {
+		t.Errorf("sin sitio el botón baja y el enlace se queda con el ancho: %v, baja=%v", enlace, baja)
 	}
 
 	for _, c := range []struct {
 		ancho float32
 		baja  bool
-	}{{360, true}, {1280, false}} {
+	}{{360, true}, {1900, false}} {
 		s := servicioConTodas()
 		s.paginas[""][0].HasAttachment = true
 		s.crudo["m1"] = conAdjuntos
@@ -163,8 +183,8 @@ func TestGuardarEnDriveBajaDeRenglonSiNoCabe(t *testing.T) {
 		}
 		f := tr.filasAdj[0]
 		drive := f.acciones[1]
-		if natural := f.enlace.anchoNatural(); f.enlace.Size().Width < natural-0.01 {
-			t.Errorf("a %v el enlace mide %v y con el nombre entero son %v: se trunca", c.ancho, f.enlace.Size().Width, natural)
+		if pintado := test.WidgetRenderer(f.enlace).(*enlaceAdjuntoRenderer).nombre.Text; pintado != f.enlace.nombre {
+			t.Errorf("a %v el nombre sale %q, y es %q", c.ancho, pintado, f.enlace.nombre)
 		}
 		debajo := drive.Position().Y >= f.enlace.Position().Y+f.enlace.Size().Height
 		if debajo != c.baja {

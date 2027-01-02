@@ -276,7 +276,7 @@ export const it: AppCatalog<typeof en> = {
   'error.code.invalidAction': 'Questa azione non si può applicare a più record contemporaneamente.',
   'error.code.noIds': 'Seleziona almeno un record.',
   'error.code.invalidBasesConnection':
-    'Questa connessione Sytue Bases non è valida per l’ERP: potrebbe essere stata revocata, essere scaduta o appartenere a un altro prodotto o a un’altra organizzazione.',
+    'Questa connessione Sytue Dashboards non è valida per l’ERP: potrebbe essere stata revocata, essere scaduta o appartenere a un altro prodotto o a un’altra organizzazione.',
   'error.code.attachmentType':
     'Carica un PDF, un’immagine (JPEG, PNG o WebP) o l’XML di una fattura elettronica.',
   'error.code.attachmentTooLarge': 'Il file supera i 10 MB.',

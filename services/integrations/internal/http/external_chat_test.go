@@ -11,7 +11,14 @@ import (
 
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
 	"git.sytue.eu/sytue/one/services/integrations/internal/connector"
+	"git.sytue.eu/sytue/one/services/integrations/internal/domain"
 )
+
+func unexpectedChatRequest(t *testing.T, r *http.Request) (*http.Response, error) {
+	t.Helper()
+	t.Fatalf("unexpected chat request: %s %s", r.Method, r.URL.Path)
+	return nil, errors.New("unexpected chat request")
+}
 
 func TestExternalSlackNeverFallsBackToBotCredential(t *testing.T) {
 	var response tokenResponse
@@ -52,8 +59,7 @@ func TestExternalSlackReadsHistoryAndSendsUserThread(t *testing.T) {
 			}
 			return roomsTestResponse(http.StatusOK, `{"ok":true,"ts":"123.458","message":{"ts":"123.458","user":"U123","text":"reply from Rooms","thread_ts":"123.456"}}`), nil
 		default:
-			t.Fatalf("unexpected path %s", r.URL)
-			return nil, errors.New("unexpected path")
+			return unexpectedChatRequest(t, r)
 		}
 	})
 	conn := connector.Instance{TemplateKey: tmplSlackChat, Config: map[string]string{"_external_user_id": "U123"}}
@@ -194,5 +200,25 @@ func TestLosClientesDelNucleoDanLosErroresDeLaPasarela(t *testing.T) {
 	var apiError *httpx.Error
 	if _, err := externalGoogleChannels(context.Background(), rt, ""); !errors.As(err, &apiError) || apiError.Code != "rooms_provider_unreachable" {
 		t.Fatalf("sin red: %v", err)
+	}
+}
+
+func TestIncompleteAuthorizationIsNotAnExternalAccount(t *testing.T) {
+	for _, key := range []string{tmplSlackChat, tmplGoogleConversations, tmplZoomRooms, tmplTeamsChat} {
+		instances := []domain.AppInstance{
+			{ID: "draft", TemplateKey: key, Status: domain.StatusDraft},
+			{ID: "linked", TemplateKey: key, Status: domain.StatusActive, HasSecrets: true},
+			{ID: "review", TemplateKey: key, Status: domain.StatusError},
+		}
+		check := func(items []map[string]any) {
+			t.Helper()
+			if len(items) != 3 || items[0]["connected"] != false || items[0]["pending_consent"] != true || items[1]["pending_consent"] != false || items[2]["pending_consent"] != false {
+				t.Fatalf("%s: wrong consent state", key)
+			}
+		}
+		check(externalChatAccountSummaries(instances))
+		if key == tmplTeamsChat {
+			check(teamsMeetingAccounts(instances, true, false))
+		}
 	}
 }

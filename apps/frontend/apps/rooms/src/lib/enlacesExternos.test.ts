@@ -6,7 +6,7 @@
  * Ejecutar: `bun test`.
  */
 import { expect, test } from 'bun:test';
-import { enlaceParaCompartir, proveedorDeReunion } from './enlacesExternos.js';
+import { invitaciones, enlaceParaCompartir, proveedorDeReunion } from './enlacesExternos.js';
 
 test('reconoce los cuatro proveedores por su host y su forma', () => {
   expect(proveedorDeReunion('https://us02web.zoom.us/j/1234567890?pwd=abc')).toBe('zoom');
@@ -42,4 +42,22 @@ test('los enlaces de compartir codifican el texto y la URL', () => {
   );
   expect(enlaceParaCompartir('teams', 'Hola', url)).toContain('teams.microsoft.com/share?href=');
   expect(enlaceParaCompartir('teams', 'Hola', url)).not.toContain('?rooms=abc');
+});
+
+test('extrae invitaciones completas, conserva la clave y descarta repeticiones', () => {
+  const slack = 'https://app.slack.com/huddle/T123/C456';
+  const zoom = 'https://us02web.zoom.us/j/123?pwd=a%2Bb';
+  const teams = 'https://teams.cloud.microsoft/meet/123?p=abc';
+  expect(
+    invitaciones(
+      `Agenda\n<${slack}|Slack> (${zoom}). ${slack} ${teams} https://zoom.us.example.org/j/123`,
+    ),
+  ).toEqual([slack, zoom, teams]);
+  for (const bad of [
+    'https://user@zoom.us/j/123',
+    'https://zoom.us:1234/j/123',
+    'https://app.slack.com/client/T123/C456',
+  ]) {
+    expect(proveedorDeReunion(bad)).toBeNull();
+  }
 });

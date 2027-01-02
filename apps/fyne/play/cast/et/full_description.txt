@@ -1,17 +1,20 @@
 Tellitav video ja otseülekanded: laadige üles, edastage ja jagage, ELis.
 
-• Laadige video üles ja see kodeeritakse ümber mitmesse kvaliteeti igale ekraanile.
-• Minge otse-eetrisse edastusprogrammist, brauserist või rakendusest.
+• Laadige video üles, valige kvaliteedid ja teisendage 8 vormingusse.
+• Minge otse-eetrisse voogedastustarkvarast, brauserist või rakendusest — või salvestage ja kärpige võrguühenduseta.
 • Neli nähtavustaset: avalik, loendist väljas, organisatsioon või kindlad inimesed.
-• Otsevestlus ja kommentaarid, avaldaja põhimodereerimisega.
-• Laadige üles kuni 8 GiB videoid; originaal säilitatakse.
-• Otseülekanne edastusprogrammist RTMP kaudu, iga inimese oma voovõtmega.
-• Otse brauserist või rakendusest: kaamera ja mikrofon. Ekraani jagamine toetatud brauserites, töölauasüsteemides ja Androidis; iOS-i/iPadOS-i rakenduses pole saadaval.
-• Otseülekannete salvestised muutuvad automaatselt tellitavateks videoteks.
-• Avalik esileht ja kanal iga organisatsiooni kohta, indekseeritavad.
-• Loendist väljas lingid, videod ainult organisatsioonile või juurdepääs kindlatele inimestele @kasutajanime järgi.
-• Otsevestlus ja lõimedes kommentaarid, mida modereerivad avaldaja ja organisatsiooni haldurid.
-• Salvestusruum arvestatakse teie Sytue Drive’i kvooti; kõik Euroopa Liidus.
-• „Laadi Casti üles“ Sytue Drive’ist: video koopia läheb Casti ja fail jääb Drive’i.
+• Peatükid, subtiitrid, ajatempliga märkmed, otsevestlus ja modereeritud kommentaarid.
+• Kuni 8 GiB videote üleslaadimine järjekorra ja edenemisnäidikuga, valides transkodeerimiskvaliteedid ja mahuhinnangu ning säilitades originaali.
+• Originaali allalaadimine või videote teisendamine MP4-, WebM-, MOV-, MKV-, GIF-, MP3-, M4A- või Opus-vormingusse.
+• Peatükid kerimisribal, klõpsatavad ajatemplid, kaadrihaaval liikumine, lõigu kordamine, kaadri salvestamine või kopeerimine ja jagamine ajatemplist.
+• Otseülekanne voogedastustarkvarast RTMP kaudu isikliku voovõtmega, mida saab igal ajal vahetada.
+• Otseülekanne brauserist või rakendusest kaamera/mikrofoni valija ja tasememõõdikuga või salvestamine ilma otse-eetrita ja kärpimine enne avaldamist.
+• Ekraani jagamine toetatud brauserites, lauaarvutites ja Androidis; otseülekannete salvestised muutuvad automaatselt tellitavateks videoteks.
+• Avalik avaleht ja indekseeritav kanal iga organisatsiooni jaoks.
+• Loendivälised lingid, ainult organisatsiooni videod või juurdepääs konkreetsetele inimestele @kasutajanime järgi.
+• Otsevestlus ja lõimitud ajatempliga kommentaarid (otsitavad ja sorditavad), mida modereerivad omanik ja organisatsiooni administraatorid.
+• Isikliku teegi tööriistad: vaatamise jätkamine, järjekord „Vaata hiljem“, privaatsed ajatempliga märkmed, peatükiredaktor ja videote hulgihaldus.
+• Salvestusruum arvestatakse teie Sytue Drive’i kvoodist; kõik asub Euroopa Liidus.
+• „Laadi Casti“ Sytue Drive’ist: video koopia liigub Casti ja algfail jääb Drive’i.
 
 Krüpteeritud edastamisel (TLS 1.3). Sytue taristu asub ELis. Väliste teenuste asukoht sõltub nende pakkujast.

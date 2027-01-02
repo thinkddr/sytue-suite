@@ -4,6 +4,7 @@
 package model
 
 import (
+	"cmp"
 	"math"
 	"strconv"
 	"strings"
@@ -50,9 +51,19 @@ func (pb *pptxBuild) tabla(id int, box slideBox, t *xtable, rels *relSet) string
 	for _, c := range t.rows[0] {
 		conCabecera = conCabecera && (c.header || c.covered)
 	}
-	if conCabecera {
+	switch {
+	case t.estilo.Hay():
+		if pb.estilosTabla == nil {
+			pb.estilosTabla = map[string]bool{}
+		}
+		pb.estilosTabla[t.estilo.ID()] = true
+		b.WriteString(tblPrPptx(t.estilo))
+		if pb.alfa == "" { // la transparencia de la caja no cabe en un estilo: va en cada celda
+			t = t.sinLoDelEstilo()
+		}
+	case conCabecera:
 		b.WriteString(`<a:tblPr firstRow="1"/>`)
-	} else {
+	default:
 		b.WriteString(`<a:tblPr/>`)
 	}
 	b.WriteString(`<a:tblGrid>`)
@@ -64,7 +75,7 @@ func (pb *pptxBuild) tabla(id int, box slideBox, t *xtable, rels *relSet) string
 	for r, fila := range t.rows {
 		b.WriteString(`<a:tr h="` + alto + `">`)
 		for k, c := range fila {
-			b.WriteString(pb.celda(c, r, k, rels))
+			b.WriteString(pb.celda(c, r, k, rels, t.estilo.Hay()))
 		}
 		b.WriteString(`</a:tr>`)
 	}
@@ -74,7 +85,7 @@ func (pb *pptxBuild) tabla(id int, box slideBox, t *xtable, rels *relSet) string
 
 // marcoDML abre un `p:graphicFrame` hasta su `a:graphic`, que se cierra fuera.
 func (pb *pptxBuild) marcoDML(id int, nombre string, box slideBox, rels *relSet) string {
-	return `<p:graphicFrame><p:nvGraphicFramePr>` + cNvPr(id, nombre, "", box, rels) +
+	return `<p:graphicFrame><p:nvGraphicFramePr>` + cNvPr(id, nombre, box, rels) +
 		`<p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr>` +
 		`<p:xfrm><a:off x="` + strconv.Itoa(emu(box.X, pb.w)) + `" y="` + strconv.Itoa(emu(box.Y, pb.h)) +
 		`"/><a:ext cx="` + strconv.Itoa(emu(box.W, pb.w)) + `" cy="` + strconv.Itoa(emu(box.H, pb.h)) + `"/></p:xfrm><a:graphic>`
@@ -136,11 +147,21 @@ func anchoCSS(css string, px float64) float64 {
 	return 0
 }
 
+// estiloCSS son las declaraciones de un `style` por su nombre.
+func estiloCSS(css string) map[string]string {
+	estilo := map[string]string{}
+	for _, d := range declaracionesCSS(css) {
+		estilo[d[0]] = d[1]
+	}
+	return estilo
+}
+
 // ladosDML son los bordes de una celda en el orden que pide el esquema.
 var ladosDML = [4][2]string{{"lnL", "left"}, {"lnR", "right"}, {"lnT", "top"}, {"lnB", "bottom"}}
 
-// celda escribe una `a:tc`. Las que quedan debajo de una combinada van vacías y marcadas.
-func (pb *pptxBuild) celda(c xcell, r, k int, rels *relSet) string {
+// celda escribe una `a:tc`. Las que quedan debajo de una combinada van vacías y marcadas. conEstilo es que
+// los bordes que no dice son los del estilo de su tabla.
+func (pb *pptxBuild) celda(c xcell, r, k int, rels *relSet, conEstilo bool) string {
 	if c.covered {
 		m := ""
 		if c.ocol < k {
@@ -171,21 +192,17 @@ func (pb *pptxBuild) celda(c xcell, r, k int, rels *relSet) string {
 		blocks[i] = xblock{para: &p}
 	}
 	var pr, lineas, relleno strings.Builder
-	estilo := map[string]string{}
-	for _, d := range declaracionesCSS(c.css) {
-		estilo[d[0]] = d[1]
-	}
+	estilo := estiloCSS(c.css)
 	if a := map[string]string{"middle": "ctr", "bottom": "b"}[estilo["vertical-align"]]; a != "" {
 		pr.WriteString(` anchor="` + a + `"`)
 	}
 	for _, l := range ladosDML {
+		if conEstilo && estilo["border-"+l[1]] == "" && estilo["border"] == "" {
+			continue
+		}
 		lineas.WriteString(pb.bordeDeCelda(l[0], estilo, l[1]))
 	}
-	fondo := estilo["background-color"]
-	if fondo == "" {
-		fondo = estilo["background"]
-	}
-	if hex := normalizeColor(fondo); hex != "" {
+	if hex := normalizeColor(cmp.Or(estilo["background-color"], estilo["background"])); hex != "" {
 		relleno.WriteString(`<a:solidFill><a:srgbClr val="` + hex + `">` + pb.alfa + `</a:srgbClr></a:solidFill>`)
 	}
 	return `<a:tc` + attrs + `><a:txBody><a:bodyPr/><a:lstStyle/>` + pb.parrafos(blocks, rels, false) + `</a:txBody>` +
@@ -195,6 +212,24 @@ func (pb *pptxBuild) celda(c xcell, r, k int, rels *relSet) string {
 // bordeDeCelda es el borde de un lado de la celda: el que dice su CSS o, si no dice ninguno en
 // todo el contorno, el fino de las tablas del editor.
 func (pb *pptxBuild) bordeDeCelda(tag string, estilo map[string]string, lado string) string {
+	grosor, color, dicho := bordeCSS(estilo, lado)
+	if !dicho {
+		return `<a:` + tag + ` w="12700"><a:solidFill><a:schemeClr val="tx1"><a:alpha val="35000"/></a:schemeClr></a:solidFill></a:` + tag + `>`
+	}
+	if grosor <= 0 {
+		return `<a:` + tag + ` w="12700"><a:noFill/></a:` + tag + `>`
+	}
+	pinta := `<a:schemeClr val="tx1">` + pb.alfa + `</a:schemeClr>`
+	if color != "" {
+		pinta = `<a:srgbClr val="` + color + `">` + pb.alfa + `</a:srgbClr>`
+	}
+	return `<a:` + tag + ` w="` + emuPx(acotar(grosor, 0.25, grosorMax)) + `"><a:solidFill>` + pinta + `</a:solidFill></a:` + tag + `>`
+}
+
+// bordeCSS es el grosor (px) y el color («RRGGBB»; "" es la tinta) del borde de un lado de una celda
+// según su CSS. dicho es false si la celda no dice ninguno en todo el contorno; si solo dice los de
+// otros lados, este no lleva.
+func bordeCSS(estilo map[string]string, lado string) (grosor float64, color string, dicho bool) {
 	v, dicho := estilo["border-"+lado]
 	if !dicho {
 		v, dicho = estilo["border"]
@@ -202,12 +237,12 @@ func (pb *pptxBuild) bordeDeCelda(tag string, estilo map[string]string, lado str
 	if !dicho {
 		for _, l := range ladosDML {
 			if _, ok := estilo["border-"+l[1]]; ok {
-				return `<a:` + tag + ` w="12700"><a:noFill/></a:` + tag + `>` // los demás lados dicen el suyo
+				return 0, "", true
 			}
 		}
-		return `<a:` + tag + ` w="12700"><a:solidFill><a:schemeClr val="tx1"><a:alpha val="35000"/></a:schemeClr></a:solidFill></a:` + tag + `>`
+		return 0, "", false
 	}
-	grosor, color := 1.0, ""
+	grosor = 1
 	for _, p := range camposCSS(v) {
 		if n, ok := strings.CutSuffix(p, "px"); ok {
 			if x, err := strconv.ParseFloat(n, 64); err == nil {
@@ -219,14 +254,7 @@ func (pb *pptxBuild) bordeDeCelda(tag string, estilo map[string]string, lado str
 			grosor = 0
 		}
 	}
-	if grosor <= 0 {
-		return `<a:` + tag + ` w="12700"><a:noFill/></a:` + tag + `>`
-	}
-	pinta := `<a:schemeClr val="tx1">` + pb.alfa + `</a:schemeClr>`
-	if color != "" {
-		pinta = `<a:srgbClr val="` + color + `">` + pb.alfa + `</a:srgbClr>`
-	}
-	return `<a:` + tag + ` w="` + emuPx(acotar(grosor, 0.25, grosorMax)) + `"><a:solidFill>` + pinta + `</a:solidFill></a:` + tag + `>`
+	return grosor, color, true
 }
 
 // camposCSS parte un valor compuesto por espacios sin romper un `rgb(1, 2, 3)`.

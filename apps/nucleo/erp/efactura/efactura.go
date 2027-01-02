@@ -59,6 +59,8 @@ type Factura struct {
 	Rectifica     string
 	// QR es la URL del QR tributario (VERI*FACTU); vacía, sin él.
 	QR string
+	// MedioPago es el `medio_pago` (efectivo, tarjeta…); vacío si no se indicó.
+	MedioPago string
 }
 
 // Simplificada dice si es una factura simplificada (F2): no identifica al comprador.

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -435,8 +436,54 @@ func TestLosAdjuntosDeTodaLaConversacion(t *testing.T) {
 			t.Errorf("no sale %q", n)
 		}
 	}
-	if ofrece(w, b.P.T.T("reader.downloadAll", nil)) == nil {
-		t.Error("con dos adjuntos no ofrece bajarlos todos")
+	haySubtexto := func(c fyne.Canvas, sub string) bool {
+		var mirar func(fyne.CanvasObject) bool
+		mirar = func(o fyne.CanvasObject) bool {
+			if x, ok := o.(*canvas.Text); ok && strings.Contains(x.Text, sub) {
+				return true
+			}
+			return slices.ContainsFunc(hijos(o), mirar)
+		}
+		return slices.ContainsFunc(c.Overlays().List(), mirar)
+	}
+	// La API entrega instantes en UTC y Mail los muestra en la zona del dispositivo.
+	for _, m := range s.hilo {
+		if fecha := FechaLarga(b.P.Locale, m.ReceivedAt.Local()); !haySubtexto(w.Canvas(), fecha) {
+			t.Errorf("la fila del mensaje %s no muestra la fecha local completa (%q)", m.ID, fecha)
+		}
+	}
+	if bt := ofrece(w, b.P.T.T("reader.downloadAll", nil)); bt == nil || bt.Inerte {
+		t.Error("con dos adjuntos no ofrece bajarlos todos activos")
+	}
+	// Pulsar «Ver» en el más reciente (plano1.txt) abre la vista previa recorriendo TODOS los
+	// adjuntos del hilo («1 / 2» → «2 / 2» plano0.txt).
+	ver := ofrece(w, b.P.T.T("reader.previewNamed", map[string]any{"name": "plano1.txt"}))
+	if ver == nil {
+		t.Fatal("no ofrece «Ver» en el diálogo de adjuntos del hilo")
+	}
+	ver.AlPulsar()
+	if !hayTexto(w.Canvas(), "1 / 2") {
+		t.Error("la vista previa desde «Todos los adjuntos» no recorre los adjuntos de todo el hilo")
+	}
+	sig := ofrece(w, b.P.T.T("reader.previewNext", nil))
+	if sig == nil || sig.Inerte {
+		t.Fatal("sin botón «siguiente» en vista previa transversal")
+	}
+	sig.AlPulsar()
+	if !hayTexto(w.Canvas(), "2 / 2") || !hayTexto(w.Canvas(), "plano0.txt") {
+		t.Error("«siguiente» no pasó al adjunto del otro mensaje")
+	}
+	// Con un solo adjunto en todo el hilo, «Descargar todo» queda desactivado.
+	sUno := servicioConTodas()
+	m0 := sobre("u0", "h1", "in", "AsuntoHilo", true, time.Hour)
+	m0.HasAttachment = true
+	sUno.hilo = []api.MailMessage{m0}
+	sUno.crudo["u0"] = correoConAdjunto("unico.txt")
+	b1, w1, _ := ventanaConTodas(t, sUno)
+	b1.Abrir(hiloDe(t, b1, "h1"))
+	b1.verAdjuntosDelHilo()
+	if bt := ofrece(w1, b1.P.T.T("reader.downloadAll", nil)); bt == nil || !bt.Inerte {
+		t.Errorf("con un solo adjunto «Descargar todo» debe quedar inerte: %+v", bt)
 	}
 }
 
@@ -588,6 +635,39 @@ func TestLasBusquedasGuardadasTienenNombre(t *testing.T) {
 	b.buscarGuardada("from:ana")
 	if b.consulta != "from:ana" && b.P.Bandeja.Consulta != "from:ana" {
 		t.Errorf("pulsarla no busca: %q", b.P.Bandeja.Consulta)
+	}
+}
+
+// TestLaBusquedaGuardadaQueSeVeVaMarcada: `active={activa === q}`, y al salir de ella, no.
+// VISTO EN ROJO: ninguna se marcaba nunca.
+func TestLaBusquedaGuardadaQueSeVeVaMarcada(t *testing.T) {
+	b, w, _ := ventanaConTodas(t, servicioConTodas())
+	b.guardarBusquedas(Busquedas{Guardadas: []string{"is:unread", "from:ana"}})
+	marcadas := func() (out []string) {
+		recorrer(b.P.armazon.Menu, func(o fyne.CanvasObject) {
+			if s, es := o.(*ui.SeccionLateral); es && s.Titulo == b.P.T.T("list.savedSearches", nil) {
+				for _, f := range s.Filas {
+					if x := f.(*ui.FilaLateral); x.Activa {
+						out = append(out, x.Rotulo)
+					}
+				}
+			}
+		})
+		return out
+	}
+	b.buscarYa("from:ana")
+	igual(t, "buscándola", marcadas(), []string{"from:ana"})
+	b.Buscar("")
+	igual(t, "al dejarla", marcadas(), []string(nil))
+
+	b.renombrarBusqueda("from:ana")
+	c := ofrece(w, b.P.T.T("common.cancel", nil))
+	if c == nil || c.Variante != ui.Fantasma {
+		t.Fatal("el diálogo del nombre no lleva «Cancelar»")
+	}
+	c.AlPulsar()
+	if hayDialogo(w.Canvas(), b.P.T.T("savedSearch.rename", nil)) {
+		t.Error("«Cancelar» no lo cierra")
 	}
 }
 

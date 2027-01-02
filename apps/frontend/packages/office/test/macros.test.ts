@@ -220,9 +220,11 @@ describe('validarPaso', () => {
 
     test('talla, interlineado y bloque, de los que ofrece la cinta', () => {
       malo('size', '99');
+      malo('size', '12pt;color:red');
       malo('lineHeight', '3');
       malo('heading', 'script');
       expect(validarPaso(doc('size', '5'), entorno())).toBeNull();
+      expect(validarPaso(doc('size', '10.5pt'), entorno())).toBeNull();
       expect(validarPaso(doc('lineHeight', '1.15'), entorno())).toBeNull();
       expect(validarPaso(doc('heading', 'blockquote'), entorno())).toBeNull();
     });

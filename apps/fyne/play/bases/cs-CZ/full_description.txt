@@ -1,11 +1,11 @@
-Propojené tabulky pro vedení zákazníků, objednávek nebo zásob, s oprávněními a záznamem každé změny.
+Externí data, propojené tabulky a interaktivní sestavy, s oprávněními a úplným záznamem změn.
 
-• Zákazníci, objednávky nebo zásoby v propojených tabulkách, bez znalosti databází.
-• Sdílejte se svou organizací s rolí, kterou zvolíte.
-• Každá změna se zaznamená: kdo ji provedl a jaká byla předchozí hodnota.
-• Vaše data zůstávají v EU a exportujete je, kdy chcete.
-• Tabulky s poli pro text, číslo, datum, zaškrtávací pole, jednu volbu i více voleb.
+• Oprávnění podle rolí, úplný záznam změn a otevřený export — vaše data zůstávají v EU.
+• Tabulky s typovanými poli (text, číslo, datum, zaškrtávací pole, jedna či více voleb, příloha, hodnocení) a počítanými poli se vzorci.
 • Vazby mezi tabulkami: propojte objednávku se zákazníkem a databáze nedovolí vazbu přetrhnout.
+• Uložené pohledy v mřížce, tabuli, galerii a grafu s vícesloupcovým řazením, relativními filtry data, sbalitelnými skupinami, barvami řádků a souhrny sloupců.
+• Připojení jen pro čtení s odvolatelnými tokeny pro dotazování tabulek a pohledů přímo ze Sytue Calcus a Sytue Webs.
 • Oprávnění pro databázi i pro tabulku: vlastník, editor, komentující a čtenář.
+• Záznam každé změny: kdo, který záznam a pole, před a po.
 
 Šifrování při přenosu (TLS 1.3). Infrastruktura Sytue je v EU. Umístění externích služeb závisí na jejich poskytovateli.

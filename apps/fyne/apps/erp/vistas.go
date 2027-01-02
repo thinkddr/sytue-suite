@@ -286,10 +286,8 @@ func (l *Lista) filasMovil(v tema.Variante, ancho float32) (fyne.CanvasObject, f
 			}
 		})
 		f.Marcada = l.Marcadas[reg.ID]
-		f.AlMarcar = func() {
-			if l.AlMarcar != nil {
-				l.AlMarcar(reg.ID)
-			}
+		if l.AlMarcar != nil {
+			f.AlMarcar = func() { l.AlMarcar(reg.ID) }
 		}
 		fila := &filaMovil{fondo: f, izq: izq}
 		objs := []fyne.CanvasObject{f}
@@ -567,10 +565,8 @@ func (l *Lista) tarjeta(v tema.Variante, r Registro) fyne.CanvasObject {
 	// pasa por `AlMarcar`, que repinta la pantalla entera (`Pantalla.Repintar`), y la
 	// tarjeta se vuelve a construir con la marca nueva, igual que su casilla.
 	fondo.Elegida = l.Marcadas[r.ID]
-	fondo.AlMarcar = func() {
-		if l.AlMarcar != nil {
-			l.AlMarcar(r.ID)
-		}
+	if l.AlMarcar != nil {
+		fondo.AlMarcar = func() { l.AlMarcar(r.ID) }
 	}
 	tj := &tarjetaReg{fondo: fondo}
 	objs := []fyne.CanvasObject{fondo}
@@ -701,6 +697,9 @@ func (t *TarjetaReg) TappedSecondary(*fyne.PointEvent) {
 		t.AlMarcar()
 	}
 }
+
+// MantenerDisponible dice al filtro móvil si mantener pulsada la tarjeta selecciona el registro.
+func (t *TarjetaReg) MantenerDisponible() bool { return t.AlMarcar != nil }
 
 // NuevaTarjetaReg crea el fondo de una tarjeta de registro.
 func NuevaTarjetaReg(nombre string, alPulsar func()) *TarjetaReg {

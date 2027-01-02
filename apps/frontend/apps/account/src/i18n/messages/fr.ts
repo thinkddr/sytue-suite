@@ -362,7 +362,7 @@ export const fr: AppCatalog<typeof en> = {
   'activity.kind.signin_locked': 'Connexion bloquée après des tentatives échouées',
   'activity.kind.password_changed': 'Mot de passe changé',
   'activity.kind.mfa_enabled': 'Validation en deux étapes activée',
-  'activity.kind.mfa_disabled': 'Validation en deux étapes désactivée',
+  'activity.kind.mfa_disabled': 'Application d’authentification supprimée',
   'activity.kind.recovery_codes': 'Nouveaux codes de récupération',
   'activity.kind.passkey_added': 'Clé d’accès ajoutée',
   'activity.kind.passkey_removed': 'Clé d’accès retirée',

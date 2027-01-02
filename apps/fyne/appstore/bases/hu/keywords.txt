@@ -1,1 +1,1 @@
-database,CSV,JSON,Közös,relációs,táblák
+database,SQL,CSV,JSON,Közös,relációs,táblák

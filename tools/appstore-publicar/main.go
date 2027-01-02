@@ -39,7 +39,8 @@
 //
 // `--revision` NO se dispara por accidente: exige APPSTORE_CONFIRMAR_REVISION con
 // la frase exacta `ENVIAR_<n>_APPS_A_REVISION`, donde <n> es el número de apps que
-// se envían (5 si no se nombra ninguna: Sytue One, Mail, Calendar, Rooms y Cast),
+// se envían (7 si no se nombra ninguna: Sytue One, Mail, Calendar, Notepads, Drive,
+// Photos y Rooms),
 // y no cancela ni pisa una revisión que ya esté en curso. Tampoco declara el
 // cifrado: si el build no tiene contestado el cuestionario, se niega.
 //

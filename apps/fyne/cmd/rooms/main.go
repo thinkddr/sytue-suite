@@ -21,11 +21,17 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"time"
+	_ "time/tzdata" // la hora local de la ficha de una persona, también en Windows
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/app"
+
+	"git.sytue.eu/sytue/one/apps/fyne/local"
+	enlocal "git.sytue.eu/sytue/one/apps/fyne/local/apps/rooms"
+	"git.sytue.eu/sytue/one/apps/fyne/sincuenta"
 
 	"git.sytue.eu/sytue/one/apps/fyne/apps/rooms"
+	"git.sytue.eu/sytue/one/apps/fyne/catalogos"
 	"git.sytue.eu/sytue/one/apps/fyne/cifrado"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/llamada"
@@ -40,10 +46,16 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
+	"git.sytue.eu/sytue/one/apps/nucleo/sistema/escritorio"
 )
 
+func init() { catalogos.Registrar("rooms", catalogos.Rooms) }
+
 func main() {
-	a := app.New()
+	a := local.NuevaApp("")
+	if sincuenta.Correr(a, enlocal.Ejecutar) {
+		return // sin cuenta de Sytue: todo en este equipo (ADR 0116)
+	}
 	a.Settings().SetTheme(tema.Sytue{})
 
 	// La sesión, la apariencia y el idioma son TRANSVERSALES a las trece apps: esto lo
@@ -63,14 +75,18 @@ func main() {
 
 	p := rooms.NuevaPantalla(t, l)
 	// Los datos: el mismo servicio que la web, con la sesión transversal. Se arranca
-	// en cuanto hay alguien dentro; sin sesión, se abre Sytue ID en el navegador del
-	// sistema, que es lo que hace la web al llegar sin cookie.
+	// en cuanto hay alguien dentro; sin sesión, la barra enseña «Iniciar sesión» y «Usar
+	// sin cuenta», como en las demás apps: nadie entra sin pedirlo (ADR 0116).
 	base := api.NewRooms(s.URL("rooms"), s.Sesion, s.ClienteConAviso(nil))
 	// El widget nativo lo lee su propia Fuente (nunca descifra) y se vuelve a publicar
 	// tras cada escritura de Rooms y con lo que traiga el WebSocket.
 	s.PublicadorWidget(s.FuenteWidget(t))
 	var secure *rooms.Cifrado
-	content := mx.NewRoomsService(base, func(ctx context.Context) (*mx.Client, error) { return secure.Cliente(ctx) })
+	// Los mensajes del primer canal se piden a la vez que se abre el dispositivo: esperan
+	// a que acabe, y así salen descifrados de una vez.
+	content := mx.NewRoomsService(base, func(ctx context.Context) (*mx.Client, error) {
+		return secure.ClienteAlAbrir(ctx, 10*time.Second)
+	})
 	sala := rooms.NuevaSala(p, content, "")
 	sala.AlCambiarDatos = s.AvisarWidget
 	store, storeErr := ajustes.Carpeta()
@@ -81,7 +97,7 @@ func main() {
 		secure.Base.StoreDir = ""
 	}
 	secure.Login = func(ctx context.Context, cfg mx.Config) (*mx.Client, error) {
-		if runtime.GOOS == "ios" || runtime.GOOS == "android" {
+		if runtime.GOOS == "ios" || runtime.GOOS == "android" || (runtime.GOOS == "darwin" && escritorio.DeTienda) {
 			return mx.LoginNative(ctx, cfg, base, s.MatrixBrowserReturn)
 		}
 		return mx.Login(ctx, cfg, func(target string) error {
@@ -107,6 +123,9 @@ func main() {
 	sala.AutorizarAppNueva = func(ctx context.Context, template string) (string, error) {
 		return s.AutorizarAppNueva(ctx, sala.CuentasApps, template, "native-rooms")
 	}
+	sala.AutorizarCanalesTeams = func(ctx context.Context, instance string) (string, error) {
+		return s.AutorizarCanalesTeams(ctx, sala.CuentasApps, instance)
+	}
 	sala.AutorizarConversaciones = func(ctx context.Context, provider, instance string) (string, error) {
 		return s.AutorizarConversaciones(ctx, sala.CuentasApps, provider, instance)
 	}
@@ -118,6 +137,7 @@ func main() {
 	// Server AI has no access to encrypted Rooms message content.
 	sala.Almacen = s.PorPersona()
 	sala.Presencias = s.Hub.Presencias
+	sala.Directorio = api.NewDirectorio(s.URL("id"), s.Sesion, nil).AgendaEntera
 	sala.PrefsAviso, sala.PonerPrefAviso = s.Hub.NotificationPrefs, s.Hub.SetNotificationPref
 	sala.Ficheros = content
 	// «Guardar en Drive»: el servicio no puede copiar lo que no puede leer. Se cifra aquí
@@ -151,6 +171,9 @@ func main() {
 		// elegido en «Dispositivos», que es por donde se va a oír la llamada.
 		sala.Timbre = func() func() {
 			return llamada.SonarTimbre(altavoz.Sistema{Altavoz: sala.AltavozElegido})
+		}
+		sala.SonarAviso = func() {
+			llamada.SonarAviso(altavoz.Sistema{Altavoz: sala.AltavozElegido, Aviso: true})
 		}
 		sala.AudioDe = func(micro, alt string) llamada.Dispositivo {
 			return altavoz.Sistema{Micro: micro, Altavoz: alt}
@@ -259,7 +282,7 @@ func main() {
 		_, _, esCanal := api.LeerCanal(u)
 		_, esReunion := api.LeerReunion(s.Apex(), u)
 		_, esWhatsApp := api.LeerRetornoWhatsApp(u)
-		return ok || esCanal || esReunion || api.LeerDenuncias(u) || esWhatsApp || api.LeerInvitacionesRooms(u) ||
+		return ok || esCanal || esReunion || api.LeerServicioRooms(u) != "" || api.LeerDenuncias(u) || esWhatsApp || api.LeerInvitacionesRooms(u) ||
 			api.LeerAccion("rooms", u) == "create"
 	})
 	s.AlAbrirURL(func(u *url.URL) {
@@ -267,11 +290,14 @@ func main() {
 			sala.ReanudarWhatsApp(instance)
 		}
 		if c, ok := api.LeerCompartir(u); ok {
-			sala.Compartir(c)
+			fyne.Do(func() { sala.Compartir(c) })
 		}
 		// El aviso de una mención o de un mensaje directo abre el canal en el mensaje.
 		if canal, mensaje, ok := api.LeerCanal(u); ok {
 			fyne.Do(func() { sala.IrAEnlace(canal, mensaje) })
+		}
+		if destino := api.LeerDestinoServicioRooms(u); destino.Servicio != "" {
+			fyne.Do(func() { sala.AbrirServicioPorEnlace(destino) })
 		}
 		// El aviso de una denuncia abre la cola de quien modera.
 		if api.LeerDenuncias(u) {
@@ -317,6 +343,17 @@ func main() {
 	sala.AvisarSistema = func(titulo, cuerpo string) {
 		go s.AvisarSistema(titulo, cuerpo, func() { fyne.Do(w.RequestFocus) })
 	}
+	sala.AvisarExterno = func(servicio, titulo, cuerpo string, desde time.Time, abrir func()) {
+		if barra.RecibioAvisoExterno(servicio, desde) {
+			return
+		}
+		go s.AvisarSistema(titulo, cuerpo, func() {
+			fyne.Do(func() {
+				w.RequestFocus()
+				abrir()
+			})
+		})
+	}
 	sala.LlamarAtencion = func() { ventana.LlamarAtencion(w) }
 	// «Responder» y «Marcar como leída» en el propio aviso. Con la sala sin arrancar —la
 	// bóveda cerrada—, pulsar el botón abre el canal, como pulsar el aviso.
@@ -343,13 +380,10 @@ func main() {
 	ventana.Teclas(w)
 	ventana.PonerAccionesRapidas(a, "rooms", false, t)
 	s.Arrancar(ctx)
-	// Con interfaz: lanzada por iOS solo para el widget, ni sala, ni Matrix, ni el
-	// navegador para entrar.
+	// Con interfaz: lanzada por iOS solo para el widget, ni sala ni Matrix.
 	s.CuandoHayaEscena(func() {
 		if e := s.Estado(); e.Dentro() {
 			arrancar(e)
-		} else {
-			go func() { _ = s.Entrar(ctx) }() // BLOQUEA hasta volver del navegador
 		}
 	})
 	w.SetOnClosed(func() {

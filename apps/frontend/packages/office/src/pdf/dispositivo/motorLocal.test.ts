@@ -1127,3 +1127,254 @@ test('lo copiado se hace PDF en el dispositivo, sin el servidor', async () => {
   await expect(f.hacerPdf({ imagenes: [] })).rejects.toThrow('vacio');
   expect(llamadas.length).toBe(2);
 });
+
+test('en la lista de combinar de la bóveda vale la ruta de una imagen', async () => {
+  const { motor, llamadas, cerrados } = motorQueApunta();
+  const subidos: { carpeta: string; nombre: string; tipo: string }[] = [];
+  const repositorio = {
+    root: async () => ({ id: 'raiz' }),
+    children: async (id: string) => {
+      if (id === 'raiz') {
+        return {
+          folders: [{ id: 'fotos', name: 'Fotos' }],
+          files: [
+            {
+              id: 'f1',
+              folder_id: 'raiz',
+              name: 'Acta.pdf',
+              content_type: 'application/pdf',
+              size_bytes: 10,
+            },
+          ],
+          next_cursor: '',
+        };
+      }
+      if (id === 'fotos') {
+        return {
+          folders: [],
+          files: [
+            {
+              id: 'img1',
+              folder_id: 'fotos',
+              name: 'recibo.jpg',
+              content_type: 'image/jpeg',
+              size_bytes: 8,
+            },
+            {
+              id: 'txt1',
+              folder_id: 'fotos',
+              name: 'nota.txt',
+              content_type: 'text/plain',
+              size_bytes: 4,
+            },
+          ],
+          next_cursor: '',
+        };
+      }
+      return { folders: [], files: [], next_cursor: '' };
+    },
+    file: async (id: string) => ({ id, folder_id: 'raiz', name: 'Acta.pdf' }),
+    download: async (id: string, sink: StorageFileSink) => {
+      await sink.write(bytes(id === 'img1' ? 'JPEGDATA' : '%PDF-1.4'));
+      await sink.commit();
+    },
+    upload: async (carpeta: string, nombre: string, tipo: string) => {
+      subidos.push({ carpeta, nombre, tipo });
+      return { id: 'nuevo', name: nombre };
+    },
+  };
+  const f = fuenteLocal({
+    motor,
+    repositorio: repositorio as never,
+    signal: new AbortController().signal,
+    pdf: { id: 'f1', ruta: '/Acta.pdf', nombre: 'Acta.pdf', modificado: null },
+    datos: bytes('%PDF-1.4'),
+    autor: 'Ana',
+  });
+  await f.contenido('');
+  const res = await f.aplicar({
+    op: 'paginas',
+    campos: { op: 'combinar' },
+    rutas: ['/Fotos/recibo.jpg'],
+    sufijo: 'combinado',
+  });
+  expect(res.copia).toBe(true);
+  expect(llamadas.map((l) => l.que)).toEqual(['crear', 'paginas']);
+  expect(llamadas[0]).toMatchObject({ campos: { op: 'imagenes-a-pdf' }, bytes: 'JPEGDATA' });
+  expect(llamadas[1]!.docs).toHaveLength(2);
+  expect(cerrados).toHaveLength(1);
+  expect(subidos).toEqual([
+    { carpeta: 'raiz', nombre: 'Acta (combinado).pdf', tipo: 'application/pdf' },
+  ]);
+  // Un fichero que no es ni PDF ni imagen sigue fallando con 404.
+  await expect(
+    f.aplicar({ op: 'paginas', campos: { op: 'combinar' }, rutas: ['/Fotos/nota.txt'] }),
+  ).rejects.toMatchObject({ codigo: 'download_failed' });
+});
+
+test('en el dispositivo escala-pagina va a editar y prepararImpresion llama a paginas op=imprimir', async () => {
+  expect(seHaceEnElDispositivo('escala-pagina')).toBe(true);
+  const { motor, llamadas } = motorQueApunta();
+  const r = await aplicarEnDispositivo({
+    motor,
+    doc: 'd1',
+    nombre: 'Plano.pdf',
+    cuerpo: {
+      op: 'escala-pagina',
+      datos: { escala: 200, unidad: 'm' },
+      campos: { pagina: '3' },
+    },
+    autor: 'Ana',
+    abrirOtro: () => Promise.reject(new Error('no')),
+  });
+  expect(r.copia).toBe(false);
+  expect(llamadas[0]).toMatchObject({
+    que: 'editar',
+    docs: ['d1'],
+    campos: { op: 'escala-pagina', escala: '{"escala":200,"unidad":"m"}', pagina: '3' },
+  });
+
+  const f = fuenteLocal({
+    motor,
+    repositorio: {} as never,
+    signal: new AbortController().signal,
+    pdf: { id: 'f1', ruta: '/Plano.pdf', nombre: 'Plano.pdf', modificado: null },
+    datos: bytes('%PDF-1.4'),
+    autor: 'Ana',
+  });
+  await f.contenido('');
+  const blob = await f.prepararImpresion!({
+    marcadores: '0,2',
+    marcas: '1',
+    sangrado: '3',
+    sobreimpresion: '1',
+  });
+  expect(blob.type).toBe('application/pdf');
+  expect(await blob.text()).toBe('%PDF-nuevo');
+  expect(llamadas.at(-1)).toMatchObject({
+    que: 'paginas',
+    campos: {
+      op: 'imprimir',
+      marcadores: '0,2',
+      marcas: '1',
+      sangrado: '3',
+      sobreimpresion: '1',
+    },
+  });
+});
+
+test('motor.crear con op=plantilla manda campos JSON sin ficheros de entrada', async () => {
+  const { e, pedido } = ejecutor(() => ({
+    body: bytes('%PDF-plantilla'),
+    content_type: 'application/pdf',
+  }));
+  const motor = motorSobre(e);
+  const res = await motor.crear('plantilla', [], {
+    plantilla: 'acta',
+    tamano: 'a4',
+    horizontal: 'false',
+    paginas: '2',
+    titulo: 'Reunión',
+  });
+  expect(texto(res.datos)).toBe('%PDF-plantilla');
+  expect(pedido[0]).toMatchObject({ operation: 'pdf.crear', op: 'plantilla' });
+  expect(pedido[0]!.campos).toBeInstanceOf(Uint8Array);
+  expect(JSON.parse(texto(pedido[0]!.campos))).toEqual({
+    plantilla: 'acta',
+    tamano: 'a4',
+    horizontal: 'false',
+    paginas: '2',
+    titulo: 'Reunión',
+  });
+});
+
+test('en el dispositivo exportar-formulario, proteger-certificado y texto-paginas usan el motor local', async () => {
+  expect(seHaceEnElDispositivo('exportar-formulario')).toBe(true);
+  expect(seHaceEnElDispositivo('proteger-certificado')).toBe(true);
+
+  const { motor, llamadas } = motorQueApunta();
+  motor.formulario = (doc, campos) => {
+    llamadas.push({ que: 'formulario', docs: [doc], campos });
+    return Promise.resolve({ datos: bytes('<xfdf/>'), tipo: 'application/vnd.adobe.xfdf' });
+  };
+  motor.herramienta = (doc, campos) => {
+    llamadas.push({ que: 'herramienta', docs: [doc], campos });
+    return Promise.resolve({
+      datos: bytes(JSON.stringify({ paginas: ['Texto de página 1', 'Texto de página 2'] })),
+      tipo: 'application/json',
+    });
+  };
+
+  const exp = await aplicarEnDispositivo({
+    motor,
+    doc: 'd1',
+    nombre: 'Alta.pdf',
+    cuerpo: { op: 'exportar-formulario', campos: { formato: 'xfdf', idioma: 'es' } },
+    autor: 'Ana',
+    abrirOtro: () => Promise.reject(new Error('no')),
+  });
+  expect(exp.copia).toBe(true);
+  expect(exp.tipo).toBe('application/vnd.adobe.xfdf');
+  expect(llamadas[0]).toMatchObject({
+    que: 'formulario',
+    docs: ['d1'],
+    campos: { op: 'exportar-datos', formato: 'xfdf', idioma: 'es' },
+  });
+
+  const pem = '-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----';
+  const prot = await aplicarEnDispositivo({
+    motor,
+    doc: 'd1',
+    nombre: 'Alta.pdf',
+    cuerpo: {
+      op: 'proteger-certificado',
+      campos: { certificados: pem, permisos: 'imprimir,copiar' },
+    },
+    autor: 'Ana',
+    abrirOtro: () => Promise.reject(new Error('no')),
+  });
+  expect(prot.copia).toBe(true);
+  expect(llamadas[1]).toMatchObject({
+    que: 'proteger',
+    docs: ['d1'],
+    campos: { op: 'proteger-certificado', certificados: pem, permisos: 'imprimir,copiar' },
+  });
+
+  const subidos: { nombre: string; tipo: string }[] = [];
+  const repositorio = {
+    root: async () => ({ id: 'raiz' }),
+    file: async () => ({ id: 'f1', name: 'Alta.pdf', folder_id: 'raiz' }),
+    children: async () => ({ folders: [], files: [], next_cursor: '' }),
+    upload: async (_c: string, nombre: string, tipo: string) => {
+      subidos.push({ nombre, tipo });
+      return { id: 'nuevo', name: nombre };
+    },
+  };
+  const f = fuenteLocal({
+    motor,
+    repositorio: repositorio as never,
+    signal: new AbortController().signal,
+    pdf: { id: 'f1', ruta: '/Alta.pdf', nombre: 'Alta.pdf', modificado: null },
+    datos: bytes('%PDF-1.4'),
+    autor: 'Ana',
+  });
+  await f.contenido('');
+
+  // Aplicar exportar-formulario sube con extensión .xfdf
+  const aplicado = await f.aplicar({
+    op: 'exportar-formulario',
+    sufijo: 'datos',
+    campos: { formato: 'xfdf', idioma: 'es' },
+  });
+  expect(aplicado.copia).toBe(true);
+  expect(subidos).toEqual([{ nombre: 'Alta (datos).xfdf', tipo: 'application/vnd.adobe.xfdf' }]);
+
+  // textoPorPagina pide op=texto-paginas sobre el documento abierto
+  const paginas = await f.textoPorPagina!({ ruta: '/Alta.pdf' });
+  expect(paginas).toEqual({ paginas: ['Texto de página 1', 'Texto de página 2'] });
+  expect(llamadas.at(-1)).toMatchObject({
+    que: 'herramienta',
+    docs: ['o1'],
+    campos: { op: 'texto-paginas' },
+  });
+});

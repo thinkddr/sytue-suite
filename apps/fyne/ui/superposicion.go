@@ -6,6 +6,7 @@ package ui
 import (
 	"image/color"
 	"reflect"
+	"slices"
 	"sync"
 	"time"
 	"weak"
@@ -205,6 +206,10 @@ func EsCierre(k *fyne.KeyEvent) bool {
 // la app tuviera. Se llama al abrir una capa o el cajón: una app que vuelva a llamar a
 // `SetOnTypedKey` después queda envuelta en la siguiente apertura.
 func asegurarTeclas(c fyne.Canvas) {
+	c = lienzoReal(c)
+	if c == nil {
+		return
+	}
 	previa := c.OnTypedKey()
 	if previa != nil && reflect.ValueOf(previa).Pointer() == punteroTeclas {
 		return
@@ -383,6 +388,9 @@ func (v *Velo) Entrar() {
 		return
 	}
 	a := fyne.NewAnimation(DuracionFundido, func(p float32) {
+		if !v.Opaco { // la hoja pudo volver a ser menú durante la entrada
+			return
+		}
 		v.fondo.FillColor = ColorVelo(variante, p)
 		canvas.Refresh(v.fondo)
 	})
@@ -425,26 +433,21 @@ type capa struct {
 	// la capa hasta el de la pantalla: la capa vive en `InteractiveArea`, que deja fuera
 	// la barra de inicio, y sin él ahí asomaba la pantalla de debajo sin velo. nil: nada.
 	faldon      *canvas.Rectangle
+	tokenHoja   string
+	lienzo      fyne.Canvas
 	coloca      func(lienzo fyne.Size) (fyne.Position, fyne.Size)
 	alDescartar func()
 	// fundido es la entrada con opacidad de grupo, mientras dura (ver fundido.go).
 	fundido *fundido
+	// vuelta es a quien va el foco al cerrarla si al abrirla no lo tenía nadie (VolverA).
+	vuelta fyne.Focusable
 }
 
-// sombraDe y faldonDe son la sombra y el faldón de una capa que puede no existir todavía
-// (el diálogo se pinta antes de abrirse en algunos guardianes).
-func (c *capa) sombraDe() *Sombra {
-	if c == nil {
-		return nil
-	}
-	return c.sombra
-}
-
-func (c *capa) faldonDe() *canvas.Rectangle {
-	if c == nil {
-		return nil
-	}
-	return c.faldon
+// conHoja prepara ambas presentaciones sin rasterizar la sombra. La ventana puede
+// cruzar el umbral abierta, tanto al girar como al redimensionar en escritorio.
+func (c *capa) conHoja(token string, sombra *Sombra) {
+	c.tokenHoja, c.sombra = token, sombra
+	c.faldon = canvas.NewRectangle(color.NRGBA{})
 }
 
 // entrar es la entrada de la capa: el panel se funde desde transparente, a `dy` px y a
@@ -474,6 +477,17 @@ func nuevaCapa(fondo *Velo, panel fyne.CanvasObject, coloca func(fyne.Size) (fyn
 	c := &capa{fondo: fondo, panel: panel, coloca: coloca}
 	c.ExtendBaseWidget(c)
 	return c
+}
+
+// Move también llega en un giro de 180° con el mismo tamaño útil: la cámara
+// cambia de lado, pero BaseWidget.Resize no vuelve a llamar a Layout.
+func (c *capa) Move(pos fyne.Position) {
+	c.BaseWidget.Move(pos)
+	if c.lienzo != nil && EsTactil() && c.fondo.Position() != (fyne.Position{}).Subtract(pos) {
+		r := capaRenderer{c: c}
+		r.colocarVelo(c.Size())
+		r.colocarAcabado(c.Size(), c.panel.Position(), c.panel.Size())
+	}
 }
 
 // TapThrough y ScrollThrough los pregunta el driver del fork de Fyne desde
@@ -522,7 +536,7 @@ func (r *capaRenderer) Objects() []fyne.CanvasObject {
 // avisos es la pila de avisos que esta capa se lleva encima: la de su ventana, si esta
 // es la capa de arriba.
 func (c *capa) avisos() *PilaAvisos {
-	lienzo := lienzoDe(c)
+	lienzo := lienzoDeCapa(c)
 	if lienzo == nil || lienzo.Overlays().Top() != fyne.CanvasObject(c) {
 		return nil
 	}
@@ -540,39 +554,63 @@ func (r *capaRenderer) Layout(t fyne.Size) {
 	pos, tam := r.c.coloca(t)
 	r.c.panel.Resize(tam)
 	r.c.panel.Move(pos)
-	if r.c.sombra != nil && r.c.fundido.objeto() == nil { // mientras se funde, la mueve él
-		r.c.sombra.Ajustar(pos, tam, tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
-	}
-	if f := r.c.faldon; f != nil {
-		// Del borde de abajo del panel al de la pantalla, mientras no esté entrando.
-		hasta := t.Height
-		if l := lienzoDe(r.c); l != nil {
-			_, total := areaDelLienzo(l)
-			hasta = max(hasta, total.Height-r.c.Position().Y)
-		}
-		y := pos.Y + tam.Height
-		if hasta > y {
-			y -= tema.Borde // el borde de abajo de la hoja quedaría de raya a media altura
-		}
-		f.Move(fyne.NewPos(pos.X, y))
-		f.Resize(fyne.NewSize(tam.Width, max(hasta-y, 0)))
-		if r.c.fundido.objeto() != nil {
-			f.Hide()
-		} else {
-			f.Show()
-		}
-	}
+	r.colocarAcabado(t, pos, tam)
 	if p := r.c.avisos(); p != nil {
 		p.colocar(t)
 	}
 }
 
-// colocarVelo oscurece la pantalla entera, también bajo la barra de estado y la de inicio:
-// la capa vive en `InteractiveArea`, y sin esto ahí quedaban dos tiras sin velo.
+func (r *capaRenderer) colocarAcabado(t fyne.Size, pos fyne.Position, tam fyne.Size) {
+	c := r.c
+	hoja := c.tokenHoja != "" && enHoja(t)
+	entrando := c.fundido.objeto() != nil
+	if c.sombra != nil {
+		if c.tokenHoja != "" && c.sombra.Objeto().Visible() == hoja {
+			esconder(c.sombra.Objeto(), hoja)
+		}
+		if !hoja && !entrando {
+			c.sombra.Ajustar(pos, tam, tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
+		}
+	}
+	f := c.faldon
+	if f == nil {
+		return
+	}
+	if entrando || (c.tokenHoja != "" && !hoja) {
+		if f.Visible() {
+			f.Hide()
+		}
+		return
+	}
+	if hoja {
+		tinta := tema.Color(c.tokenHoja, tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
+		if f.FillColor != tinta {
+			f.FillColor = tinta
+			f.Refresh()
+		}
+	}
+	// El driver redimensiona ANTES de mover, así que Position() aún puede
+	// pertenecer al giro anterior. Sólo la pintura alcanza el indicador de inicio.
+	hasta := t.Height
+	if c.lienzo != nil {
+		origen, total := areaDelLienzo(c.lienzo)
+		hasta = max(hasta, total.Height-origen.Y)
+	}
+	y := pos.Y + tam.Height
+	if hasta > y {
+		y -= tema.Borde
+	}
+	f.Move(fyne.NewPos(pos.X, y))
+	f.Resize(fyne.NewSize(tam.Width, max(hasta-y, 0)))
+	if !f.Visible() {
+		f.Show()
+	}
+}
+
+// colocarVelo oscurece la pantalla entera, también detrás de los recortes.
 func (r *capaRenderer) colocarVelo(t fyne.Size) {
 	desde, tam := fyne.Position{}, t
-	if l := lienzoDe(r.c); l != nil && EsTactil() {
-		// La del driver y no la de la capa: al girar, la mide antes de moverla.
+	if l := r.c.lienzo; l != nil && EsTactil() {
 		segura, total := areaDelLienzo(l)
 		desde, tam = fyne.Position{}.Subtract(segura), total.Max(t)
 	}
@@ -589,6 +627,7 @@ func (r *capaRenderer) Refresh() {
 func mostrar(c fyne.Canvas, cp *capa) fyne.Focusable {
 	previo := c.Focused()
 	asegurarTeclas(c)
+	cp.lienzo = c
 	c.Overlays().Add(cp)
 	sincronizarExclusionMenuMovil(c)
 	// El driver móvil descuenta el notch, el indicador de inicio y, en iOS, el
@@ -609,13 +648,35 @@ func mostrar(c fyne.Canvas, cp *capa) fyne.Focusable {
 // Devolver el foco es la mitad que casi nunca se escribe y la que se nota: sin ella,
 // cerrar un diálogo deja el teclado en ninguna parte y el siguiente Tab empieza por el
 // principio de la pantalla.
+//
+// Y corta la entrada que siguiera en marcha: al acabar recolocaba una capa cerrada, cuyo
+// `coloca` puede leer lo que el cierre ya ha soltado. Cerraba la app en iOS (2026-12-26).
 func ocultar(c fyne.Canvas, cp *capa, previo fyne.Focusable) {
+	defer func() {
+		cp.fundido.cancelar()
+		cp.fundido = nil
+	}()
 	if c == nil {
 		return
 	}
 	c.Overlays().Remove(cp)
+	if previo == nil {
+		previo = cp.vuelta
+	}
 	enfocar(c, previo)
 	trasQuitarla(c)
+}
+
+// VolverA hace que, al cerrar la capa de arriba, el foco vaya a `f` si al abrirla no lo tenía
+// nadie. En el teléfono es lo normal: el driver lo quita al tocar el botón que la abre, antes
+// del `Tapped`, y quien estaba escribiendo se quedaba sin cursor y sin teclado.
+func VolverA(c fyne.Canvas, f fyne.Focusable) {
+	if c == nil {
+		return
+	}
+	if cp, es := c.Overlays().Top().(*capa); es {
+		cp.vuelta = f
+	}
 }
 
 // trasQuitarla pone al día lo que depende de qué capa hay encima.
@@ -687,4 +748,39 @@ func lienzoDe(o fyne.CanvasObject) fyne.Canvas {
 		return nil
 	}
 	return a.Driver().CanvasForObject(o)
+}
+
+// objetoSuelto nunca se monta en ninguna ventana: si el driver le devuelve un lienzo
+// (`test/driver.go` ignora el objeto y da siempre la última ventana abierta), sabemos
+// que `CanvasForObject` no distingue a qué ventana pertenece cada widget.
+var objetoSuelto canvas.Rectangle
+
+func driverMienteEnLienzo() bool {
+	a := fyne.CurrentApp()
+	if a == nil || len(a.Driver().AllWindows()) == 0 {
+		return false
+	}
+	return a.Driver().CanvasForObject(&objetoSuelto) != nil
+}
+
+// lienzoDeCapa busca el lienzo donde `cp` está apilada de verdad. Con el driver de
+// pruebas evita que una capa de una ventana cerrada o en segundo plano lea la última.
+func lienzoDeCapa(cp *capa) fyne.Canvas {
+	a := fyne.CurrentApp()
+	if a == nil {
+		return nil
+	}
+	ws := a.Driver().AllWindows()
+	if len(ws) == 0 {
+		return nil
+	}
+	if !driverMienteEnLienzo() {
+		return a.Driver().CanvasForObject(cp)
+	}
+	for _, w := range slices.Backward(ws) {
+		if c := w.Canvas(); c != nil && slices.Contains(c.Overlays().List(), fyne.CanvasObject(cp)) {
+			return c
+		}
+	}
+	return nil
 }

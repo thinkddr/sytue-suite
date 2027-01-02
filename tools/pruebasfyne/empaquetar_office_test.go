@@ -29,6 +29,7 @@ func empaquetarOffice(t *testing.T, args ...string) guiontest.Resultado {
 // `Classes\mailto`. Y un esquema que no lo es (o el de otra app de la suite) falla.
 // Visto en rojo quitando el bucle de plist_esquemas y poniendo `Classes\mailto`.
 func TestEmpaquetarOfficeMailSeOfreceParaMailtoSinQuitarseloANadie(t *testing.T) {
+	t.Parallel()
 	if got := empaquetarJunto(empaquetarOffice(t, "esquemas", "linux", "mail")); got != "x-scheme-handler/mailto" {
 		t.Errorf("Mail de Sytue Office no declara x-scheme-handler/mailto en su .desktop: %q", got)
 	}
@@ -79,6 +80,7 @@ func TestEmpaquetarOfficeMailSeOfreceParaMailtoSinQuitarseloANadie(t *testing.T)
 // todos los sistemas (pasó con el `.zip` de Notepads, que no salía ni en Linux ni en
 // Android).
 func TestEmpaquetarOfficeCadaExtensionTieneTipoMIMEYUTI(t *testing.T) {
+	t.Parallel()
 	if !empaquetarHayLinea(empaquetarJunto(empaquetarOffice(t, "tipos", "calcus")), "application/vnd.sytue.calcus+zip") {
 		t.Error("Calcus de Sytue Office no declara .calcus")
 	}
@@ -109,6 +111,7 @@ func TestEmpaquetarOfficeCadaExtensionTieneTipoMIMEYUTI(t *testing.T) {
 // la suite, que no tienen. Visto en rojo dándoles el grupo de la suite, cambiando el
 // ServicioLlavero y quitando la rama de cmd-local de firmar_ipa.
 func TestEmpaquetarOfficeEnIOSSoloSuAppGroup(t *testing.T) {
+	t.Parallel()
 	d := empaquetarDirs(t)
 	m := regexp.MustCompile(`(?m)^\s*ServicioLlavero\s*= "(.*)"$`).FindStringSubmatch(empaquetarLeer(empaquetarUnir(d.raiz, "apps/nucleo/local/espacio/espacio.go")))
 	if len(m) < 2 || "group."+m[1] != "group.eu.sytue.office" {
@@ -154,6 +157,7 @@ func TestEmpaquetarOfficeEnIOSSoloSuAppGroup(t *testing.T) {
 // catálogo revisado y DrivePreferenciaPrueba. Visto en rojo quitando `--edicion local`
 // de la rama de cmd-local.
 func TestEmpaquetarOfficeEnAndroidSinLaSesionDeLaSuite(t *testing.T) {
+	t.Parallel()
 	d := empaquetarDirs(t)
 	dex := strings.Join(empaquetarLineas(empaquetarLeer(d.guion), `herramienta_go android-sesion java|prueba_sesion`), "\n")
 	for _, l := range []string{
@@ -182,6 +186,7 @@ func TestEmpaquetarOfficeEnAndroidSinLaSesionDeLaSuite(t *testing.T) {
 // `protectionLevel` por `.*`: «verificar_office acepta un permiso sin nivel de firma». Y sin
 // el `[ "$id" = "$1" ]` de ajustes_queries: «Docus ve 15 apps de la edición».
 func TestEmpaquetarOfficeAndroidCompartirLosAjustes(t *testing.T) {
+	t.Parallel()
 	guiontest.Necesita(t, "unzip")
 	d := empaquetarDirs(t)
 	guion := empaquetarLeer(d.guion)
@@ -289,6 +294,7 @@ func empaquetarAppsOffice(t *testing.T) []string {
 // binario que no arranca en Debian 12 ni en Ubuntu 22.04. Visto en rojo poniéndola en el
 // env de release-office.yml.
 func TestEmpaquetarElSueloDeGlibcSoloSeSaltaFueraDeLaRelease(t *testing.T) {
+	t.Parallel()
 	d := empaquetarDirs(t)
 	guion := empaquetarLeer(d.guion)
 	if !strings.Contains(guion, `if [ "${SYTUE_PARA_ESTE_EQUIPO:-}" = 1 ]; then`) {

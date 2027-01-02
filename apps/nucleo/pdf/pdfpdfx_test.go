@@ -519,3 +519,62 @@ func TestDeclaraPDFX(t *testing.T) {
 		}
 	}
 }
+
+// Las propiedades corregidas a mano (autor, asunto, palabras clave y propiedades propias)
+// viajan también en la copia para imprenta, en /Info y en el XMP, sin perder PDF/X-4.
+func TestPrepararImprentaConservaPropiedadesCorregidas(t *testing.T) {
+	t.Parallel()
+	str := func(s string) *string { return &s }
+	base := paraPDFX(t, "", "")
+	editado, _, err := EditarMetadatosPDF(base, Metadatos{
+		Titulo:   str("Memoria corregida"),
+		Autor:    str("Ana Sanz"),
+		Asunto:   str("Presupuesto 2026"),
+		Palabras: str("imprenta, anual"),
+		Propias:  []Propiedad{{Nombre: "Expediente", Valor: "2026-42"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	imprenta, err := PrepararImprentaPDF(reabrir(t, editado), OpcionesDePDFX{
+		Condicion: "fogra39",
+		Fecha:     time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := reabrir(t, imprenta)
+	if hay := d.DeclaraPDFX(); hay != "PDF/X-4" {
+		t.Fatalf("declara %q, quería PDF/X-4", hay)
+	}
+	meta := d.Huella()
+	if meta.Titulo != "Memoria corregida" || meta.Autor != "Ana Sanz" || meta.Asunto != "Presupuesto 2026" || meta.Palabras != "imprenta, anual" {
+		t.Errorf("metadatos perdidos en PDF/X-4: %+v", meta)
+	}
+	if len(meta.Propias) != 1 || meta.Propias[0].Nombre != "Expediente" || meta.Propias[0].Valor != "2026-42" {
+		t.Errorf("propiedades propias perdidas: %+v", meta.Propias)
+	}
+	// También deben estar en el flujo XMP, no solo en /Info.
+	xmpStream, _ := d.resolver(d.catalogo()["Metadata"]).(*pdfStream)
+	xmp, err := d.datosDeFlujo(xmpStream)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"GTS_PDFXVersion", "Memoria corregida", "Ana Sanz", "Presupuesto 2026", "imprenta, anual", "2026-42"} {
+		if !bytes.Contains(xmp, []byte(want)) {
+			t.Errorf("falta %q en el XMP de PDF/X-4:\n%s", want, xmp)
+		}
+	}
+	// Si OpcionesDePDFX pide otro título, ese manda conservando el resto.
+	conOtro, err := PrepararImprentaPDF(reabrir(t, editado), OpcionesDePDFX{
+		Condicion: "fogra39",
+		Titulo:    "Edición de imprenta",
+		Fecha:     time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m2 := reabrir(t, conOtro).Huella(); m2.Titulo != "Edición de imprenta" || m2.Autor != "Ana Sanz" {
+		t.Errorf("con título propio quedó %+v", m2)
+	}
+}

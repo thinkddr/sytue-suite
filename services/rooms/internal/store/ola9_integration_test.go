@@ -24,6 +24,7 @@ import (
 )
 
 func TestThreadAutoFollowAndUnread(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -84,6 +85,7 @@ func TestThreadAutoFollowAndUnread(t *testing.T) {
 }
 
 func TestThreadFollowedOrderingAndAccessFilter(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -150,6 +152,7 @@ func TestThreadFollowedOrderingAndAccessFilter(t *testing.T) {
 }
 
 func TestFollowUnfollowAndValidation(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")

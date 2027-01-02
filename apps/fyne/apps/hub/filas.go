@@ -187,21 +187,13 @@ const (
 	SangriaPunto float32 = 1.5 * 0.25 * tema.Rem
 )
 
-// altoReciente es el `py-3` de la fila y, en la forma Marco, su `marco:py-2`.
-func altoReciente() float32 {
-	if tema.EsMarco() {
-		return 2 * 0.25 * tema.Rem
-	}
-	return AltoReciente
-}
-
 // MedidaReciente es el alto de una fila de «Reciente en toda la suite».
 func MedidaReciente(conResumen bool) float32 {
 	texto := tema.TextoRaiz.Linea
 	if conResumen {
 		texto += tema.TextoSM.Linea
 	}
-	return 2*altoReciente() + max(texto, SangriaMarca+iconos.MarcaXS)
+	return 2*AltoReciente + max(texto, SangriaMarca+iconos.MarcaXS)
 }
 
 // FilaReciente es una fila de la tarjeta «Reciente en toda la suite».
@@ -295,7 +287,7 @@ type recienteRenderer struct {
 func (r *recienteRenderer) MinSize() fyne.Size {
 	alto := MedidaReciente(r.f.Resumen != "")
 	if r.f.Cuando != "" { // las dos líneas de la derecha caben aunque no haya resumen
-		alto = max(alto, 2*(altoReciente()+tema.TextoXS.Linea))
+		alto = max(alto, 2*(AltoReciente+tema.TextoXS.Linea))
 	}
 	return fyne.NewSize(0, alto)
 }
@@ -309,7 +301,7 @@ func (r *recienteRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
 	r.fondo.Resize(t)
 	x := MargenReciente
-	y := altoReciente()
+	y := AltoReciente
 	if r.marca != nil {
 		r.marca.Colocar(x, y+SangriaMarca, iconos.MarcaXS)
 	} else {

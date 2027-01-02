@@ -22,13 +22,13 @@ afterAll(async () => {
 
 // Después de registrar happy-dom: varios módulos miran `window` al cargarse.
 const ui = await import('../src/index.js');
-const { applyThemeColor, applyThemeForma, applyThemeMode } = await import('../src/theme/init.js');
-const { CAPAS_DE_DIALOGOS, COLORES, COMBINACIONES, FAMILIAS, FORMAS, MODOS, Muestrario, nombreDe } =
+const { applyThemeColor, applyThemeMode } = await import('../src/theme/init.js');
+const { CAPAS_DE_DIALOGOS, COLORES, COMBINACIONES, FAMILIAS, MODOS, Muestrario, nombreDe } =
   await import('./muestrario.js');
 
 /**
  * Los componentes exportados que NO salen en el muestrario, con el porqué. Un componente
- * aquí es uno que nadie revisa en oscuro ni en carril: cada fila necesita un motivo de
+ * aquí es uno que nadie revisa en oscuro: cada fila necesita un motivo de
  * verdad, no «ya lo enseñan las apps».
  */
 const FUERA_DEL_MUESTRARIO: Record<string, string> = {
@@ -77,14 +77,13 @@ test('el muestrario importa solo la API pública', () => {
   expect(new Set(origenes)).toEqual(new Set(['../src/index.js']));
 });
 
-test('los ejes del muestrario son los del tema: 2 colores × 4 modos × 2 formas', () => {
-  // Un color o una forma nuevos en el tema tienen que entrar en el recorrido; «el de
-  // cada app» no es UN color y se revisa en cada app.
+test('los ejes del muestrario son los del tema: 2 colores × 4 modos', () => {
+  // Un color nuevo en el tema tiene que entrar en el recorrido; «el de cada app» no es
+  // UN color y se revisa en cada app.
   expect([...COLORES]).toEqual(ui.THEME_COLORS.filter((c) => c !== 'app'));
-  expect([...FORMAS]).toEqual([...ui.THEME_FORMAS]);
   expect([...MODOS]).toEqual(['light', 'dark', 'translucent', 'system']);
-  expect(COMBINACIONES).toHaveLength(16);
-  expect(new Set(COMBINACIONES.map(nombreDe)).size).toBe(16);
+  expect(COMBINACIONES).toHaveLength(8);
+  expect(new Set(COMBINACIONES.map(nombreDe)).size).toBe(8);
 });
 
 let host: HTMLElement;
@@ -104,7 +103,7 @@ afterEach(() => {
   espia.mockRestore();
   // Lo que las capas dejan en el body (portales de diálogos, avisos, globos).
   document.body.innerHTML = '';
-  for (const a of ['data-theme', 'data-color', 'data-forma']) {
+  for (const a of ['data-theme', 'data-color']) {
     document.documentElement.removeAttribute(a);
   }
 });
@@ -122,7 +121,6 @@ for (const combinacion of COMBINACIONES) {
   test(`monta entero en ${nombreDe(combinacion)}`, () => {
     applyThemeMode(combinacion.modo);
     applyThemeColor(combinacion.color);
-    applyThemeForma(combinacion.forma);
     const raiz = document.documentElement;
     // Los ejes de la casa son la hoja SIN atributo: así los ve la persona.
     expect(raiz.getAttribute('data-theme')).toBe(
@@ -130,9 +128,6 @@ for (const combinacion of COMBINACIONES) {
     );
     expect(raiz.getAttribute('data-color')).toBe(
       combinacion.color === 'petroleo' ? null : combinacion.color,
-    );
-    expect(raiz.getAttribute('data-forma')).toBe(
-      combinacion.forma === 'marco' ? null : combinacion.forma,
     );
 
     montar();

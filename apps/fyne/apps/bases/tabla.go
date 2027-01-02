@@ -49,6 +49,7 @@ func (p *Pantalla) elegirTabla(id string) {
 	}
 	b.rejilla.AlElegirVarios = p.dialogoVarios
 	b.rejilla.AlAbrir = func(r api.BasesRecord) { p.abrirRegistro(r, false) }
+	b.rejilla.AlComentar = p.comentarRegistro
 	// Intro sobre una celda de adjuntos abre la ficha, que es donde se ven y se suben.
 	b.rejilla.AlPegar = p.pegar
 	b.rejilla.AlAdjuntos = func(r api.BasesRecord, _ api.BasesField) { p.abrirRegistro(r, false) }
@@ -69,6 +70,7 @@ func (p *Pantalla) elegirTabla(id string) {
 		}
 		return p.scroll
 	})
+	b.lado.AlDesplazar = p.fijarRejilla
 	if p.scroll != nil {
 		p.scroll.Offset = fyne.Position{}
 	}
@@ -325,9 +327,9 @@ func (p *Pantalla) ponerRejilla() {
 	}
 	// En el menú ▾ de cada cabecera, lo que cambia el campo es solo para quien puede
 	// cambiar el esquema.
-	g.AlCampo, g.AlMoverCampo = nil, nil
+	g.AlCampo, g.AlMoverCampo, g.AlNuevoCampo = nil, nil, nil
 	if puedeEsquema(b.Datos.Role) {
-		g.AlCampo = p.alCampo
+		g.AlCampo, g.AlNuevoCampo = p.alCampo, p.dialogoCampo
 		// Mover solo cuando la rejilla enseña el orden de la tabla: con una vista que
 		// elige sus campos manda el orden de la vista, y mover no se vería.
 		if v := b.vista(); v == nil || len(v.Config.Fields) == 0 {
@@ -352,7 +354,12 @@ func (p *Pantalla) dejarALaVista(pos fyne.Position, tam fyne.Size) {
 	if b == nil || b.lado == nil || p.scroll == nil {
 		return
 	}
-	b.lado.Mostrar(pos.X, tam.Width)
+	if b.pegada != nil { // y con sitio para la barra de lo marcado, encima de la cabecera
+		alto := b.pegada.barra.Size().Height
+		pos.Y, tam.Height = pos.Y-alto, tam.Height+alto
+	}
+	// Si no cabe entera, que se vea su principio.
+	b.lado.Mostrar(pos.X, min(tam.Width, b.lado.Size().Width))
 	d := fyne.CurrentApp().Driver()
 	arriba := d.AbsolutePositionForObject(b.rejilla).Y - d.AbsolutePositionForObject(p.scroll).Y + pos.Y
 	if arriba < 0 {
@@ -361,6 +368,7 @@ func (p *Pantalla) dejarALaVista(pos fyne.Position, tam fyne.Size) {
 		p.scroll.Offset.Y += sobra
 	}
 	p.scroll.Refresh()
+	p.fijarRejilla()
 }
 
 // idAleatorio es el identificador (UUID v4) de una operación de celda: repetirla no la
@@ -661,6 +669,9 @@ func (p *Pantalla) historiaEnMenu() []fyne.CanvasObject {
 func (p *Pantalla) cifrasEnMenu() []fyne.CanvasObject {
 	b := p.abierta
 	var acciones []fyne.CanvasObject
+	if (b.vista() == nil || b.vista().Kind != api.BasesForm) && len(b.Campos) > 0 {
+		acciones = append(acciones, ui.NuevoElementoMenu(p.t("chart.analysis"), iconos.Grafico, func() { p.abrirGrafico(true) }))
+	}
 	if (b.vista() == nil || b.vista().Kind != api.BasesForm) && len(camposRepartibles(b.Campos)) > 0 {
 		acciones = append(acciones, ui.NuevoElementoMenu(p.t("chart.title"), iconos.Grafico, p.dialogoGrafico))
 	}
@@ -867,10 +878,13 @@ func (p *Pantalla) objetoRejilla(puedeEditar bool) fyne.CanvasObject {
 		hijos = append(hijos, container.New(ui.Fila{},
 			botonSM(p.t("grid.loadPrevious"), ui.Fantasma, func() { p.cargarRegistros("antes") })))
 	}
+	b.pegada = nil
 	if lote := p.barraDeLote(); lote != nil {
-		hijos = append(hijos, lote)
+		b.pegada = nuevaBarraPegada(lote, b.lado)
+		hijos = append(hijos, b.pegada.caja)
+	} else {
+		hijos = append(hijos, b.lado)
 	}
-	hijos = append(hijos, b.lado)
 	if pie := p.lineaResumen(tema.De(fyne.CurrentApp().Settings().ThemeVariant())); pie != nil {
 		hijos = append(hijos, pie)
 	}

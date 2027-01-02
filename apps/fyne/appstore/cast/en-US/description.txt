@@ -1,16 +1,19 @@
 Your videos and your live streams, on demand and in real time, without leaving Europe.
 
-• Upload a video and it is transcoded into several qualities for any screen.
-• Go live from broadcasting software, from the browser or from the app.
+• Upload a video, pick transcoding qualities and convert to 8 formats.
+• Go live from broadcasting software, browser or app — or record and trim offline.
 • Four levels of visibility: public, unlisted, organisation or specific people.
-• Live chat and comments, with basic moderation by the owner.
-• Upload videos of up to 8 GiB; the original is kept.
-• Live streaming from broadcasting software over RTMP, with a stream key per person.
-• Live from the browser or app: camera and microphone. Screen sharing in supported browsers, desktop systems and Android; unavailable in the iOS/iPadOS app.
-• Live recordings become videos on demand automatically.
-• A public front page and a channel per organisation, indexable.
+• Chapters, subtitles, timestamped notes, live chat and moderated comments.
+• Upload videos of up to 8 GiB with queue and progress, choosing transcoding qualities and storage estimate while keeping the original.
+• Download the original or convert videos to MP4, WebM, MOV, MKV, GIF, MP3, M4A or Opus.
+• Chapters on the scrub bar, clickable timestamps, frame-by-frame stepping, segment loop, save or copy a frame, and share from a timestamp.
+• Live streaming from broadcasting software over RTMP, with a personal stream key that can be rotated anytime.
+• Go live from the browser or app with camera/mic selector and level meter, or record without going live and trim before publishing.
+• Screen sharing in supported browsers, desktop systems and Android; live recordings become videos on demand automatically.
+• A public front page and an indexable channel per organisation.
 • Unlisted links, organisation-only videos, or access for specific people by @username.
-• Live chat and threaded comments, moderated by the owner and the organisation admins.
+• Live chat and threaded timestamped comments (searchable and sortable), moderated by the owner and organisation admins.
+• Personal library tools: continue watching, Watch Later queue, private timestamped notes, chapter editor and batch video management.
 • Storage counted against your Sytue Drive quota; everything in the European Union.
 • “Upload to Cast” from Sytue Drive: a copy of the video goes to Cast and the file stays in Drive.
 

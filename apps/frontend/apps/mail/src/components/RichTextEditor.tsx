@@ -700,7 +700,7 @@ export function RichTextEditor({
     //
     // El foco NO se pierde: cada control de la barra pinta su propio anillo, y en
     // el cuerpo editable lo dice el cursor, como en cualquier área de texto.
-    <div class="flex min-h-0 flex-col">
+    <div class="flex min-h-0 flex-col max-md:grow">
       {/* En el móvil la barra NO se pliega: se desplaza en horizontal, como en
           Outlook y Docs. Con `flex-wrap` sus veinticinco controles ocupaban
           cuatro o cinco filas —la mitad del diálogo— y el cuerpo del correo se
@@ -879,6 +879,7 @@ export function RichTextEditor({
               reescribir lo que has puesto. Mezclarlo entre negrita y cursiva
               invita a pulsarlo sin querer, y esto cambia el texto entero. */}
             <Dropdown
+              cierraAlElegir
               label={t('editor.ai')}
               align="end"
               trigger={(props) => (
@@ -1121,7 +1122,7 @@ export function RichTextEditor({
         </div>
       ) : null}
 
-      <div class="relative">
+      <div class="relative max-md:flex max-md:grow max-md:flex-col">
         <div
           id={id}
           ref={ref}
@@ -1133,9 +1134,9 @@ export function RichTextEditor({
           // Sin anillo: el cuerpo del mensaje es un lienzo, no un campo, y un cerco
           // de latón alrededor de media ventana es exactamente la caja que se le
           // quitó. Lo que dice dónde está el teclado aquí es el CURSOR, que en un
-          // área de texto es el indicador de foco de siempre. `shadow-none` sigue
-          // haciendo falta: sin él, el `contenteditable` recogía el anillo global
-          // del tema (`outline-none` quita el contorno, no el box-shadow).
+          // área de texto es el indicador de foco de siempre. Lo quita
+          // `.sytue-mail-lienzo` (app.css) y no `shadow-none`: el anillo global del
+          // tema va fuera de capa y gana a cualquier utilidad.
           // EL ALTO SE ATA AL VIEWPORT VISUAL, no solo a `28rem`.
           //
           // Con el teclado abierto en un teléfono quedan unos 350px de alto útil, y
@@ -1151,7 +1152,12 @@ export function RichTextEditor({
           // fijos el mínimo ganaba al máximo y el recorte no servía de nada. En
           // escritorio no cambia nada: 45% de 900px son 405, y el `min()` deja los
           // 28rem de siempre.
-          class="sytue-campo-tactil text-text [&_a]:text-primary-text max-h-[min(28rem,calc(var(--sytue-vvh,100dvh)*0.45))] min-h-[12rem] overflow-y-auto px-1 py-3 text-base leading-relaxed [overflow-wrap:anywhere] focus:outline-none focus-visible:shadow-none max-[820px]:min-h-[6rem] [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-6 [&_ul]:list-disc [&_ul]:pl-6"
+          //
+          // EN EL TELÉFONO la hoja va a toda la altura y el editor se queda lo que sobra
+          // (`grow` desde cero, sin tope), desplazándose por dentro: la cabecera y la barra
+          // no se van de la vista. Con el teclado fuera casi no sobra nada, así que
+          // mientras se escribe nunca baja del 40% de lo que se ve.
+          class="sytue-campo-tactil sytue-mail-lienzo text-text [&_a]:text-primary-text max-h-[min(28rem,calc(var(--sytue-vvh,100dvh)*0.45))] min-h-[12rem] overflow-y-auto px-1 py-3 text-base leading-relaxed [overflow-wrap:anywhere] focus:outline-none max-[820px]:min-h-[6rem] max-md:max-h-none max-md:flex-[1_0_0] max-md:focus:min-h-[calc(var(--sytue-vvh,100dvh)*0.4)] [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-6 [&_ul]:list-disc [&_ul]:pl-6"
           onInput={emit}
           onBlur={emit}
           onKeyDown={handleKeyDown}

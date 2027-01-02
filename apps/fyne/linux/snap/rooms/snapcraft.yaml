@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Daniel Delgado Ramos
+name: sytue-rooms
+base: core24
+adopt-info: sytue-rooms
+grade: stable
+confinement: strict
+website: https://sytue.eu
+source-code: https://github.com/thinkddr/sytue-suite
+issues: https://github.com/thinkddr/sytue-suite/issues
+contact: https://sytue.eu
+
+platforms:
+  amd64:
+  arm64:
+
+apps:
+  sytue-rooms:
+    command: bin/sytue-rooms
+    desktop: usr/share/applications/eu.sytue.rooms.desktop
+    extensions: [gnome]
+    plugs:
+      - network
+      - network-bind
+      - opengl
+      - password-manager-service
+      - home
+      - audio-playback
+      - audio-record
+      - camera
+
+parts:
+  sytue-rooms:
+    plugin: dump
+    source:
+      - on amd64: https://github.com/thinkddr/sytue-suite/releases/download/v__SYTUE_VERSION__/sytue-rooms-linux-tienda-amd64.tar.xz
+      - on arm64: https://github.com/thinkddr/sytue-suite/releases/download/v__SYTUE_VERSION__/sytue-rooms-linux-tienda-arm64.tar.xz
+    source-checksum:
+      - on amd64: sha256/__SYTUE_SHA256_AMD64__
+      - on arm64: sha256/__SYTUE_SHA256_ARM64__
+    parse-info:
+      - usr/share/metainfo/eu.sytue.rooms.metainfo.xml
+    override-build: |
+      src=sytue-rooms; [ -d "$src" ] || src=.
+      install -Dm755 "$src"/bin/sytue-rooms "$CRAFT_PART_INSTALL/bin/sytue-rooms"
+      install -Dm644 "$src"/share/applications/eu.sytue.rooms.desktop "$CRAFT_PART_INSTALL/usr/share/applications/eu.sytue.rooms.desktop"
+      install -Dm644 "$src"/share/icons/hicolor/512x512/apps/eu.sytue.rooms.png "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/512x512/apps/eu.sytue.rooms.png"
+      install -Dm644 "$src"/share/metainfo/eu.sytue.rooms.metainfo.xml "$CRAFT_PART_INSTALL/usr/share/metainfo/eu.sytue.rooms.metainfo.xml"
+      craftctl set version="__SYTUE_VERSION__"

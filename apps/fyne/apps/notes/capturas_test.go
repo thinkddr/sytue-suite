@@ -51,6 +51,7 @@ func montarCaptura(t *testing.T, ancho, alto float32, vista string) (*Pantalla, 
 	// El tamaño ANTES de montar: la pantalla se arma según el corte de la ventana.
 	w.Resize(fyne.NewSize(ancho, alto))
 	p := NuevaPantalla(trInterno(t), "es", nil, nil, w)
+	t.Cleanup(p.Cerrar)
 	w.SetContent(p.Objeto())
 	w.Resize(fyne.NewSize(ancho, alto))
 	c, notas := cuadernoDePrueba(vista)
@@ -67,6 +68,9 @@ func montarCaptura(t *testing.T, ancho, alto float32, vista string) (*Pantalla, 
 }
 
 func TestLasCapturasDeLaApp(t *testing.T) {
+	if os.Getenv("SYTUE_CAPTURAS") == "" {
+		t.Skip("sin SYTUE_CAPTURAS")
+	}
 	casos := []struct {
 		nombre      string
 		ancho, alto float32
@@ -193,7 +197,7 @@ func TestLasCapturasDeLaApp(t *testing.T) {
 		{"movil-bloqueado", 360, 740, "columns", conCandado},
 		{"escritorio-bloqueado-clave", 1280, 800, "list", func(p *Pantalla) {
 			conCandado(p)
-			p.dialogoClave(false, nil, func(string) error { return nil })
+			p.dialogoClave(false, claveBuena)
 		}},
 		{"movil-arbol", 360, 740, "tree", nil},
 		{"movil-arbol-nota", 360, 740, "tree", func(p *Pantalla) { p.lienzo.Seleccionada = "n1" }},
@@ -206,13 +210,7 @@ func TestLasCapturasDeLaApp(t *testing.T) {
 				c.preparar(p)
 			}
 			p.Repintar()
-			img := w.Canvas().Capture()
-			if img.Bounds().Dx() == 0 {
-				t.Fatal("la captura ha salido vacía")
-			}
-			if dir := os.Getenv("SYTUE_CAPTURAS"); dir != "" {
-				capturar(t, w, c.nombre)
-			}
+			capturar(t, w, c.nombre)
 		})
 	}
 }

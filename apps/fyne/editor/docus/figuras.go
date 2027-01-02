@@ -15,11 +15,12 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
 	"git.sytue.eu/sytue/one/apps/fyne/editor/docus/rico"
-	"git.sytue.eu/sytue/one/apps/fyne/editor/figuras"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/figuras"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/laminas"
 )
 
 // Los grupos «Formas» y «Gráfico» de Insertar (`ribbon/tabs/BloquesDoc.tsx`) y cómo se
@@ -100,12 +101,12 @@ func medidaFigura(il *rico.Ilustracion, ancho float32) (w, h float32) {
 	if il.Atomico != nil {
 		return medidaAtomico(il.Atomico, ancho)
 	}
-	nw, nh := float32(rico.AnchoGrafico), float32(rico.AltoGrafico)
+	nw, nh := float32(laminas.AnchoGrafico), float32(laminas.AltoGrafico)
 	switch {
 	case il.Forma != nil:
 		nw, nh = float32(il.Forma.W), float32(il.Forma.H)
 	case il.Smart != nil: // `width: 100%`
-		nw, nh = ancho, float32(il.Smart.AltoSmart()/rico.AnchoSmart)*ancho
+		nw, nh = ancho, float32(il.Smart.AltoSmart()/laminas.AnchoSmart)*ancho
 	}
 	w = min(nw, ancho)
 	return w, nh * w / nw
@@ -126,7 +127,7 @@ func (f *Folio) pintarFigura(objs []fyne.CanvasObject, c caja, ox, oy, z float32
 	pos := fyne.NewPos(ox+(c.izq+(c.ancho-w)/2)*z, oy+c.y*z)
 	var svg []byte
 	var rotulos []figuras.Rotulo
-	nw := float32(rico.AnchoGrafico)
+	nw := float32(laminas.AnchoGrafico)
 	var nodos []figuras.NodoSmart
 	switch {
 	case il.Forma != nil:
@@ -134,17 +135,21 @@ func (f *Folio) pintarFigura(objs []fyne.CanvasObject, c caja, ox, oy, z float32
 	case il.Smart != nil:
 		var con []figuras.ConectorSmart
 		nodos, con = il.Smart.Geometria()
-		nw = rico.AnchoSmart
-		svg = figuras.SVGSmart(nodos, con, rico.AnchoSmart, il.Smart.AltoSmart(), figuras.Paleta[0])
+		nw = laminas.AnchoSmart
+		svg = figuras.SVGSmart(nodos, con, laminas.AnchoSmart, il.Smart.AltoSmart(), figuras.Paleta[0])
 		if len(nodos) == 0 && f.ctx != nil {
 			// `smartart.empty`, centrado, a 16 y con la tinta al 60 %.
 			rotulos = []figuras.Rotulo{{
-				Texto: f.ctx.Traducir("smartart.empty"), X: rico.AnchoSmart / 2, Y: il.Smart.AltoSmart()/2 + 16*0.35,
+				Texto: f.ctx.Traducir("smartart.empty"), X: laminas.AnchoSmart / 2, Y: il.Smart.AltoSmart()/2 + 16*0.35,
 				Tam: 16, Ancla: figuras.AnclaMedio, Color: "#6C6C6C",
 			}}
 		}
 	default:
-		svg, rotulos, _ = il.Grafico.SVG()
+		sinDatos := ""
+		if f.ctx != nil {
+			sinDatos = f.ctx.Traducir("slides.chart.noData")
+		}
+		svg, rotulos = laminas.PintarGrafico(il.Grafico, figuras.Paleta[0], sinDatos)
 	}
 	pw, ph := int(w*z*escalaRaster), int(h*z*escalaRaster)
 	if pw > 0 && ph > 0 {
@@ -178,7 +183,7 @@ func (f *Folio) pintarFigura(objs []fyne.CanvasObject, c caja, ox, oy, z float32
 
 // textoForma es la capa `foreignObject` de la forma: `padding: 6px 10px`, centrado en los
 // dos ejes, `font-weight: 500`, `line-height: 1.2` y lo que no cabe, recortado.
-func textoForma(fo rico.Forma, pos fyne.Position, k float32) []fyne.CanvasObject {
+func textoForma(fo laminas.Forma, pos fyne.Position, k float32) []fyne.CanvasObject {
 	if strings.TrimSpace(fo.Texto) == "" {
 		return nil
 	}
@@ -187,7 +192,7 @@ func textoForma(fo rico.Forma, pos fyne.Position, k float32) []fyne.CanvasObject
 	cabe, alto := (float32(fo.W)-20)*k, (float32(fo.H)-12)*k
 	lineas := ui.Repartir(fo.Texto, e, ui.Medio, max(cabe, 1))
 	lineas = lineas[:min(len(lineas), max(1, int(alto/e.Linea)))]
-	tinta, _ := editor.Hex(figuras.Paleta[0])
+	tinta, _ := editor.Hex(fo.Tinta())
 	y := pos.Y + (float32(fo.H)*k-float32(len(lineas))*e.Linea)/2
 	fuera := make([]fyne.CanvasObject, 0, len(lineas))
 	for _, l := range lineas {
@@ -220,13 +225,13 @@ func grupoFormas(c *editor.Contexto, f *Folio, inerte func(*editor.BotonCinta) *
 	b := inerte(editor.NuevoBotonEmergente(iconos.EdRect, c.Traducir("blocks.shapes"), func(func()) fyne.CanvasObject {
 		return nuevoPanelFormas(c, f)
 	}))
-	return editor.NuevoGrupo(c.Traducir("blocks.shapes"), b)
+	return editor.NuevoGrupo(c.Traducir("blocks.shapes"), b, botonCuadro(c, f, inerte))
 }
 
 type panelFormas struct {
 	c        *editor.Contexto
 	f        *Folio
-	cfg      rico.Forma
+	cfg      laminas.Forma
 	editando bool
 	cuerpo   *fyne.Container
 	ancho    *ui.Entrada
@@ -235,36 +240,36 @@ type panelFormas struct {
 }
 
 func nuevoPanelFormas(c *editor.Contexto, f *Folio) fyne.CanvasObject {
-	p := &panelFormas{c: c, f: f, cfg: rico.SanearForma("rect", "", "", "", "", "")}
+	p := &panelFormas{c: c, f: f, cfg: laminas.SanearForma("rect", "", "", "", "", "")}
 	if il := f.figuraActiva("shape"); il != nil {
 		p.cfg, p.editando = *il.Forma, true
 	}
-	medida := func(rotulo string, v int, poner func(*rico.Forma, int)) *ui.Entrada {
+	medida := func(rotulo string, v int, poner func(*laminas.Forma, int)) *ui.Entrada {
 		e := campoPanel("", anchoCampoMedida)
 		e.Rotulo = rotulo
 		e.PonerTexto(strconv.Itoa(v))
 		e.AlCambiar(func(s string) {
 			// ponytail: la web lo aplica al confirmar (`onChange`); aquí, en cuanto es una
 			// medida válida, para no encoger la forma a 24 al teclear la primera cifra.
-			if n, err := strconv.Atoi(strings.TrimSpace(s)); err == nil && n >= rico.MinForma && n <= rico.MaxForma {
-				p.cambiar(func(fo *rico.Forma) { poner(fo, n) })
+			if n, err := strconv.Atoi(strings.TrimSpace(s)); err == nil && n >= laminas.MinForma && n <= laminas.MaxForma {
+				p.cambiar(func(fo *laminas.Forma) { poner(fo, n) })
 			}
 		})
 		return e
 	}
-	p.ancho = medida(c.Traducir("blocks.shape.width"), p.cfg.W, func(fo *rico.Forma, n int) { fo.W = n })
-	p.alto = medida(c.Traducir("blocks.shape.height"), p.cfg.H, func(fo *rico.Forma, n int) { fo.H = n })
+	p.ancho = medida(c.Traducir("blocks.shape.width"), p.cfg.W, func(fo *laminas.Forma, n int) { fo.W = n })
+	p.alto = medida(c.Traducir("blocks.shape.height"), p.cfg.H, func(fo *laminas.Forma, n int) { fo.H = n })
 	p.texto = campoPanel(c.Traducir("blocks.shape.innerHint"), 0)
 	p.texto.Rotulo = c.Traducir("blocks.shape.innerText")
 	p.texto.PonerTexto(p.cfg.Texto)
-	p.texto.AlCambiar(func(s string) { p.cambiar(func(fo *rico.Forma) { fo.Texto = s }) })
+	p.texto.AlCambiar(func(s string) { p.cambiar(func(fo *laminas.Forma) { fo.Texto = s }) })
 	p.cuerpo = container.New(ui.Columna{Hueco: tema.Espacio(1)})
 	p.pintar()
 	return container.New(anchoFijo{anchoPanelFormas}, p.cuerpo)
 }
 
 // cambiar aplica el parche a la forma activa; sin ella, no hay nada que cambiar.
-func (p *panelFormas) cambiar(parche func(*rico.Forma)) {
+func (p *panelFormas) cambiar(parche func(*laminas.Forma)) {
 	parche(&p.cfg)
 	if p.editando {
 		p.c.Mandar(cmdFigura, p.cfg.HTML(p.aria()))
@@ -277,10 +282,8 @@ func (p *panelFormas) aria() string {
 }
 
 func (p *panelFormas) nombre(tipo string) string {
-	for _, fu := range editor.FormasUI {
-		if fu.ID == tipo {
-			return p.c.Traducir(fu.Clave)
-		}
+	if fu, ok := editor.FormaDe(tipo); ok {
+		return p.c.Traducir(fu.Clave)
 	}
 	return p.c.Traducir("shape.generic")
 }
@@ -288,9 +291,9 @@ func (p *panelFormas) nombre(tipo string) string {
 // elegir es `onShape`: cambia la forma activa o inserta una nueva, que pasa a ser la activa.
 func (p *panelFormas) elegir(tipo string) {
 	if p.editando {
-		p.cambiar(func(fo *rico.Forma) { fo.Tipo = tipo })
+		p.cambiar(func(fo *laminas.Forma) { fo.Tipo = tipo })
 	} else {
-		p.cfg = rico.SanearForma(tipo, "", "", "", "", "")
+		p.cfg = laminas.FormaNueva(tipo)
 		p.c.Mandar(cmdFigura, p.cfg.HTML(p.aria()))
 		p.editando = true
 	}
@@ -298,32 +301,21 @@ func (p *panelFormas) elegir(tipo string) {
 }
 
 func (p *panelFormas) pintar() {
-	c, v := p.c, tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	pista := "shape.pickHint"
+	c := p.c
+	pista, galeria := "shape.pickHint", editor.GaleriaFormas{Rotulo: "shape.insert", Hueco: "kind", AlElegir: p.elegir}
 	if p.editando {
-		pista = "shape.editHint"
-	}
-	botones := make([]fyne.CanvasObject, 0, len(editor.FormasUI))
-	for _, fu := range editor.FormasUI {
-		clave := "shape.insert"
-		if p.editando {
-			clave = "shape.changeTo"
-		}
-		b := ui.NuevoBotonIcono(0, c.Traducir(clave, i18n.Vars{"kind": strings.ToLower(c.Traducir(fu.Clave))}), func() { p.elegir(fu.ID) })
-		b.Glifo = iconos.TrazoEd(fu.Icono, iconos.TallaMD, "text-muted", v)
-		b.Lado, b.TamIcono = ui.LadoIconoLG, iconos.TallaMD
-		b.Pulsado = p.editando && p.cfg.Tipo == fu.ID
-		botones = append(botones, b)
+		pista, galeria.Rotulo, galeria.Activa = "shape.editHint", "shape.changeTo", p.cfg.Tipo
 	}
 	objs := []fyne.CanvasObject{
 		ui.NuevoRotulo(c.Traducir(pista), tema.TextoXS, ui.Normal, "text-muted"),
-		container.New(&envuelta{hueco: tema.Espacio(0.5), ancho: anchoPanelFormas}, botones...),
+		galeria.Pintar(c),
 	}
 	if p.editando {
 		relleno := editor.NuevaMuestraCinta(c, iconos.EdResaltado, c.Traducir("shape.fill"), p.cfg.Relleno, paletaRelleno,
-			func(col string) { p.cambiar(func(fo *rico.Forma) { fo.Relleno = col }) })
+			func(col string) { p.cambiar(func(fo *laminas.Forma) { fo.Relleno = col }) })
+		relleno.Degradados = true
 		trazo := editor.NuevaMuestraCinta(c, iconos.EdColorTexto, c.Traducir("border.color.label"), p.cfg.Trazo, figuras.Paleta,
-			func(col string) { p.cambiar(func(fo *rico.Forma) { fo.Trazo = col }) })
+			func(col string) { p.cambiar(func(fo *laminas.Forma) { fo.Trazo = col }) })
 		por := ui.NuevoRotulo("×", tema.TextoXS, ui.Normal, "text-muted")
 		// «Estilo» y «Texto» van escritos así en la web, sin traducir.
 		objs = append(objs,
@@ -335,7 +327,7 @@ func (p *panelFormas) pintar() {
 		}
 	}
 	p.cuerpo.Objects = objs
-	p.cuerpo.Refresh()
+	ui.Reajustar(p.cuerpo)
 }
 
 // filaFigura es `flex items-center gap-1.5` con el rótulo `w-12 text-2xs` delante; el
@@ -387,14 +379,14 @@ func grupoGrafico(c *editor.Contexto, f *Folio, inerte func(*editor.BotonCinta) 
 
 type panelGrafico struct {
 	c        *editor.Contexto
-	g        rico.Grafico
+	g        laminas.Grafico
 	editando bool
 	cuerpo   *fyne.Container
 	ancho    *anchoFijo
 }
 
 func nuevoPanelGrafico(c *editor.Contexto, f *Folio) fyne.CanvasObject {
-	p := &panelGrafico{c: c, g: rico.Grafico{Tipo: "bar", Rejilla: rico.RejillaInicial()}}
+	p := &panelGrafico{c: c, g: laminas.GraficoNuevo("bar")}
 	if il := f.figuraActiva("chart"); il != nil {
 		p.g, p.editando = *il.Grafico, true
 	}
@@ -405,17 +397,30 @@ func nuevoPanelGrafico(c *editor.Contexto, f *Folio) fyne.CanvasObject {
 }
 
 // mandar hornea el gráfico y lo aplica: el de la figura activa o uno nuevo.
-func (p *panelGrafico) mandar() { p.c.Mandar(cmdFigura, p.g.HTML()) }
+func (p *panelGrafico) mandar() {
+	p.c.Mandar(cmdFigura, laminas.HTMLDeGrafico(&p.g, laminas.TextosGrafico{Aria: ariaDeGrafico(p.c, &p.g), SinDatos: p.c.Traducir("slides.chart.noData")}))
+}
+
+func ariaDeGrafico(c *editor.Contexto, g *laminas.Grafico) string {
+	kind := ""
+	for _, o := range editor.ClasesDeGrafico(c) {
+		if o.Valor == figuras.ClaseGrafico(g) {
+			kind = o.Rotulo
+		}
+	}
+	return c.Traducir("slides.chart.aria", i18n.Vars{"kind": kind})
+}
 
 func (p *panelGrafico) pintar() {
 	c, v := p.c, tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	if !p.editando {
 		p.ancho.ancho = anchoPanelTipoGraf
-		objs := make([]fyne.CanvasObject, 0, 1+len(rico.TiposGrafico))
+		clases := editor.ClasesDeGrafico(c)
+		objs := make([]fyne.CanvasObject, 0, 1+len(clases))
 		objs = append(objs, ui.NuevoRotulo(c.Traducir("blocks.shape.chooseType"), tema.TextoXS, ui.Normal, "text-muted"))
-		for _, t := range rico.TiposGrafico {
+		for _, t := range clases {
 			b := editor.NuevoBotonPequeno(t.Rotulo, func() {
-				p.g = rico.Grafico{Tipo: t.ID, Rejilla: rico.RejillaInicial()}
+				p.g = laminas.GraficoNuevo(t.Valor)
 				p.mandar()
 				p.editando = true
 				p.pintar()
@@ -425,17 +430,14 @@ func (p *panelGrafico) pintar() {
 			objs = append(objs, b)
 		}
 		p.cuerpo.Objects = objs
-		p.cuerpo.Refresh()
+		ui.Reajustar(p.cuerpo)
 		return
 	}
 	p.ancho.ancho = anchoPanelGrafico
-	opciones := make([]editor.Opcion, 0, len(rico.TiposGrafico))
-	for _, t := range rico.TiposGrafico {
-		opciones = append(opciones, editor.Opcion{Valor: t.ID, Rotulo: t.Rotulo})
-	}
-	tipo := editor.NuevoSelectorCinta(c.Traducir("chart.type"), anchoSelectorGrafico, opciones, p.g.Tipo, func(t string) {
-		p.g.Tipo = t
+	tipo := editor.NuevoSelectorCinta(c.Traducir("chart.type"), anchoSelectorGrafico, editor.ClasesDeGrafico(c), figuras.ClaseGrafico(&p.g), func(t string) {
+		p.g.PonerClase(t)
 		p.mandar()
+		p.pintar() // en un circular los colores son de cada porción
 	})
 	filas, cols := len(p.g.Rejilla), len(p.g.Rejilla[0])
 	boton := func(i iconos.Ed, clave string, apagado bool, hacer func()) *ui.BotonIcono {
@@ -445,29 +447,41 @@ func (p *panelGrafico) pintar() {
 		return b
 	}
 	g := &p.g
-	controles := container.New(ui.Fila{Hueco: tema.Espacio(1.5)},
+	controles := container.New(ui.FilaAuto{Hueco: tema.Espacio(1.5), Derecha: 1},
 		ui.NuevoRotulo(c.Traducir("common.rows"), tema.Texto2XS, ui.Normal, "text-muted"),
 		boton(iconos.EdCerrar, "blocks.row.remove", filas <= 2, func() { g.Rejilla = g.Rejilla[:filas-1] }),
-		boton(iconos.EdMas, "blocks.row.add", filas >= rico.MaxFilasGraf, func() { g.Rejilla = append(g.Rejilla, make([]string, cols)) }),
+		boton(iconos.EdMas, "blocks.row.add", filas >= laminas.MaxFilasGraf, func() { g.Rejilla = append(g.Rejilla, make([]string, cols)) }),
 		ui.NuevoRotulo(c.Traducir("layout.columns"), tema.Texto2XS, ui.Normal, "text-muted"),
 		boton(iconos.EdCerrar, "blocks.col.remove", cols <= 2, func() {
 			for i := range g.Rejilla {
 				g.Rejilla[i] = g.Rejilla[i][:cols-1]
 			}
 		}),
-		boton(iconos.EdMas, "blocks.col.add", cols >= rico.MaxColsGraf, func() {
+		boton(iconos.EdMas, "blocks.col.add", cols >= laminas.MaxColsGraf, func() {
 			for i := range g.Rejilla {
 				g.Rejilla[i] = append(g.Rejilla[i], "")
 			}
 		}),
 	)
 	p.cuerpo.Objects = []fyne.CanvasObject{
-		filaAjuste("Tipo", tipo), // «Tipo» va escrito así en la web
-		ui.NuevoRotulo(c.Traducir("chart.data.hint"), tema.Texto2XS, ui.Normal, "text-muted"),
+		filaAjuste(c.Traducir("chart.field.type"), tipo),
+		ui.NuevoParrafo(c.Traducir("chart.data.hint"), tema.Texto2XS, ui.Normal, "text-muted", v),
 		p.rejilla(),
 		controles,
+		p.aspecto(),
 	}
-	p.cuerpo.Refresh()
+	ui.Reajustar(p.cuerpo)
+}
+
+func (p *panelGrafico) aspecto() fyne.CanvasObject {
+	objs := editor.AspectoDeGrafico(p.c, &p.g, func(tecleando bool, f func(*figuras.Grafico)) {
+		f(&p.g)
+		p.mandar()
+		if !tecleando {
+			p.pintar()
+		}
+	})
+	return container.New(ui.FilaAuto{Hueco: tema.Espacio(2), SaltoFila: tema.Espacio(1), Partir: true, Derecha: len(objs)}, objs...)
 }
 
 // rejilla es la tabla de campos `h-6 w-16`, en un scroll de `max-h-56`.
@@ -544,12 +558,18 @@ func grupoSmart(c *editor.Contexto, f *Folio, inerte func(*editor.BotonCinta) *e
 	return editor.NuevoGrupo(c.Traducir("smartart.title"), b)
 }
 
+// grupoDibujo es `DibujoDocGroup`: abre el editor con el dibujo del cursor o con uno nuevo.
+func grupoDibujo(c *editor.Contexto, f *Folio, inerte func(*editor.BotonCinta) *editor.BotonCinta) fyne.CanvasObject {
+	return editor.NuevoGrupo(c.Traducir("drawing.title"),
+		inerte(editor.NuevoBotonCinta(iconos.EdDraw, c.Traducir("drawing.insertOrEdit"), f.AbrirDibujo)))
+}
+
 // anchoPanelSmart es `w-72`, sin el `p-2` del emergente.
 var anchoPanelSmart = tema.Espacio(72) - 2*tema.Espacio(2)
 
 type panelSmart struct {
 	c        *editor.Contexto
-	sa       rico.SmartArt
+	sa       laminas.SmartArt
 	editando bool
 	cuerpo   *fyne.Container
 }
@@ -587,7 +607,7 @@ func (p *panelSmart) pintar() {
 		botones := make([]fyne.CanvasObject, 0, len(editor.DisposicionesSmartUI))
 		for _, d := range editor.DisposicionesSmartUI {
 			b := editor.NuevoBotonPequeno(c.Traducir(d.Clave), func() {
-				p.sa = rico.SmartArt{Disposicion: d.ID, Elementos: rico.ElementosIniciales(d.ID)}
+				p.sa = laminas.SmartArt{Disposicion: d.ID, Elementos: laminas.ElementosIniciales(d.ID)}
 				p.editando = true
 				p.mandar()
 				p.pintar()
@@ -601,7 +621,7 @@ func (p *panelSmart) pintar() {
 			filas = append(filas, container.New(repartoIgual{hueco: tema.Espacio(1)}, botones[i:min(i+2, len(botones))]...))
 		}
 		p.cuerpo.Objects = filas
-		p.cuerpo.Refresh()
+		ui.Reajustar(p.cuerpo)
 		return
 	}
 	opciones := make([]editor.Opcion, 0, len(editor.DisposicionesSmartUI))
@@ -609,7 +629,7 @@ func (p *panelSmart) pintar() {
 		opciones = append(opciones, editor.Opcion{Valor: d.ID, Rotulo: c.Traducir(d.Clave)})
 	}
 	disp := editor.NuevoSelectorCinta(c.Traducir("smartart.layout"), anchoSelectorGrafico, opciones, p.sa.Disposicion, func(d string) {
-		p.cambiar(func() { p.sa.Disposicion = rico.SanearDisposicion(d) }, true)
+		p.cambiar(func() { p.sa.Disposicion = laminas.SanearDisposicion(d) }, true)
 	})
 	pista := "smartart.hint.items"
 	if p.sa.Disposicion == "hierarchy" {
@@ -622,7 +642,7 @@ func (p *panelSmart) pintar() {
 	lista := container.New(ui.Columna{Hueco: tema.Espacio(0.5)}, filas...)
 	anadir := editor.NuevoBotonPequeno(c.Traducir("smartart.addItem"), func() {
 		p.cambiar(func() {
-			nuevo := rico.ElementoSmart{}
+			nuevo := laminas.ElementoSmart{}
 			if n := len(p.sa.Elementos); n > 0 && p.sa.Disposicion == "hierarchy" {
 				nuevo.Nivel = p.sa.Elementos[n-1].Nivel
 			}
@@ -632,11 +652,11 @@ func (p *panelSmart) pintar() {
 	anadir.SinBorde, anadir.Glifo = true, iconos.TrazoEd(iconos.EdMas, 14, "text-muted", v)
 	p.cuerpo.Objects = []fyne.CanvasObject{
 		filaAjuste(c.Traducir("smartart.layout"), disp),
-		ui.NuevoRotulo(c.Traducir(pista), tema.Texto2XS, ui.Normal, "text-muted"),
+		ui.NuevoParrafo(c.Traducir(pista), tema.Texto2XS, ui.Normal, "text-muted", v),
 		container.New(altoMax{alto: tema.Espacio(56), contenido: lista}, container.NewVScroll(lista)),
 		container.New(ui.Fila{}, anadir),
 	}
-	p.cuerpo.Refresh()
+	ui.Reajustar(p.cuerpo)
 }
 
 // fila es un elemento del panel: sangrar y desangrar (en la jerarquía), su texto, subir,

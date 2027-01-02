@@ -44,7 +44,7 @@ func TestSubirEsElMasFlotanteEnEscritorio(t *testing.T) {
 		if fab == nil || !fab.Visible() || fab.Nombre != rotulo {
 			t.Fatalf("en %s a 1280 no está el «+» flotante de «Subir»", donde)
 		}
-		if pos := fab.Position(); pos.X+fab.Size().Width != 1280-ui.MargenFlotanteEn(1280) {
+		if pos := fab.Position(); pos.X+fab.Size().Width != 1280-ui.MargenBotonFlotante {
 			t.Errorf("en %s el «+» está en %v y va en la esquina de abajo a la derecha", donde, pos)
 		}
 	}

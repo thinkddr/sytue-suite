@@ -115,6 +115,7 @@ func pagedPreflightFixtureForRows(t *testing.T, scope storage.Scope, epoch strin
 }
 
 func TestPagedPreflightPreparesExactPinsWithoutAccumulatingLargeMetadata(t *testing.T) {
+	t.Parallel()
 	base, snapshot, authority := sourcePlanFixture(t)
 	rows := make([]model.Row, 0, 8)
 	var total int64
@@ -150,6 +151,7 @@ func TestPagedPreflightPreparesExactPinsWithoutAccumulatingLargeMetadata(t *test
 }
 
 func TestPagedPreflightRejectsIncompleteChangedOrForeignSourceBeforeCapturingPins(t *testing.T) {
+	t.Parallel()
 	base, snapshot, authority := sourcePlanFixture(t)
 	rows := snapshot.Rows()
 	// Three descriptors require a second page, making an early final page a
@@ -191,6 +193,7 @@ type pagedPlannedControl struct {
 }
 
 func TestPagedPreflightMissingRecoveryCapabilityLeavesBackendUnfrozen(t *testing.T) {
+	t.Parallel()
 	source, backend, _, authority, plan := plannedSourceFixture(t)
 	backend.state = SnapshotState{Version: 1, Scope: plan.Scope, Mode: "legacy"}
 	rows := []model.Row{}

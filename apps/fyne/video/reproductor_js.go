@@ -11,7 +11,7 @@ import (
 	"io"
 	"time"
 
-	"git.sytue.eu/sytue/one/apps/fyne/llamada"
+	"git.sytue.eu/sytue/one/apps/fyne/llamada/comun"
 )
 
 // Reproductor en `js` existe solo para que `make fyne-cmd-check` tipe Sytue Cast sin
@@ -23,7 +23,7 @@ type Reproductor struct {
 }
 
 // Nuevo en `js` no tiene descodificador con el que reproducir.
-func Nuevo(io.ReadSeeker, llamada.Dispositivo) (*Reproductor, error) {
+func Nuevo(io.ReadSeeker, comun.Dispositivo) (*Reproductor, error) {
 	return nil, errors.New("video: sin reproductor en js")
 }
 

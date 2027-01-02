@@ -20,11 +20,11 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
-	xdraw "golang.org/x/image/draw"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/reescalar"
 )
 
 /*
@@ -480,7 +480,7 @@ func (w *vistaDiferencias) generar(ancho, alto int) image.Image {
 		return w.hecha
 	}
 	dst := image.NewRGBA(image.Rect(0, 0, ancho, alto))
-	xdraw.CatmullRom.Scale(dst, dst.Bounds(), w.img, w.img.Bounds(), xdraw.Src, nil)
+	reescalar.Escalar(dst, w.img, w.img.Bounds())
 	w.hecha = dst
 	return dst
 }

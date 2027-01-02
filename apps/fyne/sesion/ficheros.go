@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -166,6 +167,12 @@ func (s *Suite) abrirLocal(producto string, uri fyne.URI, cargar func(context.Co
 	// ya filtró el sistema por tipo MIME con el `intent-filter`.
 	if uri.Scheme() != "content" {
 		if p, _ := api.AppQueAbre(uri.Name()); p != producto {
+			// Los formatos propios de cuando se trabaja sin cuenta (.docus, .calcus, .diapos)
+			// se los da el sistema a esta app, y con cuenta no los abre: se dice.
+			ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(uri.Name()), "."))
+			if slices.Contains(api.ExtensionesOffice(producto), ext) {
+				fyne.Do(alFallar)
+			}
 			return
 		}
 	}

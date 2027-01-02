@@ -17,6 +17,7 @@ import (
 )
 
 func TestRoomsMergeKeepsNewestMatrixLifecycleTombstone(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, roomsdb.Migrations, roomsdb.MigrationsDir)
 	ctx := context.Background()
 	if err := h.Pool.InMergeTx(ctx, func(tx pgx.Tx) error {
@@ -66,6 +67,7 @@ func TestRoomsMergeKeepsNewestMatrixLifecycleTombstone(t *testing.T) {
 }
 
 func TestRoomsStorageMappingsRemainImmutableUnderMaintenance(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, roomsdb.Migrations, roomsdb.MigrationsDir)
 	ctx := t.Context()
 	admin := h.PoolSinRLS(t)
@@ -85,6 +87,7 @@ func TestRoomsStorageMappingsRemainImmutableUnderMaintenance(t *testing.T) {
 }
 
 func TestRoomsEncryptedDraftScopeBlocksBeforeDiscardingLoginGrants(t *testing.T) {
+	t.Parallel()
 	for _, tenant := range []string{origen, destino} {
 		t.Run(tenant, func(t *testing.T) {
 			h := pgtest.New(t, roomsdb.Migrations, roomsdb.MigrationsDir)

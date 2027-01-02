@@ -13,19 +13,19 @@ export const editor = {
   'editor.conflict.cancel': 'Atšaukti',
   'editor.conflict.overwrite': 'Perrašyti',
   'editor.conflict.reload': 'Įkelti juodraštį iš naujo',
-  'editor.bases.insert': 'Lentelė iš Sytue Bases',
+  'editor.bases.insert': 'Lentelė iš Sytue Dashboards',
   'editor.bases.desc': 'Rodinio įrašai tokie, kokie yra dabar',
-  'editor.bases.title': 'Lentelė iš Sytue Bases',
+  'editor.bases.title': 'Lentelė iš Sytue Dashboards',
   'editor.bases.prompt':
     'Įklijuokite Sytue Webs suteikto tik skaitomo ryšio prieigos raktą. To rodinio duomenys taps svetainės turiniu ir bus vieši paskelbus.',
   'editor.bases.confirm': 'Įkelti rodinį',
   'editor.bases.invalid':
     'Šis ryšys negalioja Sytue Webs: jis gali būti atšauktas, pasibaigęs arba suteiktas kitam produktui ar organizacijai.',
   'editor.bases.large':
-    'Rodinys netelpa į svetainės lentelę (daugiausia 50 eilučių ir 8 stulpeliai). Susiaurinkite jį Sytue Bases.',
+    'Rodinys netelpa į svetainės lentelę (daugiausia 50 eilučių ir 8 stulpeliai). Susiaurinkite jį Sytue Dashboards.',
   'editor.bases.forbidden':
-    'Įkelti Sytue Bases duomenis į svetainę gali tik organizacijos administravimas.',
-  'editor.bases.generic': 'Nepavyko nuskaityti iš Sytue Bases. Bandykite dar kartą.',
+    'Įkelti Sytue Dashboards duomenis į svetainę gali tik organizacijos administravimas.',
+  'editor.bases.generic': 'Nepavyko nuskaityti iš Sytue Dashboards. Bandykite dar kartą.',
   'editor.pages.title': 'Svetainės puslapiai ({count})',
   'editor.pages.add': 'Pridėti',
   'editor.pages.new_title': 'Naujo puslapio pavadinimas',

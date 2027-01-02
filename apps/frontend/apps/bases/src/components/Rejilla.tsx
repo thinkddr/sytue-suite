@@ -1303,6 +1303,7 @@ export function Rejilla(p: RejillaProps): JSX.Element {
                     >
                       {ajustes ? (
                         <Dropdown
+                          cierraAlElegir
                           align={esNumerico(campo) ? 'end' : 'start'}
                           label={rotulo}
                           trigger={(props) => (
@@ -1317,30 +1318,25 @@ export function Rejilla(p: RejillaProps): JSX.Element {
                             </button>
                           )}
                         >
-                          {(cerrar) =>
-                            calculosDe(campo).map((x) => {
-                              const actual = calculo ?? calculosDe(campo)[0];
-                              return (
-                                <MenuItem
-                                  key={x}
-                                  size="sm"
-                                  role="menuitemradio"
-                                  aria-checked={actual === x}
-                                  icon={
-                                    <span class="inline-flex w-3.5">
-                                      {actual === x ? <Icon name="check" size={14} /> : null}
-                                    </span>
-                                  }
-                                  onClick={() => {
-                                    cerrar();
-                                    ajustes.onCalculo(campo, x);
-                                  }}
-                                >
-                                  {t(`summary.calc.${x}`)}
-                                </MenuItem>
-                              );
-                            })
-                          }
+                          {calculosDe(campo).map((x) => {
+                            const actual = calculo ?? calculosDe(campo)[0];
+                            return (
+                              <MenuItem
+                                key={x}
+                                size="sm"
+                                role="menuitemradio"
+                                aria-checked={actual === x}
+                                icon={
+                                  <span class="inline-flex w-3.5">
+                                    {actual === x ? <Icon name="check" size={14} /> : null}
+                                  </span>
+                                }
+                                onClick={() => ajustes.onCalculo(campo, x)}
+                              >
+                                {t(`summary.calc.${x}`)}
+                              </MenuItem>
+                            );
+                          })}
                         </Dropdown>
                       ) : pie ? (
                         pie.texto

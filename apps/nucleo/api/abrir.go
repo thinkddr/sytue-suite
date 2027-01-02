@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync/atomic"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/htmltext"
 )
@@ -190,6 +191,33 @@ func abrirWeb(a Abridor, direccion string) error { return AbrirFuera(a, direccio
 // `api` y no al revés).
 const EsquemaOffice = "sytueoffice-"
 
+// officeEnLaSuite: las apps que en este equipo trabajan sin cuenta son las de siempre
+// (ADR 0116), no las de Sytue Office. Los enlaces entre ellas se escriben igual por dentro,
+// con [EsquemaOffice]; al salir hacia el sistema llevan el esquema que esa app registró.
+var officeEnLaSuite atomic.Bool
+
+// OfficeEnLaSuite lo pone; lo llama solo `espacio.Incrustar`.
+func OfficeEnLaSuite(si bool) { officeEnLaSuite.Store(si) }
+
+// EsquemaOfficeInstalado es el esquema con que el SISTEMA conoce a la app que abre lo de
+// producto sin cuenta: `sytueoffice-<producto>` en Sytue Office y `sytue-<producto>`, el de
+// siempre, si quien trabaja sin cuenta es la app de siempre.
+func EsquemaOfficeInstalado(producto string) string {
+	if officeEnLaSuite.Load() {
+		return Esquema(producto)
+	}
+	return EsquemaOffice + producto
+}
+
+// EnlaceOfficeInstalado es ese mismo enlace (`sytueoffice-<producto>:…`) con el esquema que
+// el sistema conoce. Lo que no es de Office se queda como está.
+func EnlaceOfficeInstalado(enlace string) string {
+	if resto, ok := strings.CutPrefix(enlace, EsquemaOffice); ok {
+		return EsquemaOfficeInstalado(resto)
+	}
+	return enlace
+}
+
 // AbrirEnOffice entrega al sistema un enlace a otra app de Sytue Office
 // (`sytueoffice-<producto>:/abrir?local=…`): es como se abren las apps entre sí en la
 // edición local (PLAN-EDICION-LOCAL §5.11). Solo ese esquema, con producto de letras, y
@@ -203,6 +231,10 @@ func AbrirEnOffice(a Abridor, enlace string) error {
 	producto := strings.TrimPrefix(u.Scheme, EsquemaOffice)
 	if producto == "" || strings.Trim(producto, "abcdefghijklmnopqrstuvwxyz") != "" {
 		return ErrNoSeAbre
+	}
+	u.Scheme = EsquemaOfficeInstalado(producto)
+	if EnElConjunto != nil && EnElConjunto(u) {
+		return nil
 	}
 	return a.OpenURL(u)
 }
@@ -481,7 +513,8 @@ var FormatosOffice bool
 // Se consulta en [AbrirEn] y en [AbrirURL] (y con ello en [AbrirFichero], que pasa por
 // AbrirEn) justo antes de `a.OpenURL(u)`, con el MISMO `u` que se le daría al sistema; si
 // dice que sí, no se hace nada más: ni sistema ni web. Pages, AbrirFuera y lo que no es
-// un esquema de la suite no pasan por aquí. El anfitrión pone `sesion.Suite.AbrirDentro`.
+// un esquema de la suite no pasan por aquí. El anfitrión pone `sesion.Suite.AbrirDentro`; sin
+// cuenta pone el suyo, y entonces pasa por aquí también [AbrirEnOffice] (ADR 0116).
 var EnElConjunto func(*url.URL) bool
 
 // AppQueAbre es la clave del producto que abre ese fichero, por su nombre. El segundo

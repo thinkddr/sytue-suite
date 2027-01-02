@@ -1,0 +1,22 @@
+CalDAV-kalender, mis on seotud ülejäänud komplektiga.
+
+• Päeva-, mitme päeva, nädala-, kuu- ja päevakavavaade koos teise ajavööndiga.
+• Korduvad sündmused, kattuvuste hoiatused, jagatud saadavus ja süsteemimeeldetuletused.
+• Looge sündmusi otse Maili e-kirjast või märkmest.
+• Töötab iga CalDAV-kliendiga.
+• Kuu-, nädala-, kohandatud 2–6 päeva, päeva- ja päevakavavaade minikuu sündmusetäppide, „Täna“, 12/24 h vormingu, valitava nädala alguspäeva ja automaatse värskendusega.
+• Teisene ajavöönd kuvatuna teie põhiajakava kõrval.
+• Paindlik kordumine (iga päev, nädal, kuu iga N järel või asukoha järgi kuus); muutke ainult seda, seda ja järgnevaid või kõiki.
+• Sündmusepõhised meeldetuletused edasilükkamisega, otsenupp „Liitu koosolekuga“ ja süsteemi märguanded ka suletud rakenduse korral (sh jagatud kalendrites).
+• Kutsed vastustega (osalen, võib-olla, ei), mitme osaleja kleepimine Contactsi automaattäitega ja tagasilükatud sündmuste peitmine.
+• „Vaba aja leidmine“ osalejate vahel, vaba/hõivatud olek, kattuvuste hoiatused ja jagatav saadavus.
+• Broneeritavad ruumid ja ressursid reaalajas saadavusega.
+• Jagatud kalendrid õigustega, kalendrikomplektid, vaikekalender ja teiega jagatud kalendrid.
+• Väliste kalendrite tellimine (ICS), .ics-failide importimine, mitu värvikoodiga kalendrit ja üksikute sündmuste värvimine.
+• Sündmusemallid, kiirloomine, eelseadistatud kestused, klõpsatavad lingid ja sündmuste loomine otse Mailist või Notepads’ist.
+• Sündmuse dubleerimine või kopeerimine teisele päevale või kalendrisse ning eksport .ics-failina või süsteemikalendrisse.
+• Printige oma ajakava või salvestage see PDF-ina.
+• Töötab iga CalDAV-kliendiga: Apple Calendar, Thunderbird ja teised.
+• Võrguühenduseta järjekord ja operatsioonisüsteemi kalendrividinad arvutis ja mobiilis.
+
+Krüpteeritud edastamisel (TLS 1.3). Sytue taristu asub ELis. Väliste teenuste asukoht sõltub nende pakkujast.

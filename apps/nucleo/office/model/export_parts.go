@@ -4,6 +4,7 @@
 package model
 
 import (
+	"bytes"
 	"strconv"
 	"strings"
 )
@@ -153,11 +154,15 @@ func odfManifest(mimetype string, hasStyles bool, media map[string][]byte) strin
 		b.WriteString(`<manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/>`)
 	}
 	for _, path := range sortedBytesKeys(media) {
-		// Un gráfico incrustado de una hoja (`Object N/content.xml`) declara además su
-		// carpeta como documento de gráfico, que es lo que LibreOffice busca.
+		// Un gráfico incrustado o una ecuación (`Object N/content.xml`) declara además su carpeta
+		// como documento de su clase, que es lo que LibreOffice busca.
 		if dir, ok := strings.CutSuffix(path, "content.xml"); ok && strings.HasPrefix(dir, "Object ") {
+			clase := "chart"
+			if bytes.Contains(media[path], []byte("<math ")) {
+				clase = "formula"
+			}
 			b.WriteString(`<manifest:file-entry manifest:full-path="` + xmlEscape(dir) +
-				`" manifest:version="1.3" manifest:media-type="application/vnd.oasis.opendocument.chart"/>`)
+				`" manifest:version="1.3" manifest:media-type="application/vnd.oasis.opendocument.` + clase + `"/>`)
 		}
 		tipo := mediaTypeOf(path)
 		if strings.HasSuffix(path, ".svg") {

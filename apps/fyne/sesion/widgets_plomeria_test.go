@@ -236,7 +236,8 @@ func expresion(e ast.Expr) string {
 func TestElDrivePrivadoAvisaAlWidget(t *testing.T) {
 	for app, quiero := range map[string][]string{
 		"drive": {
-			"data, err := account.WithPrivateData(repo)", "data = data.ConAviso(s.AvisarEscritura)",
+			"clientesDrivePrivado(s.URL(\"drive\"), bound, repo, s.AvisarEscritura)",
+			"data, err = account.WithPrivateData(repo)", "data = data.ConAviso(onWrite)",
 			"screen.ConPDF(pdf.ConAviso(s.AvisarEscritura))",
 		},
 		"certipdf": {

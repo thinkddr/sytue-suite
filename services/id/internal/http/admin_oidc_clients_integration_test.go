@@ -39,6 +39,7 @@ func (l *liveServer) orgAdmin(t *testing.T, slug, email string) (domain.Organiza
 }
 
 func TestAdminOIDCClient_CreateAndCodeFlow(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, adminTok := l.orgAdmin(t, "acme", "admin@acme.example")
 
@@ -176,6 +177,7 @@ func TestAdminOIDCClient_CreateAndCodeFlow(t *testing.T) {
 
 // TestAdminOIDCClient_OrgIsolation: deny-by-default entre organizaciones.
 func TestAdminOIDCClient_OrgIsolation(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	_, tokA := l.orgAdmin(t, "acme", "admin@acme.example")
 	_, tokB := l.orgAdmin(t, "globex", "admin@globex.example")
@@ -220,6 +222,7 @@ func TestAdminOIDCClient_OrgIsolation(t *testing.T) {
 // TestAdminOIDCClient_RejectsBadRedirect: las URLs de retorno se validan como en el
 // registro dinámico (anti open-redirect), y los scopes de gestión no se conceden.
 func TestAdminOIDCClient_RejectsBadRedirect(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	_, adminTok := l.orgAdmin(t, "acme", "admin@acme.example")
 

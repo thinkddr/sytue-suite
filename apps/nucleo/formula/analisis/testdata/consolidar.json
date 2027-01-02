@@ -1,0 +1,30 @@
+{
+  "_": "Vectores COMPARTIDOS de Consolidar: los leen test/sheets-consolidar.test.tsx y consolidar_test.go. `sale` son las filas de la tabla; null, que no se puede.",
+  "hojas": {
+    "Resumen": {},
+    "Enero": { "A1": "Tienda", "B1": "Ventas", "C1": "Gastos", "A2": "Madrid", "B2": "10", "C2": "4", "A3": "Bilbao", "B3": "20", "C3": "5" },
+    "Mes 2": { "A1": "Tienda", "B1": "gastos", "C1": "Ventas", "D1": "2025", "A2": "Vigo", "B2": "1", "C2": "7", "A3": "madrid", "B3": "2", "C3": "8", "D3": "9", "A4": "", "B4": "99" }
+  },
+  "rangos": [
+    { "texto": "Enero!A1:C3", "es": ["Enero", 0, 0, 2, 2] },
+    { "texto": " 'mes 2'!$B$2 ", "es": ["Mes 2", 1, 1, 1, 1] },
+    { "texto": "B2:A1", "es": ["Resumen", 0, 0, 1, 1] },
+    { "texto": "Marzo!A1:B2", "es": null },
+    { "texto": "A1:B2,C3", "es": null },
+    { "texto": "hola", "es": null },
+    { "texto": "", "es": null }
+  ],
+  "casos": [
+    { "nombre": "por posición", "orden": { "fn": "SUM", "ranges": ["Enero!B2:C3", "'Mes 2'!B2:C3"] },
+      "sale": [["=SUM(Enero!B2,'Mes 2'!B2)", "=SUM(Enero!C2,'Mes 2'!C2)"], ["=SUM(Enero!B3,'Mes 2'!B3)", "=SUM(Enero!C3,'Mes 2'!C3)"]] },
+    { "nombre": "por los rótulos de fila y de columna", "orden": { "fn": "AVERAGE", "ranges": ["Enero!A1:C3", "'Mes 2'!A1:D4"], "top": true, "left": true },
+      "sale": [["", "Ventas", "Gastos", "2025"],
+        ["Madrid", "=AVERAGE(Enero!B2,'Mes 2'!C3)", "=AVERAGE(Enero!C2,'Mes 2'!B3)", "=AVERAGE('Mes 2'!D3)"],
+        ["Bilbao", "=AVERAGE(Enero!B3)", "=AVERAGE(Enero!C3)", ""],
+        ["Vigo", "=AVERAGE('Mes 2'!C2)", "=AVERAGE('Mes 2'!B2)", ""]] },
+    { "nombre": "solo la columna de rótulos, de tamaños distintos", "orden": { "fn": "MAX", "ranges": ["Enero!A2:B3", "'Mes 2'!A2:C3"], "left": true },
+      "sale": [["Madrid", "=MAX(Enero!B2,'Mes 2'!B3)", "=MAX('Mes 2'!C3)"], ["Bilbao", "=MAX(Enero!B3)", ""], ["Vigo", "=MAX('Mes 2'!B2)", "=MAX('Mes 2'!C2)"]] },
+    { "nombre": "solo la fila de rótulos", "orden": { "fn": "SUM", "ranges": ["Enero!B1:C2", "'Mes 2'!B1:C2"], "top": true },
+      "sale": [["Ventas", "Gastos"], ["=SUM(Enero!B2,'Mes 2'!C2)", "=SUM(Enero!C2,'Mes 2'!B2)"]] }
+  ]
+}

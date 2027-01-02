@@ -352,11 +352,7 @@
     "other": "Tilpass · {count} skjulte"
   },
   "launcher.disabled": "Deaktivert",
-  "launcher.greeting.afternoon": "God ettermiddag",
-  "launcher.greeting.evening": "God kveld",
-  "launcher.greeting.morning": "God morgen",
   "launcher.heading": "Appene dine",
-  "launcher.more": "Mer",
   "launcher.noActivity": "Ingen nylig aktivitet",
   "launcher.orgOnlyHelp": "Les mer",
   "launcher.orgOnlyHelpAria": "Les mer om {name}",

@@ -6,6 +6,10 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const hr: AppCatalog<typeof en> = {
+  'notebook.review': 'Pregled bilježnice',
+  'notebook.titles': 'Ponovljeni naslovi',
+  'notebook.bodies': 'Ponovljeni tekst',
+  'notebook.untagged': 'Bez oznaka',
   'tasks.title': 'Zadaci',
   'tasks.cancelled': 'Otkazani',
   'tasks.empty.open': 'Nema zadataka na čekanju',
@@ -153,7 +157,7 @@ export const hr: AppCatalog<typeof en> = {
   'notebook.title': 'Naziv',
   'layout.label': 'Raspored',
   'layout.tree': 'Stablo',
-  'layout.tree.hint': 'Bilješke kao stablo lijevo, bilješka desno. Zadano.',
+  'layout.tree.hint': 'Bilješke kao stablo lijevo, bilješka desno.',
   'tree.rename': 'Preimenuj',
   'tree.newInside': 'Nova bilješka unutra',
   'tree.unnest': 'Izvadi iz nadređene',

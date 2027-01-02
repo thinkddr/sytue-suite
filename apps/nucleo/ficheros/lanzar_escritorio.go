@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"os/exec"
+	"testing"
 )
 
 // Solo en escritorio: en el móvil y en el navegador no hay programas del sistema que
@@ -25,6 +26,9 @@ func lanzarConContexto(ctx context.Context, orden string, args ...string) error 
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if testing.Testing() && !lanzarEnPruebas {
+		return ErrNoDisponible
+	}
 	return exec.CommandContext(context.WithoutCancel(ctx), orden, args...).Start() //nolint:gosec // G204: la ruta la ha validado local(); no hay intérprete de órdenes
 }
 
@@ -34,7 +38,7 @@ func lanzarConContexto(ctx context.Context, orden string, args ...string) error 
 // BLOQUEA hasta que la persona cierra el diálogo, así que se llama desde una rutina
 // propia, nunca desde la de la interfaz.
 func elegirCon(orden string, args ...string) ([]string, error) {
-	salida, err := exec.CommandContext(context.Background(), orden, args...).Output() //nolint:gosec // G204: órdenes fijas del sistema, sin intérprete ni datos de nadie
+	salida, err := salidaDelSelector(orden, args...)
 	var salidaMala *exec.ExitError
 	if errors.As(err, &salidaMala) && salidaMala.ExitCode() == 1 {
 		return nil, nil // los tres selectores salen con 1 al cancelar

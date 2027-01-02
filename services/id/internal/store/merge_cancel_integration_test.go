@@ -43,6 +43,7 @@ func conElTrabajo(t *testing.T, h *pgtest.Harness, id string, fn func(*store.Sto
 // está fusionado, y una cancelada no cambia nunca más. Se prueba contra las
 // migraciones de verdad, con la sesión que tiene el trabajo.
 func TestCancelarUnaFusionSoloAntesDelPuntoSinVuelta(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := t.Context()
@@ -171,6 +172,7 @@ func TestCancelarUnaFusionSoloAntesDelPuntoSinVuelta(t *testing.T) {
 // que ya no está detenida vuelven, y si entretanto se abrió otra fusión con la misma
 // organización, el índice de abiertas lo impide.
 func TestReanudarUnaDetenidaLaDevuelveALaCola(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := t.Context()
@@ -225,6 +227,7 @@ func TestReanudarUnaDetenidaLaDevuelveALaCola(t *testing.T) {
 // error y nada más. `services` sigue con sus marcas y first_move_at con la fecha de
 // la primera, aunque se marquen más servicios después.
 func TestReanudarNoBorraLasMarcasDeLosServicios(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := t.Context()

@@ -23,9 +23,10 @@ import (
 	"encoding/hex"
 	"errors"
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 var errType1 = errors.New("pdf: Type 1 ilegible")
@@ -76,10 +77,10 @@ func type1ACFF(b []byte, len1 int) ([]byte, error) {
 }
 
 var (
-	reLenIV      = regexp.MustCompile(`/lenIV\s+(-?\d+)`)
-	reFontMatrix = regexp.MustCompile(`/FontMatrix\s*\[([^\]]*)\]`)
-	reFontName   = regexp.MustCompile(`/FontName\s*/([^\s/\[\]{}()<>%]+)`)
-	reCodigo     = regexp.MustCompile(`dup\s+(\d+)\s*/([^\s/\[\]{}()<>%]+)\s+put`)
+	reLenIV      = expresion.Perezosa(`/lenIV\s+(-?\d+)`)
+	reFontMatrix = expresion.Perezosa(`/FontMatrix\s*\[([^\]]*)\]`)
+	reFontName   = expresion.Perezosa(`/FontName\s*/([^\s/\[\]{}()<>%]+)`)
+	reCodigo     = expresion.Perezosa(`dup\s+(\d+)\s*/([^\s/\[\]{}()<>%]+)\s+put`)
 )
 
 // quitarSegmentosPFB quita las cabeceras de segmento de un .pfb (0x80 0x01/0x02

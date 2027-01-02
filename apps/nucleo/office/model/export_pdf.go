@@ -4,13 +4,12 @@
 package model
 
 import (
-	"strconv"
 	"strings"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/pdfsimple"
 )
 
-// Motor PDF clean-room MÍNIMO (solo stdlib) para exportar los tres tipos a PDF.
+// Motor PDF clean-room MÍNIMO (solo stdlib) para exportar un documento a PDF.
 //
 // Elección documentada: en vez de embeber un motor de render AGPL (PDF.js,
 // wkhtmltopdf, LibreOffice headless) generamos PDF 1.4 a mano con las 14 fuentes
@@ -18,15 +17,15 @@ import (
 // de TEXTO fluido (con paginación y ajuste de línea) del contenido del modelo:
 // suficiente para "descargar como PDF" sin dependencias ni licencias virales.
 // Limitaciones asumidas (ponytail): el formato inline (negrita/cursiva dentro de
-// un párrafo) se aplana al estilo de bloque; imágenes/formas de diapositiva se
-// anotan como marcador; scripts no latinos caen a '?'. La fidelidad PLENA vive en
-// las rutas OOXML/ODF; el PDF es de lectura.
+// un párrafo) se aplana al estilo de bloque; scripts no latinos caen a '?'. La fidelidad PLENA vive en
+// las rutas OOXML/ODF; el PDF es de lectura. Una hoja y una presentación no pasan por aquí:
+// salen con pdfdoc (export_pdf_ua.go y pdf_diapos.go).
 
 // El ESCRITOR vive ahora en platform/pkg/pdfsimple: Sytue Notepads exporta a PDF
 // exactamente igual —texto paginado— y dos copias del ensamblado de objetos,
 // xref y trailer serían dos sitios donde se desalinea un offset. Aquí se queda
-// lo que SÍ es de Sytue Docs: cómo se convierte un documento, una hoja o una
-// presentación en llamadas a ese escritor.
+// lo que SÍ es de Sytue Docs: cómo se convierte un documento en llamadas a ese
+// escritor.
 // Las fuentes se reexportan porque otros ficheros del paquete las nombran; las
 // métricas de página no, que solo las usaba el escritor.
 const (
@@ -39,13 +38,17 @@ func exportPDF(kind Kind, title string, s *State) ([]byte, string, string, error
 	w := pdfsimple.Nuevo()
 	switch kind {
 	case KindDocument:
-		pdfDocument(w, title, s)
-	case KindSpreadsheet:
-		if err := pdfSpreadsheet(w, title, s); err != nil {
-			return nil, "", "", err
+		blocks := documentBlocks(s)
+		if piezaDe(blocks) != nil { // unas etiquetas o un sobre: aplanados no caen en su sitio
+			data, _, err := ExportPDFAccesible(kind, title, "", s)
+			return data, "application/pdf", "pdf", err
 		}
-	case KindPresentation:
-		pdfPresentation(w, title, s)
+		pdfDocument(w, title, blocks)
+	case KindSpreadsheet, KindPresentation:
+		// Una hoja es su rejilla y una presentación, sus diapositivas: también sin pedir el PDF
+		// accesible.
+		data, _, err := ExportPDFAccesible(kind, title, "", s)
+		return data, "application/pdf", "pdf", err
 	default:
 		return nil, "", "", ErrInvalidKind
 	}
@@ -54,12 +57,12 @@ func exportPDF(kind Kind, title string, s *State) ([]byte, string, string, error
 
 // --- contenido por tipo ---
 
-func pdfDocument(w *pdfsimple.Escritor, title string, s *State) {
+func pdfDocument(w *pdfsimple.Escritor, title string, blocks []xblock) {
 	if title != "" {
 		w.Texto(title, fontBold, 22)
 		w.Hueco(8)
 	}
-	for _, blk := range documentBlocks(KindDocument, s) {
+	for _, blk := range blocks {
 		switch {
 		case blk.para != nil:
 			pdfParagraph(w, *blk.para)
@@ -68,6 +71,8 @@ func pdfDocument(w *pdfsimple.Escritor, title string, s *State) {
 		case blk.hr:
 			w.Texto(strings.Repeat("—", 24), fontRegular, 11)
 			w.Hueco(4)
+		case blk.hoja > 0:
+			w.NuevaPagina()
 		}
 	}
 }
@@ -131,78 +136,4 @@ func pdfTable(w *pdfsimple.Escritor, t *xtable) {
 		w.Texto(strings.Join(cells, "  |  "), fontRegular, 11)
 	}
 	w.Hueco(6)
-}
-
-func pdfSpreadsheet(w *pdfsimple.Escritor, title string, s *State) error {
-	rejillas, err := sheetGrids(sheetModelOrEmpty(s))
-	if err != nil {
-		return err
-	}
-	if title != "" {
-		w.Texto(title, fontBold, 20)
-		w.Hueco(8)
-	}
-	// Los VALORES, fila a fila, separados por « | »: una celda vacía deja su hueco.
-	for _, g := range rejillas {
-		w.Texto(g.name, fontBold, 14)
-		w.Hueco(4)
-		for _, row := range g.rows {
-			fin := len(row)
-			for fin > 0 && row[fin-1] == "" {
-				fin--
-			}
-			w.Texto(strings.Join(row[:fin], " | "), fontRegular, 11)
-		}
-		w.Hueco(10)
-	}
-	return nil
-}
-
-func pdfPresentation(w *pdfsimple.Escritor, title string, s *State) {
-	model := slidesModelOf(title, s)
-	for i, sl := range model.Slides {
-		if i > 0 {
-			w.NuevaPagina()
-		}
-		w.Texto("Diapositiva "+strconv.Itoa(i+1), fontBold, 16)
-		w.Hueco(6)
-		for _, box := range sl.Boxes {
-			pdfSlideBox(w, box)
-		}
-		if notes := strings.TrimSpace(sl.Notes); notes != "" {
-			w.Hueco(6)
-			w.Texto("Notas:", fontBold, 11)
-			for _, line := range splitParagraphs(notes) {
-				w.Texto(line, fontItalic, 11)
-			}
-		}
-	}
-}
-
-// pdfSlideBox vuelca una caja de diapositiva al PDF: imágenes y formas como
-// marcador textual, texto como párrafos fluidos.
-func pdfSlideBox(w *pdfsimple.Escritor, box slideBox) {
-	switch box.Kind {
-	case "image":
-		w.Texto("[imagen]", fontItalic, 11)
-	case "shape":
-		shape := box.Shape
-		if shape == "" {
-			shape = "forma"
-		}
-		w.Texto("[forma: "+shape+"]", fontItalic, 11)
-	default:
-		for _, blk := range parseHTMLBlocks(box.HTML) {
-			if blk.para == nil {
-				continue
-			}
-			if txt := strings.TrimSpace(blk.para.plain()); txt != "" {
-				font := fontRegular
-				if strings.HasPrefix(blk.para.style, "Heading") {
-					font = fontBold
-				}
-				w.Texto(txt, font, 12)
-			}
-		}
-	}
 }

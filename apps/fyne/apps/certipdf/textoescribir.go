@@ -8,9 +8,11 @@ import (
 	"maps"
 	"math"
 	"strings"
+	"unicode/utf8"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/driver/desktop"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
@@ -23,10 +25,14 @@ import (
 /*
 Escribir en un texto de la página, en su sitio y con una letra como la suya.
 
-ponytail: el editor de Fyne tiene una sola letra, sin separar, estirar ni subrayar, y alinea a la
-izquierda, sin girar ni sangrar. Mientras se escribe, un texto centrado, justificado, girado, espaciado,
-subrayado, en lista o con varias letras se ve así; al guardarlo, el motor lo deja como estaba.
+ponytail: el editor de Fyne tiene una sola letra, sin separar ni estirar, y alinea a la izquierda
+sin girar; el subrayado, el tachado y la sangría de una lista sí se ven mientras se escribe. Un
+texto centrado, justificado, girado, espaciado o con varias letras se ve así; al guardarlo, el
+motor lo deja como estaba.
 */
+
+// emDeLista es la sangría visual de una lista mientras se escribe, en cuerpos (`emDeLista` del motor).
+const emDeLista = 2
 
 // escritura es el texto que se está escribiendo sobre su hoja. Vive en la pantalla: guardar vuelve
 // a leer el documento y rehace las hojas.
@@ -36,8 +42,9 @@ type escritura struct {
 	de     TextoPuesto
 	editor *ui.EditorPlano
 	// tapa esconde el de debajo, y caja enseña hasta dónde se escribe. Las dos son del color que
-	// tiene ahí la página.
+	// tiene ahí la página. rayas dibuja el subrayado y el tachado en vivo sobre el editor.
 	tapa, caja *canvas.Rectangle
+	rayas      *fyne.Container
 	fondo      color.NRGBA
 	opciones   fyne.CanvasObject
 	como       comoVa
@@ -94,7 +101,11 @@ func (p *Pantalla) anadirTextoSinDecirDonde() {
 }
 
 func (p *Pantalla) escribir(h *Hoja, t TextoPuesto, anadir string) {
-	e := &escritura{p: p, de: t, mandado: t.Texto, tapa: canvas.NewRectangle(color.Transparent), caja: canvas.NewRectangle(color.Transparent)}
+	e := &escritura{
+		p: p, de: t, mandado: t.Texto,
+		tapa: canvas.NewRectangle(color.Transparent), caja: canvas.NewRectangle(color.Transparent),
+		rayas: container.NewWithoutLayout(),
+	}
 	e.fondo = h.colorDelFondo(e.ocupa(h.pagina), e.tinta())
 	e.editor = ui.NuevoEditorPlanoMultilinea(tema.TextoBase, nil)
 	e.editor.Tecla, e.editor.Atajo = e.tecla, e.atajo
@@ -210,7 +221,7 @@ func (e *escritura) ponerOpciones() {
 	e.opciones = e.p.opcionesDeTexto(t, []TextoPuesto{e.de}, func(cambio map[string]any) {
 		e.cambiar(cambio)
 		e.tomarFoco()
-	}, e.p.menuDeTextos(e.porElCursor, func(string) { e.partir() }))
+	}, nil, e.p.menuDeTextos(e.porElCursor, func(string) { e.partir() }))
 }
 
 // cambiar le cambia la letra a lo seleccionado, o a todo si no hay nada, y guarda a la vez lo que
@@ -316,7 +327,7 @@ func (e *escritura) cerrar() {
 	p := e.p
 	p.escribe = nil
 	if e.de.ID != "" {
-		p.bloques.elegidas = elegidos{e.de.Pagina, []string{e.de.ID}}
+		p.bloques.elegidas = elegidos{pagina: e.de.Pagina, ids: []string{e.de.ID}}
 	}
 	p.ponerMarcos()
 	p.volverALoElegido()
@@ -388,7 +399,7 @@ func (e *escritura) guardar(texto string, cambio map[string]any, salir bool, hec
 		}
 		maps.Copy(datos, e.de.espaciado())
 	} else {
-		_, puestos := p.bloques.ahora(elegidos{e.de.Pagina, []string{e.de.ID}})
+		_, puestos := p.bloques.ahora(elegidos{pagina: e.de.Pagina, ids: []string{e.de.ID}})
 		if len(puestos) == 1 {
 			k = puestos[0]
 		}
@@ -494,23 +505,170 @@ func (e *escritura) ocupa(pag Pagina) CajaSVG {
 	return c
 }
 
+// sangriaLista es la sangría de una lista mientras se escribe, en puntos de la hoja: coincide con
+// `sangriaDeLista` del motor y `EM_DE_LISTA` de la web para bloques alineados a la izquierda o
+// justificados.
+func (e *escritura) sangriaLista(ancho float64) float64 {
+	if e.de.Alinear == "centro" || e.de.Alinear == "derecha" {
+		return 0
+	}
+	if pdf.ListaDelTexto(e.editor.Texto(), 0, math.MaxInt) == "" {
+		return 0
+	}
+	sangria := emDeLista * e.de.Tamano
+	if ancho > 0 && ancho-sangria < 2.5*e.de.Tamano {
+		sangria = max(0, min(sangria, ancho*0.35))
+	}
+	return sangria
+}
+
+// tramoDeRaya es una corrida contigua de runas con el mismo subrayado, tachado y color.
+type tramoDeRaya struct {
+	desde, hasta       int
+	subrayado, tachado bool
+	color              string
+}
+
+func (e *escritura) letraDeRuna(i, antes int) letra {
+	if len(e.de.Tramos) == 0 {
+		return e.de.letra
+	}
+	g := e.enLoGuardado(i)
+	if g >= antes && antes > 0 {
+		g = antes - 1
+	}
+	return e.de.letraDe(g, g+1)
+}
+
+func (e *escritura) tramosConRayas(rs []rune) []tramoDeRaya {
+	antes := utf8.RuneCountInString(e.de.Texto)
+	var out []tramoDeRaya
+	for i, r := range rs {
+		if r == '\n' || r == '\r' {
+			continue
+		}
+		l := e.letraDeRuna(i, antes)
+		if !l.Subrayado && !l.Tachado {
+			continue
+		}
+		if n := len(out); n > 0 && out[n-1].hasta == i &&
+			out[n-1].subrayado == l.Subrayado && out[n-1].tachado == l.Tachado && out[n-1].color == l.Color {
+			out[n-1].hasta = i + 1
+			continue
+		}
+		out = append(out, tramoDeRaya{desde: i, hasta: i + 1, subrayado: l.Subrayado, tachado: l.Tachado, color: l.Color})
+	}
+	return out
+}
+
+// ponerRayas dibuja el subrayado y el tachado sobre cada renglón visual del editor.
+func (e *escritura) ponerRayas(h *Hoja, cara fyne.Resource) {
+	if e.rayas == nil {
+		return
+	}
+	rs := []rune(e.editor.Texto())
+	tramos := e.tramosConRayas(rs)
+	if len(tramos) == 0 {
+		if len(e.rayas.Objects) > 0 {
+			e.rayas.Objects = nil
+			e.rayas.Refresh()
+		}
+		return
+	}
+	fila, columna := e.editor.CursorRow, e.editor.CursorColumn
+	defer func() { e.editor.CursorRow, e.editor.CursorColumn = fila, columna }()
+	var objs []fyne.CanvasObject
+	edPos := e.editor.Objeto().Position()
+	base := e.editor.LineaBase()
+	z, t := h.zoom, e.de
+	grosor := max(float32(0.06*t.Tamano*z), 1)
+	pend := tramos
+	for f, inicio := 0, 0; len(pend) > 0; f++ {
+		e.editor.CursorRow, e.editor.CursorColumn = f+1, 0
+		sigue := e.editor.CursorTextOffset()
+		ultima := sigue <= inicio
+		if ultima {
+			sigue = len(rs)
+		}
+		for len(pend) > 0 && pend[0].hasta <= inicio {
+			pend = pend[1:]
+		}
+		for _, tr := range pend {
+			if tr.desde >= sigue {
+				break
+			}
+			objs = append(objs, e.rayasDeTramo(h, rs, tr, f, inicio, sigue, edPos, base, grosor, cara)...)
+		}
+		if ultima {
+			break
+		}
+		inicio = sigue
+	}
+	e.rayas.Objects = objs
+	e.rayas.Refresh()
+}
+
+func (e *escritura) rayasDeTramo(
+	h *Hoja, rs []rune, tr tramoDeRaya, fila, inicio, sigue int,
+	edPos fyne.Position, base, grosor float32, cara fyne.Resource,
+) []fyne.CanvasObject {
+	a, b := max(tr.desde, inicio), min(tr.hasta, sigue)
+	for b > a && (rs[b-1] == '\n' || rs[b-1] == '\r') {
+		b--
+	}
+	if b <= a {
+		return nil
+	}
+	e.editor.CursorRow, e.editor.CursorColumn = fila, a-inicio
+	p0 := e.editor.CursorPosition()
+	e.editor.CursorColumn = b - inicio
+	p1 := e.editor.CursorPosition()
+	x0, x1 := p0.X+ui.AnchoCursor/2, p1.X+ui.AnchoCursor/2
+	if p1.Y > p0.Y+0.5 || x1 <= x0 {
+		m, _ := fyne.CurrentApp().Driver().RenderedTextSize(string(rs[a:b]), float32(e.de.Tamano*h.zoom), fyne.TextStyle{}, cara)
+		x1 = x0 + m.Width
+	}
+	if x1 <= x0 {
+		return nil
+	}
+	tinta := h.papel.tenir(colorDePapel(tr.color, e.tinta()))
+	raya := func(y float32) *canvas.Rectangle {
+		r := canvas.NewRectangle(tinta)
+		r.Move(fyne.NewPos(edPos.X+x0, y))
+		r.Resize(fyne.NewSize(x1-x0, grosor))
+		return r
+	}
+	var out []fyne.CanvasObject
+	yBase := edPos.Y + p0.Y + ui.AnchoCursor + base
+	if tr.subrayado {
+		out = append(out, raya(yBase+float32(0.1*e.de.Tamano*h.zoom)))
+	}
+	if tr.tachado {
+		out = append(out, raya(yBase-float32(0.3*e.de.Tamano*h.zoom)))
+	}
+	return out
+}
+
 // colocar pone el editor sobre su texto, con su letra al zoom de la hoja.
 func (e *escritura) colocar(h *Hoja) {
 	z, t := h.zoom, e.de
 	tinta := h.papel.tenir(e.tinta())
-	e.editor.Cara(caraDe(t.letra), fyne.TextStyle{})
+	cara := caraDe(t.letra)
+	e.editor.Cara(cara, fyne.TextStyle{})
 	e.editor.Escalon(tema.Escalon{Tam: float32(t.Tamano * z), Linea: float32(t.Interlineado * z)})
 	e.editor.Tinta(tinta, tinta)
 
 	c := e.ocupa(h.pagina)
+	sangria := e.sangriaLista(c.Ancho)
 	// La primera línea base cae a 0,9 em, que es donde la pone el motor. Un pelo más de ancho: lo
 	// que cabe justo no puede saltar de renglón por el redondeo.
 	const pelo, margen = 4, 3
-	en := fyne.NewPos(float32(c.X*z), float32((c.Y+0.9*t.Tamano)*z)-e.editor.LineaBase())
-	tam := fyne.NewSize(float32(c.Ancho*z)+pelo, e.editor.Objeto().Size().Height)
+	en := fyne.NewPos(float32((c.X+sangria)*z), float32((c.Y+0.9*t.Tamano)*z)-e.editor.LineaBase())
+	tam := fyne.NewSize(max(float32((c.Ancho-sangria)*z)+pelo, float32(t.Tamano*z)), e.editor.Objeto().Size().Height)
 	e.editor.Colocar(en, tam)
 	tam.Height = e.editor.AltoTexto()
 	e.editor.Colocar(en, tam)
+	e.ponerRayas(h, cara)
 
 	c.Alto = max(c.Alto, float64(en.Y+tam.Height)/z-c.Y)
 	poner := func(o *canvas.Rectangle, c CajaSVG, margen float32) {

@@ -27,6 +27,7 @@ import (
 // nada, que cada publicación es una versión elegible y que usarla copia el contenido a
 // un documento NUEVO de quien la usa.
 func TestPlantillasDeOrganizacion(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, docsdb.Migrations, docsdb.MigrationsDir)
 	st := store.New(h.Pool)
 	hd := &Handler{

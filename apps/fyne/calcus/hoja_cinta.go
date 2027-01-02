@@ -358,27 +358,29 @@ func ajustarTexto(si bool) string {
 func (lz *Lienzo) grupoAuditoria(c *editor.Contexto) fyne.CanvasObject {
 	quitar := lz.botonMirar(c, iconos.EdQuitarRastreo, "sheet.trace.clear", CmdQuitarRastreo)
 	quitar.Inerte = lz.Rejilla.Rastreo() == nil
+	inspeccion := lz.botonMirar(c, iconos.EdEye, "sheet.watch", CmdInspeccion)
+	inspeccion.Activo = lz.inspeccion != nil
 	return editor.NuevoGrupo(c.Traducir("sheet.audit"),
 		lz.botonMirar(c, iconos.EdPrecedentes, "sheet.trace.precedents", CmdPrecedentes),
 		lz.botonMirar(c, iconos.EdDependientes, "sheet.trace.dependents", CmdDependientes),
 		quitar,
-		lz.botonMirar(c, iconos.EdPointer, "sheet.goToSpecial", CmdIrAEspecial))
+		lz.botonMirar(c, iconos.EdEvaluar, "sheet.evaluate", CmdEvaluarFormula),
+		lz.botonMirar(c, iconos.EdPointer, "sheet.goToSpecial", CmdIrAEspecial),
+		inspeccion)
 }
 
-// vistasDeHoja son las cuatro cosas que se encienden y se apagan de la hoja. Las fórmulas y
-// la cruz son de quien mira; la cuadrícula y los encabezados, del libro.
-func (lz *Lienzo) vistasDeHoja() []struct {
+// vistaDeHoja es algo de la hoja que se enciende y se apaga.
+type vistaDeHoja struct {
 	icono iconos.Ed
 	clave string
 	cmd   editor.Comando
 	si    bool
-} {
-	return []struct {
-		icono iconos.Ed
-		clave string
-		cmd   editor.Comando
-		si    bool
-	}{
+}
+
+// vistasDeHoja son las cuatro cosas que se ven o no de la hoja. Las fórmulas y la cruz son de quien
+// mira; la cuadrícula y los encabezados, del libro.
+func (lz *Lienzo) vistasDeHoja() []vistaDeHoja {
+	return []vistaDeHoja{
 		{iconos.EdMostrarFormulas, "sheet.showFormulas", CmdMostrarFormulas, lz.Rejilla.personal.Formulas},
 		{iconos.EdCruz, "sheet.crosshair", CmdCruz, lz.Rejilla.personal.Cruz},
 		{iconos.EdCuadricula, "sheet.gridlines", CmdCuadricula, lz.Libro.ConCuadricula()},
@@ -386,7 +388,9 @@ func (lz *Lienzo) vistasDeHoja() []struct {
 	}
 }
 
-func deDocumento(cmd editor.Comando) bool { return cmd == CmdCuadricula || cmd == CmdEncabezadosDeVer }
+func deDocumento(cmd editor.Comando) bool {
+	return cmd == CmdCuadricula || cmd == CmdEncabezadosDeVer || cmd == CmdSaltoFila || cmd == CmdSaltoColumna
+}
 
 // BotonesDeVista es [editor.LienzoDeHoja]: los del grupo «Mostrar» de la pestaña Vista.
 func (lz *Lienzo) BotonesDeVista(c *editor.Contexto) []fyne.CanvasObject {
@@ -403,6 +407,28 @@ func (lz *Lienzo) BotonesDeVista(c *editor.Contexto) []fyne.CanvasObject {
 	return out
 }
 
+// BotonesDeImpresion es [editor.LienzoDeHoja]: los del grupo «Imprimir» de la pestaña Vista.
+func (lz *Lienzo) BotonesDeImpresion(c *editor.Contexto) []fyne.CanvasObject {
+	imprimir := editor.NuevoBotonCinta(iconos.EdImprimir, c.Traducir("pdf.menu.print"), c.Imprimir)
+	imprimir.Inerte = c.Imprimir == nil
+	out := []fyne.CanvasObject{
+		botonMandar(c, iconos.EdPagina, "sheet.print.setup", CmdImpresion),
+		botonMandar(c, iconos.EdEncabezado, "sheet.hf.title", CmdEncabezadoYPie),
+	}
+	for _, x := range lz.saltosDeHoja() {
+		b := botonMandar(c, x.icono, x.clave, x.cmd)
+		b.Activo = x.si
+		out = append(out, b)
+	}
+	quitar := botonMandar(c, iconos.EdQuitarSaltos, "sheet.break.clear", CmdQuitarSaltos)
+	quitar.Inerte = quitar.Inerte || !lz.Libro.hayaSaltos()
+	ver := lz.botonMirar(c, iconos.EdVerSaltos, "sheet.break.view", CmdVerSaltos)
+	ver.Activo = lz.Rejilla.personal.Saltos
+	seleccion := lz.botonMirar(c, iconos.EdImprimirRango, "sheet.print.selection", CmdImprimirRango)
+	seleccion.Inerte = lz.AlImprimirSeleccion == nil
+	return append(out, quitar, ver, imprimir, seleccion)
+}
+
 // ---- el teléfono ----
 
 // BloquesMovil es [editor.LienzoDeHoja]: lo de la hoja en «Alineación» (los bordes y el
@@ -411,8 +437,11 @@ func (lz *Lienzo) BloquesMovil(c *editor.Contexto, pestana string, cerrar, refre
 	if pestana == "alineacion" {
 		return []fyne.CanvasObject{bordesDeCelda(c), lz.giroYSangria(c, refrescar)}
 	}
-	vistas := make([]fyne.CanvasObject, 0, 4)
-	for _, x := range lz.vistasDeHoja() {
+	verSaltos := vistaDeHoja{iconos.EdVerSaltos, "sheet.break.view", CmdVerSaltos, lz.Rejilla.personal.Saltos}
+	inspeccion := vistaDeHoja{iconos.EdEye, "sheet.watch", CmdInspeccion, lz.inspeccion != nil}
+	enciende := append(append(slices.Insert(lz.vistasDeHoja(), 2, inspeccion), verSaltos), lz.saltosDeHoja()...)
+	vistas := make([]fyne.CanvasObject, 0, len(enciende))
+	for _, x := range enciende {
 		b := editor.NuevoBotonFichaMovil(x.icono, c.Traducir(x.clave), x.si, func() {
 			if deDocumento(x.cmd) {
 				c.Mandar(x.cmd, "")
@@ -435,12 +464,18 @@ func (lz *Lienzo) BloquesMovil(c *editor.Contexto, pestana string, cerrar, refre
 		editor.RejillaMovil(1, vistas...),
 		editor.RejillaMovil(1,
 			ficha(iconos.EdEyeOff, "sheet.hide", c.SoloLectura || !l.quedaOtraVisible(l.Activa()), func() { c.Mandar(CmdOcultarHoja, "") }),
-			ficha(iconos.EdEye, "sheet.show", c.SoloLectura || len(l.HojasOcultas()) == 0, func() { c.Mandar(CmdMostrarHoja, "") })),
+			ficha(iconos.EdEye, "sheet.show", c.SoloLectura || len(l.HojasOcultas()) == 0, func() { c.Mandar(CmdMostrarHoja, "") }),
+			ficha(iconos.EdPagina, "sheet.print.setup", c.SoloLectura, func() { c.Mandar(CmdImpresion, "") }),
+			ficha(iconos.EdEncabezado, "sheet.hf.title", c.SoloLectura, func() { c.Mandar(CmdEncabezadoYPie, "") }),
+			ficha(iconos.EdQuitarSaltos, "sheet.break.clear", c.SoloLectura || !l.hayaSaltos(), func() { c.Mandar(CmdQuitarSaltos, "") }),
+			ficha(iconos.EdImprimir, "pdf.menu.print", c.Imprimir == nil, func() { c.Imprimir() }),
+			ficha(iconos.EdImprimirRango, "sheet.print.selection", lz.AlImprimirSeleccion == nil, func() { lz.mirar(c, CmdImprimirRango) })),
 		editor.SeccionHojaMovil(c.Traducir("sheet.audit")),
 		editor.RejillaMovil(1,
 			ficha(iconos.EdPrecedentes, "sheet.trace.precedents", false, func() { lz.mirar(c, CmdPrecedentes) }),
 			ficha(iconos.EdDependientes, "sheet.trace.dependents", false, func() { lz.mirar(c, CmdDependientes) }),
-			ficha(iconos.EdQuitarRastreo, "sheet.trace.clear", lz.Rejilla.Rastreo() == nil, func() { lz.mirar(c, CmdQuitarRastreo) })),
+			ficha(iconos.EdQuitarRastreo, "sheet.trace.clear", lz.Rejilla.Rastreo() == nil, func() { lz.mirar(c, CmdQuitarRastreo) }),
+			ficha(iconos.EdEvaluar, "sheet.evaluate", false, func() { lz.mirar(c, CmdEvaluarFormula) })),
 	}
 }
 
@@ -465,8 +500,13 @@ func (lz *Lienzo) herramientasMovil(c *editor.Contexto, cerrar func()) []fyne.Ca
 		editor.RejillaMovil(1,
 			ficha(iconos.EdPegadoEspecial, "sheet.pasteSpecial", CmdPegadoEspecial, false),
 			ficha(iconos.EdBrocha, "format.painter", editor.CopiarFormato, false),
+			ficha(iconos.EdAnalisisRapido, "sheet.quick", CmdAnalisisRapido, false),
 			ficha(iconos.EdOrdenVarias, "sheet.sortMulti", CmdOrdenVarias, false),
 			ficha(iconos.EdSerie, "sheet.series", CmdSerie, false),
+			ficha(iconos.EdRellenoRapido, "sheet.flashFill", CmdRellenoRapido, false),
+			ficha(iconos.EdConsolidar, "sheet.consolidate", CmdConsolidar, false),
+			ficha(iconos.EdFiltroAvanzado, "sheet.advFilter", CmdFiltroAvanzado, false),
+			ficha(iconos.EdPrevision, "sheet.forecast", CmdPrevision, false),
 			ficha(iconos.EdCasilla, "sheet.checkbox", CmdCasilla, false),
 			ficha(iconos.EdEstadisticas, "sheet.colStats", CmdEstadisticas, true),
 			ficha(iconos.EdPointer, "sheet.goToSpecial", CmdIrAEspecial, true)),

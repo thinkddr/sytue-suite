@@ -5,7 +5,7 @@
  * BFF de Sytue Docs — descarga/exportación (BLUEPRINT.md §4.2). Dos pasos
  * upstream vía DocsClient, y PROXY de los bytes al navegador:
  *
- *   POST /api/export?id=&filename=  body {format}
+ *   POST /api/export?id=&filename=&utc_offset=  body {format, selection?}
  *     1) createExport(id, format)      → materializa el blob en S3 (201)
  *     2) downloadExport(id, blobId)    → bytes por streaming inline del servicio
  *   Se devuelven los bytes con Content-Disposition: attachment. El navegador NO
@@ -25,7 +25,7 @@ import { respuestaSinSesion } from '@sytue/auth/server';
 import { DocsClient, bearer } from '@sytue/api-clients';
 import { requireId, json } from '../../lib/docsProxy';
 import { bff, toBffContext, docsBaseUrl } from '../../lib/auth';
-import { EXPORT_FORMATS } from '../../editor/types';
+import { EXPORT_FORMATS, REPARTOS_PDF } from '../../editor/types';
 
 export const prerender = false;
 
@@ -40,7 +40,10 @@ export const POST: APIRoute = async (ctx) => {
   const id = requireId(ctx);
   if (!id) return json({ error: 'missing_id' }, 400);
 
-  let payload: { format?: unknown; template?: unknown; accessible?: unknown };
+  let payload: Record<
+    'format' | 'template' | 'accessible' | 'selection' | 'layout' | 'hidden',
+    unknown
+  >;
   try {
     payload = (await ctx.request.json()) as typeof payload;
   } catch {
@@ -53,15 +56,37 @@ export const POST: APIRoute = async (ctx) => {
   const template = payload.template === true;
   if (template && format !== 'ooxml' && format !== 'odf') return json({ error: 'bad_format' }, 400);
 
+  // Solo una parte de una hoja, en PDF: el servicio comprueba el rango.
+  const selection = seleccionDe(payload.selection);
+  if (selection === null || (selection && format !== 'pdf'))
+    return json({ error: 'bad_selection' }, 400);
+  // Varias diapositivas por página, o con sus notas: solo el PDF.
+  const layout = REPARTOS_PDF.find((r) => r === payload.layout);
+  if ((payload.layout ?? '') !== (layout ?? '') || (layout && format !== 'pdf')) {
+    return json({ error: 'bad_format' }, 400);
+  }
+  // Con las diapositivas ocultas: también solo el PDF.
+  const hidden = payload.hidden === true;
+  if (hidden && format !== 'pdf') return json({ error: 'bad_format' }, 400);
+
   const client = new DocsClient({
     baseUrl: docsBaseUrl(),
     auth: bearer(session.tokens.accessToken),
   });
   try {
     // El PDF sale accesible (PDF/UA) salvo que el interruptor del menú lo apague.
-    const meta = await client.createExport(id, format, template, payload.accessible !== false);
+    const consulta = new URL(ctx.request.url).searchParams;
+    const desfase = Number.parseInt(consulta.get('utc_offset') ?? '', 10);
+    const meta = await client.createExport(
+      id,
+      format,
+      template,
+      payload.accessible !== false,
+      Number.isNaN(desfase) ? undefined : desfase,
+      { ...(selection && { selection }), ...(layout && { layout }), ...(hidden && { hidden }) },
+    );
     const { bytes, contentType } = await client.downloadExport(id, meta.id);
-    const name = downloadName(new URL(ctx.request.url).searchParams.get('filename'), format);
+    const name = downloadName(consulta.get('filename'), format);
     return new Response(bytes, {
       status: 200,
       headers: {
@@ -75,6 +100,15 @@ export const POST: APIRoute = async (ctx) => {
     return json({ error: 'export_failed' }, 502);
   }
 };
+
+/** La selección pedida; undefined si no se pide ninguna y null si no se entiende. */
+function seleccionDe(v: unknown): { sheet: number; range: string } | undefined | null {
+  if (v === undefined) return undefined;
+  const { sheet, range } = (v ?? {}) as { sheet?: unknown; range?: unknown };
+  return Number.isSafeInteger(sheet) && typeof range === 'string' && range.length <= 40
+    ? { sheet: sheet as number, range }
+    : null;
+}
 
 /**
  * Nombre de descarga saneado a partir del `filename` del cliente (frontera de

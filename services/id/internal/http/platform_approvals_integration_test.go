@@ -59,6 +59,7 @@ func idAprobacion(t *testing.T, body string) string {
 }
 
 func TestPlatformAprobacion_SuspenderExigeSegundaPersona(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	pide, aprueba := dosAdmins(t, l)
 	conMFA := []string{"pwd", "mfa"}
@@ -118,6 +119,7 @@ func TestPlatformAprobacion_SuspenderExigeSegundaPersona(t *testing.T) {
 // buzones y la auditoría, que es justo lo que hay que conservar cuando una
 // empresa se va--.
 func TestPlatformAprobacion_EliminarExigeSegundaPersonaYConservaLaFila(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	pide, aprueba := dosAdmins(t, l)
 	conMFA := []string{"pwd", "mfa"}
@@ -171,6 +173,7 @@ func TestPlatformAprobacion_EliminarExigeSegundaPersonaYConservaLaFila(t *testin
 }
 
 func TestPlatformAprobacion_ReactivarNoLaExige(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	pide, _ := dosAdmins(t, l)
 	conMFA := []string{"pwd", "mfa"}
@@ -196,6 +199,7 @@ func TestPlatformAprobacion_ReactivarNoLaExige(t *testing.T) {
 // la plataforma sin poder suspender ni fusionar nunca, y se descubriría el día
 // que hace falta con urgencia: se sigue adelante y queda escrito.
 func TestPlatformAprobacion_UnSoloAdminNoSeQuedaBloqueado(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	solo := pimActor(t, l, "unico@id.test")
 	conMFA := []string{"pwd", "mfa"}
@@ -217,6 +221,7 @@ func TestPlatformAprobacion_UnSoloAdminNoSeQuedaBloqueado(t *testing.T) {
 }
 
 func TestPlatformAprobacion_RechazarLaCierraSinEjecutar(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	pide, aprueba := dosAdmins(t, l)
 	conMFA := []string{"pwd", "mfa"}
@@ -269,6 +274,7 @@ func TestPlatformAprobacion_RechazarLaCierraSinEjecutar(t *testing.T) {
 // no sea un botón: nadie confirma su propio acceso, y una fila sin revisar desde
 // hace tiempo se marca sola en la lectura, sin barrido que la actualice.
 func TestPlatformRevision_NadieSeConfirmaASiMismo(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	uno, dos := dosAdmins(t, l)
 	conMFA := []string{"pwd", "mfa"}
@@ -289,6 +295,7 @@ func TestPlatformRevision_NadieSeConfirmaASiMismo(t *testing.T) {
 }
 
 func TestPlatformRevision_LaFechaVencidaSeCalculaAlLeer(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	uno, dos := dosAdmins(t, l)
 	conMFA := []string{"pwd", "mfa"}
@@ -343,6 +350,7 @@ func TestPlatformRevision_LaFechaVencidaSeCalculaAlLeer(t *testing.T) {
 // sistema sin que nadie más se entere es justo el agujero; la auditoría ya lo
 // escribía, pero a un registro se llega tarde.
 func TestPlatformAviso_AlAfectadoYAlResto(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	mc := &captureMailer{}
 	l.srv.mailer = mc

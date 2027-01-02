@@ -54,44 +54,27 @@ func TestElClicDerechoDeLaTarjetaAbreSuMenu(t *testing.T) {
 	}
 }
 
-// TestElClicDerechoDeLaFilaPlanaAbreSuMenu: en «Recientes» y «Destacados» el clic
-// derecho dispara el «⋯» de la fila —no la estrella, que va antes— con el elemento de
-// esa fila. Una fila sin «⋯» (las de «Compartido conmigo») no hace nada.
+// TestElClicDerechoDeLaFilaPlanaAbreSuMenu: el clic derecho dispara el «⋯» de la fila y no
+// otro botón. Una fila sin «⋯» (las de «Compartido conmigo») no hace nada.
 //
 // VISTO EN ROJO (2026-11-08): sin `TappedSecondary` ni `BotonFila.Menu`, el clic
 // derecho no abre nada.
 func TestElClicDerechoDeLaFilaPlanaAbreSuMenu(t *testing.T) {
-	tr := traductor(t)
-	vp := NuevaVistaPlana(tr, Recientes, map[string]bool{})
-	var menu []string
-	var estrellas int
-	vp.AlMenu = func(el Elemento, _ fyne.CanvasObject) { menu = append(menu, el.ID) }
-	vp.AlEstrella = func(Elemento, bool) { estrellas++ }
-	f := vp.fila(Elemento{ID: "f2", Nombre: "informe.pdf", Ruta: "/informe.pdf"})
-	w := test.NewWindow(f)
-	defer w.Close()
-	w.Resize(fyne.NewSize(800, f.MinSize().Height))
-
-	var obj fyne.CanvasObject = f
-	sec, ok := obj.(fyne.SecondaryTappable)
-	if !ok {
-		t.Fatal("la fila plana no responde al clic derecho")
-	}
-	test.TapSecondary(sec)
-	if len(menu) != 1 || menu[0] != "f2" || estrellas != 0 {
-		t.Fatalf("el clic derecho abre los menús %q y %d estrellas; quiero [f2] y 0", menu, estrellas)
-	}
-
-	sin := NuevaFilaPlana("plano.pdf")
-	var pulsado int
-	sin.Botones = []BotonFila{{Cuerpo: glifoDescargar, Tinta: "text-muted", AlPulsar: func(fyne.CanvasObject) { pulsado++ }}}
-	w2 := test.NewWindow(sin)
-	defer w2.Close()
-	w2.Resize(fyne.NewSize(800, sin.MinSize().Height))
-	if sec, ok := any(sin).(fyne.SecondaryTappable); ok {
-		test.TapSecondary(sec)
-	}
-	if pulsado != 0 {
-		t.Error("una fila sin «⋯» dispara otro botón con el clic derecho")
+	for _, conMenu := range []bool{true, false} {
+		var menu, otro int
+		f := NuevaFilaPlana("plano.pdf")
+		f.Botones = []BotonFila{{Cuerpo: glifoDescargar, Tinta: "text-muted", AlPulsar: func(fyne.CanvasObject) { otro++ }}}
+		quiero := 0
+		if conMenu {
+			f.Botones = append(f.Botones, BotonFila{Cuerpo: glifoMas, Tinta: "text-muted", Menu: true, AlPulsar: func(fyne.CanvasObject) { menu++ }})
+			quiero = 1
+		}
+		w := test.NewWindow(f)
+		w.Resize(fyne.NewSize(800, f.MinSize().Height))
+		test.TapSecondary(f)
+		w.Close()
+		if menu != quiero || otro != 0 {
+			t.Errorf("con menú %v: el clic derecho abre %d menús y pulsa otro botón %d veces", conMenu, menu, otro)
+		}
 	}
 }

@@ -7,10 +7,25 @@ import type { en } from './en.js';
 
 export const fi: AppCatalog<typeof en> = {
   'matrix.notYetEncrypted': 'Ei vielä käytettävissä päästä päähän salatuissa keskusteluissa.',
-  'external.title': 'Ulkoiset kanavat',
+  'external.title': 'Yhdistetyt sovellukset',
   'external.body':
-    'Lue ja vastaa Slackissa, Teamsissa ja Google Chatissa. Palveluntarjoaja käsittelee nämä viestit; ne eivät käytä Roomsin päästä päähän -salausta.',
+    'Lue ja vastaa Slack, Zoomissa, Teamsissa ja Google Chatissa. Palveluntarjoaja käsittelee nämä viestit; ne eivät käytä Roomsin päästä päähän -salausta.',
+  'external.linked': 'Tili linkitetty',
+  'external.chatUnavailable':
+    'Keskusteluja ei voitu ladata. Tarkista, että tililläsi on pääsy palveluun {provider}, tai lisää toinen tili.',
   'external.addAccount': 'Lisää tili',
+  'external.readChannels': 'Salli kanavien lukeminen',
+  'external.allChannels': 'Kaikki kanavat',
+  'external.zoom.assistance': 'Ohjeet ja tuki',
+  'external.zoom.help': 'Zoom Roomsissa',
+  'external.zoom.start':
+    'Tarvitset Zoom-tilin. Valitse yhdistetyistä sovelluksista Zoom yksityisviestejä tai videopuheluja varten. Kirjaudu sisään ja anna Sytue Onelle käyttöoikeus.',
+  'external.zoom.use':
+    'Avaa yhteystieto tai kanava ja lähetä viesti tai liitä tiedostoja. Rooms näyttää viimeisten 28 päivän keskustelut. Zoom käsittelee viestit ja tiedostot.',
+  'external.zoom.support':
+    'Kerro, missä vaiheessa ongelma ilmeni ja mitä laitetta käytät. Jätä salasanat ja yksityisviestit pois.',
+  'external.zoom.body': 'Luo Zoom -linkki omalla Zoom-tililläsi ja jaa se minne haluat.',
+  'external.zoom.unknown': 'Kokous on saatettu luoda. Tarkista Zoom ennen uuden luomista.',
   'external.unavailable': 'Yhteyttä palveluun {provider} ei ole vielä määritetty.',
   'external.open': 'Avaa keskustelu',
   'external.protection': '{provider} · ei Roomsin päästä päähän -salausta',

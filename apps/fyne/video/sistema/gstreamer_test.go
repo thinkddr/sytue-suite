@@ -6,6 +6,7 @@
 package sistema
 
 import (
+	"bytes"
 	"errors"
 	"image"
 	"io"
@@ -211,5 +212,27 @@ func TestElLectorCabeUnFotogramaGrande(t *testing.T) {
 	defer pr.cerrar()
 	if pr.datos.Size() < f.tamCuadro() {
 		t.Fatalf("lector de %d para fotogramas de %d", pr.datos.Size(), f.tamCuadro())
+	}
+}
+
+// Los anchos que no son múltiplo de 8 (p. ej. 480p = 854×480) llevan relleno de 4 bytes
+// por fila en GStreamer (GST_ROUND_UP_4), y las rutas con espacios o signos van entrecomilladas.
+func TestGStreamerPasoYEscapado(t *testing.T) {
+	yPaso, cPaso, cw, ch := pasosGStreamerI420(854, 480)
+	if yPaso != 856 || cPaso != 428 || cw != 427 || ch != 240 {
+		t.Fatalf("pasos 854x480: y=%d c=%d cw=%d ch=%d", yPaso, cPaso, cw, ch)
+	}
+	// Simula un plano de 6×2 con paso 8 (2 bytes de relleno por fila).
+	crudo := []byte{1, 2, 3, 4, 5, 6, 0xFF, 0xFF, 7, 8, 9, 10, 11, 12, 0xFF, 0xFF}
+	dst := make([]byte, 12)
+	if err := leerPlanoConPaso(bytes.NewReader(crudo), dst, 6, 2, 8); err != nil {
+		t.Fatal(err)
+	}
+	esperado := []byte{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}
+	if !bytes.Equal(dst, esperado) {
+		t.Fatalf("plano leído: %v != %v", dst, esperado)
+	}
+	if got := escaparUbicacionGStreamer(`/tmp/mi "clip" ! (1)\a.mp4`); got != `location="/tmp/mi \"clip\" ! (1)\\a.mp4"` {
+		t.Fatalf("escapado inesperado: %s", got)
 	}
 }

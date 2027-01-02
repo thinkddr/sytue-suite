@@ -80,6 +80,7 @@ func sobreDe(t *testing.T, kind, userID, cred string, kdf recoverywrap.KDF, pass
 // cuenta existe: la de una dirección sin cuenta es igual de estable y tiene la
 // misma forma. Con sobre, es la de su sobre.
 func TestLaSalDelDesbloqueoNoDiceSiLaCuentaExiste(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	ana := l.mkUser(t, "ana@desbloqueo.test", "contraseña-de-ana-1")
 	k1, k2 := l.salDe(t, ana.Email), l.salDe(t, ana.Email)
@@ -105,6 +106,7 @@ func TestLaSalDelDesbloqueoNoDiceSiLaCuentaExiste(t *testing.T) {
 // huella; «empezar de cero» es lo único que la cambia. Lo guardado no lleva la
 // clave de desbloqueo.
 func TestLosSobresSoloLosGuardaSuPersonaYConUnaSolaHuella(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})
 	if err != nil {
@@ -203,6 +205,7 @@ var datosDelRelevo = regexp.MustCompile(`<script type="application/json" id="e2e
 // son públicos (sobres, huella, sal, la vuelta con el código) y la app nativa
 // recibe su clave pública de vuelta para la entrega.
 func TestLaAutorizacionPintaElRelevoSoloSiSeLoPiden(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})
 	if err != nil {
@@ -290,6 +293,7 @@ func TestLaAutorizacionPintaElRelevoSoloSiSeLoPiden(t *testing.T) {
 // `prompt=login` manda a identificarse aunque haya sesión, y la vuelta no lo
 // repite (o el inicio de sesión no acabaría nunca).
 func TestPromptLoginObligaAEntrarSinBucle(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})
 	if err != nil {
@@ -327,6 +331,7 @@ func TestPromptLoginObligaAEntrarSinBucle(t *testing.T) {
 // guarda SOLO si el cambio sale bien: con la contraseña actual equivocada, el sobre
 // vigente se queda como estaba.
 func TestElSobreDeLaContrasenaNuevaLlegaConElCambio(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})
 	if err != nil {
@@ -391,6 +396,7 @@ func TestElSobreDeLaContrasenaNuevaLlegaConElCambio(t *testing.T) {
 // presupuesto anti-fuerza-bruta del inicio de sesión, y sigue cortando a quien con
 // una sesión machaque PUT /e2e/envelopes.
 func TestLosSobresTienenSuPropioLimiteYCortanElAbuso(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})
 	if err != nil {
@@ -451,6 +457,7 @@ func (l *liveServer) sesionDesde(t *testing.T, userID, orgID string, hace time.D
 //
 // Sin ver en rojo aquí: necesita Postgres, que en este entorno no hay.
 func TestEmpezarDeCeroPideIdentificacionReciente(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})
 	if err != nil {
@@ -507,6 +514,7 @@ func TestEmpezarDeCeroPideIdentificacionReciente(t *testing.T) {
 //
 // Sin ver en rojo aquí: necesita Postgres, que en este entorno no hay.
 func TestBorrarLaUltimaPasskeyConSobreDejaLaHuella(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})
 	if err != nil {
@@ -589,6 +597,7 @@ var enlaceDelAlta = regexp.MustCompile(`<a class="cta" href="([^"]+)">`)
 //
 // Sin ver en rojo aquí: necesita Postgres, que en este entorno no hay.
 func TestLaCuentaSinContrasenaCreaSuClaveConLaPrimeraPasskey(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})
 	if err != nil {
@@ -723,6 +732,7 @@ func TestLaCuentaSinContrasenaCreaSuClaveConLaPrimeraPasskey(t *testing.T) {
 // código de ahora, el relevo la cuenta como recién abierta y no pide otro SSO y otro
 // código. Una sesión que de verdad es de hace tres días sigue contando tres días.
 func TestElRelevoCuentaLaSesionDeEsteNavegador(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "acme-relevo", Name: "Acme Relevo"})
 	if err != nil {

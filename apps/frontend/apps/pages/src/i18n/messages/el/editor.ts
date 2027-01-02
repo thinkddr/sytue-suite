@@ -14,19 +14,19 @@ export const editor = {
   'editor.conflict.cancel': 'Ακύρωση',
   'editor.conflict.overwrite': 'Αντικατάσταση',
   'editor.conflict.reload': 'Επαναφόρτωση προχείρου',
-  'editor.bases.insert': 'Πίνακας από το Sytue Bases',
+  'editor.bases.insert': 'Πίνακας από το Sytue Dashboards',
   'editor.bases.desc': 'Οι εγγραφές μιας προβολής, όπως είναι τώρα',
-  'editor.bases.title': 'Πίνακας από το Sytue Bases',
+  'editor.bases.title': 'Πίνακας από το Sytue Dashboards',
   'editor.bases.prompt':
     'Επικολλήστε το διακριτικό μιας σύνδεσης μόνο για ανάγνωση που έχει παραχωρηθεί στο Sytue Webs. Τα δεδομένα αυτής της προβολής θα γίνουν περιεχόμενο του ιστοτόπου και θα είναι δημόσια μετά τη δημοσίευση.',
   'editor.bases.confirm': 'Μεταφορά προβολής',
   'editor.bases.invalid':
     'Αυτή η σύνδεση δεν ισχύει για το Sytue Webs: μπορεί να έχει ανακληθεί, να έχει λήξει ή να έχει παραχωρηθεί σε άλλο προϊόν ή οργανισμό.',
   'editor.bases.large':
-    'Η προβολή δεν χωρά σε πίνακα ιστοτόπου (έως 50 γραμμές και 8 στήλες). Περιορίστε την στο Sytue Bases.',
+    'Η προβολή δεν χωρά σε πίνακα ιστοτόπου (έως 50 γραμμές και 8 στήλες). Περιορίστε την στο Sytue Dashboards.',
   'editor.bases.forbidden':
-    'Μόνο η διαχείριση του οργανισμού μπορεί να μεταφέρει δεδομένα του Sytue Bases σε έναν ιστότοπο.',
-  'editor.bases.generic': 'Δεν ήταν δυνατή η ανάγνωση από το Sytue Bases. Δοκιμάστε ξανά.',
+    'Μόνο η διαχείριση του οργανισμού μπορεί να μεταφέρει δεδομένα του Sytue Dashboards σε έναν ιστότοπο.',
+  'editor.bases.generic': 'Δεν ήταν δυνατή η ανάγνωση από το Sytue Dashboards. Δοκιμάστε ξανά.',
   'editor.pages.title': 'Σελίδες του ιστότοπου ({count})',
   'editor.pages.add': 'Προσθήκη',
   'editor.pages.new_title': 'Τίτλος της νέας σελίδας',

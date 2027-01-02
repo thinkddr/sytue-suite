@@ -20,6 +20,7 @@ import (
 )
 
 func TestAdminInsights(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, admin := l.seedOrgAdmin(t, "acme")
 	adminTok := l.token(t, admin.ID, org.Slug, []string{"admin"})
@@ -88,6 +89,7 @@ func TestAdminInsights(t *testing.T) {
 // gente que el aviso cuenta. Si el aviso dice 4 y el enlace abre 5 —porque uno
 // mira solo las cuentas activas y el otro no—, el número deja de creerse.
 func TestAdminUsersFiltroCuadraConLosAvisos(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, admin := l.seedOrgAdmin(t, "acme")
 	adminTok := l.token(t, admin.ID, org.Slug, []string{"admin"})

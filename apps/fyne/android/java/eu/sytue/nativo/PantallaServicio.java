@@ -31,31 +31,38 @@ public final class PantallaServicio extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
+        CharSequence etiqueta = getApplicationInfo().loadLabel(getPackageManager());
         Notification.Builder b;
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationManager m = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-            m.createNotificationChannel(new NotificationChannel(CANAL, "Sytue Rooms", NotificationManager.IMPORTANCE_LOW));
+            m.createNotificationChannel(new NotificationChannel(CANAL, etiqueta, NotificationManager.IMPORTANCE_LOW));
             b = new Notification.Builder(this, CANAL);
         } else {
             b = new Notification.Builder(this);
         }
-        Notification aviso = b.setContentTitle(getApplicationInfo().loadLabel(getPackageManager()))
+        Notification aviso = b.setContentTitle(etiqueta)
                 .setContentText(i.getStringExtra(AVISO_TEXTO))
                 .setSmallIcon(getApplicationInfo().icon).setOngoing(true).build();
-        if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(AVISO, aviso, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
-        } else {
-            startForeground(AVISO, aviso);
-        }
-        MediaProjectionManager m = (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
-        Intent datos = i.getParcelableExtra(DATOS);
-        MediaProjection p = datos == null ? null : m.getMediaProjection(i.getIntExtra(RESULTADO, 0), datos);
-        if (p == null) {
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(AVISO, aviso, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
+            } else {
+                startForeground(AVISO, aviso);
+            }
+            MediaProjectionManager m = (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
+            Intent datos = i.getParcelableExtra(DATOS);
+            MediaProjection p = datos == null || m == null ? null : m.getMediaProjection(i.getIntExtra(RESULTADO, 0), datos);
+            if (p == null) {
+                Pantalla.negado();
+                stopSelf();
+                return START_NOT_STICKY;
+            }
+            Pantalla.empezar(this, p);
+        } catch (SecurityException | IllegalStateException e) {
             Pantalla.negado();
             stopSelf();
             return START_NOT_STICKY;
         }
-        Pantalla.empezar(this, p);
         return START_NOT_STICKY;
     }
 

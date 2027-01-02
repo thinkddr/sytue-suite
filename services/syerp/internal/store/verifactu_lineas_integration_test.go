@@ -66,6 +66,7 @@ func compararConOro(t *testing.T, fichero, obtenido string) {
 // existieran las líneas y el tipo de factura: la general, la exenta y la
 // rectificativa. El oro se generó con el código anterior a las líneas.
 func TestVerifactuSinLineasComoAntes(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	st.Version = "v-test"
@@ -122,6 +123,7 @@ func emitir(ctx context.Context, t *testing.T, st *store.Store, f store.Registro
 // no lleva destinatario, y su rectificativa es R5. El oro es el XML que se revisó
 // contra el diseño de registro de la AEAT.
 func TestVerifactuConLineas(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	st.Version = "v-test"
@@ -173,6 +175,7 @@ func TestVerifactuConLineas(t *testing.T) {
 // líneas y una simplificada que no puede serlo. Con VERI*FACTU, además, una línea
 // al 0 % sin régimen y una rectificativa de otro tipo que la rectificada.
 func TestLineasQueNoSeEmiten(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	st.Version = "v-test"
@@ -222,6 +225,7 @@ func TestLineasQueNoSeEmiten(t *testing.T) {
 // Emitida la factura, sus líneas y su tipo ya no cambian: lo impide la base
 // (0098), no el código. Una línea de un borrador, sí.
 func TestLineasDeFacturaEmitidaNoCambian(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	st.Version = "v-test"

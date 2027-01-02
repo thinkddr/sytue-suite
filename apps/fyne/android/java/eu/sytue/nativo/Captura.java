@@ -3,6 +3,7 @@
 
 package eu.sytue.nativo;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
@@ -10,15 +11,22 @@ import android.content.ContentProvider;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.database.Cursor;
+import android.database.MatrixCursor;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.provider.MediaStore;
+import android.provider.OpenableColumns;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.util.Locale;
+import java.util.UUID;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
@@ -39,9 +47,70 @@ public final class Captura extends ContentProvider {
      * hizo se sabe porque la app vuelve a tener el foco tres segundos sin foto: Android
      * no avisa de otra forma a una NativeActivity, que no ve `onActivityResult`.
      */
+    private static final int PETICION_CAMARA = 7418;
+
+    private static boolean declaraPermisoCamara(Context ctx) {
+        try {
+            PackageInfo info = ctx.getPackageManager().getPackageInfo(
+                    ctx.getPackageName(), PackageManager.GET_PERMISSIONS);
+            if (info.requestedPermissions != null) {
+                for (String p : info.requestedPermissions) {
+                    if (Manifest.permission.CAMERA.equals(p)) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
+    }
+
+    private static boolean asegurarPermisoCamaraSiDeclarado(Context ctx) throws InterruptedException {
+        if (Build.VERSION.SDK_INT < 23 || !declaraPermisoCamara(ctx)) {
+            return true;
+        }
+        if (ctx.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            return true;
+        }
+        if (!(ctx instanceof Activity)) {
+            return false;
+        }
+        final Activity a = (Activity) ctx;
+        a.runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                a.requestPermissions(new String[] { Manifest.permission.CAMERA }, PETICION_CAMARA);
+            }
+        });
+        boolean fuera = false;
+        int dentro = 0;
+        for (int n = 0; n < 240; n++) { // hasta 2 minutos esperando el diálogo de permiso
+            Thread.sleep(500);
+            if (ctx.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                return true;
+            }
+            if (!a.hasWindowFocus()) {
+                fuera = true;
+                dentro = 0;
+            } else if (fuera && ++dentro >= 3) {
+                return false;
+            }
+        }
+        return ctx.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
+    }
+
     public static String fotografiar(Context ctx, String nombre) throws InterruptedException {
         ESCRITAS.clear();
-        Uri uri = Uri.parse("content://" + ctx.getPackageName() + ".sytue.captura/" + nombre);
+        // Si la app declara CAMERA (p. ej. Sytue One con Cast + CertiPDF), Android lanza
+        // SecurityException en ACTION_IMAGE_CAPTURE si no se concede CAMERA en tiempo de ejecución.
+        if (!asegurarPermisoCamaraSiDeclarado(ctx)) {
+            return "";
+        }
+        Uri uri = new Uri.Builder()
+                .scheme("content")
+                .authority(ctx.getPackageName() + ".sytue.captura")
+                .appendPath(nombre)
+                .build();
         Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE)
                 .putExtra(MediaStore.EXTRA_OUTPUT, uri)
                 .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -52,8 +121,6 @@ public final class Captura extends ContentProvider {
         try {
             ctx.startActivity(i);
         } catch (ActivityNotFoundException | SecurityException e) {
-            // Sin app de cámara, o una app que declara CAMERA sin tenerlo concedido (Rooms):
-            // ahí Android no deja pedir la foto a otra.
             return "";
         }
         Activity a = ctx instanceof Activity ? (Activity) ctx : null;
@@ -79,6 +146,30 @@ public final class Captura extends ContentProvider {
 
     private static final java.util.concurrent.ConcurrentHashMap<String, File> COMPARTIDOS = new java.util.concurrent.ConcurrentHashMap<>();
 
+    private static String mimeDeNombre(String nom) {
+        if (nom != null) {
+            int idx = nom.lastIndexOf('.');
+            if (idx >= 0 && idx + 1 < nom.length()) {
+                String ext = nom.substring(idx + 1).toLowerCase(Locale.ROOT);
+                String t = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+                if (t != null && !t.isEmpty()) {
+                    return t;
+                }
+            }
+        }
+        return "application/octet-stream";
+    }
+
+    private static Uri registrarCompartido(Context ctx, String prefijo, File f) {
+        String id = prefijo + "-" + UUID.randomUUID().toString();
+        COMPARTIDOS.put(id, f);
+        return new Uri.Builder()
+                .scheme("content")
+                .authority(ctx.getPackageName() + ".sytue.captura")
+                .appendPath(id)
+                .build();
+    }
+
     /**
      * Comparte un fichero local con otras aplicaciones (Intent.ACTION_VIEW o ACTION_SEND).
      * Si soloVer es true, abre el visor asociado. Si es false, abre la hoja de compartir.
@@ -88,17 +179,8 @@ public final class Captura extends ContentProvider {
         if (!f.exists()) {
             return;
         }
-        String id = "share-" + System.currentTimeMillis() + "-" + f.getName();
-        COMPARTIDOS.put(id, f);
-        Uri uri = Uri.parse("content://" + ctx.getPackageName() + ".sytue.captura/" + id);
-        String extension = android.webkit.MimeTypeMap.getFileExtensionFromUrl(f.getName());
-        String mime = null;
-        if (extension != null && !extension.isEmpty()) {
-            mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension.toLowerCase());
-        }
-        if (mime == null || mime.isEmpty()) {
-            mime = "application/octet-stream";
-        }
+        Uri uri = registrarCompartido(ctx, "share", f);
+        String mime = mimeDeNombre(f.getName());
         Intent intent;
         if (soloVer) {
             intent = new Intent(Intent.ACTION_VIEW)
@@ -109,6 +191,7 @@ public final class Captura extends ContentProvider {
                     .setType(mime)
                     .putExtra(Intent.EXTRA_STREAM, uri)
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            intent.setClipData(ClipData.newRawUri(f.getName(), uri));
         }
         if (!(ctx instanceof Activity)) {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -131,9 +214,7 @@ public final class Captura extends ContentProvider {
         if (!f.exists()) {
             return;
         }
-        String id = "clip-" + System.currentTimeMillis() + "-" + f.getName();
-        COMPARTIDOS.put(id, f);
-        Uri uri = Uri.parse("content://" + ctx.getPackageName() + ".sytue.captura/" + id);
+        Uri uri = registrarCompartido(ctx, "clip", f);
         android.content.ClipboardManager cm = (android.content.ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
         if (cm != null) {
             ClipData cd = ClipData.newUri(ctx.getContentResolver(), "Imagen", uri);
@@ -149,7 +230,7 @@ public final class Captura extends ContentProvider {
         }
         File compartido = COMPARTIDOS.get(nombre);
         if (compartido != null && compartido.exists()) {
-            return ParcelFileDescriptor.open(compartido, ParcelFileDescriptor.parseMode(modo));
+            return ParcelFileDescriptor.open(compartido, ParcelFileDescriptor.MODE_READ_ONLY);
         }
         // Solo los ficheros que ha pedido `fotografiar`: el proveedor no sirve nada más.
         if (!nombre.startsWith(PREFIJO)) {
@@ -181,10 +262,12 @@ public final class Captura extends ContentProvider {
         String nombre = uri.getLastPathSegment();
         if (nombre != null) {
             File f = COMPARTIDOS.get(nombre);
-            String nom = f != null ? f.getName() : nombre;
-            int idx = nom.lastIndexOf('.');
+            if (f != null) {
+                return mimeDeNombre(f.getName());
+            }
+            int idx = nombre.lastIndexOf('.');
             if (idx >= 0) {
-                String ext = nom.substring(idx + 1).toLowerCase();
+                String ext = nombre.substring(idx + 1).toLowerCase(Locale.ROOT);
                 String t = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
                 if (t != null) {
                     return t;
@@ -195,8 +278,32 @@ public final class Captura extends ContentProvider {
     }
 
     @Override
-    public Cursor query(Uri uri, String[] p, String s, String[] a, String o) {
-        return null;
+    public Cursor query(Uri uri, String[] projection, String s, String[] a, String o) {
+        String nombre = uri.getLastPathSegment();
+        if (nombre == null || nombre.contains("/") || nombre.contains("..")) {
+            return null;
+        }
+        File f = COMPARTIDOS.get(nombre);
+        if (f == null && nombre.startsWith(PREFIJO) && getContext() != null) {
+            f = new File(getContext().getCacheDir(), nombre);
+        }
+        if (f == null || !f.exists()) {
+            return null;
+        }
+        String[] cols = (projection != null && projection.length > 0)
+                ? projection
+                : new String[] { OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE };
+        Object[] vals = new Object[cols.length];
+        for (int i = 0; i < cols.length; i++) {
+            if (OpenableColumns.DISPLAY_NAME.equals(cols[i])) {
+                vals[i] = f.getName();
+            } else if (OpenableColumns.SIZE.equals(cols[i])) {
+                vals[i] = f.length();
+            }
+        }
+        MatrixCursor cursor = new MatrixCursor(cols, 1);
+        cursor.addRow(vals);
+        return cursor;
     }
 
     @Override

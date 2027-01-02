@@ -24,7 +24,7 @@
  */
 import type { Arg, FnTable } from '../registry.js';
 import { coerceNumber, ERR, FormulaError, isError, type CellValue } from '../values.js';
-import { ymdFromSerial } from '../fechas.js';
+import { juntarInstantes, lineaDeTiempo, mesDe, type LineaTiempo } from '../linea-tiempo.js';
 import { normInv } from './stats.js';
 
 /** Periodo estacional máximo que admite Excel. */
@@ -33,53 +33,10 @@ const MAX_PERIODO = 8760;
 const MAX_PUNTOS = 1_000_000;
 
 /** La serie ya regular: un valor por paso de la línea de tiempo. */
-interface Serie {
+interface Serie extends LineaTiempo {
   y: number[];
-  /** Paso de la línea de tiempo (en meses si `mensual`). */
-  paso: number;
-  /** Origen: el primer instante (o su índice de mes si `mensual`). */
-  origen: number;
-  /** ¿La línea de tiempo avanza por meses (el día del mes es el mismo) y no por días? */
-  mensual: boolean;
-  /** Día del mes de todos los puntos (0 si todos son fin de mes). */
-  dia: number;
   /** Instante del último punto (el serial del día en modo normal). */
   ultimo: number;
-}
-
-const esEntero = (x: number): boolean => Number.isInteger(x);
-
-function mediana(v: number[]): number {
-  const s = [...v].sort((a, b) => a - b);
-  const m = s.length >> 1;
-  return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
-}
-
-/** Agrega los valores de un mismo instante: 0 y 1 media, 2 y 3 cuenta, 4 máximo, 5 mediana,
- *  6 mínimo, 7 suma (el orden de LibreOffice; Microsoft solo da la lista sin numerar). */
-function agregar(v: number[], modo: number): number {
-  switch (modo) {
-    case 2:
-    case 3:
-      return v.length;
-    case 4:
-      return Math.max(...v);
-    case 5:
-      return mediana(v);
-    case 6:
-      return Math.min(...v);
-    case 7:
-      return v.reduce((a, b) => a + b, 0);
-    default:
-      return v.reduce((a, b) => a + b, 0) / v.length;
-  }
-}
-
-/** Índice de mes (años·12 + mes) de un serial entero, y si es el último día del mes. */
-function mesDe(serial: number): { mes: number; dia: number; fin: boolean } {
-  const f = ymdFromSerial(serial);
-  const sig = ymdFromSerial(serial + 1);
-  return { mes: f.y * 12 + f.m - 1, dia: f.d, fin: sig.d === 1 };
 }
 
 /**
@@ -105,54 +62,10 @@ function preparar(
     if (typeof v !== 'number') return ERR.VALUE;
     pares.push([x, v]);
   }
-  pares.sort((a, b) => a[0] - b[0]);
-  // Los instantes repetidos se agregan.
-  const xs: number[] = [];
-  const ys: number[] = [];
-  for (let i = 0; i < pares.length;) {
-    let j = i;
-    const grupo: number[] = [];
-    while (j < pares.length && pares[j]![0] === pares[i]![0]) grupo.push(pares[j++]![1]);
-    xs.push(pares[i]![0]);
-    ys.push(agregar(grupo, agregacion));
-    i = j;
-  }
-  if (xs.length < 3) return ERR.NUM;
-
-  // El paso es la menor diferencia; el resto han de ser múltiplos enteros suyos.
-  let paso = Infinity;
-  for (let i = 1; i < xs.length; i++) paso = Math.min(paso, xs[i]! - xs[i - 1]!);
-  const multiplos = (p: number, v: number[]): boolean =>
-    v.every((d) => {
-      const q = d / p;
-      return Math.abs(q - Math.round(q)) <= 1e-6 * Math.max(1, q);
-    });
-  const difs: number[] = [];
-  for (let i = 1; i < xs.length; i++) difs.push(xs[i]! - xs[i - 1]!);
-
-  let origen = xs[0]!;
-  let mensual = false;
-  let dia = 0;
-  let posiciones: number[];
-  if (multiplos(paso, difs)) {
-    posiciones = xs.map((x) => Math.round((x - origen) / paso));
-  } else {
-    // Pasos de un mes (o de varios): los días de cada mes difieren, pero el día del mes no.
-    // ponytail: la línea mensual exige el mismo día del mes (o fin de mes) en todos los puntos.
-    if (!xs.every(esEntero)) return ERR.NUM;
-    const ms = xs.map(mesDe);
-    const finDeMes = ms.every((m) => m.fin);
-    if (!finDeMes && !ms.every((m) => m.dia === ms[0]!.dia)) return ERR.NUM;
-    const idx = ms.map((m) => m.mes);
-    const dm: number[] = [];
-    for (let i = 1; i < idx.length; i++) dm.push(idx[i]! - idx[i - 1]!);
-    paso = Math.min(...dm);
-    if (paso < 1 || !multiplos(paso, dm)) return ERR.NUM;
-    mensual = true;
-    dia = finDeMes ? 0 : ms[0]!.dia;
-    origen = idx[0]!;
-    posiciones = idx.map((m) => Math.round((m - origen) / paso));
-  }
+  const { xs, ys } = juntarInstantes(pares, agregacion);
+  const l = lineaDeTiempo(xs);
+  if (!l) return ERR.NUM;
+  const { posiciones } = l;
   const n = posiciones[posiciones.length - 1]! + 1;
   if (n > MAX_PUNTOS) return ERR.NUM;
   const y = new Array<number>(n).fill(0);
@@ -171,7 +84,7 @@ function preparar(
       ant = p;
     }
   }
-  return { y, paso, origen, mensual, dia, ultimo: xs[xs.length - 1]! };
+  return { ...l, y, ultimo: xs[xs.length - 1]! };
 }
 
 /** Pasos que separan el objetivo del último punto (puede ser fraccionario). */
@@ -447,6 +360,13 @@ interface Contexto {
   aj: Ajuste;
 }
 
+/** El último ajuste. Una hoja de previsión pregunta por los mismos datos en cada celda, y lo
+ *  caro es ajustar: con los mismos datos y las mismas opciones, sale lo mismo. */
+let ultimo: { vals: CellValue[]; tl: CellValue[]; opc: string; c: Contexto } | null = null;
+
+const iguales = (a: readonly CellValue[], b: readonly CellValue[]): boolean =>
+  a.length === b.length && a.every((v, i) => v === b[i]);
+
 /** Los pasos comunes: datos, periodo y ajuste. `iSea` es la posición de seasonality. */
 function modelo(
   args: Arg[],
@@ -459,18 +379,20 @@ function modelo(
   if (isError(sea)) return sea;
   const op = opciones(args, conSea ? iSea + 1 : iSea);
   if (op instanceof FormulaError) return op;
-  const serie = preparar(
-    planos(args[iVals]!),
-    planos(args[iVals + 1]!),
-    op.completar,
-    op.agregacion,
-  );
+  const vals = planos(args[iVals]!);
+  const tl = planos(args[iVals + 1]!);
+  const clave = `${sea}|${mult}|${op.completar}|${op.agregacion}`;
+  if (ultimo?.opc === clave && iguales(vals, ultimo.vals) && iguales(tl, ultimo.tl))
+    return ultimo.c;
+  const serie = preparar(vals, tl, op.completar, op.agregacion);
   if (serie instanceof FormulaError) return serie;
   const m = periodo(serie.y, sea, mult);
   if (m instanceof FormulaError) return m;
   const aj = ajustar(serie.y, m, mult);
   if (aj instanceof FormulaError) return aj;
-  return { serie, m, aj };
+  const c = { serie, m, aj };
+  ultimo = { vals, tl, opc: clave, c };
+  return c;
 }
 
 /** El pronóstico a j pasos (j ≥ 0 entero). */

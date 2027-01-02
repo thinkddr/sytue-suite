@@ -67,6 +67,7 @@ type maquetadorXFA struct {
 	pixeles   int
 	letras    map[string]bool
 	subs      [4]*pdffuente.Subconjunto
+	visor     [4]*letraDelVisor
 	imagenes  []*pdfStream
 	sombras   []pdfDict
 	sombraDe  map[string]string
@@ -92,6 +93,14 @@ func (m *maquetadorXFA) subconjunto(v int) *pdffuente.Subconjunto {
 		m.subs[v] = pdffuente.Pila(v&1 != 0, v&2 != 0)[1].NuevoSubconjunto()
 	}
 	return m.subs[v]
+}
+
+func (m *maquetadorXFA) letraVisor(v int) *letraDelVisor {
+	v &= 3
+	if m.visor[v] == nil {
+		m.visor[v] = nuevaLetraDelVisor(pdffuente.Pila(v&1 != 0, v&2 != 0)[1], &fuentePDF{negrita: v&1 != 0, italica: v&2 != 0})
+	}
+	return m.visor[v]
 }
 
 // --- Prototipos --------------------------------------------------------------

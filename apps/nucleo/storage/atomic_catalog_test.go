@@ -115,6 +115,7 @@ func atomicEntry(p *atomicCatalogPort, ref string) *RecordEntry {
 }
 
 func TestAtomicCatalogCommitActivatesAllAndRetainsExactRawHistory(t *testing.T) {
+	t.Parallel()
 	p := atomicTestPort(t, 83, true)
 	s, err := LoadAtomicCatalog(t.Context(), p, catalogScope)
 	if err != nil || len(s.Heads) != 83 || len(s.History) != 166 || len(s.Entries) != 167 || len(s.Pages) != 3 || p.reads != 3 {
@@ -140,6 +141,7 @@ func TestAtomicCatalogCommitActivatesAllAndRetainsExactRawHistory(t *testing.T) 
 }
 
 func TestAtomicCatalogOrphansKeepPriorHistoryAndLegacyReadersFailClosed(t *testing.T) {
+	t.Parallel()
 	p := atomicTestPort(t, 3, false)
 	s, err := LoadAtomicCatalog(t.Context(), p, catalogScope)
 	if err != nil || len(s.Heads) != 3 || len(s.History) != 3 || len(s.Entries) != 6 || len(s.Pages) != 0 || p.reads != 0 {
@@ -156,6 +158,7 @@ func TestAtomicCatalogOrphansKeepPriorHistoryAndLegacyReadersFailClosed(t *testi
 }
 
 func TestAtomicCatalogNoArbitraryTenThousandObjectBatchLimit(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("large retained graph")
 	}
@@ -167,6 +170,7 @@ func TestAtomicCatalogNoArbitraryTenThousandObjectBatchLimit(t *testing.T) {
 }
 
 func TestAtomicCatalogBrokenCommitNeverReturnsSubset(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"member-missing", "member-bytes", "member-object", "member-scope", "ordinal-collision", "root-collision", "page-missing", "page-bytes", "page-scope", "page-revision", "page-kind", "page-gap", "page-cycle", "page-unknown-field", "root-count", "root-foreign-room", "binding-after-manifest", "cancel-after-manifest"} {
 		t.Run(fault, func(t *testing.T) {
 			p := atomicTestPort(t, 83, true)
@@ -259,6 +263,7 @@ func TestAtomicCatalogBrokenCommitNeverReturnsSubset(t *testing.T) {
 }
 
 func TestAtomicCatalogConcurrentBranchesRemainExplicit(t *testing.T) {
+	t.Parallel()
 	p := atomicTestPort(t, 1, true)
 	concurrent := catalogEntry("concurrent", "r2", "live", Reference{RoomID: "!private:test", EventID: "$old0"})
 	concurrent.Record.ObjectID = "object0"
@@ -281,6 +286,7 @@ func TestAtomicCatalogConcurrentBranchesRemainExplicit(t *testing.T) {
 // su anterior: aceptada»; antes de esta prueba no lo cazaba ninguna), y sin mirar el tipo
 // de lo que no es un objeto suelto («una preparada con otro lote: aceptada»).
 func TestValidateCatalogEntryRechazaLoQueNoSeDescodifica(t *testing.T) {
+	t.Parallel()
 	root := catalogEntry("root", "r0", "live")
 	child := catalogEntry("child", "r1", "live", root.Reference)
 	p := atomicTestPort(t, 2, true)

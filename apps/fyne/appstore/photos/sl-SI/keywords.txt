@@ -1,1 +1,1 @@
-EXIF,album,Fotografije,albumi,urejanje
+EXIF,album,editor,LUT,Fotografije,albumi,urejanje

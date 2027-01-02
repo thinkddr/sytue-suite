@@ -13,18 +13,18 @@ export const editor = {
   'editor.conflict.cancel': 'Loobu',
   'editor.conflict.overwrite': 'Kirjuta üle',
   'editor.conflict.reload': 'Laadi mustand uuesti',
-  'editor.bases.insert': 'Tabel Sytue Basesist',
+  'editor.bases.insert': 'Tabel Sytue Dashboardsist',
   'editor.bases.desc': 'Vaate kirjed praegusel kujul',
-  'editor.bases.title': 'Tabel Sytue Basesist',
+  'editor.bases.title': 'Tabel Sytue Dashboardsist',
   'editor.bases.prompt':
     'Kleepige Sytue Websile antud kirjutuskaitstud ühenduse tunnus. Selle vaate andmed muutuvad saidi sisuks ja on pärast avaldamist avalikud.',
   'editor.bases.confirm': 'Too vaade',
   'editor.bases.invalid':
     'See ühendus ei kehti Sytue Websi jaoks: see võib olla tühistatud, aegunud või antud teisele tootele või organisatsioonile.',
   'editor.bases.large':
-    'Vaade ei mahu saidi tabelisse (kuni 50 rida ja 8 veergu). Kitsendage seda Sytue Basesis.',
-  'editor.bases.forbidden': 'Sytue Basesi andmeid saab saidile tuua ainult haldus.',
-  'editor.bases.generic': 'Sytue Basesist ei õnnestunud lugeda. Proovige uuesti.',
+    'Vaade ei mahu saidi tabelisse (kuni 50 rida ja 8 veergu). Kitsendage seda Sytue Dashboardsis.',
+  'editor.bases.forbidden': 'Sytue Dashboardsi andmeid saab saidile tuua ainult haldus.',
+  'editor.bases.generic': 'Sytue Dashboardsist ei õnnestunud lugeda. Proovige uuesti.',
   'editor.pages.title': 'Saidi lehed ({count})',
   'editor.pages.add': 'Lisa',
   'editor.pages.new_title': 'Uue lehe pealkiri',

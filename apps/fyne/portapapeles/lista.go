@@ -44,6 +44,20 @@ func rutasDeLista(lista []byte) []string {
 	return r
 }
 
+// rutasDeGNOME saca las rutas de una lista `x-special/gnome-copied-files` (`copy\nfile://…`).
+func rutasDeGNOME(datos []byte) []string {
+	texto := strings.TrimSpace(string(datos))
+	primera, resto, ok := strings.Cut(texto, "\n")
+	if !ok {
+		return nil
+	}
+	accion := strings.TrimSpace(primera)
+	if accion != "copy" && accion != "cut" {
+		return nil
+	}
+	return rutasDeLista([]byte(resto))
+}
+
 // listaDeRutas escribe esas rutas en los dos formatos, o nil si alguna no es absoluta: medio
 // copiado sería peor que nada.
 func listaDeRutas(rutas []string) (uris, gnome []byte) {

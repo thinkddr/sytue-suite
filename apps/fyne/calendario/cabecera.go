@@ -64,9 +64,29 @@ type CabeceraVista struct {
 	// Izquierda son «Hoy» y las dos flechas; Derecha, lo que va tras el título.
 	Izquierda []fyne.CanvasObject
 	Derecha   []fyne.CanvasObject
+
+	// partida es que, aun por debajo de `md`, la barra se parte en filas: ver medirPara.
+	partida bool
 }
 
 var _ fyne.Widget = (*CabeceraVista)(nil)
+
+// anchoPartida y altoPartida son el hueco de una tableta o de un plegable abierto. En un
+// iPad de pie, con el menú al lado, quedan 574 para la barra: la tira de una fila dejaba el
+// conmutador de vista fuera de la pantalla, y ahí el alto sobra. Un teléfono tumbado es
+// igual de ancho, pero no tiene alto que dar.
+const (
+	anchoPartida float32 = 560
+	altoPartida  float32 = 480
+)
+
+// medirPara decide si la barra se parte, con lo que hay para ella y la vista de debajo.
+func (c *CabeceraVista) medirPara(t fyne.Size) {
+	c.partida = t.Width >= anchoPartida && t.Height >= altoPartida
+}
+
+// enTira es la fila única que se desliza (FILA_UNICA_EN_MOVIL de CalendarApp.tsx).
+func (c *CabeceraVista) enTira(ancho float32) bool { return ancho < ui.Estrecho && !c.partida }
 
 // NuevaCabeceraVista arma la barra.
 func NuevaCabeceraVista(titulo string, izquierda, derecha []fyne.CanvasObject) *CabeceraVista {
@@ -193,7 +213,7 @@ func (c *CabeceraVista) altoFila() float32 {
 // border-b)`. CalendarApp conserva una fila desplazable en móvil.
 func (c *CabeceraVista) AltoPara(ancho float32) float32 {
 	n := float32(1)
-	if ancho >= ui.Estrecho {
+	if !c.enTira(ancho) {
 		n = float32(len(c.filas(ancho - 2*cabeceraPX)))
 	}
 	alto := n*c.altoFila() + max(n-1, 0)*huecoFilas + 2*cabeceraPY + tema.Borde
@@ -207,7 +227,7 @@ func (r *cabeceraVistaRenderer) Layout(t fyne.Size) {
 	r.filete.Move(fyne.NewPos(0, t.Height-tema.Borde))
 	r.filete.Resize(fyne.NewSize(t.Width, tema.Borde))
 	util := t.Width - 2*cabeceraPX
-	if t.Width < ui.Estrecho {
+	if r.c.enTira(t.Width) {
 		r.colocarMovil(t)
 		return
 	}
@@ -228,9 +248,12 @@ func (r *cabeceraVistaRenderer) crearTiraMovil() {
 	r.tira.AnchoPropio = true
 	for _, objeto := range objetos {
 		mostrar := func() {
-			if r.c.Size().Width < ui.Estrecho {
+			if r.c.enTira(r.c.Size().Width) {
 				r.tira.Mostrar(objeto)
 			}
+		}
+		if p, es := objeto.(*ui.Pista); es {
+			objeto = p.Hijo // «Buscar» va dentro de la pista que dice su tecla
 		}
 		switch o := objeto.(type) {
 		case *ui.BotonIcono:
@@ -584,8 +607,24 @@ func nuevaPildoraNavegacion(
 	return p
 }
 
+// nuevaPildoraFlechas es la misma píldora solo con `[‹ | ›]`, para la subcabecera de la
+// vista de varios días en el teléfono (donde «Hoy» ya está en la barra móvil).
+func nuevaPildoraFlechas(
+	rotuloAntes string, alAntes func(),
+	rotuloDespues string, alDespues func(),
+) *pildoraNavegacion {
+	p := &pildoraNavegacion{
+		antes:   nuevoSegmentoNavegacion(rotuloAntes, iconos.ChevronIzquierda, -1, alAntes),
+		despues: nuevoSegmentoNavegacion(rotuloDespues, iconos.ChevronDerecha, 1, alDespues),
+	}
+	p.ExtendBaseWidget(p)
+	return p
+}
+
 func (p *pildoraNavegacion) ponerAlEnfocar(fn func()) {
-	p.hoy.alEnfocar = fn
+	if p.hoy != nil {
+		p.hoy.alEnfocar = fn
+	}
 	p.antes.alEnfocar = fn
 	p.despues.alEnfocar = fn
 }
@@ -597,13 +636,17 @@ func (p *pildoraNavegacion) altoEfectivo() float32 {
 	return ui.SueloTactil(AltoBotonCabecera)
 }
 
-// MedidaPildoraNavegacion es la única fuente de verdad del tamaño de la píldora `[Hoy|‹|›]`.
+// MedidaPildoraNavegacion es la única fuente de verdad del tamaño de la píldora `[Hoy|‹|›]`
+// (o `[‹|›]` cuando `rotuloHoy == ""`).
 func MedidaPildoraNavegacion(rotuloHoy string, alto float32) fyne.Size {
 	if alto <= 0 {
 		alto = ui.SueloTactil(AltoBotonCabecera)
 	}
-	anchoHoy := 2*tema.Espacio(3) + ui.Medir(rotuloHoy, tema.TextoSM, ui.SemiNegrita).Width
 	ladoFlecha := alto
+	if rotuloHoy == "" {
+		return fyne.NewSize(2*tema.Borde+ladoFlecha+tema.Borde+ladoFlecha, alto)
+	}
+	anchoHoy := 2*tema.Espacio(3) + ui.Medir(rotuloHoy, tema.TextoSM, ui.SemiNegrita).Width
 	ancho := 2*tema.Borde + anchoHoy + tema.Borde + ladoFlecha + tema.Borde + ladoFlecha
 	return fyne.NewSize(ancho, alto)
 }
@@ -619,11 +662,14 @@ func (p *pildoraNavegacion) CreateRenderer() fyne.WidgetRenderer {
 		p:      p,
 		sombra: ui.NuevaSombra(tema.SombraXS, radio),
 		caja:   ui.NuevaCaja(tema.Color("surface", v), tema.Color("border-strong", v), radio),
-		div1:   canvas.NewRectangle(tema.Color("border", v)),
 		div2:   canvas.NewRectangle(tema.Color("border", v)),
 	}
 	r.objetos = append([]fyne.CanvasObject{r.sombra.Objeto()}, r.caja.Objetos()...)
-	r.objetos = append(r.objetos, p.hoy, r.div1, p.antes, r.div2, p.despues)
+	if p.hoy != nil {
+		r.div1 = canvas.NewRectangle(tema.Color("border", v))
+		r.objetos = append(r.objetos, p.hoy, r.div1)
+	}
+	r.objetos = append(r.objetos, p.antes, r.div2, p.despues)
 	r.Refresh()
 	return r
 }
@@ -646,16 +692,18 @@ func (r *pildoraNavegacionRenderer) Layout(t fyne.Size) {
 	r.caja.Redimensionar(t)
 	altoInt := max(t.Height-2*tema.Borde, 0)
 	ladoFlecha := r.p.altoEfectivo()
-	anchoHoy := max(t.Width-4*tema.Borde-2*ladoFlecha, 0)
 	x, y := tema.Borde, tema.Borde
 
-	r.p.hoy.Move(fyne.NewPos(x, y))
-	r.p.hoy.Resize(fyne.NewSize(anchoHoy, altoInt))
-	x += anchoHoy
+	if r.p.hoy != nil {
+		anchoHoy := max(t.Width-4*tema.Borde-2*ladoFlecha, 0)
+		r.p.hoy.Move(fyne.NewPos(x, y))
+		r.p.hoy.Resize(fyne.NewSize(anchoHoy, altoInt))
+		x += anchoHoy
 
-	r.div1.Move(fyne.NewPos(x, y))
-	r.div1.Resize(fyne.NewSize(tema.Borde, altoInt))
-	x += tema.Borde
+		r.div1.Move(fyne.NewPos(x, y))
+		r.div1.Resize(fyne.NewSize(tema.Borde, altoInt))
+		x += tema.Borde
+	}
 
 	r.p.antes.Move(fyne.NewPos(x, y))
 	r.p.antes.Resize(fyne.NewSize(ladoFlecha, altoInt))
@@ -674,11 +722,15 @@ func (r *pildoraNavegacionRenderer) Refresh() {
 	r.sombra.Ajustar(fyne.Position{}, r.p.Size(), v)
 	r.caja.Pintar(tema.Color("surface", v), tema.Color("border-strong", v))
 	borde := tema.Color("border", v)
-	r.div1.FillColor = borde
+	if r.div1 != nil {
+		r.div1.FillColor = borde
+		r.div1.Refresh()
+	}
 	r.div2.FillColor = borde
-	r.div1.Refresh()
 	r.div2.Refresh()
-	r.p.hoy.Refresh()
+	if r.p.hoy != nil {
+		r.p.hoy.Refresh()
+	}
 	r.p.antes.Refresh()
 	r.p.despues.Refresh()
 }
@@ -692,6 +744,9 @@ type segmentoNavegacion struct {
 	alPulsar         func()
 	alEnfocar        func()
 	encima, enfocado bool
+	// pista es el `title=` del botón —«Siguiente (N)»—: las flechas son solo un glifo.
+	pista  string
+	titulo alPasar
 }
 
 var (
@@ -701,12 +756,13 @@ var (
 )
 
 func nuevoSegmentoNavegacion(rotulo string, icono iconos.Icono, lado int, alPulsar func()) *segmentoNavegacion {
-	s := &segmentoNavegacion{rotulo: rotulo, icono: icono, lado: lado, alPulsar: alPulsar}
+	s := &segmentoNavegacion{rotulo: rotulo, icono: icono, lado: lado, alPulsar: alPulsar, titulo: alPasar{Abajo: true}}
 	s.ExtendBaseWidget(s)
 	return s
 }
 
 func (s *segmentoNavegacion) Tapped(*fyne.PointEvent) {
+	s.titulo.cerrar()
 	if s.alPulsar != nil {
 		s.alPulsar()
 	}
@@ -825,4 +881,5 @@ func (r *segmentoNavegacionRenderer) Refresh() {
 		r.texto.Refresh()
 	}
 	r.aro.Ver(r.s.enfocado)
+	r.objetos = r.s.titulo.poner(r.objetos, r.s.encima, r.s.pista, r.s.Size())
 }

@@ -411,8 +411,12 @@ export function Dropdown({
   // cambia de antepasados en toda su vida— y no leyendo la ref en el render, donde en
   // el primer pase aún está vacía.
   const [dialogo, setDialogo] = useState<HTMLDialogElement | null>(null);
+  // En un `Modal` de la casa el panel sigue yendo al body, pero tiene que subir a su capa: con la de
+  // los menús quedaba detrás del diálogo que lo abre (medido el 2026-12-29 en el editor de pinceles).
+  const [enModal, setEnModal] = useState(false);
   useLayoutEffect(() => {
     setDialogo(triggerRef.current?.closest('dialog') ?? null);
+    setEnModal(!!triggerRef.current?.closest('[aria-modal="true"]'));
   }, []);
 
   const puntoX = abiertoEn?.x;
@@ -515,7 +519,7 @@ export function Dropdown({
         enHoja
           ? { zIndex: 'var(--z-modal)' }
           : {
-              zIndex: 'var(--z-dropdown)',
+              zIndex: enModal ? 'var(--z-modal)' : 'var(--z-dropdown)',
               top: caja ? `${caja.top}px` : '-9999px',
               left: caja ? `${caja.left}px` : '-9999px',
             }
@@ -611,7 +615,7 @@ export function MenuItem({
   ...rest
 }: MenuItemProps): JSX.Element {
   const klass = cx(
-    'flex w-full items-center gap-2 rounded-md marco:rounded-lg text-left transition-colors duration-150',
+    'flex w-full items-center gap-2 rounded-md text-left transition-colors duration-150',
     size === 'sm' ? 'px-2.5 py-1.5 text-sm' : 'px-3 py-2 text-base',
     // Con el dedo, 44 de alto como un botón (medían 33 y 26).
     'pointer-coarse:min-h-[max(44px,2.75rem)]',

@@ -91,6 +91,8 @@ type dialogoVacaciones struct {
 	grupoHasta   *fyne.Container
 	previoAsunto *ui.Rotulo
 	previoCuerpo *fyne.Container
+	// revisada: ya se ha intentado guardar con algo que no es una fecha.
+	revisada bool
 
 	cancelar, guardar *ui.Boton
 
@@ -255,6 +257,24 @@ func (g *dialogoVacaciones) fechas() (desde, hasta time.Time, ok bool) {
 	return d, h, okD && okH
 }
 
+// revisarFechas marca la que no se entiende y le da el foco. El calendario del navegador no
+// deja escribirla; aquí se teclea, y nada decía cuál estaba mal.
+func (g *dialogoVacaciones) revisarFechas() {
+	g.revisada = true
+	g.pintar()
+	for _, e := range []*ui.Entrada{g.desde, g.hasta} {
+		if !esFecha(e) {
+			g.b.enfocar(e)
+			return
+		}
+	}
+}
+
+func esFecha(e *ui.Entrada) bool {
+	_, _, ok := ui.LeerFecha(e.Texto(), time.Local)
+	return ok
+}
+
 // alReves es `badRange`: la vuelta antes que la salida.
 func (g *dialogoVacaciones) alReves() bool {
 	d, h, _ := g.fechas()
@@ -310,8 +330,13 @@ func (g *dialogoVacaciones) repintarFormulario() {
 	g.detalle.Texto = detalle
 	g.detalle.Refresh()
 
+	// De una que no se entiende no se dice nada: «En blanco: empieza ya» sería falso.
+	malDesde, malHasta := g.revisada && !esFecha(g.desde), g.revisada && !esFecha(g.hasta)
 	pista := t.T("vacation.fromHintEmpty", nil)
-	if !desde.IsZero() {
+	switch {
+	case malDesde:
+		pista = ""
+	case !desde.IsZero():
 		pista = t.T("vacation.fromHintSet", i18n.Vars{"date": i18n.FormatDayMonthLong(l, desde)})
 	}
 	ponerPista(g.grupoDesde, pista, ui.AyudaNeutra, g.anchoFecha)
@@ -319,14 +344,15 @@ func (g *dialogoVacaciones) repintarFormulario() {
 	switch {
 	case g.alReves():
 		pista, tono2 = t.T("vacation.untilHintBadRange", nil), ui.AyudaPeligro
+	case malHasta:
+		pista = ""
 	case !hasta.IsZero():
 		pista = t.T("vacation.untilHintSet", i18n.Vars{"date": i18n.FormatDayMonthLong(l, hasta)})
 	}
 	ponerPista(g.grupoHasta, pista, tono2, g.anchoFecha)
-	if invalida := tono2 == ui.AyudaPeligro; g.hasta.Invalida != invalida {
-		g.hasta.Invalida = invalida
-		g.hasta.Refresh()
-	}
+	g.desde.Invalida, g.hasta.Invalida = malDesde, malHasta || g.alReves()
+	g.desde.Refresh()
+	g.hasta.Refresh()
 
 	asunto := strings.TrimSpace(g.asunto.Texto())
 	if asunto == "" {
@@ -384,7 +410,7 @@ func (g *dialogoVacaciones) salvar() {
 	}
 	desde, hasta, ok := g.fechas()
 	if !ok {
-		g.b.avisar(ui.AvisoPeligro, "vacation.saveFailed", nil)
+		g.revisarFechas()
 		return
 	}
 	inicio, fin := PeriodoVacaciones(desde, hasta)
@@ -402,7 +428,7 @@ func (g *dialogoVacaciones) salvar() {
 		g.guardar.Refresh()
 		g.cancelar.Refresh()
 		if err != nil {
-			g.b.avisar(ui.AvisoPeligro, "vacation.saveFailed", nil)
+			g.b.avisarFallo(err, "vacation.saveFailed", nil)
 			return
 		}
 		g.b.avisar(ui.AvisoExito, "vacation.saved", nil)

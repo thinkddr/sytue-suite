@@ -159,10 +159,13 @@ export function ArticulosDelDocumento({
         <Button
           size="xs"
           variant="secondary"
-          class="self-start"
+          class="self-start aria-disabled:opacity-50"
           data-poner
-          disabled={trabajando || !leido}
-          onClick={() => articulos.marcar([])}
+          disabled={!leido}
+          aria-disabled={trabajando || undefined}
+          onClick={() => {
+            if (!trabajando) articulos.marcar([]);
+          }}
         >
           {t('pdf.article.add')}
         </Button>
@@ -307,8 +310,11 @@ export function FranjaDeArticulos({
             <button
               type="button"
               class={FUERTE}
-              disabled={trabajando || marcando!.zonas.length === 0}
-              onClick={() => void guardar()}
+              disabled={marcando!.zonas.length === 0}
+              aria-disabled={trabajando || undefined}
+              onClick={() => {
+                if (!trabajando) void guardar();
+              }}
             >
               {t('action.save')}
             </button>

@@ -13,19 +13,19 @@ export const editor = {
   'editor.conflict.cancel': 'Mégse',
   'editor.conflict.overwrite': 'Felülírás',
   'editor.conflict.reload': 'Piszkozat újratöltése',
-  'editor.bases.insert': 'Táblázat a Sytue Basesből',
+  'editor.bases.insert': 'Táblázat a Sytue Dashboardsből',
   'editor.bases.desc': 'Egy nézet rekordjai a jelenlegi állapotukban',
-  'editor.bases.title': 'Táblázat a Sytue Basesből',
+  'editor.bases.title': 'Táblázat a Sytue Dashboardsből',
   'editor.bases.prompt':
     'Illessze be a Sytue Webs számára engedélyezett, csak olvasható kapcsolat tokenjét. A nézet adatai a webhely tartalmává válnak, és a közzététel után nyilvánosak lesznek.',
   'editor.bases.confirm': 'Nézet áthozása',
   'editor.bases.invalid':
     'Ez a kapcsolat nem érvényes a Sytue Webshez: lehet, hogy visszavonták, lejárt, vagy más terméknek, illetve szervezetnek engedélyezték.',
   'editor.bases.large':
-    'A nézet nem fér el a webhely táblázatában (legfeljebb 50 sor és 8 oszlop). Szűkítse le a Sytue Basesben.',
+    'A nézet nem fér el a webhely táblázatában (legfeljebb 50 sor és 8 oszlop). Szűkítse le a Sytue Dashboardsben.',
   'editor.bases.forbidden':
-    'Csak a szervezet adminisztrációja hozhat át adatokat a Sytue Basesből a webhelyre.',
-  'editor.bases.generic': 'Nem sikerült adatokat beolvasni a Sytue Basesből. Próbálja újra.',
+    'Csak a szervezet adminisztrációja hozhat át adatokat a Sytue Dashboardsből a webhelyre.',
+  'editor.bases.generic': 'Nem sikerült adatokat beolvasni a Sytue Dashboardsből. Próbálja újra.',
   'editor.pages.title': 'A webhely oldalai ({count})',
   'editor.pages.add': 'Hozzáadás',
   'editor.pages.new_title': 'Az új oldal címe',

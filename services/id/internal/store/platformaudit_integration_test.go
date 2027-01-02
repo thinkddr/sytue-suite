@@ -21,6 +21,7 @@ import (
 )
 
 func TestListPlatformAuditPage(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 
 	org, _ := st.CreateOrg(ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})

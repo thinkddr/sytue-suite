@@ -797,3 +797,56 @@ describe('uno nuevo', () => {
     expect([tx.borrador, tx.elegidos, mandado.length]).toEqual([null, null, 1]);
   });
 });
+
+describe('acomodar y enlazar entre páginas', () => {
+  test('acomodar con el mismo salto guarda en una sola petición y con saltos distintos reencuentra el resto', async () => {
+    await elegir('a', 'b');
+    await haz(() =>
+      tx.acomodar!([
+        { id: 'a', mover: [20, 0] },
+        { id: 'b', mover: [20, 0] },
+      ]),
+    );
+    expect(mandado).toEqual([
+      { op: 'editar-bloque', datos: { pagina: 0, ids: ['a', 'b'], mover: [20, 0] } },
+    ]);
+    expect(tx.elegidos?.ids).toEqual(["a'", "b'"]);
+
+    mandado = [];
+    await haz(() =>
+      tx.acomodar!([
+        { id: "a'", mover: [0, 0] },
+        { id: "b'", mover: [-15, 0] },
+      ]),
+    );
+    expect(mandado).toEqual([
+      { op: 'editar-bloque', datos: { pagina: 0, ids: ["b'"], mover: [-15, 0] } },
+    ]);
+    expect(tx.elegidos?.ids).toEqual(["a''", "b''"]);
+  });
+
+  test('enlazar textos de páginas distintas manda sus páginas y bloques', async () => {
+    motor = [bloque('a', 'uno', { pagina: 0 }), bloque('b', 'dos', { pagina: 1 })];
+    await pintar({ contenido: { total: 2 } as Contenido });
+    await haz(() =>
+      tx.elegir({
+        pagina: 1,
+        ids: ['b'],
+        enPaginas: [
+          { pagina: 0, id: 'a' },
+          { pagina: 1, id: 'b' },
+        ],
+      }),
+    );
+    await haz(() => tx.cambiar({ hacer: 'enlazar' }));
+    expect(mandado.at(-1)).toEqual({
+      op: 'editar-bloque',
+      datos: {
+        pagina: 0,
+        paginas: [0, 1],
+        ids: ['a', 'b'],
+        hacer: 'enlazar',
+      },
+    });
+  });
+});

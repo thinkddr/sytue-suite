@@ -89,24 +89,41 @@ func (a *App) cambiarExclusionLote(excluir bool) {
 
 func (a *App) datosAlbumes() Albumes {
 	texto := strings.TrimSpace(a.campoBuscarAlbum.Texto())
+	var organizar *OrganizarIA
+	if a.alb.organizando {
+		organizar = a.datosOrganizar()
+	}
 	return Albumes{
 		Buscador: a.campoBuscarAlbum, Buscado: texto, AlLimpiar: a.limpiarBuscador(a.campoBuscarAlbum),
 		Total: a.cuantosAlbumes(), Fijados: a.fijados(),
 		AlFijar:     func(al api.Album) { a.alternarFijado(al.ID) },
 		AlRenombrar: a.renombrarEl, AlBorrar: a.borrarEl,
-		AlNuevo: func() { a.enfocar(a.campoAlbum); a.revelarFoco() },
-		Lista:   a.alb.lista, Titulo: a.campoAlbum, Montones: a.alb.montones,
-		Buscando: a.alb.buscando, Creando: a.alb.creando, Error: a.alb.error,
+		AlNuevo: a.nuevoAlbum,
+		Lista:   a.alb.lista, Montones: a.alb.montones,
+		Buscando: a.alb.buscando, Error: a.alb.error,
 		ExcluidaLoteIA: a.aj.ExcludeAIBatch, PuedeGestionarLoteIA: a.aj.CanManageAIBatch,
 		AlExcluirLoteIA: a.cambiarExclusionLote,
 		Orden:           a.ordenAlbumes(), AlOrdenar: a.ordenarAlbumes,
 		AlAbrir: func(al api.Album) { a.AbrirAlbum(al.ID) },
-		AlIr:    a.irSeccion, AlCrear: a.crearAlbum, AlBuscar: a.buscarMontones,
+		AlIr:    a.irSeccion, AlBuscar: a.buscarMontones,
 		AlGuardar: a.guardarMonton,
 		AlVer:     func(fotos []api.Photo) { a.AbrirParecidas(idsDe(fotos)) },
 		Cifrados:  a.seccionAlbumesCifrados(texto),
-		Organizar: a.datosOrganizar(),
+		Organizar: organizar,
+		AlOrganizar: func() {
+			a.alb.organizando = true
+			a.pintar()
+		},
 	}
+}
+
+// nuevoAlbum pregunta el título y lo crea. Era un formulario siempre abierto sobre los
+// álbumes; ahora lo pide el «+» flotante, como crear en el resto de la suite.
+func (a *App) nuevoAlbum() {
+	if a.alb.creando {
+		return
+	}
+	a.preguntar(a.v.Traduce("albums.new"), a.v.Traduce("albums.title"), a.v.Traduce("albums.create"), "", a.crearAlbum)
 }
 
 // ordenAlbumes es el orden recordado en este equipo; sin preferencias, «recientes».
@@ -146,7 +163,7 @@ func (a *App) pedirAlbumes() {
 	})
 }
 
-// crearAlbum es el `<form onSubmit>` de «Crear».
+// crearAlbum crea uno con ese título y lo abre.
 func (a *App) crearAlbum(titulo string) {
 	titulo = strings.TrimSpace(titulo)
 	if titulo == "" || a.alb.creando || a.cli == nil || a.vida == nil || a.vida.Err() != nil {
@@ -161,7 +178,6 @@ func (a *App) crearAlbum(titulo string) {
 			return
 		}
 		a.albumes = nil // la del selector se queda vieja
-		a.campoAlbum.PonerTexto("")
 		// Se abre: su estado vacío es el que ofrece llenarlo.
 		a.AbrirAlbum(al.ID)
 	})

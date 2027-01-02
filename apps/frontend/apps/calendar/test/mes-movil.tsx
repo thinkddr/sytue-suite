@@ -90,6 +90,7 @@ function Banco() {
   return (
     <AppShell
       topbar={null}
+      pullToRefresh={false}
       sidebar={
         <Sidebar>
           <BloqueVistaMovil

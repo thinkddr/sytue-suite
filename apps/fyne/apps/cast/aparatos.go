@@ -4,6 +4,7 @@
 package cast
 
 import (
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -170,8 +171,13 @@ func (a *App) nivel() fyne.CanvasObject {
 	return a.medidor.barra
 }
 
-// pedirAparatos lista las cámaras y los micrófonos y repinta con ellos. No abre ninguno.
-func (a *App) pedirAparatos(repintar func()) {
+// ritmoAparatos es cada cuánto se mira si han enchufado o quitado algo: a la web se lo dice
+// el navegador (`devicechange`).
+const ritmoAparatos = 4 * time.Second
+
+// pedirAparatos lista las cámaras y los micrófonos, y los vuelve a mirar mientras `sigue`;
+// repinta si han cambiado. No abre ninguno.
+func (a *App) pedirAparatos(sigue func() bool, repintar func()) {
 	if a.Camaras == nil && a.Microfonos == nil {
 		return
 	}
@@ -185,10 +191,31 @@ func (a *App) pedirAparatos(repintar func()) {
 			ms = micros()
 		}
 		a.enLaInterfaz(func() {
-			a.camaras, a.micros = cs, ms
-			repintar()
+			if !sigue() {
+				return
+			}
+			if !slices.Equal(cs, a.camaras) || !slices.Equal(ms, a.micros) {
+				a.camaras, a.micros = cs, ms
+				a.movil.camaraID, a.microID = siSigue(cs, a.movil.camaraID), siSigue(ms, a.microID)
+				repintar()
+			}
+			a.tras(ritmoAparatos, func() {
+				a.enLaInterfaz(func() {
+					if sigue() {
+						a.pedirAparatos(sigue, repintar)
+					}
+				})
+			})
 		})
 	})
+}
+
+// siSigue es el aparato elegido, o el del sistema si lo han quitado.
+func siSigue(lista []camara.Dispositivo, id string) string {
+	if slices.ContainsFunc(lista, func(d camara.Dispositivo) bool { return d.ID == id }) {
+		return id
+	}
+	return ""
 }
 
 // aparatos son los datos de los selectores; `alCamara` y `alMicro` corren después de

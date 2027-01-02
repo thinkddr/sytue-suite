@@ -6,6 +6,14 @@
 
 @source '../**/*.{astro,ts,tsx}';
 
+/* Tampoco tira para recargar el NAVEGADOR (Chrome en Android, Safari). Sin el gesto de
+   AppShell (`pullToRefresh={false}`), un tirón en lo alto de la lista llegaría hasta el
+   documento y recargaría la página. El documento no desplaza —lo hacen los paneles—, así
+   que no se pierde ningún rebote. */
+html {
+  overscroll-behavior-y: none;
+}
+
 /* Bloques de evento en TimeGrid: superficie tintada suavemente con el color del
    calendario de origen (`--cal-ev`), manteniendo contraste AA garantizado con
    `var(--sytue-text)` tanto en claro como en oscuro. */
@@ -84,4 +92,77 @@
 }
 .sytue-cal-weekend-col {
   background-color: color-mix(in srgb, var(--sytue-bg-subtle) 55%, transparent);
+}
+
+/* Transición visual al cambiar de mes (pareja en Fyne: apps/fyne/calendario/transicionmes.go).
+   Dos pares de @keyframes idénticos (-a/-b) permiten reiniciar la animación en pulsaciones
+   seguidas sin desmontar la rejilla (conserva foco, ResizeObserver y referencias). `backwards`
+   no deja `transform` al acabar, así no interfiere con popovers ni arrastres. */
+.sytue-cal-mes-sig-a,
+.sytue-cal-mes-sig-b,
+.sytue-cal-mes-ant-a,
+.sytue-cal-mes-ant-b {
+  --sytue-mes-dx: 24px;
+}
+.sytue-cal-minimes-sig-a,
+.sytue-cal-minimes-sig-b,
+.sytue-cal-minimes-ant-a,
+.sytue-cal-minimes-ant-b {
+  --sytue-mes-dx: 12px;
+}
+.sytue-cal-mes-sig-a,
+.sytue-cal-mes-sig-b,
+.sytue-cal-minimes-sig-a,
+.sytue-cal-minimes-sig-b {
+  --sytue-mes-signo: 1;
+}
+.sytue-cal-mes-ant-a,
+.sytue-cal-mes-ant-b,
+.sytue-cal-minimes-ant-a,
+.sytue-cal-minimes-ant-b {
+  --sytue-mes-signo: -1;
+}
+.sytue-cal-mes-sig-a,
+.sytue-cal-mes-ant-a,
+.sytue-cal-minimes-sig-a,
+.sytue-cal-minimes-ant-a {
+  animation: sytue-cal-mes-entrar-a 200ms var(--ease-standard) backwards;
+}
+.sytue-cal-mes-sig-b,
+.sytue-cal-mes-ant-b,
+.sytue-cal-minimes-sig-b,
+.sytue-cal-minimes-ant-b {
+  animation: sytue-cal-mes-entrar-b 200ms var(--ease-standard) backwards;
+}
+@keyframes sytue-cal-mes-entrar-a {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--sytue-mes-dx) * var(--sytue-mes-signo)));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes sytue-cal-mes-entrar-b {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--sytue-mes-dx) * var(--sytue-mes-signo)));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sytue-cal-mes-sig-a,
+  .sytue-cal-mes-sig-b,
+  .sytue-cal-mes-ant-a,
+  .sytue-cal-mes-ant-b,
+  .sytue-cal-minimes-sig-a,
+  .sytue-cal-minimes-sig-b,
+  .sytue-cal-minimes-ant-a,
+  .sytue-cal-minimes-ant-b {
+    animation: none;
+  }
 }

@@ -52,6 +52,7 @@ export type SheetCommand =
   | 'pastespecial' // value: JSON de OrdenPegado (pegado.ts); sin él, abre el cuadro
   /* --- Fase Datos --- */
   | 'freeze' // value: 'cols,rows' ('0,0' descongela)
+  | 'split' // conmuta la ventana dividida; value: JSON.stringify(Partial<SheetSplit>) mueve un corte (0 lo quita)
   | 'sort' // value: 'asc' | 'desc' (por la columna del ancla, con engine.getValue)
   | 'sortmulti' // value: JSON de OrdenFilas (ordenar.ts); sin él, abre el cuadro
   | 'autofilter' // conmuta el autofiltro sobre el rango/tabla del ancla
@@ -62,19 +63,29 @@ export type SheetCommand =
   | 'text2cols' // value: delimitador — reparte el texto de la columna en varias
   | 'cleantext' // value: 'trim' | 'sentence' | 'lower' | 'upper' | 'title' — el texto de los literales de la selección (textoCeldas.ts)
   | 'series' // value: JSON de OrdenSerie (serie.ts); sin él, abre el cuadro
+  | 'flashfill' // rellena la columna con el patrón de lo ya escrito en ella (rapido.ts)
+  | 'consolidate' // value: JSON de OrdenConsolidar (consolidar.ts); sin él, abre el cuadro
+  | 'advfilter' // value: JSON de OrdenFiltroAvanzado (filtroAvanzado.ts); sin él, abre el cuadro
+  | 'forecast' // value: JSON de OrdenPrevision (prevision.ts); sin él, abre el cuadro
   | 'checkbox' // pone casillas en la selección, o las quita si ya las tiene
   | 'autosum' // value: 'SUM' | 'AVERAGE' | 'COUNT' | 'MAX' | 'MIN' — la fórmula al pie de los números (autosuma.ts)
+  | 'quickanalysis' // value: JSON de OrdenAnalisis (analisisRapido.ts); sin él, abre el cuadro
   | 'insrow' // value: 'above' | 'below'
   | 'inscol' // value: 'left' | 'right'
   | 'delrow'
   | 'delcol'
   /* --- Fase Visual --- */
   | 'chartadd' // value: JSON.stringify({ type, range }) (id y posición los pone el lienzo)
+  | 'imageadd' // value: data:URL de la imagen, ya reducida — la pone en la celda activa
+  | 'shapeadd' // value: SlideShape, o 'text' para un cuadro de texto — la pone en la celda activa
   | 'sparkadd' // value: JSON.stringify({ range, type, color?, cell? }) — cell por defecto = ancla
   | 'sparkdel' // value: celda anfitriona de la sparkline a quitar
   | 'pivot' // value: JSON de una SheetPivot (sin `name`, una nueva; con él, cambia esa) — la calcula, la escribe y la guarda
   | 'pivotrefresh' // value: nombre de la tabla dinámica, o '' para todas las de la hoja — la recalcula desde su origen
   | 'pivotdel' // value: nombre — vacía lo que ocupaba y la quita
+  | 'pivotgroup' // junta en un grupo los rótulos elegidos de una tabla dinámica
+  | 'pivotungroup' // deshace el grupo del rótulo activo
+  | 'pivotdetail' // los registros que resume la casilla activa de una tabla dinámica, en una hoja nueva
   | 'sliceradd' // value: JSON.stringify({ range, col }) — segmentación sobre una columna (usa/crea el autofiltro)
   | 'aifill' // value: la fórmula del asistente — la escribe en la selección, adaptando referencias
   | 'goalseek' // value: JSON.stringify({ cell, value }) — escribe el valor hallado en la celda variable (Buscar objetivo)
@@ -106,24 +117,35 @@ export type SheetCommand =
   | 'protectbook' // value: JSON.stringify({ password? }) — bloquea añadir/borrar/renombrar/reordenar hojas
   | 'unprotectbook' // value: contraseña tecleada (cotejo client-side, no cripto)
   /* --- Esquema (agrupar/outline) y subtotales --- */
-  | 'outline' // value: JSON { axis:'row'|'col', op:'group'|'ungroup'|'toggle'|'level'|'clear', start?, end?, level? }
+  | 'outline' // value: JSON { axis:'row'|'col', op:'group'|'ungroup'|'toggle'|'level'|'clear'|'auto'|'side', start?, end?, level? }
   | 'subtotal' // value: JSON { range, groupCol, fn } — inserta subtotales por grupo + total general
   | 'hide' // value: JSON { axis:'row'|'col', op:'hide'|'show' } — oculta o muestra las de la selección
   | 'hidesheet' // value: índice de la hoja (ausente = la activa); la última a la vista no se oculta
   | 'showsheet' // value: índice de la hoja; sin él, abre el cuadro con las ocultas
+  | 'pagesetup' // value: JSON de SheetPrint (impresion.ts), '{}' lo de serie; sin él, abre el cuadro
+  | 'headerfooter' // value: JSON de SheetHeaderFooter (encabezado.ts), 'null' los de serie; sin él, abre el cuadro
+  | 'rowbreak' // pone o quita el salto de página de antes de la fila de la celda activa
+  | 'colbreak' // lo mismo, de antes de su columna
+  | 'clearbreaks' // quita los saltos de página puestos a mano en la hoja
+  | 'printselection' // imprime solo lo seleccionado en la hoja activa
+  | 'print' // imprime el libro: cada hoja a la vista, como diga su `print`
   | 'gridlines' // conmuta la cuadrícula de la hoja activa (del documento)
   | 'headings' // conmuta los encabezados de fila y columna de la hoja activa (del documento)
   /* --- Mirar la hoja: no cambia el documento --- */
   | 'showformulas' // conmuta ver las fórmulas en vez de sus resultados (de cada persona)
   | 'crosshair' // conmuta resaltar la fila y la columna de la celda activa (de cada persona)
+  | 'breakview' // conmuta ver dónde corta cada página al imprimir (de cada persona)
   | 'colstats' // abre las estadísticas de la columna activa
+  | 'evalformula' // abre el cuadro que calcula paso a paso la fórmula de la celda activa
   | 'gotospecial' // value: ClaseEspecial (especial.ts); sin él, abre el cuadro
+  | 'watch' // abre y cierra la ventana de inspección (inspeccion.ts)
   | 'traceprec' // marca de qué celdas sale la fórmula de la celda activa
   | 'tracedep' // marca qué fórmulas usan la celda activa
   | 'traceclear' // quita esas marcas
   /* --- Nombres definidos (Administrador de nombres, sheets/nombres.ts) --- */
   | 'nameset' // value: JSON NameRequest — crea o edita (renombrar reescribe las fórmulas que lo usan)
-  | 'namedel'; // value: JSON { name, sheet? } — borra el nombre de ese ámbito
+  | 'namedel' // value: JSON { name, sheet? } — borra el nombre de ese ámbito
+  | 'namesfrom'; // value: JSON de LadosNombres (nombres.ts); sin él, abre el cuadro
 
 /** Envía un comando de celda al SheetCanvas montado (no-op si no hay ninguno).
  *  Si hay grabación de macro activa, registra el comando antes de despacharlo
@@ -188,6 +210,8 @@ export interface SheetRibbonState {
   style: CellStyle;
   /** Paneles congelados de la hoja activa (0,0 = sin congelar). */
   freeze: { cols: number; rows: number };
+  /** ¿La ventana está dividida en paneles? */
+  split: boolean;
   /** Ancho de la columna y alto de la fila del ancla (px de maqueta): prellenan los cuadros
    *  «Ancho de columna…» y «Alto de fila…». */
   colWidth: number;
@@ -232,6 +256,10 @@ export interface SheetRibbonState {
   /** Vista de esta persona: fórmulas a la vista, y fila y columna resaltadas. */
   showFormulas: boolean;
   crosshair: boolean;
+  /** Se ve dónde corta cada página, y qué saltos puestos a mano hay: antes de la fila y de la
+   *  columna de la celda activa, y en la hoja. */
+  breakView: boolean;
+  breaks: { row: boolean; col: boolean; any: boolean };
   /** La hoja activa enseña su cuadrícula y sus encabezados (del documento). */
   gridlines: boolean;
   headings: boolean;
@@ -240,6 +268,10 @@ export interface SheetRibbonState {
   canHideSheet: boolean;
   /** Hay marcas de rastreo pintadas. */
   tracing: boolean;
+  /** La ventana de inspección está abierta. */
+  watching: boolean;
+  /** Los ejes de la hoja activa con grupos, y los que llevan el resumen antes del detalle. */
+  outline: { rows: boolean; cols: boolean; above: boolean; left: boolean };
 }
 
 /** Sonda de Buscar objetivo: función objetivo lista para el solver + valor actual. */

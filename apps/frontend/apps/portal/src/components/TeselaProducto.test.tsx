@@ -105,6 +105,13 @@ test('Sytue Web lleva a su ficha de /product/web, no a la dirección vieja que s
   );
 });
 
+test('Sytue Dashboards lleva a su ficha de /product/dashboards, no a la dirección vieja', () => {
+  const tesela = montar({ ...erp(true), key: 'bases', name: 'Sytue Dashboards' });
+  expect(tesela.querySelector('a')!.getAttribute('href')).toBe(
+    `https://www.${suiteApex}/product/dashboards`,
+  );
+});
+
 test('la activada sigue siendo el enlace al producto, sin motivo ni ayuda', () => {
   const tesela = montar(erp(false));
   const enlace = tesela.querySelector<HTMLAnchorElement>('a[data-hub-product]')!;
@@ -118,7 +125,7 @@ test('la activada sigue siendo el enlace al producto, sin motivo ni ayuda', () =
 // ---- Las apps conectadas, iguales que las propias ----
 //
 // Vistos en ROJO con la tesela de antes, escrita a mano en `Launcher.tsx`: caja
-// `rounded-lg border-border`, sin forma compacta de Marco, sin `data-hub-product` —las
+// `rounded-lg border-border`, sin `data-hub-product` —las
 // flechas se la saltaban, y desde la rejilla propia no se llegaba— y, sin `iconUrl`, una
 // caja gris vacía.
 
@@ -170,23 +177,20 @@ const pulsar = (tecla: string): void => {
   });
 };
 
-test('la conectada lleva la misma caja que la propia, con su forma compacta de Marco', () => {
+test('la conectada lleva la misma caja que la propia', () => {
   const galeria = montarGaleria([holded()]);
   const propia = galeria.querySelector<HTMLAnchorElement>('a[data-hub-product="erp"]')!;
   const conectada = galeria.querySelector<HTMLAnchorElement>('a[data-hub-conectada]')!;
   const clases = (el: Element): string[] => el.className.split(/\s+/).sort();
   expect(clases(conectada)).toEqual(clases(propia));
   expect(conectada.className).toContain('rounded-card');
-  expect(conectada.className).toContain('marco:flex-row');
   expect(conectada.className).not.toContain('rounded-lg');
-  // La descripción, como la de producto: en Marco una línea desde `sm` y, en el
-  // teléfono, hasta dos (en una se leía «Correo…», «Archivos y…»).
+  // La descripción, como la de producto: hasta dos líneas (en una se leía «Correo…»,
+  // «Archivos y…»).
   const descripcion = (el: Element): string =>
     el.querySelector(':scope > span:last-child > span:last-child')!.className;
   expect(descripcion(conectada)).toBe(descripcion(propia));
-  expect(descripcion(conectada).split(/\s+/)).toContain('marco:sm:line-clamp-1');
   expect(descripcion(conectada).split(/\s+/)).toContain('line-clamp-2');
-  expect(descripcion(conectada).split(/\s+/)).not.toContain('marco:line-clamp-1');
   // Sigue abriéndose fuera, con su nombre y su descripción en el rótulo.
   expect(conectada.getAttribute('target')).toBe('_blank');
   expect(conectada.getAttribute('aria-label')).toBe('holded — Facturación y contabilidad');

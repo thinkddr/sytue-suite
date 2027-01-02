@@ -1,16 +1,20 @@
 Tell the story; the slide keeps up.
 
-• Presentation themes with your organisation’s identity.
-• Presenter view with notes and the next slide.
-• Images, shapes, charts and SmartArt.
+• Custom themes, layouts and slide masters with your organisation’s brand.
+• Presenter view with notes, laser pointer, live pen and Cast streaming.
+• 62 shapes, custom vector merging, effects, charts, SmartArt and equations.
 • Export to ODP, PPTX and PDF; open PowerPoint files.
-• Themes and palettes consistent with your organisation’s brand.
-• A canvas with shapes, images, charts, SmartArt and connectors.
-• Present full screen with presenter view and notes.
-• Real-time collaboration with presence and comments.
-• Slides with backgrounds, posters and layouts.
-• Export to ODP, PPTX and PDF.
-• Open PowerPoint files from Drive.
-• Automatic saving with versions.
+• Custom themes and palettes with your organisation’s brand, custom slide layouts, slide master editing and contrast warnings.
+• 62 Office shapes with yellow handles, custom shape merging and freehand drawing, gradients, SmartArt, charts, connectors and equations.
+• Visual effects on shapes, images and text: outer and inner shadows, glow, soft edges, reflection, bevel, text effects, image crop/replace and brightness/contrast/recolour.
+• 24-style table gallery, named sections in the filmstrip, outline view and reusing slides from other presentations with sections and comments.
+• Embedded video and audio with in-app trimming, multi-language WebVTT subtitles and per-slide voice narration.
+• Custom slide shows, rehearse timings, animations and transitions (wipe, cover, uncover, split, box) with duration and delay.
+• Present live over Sytue Cast, scheduling the stream and synchronising the active slide.
+• Real-time collaboration with presence, slide-anchored comments, full-presentation undo/redo and calls straight from the presentation.
+• Protect slides, objects or the slide master against edits, with or without a password.
+• Accessibility checker covering slides and master, find and replace across speaker notes, and print handouts or notes pages.
+• Export to ODP, PPTX and PDF; open PowerPoint and Impress files from Drive.
+• Automatic saving with full version history.
 
 Encrypted in transit (TLS 1.3). Sytue’s infrastructure is in the EU. The location of external services depends on their provider.

@@ -18,6 +18,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
@@ -69,8 +70,7 @@ type PanelLista struct {
 	RotuloCerrar string
 	// Busqueda enseña la caja de buscar y la línea de estado.
 	Busqueda bool
-	// Estado es Cargando, Listo o Error; en la búsqueda, también SinPermiso: el
-	// servidor no puede buscar porque los mensajes están cifrados.
+	// Estado es Cargando, Listo o Error.
 	Estado   Estado
 	Mensajes []Mensaje
 	// Canales es id → nombre, para el «#canal» de cada fila (guardados y búsqueda).
@@ -87,6 +87,13 @@ type PanelLista struct {
 	AlReintentar func()
 	// AlBuscar recibe la consulta en cada pulsación; quien la lance hace la espera.
 	AlBuscar func(string)
+	// EnDispositivo es que se ha buscado en lo de aquí, y Recorridos, en cuántos mensajes
+	// (busquedalocal.go). historia es lo leído para eso y archivosDe, el canal de «Archivos
+	// del canal», o "" en una búsqueda normal.
+	EnDispositivo bool
+	Recorridos    int
+	historia      []api.RoomsMessage
+	archivosDe    string
 
 	// DeHilos lo hace el panel «Hilos»: pinta Hilos y no Mensajes.
 	DeHilos bool
@@ -215,12 +222,14 @@ func (p *PanelLista) textoEstado() string {
 		return ""
 	case p.Estado == Cargando:
 		return t.T("search.busy", nil)
-	case p.Estado == SinPermiso:
-		return t.T("search.unavailable", nil)
 	case p.Estado == Error:
 		return t.T("search.failed", nil)
 	}
-	return t.T("search.resultCount", i18n.Vars{"count": len(p.Mensajes)})
+	s := t.T("search.resultCount", i18n.Vars{"count": len(p.Mensajes)})
+	if p.EnDispositivo {
+		s += " · " + t.T("search.localScope", i18n.Vars{"count": p.Recorridos})
+	}
+	return s
 }
 
 // construirCuerpo son las filas o el estado que toque.
@@ -241,13 +250,8 @@ func (p *PanelLista) construirCuerpo(v tema.Variante) fyne.CanvasObject {
 		cosas = append(cosas, p.cuerpoBorradores(v)...)
 	case p.Busqueda && !p.activa():
 		cosas = append(cosas, NuevoTextoCentrado(t.T("search.hint", nil)))
-	case p.Estado == SinPermiso && p.Busqueda:
-		// Con cifrado no hay búsqueda en el servidor: se explica, sin «reintentar».
-		vac := ui.NuevoVacio(t.T("search.encryptedTitle", nil), t.T("search.encryptedBody", nil))
-		vac.Ilustracion = iconos.Pintar(iconos.VacioBusqueda, v).A(LadoIlustracionBusqueda).Objeto()
-		cosas = append(cosas, vac)
 	case p.Estado == Error && p.Busqueda:
-		cosas = append(cosas, NuevoAvisoHilo(t.T("search.failedRetry", nil), "", nil))
+		cosas = append(cosas, NuevoAvisoHilo(t.T("search.failedRetry", nil), t.T("action.retry", nil), p.AlReintentar))
 	case p.Estado == Error:
 		cosas = append(cosas, NuevoAvisoHilo(t.T("error.loadFailed", nil), t.T("action.retry", nil), p.AlReintentar))
 	case p.Estado == Cargando:

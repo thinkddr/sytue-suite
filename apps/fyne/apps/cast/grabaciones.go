@@ -503,7 +503,7 @@ func (a *App) ofrecer(rutas []string) {
 	}
 	v, ruta := a.v, rutas[0]
 	que := strings.TrimSuffix(filepath.Base(ruta), filepath.Ext(ruta)) + " · " + Tamano(v, a.pesa(ruta))
-	ancho := ui.AnchoCuerpoTalla(ui.DialogoSM, a.w.Canvas().Size())
+	ancho := ui.AnchoCuerpoTalla(ui.DialogoSM, ui.AreaUtil(a.w.Canvas()))
 	d := ui.NuevoDialogo(v.Traduce("record.pendingTitle"), ui.AlAncho(ancho, Parrafo(v, que, tema.TextoSM, ui.Normal, "text")))
 	descartar := ui.NuevoBoton(v.Traduce("upload.prepare.discard"), func() {
 		a.confirmar(v.Traduce("record.discardTitle"), v.Traduce("record.discardBody"), v.Traduce("upload.prepare.discard"), func() {

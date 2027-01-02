@@ -14,8 +14,8 @@
  * de la rejilla (`data-hub-product`) como cualquier otra tesela.
  *
  * Aquí vive también la tesela de una APP CONECTADA (un producto de terceros dado de alta
- * por el admin). Iba con su propia caja —`rounded-lg border-border bg-surface`, sin la
- * forma compacta de Marco y fuera de las flechas— y, al lado de las propias, se leía como
+ * por el admin). Iba con su propia caja —`rounded-lg border-border bg-surface`, fuera de
+ * las flechas— y, al lado de las propias, se leía como
  * de otro sitio. Ahora comparte la caja y la navegación con la de producto.
  */
 import type { JSX } from 'preact';
@@ -47,21 +47,11 @@ export interface ProductoDeLaGaleria {
 }
 
 /** La caja común: misma geometría activa o no, para que la rejilla no baile. */
-const CAJA = cx(
-  // En «Marco», tesela compacta: el icono a la izquierda (42 px) y el
-  // nombre y la descripción a la derecha (ver `DESCRIPCION`).
-  'hub-product-card group border-border-subtle rounded-card flex h-full flex-col items-start gap-3 border p-4 transition-colors',
-  'marco:flex-row marco:items-center marco:px-3 marco:py-2.5 marco:[&>span:first-child]:scale-105',
-);
+const CAJA =
+  'hub-product-card group border-border-subtle rounded-card flex h-full flex-col items-start gap-3 border p-4 transition-colors';
 
-/**
- * La descripción de una tesela: hasta dos líneas y, en la compacta de «Marco», una…
- * desde `sm`. En el teléfono las dos columnas dejan unos 90 px al texto y en una línea
- * se leía «Correo…», «Archivos y…», «Hojas de…» en casi todas: ahí va en dos, como en
- * «Carril», y la fila crece a lo que pida su tesela más alta. La app nativa ya lo hacía
- * (`LineasCompacta` en `apps/fyne/apps/hub/teselas.go`).
- */
-const DESCRIPCION = 'text-text-muted marco:sm:line-clamp-1 line-clamp-2 text-sm leading-snug';
+/** La descripción de una tesela: hasta dos líneas. */
+const DESCRIPCION = 'text-text-muted line-clamp-2 text-sm leading-snug';
 
 /** Las teclas que mueven el foco por la galería. */
 const TECLAS_GALERIA = 'ArrowLeft ArrowRight ArrowUp ArrowDown Home End';
@@ -215,8 +205,8 @@ export function TeselaProducto({
 }
 
 /**
- * La tesela de una app conectada: la caja, el tamaño y la forma compacta de Marco de la
- * de producto, y su sitio en las flechas de la galería.
+ * La tesela de una app conectada: la caja y el tamaño de la de producto, y su sitio en
+ * las flechas de la galería.
  *
  * El icono lo pone un tercero y su forma es impredecible, así que va dentro de un
  * distintivo NEUTRO con la geometría exacta de `ProductIcon` (de 4 a 36 sobre 40, radio

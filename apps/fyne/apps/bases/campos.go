@@ -210,6 +210,9 @@ func (p *Pantalla) moverCampo(campo, destino api.BasesField) {
 		defer cancelar()
 		if err := p.svc.ReorderFields(ctx, tabla, orden); err != nil {
 			enHilo(func() {
+				if p.abierta != b || b.Activa != tabla || b.rejilla == nil {
+					return
+				}
 				b.rejilla.Aviso = p.mensajeDeError(err)
 				p.recargarCampos()
 			})

@@ -54,6 +54,9 @@ func avisoGtk(a Aviso, clave string) map[string]dbus.Variant {
 		"default-action":        dbus.MakeVariant("app." + accionAviso),
 		"default-action-target": dbus.MakeVariant(enlace),
 	}
+	if a.Canal.Alta {
+		r["priority"] = dbus.MakeVariant("high")
+	}
 	if b := botonesGtk(enlace, a.Acciones); len(b) > 0 {
 		r["buttons"] = dbus.MakeVariant(b)
 	}

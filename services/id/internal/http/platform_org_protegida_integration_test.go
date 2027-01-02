@@ -27,6 +27,7 @@ import (
 )
 
 func TestPlatformOrg_LaDeLaPlataformaNoSeSuspendeNiSeElimina(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	conMFA := []string{"pwd", "mfa"}
 	solo := pimActor(t, l, "unico@id.test")

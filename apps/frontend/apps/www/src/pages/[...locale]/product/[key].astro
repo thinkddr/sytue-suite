@@ -20,6 +20,7 @@ import type { ImageMetadata } from 'astro';
 import Captura from '../../../components/Captura.astro';
 import { localeFromParam, localeParams, localePath, useT } from '../../../i18n';
 import {
+  FROM_SCRATCH_KEYS,
   esMotorPropio,
   etiquetaEstado,
   nombreEnWeb,
@@ -30,7 +31,14 @@ import {
   soloOrganizaciones,
   type MarketingKey,
 } from '../../../lib/product-content';
-import { SITE_ORIGIN, absoluteUrl, ofertaSuite } from '../../../lib/seo';
+import {
+  SITE_ORIGIN,
+  SUITE_OPERATING_SYSTEMS,
+  absoluteUrl,
+  breadcrumbJsonLd,
+  ofertasSuite,
+  productMetaDescription,
+} from '../../../lib/seo';
 
 // El parámetro `[key]` es el SEGMENTO de la URL, que casi siempre es la clave del
 // producto y en Sytue Web no (`/product/web`, clave `pages`); la clave viaja en props.
@@ -93,47 +101,58 @@ const short = nombre.replace('Sytue ', '');
 const appUrl = app.href;
 const path = rutaDeFicha(key);
 const pageUrl = absoluteUrl(localePath(locale, path));
+const esOfimatica = esMotorPropio(key);
+const metaDescription = productMetaDescription(nombre, info.tagline, info.points);
 
-const jsonLd = {
+const hermanosOfimatica = esOfimatica
+  ? FROM_SCRATCH_KEYS.filter((k) => k !== key).flatMap((k) => {
+      const hermano = appForKey(k);
+      if (!hermano) return [];
+      return [{ key: k, name: nombreEnWeb(hermano), href: localePath(locale, rutaDeFicha(k)) }];
+    })
+  : [];
+
+const softwareJsonLd = {
   '@context': 'https://schema.org',
   '@type': 'SoftwareApplication',
   '@id': `${pageUrl}#software`,
   name: nombre,
   applicationCategory: 'BusinessApplication',
-  operatingSystem: 'Web',
+  ...(esOfimatica ? { applicationSubCategory: 'OfficeSuite' } : {}),
+  operatingSystem: SUITE_OPERATING_SYSTEMS,
   url: pageUrl,
-  description: info.tagline,
+  downloadUrl: absoluteUrl(localePath(locale, '/downloads')),
+  description: metaDescription,
   featureList: [...info.points, ...info.features],
   isPartOf: { '@id': `${SITE_ORIGIN}/#software` },
   provider: { '@id': `${SITE_ORIGIN}/#organization` },
-  // La MISMA oferta que la suite, y no una por producto: no se vende ninguno
-  // suelto. Sin `offers`, un agregador enseña la ficha sin precio o se lo
-  // inventa del contexto; con una oferta propia insinuaría que este producto se
-  // compra aparte, que es justo lo contrario de «un precio, toda la suite».
-  //
-  // Y ninguna oferta si el producto no está disponible: los datos estructurados son
-  // una afirmación legible por máquina, y decirle a un agregador que algo se vende a
-  // 5 € cuando todavía no existe es la misma mentira que decírselo a una persona
-  // (encargo v4 §14, «datos estructurados reales»).
-  ...(abrible ? { offers: ofertaSuite(t) } : {}),
+  // Las MISMAS ofertas que la suite, y no una por producto: no se vende ninguno
+  // suelto. Ninguna oferta si el producto aún no está disponible.
+  ...(abrible ? { offers: ofertasSuite(t) } : {}),
 };
+
+const breadcrumbs = breadcrumbJsonLd([
+  { name: 'Sytue One', url: localePath(locale, '/') },
+  ...(esOfimatica ? [{ name: t('office.overline'), url: localePath(locale, '/office') }] : []),
+  { name: nombre, url: localePath(locale, path) },
+]);
 ---
 
 <MarketingLayout
   locale={locale}
   path={path}
   title={`${nombre} — ${info.tagline}`}
-  description={info.tagline}
+  description={metaDescription}
   alternates={LOCALES}
-  jsonLd={[jsonLd]}
+  jsonLd={[softwareJsonLd, breadcrumbs]}
 >
   <article class="mx-auto max-w-4xl px-6 py-16 md:py-20">
     <a
-      href={`${localePath(locale, '/')}#products`}
+      href={esOfimatica ? localePath(locale, '/office') : `${localePath(locale, '/')}#products`}
       class="text-text-muted hover:text-text inline-flex items-center gap-1 rounded-sm text-sm font-medium transition-colors"
     >
       <span aria-hidden="true">←</span>
-      {t('productPage.back')}
+      {esOfimatica ? t('office.overline') : t('productPage.back')}
     </a>
 
     {/* En el teléfono el icono va ENCIMA del titular y no al lado: a su lado le
@@ -152,28 +171,19 @@ const jsonLd = {
         <ProductIcon appKey={key} size={36} />
       </span>
       <div class="min-w-0">
-        {/* Sin color de producto: como texto de 12 px no llega a 4,5:1 en tema
-            oscuro. El color vive en el icono, que va justo al lado. */}
-        <span class="sytue-overline text-text-muted">{short}</span>
-        {
-          /* Mismo distintivo que en la rejilla y misma función (product-content):
-            si el producto no está disponible, se dice antes que nada. */
-          estado && (
-            <Badge tone="warning" class="ml-2 align-middle">
-              {estado}
-            </Badge>
-          )
-        }
-        {
-          /* Misma etiqueta que en la rejilla y misma lista (product-content):
-            una cuenta personal no entra aquí, y se dice antes del titular. */
-          soloOrganizaciones(key) && (
-            <Badge tone="primary" class="ml-2 align-middle">
-              {t('grid.orgOnly')}
-            </Badge>
-          )
-        }
-        <h1 class="sytue-h1 text-text mt-1 text-balance">{info.tagline}</h1>
+        {(estado || soloOrganizaciones(key)) && (
+          <div class="mb-1 flex flex-wrap items-center gap-2">
+            {estado && <Badge tone="warning">{estado}</Badge>}
+            {soloOrganizaciones(key) && <Badge tone="primary">{t('grid.orgOnly')}</Badge>}
+          </div>
+        )}
+        {/* Nombre de producto y reclamo dentro del mismo `<h1>`: visualmente
+            conserva el overline encima del titular y semánticamente evita que
+            Google reescriba el título de resultados quitando el nombre del producto. */}
+        <h1 class="text-base text-balance">
+          <span class="sytue-overline text-text-muted block">{nombre}</span>
+          <span class="sytue-h1 text-text mt-1 block">{info.tagline}</span>
+        </h1>
       </div>
     </header>
 
@@ -194,9 +204,7 @@ const jsonLd = {
     <p class="text-text-muted mt-6 text-base">
       {t('productPage.builtOn', { standard: info.standard })}
     </p>
-    {esMotorPropio(key) && (
-      <p class="text-text-muted mt-2 text-base">{t('productPage.fromScratch')}</p>
-    )}
+    {esOfimatica && <p class="text-text-muted mt-2 text-base">{t('productPage.fromScratch')}</p>}
 
     {capturaPrincipal && (
       <Captura src={capturaPrincipal} alt={t('productPage.shot', { name: short })} />
@@ -235,6 +243,33 @@ const jsonLd = {
     </ul>
     {capturaFunciones && (
       <Captura src={capturaFunciones} alt={t('productPage.shotFeatures', { name: short })} />
+    )}
+
+    {esOfimatica && (
+      <section class="border-border bg-surface-sunken mt-12 rounded-lg border p-6">
+        <h2 class="sytue-h4 text-text text-balance">{t('productPage.officeSuite.title')}</h2>
+        <p class="text-text-muted mt-2 text-base text-pretty">
+          {t('productPage.officeSuite.body')}
+        </p>
+        <div class="mt-4 flex flex-wrap items-center gap-2.5">
+          {hermanosOfimatica.map((h) => (
+            <a
+              href={h.href}
+              class="border-border bg-surface text-text hover:border-border-strong sytue-focus-ring inline-flex min-h-9 items-center gap-2 rounded-control border px-3 py-1.5 text-sm font-medium transition-colors pointer-coarse:min-h-[max(44px,2.75rem)]"
+            >
+              <ProductIcon appKey={h.key} size={18} />
+              <span>{h.name}</span>
+            </a>
+          ))}
+          <a
+            href={localePath(locale, '/office')}
+            class="text-primary-text sytue-focus-ring inline-flex items-center gap-1 rounded-control px-2 py-1.5 text-sm font-semibold hover:underline pointer-coarse:min-h-[max(44px,2.75rem)]"
+          >
+            {t('productPage.officeSuite.link')}
+            <span aria-hidden="true">→</span>
+          </a>
+        </div>
+      </section>
     )}
 
     <div class="mt-10 flex flex-wrap items-center gap-3">

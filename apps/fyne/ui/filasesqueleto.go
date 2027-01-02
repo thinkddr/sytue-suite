@@ -127,6 +127,8 @@ type RecetaEsqueleto struct {
 	// `rounded-md` la tesela. HuecoDelantero es el `gap` hasta el texto.
 	Delantero      fyne.Size
 	HuecoDelantero float32
+	// RadioDelantero cambia su esquina; con cero, la de su forma.
+	RadioDelantero float32
 	// Rayas son las líneas de texto, de arriba abajo, separadas por HuecoRayas.
 	Rayas      []RayaEsqueleto
 	HuecoRayas float32
@@ -452,6 +454,17 @@ func (r *filasEsqueletoRenderer) Layout(t fyne.Size) {
 	}
 }
 
+// radioDelantero es el de la receta; sin él, un avatar es un círculo y lo demás, un bloque.
+func (f *FilasEsqueleto) radioDelantero(lado fyne.Size) float32 {
+	switch {
+	case f.Receta.RadioDelantero > 0:
+		return f.Receta.RadioDelantero
+	case f.Delantero == DelanteroAvatar:
+		return min(lado.Width, lado.Height) / 2
+	}
+	return tema.RadioMD
+}
+
 // layoutReceta reparte las filas con la geometría de una lista propia.
 func (r *filasEsqueletoRenderer) layoutReceta(t fyne.Size) {
 	rc := r.f.Receta
@@ -480,10 +493,7 @@ func (r *filasEsqueletoRenderer) layoutReceta(t fyne.Size) {
 				dy = y + rc.Relleno + rc.BajaDelantero
 			}
 			ponerBloque(fila.delantero, x, dy, lado.Width, lado.Height)
-			fila.delantero.CornerRadius = tema.RadioMD
-			if r.f.Delantero == DelanteroAvatar {
-				fila.delantero.CornerRadius = min(lado.Width, lado.Height) / 2
-			}
+			fila.delantero.CornerRadius = r.f.radioDelantero(lado)
 			x += lado.Width + rc.HuecoDelantero
 		}
 		util := max(der-x, 0)

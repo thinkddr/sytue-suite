@@ -206,3 +206,24 @@ describe('ofrecerDeshacer', () => {
     expect(ofrecerDeshacer([], conContabilidad)).toBe(false);
   });
 });
+
+describe('zona horaria al subir CSV', () => {
+  it('manda x-timezone en CSV y no en facturas XML', async () => {
+    const zonas: (string | null)[] = [];
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      zonas.push(new Headers(init?.headers).get('x-timezone'));
+      return new Response(JSON.stringify(lote({ id: 'l1', creados: 1 })), { status: 200 });
+    }) as typeof fetch;
+
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const csv = await leerFicheros([
+      fichero('eventos.csv', 'nombre,fecha_inicio\nA,2026-07-15 10:00'),
+    ]);
+    const xml = await leerFicheros([fichero('factura.xml', '<Invoice/>')]);
+    await importarLeidos('evento', csv, fila, (e) => String(e));
+    await importarLeidos('factura_compra', xml, fila, (e) => String(e));
+
+    expect(zonas[0]).toBe(tz);
+    expect(zonas[1]).toBeNull();
+  });
+});

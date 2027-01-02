@@ -65,7 +65,7 @@ func TestLasDosTeclasSonLaKbdDeLaWeb(t *testing.T) {
 		fondo, tinta, borde string
 	}{
 		{"del papel", nil, TeclaSuperficie, "bg-subtle", "text-muted", "border"},
-		{"del cromo", nil, TeclaCromo, FondoCarrilVivo, "on-chrome-muted", "chrome-border"},
+		{"del cromo", nil, TeclaCromo, TokenCarril, "on-chrome-muted", "chrome-border"},
 	} {
 		c.k = c.nueva("j")
 		if m := MedidaTecla(c.k); m != fyne.NewSize(lado, lado) {
@@ -158,19 +158,23 @@ func TestLaTablaPintaElObjetoDeLaCelda(t *testing.T) {
 	}
 }
 
-// TestLaTeclaDelCromoSigueALaForma: la tecla del cromo pinta el fondo del carril de la
-// forma EN VIGOR. Nacida en Marco pedía `frame-from` al pasar a Carril, que no lo tiene,
-// y repintarla entraba en pánico (el «Ctrl+G» del carril de Rooms, 2026-11-24).
-func TestLaTeclaDelCromoSigueALaForma(t *testing.T) {
-	t.Cleanup(tema.FormaDeLosGuardianes)
-	tema.ElegirForma("marco")
-	k := TeclaCromo("⌘K")
-	if relleno, _ := k.colores(tema.Claro); relleno != tema.Color("frame-from", tema.Claro) {
-		t.Errorf("en Marco la tecla pinta %v y el marco es %v", relleno, tema.Color("frame-from", tema.Claro))
+// TestLaTeclaDelCromoPintaElCarril: la tecla del cromo lleva el fondo del carril.
+func TestLaTeclaDelCromoPintaElCarril(t *testing.T) {
+	if relleno, _ := TeclaCromo("⌘K").colores(tema.Claro); relleno != tema.Color("sidebar-bg", tema.Claro) {
+		t.Errorf("la tecla pinta %v y el carril es %v", relleno, tema.Color("sidebar-bg", tema.Claro))
 	}
-	tema.ElegirForma("carril")
-	relleno, _ := k.colores(tema.Claro)
-	if relleno != tema.Color("sidebar-bg", tema.Claro) {
-		t.Errorf("en Carril la misma tecla pinta %v y el carril es %v", relleno, tema.Color("sidebar-bg", tema.Claro))
+}
+
+func TestTeclaEstrechaConservaSuTextoOriginal(t *testing.T) {
+	k := TeclaSuperficie("Retroceso")
+	r := test.WidgetRenderer(k).(*teclaRenderer)
+	k.Resize(fyne.NewSize(42, 22))
+	k.Refresh()
+	if r.rotulo.Position().X < 0 || r.rotulo.Text == k.Texto || r.rotulo.Text == "" {
+		t.Fatal("la tecla no se ajustó")
+	}
+	k.Resize(k.MinSize())
+	if r.rotulo.Text != k.Texto {
+		t.Fatal("la tecla no recuperó su nombre")
 	}
 }

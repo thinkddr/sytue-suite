@@ -18,6 +18,7 @@ import (
 // intacto y guarda el nuevo como «IMG_0001 (2).jpg», y el siguiente como «(3)». La
 // comparación de nombres es la de siempre, sin distinguir mayúsculas.
 func TestConservarAmbos(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

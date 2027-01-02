@@ -17,6 +17,7 @@ import type { SheetTable, TableTotalFn } from '../types';
 import { parseRangeRef } from './format';
 import type { RangeRect } from './format';
 import type { DocsKey } from '../../i18n';
+import type { SheetPivot } from './pivot';
 
 /* ---------- Catálogo de estilos (claro/medio, SIN degradados) ---------- */
 
@@ -204,6 +205,8 @@ export interface CompiledTable {
   bodyR1: number;
   /** Fila inferior de datos (0-based); bodyR2 < bodyR1 si no hay datos. */
   bodyR2: number;
+  /** Solo la de una tabla dinámica: qué lleva bandas, y desde qué columna las de columnas. */
+  bandas?: { filas: boolean; columnas: boolean; c1: number };
 }
 
 /** Compila una tabla: parsea su rango una vez y precalcula el cuerpo. null si el
@@ -223,6 +226,33 @@ export function compileTables(list: readonly SheetTable[]): CompiledTable[] {
   for (const t of list) {
     const ct = compileTable(t);
     if (ct) out.push(ct);
+  }
+  return out;
+}
+
+/**
+ * Los colores de las tablas dinámicas de una hoja, como si cada una fuera una tabla con formato:
+ * sus filas de encabezado, sus bandas y su total general. Solo para pintar: ni filtra, ni crece
+ * ni se cita. Los filtros del informe quedan fuera, como en Excel.
+ */
+export function compilePivots(list: readonly SheetPivot[]): CompiledTable[] {
+  const out: CompiledTable[] = [];
+  for (const pv of list) {
+    const entera = parseRangeRef(pv.range ?? '');
+    if (!entera || !(pv.style || pv.bandRows || pv.bandCols)) continue;
+    const rect = { ...entera, r1: entera.r1 + (pv.filters?.length ? pv.filters.length + 1 : 0) };
+    const totals = pv.rows.length === 0 || pv.grandRows !== false;
+    const rotulos = pv.layout === 'compact' ? 1 : Math.max(pv.rows.length, 1);
+    out.push({
+      rect,
+      // Con bandas y sin estilo, el claro: el que menos dice.
+      table: { name: pv.name, range: pv.range!, style: pv.style ?? 'plain' },
+      headers: true,
+      totals,
+      bodyR1: rect.r1 + (pv.cols.length > 0 ? pv.cols.length + 1 : 1),
+      bodyR2: rect.r2 - (totals ? 1 : 0),
+      bandas: { filas: !!pv.bandRows, columnas: !!pv.bandCols, c1: rect.c1 + rotulos },
+    });
   }
   return out;
 }
@@ -250,11 +280,15 @@ export function tableCellInfo(
     const { rect } = ct;
     if (c < rect.c1 || c > rect.c2 || r < rect.r1 || r > rect.r2) continue;
     let role: TableRole;
-    if (ct.headers && r === rect.r1) role = 'header';
+    if (ct.headers && r < ct.bodyR1) role = 'header';
     else if (ct.totals && r === rect.r2) role = 'total';
     else role = 'body';
     // Banda por paridad de la fila DENTRO del cuerpo (la primera fila sin relleno).
-    const banded = role === 'body' && (r - ct.bodyR1) % 2 === 1;
+    const { bandas } = ct;
+    const banded =
+      role === 'body' &&
+      (((r - ct.bodyR1) % 2 === 1 && bandas?.filas !== false) ||
+        (bandas?.columnas === true && c >= bandas.c1 && (c - bandas.c1) % 2 === 1));
     found = { ct, role, banded, colIndex: c - rect.c1 };
   }
   return found;

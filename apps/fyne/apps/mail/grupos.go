@@ -84,8 +84,9 @@ const (
 	trackingGrupo   float32 = 0.06                // tracking-[0.06em]
 )
 
-// AltoGrupoFecha es el alto de una cabecera de grupo cronológico (32 px).
-var AltoGrupoFecha = rellenoGrupoArr + tema.Texto2XS.Linea + rellenoGrupoAbj
+// AltoGrupoFecha es el alto de una cabecera de grupo cronológico (38 px): `text-[11px]`
+// cambia la letra y no el interlineado, así que su línea es la de la página, 22.
+var AltoGrupoFecha = rellenoGrupoArr + tema.TextoBase.Linea + rellenoGrupoAbj
 
 // MedidaCabeceraGrupo es la medida declarada de una cabecera de grupo cronológico.
 func MedidaCabeceraGrupo() fyne.Size {
@@ -96,9 +97,20 @@ func MedidaCabeceraGrupo() fyne.Size {
 type cabeceraGrupoFecha struct {
 	widget.BaseWidget
 	Texto string
+	r     *cabeceraGrupoRenderer
 }
 
-var _ fyne.Widget = (*cabeceraGrupoFecha)(nil)
+var (
+	_ fyne.Widget       = (*cabeceraGrupoFecha)(nil)
+	_ ui.ConHijosGestos = (*cabeceraGrupoFecha)(nil)
+)
+
+func (c *cabeceraGrupoFecha) HijosGestos() []fyne.CanvasObject {
+	if c.r == nil {
+		return nil
+	}
+	return []fyne.CanvasObject{c.r.fondo}
+}
 
 func nuevaCabeceraGrupoFecha(texto string) *cabeceraGrupoFecha {
 	c := &cabeceraGrupoFecha{Texto: texto}
@@ -113,6 +125,7 @@ func (c *cabeceraGrupoFecha) CreateRenderer() fyne.WidgetRenderer {
 		fondo:    canvas.NewRectangle(tema.Color("surface", v)),
 		variante: v,
 	}
+	c.r = r
 	r.Refresh()
 	return r
 }
@@ -135,7 +148,7 @@ func (r *cabeceraGrupoRenderer) Layout(t fyne.Size) {
 	r.fondo.Resize(t)
 	if r.etiqueta != nil {
 		r.etiqueta.Recortar(max(t.Width-2*margenGrupoX, 0))
-		r.etiqueta.Colocar(margenGrupoX, rellenoGrupoArr)
+		r.etiqueta.Colocar(margenGrupoX, rellenoGrupoArr+(tema.TextoBase.Linea-tema.Texto2XS.Linea)/2)
 	}
 }
 
@@ -212,6 +225,10 @@ func (c *celdaBandeja) activa() fyne.CanvasObject {
 	}
 }
 
+func (c *celdaBandeja) HijosGestos() []fyne.CanvasObject {
+	return []fyne.CanvasObject{c.activa()}
+}
+
 func (c *celdaBandeja) CreateRenderer() fyne.WidgetRenderer {
 	r := &celdaBandejaRenderer{c: c}
 	r.Refresh()
@@ -247,6 +264,7 @@ func (r *celdaBandejaRenderer) Refresh() {
 type listaBandeja struct {
 	widget.List
 	alDesplazar func()
+	scroller    *container.Scroll
 }
 
 func nuevaListaBandeja(
@@ -268,6 +286,7 @@ func (l *listaBandeja) CreateRenderer() fyne.WidgetRenderer {
 	r := l.List.CreateRenderer()
 	for _, o := range r.Objects() {
 		if sc, ok := o.(*container.Scroll); ok {
+			l.scroller = sc
 			antes := sc.OnScrolled
 			sc.OnScrolled = func(pos fyne.Position) {
 				if antes != nil {
@@ -280,6 +299,45 @@ func (l *listaBandeja) CreateRenderer() fyne.WidgetRenderer {
 		}
 	}
 	return r
+}
+
+// desplazarRueda reenvía un desplazamiento de rueda o gesto vertical al `Scroll` interno
+// por su ruta rápida (`Scrolled`, sin `refreshBars` ni re-medición en cada fotograma).
+func (l *listaBandeja) desplazarRueda(e *fyne.ScrollEvent) {
+	if e == nil || e.Scrolled.DY == 0 {
+		return
+	}
+	if l.scroller != nil {
+		l.scroller.Scrolled(e)
+		return
+	}
+	l.ScrollToOffset(l.GetScrollOffset() - e.Scrolled.DY)
+}
+
+// arrastrarVertical cede un arrastre vertical iniciado sobre una fila al `Scroll` interno:
+// en móvil usa `Scroll.Dragged` (mismo camino rápido y barra viva que una lista sin filas
+// arrastrables); fuera de móvil, `Scroll.Scrolled`.
+func (l *listaBandeja) arrastrarVertical(e *fyne.DragEvent) {
+	if e == nil || e.Dragged.DY == 0 {
+		return
+	}
+	if l.scroller != nil {
+		if d, ok := any(l.scroller).(fyne.Draggable); ok {
+			d.Dragged(e)
+			return
+		}
+		l.scroller.Scrolled(&fyne.ScrollEvent{PointEvent: e.PointEvent, Scrolled: fyne.Delta{DY: e.Dragged.DY}})
+		return
+	}
+	l.ScrollToOffset(l.GetScrollOffset() - e.Dragged.DY)
+}
+
+// finArrastreVertical cierra el arrastre cedido para que el móvil esconda la barra tras el
+// retardo habitual.
+func (l *listaBandeja) finArrastreVertical() {
+	if d, ok := any(l.scroller).(fyne.Draggable); ok {
+		d.DragEnd()
+	}
 }
 
 func (l *listaBandeja) ScrollToOffset(offset float32) {

@@ -4,8 +4,8 @@
 package calcus
 
 import (
+	"cmp"
 	"encoding/json"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -15,6 +15,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 )
 
 // «Filtrar por condición…» del desplegable de una columna del autofiltro
@@ -31,7 +32,7 @@ type formFiltro struct {
 	op      string
 	a, b, n string
 	porcien bool
-	color   string
+	color   string // o el icono
 	// actual es la condición que ya tiene la columna, si la tiene: sin ella no se ofrece
 	// «Quitar condición».
 	actual *CondFiltro
@@ -42,7 +43,7 @@ type formFiltro struct {
 func nuevoFormFiltro(col int, actual *CondFiltro) *formFiltro {
 	f := &formFiltro{col: col, op: "gt", n: "10", actual: actual}
 	if actual != nil {
-		f.op, f.a, f.b, f.porcien, f.color = actual.Op, actual.A, actual.B, actual.Percent, actual.Color
+		f.op, f.a, f.b, f.porcien, f.color = actual.Op, actual.A, actual.B, actual.Percent, cmp.Or(actual.Color, actual.Icon)
 		if actual.N > 0 {
 			f.n = strconv.Itoa(actual.N)
 		}
@@ -54,36 +55,25 @@ func nuevoFormFiltro(col int, actual *CondFiltro) *formFiltro {
 // false si le falta algo, y entonces «Aplicar» está apagado.
 func (f *formFiltro) cond() (CondFiltro, bool) {
 	return sanearCondFiltro(map[string]any{
-		"op": f.op, "a": f.a, "b": f.b, "n": f.n, "percent": f.porcien, "color": f.color,
+		"op": f.op, "a": f.a, "b": f.b, "n": f.n, "percent": f.porcien, "color": f.color, "icon": f.color,
 	})
 }
 
-// ColoresFiltro son los colores manuales de relleno (o de texto) que hay en el cuerpo de
-// la columna, en el orden de sus filas y sin repetir (`coloresDeColumna`).
-func (l *Libro) ColoresFiltro(col int, relleno bool) []string {
+// ColoresFiltro son los colores de relleno o de texto, o los iconos, que se ven en el cuerpo de
+// la columna, en el orden de sus filas y sin repetir (`hayEnColumna`).
+func (l *Libro) ColoresFiltro(col int, por string) []string {
 	af := l.Autofiltro()
 	if af == nil {
 		return nil
 	}
-	var filas []int
+	_, ultima := l.Usado()
 	for cel := range l.h().estilos {
-		if cel.C == col && cel.F > af.Row {
-			filas = append(filas, cel.F)
+		if cel.C == col {
+			ultima = max(ultima, cel.F) // una celda vacía con color también cuenta
 		}
 	}
-	slices.Sort(filas)
-	var out []string
-	for _, f := range filas {
-		e := l.Estilo(col, f)
-		color := e.Tinta
-		if relleno {
-			color = e.Relleno
-		}
-		if color = strings.ToLower(color); color != "" && !slices.Contains(out, color) {
-			out = append(out, color)
-		}
-	}
-	return out
+	estilo := l.estiloVisto(l.h())
+	return queHay(ultima-af.Row, func(i int) (formula.Value, estiloVisto) { return "", estilo(col, af.Row+1+i) }).colores[por]
 }
 
 // abrirFiltroCond abre el formulario donde estaba el desplegable de la columna. Se vuelve a
@@ -161,9 +151,8 @@ func (c *Lienzo) formularioFiltro(f *formFiltro, rehacer, cerrar func()) fyne.Ca
 		}, modo, func(s string) { f.porcien = s == "p"; encender() })
 		filas = append(filas, container.New(fila{hueco: tema.Espacio(1.5), elastico: 0}, n, tipo))
 	}
-	if f.op == "fill" || f.op == "fontColor" {
-		colores := c.Libro.ColoresFiltro(f.col, f.op == "fill")
-		filas = append(filas, muestras(colores, f.color, c.t("filtro.color", nil), func(s string) { f.color = s; rehacer() }))
+	if por := map[string]string{"fill": porRelleno, "fontColor": porLetra, "icon": porIcono}[f.op]; por != "" {
+		filas = append(filas, c.muestrasDe(por, c.Libro.ColoresFiltro(f.col, por), f.color, "", func(s string) { f.color = s; rehacer() }))
 	}
 
 	encender()
@@ -183,8 +172,28 @@ func (c *Lienzo) formularioFiltro(f *formFiltro, rehacer, cerrar func()) fyne.Ca
 		container.New(ui.Columna{Hueco: tema.Espacio(1.5)}, filas...))
 }
 
-// ponerCondFiltro manda `filtercond` con la condición de la columna (nil la quita).
+// muestrasDe es `MuestrasDeColor`: los colores (o los iconos) que hay, para elegir uno. `delante`
+// va antes de su nombre.
+func (c *Lienzo) muestrasDe(por string, hay []string, actual, delante string, elegir func(string)) fyne.CanvasObject {
+	if por != porIcono {
+		return muestras(hay, actual, delante+c.t("filtro.color", nil), elegir)
+	}
+	return filaDeMuestras(mapear(hay, func(icono string) fyne.CanvasObject {
+		nombre := c.t("sheet.icon."+strings.ReplaceAll(icono, ":", "."), nil)
+		m := nuevaMuestraRegla(tema.Color("surface", tema.De(fyne.CurrentApp().Settings().ThemeVariant())), delante+nombre, icono == actual, func() { elegir(icono) })
+		m.icono = icono
+		return m
+	}))
+}
+
+// ponerCondFiltro manda `filtercond` con la condición de la columna (nil la quita), o la
+// pone en la vista de filtro activa, que solo la ve esta persona.
 func (c *Lienzo) ponerCondFiltro(col int, cond *CondFiltro) {
+	if c.Libro.VistaActiva() != nil {
+		c.Libro.editarVista(col, func(af *Autofiltro) *Autofiltro { return af.conCondicion(col, cond) })
+		c.trasVista()
+		return
+	}
 	b, _ := json.Marshal(map[string]any{"col": col, "cond": cond})
 	c.Mandar(CmdCondFiltro, string(b))
 }

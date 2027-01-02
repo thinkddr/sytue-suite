@@ -150,6 +150,12 @@ func readWithTool(doc *PDFDoc, op string, fields map[string]string) (answer any,
 		answer = doc.ComprobarArchivo()
 	case "optimizable":
 		answer = doc.OptimizablePDF()
+	case "texto-paginas":
+		paginas, err := TextoPorPaginaPDF(doc)
+		if err != nil {
+			return nil, true, err
+		}
+		answer = map[string]any{"paginas": paginas}
 	default:
 		return nil, false, nil
 	}

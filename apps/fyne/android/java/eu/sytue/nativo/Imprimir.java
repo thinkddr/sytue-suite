@@ -3,6 +3,7 @@
 
 package eu.sytue.nativo;
 
+import android.app.Activity;
 import android.content.Context;
 import android.os.Bundle;
 import android.os.CancellationSignal;
@@ -34,11 +35,20 @@ public final class Imprimir extends PrintDocumentAdapter {
     }
 
     public static void pdf(final Context ctx, final String nombre, final String ruta) {
+        if (!(ctx instanceof Activity)) {
+            return;
+        }
         new Handler(ctx.getMainLooper()).post(new Runnable() {
             @Override
             public void run() {
                 PrintManager pm = (PrintManager) ctx.getSystemService(Context.PRINT_SERVICE);
-                pm.print(nombre, new Imprimir(nombre, ruta), null);
+                if (pm == null) {
+                    return;
+                }
+                try {
+                    pm.print(nombre, new Imprimir(nombre, ruta), null);
+                } catch (IllegalStateException ignored) {
+                }
             }
         });
     }

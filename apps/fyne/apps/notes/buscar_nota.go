@@ -11,6 +11,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
@@ -208,7 +209,8 @@ func (e *EditorNota) armarBuscador() *buscadorNota {
 	b.btRepl = nuevoBotonBarra("", iconos.Intercambiar, atajo(t("editor.replace", nil), ui.AtajoDelSistema("Ctrl+H")), e.alternarReemplazo)
 	b.btRepl.ConEstado = true
 	cerrar := boton("", iconos.Cerrar, t("find.close", nil), e.cerrarBuscador)
-	cuenta := &cuentaBuscar{Container: container.New(&textoVivo{t: b.cuenta, e: tema.TextoXS}, b.cuenta), e: e}
+	cuenta := &cuentaBuscar{e: e, cuerpo: container.New(&textoVivo{t: b.cuenta, e: tema.TextoXS}, b.cuenta)}
+	cuenta.ExtendBaseWidget(cuenta)
 	b.fila = container.New(&filaElastica{hueco: tema.Espacio(1.5)}, b.campo, cuenta,
 		b.btMayus.conPista(b.btMayus.Rotulo), anterior, siguiente, b.btRepl.conPista(b.btRepl.Rotulo), cerrar)
 
@@ -267,6 +269,10 @@ func (e *EditorNota) buscarEnNota(q string, i int) {
 		_, arriba, alto := e.zona.cajaCursor()
 		e.AlMoverCursor(PYZonaEd+arriba, alto)
 	}
+	if n > 0 {
+		e.seguido = sitioCursor{} // también si es la misma de antes y se ha desplazado la nota
+		e.seguirCursor()
+	}
 }
 
 // rehacerHallados vuelve a buscar tras un cambio en el cuerpo con la barra abierta, para
@@ -312,11 +318,18 @@ func (e *EditorNota) coincidencias() string {
 
 // cuentaBuscar es la cuenta de la barra: se VE «2 de 5» y se LEE «5 coincidencias».
 type cuentaBuscar struct {
-	*fyne.Container
-	e *EditorNota
+	widget.BaseWidget
+
+	e      *EditorNota
+	cuerpo *fyne.Container
 }
 
 var _ fyne.Accessible = (*cuentaBuscar)(nil)
+
+// CreateRenderer implementa fyne.Widget.
+func (c *cuentaBuscar) CreateRenderer() fyne.WidgetRenderer {
+	return widget.NewSimpleRenderer(c.cuerpo)
+}
 
 func (c *cuentaBuscar) AccessibilityLabel() string { return c.e.coincidencias() }
 

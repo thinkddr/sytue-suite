@@ -47,7 +47,7 @@ var (
 	}
 )
 
-// grupoHipotesis son los cuatro botones del grupo.
+// grupoHipotesis son los cuatro botones del grupo y el de la hoja de previsión.
 func (lz *Lienzo) grupoHipotesis(c *editor.Contexto) []fyne.CanvasObject {
 	nuevo := func(i iconos.Ed, clave string, abrir func(*editor.BotonCinta)) *editor.BotonCinta {
 		var b *editor.BotonCinta
@@ -60,6 +60,7 @@ func (lz *Lienzo) grupoHipotesis(c *editor.Contexto) []fyne.CanvasObject {
 		nuevo(iconos.EdSolver, "data.solver", func(b *editor.BotonCinta) { lz.abrirSolver(c, b) }),
 		nuevo(iconos.EdTablaDatos, "data.dataTable", func(b *editor.BotonCinta) { lz.abrirTablaDatos(c, b) }),
 		nuevo(iconos.EdEscenarios, "data.scenarios", func(b *editor.BotonCinta) { lz.abrirEscenarios(c, b) }),
+		botonMandar(c, iconos.EdPrevision, "sheet.forecast", CmdPrevision),
 	}
 }
 

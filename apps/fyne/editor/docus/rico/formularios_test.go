@@ -151,3 +151,50 @@ func TestRellenarCampoGuardaElValorEnElHTMLComoLaWeb(t *testing.T) {
 		t.Fatal("un campo de otro documento no se rellena")
 	}
 }
+
+// TestElCampoNuevoEsElDeLaWeb: el HTML es el de `buildFormFieldHtml` byte a byte
+// (testdata/campos_web.json, sacado de él con bun), y metido en un párrafo es una pieza sola que
+// se lee como lo que se pidió.
+func TestElCampoNuevoEsElDeLaWeb(t *testing.T) {
+	crudo, err := os.ReadFile("testdata/campos_web.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var casos []struct {
+		Tipo, Nombre, Marcador, Opciones, HTML string
+		Marcada                                bool
+	}
+	if err := json.Unmarshal(crudo, &casos); err != nil || len(casos) < 6 {
+		t.Fatalf("faltan vectores: %d, %v", len(casos), err)
+	}
+	for _, c := range casos {
+		campo := CampoFormulario{Tipo: c.Tipo, Nombre: c.Nombre, Marcador: c.Marcador, Opciones: ParsearOpciones(c.Opciones)}
+		if campo.Marcador == "" { // los de fábrica los pone el formulario, en el idioma de quien escribe
+			campo.Marcador = map[string]string{CampoTexto: "Texto", CampoDesplegable: "Elegir…"}[c.Tipo]
+		}
+		if c.Marcada {
+			campo.Valor = "1"
+		}
+		if got := campo.HTML(); got != c.HTML {
+			t.Errorf("%s:\n sale  %s\n la web %s", c.Tipo, got, c.HTML)
+			continue
+		}
+		d := Parse(`<p>Antes después</p>`)
+		e := d.Bloques()[0].Editar()
+		if !e.InsertarCampoFormulario(6, c.HTML) {
+			t.Fatalf("no se inserta %s", c.HTML)
+		}
+		if got := d.HTML(); got != Parse(`<p>Antes `+c.HTML+`después</p>`).HTML() || !d.Editable() {
+			t.Errorf("insertado queda %s", got)
+		}
+		if e.Largo() != len([]rune("Antes después"))+1 {
+			t.Errorf("el campo ocupa %d posiciones y es una pieza sola", e.Largo()-len([]rune("Antes después")))
+		}
+	}
+	d := Parse(`<p>Hola</p>`)
+	for _, no := range []string{``, `texto`, `<b>x</b>`, `<span data-formfield="radio"></span>`, `<span data-formfield="text"></span><b>x</b>`} {
+		if d.Bloques()[0].Editar().InsertarCampoFormulario(0, no) {
+			t.Errorf("%q no es un campo y se ha insertado", no)
+		}
+	}
+}

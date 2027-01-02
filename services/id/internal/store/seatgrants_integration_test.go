@@ -24,6 +24,7 @@ import (
 )
 
 func TestRetirarPlazasRegaladas(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	org, _ := st.CreateOrg(ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})
 	admin := seedUser(ctx, t, st, "global@sytue.eu")
@@ -99,6 +100,7 @@ func TestRetirarPlazasRegaladas(t *testing.T) {
 // la CONSULTA del aforo, no un barrido: si alguien la moviera a un job, esto
 // seguiría pasando hasta el día en que el job no corriera.
 func TestPlazasCaducadasNoSuman(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	org, _ := st.CreateOrg(ctx, nil, domain.Organization{Slug: "temporal", Name: "Temporal"})
 	admin := seedUser(ctx, t, st, "global2@sytue.eu")

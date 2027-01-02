@@ -19,6 +19,7 @@ import (
 )
 
 func TestIntrospectAcotadaAlClientDeTerceros(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, adminTok := l.orgAdmin(t, "acme", "admin@acme.example")
 	u := l.mkUser(t, "ana@acme.example", "")

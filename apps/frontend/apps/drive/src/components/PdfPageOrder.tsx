@@ -40,8 +40,10 @@ export function expandirPaginas(spec: string, total: number): number[] {
     const t = trozo.trim();
     const m = /^(\d+)(?:-(\d+))?$/.exec(t);
     if (!m) continue;
-    const a = Number(m[1]);
-    const b = m[2] === undefined ? a : Number(m[2]);
+    // Recortado a la primera que ya no existe: «1-999999999» daba mil millones de
+    // vueltas por cada tecla.
+    const a = Math.min(Number(m[1]), total + 1);
+    const b = m[2] === undefined ? a : Math.min(Number(m[2]), total + 1);
     for (let p = a; ; p += b < a ? -1 : 1) {
       if (p >= 1 && p <= total) out.push(p);
       if (p === b || out.length >= MAX) break;

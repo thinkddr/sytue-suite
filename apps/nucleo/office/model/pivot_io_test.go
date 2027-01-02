@@ -51,6 +51,7 @@ func original(t *testing.T) []any {
 // TestLaDinamicaVaYVuelveEnXlsxSinPerder: exportada a .xlsx lleva las partes que Excel
 // y LibreOffice leen, y al volver a importarla sale la MISMA definición.
 func TestLaDinamicaVaYVuelveEnXlsxSinPerder(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:sheet", libroConDinamica)
 	data, err := buildXlsx(s)
 	if err != nil {
@@ -93,6 +94,7 @@ func TestLaDinamicaVaYVuelveEnXlsxSinPerder(t *testing.T) {
 // TestLaDinamicaDeOtraHojaDeCalculoSeEntiende: un .xlsx sin la extensión de Sytue —lo
 // que escribe Excel— se reconstruye de sus partes normalizadas.
 func TestLaDinamicaDeOtraHojaDeCalculoSeEntiende(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:sheet", libroConDinamica)
 	data, err := buildXlsx(s)
 	if err != nil {
@@ -133,6 +135,7 @@ func TestLaDinamicaDeOtraHojaDeCalculoSeEntiende(t *testing.T) {
 
 // TestLaDinamicaVaYVuelveEnOdsSinPerder: igual con el piloto de datos de ODF.
 func TestLaDinamicaVaYVuelveEnOdsSinPerder(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:sheet", libroConDinamica)
 	data, _, _, err := exportODF(KindSpreadsheet, "Ventas", s, nil)
 	if err != nil {
@@ -182,6 +185,25 @@ func TestLaDinamicaVaYVuelveEnOdsSinPerder(t *testing.T) {
 	}
 }
 
+// conParte es el paquete con lo que casa con re en esa parte cambiado por `por`.
+func conParte(t *testing.T, data []byte, parte string, re *regexp.Regexp, por string) []byte {
+	t.Helper()
+	files, err := readZip(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	partes := map[string]string{}
+	for k, v := range files {
+		partes[k] = string(v)
+	}
+	partes[parte] = re.ReplaceAllLiteralString(partes[parte], por)
+	otro, err := zipPackage(partes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return otro
+}
+
 // guardarMuestra deja el fichero donde diga SYTUE_MUESTRAS, para abrirlo con
 // LibreOffice o Excel.
 func guardarMuestra(t *testing.T, nombre string, data []byte) {
@@ -207,6 +229,7 @@ const libroConFiltroOculto = `{"active":0,"sheets":[{"name":"Ventas","cells":{` 
 // sin eje con elementos ocultos) y Calc (campo «hidden» con sus miembros), y se
 // reconstruye de ahí cuando el fichero no trae la definición de Sytue.
 func TestElFiltroOcultoVaYVuelve(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:sheet", libroConFiltroOculto)
 	quiero := dinamicasDe(t, libroConFiltroOculto)
 	reconstruida := func(t *testing.T, modelo string) {
@@ -217,24 +240,6 @@ func TestElFiltroOcultoVaYVuelve(t *testing.T) {
 			t.Errorf("se reconstruye sin el filtro oculto: %s", b)
 		}
 	}
-	quitar := func(t *testing.T, data []byte, parte string, re *regexp.Regexp) []byte {
-		t.Helper()
-		files, err := readZip(data)
-		if err != nil {
-			t.Fatal(err)
-		}
-		partes := map[string]string{}
-		for k, v := range files {
-			partes[k] = string(v)
-		}
-		partes[parte] = re.ReplaceAllString(partes[parte], "")
-		otro, err := zipPackage(partes)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return otro
-	}
-
 	xlsx, err := buildXlsx(s)
 	if err != nil {
 		t.Fatal(err)
@@ -252,7 +257,7 @@ func TestElFiltroOcultoVaYVuelve(t *testing.T) {
 	if got := dinamicasDe(t, modelo); !reflect.DeepEqual(got, quiero) {
 		t.Errorf("vuelve distinta de .xlsx:\n%v\n%v", got, quiero)
 	}
-	_, modelo, err = importXlsx(quitar(t, xlsx, "xl/pivotTables/pivotTable1.xml", regexp.MustCompile(`<extLst>.*</extLst>`)), nil)
+	_, modelo, err = importXlsx(conParte(t, xlsx, "xl/pivotTables/pivotTable1.xml", regexp.MustCompile(`<extLst>.*</extLst>`), ""), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +279,7 @@ func TestElFiltroOcultoVaYVuelve(t *testing.T) {
 	if got := dinamicasDe(t, modelo); !reflect.DeepEqual(got, quiero) {
 		t.Errorf("vuelve distinta de .ods:\n%v\n%v", got, quiero)
 	}
-	_, modelo, err = importOds(quitar(t, ods, "content.xml", regexp.MustCompile(` xmlns:sy="[^"]*" sy:pivot="[^"]*"`)), nil)
+	_, modelo, err = importOds(conParte(t, ods, "content.xml", regexp.MustCompile(` xmlns:sy="[^"]*" sy:pivot="[^"]*"`), ""), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,6 +292,7 @@ func TestElFiltroOcultoVaYVuelve(t *testing.T) {
 // lee. Al guardar en .xlsx, Calc lo tira por su cuenta: solo escribe los elementos de
 // los campos que van en un eje.
 func TestElFiltroOcultoDeCalcSeLee(t *testing.T) {
+	t.Parallel()
 	datos, err := os.ReadFile("testdata/calcus/filtro-oculto-de-xlsx.ods")
 	if err != nil {
 		t.Fatal(err)
@@ -313,6 +319,7 @@ const libroSinSubtotales = `{"active":0,"sheets":[{"name":"Ventas","cells":{` +
 // TestLosSubtotalesDeLaDinamicaVanYVuelven: apagados, siguen apagados tras .xlsx y .ods, y
 // encendidos (el defecto) no aparece la clave.
 func TestLosSubtotalesDeLaDinamicaVanYVuelven(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:sheet", libroSinSubtotales)
 	xlsx, err := buildXlsx(s)
 	if err != nil {

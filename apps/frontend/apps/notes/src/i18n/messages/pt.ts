@@ -6,6 +6,10 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const pt: AppCatalog<typeof en> = {
+  'notebook.review': 'Revisão do caderno',
+  'notebook.titles': 'Títulos repetidos',
+  'notebook.bodies': 'Texto repetido',
+  'notebook.untagged': 'Sem etiquetas',
   'tasks.title': 'Tarefas',
   'tasks.cancelled': 'Canceladas',
   'tasks.empty.open': 'Sem tarefas pendentes',
@@ -141,7 +145,7 @@ export const pt: AppCatalog<typeof en> = {
   'notebook.title': 'Nome',
   'layout.label': 'Disposição',
   'layout.tree': 'Árvore',
-  'layout.tree.hint': 'Notas em árvore à esquerda, a nota à direita. A predefinida.',
+  'layout.tree.hint': 'Notas em árvore à esquerda, a nota à direita.',
   'tree.rename': 'Mudar o nome',
   'tree.newInside': 'Nova nota dentro',
   'tree.unnest': 'Tirar do seu pai',

@@ -11,6 +11,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/office/aspecto"
 )
 
 // libroConObjetos es una hoja de Calcus con todo lo que el editor pone encima de las
@@ -31,11 +33,11 @@ const libroConObjetos = `{"active":0,"sheets":[{"name":"Ventas 2026","cells":{` 
 	`{"id":"1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d","type":"hbar","range":"A1:D5","stacked":true,"legend":"top","x":480,"y":260,"w":360,"h":200},` +
 	`{"id":"2b3c4d5e-6f7a-4b2c-9d3e-4f5a6b7c8d9e","type":"combo","range":"A1:D5","lineSeries":[1,2],"secondaryAxis":[2],"grid":false,"x":900,"y":24},` +
 	`{"id":"3c4d5e6f-7a8b-4c3d-8e4f-5a6b7c8d9e0f","type":"donut","range":"A1:B5","legend":"right","colors":["#7C3AED","","#0D9488"],"x":900,"y":260},` +
-	`{"id":"4d5e6f7a-8b9c-4d4e-9f5a-6b7c8d9e0f1a","type":"line","range":"A1:D3","byRow":true,"legend":"none","x":10,"y":400},` +
+	`{"id":"4d5e6f7a-8b9c-4d4e-9f5a-6b7c8d9e0f1a","type":"line","range":"A1:D3","byRow":true,"legend":"none","x":50,"y":400},` +
 	`{"id":"5e6f7a8b-9c0d-4e5f-8a6b-7c8d9e0f1a2b","type":"scatter","range":"B1:C5","x":300,"y":400},` +
 	`{"id":"6f7a8b9c-0d1e-4f6a-9b7c-8d9e0f1a2b3c","type":"area","range":"A1:C5","stacked":true,"x":600,"y":400},` +
 	`{"id":"7a8b9c0d-1e2f-4a7b-8c8d-9e0f1a2b3c4d","type":"pie","range":"A1:B5","labels":true,"x":900,"y":400}],` +
-	`"slicers":[{"id":"s1","col":0,"x":700,"y":20},{"id":"s2","col":1,"pivot":"TablaDinámica1","x":700,"y":260}]}]}`
+	`"slicers":[{"id":"s1","col":0,"x":700,"y":30},{"id":"s2","col":1,"pivot":"TablaDinámica1","x":700,"y":260}]}]}`
 
 type soloObjetos struct {
 	Sheets []struct {
@@ -58,6 +60,7 @@ func leerObjetos(t *testing.T, doc string) soloObjetos {
 // tablas, minigráficos, gráficos (con su id, su posición y todas sus opciones) y
 // segmentaciones, y las celdas de siempre.
 func TestLosObjetosVanYVuelvenDeXlsx(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:sheet", libroConObjetos)
 	xlsx, err := buildXlsx(s)
 	if err != nil {
@@ -90,6 +93,7 @@ func TestLosObjetosVanYVuelvenDeXlsx(t *testing.T) {
 
 // TestLosObjetosVanYVuelvenDeOds: lo mismo con .ods.
 func TestLosObjetosVanYVuelvenDeOds(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:sheet", libroConObjetos)
 	ods, _, _, err := exportODF(KindSpreadsheet, "Ventas", s, nil)
 	if err != nil {
@@ -157,6 +161,7 @@ func compararObjetos(t *testing.T, vuelta string) {
 // formatos (testdata/calcus). Lo que Calc conserva tiene que llegar entero; lo que Calc
 // tira por su cuenta está dicho abajo, caso a caso, para que no parezca culpa nuestra.
 func TestLosFicherosDeCalcSeLeen(t *testing.T) {
+	t.Parallel()
 	antes := leerObjetos(t, libroConObjetos).Sheets[0]
 	for _, c := range []struct {
 		fichero string
@@ -198,17 +203,28 @@ func TestLosFicherosDeCalcSeLeen(t *testing.T) {
 		if len(d.Charts) != len(antes.Charts) {
 			t.Fatalf("%s: llegan %d gráficos de %d", c.fichero, len(d.Charts), len(antes.Charts))
 		}
+		geo := geometriaDe(parseSheetModelJSON(t, doc).Sheets[0])
 		for i, g := range d.Charts {
 			a := antes.Charts[i]
 			if c.conID != (g.ID == a.ID) {
 				t.Errorf("%s: el gráfico %d llega con el id %q", c.fichero, i, g.ID)
 			}
-			// Calc vuelve a anclar con sus propias alturas de fila: la y se mueve unos
-			// píxeles (260 → 267) al pasar por .xlsx.
-			if g.Y == nil || math.Abs(*g.Y-*a.Y) > 8 {
-				t.Errorf("%s: el gráfico %d llega a y=%v y estaba en %v", c.fichero, i, g.Y, *a.Y)
+			// Se guardaron cuando la posición se contaba desde A1, y Calc puso su ancho a las
+			// columnas y volvió a anclar con sus altos de fila: tienen que seguir en su celda.
+			ax := *a.X
+			if i == 4 {
+				ax = 10 // donde estaba entonces, debajo del encabezado
 			}
-			g.ID, g.Y, a.Y = a.ID, nil, nil
+			col, dx := math.Modf(ax / anchoCeldaPx)
+			fila, dy := math.Modf(*a.Y / altoCeldaPx)
+			x, y := geo.px(int(col), int(fila), dx*anchoCeldaPx, dy*altoCeldaPx)
+			if g.X == nil || g.Y == nil || math.Abs(*g.X-x) > 1 || math.Abs(*g.Y-y) > 14 {
+				t.Errorf("%s: el gráfico %d llega a %v,%v y su celda está en %v,%v", c.fichero, i, *g.X, *g.Y, x, y)
+			}
+			g.ID, g.X, g.Y, a.X, a.Y = a.ID, nil, nil, nil, nil
+			if aspecto.AdmiteHuecos(a.Type) {
+				a.Blanks = "gap" // entonces todos salían diciendo que una celda vacía es un hueco
+			}
 			ja, _ := json.Marshal(a)
 			jd, _ := json.Marshal(g)
 			if !bytes.Equal(ja, jd) {

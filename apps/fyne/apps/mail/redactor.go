@@ -4,9 +4,11 @@
 package mail
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"image"
+	"image/color"
 	"slices"
 	"strings"
 	"time"
@@ -23,6 +25,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/eml"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/externo"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
@@ -53,6 +56,10 @@ const (
 	VentanaDeshacer = 10
 	// EsperaAutoguardado es el `setTimeout(…, 2000)` del autoguardado en vivo.
 	EsperaAutoguardado = 2 * time.Second
+	// EsperaCopia es el `setTimeout(…, 500)` de la copia en el equipo, y pesoCopiaRapida, los
+	// adjuntos con los que se hace.
+	EsperaCopia     = 500 * time.Millisecond
+	pesoCopiaRapida = 1 << 20
 
 	anchoRotuloFila float32 = 16 * 0.25 * tema.Rem
 	margenFila      float32 = 1 * 0.25 * tema.Rem
@@ -61,15 +68,18 @@ const (
 	maxSelectorDe   float32 = 16 * tema.Rem
 	minCuerpo       float32 = 12 * tema.Rem
 	topeCuerpo      float32 = 28 * tema.Rem // y no más del 45 % del alto de la ventana
-	rellenoCuerpoX  float32 = 1 * 0.25 * tema.Rem
-	rellenoCuerpoY  float32 = 3 * 0.25 * tema.Rem
-	huecoSalidas    float32 = 2 * 0.25 * tema.Rem
-	aireAdjRedactor float32 = 3 * 0.25 * tema.Rem
-	huecoAdjRed     float32 = 2 * 0.25 * tema.Rem
-	altoErrorFila   float32 = 1*tema.Rem + 1.5*0.25*tema.Rem
-	iconoErrorFila  float32 = 14
-	aireProgramar   float32 = 4 * 0.25 * tema.Rem
-	huecoProgramar  float32 = 3 * 0.25 * tema.Rem
+	// parteEscribiendo es lo que se queda el cuerpo, en el teléfono, de lo que se ve sobre el
+	// teclado (`max-md:focus:min-h-[calc(var(--sytue-vvh,100dvh)*0.4)]`).
+	parteEscribiendo float32 = 0.4
+	rellenoCuerpoX   float32 = 1 * 0.25 * tema.Rem
+	rellenoCuerpoY   float32 = 3 * 0.25 * tema.Rem
+	huecoSalidas     float32 = 2 * 0.25 * tema.Rem
+	aireAdjRedactor  float32 = 3 * 0.25 * tema.Rem
+	huecoAdjRed      float32 = 2 * 0.25 * tema.Rem
+	altoErrorFila    float32 = 1*tema.Rem + 1.5*0.25*tema.Rem
+	iconoErrorFila   float32 = 14
+	aireProgramar    float32 = 4 * 0.25 * tema.Rem
+	huecoProgramar   float32 = 3 * 0.25 * tema.Rem
 )
 
 // ---- Un campo dentro de una fila ----
@@ -129,6 +139,12 @@ func nuevaFilaCabecera(rotulo string, campo campoFila, extras ...fyne.CanvasObje
 	f := &filaCabecera{rotulo: rotulo, campo: campo, extras: extras}
 	f.ExtendBaseWidget(f)
 	return f
+}
+
+// enfocar pone o quita el pelo del foco.
+func (f *filaCabecera) enfocar(si bool) {
+	f.Enfocada = si
+	f.Refresh()
 }
 
 // interior es el ancho que le queda al campo: el `flex-1` entre el rótulo y los extras.
@@ -278,7 +294,7 @@ func (b *botonTexto) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &botonTextoRenderer{
 		b:   b,
-		aro: ui.NuevoAroCon("focus-ring", tema.RadioSM, ui.SinHueco, v),
+		aro: ui.NuevoAroCon("focus-ring", tema.RadioSM, ui.SinHueco, v).Abierto(),
 		t:   ui.Texto(b.texto, tema.TextoXS, ui.Normal, tema.Color("text-muted", v)),
 	}
 	r.objetos = append(r.aro.Objetos(), r.t)
@@ -323,6 +339,8 @@ type fichaAdjunto struct {
 	aspa           *ui.BotonIcono
 	// rueda, si la hay, sustituye al aspa: se está leyendo o reduciendo.
 	rueda *ui.Rueda
+	// pista dice el nombre entero, que en la ficha puede ir recortado (`title`).
+	pista *ui.Pista
 }
 
 const (
@@ -340,6 +358,7 @@ func nuevaFichaAdjunto(nombre, tamano, rotulo string, alQuitar func()) *fichaAdj
 	f.aspa = ui.NuevoBotonIcono(iconos.Cerrar, rotulo, alQuitar)
 	f.aspa.Lado, f.aspa.TamIcono = ladoAspaAdjRed(), 14
 	f.aspa.Trazo, f.aspa.TrazoEncima, f.aspa.FondoEncima = "text-subtle", "text", "border"
+	f.pista = ui.NuevaPista(nombre, f)
 	f.ExtendBaseWidget(f)
 	return f
 }
@@ -349,6 +368,7 @@ func nuevaFichaPreparando(nombre, rotulo string) *fichaAdjunto {
 	f := &fichaAdjunto{nombre: nombre, aspa: ui.NuevoBotonIcono(iconos.Cerrar, "", nil)}
 	f.rueda = ui.NuevaRueda(14, "text-subtle", tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
 	f.rueda.Rotulo = rotulo
+	f.pista = ui.NuevaPista(nombre, f)
 	f.ExtendBaseWidget(f)
 	return f
 }
@@ -457,6 +477,9 @@ type Redactor struct {
 	// AlCrecer avisa de que la columna ha cambiado de alto (CC/CCO, un error, un
 	// adjunto quitado): quien la aloja tiene que volver a medir su diálogo.
 	AlCrecer func()
+	// Pagina es el desplazador del diálogo que lo aloja: con el cuerpo más alto que lo que se
+	// ve, el renglón del cursor se trae a la vista en él. Nil, no se sigue.
+	Pagina func() *container.Scroll
 	// AlImagenDelEquipo es «Desde este dispositivo» del panel de imagen
 	// (`onInsertarImagen`): quien lo pone elige el fichero y lo mete con InsertarImagen.
 	// Sin él, el panel solo ofrece la dirección.
@@ -465,11 +488,25 @@ type Redactor struct {
 	Preparando []string
 	// Soltando es que hay ficheros arrastrándose por encima: «Suelta para adjuntar».
 	Soltando bool
+	// Bloqueado impide editar los campos y el cuerpo (envío en curso o preparado sin
+	// confirmar: lo preparado ya no cambia, como `inert` en ComposeModal.tsx).
+	Bloqueado bool
 	// Esperar quita un aviso pasado un rato. Nil, se queda.
 	Esperar func(d time.Duration, f func()) (parar func())
 
+	avisoPreparado   string
+	parrafoPreparado *ui.Parrafo
+	capaBloqueo      *capaBloqueo
+	// pistas es donde salen los letreros de las fichas, por encima de las demás filas: el
+	// portal de la pantalla queda por debajo del diálogo.
+	pistas *fyne.Container
+	// focoAntes es lo que tenía el foco al bloquearse.
+	focoAntes   fyne.Focusable
+	restaurando bool
+
 	capaSoltar       *capaSoltar
 	ancho            float32 // el del cuerpo del diálogo; lo fija quien lo abre
+	selectorDe       *ui.Selector
 	filaDe, filaPara *filaCabecera
 	filaCc, filaCco  *filaCabecera
 	filaAsunto       *filaCabecera
@@ -479,8 +516,11 @@ type Redactor struct {
 	// ventana, `overflow-y-auto`); barra, su barra de formato (VerFormato la enseña) con su
 	// pelo debajo, y la de tabla con el suyo cuando el cursor está en una celda (verTabla);
 	// panel, el de enlace o el de imagen abierto, si lo hay.
-	rico        *notes.EditorNota
-	cuerpo      *container.Scroll
+	rico   *notes.EditorNota
+	cuerpo *container.Scroll
+	// renglon es el del cursor dentro del editor, y teclado, lo que tapa el del teléfono.
+	renglon     struct{ arriba, alto float32 }
+	teclado     float32
 	barra       *barraFormato
 	fileteBarra *canvas.Rectangle
 	fileteTabla *canvas.Rectangle
@@ -490,6 +530,8 @@ type Redactor struct {
 	// imagenes son las del cuerpo por su `src`, ya decodificadas; nil mientras llega (o
 	// si no hay), para no pedirla dos veces.
 	imagenes map[string]image.Image
+	// original es el HTML de un borrador que se ha abierto por su texto (soltarOriginal).
+	original string
 	// firma es la que lleva puesta el cuerpo; nil, no se sabe (firmas.go).
 	firma *string
 	// iaFallo es que el asistente no ha contestado: avisoIA lo dice bajo la barra.
@@ -536,13 +578,17 @@ func NuevoRedactorDe(t *i18n.Translator, l i18n.Locale, b Borrador, rs []OpcionD
 	for i, x := range rs {
 		opcionesDe[i] = x.Direccion
 	}
-	r := &Redactor{T: t, Locale: l, B: b, OpcionesDe: opcionesDe, Remitentes: rs, ancho: ancho, ventana: ventana, verCc: b.Cc != "" || b.Cco != ""}
+	r := &Redactor{
+		T: t, Locale: l, B: b, OpcionesDe: opcionesDe, Remitentes: rs, ancho: ancho, ventana: ventana, verCc: b.Cc != "" || b.Cco != "",
+		pistas: container.NewWithoutLayout(),
+	}
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	quitar := func(n string) string { return t.T("compose.removeRecipient", i18n.Vars{"name": n}) }
 	direcciones := func(marca, valor string, poner func(string)) *CampoDirecciones {
 		c := NuevoCampoDirecciones(marca)
 		c.RotuloQuitar, c.AvisoNoValida = quitar, t.T("compose.invalidAddress", nil)
 		c.AvisoRepetida = t.T("compose.duplicateAddress", nil)
+		c.pistas = r.pistas
 		c.Poner(valor)
 		c.AlCambiar = func(s string) { poner(s); r.refrescarDirecciones(c); r.cambio() }
 		c.Atajo = r.atajoEnviar
@@ -570,26 +616,38 @@ func NuevoRedactorDe(t *i18n.Translator, l i18n.Locale, b Borrador, rs []OpcionD
 	// De una línea que corre el texto, como el `<input>` de la web y el campo de «Para»:
 	// el editor sin desplazamiento pintaba un asunto largo de la respuesta («Re: …») más
 	// allá de su fila, hasta el borde de la hoja del teléfono. Abre por el principio.
-	r.asunto = ui.NuevoEditorPlanoDesplazable(tema.TextoBase, nil)
+	r.asunto = ui.NuevoEditorPlanoDesplazable(tema.TextoBase, func(si bool) { r.filaAsunto.enfocar(si) })
 	r.asunto.PonerMarca(t.T("compose.subjectPlaceholder", nil))
 	r.asunto.PonerTexto(b.Asunto)
 	r.asunto.PonerCursor(0)
-	r.asunto.AlCambiar(func(s string) { r.B.Asunto = s; r.cambio() })
+	r.asunto.AlCambiar(func(s string) {
+		if r.Bloqueado {
+			return
+		}
+		r.B.Asunto = s
+		r.cambio()
+	})
 	r.asunto.Atajo = r.atajoEnviar
 
 	// El cuerpo: el HTML del borrador si lo trae, y si no su texto (la cita y la firma)
-	// un `<div>` por renglón. Un HTML que el editor no entiende entero (un borrador de
-	// la web con una tabla) se abre por su texto: editarlo lo perdería.
-	html := b.HTML
+	// un `<div>` por renglón. Un HTML que el editor no entiende entero se abre por su
+	// texto: el editor lo reescribiría sin lo que no entiende (soltarOriginal).
+	html := sinRelDeLaWeb(b.HTML)
 	if d := notes.Leer(html); html == "" || !d.Fiel() || len(d.NoPintado()) > 0 {
-		html = HTMLDeTexto(b.Cuerpo)
+		html, r.original = HTMLDeTexto(b.Cuerpo), b.HTML
 	}
 	r.montarCuerpo(html)
 	r.fileteBarra = canvas.NewRectangle(tema.Color("border", v))
 	r.fileteTabla = canvas.NewRectangle(tema.Color("border", v))
 	r.VerFormato = true
 
-	r.ccCco = nuevoBotonTexto(t.T("compose.ccBcc", nil), func() { r.verCc = true; r.relayout() })
+	r.ccCco = nuevoBotonTexto(t.T("compose.ccBcc", nil), func() {
+		if r.Bloqueado {
+			return
+		}
+		r.verCc = true
+		r.relayout()
+	})
 	// El icono de Contactos de cada fila (`IconButton size="sm"` con `users` de 16):
 	// abre la libreta para ESE campo. Sin libreta enganchada no se ve.
 	libreta := func(c *CampoDirecciones) *ui.BotonIcono {
@@ -612,7 +670,7 @@ func NuevoRedactorDe(t *i18n.Translator, l i18n.Locale, b Borrador, rs []OpcionD
 		c *CampoDirecciones
 	}{{r.filaPara, r.para}, {r.filaCc, r.cc}, {r.filaCco, r.cco}} {
 		f, c := par.f, par.c
-		c.AlEnfocar = func(si bool) { f.Enfocada = si; f.Refresh() }
+		c.AlEnfocar = f.enfocar
 		c.AlRepetida = func() { r.avisarRepetida(f) }
 		c.Otras = func() []string {
 			var otras []string
@@ -630,6 +688,22 @@ func NuevoRedactorDe(t *i18n.Translator, l i18n.Locale, b Borrador, rs []OpcionD
 	r.montar()
 	r.ExtendBaseWidget(r)
 	return r
+}
+
+// relDeLaWeb es el enlace como lo deja `sanitizeHtml`: con `rel` y sin `target`.
+var relDeLaWeb = expresion.Perezosa(`(<a href="[^"]*") rel="noopener noreferrer"( style="[^"]*")?>`)
+
+// sinRelDeLaWeb quita ese `rel`, que no cambia nada en un correo y el modelo de Notepads no
+// conoce: por él solo, cualquier borrador de la web con un enlace se abría sin su formato.
+func sinRelDeLaWeb(html string) string { return relDeLaWeb.ReplaceAllString(html, "$1$2>") }
+
+// soltarOriginal aparta el borrador que se abrió por su texto en cuanto se cambia su cuerpo:
+// lo escrito se guarda en otro, y el que tiene el formato se queda como estaba. Va antes de
+// guardar o enviar. Mientras el cuerpo no se toque sale con su HTML y no se pierde nada.
+func (r *Redactor) soltarOriginal() {
+	if r.original != "" && r.B.HTML != r.original {
+		r.B.ID, r.original = "", ""
+	}
 }
 
 // esperaRepetida es lo que se queda a la vista el aviso de una dirección que ya estaba.
@@ -663,6 +737,9 @@ func (r *Redactor) refrescarDirecciones(menos *CampoDirecciones) {
 
 // PasarACco mueve todas las direcciones a CCO y deja la propia en Para (F13).
 func (r *Redactor) PasarACco(propia string) {
+	if r.Bloqueado {
+		return
+	}
 	para, cc, cco := PasarACco(r.B.Para, r.B.Cc, r.B.Cco, propia)
 	// Con el separador detrás, la última entra como ficha y no como texto a medio escribir.
 	cerrada := func(s string) string {
@@ -680,8 +757,58 @@ func (r *Redactor) PasarACco(propia string) {
 	r.cambio()
 }
 
+// Bloquear impide tocar lo escrito (`inert` + aviso de estado en ComposeModal.tsx): tras
+// un envío preparado sin confirmar, lo escrito ya no cambia hasta confirmarlo o cancelarlo.
+func (r *Redactor) Bloquear(si bool, aviso string) {
+	cambia := r.Bloqueado != si || r.avisoPreparado != aviso
+	r.Bloqueado, r.avisoPreparado = si, aviso
+	if r.selectorDe != nil {
+		r.selectorDe.Inerte(si)
+	}
+	for _, c := range []*CampoDirecciones{r.para, r.cc, r.cco} {
+		if c != nil {
+			c.Bloquear(si)
+		}
+	}
+	if r.asunto != nil {
+		r.asunto.SoloLectura(si)
+	}
+	for _, b := range r.libretas {
+		b.Inerte = si
+		b.Refresh()
+	}
+	r.barra.bloquear(si)
+	c := fyne.CurrentApp().Driver().CanvasForObject(r.contenedor)
+	switch {
+	case si:
+		r.panel, r.Soltando = nil, false
+		if c != nil {
+			r.focoAntes = cmp.Or(c.Focused(), r.focoAntes)
+			c.Unfocus()
+		}
+	case r.focoAntes != nil:
+		// Un envío que no sale devuelve el cursor: se corrige sin volver a buscarlo.
+		if c != nil && c.Focused() == nil {
+			c.Focus(r.focoAntes)
+		}
+		r.focoAntes = nil
+	}
+	if aviso != "" {
+		r.parrafoPreparado = ui.NuevoParrafo(aviso, tema.TextoSM, ui.Normal, "warning-text",
+			tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
+	} else {
+		r.parrafoPreparado = nil
+	}
+	if cambia {
+		r.relayout()
+	}
+}
+
 // Arrastrar enciende o apaga «Suelta para adjuntar».
 func (r *Redactor) Arrastrar(encima bool) {
+	if r.Bloqueado {
+		encima = false
+	}
 	if r.Soltando != encima {
 		r.Soltando = encima
 		r.relayout()
@@ -700,11 +827,18 @@ func (r *Redactor) montarCuerpo(html string) {
 	t := r.T
 	rico := notes.NuevoEditorNota(t, notes.Leer(html), t.T("compose.bodyPlaceholder", nil))
 	r.rico = rico
-	r.rico.SinAsa = true
+	// El cuerpo es un lienzo y no un campo: con el foco se ve el cursor, sin aro.
+	r.rico.SinAsa, r.rico.SinAro, r.rico.DeCorreo = true, true, true
 	r.rico.AlPrincipio() // se escribe ENCIMA de la cita
 	r.rico.AlCambiar = func(h string) {
-		if r.rico != rico {
+		if r.rico != rico || r.restaurando {
 			return // un encargo al asistente que vuelve a un editor que ya se cambió por otro
+		}
+		if r.Bloqueado {
+			r.restaurando = true
+			r.rico.Orden("undo", "")
+			r.restaurando = false
+			return
 		}
 		r.B.HTML, r.B.Cuerpo = h, TextoDe(r.rico.Documento())
 		r.barra.refrescar()
@@ -716,18 +850,23 @@ func (r *Redactor) montarCuerpo(html string) {
 	r.rico.AlEnlazar = func(fyne.CanvasObject) { r.abrirEnlace() }
 	r.rico.Imagenes = r.imagen
 	r.rico.AlMoverCursor = r.alMoverCursor
-	// La rueda vertical sobre un bloque de código que se desplaza de lado es del cuerpo.
+	// La rueda vertical sobre un bloque de código que se desplaza de lado es del cuerpo, y el
+	// dedo que lo arrastra también. Si ya se ve entero, son del diálogo.
 	r.rico.Pagina = func() fyne.Scrollable {
-		if r.cuerpo == nil {
+		switch s := r.cuerpo; {
+		case s == nil:
 			return nil
+		case r.Pagina != nil && s.Content.Size().Height <= s.Size().Height:
+			return r.Pagina()
+		default:
+			return s
 		}
-		return r.cuerpo
 	}
 	zona, ok := r.rico.Zona().(fyne.CanvasObject)
 	if !ok {
 		panic("mail: la zona del editor no es un CanvasObject")
 	}
-	r.cuerpo = container.NewVScroll(container.New(marcoCuerpo{}, zona))
+	r.cuerpo = container.NewVScroll(zona)
 	r.barra = nuevaBarraFormato(t, r.rico, r.ventana, r.abrirEnlace, r.abrirImagen, nil)
 }
 
@@ -762,7 +901,9 @@ func (r *Redactor) montarDe() {
 				r.cambio()
 			})
 			s.Elegida = i
+			r.selectorDe = s
 			r.filaDe = nuevaFilaCabecera(r.T.T("compose.from", nil), campoDe{s})
+			s.AlEnfocar = r.filaDe.enfocar
 		}
 	} else if !ok {
 		r.B.Cuenta = "" // sin opciones no hay cuenta que elegir: sale por Sytue
@@ -793,10 +934,13 @@ func (r *Redactor) relayout() {
 	}
 }
 
-// montar arma la columna en el orden de la web: De, Para, CC, CCO, Asunto, cuerpo y
-// adjuntos.
+// montar arma la columna en el orden de la web: aviso de estado (si lo hay), De, Para,
+// CC, CCO, Asunto, cuerpo y adjuntos.
 func (r *Redactor) montar() {
 	var objs []fyne.CanvasObject
+	if r.parrafoPreparado != nil {
+		objs = append(objs, r.parrafoPreparado)
+	}
 	if r.filaDe != nil {
 		objs = append(objs, r.filaDe)
 	}
@@ -819,36 +963,8 @@ func (r *Redactor) montar() {
 		objs = append(objs, r.panel.caja)
 	}
 	objs = append(objs, r.cuerpo)
-	r.fichas = r.fichas[:0]
-	if n := len(r.B.Adjuntos) + len(r.B.Drive) + len(r.Preparando); n > 0 {
-		r.textoAdjuntos.Text = r.T.T("compose.attachmentCount", i18n.Vars{"count": n})
-		// Los enlaces de Drive no pesan en el mensaje.
-		if len(r.B.Adjuntos) > 1 {
-			r.textoAdjuntos.Text += " · " + r.T.T("compose.attachmentTotal", i18n.Vars{"size": i18n.FormatBytes(r.Locale, float64(pesoDe(r.B.Adjuntos)))})
-		}
-		objs = append(objs, r.textoAdjuntos)
-		for i, a := range r.B.Adjuntos {
-			nombre := nombreAdjunto(a)
-			f := nuevaFichaAdjunto(nombre, i18n.FormatBytes(r.Locale, float64(len(a.Datos))),
-				r.T.T("compose.removeAttachment", i18n.Vars{"name": nombre}), func() { r.quitarAdjunto(i) })
-			r.fichas = append(r.fichas, f)
-			objs = append(objs, f)
-		}
-		// Los de Drive van detrás y sin tamaño: son un enlace.
-		for i, e := range r.B.Drive {
-			f := nuevaFichaAdjunto(e.Nombre, "", r.T.T("compose.removeAttachment", i18n.Vars{"name": e.Nombre}),
-				func() { r.quitarDrive(i) })
-			r.fichas = append(r.fichas, f)
-			objs = append(objs, f)
-		}
-		for _, nombre := range r.Preparando {
-			f := nuevaFichaPreparando(nombre, r.T.T("common.loading", nil))
-			r.fichas = append(r.fichas, f)
-			objs = append(objs, f)
-		}
-	}
+	objs = append(objs, r.montarFichas()...)
 	if r.verProgramar {
-		r.montarProgramar()
 		objs = append(objs, r.fileteProgramar, r.atajosProgramar, r.grupoProgramar, r.BotonProgramar)
 	}
 	// Las sugerencias van las ÚLTIMAS: encima del asunto y del cuerpo, como la lista
@@ -862,41 +978,93 @@ func (r *Redactor) montar() {
 		}
 		objs = append(objs, r.capaSoltar)
 	}
+	if r.Bloqueado {
+		if r.capaBloqueo == nil {
+			r.capaBloqueo = nuevaCapaBloqueo()
+		}
+		objs = append(objs, r.capaBloqueo)
+	}
+	objs = append(objs, r.pistas)
 	r.contenedor.Objects = objs
 }
 
-// montarProgramar arma el panel la primera vez, con la hora de dentro de una hora
-// (`toLocalInput(now + 3.600.000)` de la web).
-func (r *Redactor) montarProgramar() {
-	if r.cuando != nil {
-		return
+// montarFichas arma los adjuntos: el recuento y una ficha por cada uno.
+func (r *Redactor) montarFichas() []fyne.CanvasObject {
+	for _, f := range r.fichas {
+		f.pista.Cerrar()
 	}
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r.fileteProgramar = canvas.NewRectangle(tema.Color("border", v))
-	ahora := time.Now()
-	r.cuando = nuevoCampoCuando(ahora.Add(time.Hour))
+	r.fichas = r.fichas[:0]
+	n := len(r.B.Adjuntos) + len(r.B.Drive) + len(r.Preparando)
+	if n == 0 {
+		return nil
+	}
+	r.textoAdjuntos.Text = r.T.T("compose.attachmentCount", i18n.Vars{"count": n})
+	// Los enlaces de Drive no pesan en el mensaje.
+	if len(r.B.Adjuntos) > 1 {
+		r.textoAdjuntos.Text += " · " + r.T.T("compose.attachmentTotal", i18n.Vars{"size": i18n.FormatBytes(r.Locale, float64(pesoDe(r.B.Adjuntos)))})
+	}
+	objs := []fyne.CanvasObject{r.textoAdjuntos}
+	for i, a := range r.B.Adjuntos {
+		nombre := nombreAdjunto(a)
+		f := nuevaFichaAdjunto(nombre, i18n.FormatBytes(r.Locale, float64(len(a.Datos))),
+			r.T.T("compose.removeAttachment", i18n.Vars{"name": nombre}), func() { r.quitarAdjunto(i) })
+		f.aspa.Inerte = r.Bloqueado
+		r.fichas = append(r.fichas, f)
+	}
+	// Los de Drive van detrás y sin tamaño: son un enlace.
+	for i, e := range r.B.Drive {
+		f := nuevaFichaAdjunto(e.Nombre, "", r.T.T("compose.removeAttachment", i18n.Vars{"name": e.Nombre}),
+			func() { r.quitarDrive(i) })
+		f.aspa.Inerte = r.Bloqueado
+		r.fichas = append(r.fichas, f)
+	}
+	for _, nombre := range r.Preparando {
+		r.fichas = append(r.fichas, nuevaFichaPreparando(nombre, r.T.T("common.loading", nil)))
+	}
+	for _, f := range r.fichas {
+		f.pista.Portal = r.pistas
+		objs = append(objs, f.pista)
+	}
+	return objs
+}
+
+// montarProgramar arma el panel cada vez que se abre: las fechas fijas son las de `ahora` (en
+// un redactor abierto desde ayer, «Mañana» era hoy) y los campos conservan lo que se puso, o
+// empiezan en la hora de dentro de una hora (`toLocalInput(now + 3.600.000)` de la web).
+func (r *Redactor) montarProgramar(ahora time.Time) {
+	if r.cuando == nil {
+		r.fileteProgramar = canvas.NewRectangle(tema.Color("border", tema.De(fyne.CurrentApp().Settings().ThemeVariant())))
+		r.cuando = nuevoCampoCuando(ahora.Add(time.Hour))
+		r.cuando.fecha.AlAtajo, r.cuando.hora.AlAtajo = r.atajoEnviar, r.atajoEnviar
+		r.grupoProgramar = ui.GrupoCampo(r.T.T("compose.scheduleDateTime", nil), false, r.cuando.objeto(), "", "")
+		r.BotonProgramar = ui.NuevoBoton(r.T.T("compose.schedule", nil), func() {
+			if r.AlProgramar != nil {
+				cuando, ok := r.cuando.leer()
+				r.AlProgramar(cuando, ok)
+			}
+		})
+	}
 	// Las fechas de siempre a un clic (las de posponer): rellenan los campos, que siguen
 	// mandando. Se calculan al montar el panel, no en cada pintado.
-	var atajos []fyne.CanvasObject
+	atajos := make([]fyne.CanvasObject, 0, 4)
 	for _, o := range OpcionesDePosponer(ahora) {
-		atajos = append(atajos, ui.NuevoBoton(r.T.T(o.Clave, nil)+" · "+FechaDeOpcion(r.Locale, o.Cuando), func() {
+		atajos = append(atajos, ui.NuevoBoton(r.T.T(o.Clave, nil)+" · "+i18n.FormatWeekdayDayMonthTime(r.Locale, o.Cuando), func() {
 			r.cuando.fecha.PonerTexto(ui.EscribirFecha(o.Cuando))
 			r.cuando.hora.PonerTexto(ui.EscribirHora(o.Cuando))
 		}).Con(ui.Secundario, ui.TallaSM))
 	}
 	r.atajosProgramar = container.New(ui.Flujo{Hueco: tema.Espacio(2)}, atajos...)
-	r.grupoProgramar = ui.GrupoCampo(r.T.T("compose.scheduleDateTime", nil), false, r.cuando.objeto(), "", "")
-	r.BotonProgramar = ui.NuevoBoton(r.T.T("compose.schedule", nil), func() {
-		if r.AlProgramar != nil {
-			cuando, ok := r.cuando.leer()
-			r.AlProgramar(cuando, ok)
-		}
-	})
 }
 
 // AlternarProgramar despliega o pliega el panel.
 func (r *Redactor) AlternarProgramar() {
+	if r.Bloqueado {
+		return
+	}
 	r.verProgramar = !r.verProgramar
+	if r.verProgramar {
+		r.montarProgramar(time.Now())
+	}
 	r.relayout()
 }
 
@@ -914,7 +1082,7 @@ func (r *Redactor) ConLibreta(si bool) {
 
 // Adjuntar añade ficheros al borrador (`setFiles(prev => [...prev, ...nuevos])`).
 func (r *Redactor) Adjuntar(as ...eml.Adjunto) {
-	if len(as) == 0 {
+	if r.Bloqueado || len(as) == 0 {
 		return
 	}
 	r.B.Adjuntos = append(r.B.Adjuntos, as...)
@@ -926,7 +1094,7 @@ func (r *Redactor) Adjuntar(as ...eml.Adjunto) {
 
 // AdjuntarDrive añade un enlace de Drive, sin repetir el mismo.
 func (r *Redactor) AdjuntarDrive(e EnlaceDrive) {
-	if slices.ContainsFunc(r.B.Drive, func(x EnlaceDrive) bool { return x.URL == e.URL }) {
+	if r.Bloqueado || slices.ContainsFunc(r.B.Drive, func(x EnlaceDrive) bool { return x.URL == e.URL }) {
 		return
 	}
 	r.B.Drive = append(r.B.Drive, e)
@@ -937,7 +1105,7 @@ func (r *Redactor) AdjuntarDrive(e EnlaceDrive) {
 }
 
 func (r *Redactor) quitarDrive(i int) {
-	if i < 0 || i >= len(r.B.Drive) {
+	if r.Bloqueado || i < 0 || i >= len(r.B.Drive) {
 		return
 	}
 	r.B.Drive = append(r.B.Drive[:i:i], r.B.Drive[i+1:]...)
@@ -948,7 +1116,7 @@ func (r *Redactor) quitarDrive(i int) {
 }
 
 func (r *Redactor) quitarAdjunto(i int) {
-	if i < 0 || i >= len(r.B.Adjuntos) {
+	if r.Bloqueado || i < 0 || i >= len(r.B.Adjuntos) {
 		return
 	}
 	r.B.Adjuntos = append(r.B.Adjuntos[:i:i], r.B.Adjuntos[i+1:]...)
@@ -960,6 +1128,9 @@ func (r *Redactor) quitarAdjunto(i int) {
 
 // AlternarFormato es «Formato del texto» (Aa): pliega o despliega la barra.
 func (r *Redactor) AlternarFormato() {
+	if r.Bloqueado {
+		return
+	}
 	r.VerFormato = !r.VerFormato
 	if !r.VerFormato {
 		r.panel = nil
@@ -970,16 +1141,31 @@ func (r *Redactor) AlternarFormato() {
 // abrirEnlace es `abrirPanel('enlace')`: el panel bajo la barra, con lo seleccionado
 // como rótulo y el foco en la dirección.
 func (r *Redactor) abrirEnlace() {
+	if r.Bloqueado {
+		return
+	}
 	r.panel = nuevoPanelEnlace(r.T, r.rico.Seleccionado(), r.ventana, r.aplicarEnlace, r.cerrarPanel)
+	r.panel.texto.AlAtajo, r.panel.url.AlAtajo = r.atajoEnviar, r.atajoEnviar
 	r.relayout()
 	r.enfocarPanel()
 }
 
 // abrirImagen es `abrirPanel('imagen')`.
 func (r *Redactor) abrirImagen() {
+	if r.Bloqueado {
+		return
+	}
 	r.panel = nuevoPanelImagen(r.T, r.ventana, r.AlImagenDelEquipo, r.aplicarImagen, r.cerrarPanel,
-		func() { r.relayout(); r.enfocarPanel() })
+		func() {
+			r.panel.url.AlAtajo = r.atajoEnviar
+			r.relayout()
+			r.enfocarPanel()
+		})
+	if r.panel.url != nil {
+		r.panel.url.AlAtajo = r.atajoEnviar
+	}
 	r.relayout()
+	r.enfocarPanel()
 }
 
 // enfocarPanel lleva el foco a la dirección del panel, si la pide.
@@ -1010,6 +1196,9 @@ func (r *Redactor) aplicarImagen(url string) {
 // fichero— y en el cursor queda el `<img src="cid:…">` que apunta a ella. Sale también en
 // la lista de adjuntos, como en la web.
 func (r *Redactor) InsertarImagen(a eml.Adjunto) {
+	if r.Bloqueado {
+		return
+	}
 	a.CID = nuevoCID()
 	r.B.Adjuntos = append(r.B.Adjuntos, a)
 	r.rico.Orden("imagen", "cid:"+a.CID)
@@ -1114,6 +1303,9 @@ func (r *Redactor) menuIA(disparador fyne.CanvasObject) {
 // PedirIA es `aplicarIA`: la acción sobre lo seleccionado o, sin selección, el correo
 // entero. Lo que vuelve lo aplica el editor de Notepads, en un paso de deshacer.
 func (r *Redactor) PedirIA(accion string) {
+	if r.Bloqueado {
+		return
+	}
 	r.rico.PedirIA(func(texto string) api.PeticionIA { return PeticionIA(accion, texto) })
 	if c := fyne.CurrentApp().Driver().CanvasForObject(r.contenedor); c != nil {
 		c.Focus(r.rico.Zona())
@@ -1139,14 +1331,30 @@ func (r *Redactor) alMoverCursor(arriba, alto float32) {
 		r.verTabla = en
 		r.relayout()
 	}
-	s := r.cuerpo
-	arriba += anilloCuerpo // la zona va dentro de su marco
+	r.renglon.arriba, r.renglon.alto = arriba, alto
+	r.verRenglon()
+}
+
+// verRenglon trae a la vista el renglón del cursor: dentro del cuerpo y, si se está
+// escribiendo en él, también en el diálogo, donde una ventana baja o el teclado del
+// teléfono dejan el cuerpo a medias.
+func (r *Redactor) verRenglon() {
+	y, alto := r.renglon.arriba, r.renglon.alto
+	// Con su renglón y el relleno del cuerpo alrededor: al principio, arriba del todo.
+	verTramo(r.cuerpo, y, alto, float32(LineaCuerpo/2)+notes.PYZonaEd)
+	if r.Pagina == nil || !r.escribiendo() {
+		return
+	}
+	s, en := r.Pagina(), fyne.CurrentApp().Driver().AbsolutePositionForObject
+	verTramo(s, en(r.cuerpo.Content).Y-en(s.Content).Y+y, alto, LineaCuerpo/2)
+}
+
+// verTramo desplaza `s` lo justo para que se vea ese tramo de su contenido con su margen.
+func verTramo(s *container.Scroll, arriba, alto, margen float32) {
 	h := s.Size().Height
 	if h <= 0 {
 		return
 	}
-	// Con su renglón y el relleno del cuerpo alrededor: al principio, arriba del todo.
-	margen := float32(LineaCuerpo/2) + notes.PYZonaEd
 	off := s.Offset.Y
 	switch {
 	case arriba-margen < off:
@@ -1156,8 +1364,22 @@ func (r *Redactor) alMoverCursor(arriba, alto float32) {
 	}
 	off = max(0, min(off, s.Content.Size().Height-h))
 	if off != s.Offset.Y {
-		s.ScrollToOffset(fyne.NewPos(0, off))
+		s.ScrollToOffset(fyne.NewPos(s.Offset.X, off))
 	}
+}
+
+// escribiendo dice si el foco está en el cuerpo.
+func (r *Redactor) escribiendo() bool {
+	c := fyne.CurrentApp().Driver().CanvasForObject(r.contenedor)
+	return c != nil && c.Focused() == r.rico.Zona()
+}
+
+// PonerTeclado reparte la hoja del teléfono con un teclado que tapa `alto` y deja a la vista
+// el renglón en el que se escribe.
+func (r *Redactor) PonerTeclado(alto float32) {
+	r.teclado = alto
+	r.relayout()
+	r.verRenglon()
 }
 
 // teclaCuerpo son las teclas del cuerpo que son del redactor y no del editor: Escape
@@ -1178,13 +1400,20 @@ func (r *Redactor) teclaCuerpo(k *fyne.KeyEvent) bool {
 		}
 		return true
 	default:
-		return false
+		return r.Bloqueado
 	}
 }
 
 // atajoCuerpo son los atajos del cuerpo: pegar con formato (⌘/Ctrl + V) y sin él
 // (⌘/Ctrl + Mayús + V, como en la web), y los de cualquier campo.
 func (r *Redactor) atajoCuerpo(s fyne.Shortcut) bool {
+	if r.Bloqueado {
+		if r.atajoEnviar(s) {
+			return true
+		}
+		_, copiar := s.(*fyne.ShortcutCopy)
+		return !copiar
+	}
 	switch x := s.(type) {
 	case *fyne.ShortcutPaste:
 		if r.AlPegar == nil || x.Clipboard == nil {
@@ -1207,9 +1436,7 @@ func (r *Redactor) atajoCuerpo(s fyne.Shortcut) bool {
 // atajoEnviar es ⌘/Ctrl + Intro en cualquier campo (la web escucha `metaKey` y
 // `ctrlKey` a la vez). Fyne lo manda al campo enfocado como atajo, no como tecla.
 func (r *Redactor) atajoEnviar(s fyne.Shortcut) bool {
-	c, ok := s.(*desktop.CustomShortcut)
-	if !ok || r.AlEnviar == nil || (c.KeyName != fyne.KeyReturn && c.KeyName != fyne.KeyEnter) ||
-		c.Modifier&(fyne.KeyModifierControl|fyne.KeyModifierSuper) == 0 {
+	if r.AlEnviar == nil || !esCtrlIntro(s) {
 		return false
 	}
 	r.AlEnviar()
@@ -1225,30 +1452,13 @@ func (r *Redactor) CreateRenderer() fyne.WidgetRenderer {
 	return widget.NewSimpleRenderer(r.contenedor)
 }
 
-// anilloCuerpo es lo que el anillo de foco del editor (`ring-2`) se pinta por fuera de
-// la zona: su marco dentro del desplazador, que si no lo recortaría.
-const anilloCuerpo float32 = 2
-
-// marcoCuerpo pone la zona dentro del desplazador con el sitio de su anillo alrededor.
-//
-// ponytail: pasado el tope, el anillo es el del contenido y su lado de abajo se desplaza
-// con él (en la web es el de la caja que se ve); dibujarlo aquí fuera pediría saber del
-// foco de la zona, que es de Notepads.
-type marcoCuerpo struct{}
-
-func (marcoCuerpo) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	m := objs[0].MinSize()
-	return fyne.NewSize(m.Width+2*anilloCuerpo, m.Height+2*anilloCuerpo)
-}
-
-func (marcoCuerpo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	objs[0].Move(fyne.NewPos(anilloCuerpo, anilloCuerpo))
-	objs[0].Resize(fyne.NewSize(t.Width-2*anilloCuerpo, t.Height-2*anilloCuerpo))
-}
-
 // columnaRedactor apila las filas pegadas (sin `gap`: los pelos forman una sola
 // rejilla), el cuerpo con su `min-h` y los adjuntos con su `pt-3 gap-2`.
-type columnaRedactor struct{ r *Redactor }
+type columnaRedactor struct {
+	r *Redactor
+	// sobra es lo que la hoja del teléfono da de más, que es del cuerpo.
+	sobra float32
+}
 
 func (c *columnaRedactor) ancho(t float32) float32 {
 	if t > 0 {
@@ -1260,6 +1470,16 @@ func (c *columnaRedactor) ancho(t float32) float32 {
 func (c *columnaRedactor) repartir(ancho float32, poner bool) float32 {
 	r := c.r
 	y := float32(0)
+	if r.parrafoPreparado != nil {
+		util := max(ancho-2*margenFila, 0)
+		h := ui.AltoParrafo(r.parrafoPreparado, util)
+		if poner {
+			r.parrafoPreparado.Move(fyne.NewPos(margenFila, y))
+			r.parrafoPreparado.Resize(fyne.NewSize(util, h))
+		}
+		y += h + tema.Espacio(3)
+	}
+	inicioCampos := y
 	for _, f := range []*filaCabecera{r.filaDe, r.filaPara, r.filaCc, r.filaCco, r.filaAsunto} {
 		if f == nil || (!r.verCc && (f == r.filaCc || f == r.filaCco)) {
 			continue
@@ -1287,8 +1507,8 @@ func (c *columnaRedactor) repartir(ancho float32, poner bool) float32 {
 				x, y = margenFila, y+linea+huecoAdjRed
 			}
 			if poner {
-				f.Move(fyne.NewPos(x, y))
-				f.Resize(fyne.NewSize(w, m.Height))
+				f.pista.Move(fyne.NewPos(x, y))
+				f.pista.Resize(fyne.NewSize(w, m.Height))
 			}
 			x += w + huecoAdjRed
 			linea = m.Height
@@ -1298,11 +1518,15 @@ func (c *columnaRedactor) repartir(ancho float32, poner bool) float32 {
 	y = c.panelProgramar(y, ancho, poner)
 	if poner {
 		c.colocarSugerencias()
+		sale := max(notes.PXZonaEd-rellenoCuerpoX, 0)
 		if r.capaSoltar != nil {
 			// El marco del cuerpo sobresale de la columna: la capa lo tapa también.
-			sale := max(notes.PXZonaEd+anilloCuerpo-rellenoCuerpoX, 0)
-			r.capaSoltar.Move(fyne.NewPos(-sale, 0))
-			r.capaSoltar.Resize(fyne.NewSize(ancho+2*sale, y))
+			r.capaSoltar.Move(fyne.NewPos(-sale, inicioCampos))
+			r.capaSoltar.Resize(fyne.NewSize(ancho+2*sale, max(y-inicioCampos, 0)))
+		}
+		if r.capaBloqueo != nil && r.Bloqueado {
+			r.capaBloqueo.Move(fyne.NewPos(-sale, inicioCampos))
+			r.capaBloqueo.Resize(fyne.NewSize(ancho+2*sale, max(y-inicioCampos, 0)))
 		}
 	}
 	return y
@@ -1400,6 +1624,17 @@ func (c *columnaRedactor) barras(y, ancho float32, poner bool) float32 {
 	return y
 }
 
+// lienzo es la ventana; antes de abrirse solo se sabe su ancho.
+func (r *Redactor) lienzo() fyne.Size {
+	if c := fyne.CurrentApp().Driver().CanvasForObject(r.contenedor); c != nil && c.Size().Width > 0 {
+		return c.Size()
+	}
+	if r.ventana > 0 {
+		return fyne.NewSize(r.ventana, 0)
+	}
+	return fyne.NewSize(ui.Estrecho, 0)
+}
+
 // cuerpo coloca el cuerpo en `y` y dice cuánto ocupa.
 func (c *columnaRedactor) cuerpo(y, ancho float32, poner bool) float32 {
 	r := c.r
@@ -1423,15 +1658,27 @@ func (c *columnaRedactor) cuerpo(y, ancho float32, poner bool) float32 {
 	// desplaza por dentro (alMoverCursor sigue al cursor). Si el mínimo pasa del tope (una
 	// ventana muy baja), gana el mínimo, como en CSS.
 	tope := topeCuerpo
-	if lienzo := fyne.CurrentApp().Driver().CanvasForObject(r.contenedor); lienzo != nil && lienzo.Size().Height > 0 {
-		tope = min(tope, 0.45*lienzo.Size().Height)
+	lienzo := r.lienzo()
+	if lienzo.Height > 0 {
+		tope = min(tope, 0.45*lienzo.Height)
 	}
 	caja := max(minimo, min(altoTexto+2*rellenoCuerpoY, tope))
+	if lienzo.Width < ui.Estrecho {
+		// En el teléfono la hoja va a toda la altura y el cuerpo la llena
+		// (`max-md:max-h-none max-md:flex-[1_0_0]`); lo escrito se desplaza por dentro.
+		caja = minimo
+		if r.escribiendo() {
+			caja = max(caja, parteEscribiendo*(lienzo.Height-r.teclado))
+		}
+		if poner {
+			caja += c.sobra
+		}
+	}
 	if poner {
 		visible := caja - 2*rellenoCuerpoY + 2*notes.PYZonaEd
-		r.cuerpo.Move(fyne.NewPos(rellenoCuerpoX-notes.PXZonaEd-anilloCuerpo, y+rellenoCuerpoY-notes.PYZonaEd-anilloCuerpo))
-		r.cuerpo.Resize(fyne.NewSize(anchoZona+2*anilloCuerpo, visible+2*anilloCuerpo))
-		r.cuerpo.Content.Resize(fyne.NewSize(anchoZona+2*anilloCuerpo, max(zona.MinSize().Height, visible)+2*anilloCuerpo))
+		r.cuerpo.Move(fyne.NewPos(rellenoCuerpoX-notes.PXZonaEd, y+rellenoCuerpoY-notes.PYZonaEd))
+		r.cuerpo.Resize(fyne.NewSize(anchoZona, visible))
+		r.cuerpo.Content.Resize(fyne.NewSize(anchoZona, max(zona.MinSize().Height, visible)))
 		r.cuerpo.Refresh()
 	}
 	return caja
@@ -1457,7 +1704,9 @@ func (c *columnaRedactor) MinSize([]fyne.CanvasObject) fyne.Size {
 
 func (c *columnaRedactor) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 	c.r.ancho = c.ancho(t.Width)
+	c.sobra = max(t.Height-c.repartir(c.r.ancho, false), 0)
 	c.repartir(c.r.ancho, true)
+	c.r.pistas.Resize(t)
 }
 
 // ---- El pie ----
@@ -1478,6 +1727,9 @@ type pieRedactor struct {
 const (
 	huecoHerrPie   float32 = 1 * 0.25 * tema.Rem // gap-1
 	huecoGruposPie float32 = 3 * 0.25 * tema.Rem // gap-3
+	// baseSalidasPie es lo que las salidas piden en el teléfono para quedarse en la fila de las
+	// herramientas (`max-md:basis-64`): de pie bajan a la suya y tumbado caben.
+	baseSalidasPie float32 = 64 * 0.25 * tema.Rem
 )
 
 func (p *pieRedactor) visibles(objs []fyne.CanvasObject) []fyne.CanvasObject {
@@ -1548,15 +1800,21 @@ func (p *pieRedactor) reparte(ancho float32) (izq, der []fyne.CanvasObject, envu
 	izq, der = p.visibles(p.izquierda), p.visibles(p.derecha)
 	wIzq, _ := medirFilaPie(izq, huecoHerrPie)
 	wDer, _ := medirFilaPie(der, huecoSalidas)
-	envuelve = len(izq) > 0 && len(der) > 0 && ancho > 0 && (wIzq+huecoGruposPie+wDer > ancho || p.esMovil(ancho))
+	if p.esMovil(ancho) {
+		wDer = baseSalidasPie
+	}
+	envuelve = len(izq) > 0 && len(der) > 0 && ancho > 0 && wIzq+huecoGruposPie+wDer > ancho
 	return izq, der, envuelve
 }
 
 func (p *pieRedactor) alto(ancho float32) float32 {
 	izq, der, envuelve := p.reparte(ancho)
 	if !envuelve {
-		_, hIzq := medirFilaPie(izq, huecoHerrPie)
+		wIzq, hIzq := medirFilaPie(izq, huecoHerrPie)
 		_, hDer := medirFilaPie(der, huecoSalidas)
+		if p.esMovil(ancho) {
+			_, _, hDer = repartirLineasPie(der, ancho-wIzq-huecoGruposPie, huecoSalidas)
+		}
 		return max(ui.MedidaBoton("", ui.TallaMD, 1).Height, hIzq, hDer)
 	}
 	_, _, altoIzq := repartirLineasPie(izq, ancho, huecoHerrPie)
@@ -1574,6 +1832,15 @@ func (p *pieRedactor) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 		ancho = p.ancho
 	}
 	izq, der, envuelve := p.reparte(ancho)
+	if !envuelve && p.esMovil(ancho) {
+		wIzq, _ := medirFilaPie(izq, huecoHerrPie)
+		desde := wIzq + huecoGruposPie
+		_, _, altoDer := repartirLineasPie(der, ancho-desde, huecoSalidas)
+		colocarFilaSimplePie(izq, nil, ancho, t.Height)
+		p.colocarEstado(izq, desde, t.Height)
+		p.colocarLineasDerPie(der, desde, ancho-desde, (t.Height-altoDer)/2)
+		return
+	}
 	if !envuelve {
 		colocarFilaSimplePie(izq, der, ancho, t.Height)
 		wDer, _ := medirFilaPie(der, huecoSalidas)
@@ -1582,7 +1849,7 @@ func (p *pieRedactor) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 	}
 	altoIzq := colocarLineasIzqPie(izq, ancho)
 	p.colocarEstado(izq, ancho+huecoGruposPie, altoIzq)
-	p.colocarLineasDerPie(der, ancho, altoIzq+huecoGruposPie)
+	p.colocarLineasDerPie(der, 0, ancho, altoIzq+huecoGruposPie)
 }
 
 // colocarEstado pone el texto detrás de las herramientas, dejando su hueco antes de `fin`.
@@ -1640,7 +1907,8 @@ func colocarLineasIzqPie(izq []fyne.CanvasObject, ancho float32) float32 {
 	return altoIzq
 }
 
-func (p *pieRedactor) colocarLineasDerPie(der []fyne.CanvasObject, ancho, y float32) {
+// colocarLineasDerPie coloca las salidas desde `desde` en ese ancho.
+func (p *pieRedactor) colocarLineasDerPie(der []fyne.CanvasObject, desde, ancho, y float32) {
 	movil := p.esMovil(ancho)
 	lineasDer, altosDer, _ := repartirLineasPie(der, ancho, huecoSalidas)
 	for n, l := range lineasDer {
@@ -1662,7 +1930,7 @@ func (p *pieRedactor) colocarLineasDerPie(der []fyne.CanvasObject, ancho, y floa
 			if movil && p.esEstirable(o) && extra > 0 {
 				w += extra
 			}
-			o.Move(fyne.NewPos(x, y+(h-m.Height)/2))
+			o.Move(fyne.NewPos(desde+x, y+(h-m.Height)/2))
 			o.Resize(fyne.NewSize(w, m.Height))
 			x += w
 		}
@@ -1695,4 +1963,43 @@ func pesoDe(as []eml.Adjunto) int {
 		n += len(a.Datos)
 	}
 	return n
+}
+
+// capaBloqueo es el `inert` + `opacity-60` sobre los campos del redactor mientras el envío
+// está en curso o preparado sin confirmar: absorbe los clics y atenúa lo escrito.
+type capaBloqueo struct{ widget.BaseWidget }
+
+func nuevaCapaBloqueo() *capaBloqueo {
+	c := &capaBloqueo{}
+	c.ExtendBaseWidget(c)
+	return c
+}
+
+func (*capaBloqueo) Tapped(*fyne.PointEvent)        {}
+func (*capaBloqueo) Dragged(*fyne.DragEvent)        {}
+func (*capaBloqueo) DragEnd()                       {}
+func (*capaBloqueo) MouseIn(*desktop.MouseEvent)    {}
+func (*capaBloqueo) MouseMoved(*desktop.MouseEvent) {}
+func (*capaBloqueo) MouseOut()                      {}
+
+func (c *capaBloqueo) CreateRenderer() fyne.WidgetRenderer {
+	velo := canvas.NewRectangle(color.NRGBA{})
+	r := &capaBloqueoRenderer{velo: velo, objs: []fyne.CanvasObject{velo}}
+	r.Refresh()
+	return r
+}
+
+type capaBloqueoRenderer struct {
+	velo *canvas.Rectangle
+	objs []fyne.CanvasObject
+}
+
+func (*capaBloqueoRenderer) MinSize() fyne.Size             { return fyne.Size{} }
+func (r *capaBloqueoRenderer) Objects() []fyne.CanvasObject { return r.objs }
+func (*capaBloqueoRenderer) Destroy()                       {}
+func (r *capaBloqueoRenderer) Layout(t fyne.Size)           { r.velo.Resize(t) }
+func (r *capaBloqueoRenderer) Refresh() {
+	base := tema.Color("surface-raised", tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
+	r.velo.FillColor = color.NRGBA{R: base.R, G: base.G, B: base.B, A: 102} // ~40 % velo = opacity-60
+	r.velo.Refresh()
 }

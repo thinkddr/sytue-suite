@@ -43,6 +43,7 @@ func leasedMailFixture(t *testing.T) (*fixture, *atomic.Int32) {
 }
 
 func TestMailDrainClosesMIMEAndRetainsDurableWorkWithoutClosingSDK(t *testing.T) {
+	t.Parallel()
 	f, active := leasedMailFixture(t)
 	body, err := f.repo.Raw(t.Context(), "message")
 	if err != nil {
@@ -103,6 +104,7 @@ func (c *delayedMailDownload) DownloadStorageFile(ctx context.Context, gateway *
 }
 
 func TestMailDrainRetainsStreamLeaseUntilCanceledSDKDownloadActuallyFinishes(t *testing.T) {
+	t.Parallel()
 	f, active := leasedMailFixture(t)
 	crypto := &delayedMailDownload{cryptoFixture: f.crypto, canceled: make(chan struct{}), finish: make(chan struct{})}
 	finish := sync.OnceFunc(func() { close(crypto.finish) })
@@ -152,6 +154,7 @@ func TestMailDrainRetainsStreamLeaseUntilCanceledSDKDownloadActuallyFinishes(t *
 }
 
 func TestMailPendingForScopeCountsDeferredEnrollmentAndOnePhysicalJournalInventory(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	owner := testScope.Tenant + "\x00" + testScope.Subject + "\x00mail"
 	journal := f.repo.cfg.Journal
@@ -183,6 +186,7 @@ func TestMailPendingForScopeCountsDeferredEnrollmentAndOnePhysicalJournalInvento
 type publicationValueKey struct{}
 
 func TestMailNativePublicationBindingUsesTheOriginalAdmittedCallerAndRetainsItsLease(t *testing.T) {
+	t.Parallel()
 	f, active := leasedMailFixture(t)
 	seen := 0
 	f.repo.cfg.BindPublicationContext = func(ctx context.Context) (context.Context, error) {

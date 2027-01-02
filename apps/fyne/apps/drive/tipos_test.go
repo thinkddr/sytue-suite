@@ -139,6 +139,47 @@ func TestFiltrarPorTipoEnElExplorador(t *testing.T) {
 	}
 }
 
+// TestElFiltroPorTipoMiraLasPaginasQueFaltan: una carpeta llega por páginas y el filtro es de
+// aquí. Mientras quedan por mirar se piden, y no se dice que no hay nada de ese tipo.
+//
+// VISTO EN ROJO (2026-12-28): «PDF» en una carpeta con los suyos en la segunda página decía
+// «Nada de este tipo en esta carpeta», y ahí se quedaba.
+func TestElFiltroPorTipoMiraLasPaginasQueFaltan(t *testing.T) {
+	test.NewTempApp(t)
+	tr := traductor(t)
+	e, _ := exploradorConTipos(t)
+	pedidas := 0
+	e.AlCargarMas = func() { pedidas++; e.CargandoMas = true }
+	e.Tipo, e.HayMas = FiltroMedia, true
+	nada := func() bool { return contieneTexto(e.Objeto(tema.Claro), tr.T("files.type.empty", nil)) }
+	if nada() || pedidas != 1 {
+		t.Fatalf("con páginas por mirar dice que no hay nada, y pide %d", pedidas)
+	}
+	nada()
+	if pedidas != 1 {
+		t.Errorf("mientras llega se vuelve a pedir: %d", pedidas)
+	}
+	// Falla: no se insiste sola, y lo que se ofrece es pedirla.
+	e.CargandoMas, e.MasFallida = false, true
+	o := e.Objeto(tema.Claro)
+	if pedidas != 1 || contieneTexto(o, tr.T("files.type.empty", nil)) {
+		t.Errorf("tras el fallo pide %d y dice que no hay nada", pedidas)
+	}
+	mas := botonCon(o, tr.T("files.loadMore", nil))
+	if mas == nil {
+		t.Fatal("tras el fallo no ofrece «Cargar más»")
+	}
+	test.Tap(mas)
+	if pedidas != 2 {
+		t.Errorf("«Cargar más» no pide la página: %d", pedidas)
+	}
+	// Y la última página ya mirada, sí.
+	e.CargandoMas, e.MasFallida, e.HayMas = false, false, false
+	if !nada() {
+		t.Error("con todo mirado no dice que no hay nada de ese tipo")
+	}
+}
+
 // PEDIDO (2026-12-05, «Aplica 20 mejoras…»): sin nada cargado la fila no sale (no hay
 // qué filtrar), y con un filtro puesto sí, aunque no deje nada, para poder quitarlo.
 // Marcar «Todo» y luego filtrar suelta la selección: lo marcado que el filtro esconde no
@@ -227,5 +268,15 @@ func TestElFiltroElegidoSeVeEnElTelefono(t *testing.T) {
 	if x := ultimo.Position().X; x < 0 || x+ultimo.Size().Width > tira.Size().Width+0.5 {
 		t.Errorf("«Vídeo y audio» elegido queda en x=%.1f (mide %.1f) en una tira de %.1f; desplazada %.1f",
 			x, ultimo.Size().Width, tira.Size().Width, tira.Desplazamiento())
+	}
+}
+
+func TestXLSMClasificaComoDocumento(t *testing.T) {
+	el := Elemento{ID: "f1", Nombre: "presupuesto.xlsm"}
+	if got := Extension(el.Nombre); got != "xlsm" {
+		t.Errorf("Extension(%q) = %q; quiero xlsm", el.Nombre, got)
+	}
+	if got := FiltroDe(el); got != FiltroDocumentos {
+		t.Errorf("FiltroDe(%q) = %q; quiero %q", el.Nombre, got, FiltroDocumentos)
 	}
 }

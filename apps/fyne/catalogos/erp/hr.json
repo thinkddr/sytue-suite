@@ -294,7 +294,7 @@
   "error.code.fourEyes": "Ne možete odobriti dokument koji ste sami izradili ili za koji ste sami zatražili odobrenje.",
   "error.code.importNotSimulable": "Ovu datoteku nije moguće pregledati: simulirati se mogu samo CSV uvozi.",
   "error.code.invalidAction": "Tu radnju nije moguće primijeniti na više zapisa odjednom.",
-  "error.code.invalidBasesConnection": "Ta veza sa Sytue Bases ne vrijedi za ERP: možda je opozvana, istekla ili pripada drugom proizvodu ili drugoj organizaciji.",
+  "error.code.invalidBasesConnection": "Ta veza sa Sytue Dashboards ne vrijedi za ERP: možda je opozvana, istekla ili pripada drugom proizvodu ili drugoj organizaciji.",
   "error.code.invalidCsv": "Datoteku nije moguće pročitati kao CSV.",
   "error.code.invalidIds": "Odaberite najviše 500 zapisa za izvoz.",
   "error.code.invalidReport": "To izvješće nije valjano.",

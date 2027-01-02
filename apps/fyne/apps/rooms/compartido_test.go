@@ -79,6 +79,19 @@ type casosCompartidos struct {
 		PCM []int16
 		WAV string
 	}
+	Sonido []struct {
+		Nombre, Clase, Nivel, Tipo         string
+		Propio, Personal, Bloqueado        bool
+		Silencio, Silenciado, Activo, Foco bool
+		Directos                           *bool // sin él, el de por defecto: encendido
+		SinCanal                           bool  `json:"sinCanal"` //nolint:tagliatelle // ídem
+		Resto, Quiero                      bool
+	}
+	PalabrasClave []struct {
+		Texto  string
+		Claves []string
+		Quiero bool
+	} `json:"palabrasClave"` //nolint:tagliatelle // ídem
 }
 
 func leerCompartidos(t *testing.T) casosCompartidos {
@@ -230,6 +243,32 @@ func TestCompartidoConLaWeb(t *testing.T) {
 		for _, c := range casos.Enviar {
 			if d := EnviaLaTecla(c.Mayus, c.Ctrl, c.ConCtrl); d != c.Quiero {
 				t.Errorf("%+v = %v", c, d)
+			}
+		}
+	})
+	t.Run("sonido", func(t *testing.T) {
+		for _, c := range casos.Sonido {
+			canal := &Canal{
+				Silenciado: c.Silenciado,
+				Nivel:      map[string]Aviso{"": AvisarTodo, "mentions": AvisarMenciones, "none": AvisarNada}[c.Nivel],
+			}
+			if c.Clase == "direct" {
+				canal.Clase = Directo
+			}
+			if c.SinCanal {
+				canal = nil
+			}
+			prefs := PreferenciasSonido{Directos: c.Directos == nil || *c.Directos, Resto: c.Resto}
+			if d := DebeSonar(canal, ContextoSonido{
+				Propio: c.Propio, Llamada: c.Tipo == "call", Personal: c.Personal, Bloqueado: c.Bloqueado,
+				Silencio: c.Silencio, CanalActivo: c.Activo, VentanaConFoco: c.Foco, Prefs: prefs,
+			}); d != c.Quiero {
+				t.Errorf("%s: suena %v, quiero %v", c.Nombre, d, c.Quiero)
+			}
+		}
+		for _, c := range casos.PalabrasClave {
+			if d := LlevaPalabraClave(c.Texto, c.Claves); d != c.Quiero {
+				t.Errorf("%q con %q = %v, quiero %v", c.Texto, c.Claves, d, c.Quiero)
 			}
 		}
 	})

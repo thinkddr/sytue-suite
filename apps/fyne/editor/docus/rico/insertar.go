@@ -159,11 +159,26 @@ func (t Tipo) EsTexto() bool { return t != Regla && t != SaltoPagina && t != Fig
 // InsertarImagen mete un <img src> en `pos`: lo que deja `insertImage` de la web, sin más
 // atributos (la web los pone cuando se toca la imagen).
 func (e *Edicion) InsertarImagen(pos int, src string) {
+	e.insertarObjeto(pos, elemento("img", html.Attribute{Key: "src", Val: src}), e.hereda)
+}
+
+// InsertarImagenRastreada es InsertarImagen como un cambio de a.
+func (e *Edicion) InsertarImagenRastreada(pos int, src string, a Autor, ts int64) {
 	img := elemento("img", html.Attribute{Key: "src", Val: src})
+	marcaEntera(img, "ins", a, ts)
+	e.insertarObjeto(pos, img, e.hereda)
+}
+
+// insertarObjeto mete en pos una pieza de UNA runa, dentro de lo que diga fuera. Con su marca del control
+// de cambios no va dentro de la de un texto, que dejaría de contar.
+func (e *Edicion) insertarObjeto(pos int, n *html.Node, fuera func(int) []*html.Node) {
 	pos = max(0, min(pos, len(e.runas)))
-	cadena := append(slices.Clip(e.hereda(pos)), img)
+	cadena := fuera(pos)
+	if claseDeNodo(n) != "" {
+		cadena = slices.DeleteFunc(slices.Clone(cadena), esPista)
+	}
 	e.runas = slices.Insert(e.runas, pos, ObjetoRuna)
-	e.cadenas = slices.Insert(e.cadenas, pos, cadena)
+	e.cadenas = slices.Insert(e.cadenas, pos, append(slices.Clip(cadena), n))
 	e.hayPendiente = false
 	e.reescribir()
 }
@@ -266,6 +281,7 @@ func (d *Documento) Tabla(c *Celda, o OrdenTabla) (Lugar, bool) {
 		return Lugar{}, false
 	}
 	td, tr, tabla := c.nodo, c.nodo.Parent, c.Tabla.nodo
+	defer repartirEstilo(tabla)
 	switch o {
 	case FilaEncima, FilaDebajo:
 		nueva := elemento("tr")
@@ -448,6 +464,7 @@ func (d *Documento) Combinar(celdas []*Celda) (Lugar, bool) {
 	fundirTextos(ancla.nodo)
 	ponerAtributo(ancla.nodo, "rowspan", strconv.Itoa(r1-r0+1))
 	ponerAtributo(ancla.nodo, "colspan", strconv.Itoa(c1-c0+1))
+	repartirEstilo(ancla.Tabla.nodo)
 	return d.primeroDesde(ancla.nodo)
 }
 
@@ -484,10 +501,10 @@ func (d *Documento) Dividir(c *Celda) (Lugar, bool) {
 				continue
 			}
 			// La rejilla se vuelve a leer en cada paso: refleja las celdas ya puestas. La
-			// nueva va delante de la primera de su fila que queda a su derecha.
+			// nueva va delante de la primera de su fila que ocupa ya su casilla o una de su derecha.
 			var ref *html.Node
 			for _, otra := range leerRejilla(c.Tabla.nodo, 0).Celdas {
-				if otra.nodo.Parent == tr && otra.Col > c.Col+dc {
+				if otra.nodo.Parent == tr && otra.Col >= c.Col+dc {
 					ref = otra.nodo
 					break
 				}
@@ -495,6 +512,7 @@ func (d *Documento) Dividir(c *Celda) (Lugar, bool) {
 			tr.InsertBefore(celdaVaciaNueva(c.nodo.Data), ref)
 		}
 	}
+	repartirEstilo(c.Tabla.nodo)
 	return d.primeroDesde(c.nodo)
 }
 

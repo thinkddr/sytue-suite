@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Expresiones regulares de «Buscar y reemplazar»: el gemelo de `expresiones.ts`, con los mismos
@@ -292,7 +294,7 @@ func (t *traductor) clase() (string, error) {
 	return b.String(), nil
 }
 
-var reVeces = regexp.MustCompile(`^\{(\d+)(?:(,)(\d*))?\}`)
+var reVeces = expresion.Perezosa(`^\{(\d+)(?:(,)(\d*))?\}`)
 
 // veces es cuántas veces se repite lo anterior; ok es false si lo que sigue no es una
 // repetición. Con `hasta` negativo no hay tope.
@@ -400,7 +402,7 @@ func casarExpresion(re *regexp.Regexp, texto string) []casado {
 	return out
 }
 
-var reSustituto = regexp.MustCompile(`\$[$&0-9]`)
+var reSustituto = expresion.Perezosa(`\$[$&0-9]`)
 
 // sustitutoDe es el texto que sustituye a una coincidencia: `$1`…`$9` son sus grupos, `$0` y
 // `$&` todo, y `$$` un `$`.

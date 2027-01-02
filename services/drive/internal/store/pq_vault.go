@@ -33,6 +33,11 @@ type PQVaultState struct {
 	// vio el cliente (PQVaultExpect).
 	Version int64        `json:"version"`
 	Copy    *PQVaultCopy `json:"copy,omitempty"`
+	// HeadSeq y HeadEventID son el último registro de la bóveda (0 / "" si está
+	// vacía). Permiten al cliente comprobar si su espejo ya está al día sin pedir
+	// una página entera de registros cifrados.
+	HeadSeq     int64  `json:"head_seq,omitempty"`
+	HeadEventID string `json:"head_event_id,omitempty"`
 }
 
 // PQVaultCopy es la marca «copia en curso» de una bóveda (ADR 0086, «pasa Matrix
@@ -112,6 +117,9 @@ type PQVaultRecord struct {
 type PQVaultRecordPage struct {
 	Entries    []PQVaultRecord `json:"entries"`
 	NextCursor string          `json:"next_cursor,omitempty"`
+	// Version es la versión de la bóveda al leer la cabeza (`beforeSeq == 0`), para
+	// que el espejo local la confirme tras escribir y ahorre peticiones al reabrir.
+	Version int64 `json:"version,omitempty"`
 }
 
 // GetPQVault devuelve el estado de la bóveda PQ para `(tenant, owner_sub, product)`.
@@ -156,6 +164,18 @@ func readPQVault(ctx context.Context, tx pgx.Tx, tenant, owner, product, lock st
 		out.Copy = &PQVaultCopy{ID: *copyID, Holder: *holder, Kind: *kind, Epoch: *epoch, StartedAt: *started, ExpiresAt: *expires, Active: *active}
 	}
 	out.Keys, err = pqVaultKeys(ctx, tx, tenant, owner, product)
+	if err != nil {
+		return out, err
+	}
+	err = tx.QueryRow(ctx,
+		`SELECT seq, event_id FROM pq_vault_records
+		 WHERE tenant=$1 AND owner_sub=$2 AND product=$3 AND vault_id=$4
+		 ORDER BY seq DESC LIMIT 1`,
+		tenant, owner, product, out.VaultID,
+	).Scan(&out.HeadSeq, &out.HeadEventID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return out, nil
+	}
 	return out, err
 }
 
@@ -387,6 +407,7 @@ func (s *Store) AppendPQVaultRecord(ctx context.Context, product, vaultID, trans
 	}
 	t := tenancy.MustFrom(ctx)
 	mine := PQVaultCopyFrom(ctx)
+	cited := PQVaultCitedBlobsFrom(ctx)
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
 		// La fila de la bóveda queda bloqueada hasta el final: un vaciado
 		// concurrente espera a esta publicación y ve su versión.
@@ -411,6 +432,11 @@ func (s *Store) AppendPQVaultRecord(ctx context.Context, product, vaultID, trans
 		}
 		if err := pqVaultCopyAllows(copyID, copyActive, mine); err != nil {
 			return err
+		}
+		if len(cited) > 0 {
+			if _, err := citarCifradosTx(ctx, tx, t.Slug, owner, product, cited); err != nil {
+				return err
+			}
 		}
 		var nuevo bool
 		if out, nuevo, err = publicarEnPQVault(ctx, tx, t.Slug, owner, product, vaultID, transactionID, payload); err != nil || !nuevo {
@@ -569,6 +595,14 @@ func (s *Store) FindPQVaultRecord(ctx context.Context, product, vaultID, transac
 // ListPQVaultRecords lista registros en orden cronológico inverso (`seq DESC`),
 // con paginación por cursor `beforeSeq` (0 = desde el más reciente).
 func (s *Store) ListPQVaultRecords(ctx context.Context, product, vaultID string, beforeSeq int64, limit int) (PQVaultRecordPage, error) {
+	return s.ListPQVaultRecordsRange(ctx, product, vaultID, beforeSeq, 0, limit)
+}
+
+// ListPQVaultRecordsRange lista registros en orden cronológico inverso (`seq DESC`)
+// acotados opcionalmente por `beforeSeq` (`seq < beforeSeq`) y `minSeq` (`seq >= minSeq`).
+// Con `minSeq` el cliente descarga únicamente los registros nuevos desde la cima de su
+// espejo (incluido el registro ancla) en lugar de una página completa de 100 registros.
+func (s *Store) ListPQVaultRecordsRange(ctx context.Context, product, vaultID string, beforeSeq, minSeq int64, limit int) (PQVaultRecordPage, error) {
 	page := PQVaultRecordPage{Entries: []PQVaultRecord{}}
 	owner := OwnerFrom(ctx)
 	if !storage.Product(product) || owner == "" {
@@ -582,11 +616,30 @@ func (s *Store) ListPQVaultRecords(ctx context.Context, product, vaultID string,
 	}
 	t := tenancy.MustFrom(ctx)
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
+		if beforeSeq == 0 {
+			if err := tx.QueryRow(ctx,
+				`SELECT version FROM pq_vaults
+				 WHERE tenant=$1 AND owner_sub=$2 AND product=$3 AND vault_id=$4`,
+				t.Slug, owner, product, vaultID,
+			).Scan(&page.Version); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+		}
 		var (
 			rows pgx.Rows
 			err  error
 		)
-		if beforeSeq > 0 {
+		switch {
+		case beforeSeq > 0 && minSeq > 0:
+			rows, err = tx.Query(ctx,
+				`SELECT event_id, vault_id, seq, payload_json, created_at
+				 FROM pq_vault_records
+				 WHERE tenant=$1 AND owner_sub=$2 AND product=$3 AND vault_id=$4 AND seq < $5 AND seq >= $6
+				 ORDER BY seq DESC
+				 LIMIT $7`,
+				t.Slug, owner, product, vaultID, beforeSeq, minSeq, limit+1,
+			)
+		case beforeSeq > 0:
 			rows, err = tx.Query(ctx,
 				`SELECT event_id, vault_id, seq, payload_json, created_at
 				 FROM pq_vault_records
@@ -595,7 +648,16 @@ func (s *Store) ListPQVaultRecords(ctx context.Context, product, vaultID string,
 				 LIMIT $6`,
 				t.Slug, owner, product, vaultID, beforeSeq, limit+1,
 			)
-		} else {
+		case minSeq > 0:
+			rows, err = tx.Query(ctx,
+				`SELECT event_id, vault_id, seq, payload_json, created_at
+				 FROM pq_vault_records
+				 WHERE tenant=$1 AND owner_sub=$2 AND product=$3 AND vault_id=$4 AND seq >= $5
+				 ORDER BY seq DESC
+				 LIMIT $6`,
+				t.Slug, owner, product, vaultID, minSeq, limit+1,
+			)
+		default:
 			rows, err = tx.Query(ctx,
 				`SELECT event_id, vault_id, seq, payload_json, created_at
 				 FROM pq_vault_records

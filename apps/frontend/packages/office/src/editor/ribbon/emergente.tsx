@@ -7,12 +7,13 @@
  * reglas (Escape, clic fuera, apagado en solo lectura).
  */
 import type { ComponentChildren, JSX } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useMobileBack } from '@sytue/ui';
 import { executeEditingCommand } from '@sytue/ui/browser/editing';
 import { getEditorRoot } from '../canvas/exec';
 import type { IdComando } from '../comandos';
 import { EditorIcon, type EditorIconName } from '../icons';
+import { colocarPopovers } from './popovers';
 import { POPOVER_SHELL, useBloqueado } from './primitives';
 
 const FOCUS_RING = 'sytue-focus-ring';
@@ -93,6 +94,11 @@ export function RibbonPopover(props: RibbonPopoverProps): JSX.Element {
   const [captured, setCaptured] = useState<CapturedSelection>({ range: null, text: '' });
   const rootRef = useRef<HTMLDivElement>(null);
   const bloqueado = useBloqueado(props.commandId);
+
+  // La banda coloca los suyos; el botón también vive fuera de ella, a veces abajo del todo.
+  useLayoutEffect(() => {
+    if (open && rootRef.current) colocarPopovers(rootRef.current);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;

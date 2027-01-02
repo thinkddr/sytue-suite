@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -180,9 +181,33 @@ func (s *Store) adjuntarEnPaquete(ctx context.Context, tx pgx.Tx, slug string, n
 	return lrows.Err()
 }
 
+// fechasNota conserva las fechas de una nota importada cuando vienen en el fichero;
+// los campos nulos o cero caen al `now()` de PostgreSQL.
+type fechasNota struct {
+	creado, actualizado time.Time
+	hecha, cancelada    *time.Time
+}
+
 // CreateNote inserta una nota en un cuaderno que `sub` pueda escribir.
 func (s *Store) CreateNote(ctx context.Context, notebookID uuid.UUID, sub string, in domain.NoteInput) (domain.Note, error) {
+	return s.createNoteConFechas(ctx, notebookID, sub, in, fechasNota{})
+}
+
+func (s *Store) createNoteConFechas(ctx context.Context, notebookID uuid.UUID, sub string, in domain.NoteInput, f fechasNota) (domain.Note, error) {
 	t := tenancy.MustFrom(ctx)
+	if f.actualizado.IsZero() && !f.creado.IsZero() {
+		f.actualizado = f.creado
+	}
+	if f.creado.IsZero() && !f.actualizado.IsZero() {
+		f.creado = f.actualizado
+	}
+	var hechaAt, canceladaAt *time.Time
+	if f.hecha != nil {
+		hechaAt = fechaOpcional(*f.hecha)
+	}
+	if f.cancelada != nil {
+		canceladaAt = fechaOpcional(*f.cancelada)
+	}
 	var n domain.Note
 	err := s.inWriteTx(ctx, func(tx pgx.Tx) error {
 		if in.GroupID != nil {
@@ -205,7 +230,7 @@ func (s *Store) CreateNote(ctx context.Context, notebookID uuid.UUID, sub string
 		row := tx.QueryRow(ctx, `
 			INSERT INTO notes (tenant, notebook_id, owner_sub, kind, title, content, content_cipher,
 			                   data, x, y, col, position, width, group_id, collapsed, checked, pinned,
-			                   visibility, indexable, checked_at, cancelled_at)
+			                   visibility, indexable, checked_at, cancelled_at, created_at, updated_at)
 			SELECT $1, nb.id, $3, COALESCE(NULLIF($4, ''), 'text'), $5, $6, $7,
 			       COALESCE($8::jsonb, '{}'::jsonb),
 			       COALESCE($9,0), COALESCE($10,0), COALESCE($11,0),
@@ -214,15 +239,18 @@ func (s *Store) CreateNote(ctx context.Context, notebookID uuid.UUID, sub string
 			                         AND deleted_at IS NULL)),
 			       COALESCE($13,260), $14, COALESCE($15,false), COALESCE($16,false), COALESCE($17,false),
 			       $18, $19,
-			       CASE WHEN COALESCE($16, false) THEN now() END,
-			       CASE WHEN COALESCE($20, false) THEN now() END
+			       CASE WHEN COALESCE($16, false) THEN COALESCE($21, now()) END,
+			       CASE WHEN COALESCE($20, false) THEN COALESCE($22, now()) END,
+			       COALESCE($23, now()),
+			       COALESCE($24, now())
 			  FROM notebooks nb
 			 WHERE nb.tenant=$1 AND nb.id=$2 AND nb.deleted_at IS NULL
 			   AND (nb.owner_sub = $3 OR nb.visibility = 'organization' OR EXISTS (SELECT 1 FROM notebook_editores e WHERE e.notebook_id = nb.id AND e.sujeto = $3))
 			RETURNING `+noteColsBase,
 			t.Slug, notebookID, sub, in.Kind, in.Title, in.Content, in.ContentCipher, []byte(in.Data),
 			in.X, in.Y, in.Col, in.Position, in.Width, in.GroupID, in.Collapsed, in.Checked, in.Pinned,
-			visOrNil(in.Visibility), in.Indexable, in.Cancelled)
+			visOrNil(in.Visibility), in.Indexable, in.Cancelled,
+			hechaAt, canceladaAt, fechaOpcional(f.creado), fechaOpcional(f.actualizado))
 		got, e := scanNote(row, t.Slug)
 		if isNoRows(e) {
 			// El INSERT ... SELECT no devuelve fila cuando el cuaderno no existe o no

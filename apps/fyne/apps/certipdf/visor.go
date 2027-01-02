@@ -37,11 +37,11 @@ const (
 	huecoAjuste2  = 24
 	margenIrA     = 12
 	zoomMinimo    = 0.15
-	zoomMaximo    = 8
-	pasoZoom      = 10 * pixelesPorPunto / 100 // PASO_DE_ZOOM: un 10 %
-	pasoDeLetra   = 0.15                       // PASO_DE_LETRA
-	paginasLote   = 4                          // LOTE
-	paginasAntes  = 2                          // ANTICIPO
+	zoomMaximo    = 6400 * pixelesPorPunto / 100 // 6400 % (ZOOM_MAXIMO = zoomDe(6400))
+	pasoZoom      = 10 * pixelesPorPunto / 100   // PASO_DE_ZOOM: un 10 %
+	pasoDeLetra   = 0.15                         // PASO_DE_LETRA
+	paginasLote   = 4                            // LOTE
+	paginasAntes  = 2                            // ANTICIPO
 	pixelesMaximo = 16 << 20
 )
 
@@ -247,53 +247,110 @@ func (p *Pantalla) alDesplazar() {
 	if p.desplazar == nil || p.Contenido == nil || p.enColumna() != nil {
 		return
 	}
-	p.llevar()
+	en := p.desplazar.Offset
+	movioY := !p.hayDesplazado || en.Y != p.ultimoDesplazado.Y
+	p.ultimoDesplazado, p.hayDesplazado = en, true
 	p.refrescarReglas()
 	p.refrescarLupa()
-	p.seguirTintas()
-	for _, h := range p.hojas {
-		for _, g := range h.guias {
-			g.colocar()
-			g.Refresh()
-		}
-	}
-	centro := p.desplazar.Offset.Y + p.desplazar.Size().Height/2
-	for _, h := range p.hojas {
-		if h.marco != nil {
-			h.marco.opcionesALaVista()
-		}
-	}
-	for _, h := range p.hojas {
-		arriba := h.Position().Y
-		if arriba <= centro && arriba+h.Size().Height >= centro {
+	p.colocarGuias()
+	p.marcosALaVista()
+	if movioY {
+		centro := en.Y + p.desplazar.Size().Height/2
+		if h := hojaEn(p.hojas, centro, p.PaginaActual); h != nil {
 			n := h.Numero()
-			p.pedirLote(max(1, n-1))
-			p.pedirLote(min(p.Contenido.Total, n+paginasAntes))
+			p.pedirCerca(n)
 			if n != p.PaginaActual {
 				p.PaginaActual = n
 				p.refrescarPagina()
 				p.soltarLoLejano(n)
 			}
-			if !p.enLaActiva() {
-				return
+			if p.enLaActiva() {
+				if marcaTexto(p.barra.Herramienta) {
+					p.pedirTramos(n)
+				}
+				p.pedirLoPuesto()
 			}
-			if marcaTexto(p.barra.Herramienta) {
-				p.pedirTramos(n)
+		}
+	}
+	p.llevar()
+	if !p.llevando {
+		p.seguirTintas()
+	}
+}
+
+// hojaEn busca por bisección la página que cruza `centro` (como `hojaEn` de `ventanas.ts`),
+// prefiriendo `actual` cuando dos hojas comparten fila en vista doble.
+func hojaEn(hojas []*Hoja, centro float32, actual int) *Hoja {
+	n := len(hojas)
+	if n == 0 {
+		return nil
+	}
+	cruza := func(h *Hoja) bool {
+		arriba := h.Position().Y
+		return arriba <= centro && arriba+h.Size().Height >= centro
+	}
+	lo, hi, hallada := 0, n-1, -1
+	for lo <= hi {
+		mid := (lo + hi) >> 1
+		h := hojas[mid]
+		arriba := h.Position().Y
+		switch {
+		case centro < arriba:
+			hi = mid - 1
+		case centro > arriba+h.Size().Height:
+			lo = mid + 1
+		default:
+			hallada = mid
+			lo = hi + 1
+		}
+	}
+	// En vista doble con alturas distintas en la misma fila, una hoja más baja a la derecha
+	// puede quedar por encima de `centro` mientras su pareja de la izquierda sí lo cruza.
+	if hallada < 0 {
+		for i := min(n-1, lo); i >= max(0, lo-2); i-- {
+			if cruza(hojas[i]) {
+				hallada = i
+				break
 			}
-			p.pedirLoPuesto()
-			return
+		}
+	}
+	if hallada < 0 {
+		return nil
+	}
+	desde, hasta := hallada, hallada
+	for desde > 0 && cruza(hojas[desde-1]) {
+		desde--
+	}
+	for hasta+1 < n && cruza(hojas[hasta+1]) {
+		hasta++
+	}
+	for i := desde; i <= hasta; i++ {
+		if hojas[i].Numero() == actual {
+			return hojas[i]
+		}
+	}
+	return hojas[desde]
+}
+
+func (p *Pantalla) colocarGuias() {
+	for _, h := range p.hojas {
+		if len(h.guias) == 0 {
+			continue
+		}
+		for _, g := range h.guias {
+			g.colocar()
+			g.Refresh()
 		}
 	}
 }
 
-// soltarLoLejano tira lo pintado de las páginas que ya no están cerca: es una copia de su dibujo,
-// y se vuelve a hacer al llegar a ellas.
-func (p *Pantalla) soltarLoLejano(n int) {
+func (p *Pantalla) marcosALaVista() {
+	if !p.enLaActiva() {
+		return
+	}
 	for _, h := range p.hojas {
-		if d := h.Numero() - n; d > 2*paginasLote || -d > 2*paginasLote {
-			h.mu.Lock()
-			h.hecha = nil
-			h.mu.Unlock()
+		if h.marco != nil {
+			h.marco.opcionesALaVista()
 		}
 	}
 }
@@ -309,6 +366,7 @@ func (p *Pantalla) refrescarPagina() {
 		p.panel.RefrescarActual()
 	}
 	if p.barra.Pagina != p.PaginaActual {
+		p.alCambiarPaginaEscala()
 		p.Recomponer()
 	}
 }
@@ -490,6 +548,7 @@ func (p *Pantalla) ponerZoom(z float64) { p.ponerZoomY(z, p.anclar()) }
 // ponerZoomY es ponerZoom, y luego eso.
 func (p *Pantalla) ponerZoomY(z float64, volver func()) {
 	p.Zoom = z
+	p.hayDesplazado = false
 	for _, h := range p.hojas {
 		h.PonerZoom(z)
 	}
@@ -509,10 +568,7 @@ func (p *Pantalla) ponerZoomY(z float64, volver func()) {
 // redibujar vuelve a pedir la vista; lo que hay en las hojas se queda hasta que llega.
 func (p *Pantalla) redibujar() {
 	p.olvidarDibujos()
-	p.enCada(func() {
-		p.pedirLote(max(1, p.PaginaActual-1))
-		p.pedirLote(min(p.Contenido.Total, p.PaginaActual+paginasAntes))
-	})
+	p.enCada(func() { p.pedirCerca(p.PaginaActual) })
 	p.seguirTintas()
 }
 
@@ -522,9 +578,20 @@ func (p *Pantalla) olvidarDibujos() {
 		p.viejas = map[int]image.Image{}
 	}
 	maps.Copy(p.viejas, p.imagenes)
-	p.imagenes, p.fallidas, p.pidiendo = map[int]image.Image{}, map[int]bool{}, map[int]bool{}
+	p.imagenes, p.fallidas = map[int]image.Image{}, map[int]bool{}
 	p.escala = 0
+	p.pararDibujos()
+}
+
+// pararDibujos deja de dibujar lo que viene de camino. Antes se acababa y se tiraba: al ampliar varias
+// veces seguidas, o cerrar a mitad, se hacían enteras páginas de decenas de megas que nadie iba a ver.
+func (p *Pantalla) pararDibujos() {
 	p.tanda++
+	p.pidiendo = map[int]bool{}
+	if p.pararTanda != nil {
+		p.pararTanda()
+		p.pararTanda = nil
+	}
 }
 
 // escalaDeDibujo es a cuántos píxeles por punto se piden las páginas que lo admiten.
@@ -556,6 +623,29 @@ func (p *Pantalla) escalaPara(pg Pagina, zoom float64) float64 {
 func acotarEscala(e float64, pg Pagina) float64 {
 	tope := math.Sqrt(pixelesMaximo * 0.95 / (pg.Ancho * pg.Alto))
 	return math.Max(min(e, tope, 16), 0.1)
+}
+
+// acotarRaster acota un raster de pantalla (dibujo, cuadrícula o previa) al presupuesto de
+// pixelesMaximo y a un lado máximo de 8192 px para que ampliar hasta 6400 % no desborde la memoria.
+func acotarRaster(w, alto int) (int, int) {
+	if w <= 0 || alto <= 0 {
+		return max(w, 1), max(alto, 1)
+	}
+	const topeLado = 8192
+	escala := 1.0
+	if w > topeLado {
+		escala = min(escala, float64(topeLado)/float64(w))
+	}
+	if alto > topeLado {
+		escala = min(escala, float64(topeLado)/float64(alto))
+	}
+	if px := float64(w) * float64(alto) * escala * escala; px > pixelesMaximo {
+		escala *= math.Sqrt(pixelesMaximo / px)
+	}
+	if escala >= 1 {
+		return w, alto
+	}
+	return max(int(math.Floor(float64(w)*escala)), 1), max(int(math.Floor(float64(alto)*escala)), 1)
 }
 
 // escalaDelLienzo son los píxeles de dispositivo de cada uno de los de Fyne.

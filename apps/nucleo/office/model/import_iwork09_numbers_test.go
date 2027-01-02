@@ -37,6 +37,7 @@ const estilosCelda09Prueba = `<sf:stylesheet>` +
 	`</sf:stylesheet>`
 
 func TestNumbers09ConvierteLasCeldas(t *testing.T) {
+	t.Parallel()
 	tablaConCb := strings.Replace(tabla09Prueba, `<sf:g/>`, `<sf:cb sf:v="1"/>`, 1)
 	indice := `<?xml version="1.0"?><ls:document ` + espacios09 + `>` + estilosCelda09Prueba + `<ls:workspace-array>` +
 		`<ls:workspace ls:workspace-name="Hoja 1"><ls:page-info><sf:layers><sf:layer><sf:drawables><sf:tabular-info>` + tablaConCb + `</sf:tabular-info>` +
@@ -91,6 +92,7 @@ func TestNumbers09ConvierteLasCeldas(t *testing.T) {
 // Una hoja sin fórmulas ni nada que se quede fuera no lleva aviso; dos tablas en la
 // misma hoja salen como dos hojas con el nombre de cada una.
 func TestNumbers09SinAvisoYVariasTablas(t *testing.T) {
+	t.Parallel()
 	sinFormula := strings.Replace(tabla09Prueba, `<sf:f><sf:fo sf:fs="=SUM(B)"/><sf:r><sf:rn sf:v="12.5"><sf:cf><sf:number-format sf:format-type="2" sf:format-decimal-places="1"/></sf:cf></sf:rn></sf:r></sf:f>`, `<sf:g/>`, 1)
 	otra := strings.Replace(sinFormula, `sf:name="Gastos"`, `sf:name="Ingresos"`, 1)
 	indice := `<?xml version="1.0"?><ls:document ` + espacios09 + `><ls:workspace-array>` +
@@ -111,6 +113,7 @@ func TestNumbers09SinAvisoYVariasTablas(t *testing.T) {
 
 // Una tabla anclada en el texto de un .pages es una tabla del documento, en su sitio.
 func TestPages09ConTablaEnElTexto(t *testing.T) {
+	t.Parallel()
 	indice := `<?xml version="1.0"?><sl:document ` + espacios09 + `><sf:text-storage sf:kind="body">` +
 		`<sf:attachments><sf:attachment sfa:ID="tabla-0"><sf:tabular-info>` + tabla09Prueba + `</sf:tabular-info></sf:attachment></sf:attachments>` +
 		`<sf:text-body><sf:p>Antes<sf:attachment-ref sfa:IDREF="tabla-0"/>después<sf:br/></sf:p></sf:text-body></sf:text-storage></sl:document>`
@@ -126,6 +129,7 @@ func TestPages09ConTablaEnElTexto(t *testing.T) {
 }
 
 func TestKeynote09ConvierteLasDiapositivas(t *testing.T) {
+	t.Parallel()
 	indice := `<?xml version="1.0"?><key:presentation ` + espacios09 + `><key:size sfa:w="1024" sfa:h="768"/>` +
 		`<key:theme-list><key:theme><key:master-slides><key:master-slide><key:title-placeholder><key:text><sf:text-storage><sf:text-body><sf:p>MAESTRO</sf:p></sf:text-body></sf:text-storage></key:text></key:title-placeholder></key:master-slide></key:master-slides></key:theme></key:theme-list>` +
 		`<key:slide-list><key:slide>` +
@@ -183,6 +187,7 @@ func TestKeynote09ConvierteLasDiapositivas(t *testing.T) {
 }
 
 func TestKeynote09YNumbers09ImagenesYDuracion(t *testing.T) {
+	t.Parallel()
 	indiceKey := `<?xml version="1.0"?><key:presentation ` + espacios09 + `><key:size sfa:w="1024" sfa:h="768"/>` +
 		`<key:slide-list><key:slide>` +
 		`<key:page><sf:layers><sf:layer><sf:drawables>` +
@@ -229,6 +234,7 @@ func TestKeynote09YNumbers09ImagenesYDuracion(t *testing.T) {
 }
 
 func TestIWork09GraficosYCombinadasEnNumbersPagesYKeynote(t *testing.T) {
+	t.Parallel()
 	const grafico09 = `<sf:chart-info><sf:geometry><sf:size sfa:w="512" sfa:h="384"/><sf:position sfa:x="102.4" sfa:y="76.8"/></sf:geometry>` +
 		`<sf:chart-model-object><sf:formula-chart-model sf:chart-direction="0">` +
 		`<sf:chart-name sfa:string="Ingresos 2026"/>` +

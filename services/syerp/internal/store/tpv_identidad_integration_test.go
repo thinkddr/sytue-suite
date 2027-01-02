@@ -18,6 +18,7 @@ import (
 )
 
 func TestIdentidadTPVNoSeFalsificaNiSePierde(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	c := cat(t)

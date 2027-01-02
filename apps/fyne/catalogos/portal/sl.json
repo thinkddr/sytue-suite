@@ -366,11 +366,7 @@
     "other": "Prilagodi · {count} skritih"
   },
   "launcher.disabled": "Onemogočena",
-  "launcher.greeting.afternoon": "Dober dan",
-  "launcher.greeting.evening": "Dober večer",
-  "launcher.greeting.morning": "Dobro jutro",
   "launcher.heading": "Vaše aplikacije",
-  "launcher.more": "Več",
   "launcher.noActivity": "Ni nedavne dejavnosti",
   "launcher.orgOnlyHelp": "Več informacij",
   "launcher.orgOnlyHelpAria": "Več informacij: {name}",

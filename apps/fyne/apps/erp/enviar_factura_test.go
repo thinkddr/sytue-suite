@@ -317,3 +317,26 @@ func fyneVentana(t *testing.T, p *Pantalla) fyne.Window {
 	t.Fatal("sin ventana")
 	return nil
 }
+
+// TestLosIconosDeLaFichaSeExplican: un sobre o «UBL» a solas no dicen qué hacen; su `title`,
+// sí. Las flechas, también.
+//
+// VISTO EN ROJO sin envolver los botones: ninguno se explica.
+func TestLosIconosDeLaFichaSeExplican(t *testing.T) {
+	tr := traductor(t)
+	r := facturasArnes().Registros[0]
+	f := NuevaFicha(tr, facturaArnes(), &r, nil, nil)
+	f.AlPDF, f.AlEnviar, f.Vecina = func() {}, func() {}, func(int) func() { return nil }
+	cabecera, _ := f.cabecera(tema.Claro)
+	var ayudas []string
+	recorrer(cabecera, func(o fyne.CanvasObject) {
+		if x, ok := o.(*ui.Pista); ok {
+			ayudas = append(ayudas, x.Rotulo)
+		}
+	})
+	for _, clave := range []string{"form.downloadUbl", "form.print", "form.downloadPdf", "send.action", "ai.fill", "form.previous", "form.next"} {
+		if !slices.Contains(ayudas, tr.T(clave, nil)) {
+			t.Errorf("no se explica «%s»: %q", tr.T(clave, nil), ayudas)
+		}
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -41,8 +42,10 @@ import (
 //     con el número de fotos nuevas al terminar, y en el diálogo de la nube de la barra.
 //   - **Es de la cuenta abierta**: cambiar de cuenta corta la ronda (la vida de la sesión,
 //     `enSesion`), y cada cuenta tiene su registro.
-//   - **Termina lo empezado**: si la app pasa a segundo plano a media subida, pide al
-//     sistema unos segundos para acabarla (AlFondoCopia).
+//   - **Termina lo empezado, y para**: si la app pasa a segundo plano a media subida, pide
+//     al sistema unos segundos para acabarla (AlFondoCopia). En iOS no empieza otra
+//     (EnPausa): cada foto descomprimida son cientos de megas, y el sistema cierra la app
+//     que sigue así fuera de la pantalla. La ronda sigue al volver.
 
 // CadaRondaCopia es cada cuánto se mira la galería con la app abierta.
 const CadaRondaCopia = 15 * time.Minute
@@ -53,8 +56,11 @@ type estadoCopia struct {
 	progreso *ProgresoCopia
 	// fallo es cómo acabó la última ronda, si acabó mal.
 	fallo error
-	// reloj es el de las rondas con la app abierta.
-	reloj *time.Ticker
+	// subidas son las de las rondas que se quedaron en pausa, para decirlas al acabar.
+	subidas int
+	// reloj es el de las rondas con la app abierta; pararCopia lo detiene al cerrar.
+	reloj      *time.Ticker
+	pararCopia chan struct{}
 	// dialogo y texto son el diálogo de la copia, si está abierto, y su línea de estado.
 	dialogo *ui.Dialogo
 	texto   *ui.Parrafo
@@ -80,10 +86,17 @@ func (a *App) iniciarCopia() {
 		return
 	}
 	a.cop.reloj = time.NewTicker(CadaRondaCopia)
+	parar := make(chan struct{})
+	a.cop.pararCopia = parar
 	reloj := a.cop.reloj
 	go func() {
-		for range reloj.C {
-			fyne.Do(a.rondaCopia)
+		for {
+			select {
+			case <-parar:
+				return
+			case <-reloj.C:
+				fyne.Do(a.rondaCopia)
+			}
 		}
 	}()
 	a.rondaCopia()
@@ -97,9 +110,10 @@ func (a *App) avisarCambioCopia() {
 }
 
 // rondaCopia lanza una ronda si toca: encendida, con sesión, con permiso y sin otra en
-// marcha. Corre en el hilo de la interfaz y no bloquea.
+// marcha. Corre en el hilo de la interfaz y no bloquea. Fuera de la pantalla en iOS no
+// toca: AlVolver la lanza.
 func (a *App) rondaCopia() {
-	if !a.CopiaActiva() || a.identidad == "" || a.cop.progreso != nil || a.Copia.EnMarcha() {
+	if !a.CopiaActiva() || a.identidad == "" || a.cop.progreso != nil || a.Copia.EnMarcha() || a.EnPausa() {
 		return
 	}
 	if !a.Galeria.Permiso().Lee() {
@@ -118,7 +132,7 @@ func (a *App) rondaCopia() {
 			return
 		}
 		//nolint:contextcheck // Sólo reconstruye UI; los eventos futuros capturan la vida de cuenta en enSesion.
-		p, err := a.Copia.Ronda(vida, cuenta, d, func(p ProgresoCopia) {
+		p, err := a.Copia.RondaMientras(vida, cuenta, d, a.EnPausa, func(p ProgresoCopia) {
 			if p.Total > 0 {
 				ventana.Progreso("photos-copia", float64(p.Hechas)/float64(p.Total))
 			}
@@ -130,6 +144,10 @@ func (a *App) rondaCopia() {
 			})
 		})
 		ventana.Progreso("photos-copia", -1)
+		if errors.Is(err, ErrCopiaEnPausa) {
+			// Suspendida, iOS cierra antes a la app que más memoria tiene cogida.
+			debug.FreeOSMemory()
+		}
 		//nolint:contextcheck // Sólo reconstruye UI; los eventos futuros capturan la vida de cuenta en enSesion.
 		fyne.Do(func() { a.finRondaCopia(cuenta, p, err) })
 	})
@@ -137,15 +155,20 @@ func (a *App) rondaCopia() {
 
 // finRondaCopia recoge el final de una ronda en el hilo de la interfaz.
 func (a *App) finRondaCopia(cuenta string, p ProgresoCopia, err error) {
-	if a.terminarFondo != nil {
-		a.terminarFondo()
-		a.terminarFondo = nil
-	}
+	a.soltarFondo()
 	if a.identidad != cuenta {
 		a.rondaCopia() // la de otra cuenta, ya cortada: ahora le toca a la nueva
 		return
 	}
 	a.cop.progreso = nil
+	p.Subidas += a.cop.subidas
+	a.cop.subidas = 0
+	if errors.Is(err, ErrCopiaEnPausa) {
+		// Ni aviso ni recargar la galería: no hay nadie mirando. Se dice al acabar.
+		a.cop.fallo, a.cop.subidas = nil, p.Subidas
+		a.rondaCopia() // si ya ha vuelto, sigue ahora; si no, AlVolver
+		return
+	}
 	if errors.Is(err, context.Canceled) || errors.Is(err, ErrCopiaEnMarcha) {
 		err = nil
 	}
@@ -172,6 +195,16 @@ func (a *App) finRondaCopia(cuenta string, p ProgresoCopia, err error) {
 // galería cifrada que se quedó cerrada (sin pedirlo, o sin abrir a tiempo) se lee.
 func (a *App) DriveCifradoAbierto() {
 	a.aperturaCif.abierto()
+	if a.EnPausa() {
+		a.abiertoEnPausa = true
+		return
+	}
+	a.seguirConDriveAbierto()
+}
+
+// seguirConDriveAbierto es lo que se quedó esperando al Drive cifrado. Fuera de la pantalla
+// en iOS (la tarea de refresco también lo abre) se deja para AlVolver.
+func (a *App) seguirConDriveAbierto() {
 	if a.CopiaActiva() && a.identidad != "" &&
 		(errors.Is(a.cop.fallo, ErrDriveCifradoCerrado) || a.Copia.EsperandoBoveda(a.identidad)) {
 		a.cop.fallo = nil
@@ -183,13 +216,27 @@ func (a *App) DriveCifradoAbierto() {
 }
 
 // AlFondoCopia es la app pasando a segundo plano: si hay una ronda a medias, pide al
-// sistema tiempo para acabar la subida en curso (SeguirEnFondo, en iOS). La ronda no se
-// corta: si el sistema suspende la app, sigue al volver.
+// sistema tiempo para acabar la subida en curso (SeguirEnFondo, en iOS), y con PausaEnFondo
+// la ronda se para ahí. Si el sistema suspende la app antes, sigue al volver.
 func (a *App) AlFondoCopia() {
 	if a.cop.progreso != nil && a.SeguirEnFondo != nil && a.terminarFondo == nil {
 		a.terminarFondo = a.SeguirEnFondo("sytue-photos-copia")
 	}
 }
+
+// soltarFondo devuelve el tiempo pedido en AlFondoCopia. También al volver a la app: si a
+// iOS se le acabó, lo que queda aquí ya no vale, y sin soltarlo la siguiente salida no
+// volvía a pedirlo.
+func (a *App) soltarFondo() {
+	if a.terminarFondo != nil {
+		a.terminarFondo()
+		a.terminarFondo = nil
+	}
+}
+
+// EnPausa dice si la app está fuera de la pantalla en un sistema que cierra la que sigue
+// trabajando ahí (PausaEnFondo). Se puede llamar desde cualquier goroutine.
+func (a *App) EnPausa() bool { return a.PausaEnFondo && a.enFondo.Load() }
 
 // pintarCopia repinta lo que enseña la copia: la galería (su línea de estado) y el
 // diálogo, si está abierto.
@@ -346,6 +393,9 @@ type destinoDrive struct {
 	// cifrada es la galería cifrada del Drive privado (ADR 0086), donde se apunta cada
 	// foto que se sube ahí. Se crea con la primera.
 	cifrada *galeriacifrada.Galeria
+	// sinMiniatura dice si ahora no se puede descomprimir la foto para su miniatura (iOS
+	// fuera de la pantalla); nil, siempre se puede.
+	sinMiniatura func() bool
 }
 
 // privado: el Drive es el privado (la bóveda o Matrix), y la galería del servidor no
@@ -372,7 +422,9 @@ func (a *App) destinoSubida(vida context.Context) (*destinoDrive, error) {
 	if err != nil {
 		return nil, err
 	}
-	return nuevoDestinoDrive(drive, a.cli), nil
+	d := nuevoDestinoDrive(drive, a.cli)
+	d.sinMiniatura = a.EnPausa
+	return d, nil
 }
 
 func (d *destinoDrive) carpetaFotos(vida context.Context) (string, error) {
@@ -472,8 +524,12 @@ func (d *destinoDrive) Subir(vida context.Context, ruta, nombre, tipo string) (S
 // indexarCifrada apunta la foto recién subida al Drive privado en el índice de la
 // galería cifrada (fecha EXIF, medidas, miniatura cifrada), leyendo la copia local: el
 // original no vuelve a bajar. Es lo mejor posible: si falla, la foto ya está a salvo y
-// su entrada se reconstruye al leer la galería (aquí o en la web).
+// su entrada se reconstruye al leer la galería (aquí o en la web). Por eso mismo no se
+// hace donde descomprimirla cerraría la app (sinMiniatura).
 func (d *destinoDrive) indexarCifrada(ctx context.Context, ruta string, fichero api.File) {
+	if d.sinMiniatura != nil && d.sinMiniatura() {
+		return
+	}
 	if !strings.HasPrefix(strings.ToLower(fichero.ContentType), "image/") || fichero.SizeBytes > render.MaxOriginal {
 		return
 	}

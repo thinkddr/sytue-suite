@@ -581,6 +581,7 @@ function FilaAviso({
       ) : null}
       {conMenu ? (
         <Dropdown
+          cierraAlElegir
           align="end"
           label={t('inbox.actionsOf', { title: tituloAviso(locale, n) })}
           trigger={(p) => (
@@ -595,30 +596,12 @@ function FilaAviso({
             </span>
           )}
         >
-          {(cerrar) => (
-            <>
-              {n.read ? (
-                <MenuItem
-                  onClick={() => {
-                    cerrar();
-                    void avisos?.desleer(n.id);
-                  }}
-                >
-                  {t('inbox.markUnread')}
-                </MenuItem>
-              ) : null}
-              {silenciableDesdeElAviso(n) ? (
-                <MenuItem
-                  onClick={() => {
-                    cerrar();
-                    alSilenciar(n);
-                  }}
-                >
-                  {t('inbox.muteLikeThis')}
-                </MenuItem>
-              ) : null}
-            </>
-          )}
+          {n.read ? (
+            <MenuItem onClick={() => void avisos?.desleer(n.id)}>{t('inbox.markUnread')}</MenuItem>
+          ) : null}
+          {silenciableDesdeElAviso(n) ? (
+            <MenuItem onClick={() => alSilenciar(n)}>{t('inbox.muteLikeThis')}</MenuItem>
+          ) : null}
         </Dropdown>
       ) : null}
     </li>

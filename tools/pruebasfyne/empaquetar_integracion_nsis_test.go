@@ -18,6 +18,7 @@ import (
 // está, solo se ofrece en «Enviar a» quien recibe ficheros, y al desinstalar no queda nada.
 // VISTO EN ROJO sin los `Delete` y ofreciendo «Enviar a» en todas.
 func TestElInstaladorQuitaLoQuePoneCadaApp(t *testing.T) {
+	t.Parallel()
 	d := empaquetarDirs(t)
 	enviar := map[string]bool{"cmd/drive": true, "cmd/mail": true, "cmd-local/mail": true}
 	apps := empaquetarApps(t)
@@ -60,6 +61,7 @@ func TestElInstaladorQuitaLoQuePoneCadaApp(t *testing.T) {
 
 // Y es NSIS que se compila: una comilla de más no se ve hasta la release.
 func TestLaIntegracionDeWindowsEsNSIS(t *testing.T) {
+	t.Parallel()
 	makensis, err := exec.LookPath("makensis")
 	if err != nil {
 		t.Skip("hace falta makensis")

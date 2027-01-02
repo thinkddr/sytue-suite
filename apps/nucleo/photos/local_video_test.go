@@ -26,7 +26,7 @@ import (
 )
 
 // fototecaConAlmacen es abrirLocal con el almacén a mano (para compactar y mirar sus
-// objetos) y LiberarAlPurgar, como `cmd-local/photos`.
+// objetos) y LiberarAlPurgar, como `local/apps/photos`.
 func fototecaConAlmacen(t *testing.T, dir string) (*almacen.Recursos, *photos.Repository, *api.Photos, func()) {
 	t.Helper()
 	rec, err := almacen.Abrir(context.Background(), dir, "photos", "instalacion-1")
@@ -54,6 +54,7 @@ func fototecaConAlmacen(t *testing.T, dir string) (*almacen.Recursos, *photos.Re
 // sale del póster, tiene su duración, se reconoce por su huella, no se edita, sobrevive a
 // reabrir, se exporta y, borrado para siempre, se va del disco al compactar.
 func TestUnVideoCopiadoEntraEnLaFototeca(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	ctx := t.Context()
 	rec, repo, fachada, cerrar := fototecaConAlmacen(t, dir)
@@ -176,13 +177,30 @@ func TestUnVideoCopiadoEntraEnLaFototeca(t *testing.T) {
 // repetido da n bytes de un patrón sin tenerlos todos en memoria.
 type repetido struct{ quedan int64 }
 
+// patronRepetido almacena 256 repeticiones del ciclo de 251 bytes (64256 B) en orden
+// descendente de `quedan % 251`, para servir bloques enteros con `copy` sin tocar
+// byte a byte 97 MB bajo `-race` manteniendo la misma secuencia exacta y su SHA-256.
+var patronRepetido = func() []byte {
+	const periodo = 251
+	buf := make([]byte, periodo*256)
+	for i := range buf {
+		buf[i] = byte((periodo - (i % periodo)) % periodo)
+	}
+	return buf
+}()
+
 func (r *repetido) Read(p []byte) (int, error) {
 	if r.quedan <= 0 {
 		return 0, io.EOF
 	}
+	const periodo = 251
 	n := min(int64(len(p)), r.quedan)
-	for i := range p[:n] {
-		p[i] = byte((r.quedan - int64(i)) % 251)
+	dst := p[:n]
+	off := int((periodo - (r.quedan % periodo)) % periodo)
+	for len(dst) > 0 {
+		copied := copy(dst, patronRepetido[off:])
+		dst = dst[copied:]
+		off = (off + copied) % periodo
 	}
 	r.quedan -= n
 	return int(n), nil
@@ -191,6 +209,7 @@ func (r *repetido) Read(p []byte) (int, error) {
 // Un vídeo copiado puede pasar de lo que la ingesta sabe derivar de una foto
 // (photorender.MaxOriginal): nunca se descodifica. Una foto así sigue sin entrar.
 func TestUnVideoCopiadoPuedePasarDelTopeDeUnaFoto(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("escribe un vídeo de más de 96 MB")
 	}

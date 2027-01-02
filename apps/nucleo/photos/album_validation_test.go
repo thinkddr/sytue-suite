@@ -49,6 +49,7 @@ func (f *albumValidationCatalog) BinaryInfo(_ context.Context, entry records.Ent
 }
 
 func TestAlbumValidationReusePinsScopeRevisionAndHashAndNeverReplacesSnapshotJSON(t *testing.T) {
+	t.Parallel()
 	r := &Repository{scope: storage.Scope{Tenant: "acme", Subject: "alice", Product: "photos"}}
 	f := &albumValidationCatalog{rows: map[string][]byte{}, blobs: map[string]records.SnapshotRow{}}
 	asset, album := uuid.NewString(), uuid.NewString()

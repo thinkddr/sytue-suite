@@ -15,9 +15,8 @@ import (
 )
 
 // En el teléfono, lo que llega abajo pinta también la barra de inicio, y ningún mando
-// baja con ello: la hoja del armazón, el cajón con su velo y el fondo de una pantalla.
+// baja con ello: el cajón con su velo y el fondo de una pantalla.
 func TestElFondoLlegaAlBordeDeLaPantalla(t *testing.T) {
-	enMarco(t)
 	t.Cleanup(TactilDePrueba(true))
 	t.Cleanup(PieDePrueba(34))
 	fondo := NuevoFondoAlPie("surface")
@@ -39,32 +38,29 @@ func TestElFondoLlegaAlBordeDeLaPantalla(t *testing.T) {
 	r := test.WidgetRenderer(a).(*armazonRenderer)
 	rect := test.WidgetRenderer(fondo).(*lisoRenderer).rect
 	bajo("el fondo de la pantalla", rect, fondo.Position().Y, 852+34)
-	bajo("la hoja", r.marco.hoja, 0, 852+34)
 	bajo("la pantalla", fondo, 0, 852)
 
 	a.AbrirCajon()
 	a.Refresh()
 	bajo("el velo del cajón", r.velo, 0, 852+34)
-	bajo("el fondo del cajón", r.fondoCajon.liso, 0, 852+34)
+	bajo("el fondo del cajón", r.base, 0, 852+34)
 	bajo("el menú", menu, 0, 852)
 	bajo("el borde del cajón", r.bordeCajon, 0, 852+34)
 	a.moverCajonEnVivo() // y mientras se desliza, que es otra colocación
 	bajo("el borde del cajón al deslizarlo", r.bordeCajon, 0, 852+34)
-	bajo("el fondo del cajón al deslizarlo", r.fondoCajon.liso, 0, 852+34)
+	bajo("el fondo del cajón al deslizarlo", r.base, 0, 852+34)
 
-	// En ancho la hoja de Marco se separa del borde: no hay nada que prolongar.
+	// En ancho —una tableta— el contenido también llega abajo, y su fondo con él.
 	a.CerrarCajon()
 	w.Resize(fyne.NewSize(1024, 768))
-	if rect.Size() != fondo.Size() {
-		t.Errorf("en ancho el fondo mide %v y su pantalla %v", rect.Size(), fondo.Size())
+	if quiero := fondo.Size().AddWidthHeight(0, 34); rect.Size() != quiero {
+		t.Errorf("en ancho el fondo mide %v y tiene que cubrir también el pie, %v", rect.Size(), quiero)
 	}
 }
 
-// En Carril el menú de cada app pinta lo suyo y acaba donde sus mandos: hasta el borde
-// baja la base del cajón, del mismo color.
-func TestLaBaseDelCajonDeCarrilLlegaAlBorde(t *testing.T) {
-	tema.ElegirForma("carril")
-	t.Cleanup(tema.FormaDeLosGuardianes)
+// El menú de cada app pinta lo suyo y acaba donde sus mandos: hasta el borde baja la base
+// del cajón, del mismo color.
+func TestLaBaseDelCajonLlegaAlBorde(t *testing.T) {
 	t.Cleanup(TactilDePrueba(true))
 	t.Cleanup(PieDePrueba(34))
 	a := NuevoArmazon(contenidoDePrueba())
@@ -118,5 +114,83 @@ func TestSinTelefonoNoHayPie(t *testing.T) {
 	FondoHastaElPie(r, r, fyne.NewSize(300, 200))
 	if PieSeguro(r) != 0 || r.Size() != fyne.NewSize(300, 200) {
 		t.Errorf("en escritorio el pie es %v y el fondo %v", PieSeguro(r), r.Size())
+	}
+}
+
+// El ancho físico basta para una tarjeta, el útil no. El driver llama a Resize
+// antes de Move, y en un giro de 180° puede cambiar sólo el origen.
+func TestHojaConCamaraLateralYCambioDeOrigen(t *testing.T) {
+	t.Cleanup(TactilDePrueba(true))
+	w := test.NewTempWindow(t, contenidoDePrueba())
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(812, 375))
+	c := &lienzoConAreaSegura{Canvas: w.Canvas(), pos: fyne.NewPos(54, 6), tam: fyne.NewSize(752, 348)}
+	d := NuevoDialogo("Guardar", cuerpoDe(400))
+	d.Mostrar(c)
+	t.Cleanup(d.Cerrar)
+	cp := d.capa
+	for _, pos := range []fyne.Position{c.pos, fyne.NewPos(6, 6), fyne.NewPos(6, 12)} {
+		c.pos = pos
+		cp.Resize(c.tam)
+		cp.Move(pos)
+		if cp.sombra.Objeto().Visible() || !cp.faldon.Visible() || d.Size().Width != c.tam.Width {
+			t.Fatalf("con origen %v se esperaba una hoja de %v sin sombra", pos, c.tam)
+		}
+		if !cp.fondo.Position().Add(pos).IsZero() || cp.fondo.Size() != c.Size() {
+			t.Errorf("el velo no llega al borde tras girar: %v/%v", cp.fondo.Position(), cp.fondo.Size())
+		}
+		if fin := pos.Y + cp.faldon.Position().Y + cp.faldon.Size().Height; fin != c.Size().Height {
+			t.Errorf("la pintura de la hoja termina en %v, pantalla %v", fin, c.Size())
+		}
+	}
+	// iOS ya ha quitado el teclado completo. En Android puede estar descontada
+	// sólo la banda de navegación. La última acción debe acabar en el mismo sitio.
+	for _, alto := range []float32{213, 348} {
+		c.tam.Height = alto
+		cp.Resize(c.tam)
+		d.ponerTeclado(c, 150)
+		if fin := c.pos.Y + d.Position().Y + d.Size().Height; fin != 225 {
+			t.Errorf("con %v útiles la hoja termina en %v, el teclado empieza en 225", alto, fin)
+		}
+	}
+}
+
+func TestPanelesAlCruzarElAnchoDeHoja(t *testing.T) {
+	for _, nombre := range []string{"diálogo", "menú", "paleta"} {
+		t.Run(nombre, func(t *testing.T) {
+			w := test.NewTempWindow(t, contenidoDePrueba())
+			w.SetPadded(false)
+			w.Resize(fyne.NewSize(390, 720))
+			switch nombre {
+			case "diálogo":
+				d := NuevoDialogo("Guardar", cuerpoDe(80))
+				d.Mostrar(w.Canvas())
+				t.Cleanup(d.Cerrar)
+			case "menú":
+				m := NuevoMenu(NuevoElementoMenu("Mail", iconos.Ninguno, nil))
+				m.Mostrar(w.Content())
+				t.Cleanup(m.Cerrar)
+			case "paleta":
+				p := NuevaPaletaDeLaSuite(traductorPrueba(t))
+				p.EnLienzo(w.Canvas())
+				p.Abrir()
+				t.Cleanup(p.Cerrar)
+			}
+			cp := w.Canvas().Overlays().Top().(*capa)
+			foco := w.Canvas().Focused()
+			for _, ancho := range []float32{390, 1024, 767, 768} {
+				w.Resize(fyne.NewSize(ancho, 720))
+				hoja := ancho < Estrecho
+				if cp.faldon.Visible() != hoja || cp.sombra.Objeto().Visible() == hoja {
+					t.Fatalf("ancho %v: faldón y sombra no corresponden al modo", ancho)
+				}
+				if nombre == "menú" && (cp.TapThrough() == hoja || cp.ScrollThrough() == hoja || cp.fondo.Opaco != hoja) {
+					t.Errorf("ancho %v: el velo del menú no cambió con su panel", ancho)
+				}
+				if foco != w.Canvas().Focused() || w.Canvas().Overlays().Top() != cp {
+					t.Errorf("ancho %v: se sustituyó la capa o se perdió el foco", ancho)
+				}
+			}
+		})
 	}
 }

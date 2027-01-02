@@ -261,3 +261,44 @@ func TestLaOpacidadDeUnaPaginaSinRecursos(t *testing.T) {
 		t.Errorf("se pinta %v", c)
 	}
 }
+
+// Quitar el recorte de una forma dentro de grupos transparentes solapados (con opacidad
+// de grupo) no parte el grupo en varios ni cambia el tono de la zona que ya se veía.
+func TestQuitarRecorteEnGruposTransparentesSolapados(t *testing.T) {
+	t.Parallel()
+	// FmInner (grupo transparente con dos formas que se solapan: azul y rojo recortado a x<=100,
+	// más verde encima en x<=100). FmOuter (grupo transparente dibujado con ca=0.5 que llama a FmInner
+	// bajo un recorte de página x<=100).
+	inner := flujoPDF("/Type /XObject /Subtype /Form /BBox [0 0 200 200] /Group << /S /Transparency /I true >>",
+		[]byte("0 0 1 rg 20 20 160 160 re f q 0 0 100 200 re W n 1 0 0 rg 20 20 160 160 re f Q 0 1 0 rg 40 40 50 50 re f"))
+	outer := flujoPDF("/Type /XObject /Subtype /Form /BBox [0 0 100 200] /Group << /S /Transparency /I true >> /Resources << /XObject << /In 5 0 R >> >>",
+		[]byte("/In Do"))
+	d := paginasDe200(t, "/XObject << /Out 6 0 R >> /ExtGState << /Medio << /ca 0.5 >> >>",
+		[]string{"q 0 0 100 200 re W n /Medio gs /Out Do Q"}, inner, outer)
+
+	antes := pintada(t, d, 0)
+	// El objeto 1 es la forma roja recortada dentro de los dos grupos transparentes.
+	os := objetosDe(t, d, 0)
+	if len(os) != 3 {
+		t.Fatalf("esperaba 3 formas, hay %d: %v", len(os), loQueSeVe(os))
+	}
+	despuesDoc := cambiarImagen(t, d, CambioDeObjeto{IDs: []string{os[1].ID}, SinRecorte: true})
+	despues := pintada(t, despuesDoc, 0)
+
+	// En la zona que ya estaba visible y solapada (x < 100), ni un solo punto cambia de tono.
+	distintos := 0
+	for y := 0; y < antes.Rect.Dy(); y++ {
+		for x := 0; x < 190; x++ { // x < 95pt (escala 2 → 190px), lejos del borde del recorte en 100pt
+			if antes.RGBAAt(x, y) != despues.RGBAAt(x, y) {
+				distintos++
+			}
+		}
+	}
+	if distintos != 0 {
+		t.Errorf("cambiaron %d píxeles en la zona solapada (azul+rojo+verde bajo ca=0.5)", distintos)
+	}
+	// La parte destapada de la forma roja (x=140, y=100) se ve roja al 50 %, no azul ni blanca.
+	if c := despues.RGBAAt(280, 200); !cerca([3]uint8{c.R, c.G, c.B}, [3]uint8{255, 127, 127}) {
+		t.Errorf("la zona destapada sale %v y no rosa al 50%%", c)
+	}
+}

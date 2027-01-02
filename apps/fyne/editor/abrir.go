@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -106,6 +107,18 @@ type AbrirArchivo struct {
 	// (`biblioteca.AbrirFichero`). Si devuelve [ErrSeguirImportando], se importa como
 	// siempre. nil, la edición conectada: lo de siempre.
 	AbrirLocal func(ctx context.Context, ap api.Apertura) (api.Document, error)
+
+	sinComentarios sync.Map // los documentos que se han abierto sin los del fichero
+}
+
+// PerdioComentarios dice, una sola vez, si el documento recién importado se quedó sin los
+// comentarios de su fichero porque no se pudieron guardar.
+func (a *AbrirArchivo) PerdioComentarios(id string) bool {
+	if a == nil {
+		return false
+	}
+	_, si := a.sinComentarios.LoadAndDelete(id)
+	return si
 }
 
 // ErrSeguirImportando lo devuelve [AbrirArchivo.AbrirLocal] para un fichero que no sabe
@@ -252,6 +265,9 @@ func (a *AbrirArchivo) importar(ctx context.Context, ap api.Apertura, fuente str
 	if imp.CopiaAparte() {
 		fuente = ""
 	}
+	if fuente != "" {
+		imp = imp.Anclado()
+	}
 	doc, creado, err := a.Svc.CreateDesde(ctx, imp.Kind, imp.Title, fuente)
 	if err != nil {
 		return api.Document{}, err
@@ -268,7 +284,13 @@ func (a *AbrirArchivo) importar(ctx context.Context, ap api.Apertura, fuente str
 		if anclados, errCom = a.Svc.ImportComments(ctx, doc.ID, imp.Comments); errCom != nil {
 			slog.Warn("editor: los comentarios del fichero no se han guardado", "error", errCom)
 			anclados = nil
+			a.sinComentarios.Store(doc.ID, true)
 		}
+	}
+	// Los medios, también antes: el contenido los cita, y una presentación que ha perdido la voz
+	// al abrirla no se distingue de una que no la tenía.
+	if err := a.Svc.SubirMedios(ctx, doc.ID, imp.Media); err != nil {
+		return api.Document{}, err
 	}
 	imp.Content = imp.ContenidoConMarks(anclados)
 	if imp.Content != "" {

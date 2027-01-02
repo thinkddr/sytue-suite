@@ -7,4 +7,4 @@ package escritorio
 
 // Fuera de Android e iOS no hay nada que preparar: macOS pregunta con el primer aviso,
 // y Linux y Windows no preguntan.
-func prepararAvisos(string) error { return nil }
+func prepararAvisos([]Canal) error { return nil }

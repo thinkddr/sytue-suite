@@ -24,6 +24,11 @@ test/e2e/.auth/
 # binario publicado sale marcado `vcs.modified=true` (+dirty) y la marca de Go deja de
 # decir si salió del árbol del tag (FYP-07).
 fyne_metadata_init.go
+# Los catálogos y las letras de los PDF en zip, que hace tools/comprimir-embebidos al
+# empaquetar las apps nativas (etiqueta `comprimido`): copia de la carpeta de al lado.
+/apps/fyne/catalogos/*.zip
+/apps/nucleo/i18n/locales.zip
+/apps/nucleo/pdffuente/datos.zip
 # Binarios compilados de los servicios (un binario por servicio).
 bin/
 # Operational automation is source, not a compiled Go binary directory.

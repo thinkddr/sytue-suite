@@ -22,6 +22,7 @@ import (
 // tres formas en que Entra y Okta desaprovisionan: DELETE, y PATCH o PUT con
 // active=false.
 func TestSCIMDesaprovisionarConRoomsCaidoDiceLaCausa(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	// Con el guardián, la compensación del intento fallido va al outbox.
 	if err := events.Migrate(l.dbOwnerDSN); err != nil {

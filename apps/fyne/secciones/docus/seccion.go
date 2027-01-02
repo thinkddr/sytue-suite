@@ -18,26 +18,35 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"sync"
 
 	"fyne.io/fyne/v2"
 
+	"git.sytue.eu/sytue/one/apps/fyne/anfitrion"
 	"git.sytue.eu/sytue/one/apps/fyne/catalogos"
 	"git.sytue.eu/sytue/one/apps/fyne/cifrado"
 	"git.sytue.eu/sytue/one/apps/fyne/conjunto"
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
 	"git.sytue.eu/sytue/one/apps/fyne/editor/docus"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
+	enlocal "git.sytue.eu/sytue/one/apps/fyne/local/apps/docus"
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/fyne/soltar"
+	"git.sytue.eu/sytue/one/apps/fyne/subida"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/biblioteca"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/subir"
 	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
 	"git.sytue.eu/sytue/one/apps/nucleo/office"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/guardardrive"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
+
+func init() { catalogos.Registrar("docs", catalogos.Docs) }
 
 // Seccion es Sytue Docus.
 var Seccion = conjunto.Seccion{
@@ -54,10 +63,13 @@ var Seccion = conjunto.Seccion{
 		// vuelve a publicar tras cada escritura del cliente de arriba (ClienteConAviso).
 		s.PublicadorWidget(s.FuenteWidget(t))
 	},
-	Montar: montar,
+	Montar:    montar,
+	SinCuenta: enlocal.Ejecutar,
 }
 
 // montar es el `main` de Sytue Docus entre la ventana y la barra.
+//
+//nolint:gocognit,gocyclo // Es el cuerpo de cmd/docus/main.go, que el lint exime (cmd/.*/main.go): su complejidad es de enumeración de receptores y partirlo repartiría el orden de arranque.
 func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	s, a, w, tr := c.Suite, c.App, c.Ventana, c.Traductor
 	// Las macros grabadas son de quien ha entrado, como en la web (una clave por `sub`).
@@ -72,12 +84,13 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	docs := api.NewPrivateDocs()
 	d := docus.NuevaApp(tr.T, tr.Locale(), docs)
 	setDocsClient := func(client *api.Docs) {
-		if client == nil {
-			client = api.NewPrivateDocs()
+		svc := client
+		if svc == nil {
+			svc = api.NewPrivateDocs()
 		}
-		d.Svc = client
+		d.Svc = svc
 		if p := d.Portada(); p != nil {
-			p.Svc = client
+			p.Svc = svc
 		}
 		if d.AbrirArchivo != nil {
 			d.AbrirArchivo.Svc = client
@@ -93,6 +106,14 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	d.EnlaceDoc = func(id string) string { return api.AppURL(s.Apex(), "docs", org(), "edit?id="+url.QueryEscape(id)) }
 	d.EnlacePublico = func(token string) string { return api.AppURL(s.Apex(), "docs", "", "s/"+url.PathEscape(token)) }
 	d.Directorio = api.NewDirectorio(s.URL("id"), s.Sesion, nil)
+	// Las conexiones de la organización, para insertar un informe de Power BI.
+	d.Integraciones = api.NewIntegraciones(s.URL("integrations"), s.Sesion, nil)
+	// «Llamar desde el documento», en la ventana de Rooms de la web: el título va a Rooms, así que solo
+	// con los documentos del servicio (los que tienen Destinos), no con la bóveda ni en local.
+	llamadas := &editor.Llamadas{
+		Rooms:   api.NewRooms(s.URL("rooms"), s.Sesion, nil),
+		Ventana: func(q string) string { return api.AppURL(s.Apex(), "rooms", "", "pip?"+q) },
+	}
 	// El título es el NOMBRE del producto (FyneApp.toml, c.Nombre), y con un documento
 	// abierto su título, como Calcus y Diapos. Antes decía «Edit — Sytue Docus» también en
 	// la portada.
@@ -112,18 +133,55 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			}
 		}()
 	}
+	var (
+		montadoMu     sync.Mutex
+		montado       bool
+		montadoCh     = make(chan struct{})
+		cerradoCh     = make(chan struct{})
+		pendienteID   string
+		pendienteCrea bool
+	)
 	// mount monta la vista sobre la cuenta que toque: la API del servicio, como la web,
 	// o los datos ya migrados a Matrix (ADR 0086, «clientes nativos»).
 	// Con la API del servicio, «Guardar en Drive» tiene sus dos Drive; con los datos en
 	// Matrix no hay servicio al que anclar y la entrada no sale.
-	mount := func(_ cifrado.Cuenta, facade *api.Docs, destinos *guardardrive.Destinos) cifrado.ApplicationView {
-		d.Drive = destinos
+	mount := func(cuenta cifrado.Cuenta, facade *api.Docs, destinos *guardardrive.Destinos) cifrado.ApplicationView {
+		d.Drive, d.Llamadas = destinos, llamadas.Si(destinos != nil)
 		setDocsClient(facade)
 		d.Arrancar()
+		montadoMu.Lock()
+		montado = true
+		select {
+		case <-montadoCh:
+		default:
+			close(montadoCh)
+		}
+		idPendiente, crearPendiente := pendienteID, pendienteCrea
+		pendienteID, pendienteCrea = "", false
+		montadoMu.Unlock()
+		if crearPendiente {
+			d.Portada().PreguntarCrear(w.Canvas())
+		} else if idPendiente != "" {
+			d.AbrirID(idPendiente, "")
+		}
+		// Lo que se guardó en este equipo sin cuenta, para quien quiera tenerlo también en ella.
+		subida.Ofrecer(subida.Oferta{
+			App: a, Ventana: w, Idioma: tr.Locale(), Producto: "docs", Vida: cuenta.Context(), Alcance: cuenta.PrivateStorageScope(),
+			AlFrente: c.Activa,
+			Abrir: func(ctx context.Context, e *espacio.Espacio) (*subir.Lote, error) {
+				return subir.Documentos(ctx, e, "docs", facade)
+			},
+			AlCopiar: d.Portada().Cargar,
+		})
 		return cifrado.ApplicationView{
 			Object: driveBoveda.Envolver(d.Objeto()),
 			Detach: func() {
-				d.Drive = nil
+				montadoMu.Lock()
+				montado = false
+				montadoCh = make(chan struct{})
+				montadoMu.Unlock()
+				d.Desconectar()
+				d.Drive, d.Llamadas = nil, nil
 				setDocsClient(nil)
 			},
 		}
@@ -160,29 +218,51 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		API: func(cuenta cifrado.Cuenta) (cifrado.ApplicationView, error) {
 			return mount(cuenta, api.NewDocs(s.URL("docs"), cuenta.HTTP(), s.ClienteConAviso(nil)), driveBoveda.Destinos(cuenta)), nil
 		},
+		// D5: modo local para abrir ficheros del equipo sin sesión o con la fuente retenida.
+		Local:          func() (cifrado.ApplicationView, error) { return vistaLocalDocus(d, setDocsClient), nil },
+		LocalSinSesion: true,
+		EtiquetaLocal:  tr.T("list.new.open", nil),
 	})
+	if err != nil {
+		return nil, err
+	}
 
 	// `sytue-docs:/docus/edit?id=…` es el documento del servicio, el mismo que abre la web:
 	// llega de «Abrir en la aplicación» del editor web, de la búsqueda y de los avisos.
 	// Se lee y se guarda allí. Es ruta PROPIA: no es la página «no encontrada».
-	s.RutaPropiaDe(c.Producto, func(u *url.URL) bool { return api.IDDeEdicion("docs", u) != "" })
+	s.RutaPropiaDe(c.Producto, func(u *url.URL) bool {
+		return api.IDDeEdicion("docs", u) != "" || api.LeerAccion("docs", u) == "create"
+	})
 	s.AlAbrirURLDe(c.Producto, func(u *url.URL) {
 		// «Nuevo documento» del widget nativo (ADR 0078): la pregunta antes de crear, que espera a que
 		// la portada tenga su lista (editor.Portada.PreguntarCrear).
 		if api.LeerAccion("docs", u) == "create" {
+			montadoMu.Lock()
+			if !montado && s.Estado().Dentro() {
+				pendienteCrea = true
+				montadoMu.Unlock()
+				return
+			}
+			montadoMu.Unlock()
 			fyne.Do(func() { d.Portada().PreguntarCrear(w.Canvas()) })
 			return
 		}
 		if id := api.IDDeEdicion("docs", u); id != "" {
+			montadoMu.Lock()
+			if !montado && s.Estado().Dentro() {
+				pendienteID = id
+				montadoMu.Unlock()
+				return
+			}
+			montadoMu.Unlock()
 			go fyne.Do(func() { d.AbrirID(id, "") }) // puede llegar antes de arrancar el bucle
 		}
 	})
 
-	// La conversión en SOLO LECTURA, de reserva: sin sesión o sin permiso para crear, un
-	// documento se enseña así. Si algo falla —sin fichero, un formato que no es de texto—
-	// la sesión lo manda a la misma página en la web.
+	// La conversión en SOLO LECTURA, de reserva: sin sesión o con la fuente retenida,
+	// un fichero del disco se convierte en el dispositivo (biblioteca.Importar) sin red.
 	cargar := func(ctx context.Context, ap api.Apertura) error {
-		imp, err := s.Importar(ctx, ap)
+		imp, err := importarAperturaDocus(ctx, s, ap)
 		if err != nil {
 			return err
 		}
@@ -190,6 +270,7 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			return fmt.Errorf("docus: %q no es un documento de texto (%s)", imp.Title, imp.Kind)
 		}
 		fyne.Do(func() {
+			private.AbrirLocal()
 			d.AbrirConvertido(imp.Title, imp.Content)
 			w.SetTitle(imp.Title)
 		})
@@ -204,7 +285,7 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		Importar: s.Importar,
 		// Un documento nuevo con lo convertido: con los comentarios del fichero.
 		ImportarGuardando: s.ImportarGuardando,
-		Svc:               docs,
+		Svc:               nil,
 		AbrirID:           d.AbrirID,
 		Cargar:            cargar,
 		Fuera:             ficheros.Abrir,
@@ -219,14 +300,27 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	// ventana, abierto con «Abrir con» o en los argumentos se abre EDITABLE, como en la
 	// web: el de Drive, en el documento anclado a ese fichero; el de la máquina, en un
 	// documento nuevo. Si no se puede abrir, se dice.
-	s.AlAbrirFicheroDe(c.Producto, d.AbrirArchivo.AbrirApertura)
+	s.AlAbrirFicheroDe(c.Producto, func(ctx context.Context, ap api.Apertura) error {
+		if ap.Local == "" && s.Estado().Dentro() {
+			montadoMu.Lock()
+			listo, ch := montado, montadoCh
+			montadoMu.Unlock()
+			if !listo {
+				select {
+				case <-ch:
+				case <-cerradoCh:
+					return context.Canceled
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			}
+		}
+		return d.AbrirArchivo.AbrirApertura(ctx, ap)
+	})
 	s.AceptarFicheros(w, tr.T("import.error.title", nil), tr.T("open.error.description", nil))
 	// Y el texto o el enlace soltado sobre la página entra donde cae, como en la web.
 	soltar.AlSoltar(w, func(x soltar.Soltado) { d.Soltar(x.ComoTexto(), x.Posicion) })
 
-	if err != nil {
-		return nil, err
-	}
 	return &conjunto.Montada{
 		Objeto: private.Objeto(),
 		// Docus sirve sin sesión (abre ficheros del equipo) y lo dice su portada, que
@@ -237,8 +331,44 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		// Lo último que se ha escrito se guarda antes de cerrar.
 		AntesDeCerrar: func() bool { return d.AntesDeCerrar(c.Cerrar) },
 		Cerrar: func() {
+			montadoMu.Lock()
+			select {
+			case <-cerradoCh:
+			default:
+				close(cerradoCh)
+			}
+			montadoMu.Unlock()
+			d.Desconectar()
 			private.Close()
 			driveBoveda.Close()
 		},
 	}, nil
+}
+
+func vistaLocalDocus(d *docus.App, setDocsClient func(*api.Docs)) cifrado.ApplicationView {
+	d.Drive, d.Llamadas = nil, nil
+	setDocsClient(nil)
+	if p := d.Portada(); p != nil {
+		p.Estado = editor.SinSesion
+		p.Repintar()
+	}
+	return cifrado.ApplicationView{
+		Object: d.Objeto(),
+		Detach: func() {
+			docus.CallarVoz()
+			d.Drive, d.Llamadas = nil, nil
+			setDocsClient(nil)
+		},
+	}
+}
+
+func importarAperturaDocus(ctx context.Context, s *sesion.Suite, ap api.Apertura) (api.Importado, error) {
+	if ap.Local != "" {
+		nombre, datos, err := anfitrion.LeerLocal(ap.Local)
+		if err != nil {
+			return api.Importado{}, err
+		}
+		return biblioteca.Importar(nombre, datos, false)
+	}
+	return s.Importar(ctx, ap)
 }

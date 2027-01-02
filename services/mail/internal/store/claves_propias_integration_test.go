@@ -71,6 +71,7 @@ func clavePropiaRetenida(ctx context.Context, t *testing.T, st *store.Store, adm
 // Mientras la captura de ana la retiene, la clave se queda anotada y no se borra;
 // al suprimir a ana, la pasada siguiente la pasa a la cola y la borra.
 func TestLaClavePropiaQueLaCapturaReteniaSeBorraAlIrseLaCaptura(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	admin := h.PoolSinRLS(t)
@@ -98,6 +99,7 @@ func TestLaClavePropiaQueLaCapturaReteniaSeBorraAlIrseLaCaptura(t *testing.T) {
 // Sin la captura pero con una retención legal sobre ana, la clave espera en la cola;
 // al levantarla, se borra.
 func TestLaClavePropiaEsperaALaRetencionLegalDeSuCuenta(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	admin := h.PoolSinRLS(t)
@@ -132,6 +134,7 @@ func TestLaClavePropiaEsperaALaRetencionLegalDeSuCuenta(t *testing.T) {
 // destino, y el slug anotado ya no tiene ninguna. Mientras la organización está a
 // mitad de una fusión, también espera. Al levantar la retención, se borra.
 func TestLaClavePropiaEsperaALaRetencionDeLaOrganizacionQueAbsorbioLaSuya(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	admin := h.PoolSinRLS(t)
@@ -199,6 +202,7 @@ func TestLaClavePropiaEsperaALaRetencionDeLaOrganizacionQueAbsorbioLaSuya(t *tes
 // Si un mensaje de otra organización usa la clave (lo que pudo dejar una fusión),
 // no se borra: sale de la cola sin tocar el almacén.
 func TestLaClavePropiaQueUsaOtraOrganizacionNoSeBorra(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	admin := h.PoolSinRLS(t)
@@ -221,6 +225,7 @@ func TestLaClavePropiaQueUsaOtraOrganizacionNoSeBorra(t *testing.T) {
 // La bajada de la 0050 se niega con una clave propia anotada: deshacerla la
 // perdería, y su objeto se quedaría en el almacén para siempre.
 func TestLaBajadaDeLa0050SeNiegaConClavesPropiasPendientes(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	admin := h.PoolSinRLS(t)
 	ctx := tenantCtx("acme")

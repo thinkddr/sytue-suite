@@ -144,6 +144,11 @@ func (p *Pestanas) CreateRenderer() fyne.WidgetRenderer {
 	return r
 }
 
+// FondoPie es el de las pestañas, que cierran la hoja por abajo (editor.LienzoConPie).
+func (c *Lienzo) FondoPie() color.NRGBA {
+	return tema.Color("bg-subtle", tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
+}
+
 type pestanasRenderer struct {
 	p            *Pestanas
 	fondo, linea *canvas.Rectangle

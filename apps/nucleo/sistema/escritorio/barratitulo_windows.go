@@ -73,3 +73,5 @@ func alternarMaximizarVentana(hwnd uintptr) {
 	}
 	_, _, _ = procShowWindow.Call(hwnd, cmd)
 }
+
+func zoomAlDobleClic(uintptr) {}

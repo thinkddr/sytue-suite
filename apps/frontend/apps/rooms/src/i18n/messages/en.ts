@@ -23,10 +23,26 @@ import type { MessageEntry } from '@sytue/i18n';
 
 export const en = {
   'matrix.notYetEncrypted': 'Not available yet in end-to-end encrypted conversations.',
-  'external.title': 'External channels',
+  'external.title': 'Connected apps',
   'external.body':
-    'Read and reply in Slack, Teams and Google Chat. The provider processes these messages; they do not use Rooms E2E encryption.',
+    'Read and reply in Slack, Zoom, Teams and Google Chat. The provider processes these messages; they do not use Rooms E2E encryption.',
+  'external.linked': 'Account linked',
+  'external.chatUnavailable':
+    'Conversations couldn’t load. Check that your account has access to {provider} or add another account.',
   'external.addAccount': 'Add account',
+  'external.readChannels': 'Allow channel reading',
+  'external.allChannels': 'All channels',
+  'external.zoom.assistance': 'Help and support',
+  'external.zoom.help': 'Zoom in Rooms',
+  'external.zoom.start':
+    'You need a Zoom account. In Connected apps, choose Zoom under Direct messages or Video meetings. Sign in and allow Sytue One to connect.',
+  'external.zoom.use':
+    'Open a contact or channel to send a message or attach files. Rooms shows recent chats from the last 28 days. Zoom handles the messages and files.',
+  'external.zoom.support':
+    'Tell us which step failed and what device you used. Leave out passwords and private messages.',
+  'external.zoom.body':
+    'Create a meeting with your Zoom account. Choose whom to invite once the link is ready.',
+  'external.zoom.unknown': 'The meeting may have been created. Check Zoom before creating another.',
   'external.unavailable': 'Connecting to {provider} has not been configured yet.',
   'external.open': 'Open conversation',
   'external.protection': '{provider} · no Rooms E2E encryption',

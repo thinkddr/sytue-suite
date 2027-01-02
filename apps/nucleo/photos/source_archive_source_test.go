@@ -68,6 +68,7 @@ func archiveBackendFor(t *testing.T, header sourceArchiveHeader) *archiveBackend
 }
 
 func TestSourceArchiveSourcePagesExactBackendAcrossIndexBoundaries(t *testing.T) {
+	t.Parallel()
 	store, crypto, header := sourceArchiveCacheFixture(t)
 	archive, err := store.openArchive(t.Context(), crypto.ref, false)
 	if err != nil {
@@ -100,6 +101,7 @@ func TestSourceArchiveSourcePagesExactBackendAcrossIndexBoundaries(t *testing.T)
 }
 
 func TestSourceArchiveBackendReaderKeepsLeaseUntilClose(t *testing.T) {
+	t.Parallel()
 	store, crypto, header := sourceArchiveCacheFixture(t)
 	archive, err := store.openArchive(t.Context(), crypto.ref, false)
 	if err != nil {
@@ -158,6 +160,7 @@ func (a *archivePinAuthority) Write(ctx context.Context, scope storage.Scope, pi
 }
 
 func TestSourceArchiveMergesOriginalsAndBackendAcrossBoundedPages(t *testing.T) {
+	t.Parallel()
 	store, crypto, header := sourceArchiveCacheFixture(t)
 	authority := new(archivePinAuthority)
 	store.cfg.Originals = authority

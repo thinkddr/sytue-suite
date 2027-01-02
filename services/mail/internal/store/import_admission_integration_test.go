@@ -51,6 +51,7 @@ func (o *importCipherObjects) Get(_ context.Context, _ tenancy.Tenant, key strin
 // cadena (no llama a la admisión en claro) y lo que espera en la cola, más lo
 // nuevo, no pasa de la cuota de la cuenta.
 func TestImportarALaBovedaUsaUnBuzonDeSistemaYRespetaLaCuota(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx, cancel := context.WithTimeout(tenantCtx("acme"), 15*time.Second)
 	defer cancel()
@@ -115,6 +116,7 @@ func TestImportarALaBovedaUsaUnBuzonDeSistemaYRespetaLaCuota(t *testing.T) {
 // Con el buzón en claro, la admisión de la importación elige y crea la carpeta en
 // la MISMA transacción que guarda el mensaje.
 func TestImportarEnClaroCreaLaCarpetaEnLaAdmision(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx, cancel := context.WithTimeout(tenantCtx("acme"), 15*time.Second)
 	defer cancel()

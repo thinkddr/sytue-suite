@@ -75,28 +75,23 @@ type Compartidos struct {
 	AlIr    func(Seccion)
 }
 
-// PantallaCompartidos es la lista: la nav, el título y las tarjetas.
+// PantallaCompartidos es la lista de tarjetas.
 func PantallaCompartidos(v Vista, d Compartidos) *fyne.Container {
-	bloques := []ui.Bloque{
-		{Obj: Nav(v, SecCompartidos, d.AlIr), Margen: SeparacionBloque},
-		{Obj: ParrafoEn(v.Traduce("sharedWithMe.title"), tema.TextoLG, ui.SemiNegrita, "text", v.Variante), Margen: SeparacionBloque},
-	}
+	cab := cabeceraDe(v, SecCompartidos)
 	if cuerpo := CuerpoConEsqueleto(v, EstadoVacio(v, "sharedWithMe.empty", "", nil), func() *ui.BloquesEsqueleto {
 		return EsqueletoAlbumes(v, TarjetasEsqueleto, 0)
 	}); cuerpo != nil {
-		bloques = append(bloques, ui.Bloque{Obj: cuerpo})
-		return Envolver(v, false, ui.PilaBloques(bloques...))
+		return conCabecera(v, false, cab, ui.Bloque{Obj: cuerpo})
 	}
 	tarjetas := make([]fyne.CanvasObject, len(d.Lista))
 	for i, a := range d.Lista {
 		tarjetas[i] = TarjetaCompartida(v, a, porDe(v, d.Nombres[a.Por]), d.AlAbrir)
 	}
 	r := rejillaDeAlbumes(v.Ventana, HuecoCompartidos)
-	bloques = append(bloques, ui.Bloque{
+	return conCabecera(v, false, cab, ui.Bloque{
 		Obj:  container.New(r, tarjetas...),
 		Alto: func(ancho float32) float32 { return r.MinSizeCon(tarjetas, ancho).Height },
 	})
-	return Envolver(v, false, ui.PilaBloques(bloques...))
 }
 
 // porDe es «Compartido por …», con «alguien de tu organización» si no se sabe quién.
@@ -145,35 +140,24 @@ type CompartidoAbierto struct {
 	AlRenombrar func()
 }
 
-// PantallaCompartido es la cabecera —la vuelta, el título, el recuento, quién y «Solo
-// lectura», en el `flex flex-wrap items-center gap-2` de la web— y las mismas filas
-// justificadas que la galería.
+// PantallaCompartido es la cabecera —la vuelta, el título, el recuento, quién y si es de
+// solo lectura— y las mismas filas justificadas que la galería.
 func PantallaCompartido(v Vista, d CompartidoAbierto) *fyne.Container {
-	piezas := []fyne.CanvasObject{
-		botonVolver(v, "sharedWithMe.title", d.AlVolver),
-		textoTruncable(v, d.Titulo, tema.TextoLG, ui.SemiNegrita, "text"),
-	}
-	alFinal := len(piezas)
+	detalle, acciones := "", []fyne.CanvasObject(nil)
 	if d.Fotos != nil {
+		detalle = Recuento(v, "gallery.photoCount", len(d.Fotos)) + " · " + d.Por
 		insignia := "sharedWithMe.readOnly"
 		if d.Editable {
 			insignia = "sharePeople.write"
 		}
-		piezas = append(piezas,
-			ParrafoEn(Recuento(v, "gallery.photoCount", len(d.Fotos)), tema.TextoSM, ui.Normal, "text-muted", v.Variante),
-			textoTruncable(v, d.Por, tema.TextoSM, ui.Normal, "text-muted"),
-			ui.NuevaInsignia(v.Traduce(insignia), ui.InsigniaNeutra))
-		alFinal = len(piezas)
+		acciones = append(acciones, ui.NuevaInsignia(v.Traduce(insignia), ui.InsigniaNeutra))
 		if d.Editable {
-			piezas = append(piezas, ui.NuevoBoton(v.Traduce("sharedAlbum.rename"), d.AlRenombrar).
+			acciones = append(acciones, ui.NuevoBoton(v.Traduce("sharedAlbum.rename"), d.AlRenombrar).
 				Con(ui.Fantasma, ui.TallaSM).ConIcono(iconos.Lapiz, 0))
 		}
 	}
-	cabecera := container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: alFinal, Partir: true, SaltoFila: tema.Espacio(2)}, piezas...)
-	bloques := []ui.Bloque{
-		{Obj: Nav(v, SecCompartidos, d.AlIr), Margen: SeparacionBloque},
-		{Obj: cabecera, Margen: SeparacionBloque},
-	}
+	cab := cabeceraConVuelta(v, "sharedWithMe.title", d.AlVolver, d.Titulo, detalle, acciones...)
+	var bloques []ui.Bloque
 	if d.Editable && d.Fotos != nil {
 		pista := v.Traduce("sharedAlbum.addHint", i18n.Vars{"name": d.Duenya, "action": v.Traduce("albums.addTo")})
 		bloques = append(bloques, bloqueLargo(ui.NuevoParrafo(pista, tema.TextoSM, ui.Normal, "text-muted", v.Variante), SeparacionBloque))
@@ -184,7 +168,7 @@ func PantallaCompartido(v Vista, d CompartidoAbierto) *fyne.Container {
 	if cuerpo := CuerpoConEsqueleto(v, EstadoVacio(v, "album.empty", "",
 		ui.NuevoBoton(v.Traduce("sharedWithMe.title"), d.AlVolver).Con(ui.Secundario, ui.TallaSM)), esqueletoDeFilas(v)); cuerpo != nil {
 		bloques = append(bloques, ui.Bloque{Obj: cuerpo})
-		return Envolver(v, false, ui.PilaBloques(bloques...))
+		return conCabecera(v, false, cab, bloques...)
 	}
 	hijos := make([]fyne.CanvasObject, len(d.Fotos))
 	for i, f := range d.Fotos {
@@ -196,7 +180,7 @@ func PantallaCompartido(v Vista, d CompartidoAbierto) *fyne.Container {
 		hijos[i] = m
 	}
 	bloques = append(bloques, ui.Bloque{Obj: container.New(filasDe(v, d.Fotos), hijos...)})
-	return Envolver(v, false, ui.PilaBloques(bloques...))
+	return conCabecera(v, false, cab, bloques...)
 }
 
 // ---- En marcha ----

@@ -142,8 +142,9 @@ type fuenteAmpliada struct {
 
 // destinoFuente es la fuente nueva a la que apunta un nombre de recurso.
 type destinoFuente struct {
-	reserva  int // estilo de la sustitución; solo vale si ampliada es nil
+	reserva  int // estilo de la sustitución; solo vale si ampliada y origen son nil
 	ampliada *fuenteAmpliada
+	origen   pdfObj // fuente copiada de otra página (en una cadena entre páginas)
 }
 
 // contextoFuente es lo que un fragmento necesita para cambiar de fuente a mitad
@@ -155,6 +156,7 @@ type contextoFuente struct {
 	recursos pdfDict
 	pagina   int
 	usos     map[pdfName]destinoFuente
+	copias   map[*fuentePDF]pdfName // fuentes traídas de otra página, ya nombradas
 	// formas son los glifos de cada letra árabe en cada forma que pinta la
 	// página; nil si ningún texto nuevo lleva árabe.
 	formas *aprendizArabe

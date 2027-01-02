@@ -266,7 +266,7 @@ func TestLaPaginaDeIndiceSeLee(t *testing.T) {
 		if !slices.IsSorted(claves) {
 			t.Errorf("el /ParentTree no va en orden: %v", claves)
 		}
-		if hay := comoSeRefluye(t, d, tras); !strings.HasPrefix(hay, "TOC(P") || !strings.Contains(hay, "TOCI") {
+		if hay := comoSeRefluye(t, d, tras); !strings.HasPrefix(hay, "TOC(Caption") || !strings.Contains(hay, "TOCI") {
 			t.Errorf("se lee %s", hay)
 		}
 		// Al ponerla al día no quedan las etiquetas de la de antes.

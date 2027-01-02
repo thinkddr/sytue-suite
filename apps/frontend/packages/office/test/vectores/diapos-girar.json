@@ -1,0 +1,103 @@
+{
+  "nota": "Redimensionar una caja girada de Diapos en un escenario de 960 x 540: arrastrando su esquina (px) y con Mayus + flecha (% del escenario). La esquina opuesta no se mueve. Lo comprueban test/slides-girar.test.ts y apps/fyne/diapos/girar_test.go, con 0,01 de margen.",
+  "arrastres": [
+    {
+      "caja": {
+        "x": 10,
+        "y": 20,
+        "w": 30,
+        "h": 40,
+        "rot": 90
+      },
+      "arrastre": [0, 96],
+      "queda": {
+        "x": 5.0,
+        "y": 28.89,
+        "w": 40.0,
+        "h": 40.0
+      }
+    },
+    {
+      "caja": {
+        "x": 10,
+        "y": 20,
+        "w": 30,
+        "h": 40,
+        "rot": 30
+      },
+      "arrastre": [48, 54],
+      "queda": {
+        "x": 8.93,
+        "y": 22.89,
+        "w": 37.14,
+        "h": 44.22
+      }
+    },
+    {
+      "caja": {
+        "x": 40,
+        "y": 40,
+        "w": 20,
+        "h": 10,
+        "rot": 315
+      },
+      "arrastre": [-2000, 0],
+      "queda": {
+        "x": 41.15,
+        "y": 50.94,
+        "w": 4.0,
+        "h": 4.0
+      }
+    },
+    {
+      "caja": {
+        "x": 5,
+        "y": 5,
+        "w": 25,
+        "h": 50,
+        "rot": 180
+      },
+      "arrastre": [-96, -27],
+      "queda": {
+        "x": -5.0,
+        "y": 0.0,
+        "w": 35.0,
+        "h": 55.0
+      }
+    }
+  ],
+  "teclas": [
+    {
+      "caja": {
+        "x": 10,
+        "y": 20,
+        "w": 30,
+        "h": 40,
+        "rot": 90
+      },
+      "crece": [1, 0],
+      "queda": {
+        "x": 9.5,
+        "y": 20.89,
+        "w": 31.0,
+        "h": 40.0
+      }
+    },
+    {
+      "caja": {
+        "x": 10,
+        "y": 20,
+        "w": 30,
+        "h": 40,
+        "rot": 45
+      },
+      "crece": [0, -1],
+      "queda": {
+        "x": 10.2,
+        "y": 20.15,
+        "w": 30.0,
+        "h": 39.0
+      }
+    }
+  ]
+}

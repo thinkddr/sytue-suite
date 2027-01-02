@@ -56,6 +56,9 @@ type fuenteDeXlsx struct {
 	U      *struct {
 		Val string `xml:"val,attr"`
 	} `xml:"u"`
+	VertAlign struct {
+		Val string `xml:"val,attr"`
+	} `xml:"vertAlign"`
 	Sz struct {
 		Val string `xml:"val,attr"`
 	} `xml:"sz"`
@@ -86,6 +89,7 @@ type xlsxEstilos struct {
 	dxfFill, dxfTinta []string
 	tema              []string
 	indices           []string
+	base              fuenteDeXlsx // la letra de serie del libro
 	// desde1904: el libro cuenta los días desde 1904, como los de Excel para Mac de antes.
 	desde1904 bool
 }
@@ -348,7 +352,7 @@ func parseXlsxStyles(data, tema []byte) *xlsxEstilos {
 	if len(st.Fuentes) > 0 {
 		base = st.Fuentes[0]
 	}
-	tamBase := tamanoFuente(base)
+	e.base = base
 	for i, xf := range st.Xfs {
 		if i >= maxEstilosHoja {
 			break
@@ -356,20 +360,7 @@ func parseXlsxStyles(data, tema []byte) *xlsxEstilos {
 		x := xlsxXf{num: numFmtSpecFor(xf.NumFmtID, custom[xf.NumFmtID])}
 		if n, err := strconv.Atoi(xf.FontID); err == nil && n > 0 && n < len(st.Fuentes) {
 			f := st.Fuentes[n]
-			x.negrita, x.cursiva = activo(f.B), activo(f.I)
-			x.estilo.S = activo(f.Strike)
-			x.estilo.U = f.U != nil && f.U.Val != "none"
-			if t := tamanoFuente(f); t != 0 && t != tamBase {
-				x.estilo.Size = min(96, max(6, t))
-			}
-			for _, fam := range fuentesDelEditor {
-				if strings.EqualFold(f.Name.Val, fam) && !strings.EqualFold(f.Name.Val, base.Name.Val) {
-					x.estilo.Font = fam
-				}
-			}
-			if c := e.resolver(f.Color); c != "" && c != "#000000" {
-				x.estilo.Color = c
-			}
+			x.negrita, x.cursiva, x.estilo = e.letra(f)
 		}
 		if n, err := strconv.Atoi(xf.FillID); err == nil && n >= 0 && n < len(st.Rellenos) {
 			x.estilo.Fill = e.relleno(st.Rellenos[n].P, st.Rellenos[n].G)
@@ -445,6 +436,41 @@ func (e *xlsxEstilos) borde(t, r, b, l ladoXlsx) cellBorder {
 	return bd
 }
 
+// letra es lo que el editor guarda de una fuente: la negrita y la cursiva, que van en el HTML de la
+// celda, y el resto, sin lo que es de serie en el libro.
+func (e *xlsxEstilos) letra(f fuenteDeXlsx) (negrita, cursiva bool, st cellStyle) {
+	st.S, st.U = activo(f.Strike), f.U != nil && f.U.Val != "none"
+	if st.U && slices.Contains(subrayadosDeCelda, f.U.Val) {
+		st.UL = f.U.Val
+	}
+	st.Sup, st.Sub = f.VertAlign.Val == "superscript", f.VertAlign.Val == "subscript"
+	var base fuenteDeXlsx
+	if e != nil {
+		base = e.base
+	}
+	if t := tamanoFuente(f); t != 0 && t != tamanoFuente(base) {
+		st.Size = tamanoDeCelda(float64(t))
+	}
+	if !strings.EqualFold(f.Name.Val, base.Name.Val) {
+		st.Font = fuenteDelEditor(f.Name.Val)
+	}
+	if c := e.resolver(f.Color); c != "#000000" {
+		st.Color = c
+	}
+	return activo(f.B), activo(f.I), st
+}
+
+// tamBase es el cuerpo de serie del libro.
+func (e *xlsxEstilos) tamBase() float64 {
+	if e == nil {
+		return tamSerieXlsx
+	}
+	return float64(cmp.Or(tamanoFuente(e.base), tamSerieXlsx))
+}
+
+// tamSerieXlsx es el cuerpo de serie de Excel.
+const tamSerieXlsx = 11
+
 func tamanoFuente(f fuenteDeXlsx) int {
 	v, err := strconv.ParseFloat(f.Sz.Val, 64)
 	if err != nil {
@@ -502,6 +528,7 @@ type validacionXlsxEntrada struct {
 	Operador   string `xml:"operator,attr"`
 	ErrorStyle string `xml:"errorStyle,attr"`
 	ShowError  string `xml:"showErrorMessage,attr"`
+	ErrorTitle string `xml:"errorTitle,attr"`
 	Error      string `xml:"error,attr"`
 	Titulo     string `xml:"promptTitle,attr"`
 	Mensaje    string `xml:"prompt,attr"`
@@ -720,16 +747,17 @@ func mediaDeXlsx(rx reglaXlsxEntrada, rg rango, celda string) (clase, f string) 
 func validacionesX14(inner []byte) []validacionXlsxEntrada {
 	var x struct {
 		V []struct {
-			Tipo    string `xml:"type,attr"`
-			Oper    string `xml:"operator,attr"`
-			Estilo  string `xml:"errorStyle,attr"`
-			Ver     string `xml:"showErrorMessage,attr"`
-			Error   string `xml:"error,attr"`
-			Titulo  string `xml:"promptTitle,attr"`
-			Mensaje string `xml:"prompt,attr"`
-			F1      string `xml:"formula1>f"`
-			F2      string `xml:"formula2>f"`
-			Sqref   string `xml:"sqref"`
+			Tipo       string `xml:"type,attr"`
+			Oper       string `xml:"operator,attr"`
+			Estilo     string `xml:"errorStyle,attr"`
+			Ver        string `xml:"showErrorMessage,attr"`
+			ErrorTitle string `xml:"errorTitle,attr"`
+			Error      string `xml:"error,attr"`
+			Titulo     string `xml:"promptTitle,attr"`
+			Mensaje    string `xml:"prompt,attr"`
+			F1         string `xml:"formula1>f"`
+			F2         string `xml:"formula2>f"`
+			Sqref      string `xml:"sqref"`
 		} `xml:"dataValidations>dataValidation"`
 	}
 	if xml.Unmarshal([]byte("<x>"+string(inner)+"</x>"), &x) != nil {
@@ -738,7 +766,8 @@ func validacionesX14(inner []byte) []validacionXlsxEntrada {
 	out := make([]validacionXlsxEntrada, len(x.V))
 	for i, v := range x.V {
 		out[i] = validacionXlsxEntrada{
-			Tipo: v.Tipo, Operador: v.Oper, ErrorStyle: v.Estilo, ShowError: v.Ver, Error: v.Error,
+			Tipo: v.Tipo, Operador: v.Oper, ErrorStyle: v.Estilo, ShowError: v.Ver,
+			ErrorTitle: v.ErrorTitle, Error: v.Error,
 			Titulo: v.Titulo, Mensaje: v.Mensaje, Sqref: v.Sqref, F1: v.F1, F2: v.F2,
 		}
 	}
@@ -765,7 +794,11 @@ func validacionesDeXlsx(dv []validacionXlsxEntrada) []dataValidation {
 			if len(out) >= maxValidacionesHoja {
 				return out
 			}
-			v := dataValidation{Range: rg.a1(), Error: strings.TrimSpace(vx.Error), PromptTitle: strings.TrimSpace(vx.Titulo), Prompt: strings.TrimSpace(vx.Mensaje), base: [2]int{partes[0].c1 - 1, partes[0].r1 - 1}}
+			v := dataValidation{
+				Range: rg.a1(), ErrorTitle: strings.TrimSpace(vx.ErrorTitle), Error: strings.TrimSpace(vx.Error),
+				PromptTitle: strings.TrimSpace(vx.Titulo), Prompt: strings.TrimSpace(vx.Mensaje),
+				base: [2]int{partes[0].c1 - 1, partes[0].r1 - 1},
+			}
 			v.Strict = (vx.ErrorStyle == "" || vx.ErrorStyle == "stop") && vx.ShowError != "0" && vx.ShowError != "false"
 			f1 := formulaDeXlsx(vx.F1)
 			op := vx.Operador

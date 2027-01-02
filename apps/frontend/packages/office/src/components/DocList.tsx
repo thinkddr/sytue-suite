@@ -60,6 +60,7 @@ import { useConnectivity } from '@sytue/offline/preact';
 import { docsT, type DocsT } from '../i18n';
 import { r } from '../lib/rutas';
 import { guardarComentarios, type Convertido } from '../lib/comentarios-importados';
+import { guardarImportados, sinMedios, subirMedio } from '../lib/medios';
 import { ShareModal } from './ShareModal';
 import { GaleriaPlantillas } from './GaleriaPlantillas';
 import { NOMBRE_DE_TEMA } from '../editor/temas-nombres';
@@ -514,6 +515,7 @@ export function DocTile({
               cinco formatos que exporta el editor). En un menú y no en dos botones más:
               con cinco, a 180 px —el mínimo de la rejilla— la fila pisaba la estrella. */}
           <Dropdown
+            cierraAlElegir
             label={t('tile.more.label', { title: doc.title })}
             align="end"
             trigger={({ onClick, ...aria }) => (
@@ -529,79 +531,38 @@ export function DocTile({
               </button>
             )}
           >
-            {(close) => (
-              <>
-                {/* Todo lo de la tesela, también lo que ya tiene botón al pasar el ratón:
-                    con el dedo este menú es lo único que se ve, y con el teclado es más
-                    corto llegar aquí que a cuatro botones. */}
-                <MenuItem
-                  icon={<Glyph name="pencil" />}
-                  onClick={() => {
-                    close();
-                    onRename(doc);
-                  }}
-                >
-                  {t('tile.rename')}
+            {/* Todo lo de la tesela, también lo que ya tiene botón al pasar el ratón:
+                con el dedo este menú es lo único que se ve, y con el teclado es más
+                corto llegar aquí que a cuatro botones. */}
+            <MenuItem icon={<Glyph name="pencil" />} onClick={() => onRename(doc)}>
+              {t('tile.rename')}
+            </MenuItem>
+            <MenuItem icon={<Glyph name="star" filled={doc.starred} />} onClick={() => onStar(doc)}>
+              {t(doc.starred ? 'tile.unstar' : 'tile.star')}
+            </MenuItem>
+            <MenuItem icon={<Glyph name="share" />} onClick={() => onShare(doc)}>
+              {t('tile.share')}
+            </MenuItem>
+            <MenuItem icon={<Glyph name="copy" />} onClick={() => onCopy(doc)}>
+              {t('copy.action')}
+            </MenuItem>
+            <MenuSeparator />
+            {/* Los formatos, en un grupo con nombre: dentro de un menú el lector de
+                pantalla solo lee los elementos, y «PDF» a secas no dice que descarga. */}
+            <div role="group" aria-labelledby={`descargar-${doc.id}`}>
+              <p id={`descargar-${doc.id}`} class="text-text-muted px-2.5 pt-1 pb-0.5 text-xs">
+                {t('tile.download')}
+              </p>
+              {EXPORT_FORMATS.map((f) => (
+                <MenuItem key={f} onClick={() => onDownload(doc, f)}>
+                  {t(`export.format.${f}`)}
                 </MenuItem>
-                <MenuItem
-                  icon={<Glyph name="star" filled={doc.starred} />}
-                  onClick={() => {
-                    close();
-                    onStar(doc);
-                  }}
-                >
-                  {t(doc.starred ? 'tile.unstar' : 'tile.star')}
-                </MenuItem>
-                <MenuItem
-                  icon={<Glyph name="share" />}
-                  onClick={() => {
-                    close();
-                    onShare(doc);
-                  }}
-                >
-                  {t('tile.share')}
-                </MenuItem>
-                <MenuItem
-                  icon={<Glyph name="copy" />}
-                  onClick={() => {
-                    close();
-                    onCopy(doc);
-                  }}
-                >
-                  {t('copy.action')}
-                </MenuItem>
-                <MenuSeparator />
-                {/* Los formatos, en un grupo con nombre: dentro de un menú el lector de
-                    pantalla solo lee los elementos, y «PDF» a secas no dice que descarga. */}
-                <div role="group" aria-labelledby={`descargar-${doc.id}`}>
-                  <p id={`descargar-${doc.id}`} class="text-text-muted px-2.5 pt-1 pb-0.5 text-xs">
-                    {t('tile.download')}
-                  </p>
-                  {EXPORT_FORMATS.map((f) => (
-                    <MenuItem
-                      key={f}
-                      onClick={() => {
-                        close();
-                        onDownload(doc, f);
-                      }}
-                    >
-                      {t(`export.format.${f}`)}
-                    </MenuItem>
-                  ))}
-                </div>
-                <MenuSeparator />
-                <MenuItem
-                  danger
-                  icon={<Glyph name="trash" />}
-                  onClick={() => {
-                    close();
-                    onDelete(doc);
-                  }}
-                >
-                  {t('tile.delete')}
-                </MenuItem>
-              </>
-            )}
+              ))}
+            </div>
+            <MenuSeparator />
+            <MenuItem danger icon={<Glyph name="trash" />} onClick={() => onDelete(doc)}>
+              {t('tile.delete')}
+            </MenuItem>
           </Dropdown>
           <button
             type="button"
@@ -1018,6 +979,16 @@ export function DocList({ locale, userId, kind: kindDeProps }: DocListProps) {
         });
       }
 
+      // Y la voz de la narración, también antes: lo que no se guarda no se cita.
+      const mudas = await guardarImportados(conv.media ?? [], (audio) => subirMedio(id, audio));
+      if (mudas.length > 0) {
+        toast.notify({
+          tone: 'warning',
+          title: t('slides.narration.importFailed'),
+          description: t('slides.narration.importFailed.detail'),
+        });
+      }
+
       if (content) {
         const op = {
           ops: [
@@ -1025,7 +996,7 @@ export function DocList({ locale, userId, kind: kindDeProps }: DocListProps) {
               kind: 'set',
               dot: { a: crypto.randomUUID(), c: 1 },
               key: CONTENT_KEY[conv.kind],
-              value: content,
+              value: sinMedios(content, mudas),
               lamport: 1,
             },
           ],
@@ -1178,7 +1149,7 @@ export function DocList({ locale, userId, kind: kindDeProps }: DocListProps) {
       onScroll={onListScroll}
       role="region"
       aria-labelledby="docs-page-heading"
-      class="sytue-sheet-corners mx-auto h-[calc(100dvh-var(--spacing-topbar)-var(--sytue-sheet-gap,0px)-var(--sytue-safe-bottom,0px))] w-full max-w-[var(--container-content,1280px)] overflow-y-auto px-6 pt-8"
+      class="mx-auto h-[calc(100dvh-var(--spacing-topbar)-var(--sytue-safe-bottom,0px))] w-full max-w-[var(--container-content,1280px)] overflow-y-auto px-6 pt-8"
     >
       <div class="min-w-0">
         <header

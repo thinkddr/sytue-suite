@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"git.sytue.eu/sytue/one/apps/fyne/editor/dibujo"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/model"
 )
@@ -131,9 +132,16 @@ func TestUnaNativaSinActualizarNoBorraLoNuevo(t *testing.T) {
 	}
 	uno, no, dos := 1.0, false, 2.5
 	novedades := map[string]func(d *Diapo){
-		"imagen de fondo":     func(d *Diapo) { d.ImagenFondo = "data:image/png;base64,AA" },
-		"transición con ms":   func(d *Diapo) { d.TransicionMS = &uno },
-		"tiempo ensayado":     func(d *Diapo) { d.Avance = &dos },
+		"imagen de fondo":   func(d *Diapo) { d.ImagenFondo = "data:image/png;base64,AA" },
+		"sección":           func(d *Diapo) { d.Seccion = "Apertura" },
+		"transición con ms": func(d *Diapo) { d.TransicionMS = &uno },
+		"tiempo ensayado":   func(d *Diapo) { d.Avance = &dos },
+		"narración": func(d *Diapo) {
+			d.Narracion = &Narracion{Medio: strings.Repeat("a", 64), Tipo: "audio/mp4", MS: &dos, Pasos: []float64{1}}
+		},
+		"recorte del inicio":  func(d *Diapo) { d.Cajas[1].QuitaInicio = &uno },
+		"recorte del final":   func(d *Diapo) { d.Cajas[1].QuitaFin = &uno },
+		"adorno":              func(d *Diapo) { d.Cajas[1].Decorativa = puntero(true) },
 		"enlace web":          func(d *Diapo) { d.Cajas[0].Enlace = "https://example.org/" },
 		"margen":              func(d *Diapo) { d.Cajas[0].Margen = &uno },
 		"alineación vertical": func(d *Diapo) { d.Cajas[0].Vertical = "middle" },
@@ -141,8 +149,15 @@ func TestUnaNativaSinActualizarNoBorraLoNuevo(t *testing.T) {
 		"sombra":              func(d *Diapo) { d.Cajas[0].Sombra = &no },
 		"voltear h":           func(d *Diapo) { d.Cajas[1].VolteoH = &no },
 		"voltear v":           func(d *Diapo) { d.Cajas[1].VolteoV = &no },
-		"recorte":             func(d *Diapo) { d.Cajas[1].Recorte = &RecorteImagen{T: .1} },
+		"recorte":             func(d *Diapo) { d.Cajas[1].Recorte = &dibujo.Recorte{T: .1} },
+		"correcciones":        func(d *Diapo) { d.Cajas[1].Tono = "20 0" },
+		"resplandor":          func(d *Diapo) { d.Cajas[1].Resplandor = "8 #2563EB" },
+		"bordes suaves":       func(d *Diapo) { d.Cajas[1].Suave = 6 },
+		"reflejo":             func(d *Diapo) { d.Cajas[1].Reflejo = "55 4" },
+		"sombra interior":     func(d *Diapo) { d.Cajas[1].Interior = "5 4 45" },
+		"bisel":               func(d *Diapo) { d.Cajas[1].Bisel = "circle 6" },
 		"grosor":              func(d *Diapo) { d.Cajas[2].Grosor = &uno },
+		"punta al inicio":     func(d *Diapo) { d.Cajas[2].PuntaInicio = puntero(true) },
 		"raya":                func(d *Diapo) { d.Cajas[2].Raya = "dot" },
 		"grosor del conector": func(d *Diapo) { d.Conectores[0].Grosor = &uno },
 		"raya del conector":   func(d *Diapo) { d.Conectores[0].Raya = "dash" },
@@ -154,12 +169,18 @@ func TestUnaNativaSinActualizarNoBorraLoNuevo(t *testing.T) {
 		"etiquetas":           func(d *Diapo) { d.Cajas[3].Grafico.Etiquetas = &no },
 		"colores":             func(d *Diapo) { d.Cajas[3].Grafico.Colores = []string{"#DC2626"} },
 	}
+	todas := map[string]func(m *Modelo){
+		"presentaciones personalizadas": func(m *Modelo) { m.Pases = []Pase{{ID: "p", Nombre: "P", Diapos: []string{"a"}}} },
+	}
 	for nombre, poner := range novedades {
+		todas[nombre] = func(m *Modelo) { poner(&m.Diapos[0]) }
+	}
+	for nombre, poner := range todas {
 		m, err := Leer([]byte(sinNovedades))
 		if err != nil {
 			t.Fatal(err)
 		}
-		poner(&m.Diapos[0])
+		poner(m)
 		crudo := comoJSON(m)
 		if crudo == sinNovedades {
 			t.Errorf("%s no se escribe", nombre)
@@ -184,11 +205,22 @@ func TestUnaNativaSinActualizarNoBorraLoNuevo(t *testing.T) {
 		{reflect.TypeFor[Patron](), reflect.TypeFor[patronAnterior]()},
 		{reflect.TypeFor[Diseno](), reflect.TypeFor[disenoAnterior]()},
 	} {
-		faltan += par[0].NumField() - par[1].NumField()
+		faltan += seGuardan(par[0]) - seGuardan(par[1])
 	}
-	if faltan != len(novedades) {
-		t.Errorf("el modelo tiene %d campos nuevos y aquí se prueban %d", faltan, len(novedades))
+	if faltan != len(todas) {
+		t.Errorf("el modelo tiene %d campos nuevos y aquí se prueban %d", faltan, len(todas))
 	}
+}
+
+// seGuardan son los campos de un tipo que se escriben.
+func seGuardan(t reflect.Type) int {
+	n := 0
+	for f := range t.Fields() {
+		if f.Tag.Get("json") != "-" {
+			n++
+		}
+	}
+	return n
 }
 
 // Sin nada nuevo, las dos versiones escriben lo mismo.
@@ -231,7 +263,7 @@ func TestLoQueGuardaUnaNativaYaAbiertaNoPisaLoNuevo(t *testing.T) {
 	}
 	m, _ := Leer([]byte(sinNovedades))
 	d := &m.Diapos[0]
-	d.Cajas[1].Recorte, d.Cajas[1].Enlace = &RecorteImagen{L: .25}, "https://example.org/"
+	d.Cajas[1].Recorte, d.Cajas[1].Enlace = &dibujo.Recorte{L: .25}, "https://example.org/"
 	d.Avance, d.ImagenFondo = puntero(3.5), "data:image/png;base64,AA"
 	var suyos []model.Cambio
 	if err := json.Unmarshal([]byte(comoJSON(cambios)), &suyos); err != nil {

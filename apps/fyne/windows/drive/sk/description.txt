@@ -1,0 +1,20 @@
+Súbory a spolupráca pod vašou vlastnou značkou.
+
+• Nahrávanie, triedenie a zdieľanie cez kontrolované odkazy (oprávnenia a platnosť).
+• Postkvantový šifrovaný trezor na strane klienta, odomykaný vaším Sytue ID.
+• Pripojte externé úložisko: Google Drive, OneDrive, S3, WebDAV alebo váš NAS.
+• Úložisko S3 v európskych regiónoch so vstavanými prehliadačmi a nástrojmi pre PDF.
+• Môj disk, tímové disky, zdieľané so mnou, pripnuté priečinky, nedávne, obľúbené a prehľadávateľný kôš s hromadným obnovením.
+• Odkazy na zdieľanie s dvoma úrovňami (zobrazenie alebo úpravy), heslom a platnosťou, plus štítky citlivosti blokujúce nežiaduce verejné odkazy.
+• História verzií s obnovením a porovnaním verzií vedľa seba.
+• Vstavané prehliadače bez sťahovania: obrázky so zoomom, otočením a prezentáciou, formátovaný Markdown, tabuľky CSV, PDF a náhľad/rozbalenie ZIP.
+• Vytvárajte a upravujte prosté textové súbory priamo na mieste alebo otvárajte kancelárske dokumenty v Docus, Calcus, Diapos a CertiPDF.
+• Usporiadajte strany PDF priamo z Drive: výber, preusporiadanie, mazanie, otáčanie, číslovanie, vodoznak, hlavičky a päty.
+• Postkvantový šifrovaný trezor na strane klienta (age-MLKEM768-X25519), odomknutý raz cez Sytue ID a zdieľaný naprieč balíkom.
+• Pripojte vlastné úložisko: Google Drive, Microsoft OneDrive, buckety S3, WebDAV alebo lokálny NAS cez tunel Sytue.
+• Nástroje úložiska: filter podľa typu súboru, veľkosti priečinkov, vyhľadávač duplikátov, čo zaberá najviac miesta, a export výpisu priečinka do CSV.
+• Zdieľajte do kanála Rooms, priložte v Mail bez duplikovania súboru alebo skopírujte video priamo do Sytue Cast.
+• Úložisko S3 v európskych regiónoch, s vašou kvótou vždy na očiach.
+• Offline front v natívnej aplikácii a vyhľadávanie naprieč celým balíkom.
+
+Šifrovanie pri prenose (TLS 1.3). Infraštruktúra Sytue je v EÚ. Umiestnenie externých služieb závisí od ich poskytovateľa.

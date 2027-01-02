@@ -1,1 +1,1 @@
-database,CSV,JSON,Delte,relasjonstabeller
+database,SQL,CSV,JSON,Delte,relasjonstabeller

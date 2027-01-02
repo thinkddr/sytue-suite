@@ -8,6 +8,7 @@ import "testing"
 // TestUsedRange: la última columna y fila usadas cuentan las celdas con contenido y los
 // derrames, y una hoja vacía da (-1, -1).
 func TestUsedRange(t *testing.T) {
+	t.Parallel()
 	e := New(Options{Sheets: []string{"A", "B"}})
 	if c, f := e.UsedRange("A"); c != -1 || f != -1 {
 		t.Errorf("hoja vacía: (%d, %d)", c, f)

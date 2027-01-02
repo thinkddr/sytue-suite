@@ -11,8 +11,11 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"filippo.io/age"
 	"github.com/google/uuid"
@@ -21,6 +24,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/ingress"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/ingress/agecipher"
+	"git.sytue.eu/sytue/one/platform/pkg/hubnotify"
 	"git.sytue.eu/sytue/one/platform/pkg/objectstore"
 	"git.sytue.eu/sytue/one/platform/pkg/pg"
 	"git.sytue.eu/sytue/one/platform/pkg/pgtest"
@@ -97,6 +101,8 @@ func TestPrivateSMTPPersistsOnlyAgeCiphertextAndOpaqueTask(t *testing.T) {
 			}
 			objects := &smtpCipherObjects{failPut: fault == "object-store-down"}
 			receiver := NewInbound(st, nil, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), InboundConfig{MaxBytes: 50 << 20})
+			hub, received := privateMailHub(t, scope)
+			receiver.hubNotifier = hub
 			receiver.privateObjects = objects
 			receiver.blobs = objects
 			raw := []byte("From: outside@example.test\r\nTo: private@example.test\r\nSubject: PRIVATE-SMTP-ENVELOPE-MARKER\r\nMessage-ID: <private-original@example.test>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nPRIVATE-SMTP-BODY-MARKER original MIME 漢字\r\n")
@@ -109,6 +115,19 @@ func TestPrivateSMTPPersistsOnlyAgeCiphertextAndOpaqueTask(t *testing.T) {
 			}
 			if fault != "valid" && err == nil {
 				t.Fatal("unsealed private input was accepted")
+			}
+			if fault == "valid" {
+				select {
+				case <-received:
+				case <-time.After(5 * time.Second):
+					t.Fatal("sealed message did not signal Mail")
+				}
+			} else {
+				select {
+				case <-received:
+					t.Fatal("failed upload signaled Mail")
+				case <-time.After(100 * time.Millisecond):
+				}
 			}
 			if bytes.Contains(objects.body, []byte("PRIVATE-SMTP")) {
 				t.Fatal("SMTP plaintext reached object storage")
@@ -181,4 +200,32 @@ func TestPrivateSMTPPersistsOnlyAgeCiphertextAndOpaqueTask(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Only a product-level event is allowed, even if an envelope or task ID
+// could be passed to the Hub without tripping the plaintext marker check.
+func privateMailHub(t *testing.T, scope storage.Scope) (*hubnotify.Client, <-chan struct{}) {
+	t.Helper()
+	want, err := json.Marshal(hubnotify.Evento{
+		Tenant: scope.Tenant, Subject: scope.Subject, Event: hubnotify.EventoDatos,
+		Data: hubnotify.DatosCambio{Producto: "mail"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	received := make(chan struct{}, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil || r.URL.Path != "/internal/events" || !bytes.Equal(body, want) {
+			t.Error("private SMTP must only send the Mail change signal to the recipient")
+		}
+		select {
+		case received <- struct{}{}:
+		default:
+			t.Error("duplicate signal from private SMTP")
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(srv.Close)
+	return hubnotify.New(srv.URL, ""), received
 }

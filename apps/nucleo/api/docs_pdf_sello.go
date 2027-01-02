@@ -66,6 +66,10 @@ func (s *PDFSelloDelServicio) Sellar(ctx context.Context, resumen []byte) ([]byt
 	return r.Token, nil
 }
 
+// SelloDelServicio es la autoridad del despliegue con que se sella lo que se firma en el
+// dispositivo (el Drive en la bóveda), o nil: firma el servicio, o la edición local.
+func (p *PDF) SelloDelServicio() *PDFSelloDelServicio { return p.confLocal().Servicio }
+
 // selloParaFirmar es con qué se sella una firma hecha en el dispositivo: la autoridad
 // que eligió la persona (Sytue Office, P-05) o, sin ella, la del despliegue por el
 // servicio de Docs (la app conectada con la bóveda). Nil: sin sello.

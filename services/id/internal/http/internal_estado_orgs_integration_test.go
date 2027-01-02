@@ -19,6 +19,7 @@ import (
 // TestEstadoDeOrgs prueba POST /internal/orgs/status: estados activo, suspendido,
 // fusionado y desconocido, secreto correcto e incorrecto, y tope de 500 slugs.
 func TestEstadoDeOrgs(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	nueva := func(slug string) domain.Organization {
 		o, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: slug, Name: slug})

@@ -6,25 +6,28 @@
  * horneado de la marca `<ins>`/`<del>` (escape anti-XSS del autor y del texto,
  * atributos data-* + color por autor), normalización de marcas adyacentes del
  * mismo autor, persistencia del MODO por documento (sentinela round-trip) y
- * resolución de marcas (aceptar/rechazar). Sin DOM (funciones string→string),
- * igual que docs-blocks; el pegamento vivo de canvas/exec.ts es cáscara sobre esto.
+ * listado y resolución de marcas (aceptar/rechazar), también las de una comparación,
+ * con los vectores que recorre la app nativa; el pegamento vivo de canvas/exec.ts es
+ * cáscara sobre esto.
  * Ejecutar: cd apps/frontend && bun test packages/office/test/trackchanges.test.ts
  */
+import { GlobalRegistrator } from '@happy-dom/global-registrator';
+if (typeof document === 'undefined') GlobalRegistrator.register();
+
 import { expect, test } from 'bun:test';
 import {
-  acceptTrackedChanges,
   authorColor,
   deletionHtml,
   insertionHtml,
   listTrackedChanges,
   mergeAdjacentTrackMarks,
   readTrackFlag,
-  rejectTrackedChanges,
   resolveTrackedChange,
   TRACK_SENTINEL,
   withTrackFlag,
   type TrackAuthor,
 } from '../src/editor/trackchanges';
+import comparados from './vectores/docus-comparar.json';
 
 const ANA: TrackAuthor = { name: 'Ana', id: 'u1' };
 const BEA: TrackAuthor = { name: 'Bea', id: 'u2' };
@@ -122,6 +125,33 @@ test('preserva el texto del documento alrededor de las marcas', () => {
   expect(merged).toContain('>ab</ins>');
 });
 
+/* ---------- Sobre nodos vivos, como el folio ---------- */
+
+const enFolio = (html: string): HTMLElement => {
+  const raiz = document.createElement('div');
+  raiz.innerHTML = html;
+  return raiz;
+};
+/** El mismo HTML como lo escribe el folio. */
+const comoFolio = (html: string): string => enFolio(html).innerHTML;
+/** Sin el nodo, que es lo que no sale del folio. */
+const cambiosDe = (html: string) =>
+  listTrackedChanges(enFolio(html)).map(({ id, type, author, text }) => ({
+    id,
+    type,
+    author,
+    text,
+  }));
+const resolver = (html: string, accept: boolean, id?: number): string => {
+  const raiz = enFolio(html);
+  listTrackedChanges(raiz)
+    .filter((c) => id === undefined || c.id === id)
+    .forEach((c) => resolveTrackedChange(c, accept));
+  return raiz.innerHTML;
+};
+const acceptTrackedChanges = (html: string): string => resolver(html, true);
+const rejectTrackedChanges = (html: string): string => resolver(html, false);
+
 /* ---------- Persistencia del MODO (sentinela round-trip, hallazgo 1) ---------- */
 
 test('withTrackFlag antepone la sentinela solo si el modo está activo', () => {
@@ -162,7 +192,7 @@ test('resolver conserva texto y marcas sin data-track (conservador, anti-XSS)', 
   const marca = insertionHtml('1 < 2 & "x"', { name: 'Ana', id: 'u1' }, 3); // texto escapado
   const html = '<p>antes ' + marca + ' <ins>manual</ins> después</p>'; // <ins> sin data-track: intacto
   const acc = acceptTrackedChanges(html);
-  expect(acc).toBe('<p>antes 1 &lt; 2 &amp; &quot;x&quot; <ins>manual</ins> después</p>');
+  expect(acc).toBe('<p>antes 1 &lt; 2 &amp; "x" <ins>manual</ins> después</p>');
   // El <ins> del usuario (sin rastreo) no se toca ni al aceptar ni al rechazar.
   expect(rejectTrackedChanges(html)).toContain('<ins>manual</ins>');
 });
@@ -193,7 +223,7 @@ test('teclear (fusión) + borrar: aceptar deja lo nuevo, rechazar lo original', 
 test('listTrackedChanges lista en orden de documento con id, tipo, autor y extracto', () => {
   const html =
     '<p>hola ' + insertionHtml('mundo', ANA, 1) + ' ' + deletionHtml('viejo', BEA, 2) + '</p>';
-  const changes = listTrackedChanges(html);
+  const changes = cambiosDe(html);
   expect(changes).toEqual([
     { id: 0, type: 'insert', author: 'Ana', text: 'mundo' },
     { id: 1, type: 'delete', author: 'Bea', text: 'viejo' },
@@ -204,22 +234,20 @@ test('listTrackedChanges lista en orden de documento con id, tipo, autor y extra
 
 test('listTrackedChanges des-escapa autor y texto (para pintarlos como texto llano)', () => {
   const evil: TrackAuthor = { name: 'A & <B>', id: 'x' };
-  const [change] = listTrackedChanges(insertionHtml('1 < 2 & "z"', evil, 1));
+  const [change] = cambiosDe(insertionHtml('1 < 2 & "z"', evil, 1));
   expect(change).toEqual({ id: 0, type: 'insert', author: 'A & <B>', text: '1 < 2 & "z"' });
 });
 
-test('listTrackedChanges ignora <ins>/<del> sin data-track y marcas con etiquetas', () => {
+test('listTrackedChanges ignora <ins>/<del> sin data-track, y no las marcas con formato dentro', () => {
   const manual = '<p><ins>manual</ins><del>x</del></p>'; // sin data-track: no son cambios
-  expect(listTrackedChanges(manual)).toEqual([]);
-  // Marca RASTREADA pero con un hijo elemento (Intro/formato inline/comentar sobre
-  // el tramo): el scanner de texto plano `[^<]*` tampoco la cuenta. Es el conjunto
-  // que el panel debe filtrar en el DOM (firstElementChild===null) para no desincronizar.
+  expect(cambiosDe(manual)).toEqual([]);
+  // Una RASTREADA con formato dentro sí cuenta: negrita sobre lo insertado no la deja sin aceptar.
   const anidada = '<ins data-track data-author-id="u1"><b>x</b></ins>';
-  expect(listTrackedChanges(anidada)).toEqual([]);
-  // El ordinal SOLO cuenta marcas rastreadas de texto plano: aquí una, con id 0.
+  expect(cambiosDe(anidada).map((c) => c.type)).toEqual(['insert']);
+  // El ordinal SOLO cuenta las rastreadas.
   const mixto = manual + anidada + insertionHtml('real', ANA, 1);
-  expect(listTrackedChanges(mixto)).toEqual([
-    { id: 0, type: 'insert', author: 'Ana', text: 'real' },
+  expect(cambiosDe(mixto).slice(1)).toEqual([
+    { id: 1, type: 'insert', author: 'Ana', text: 'real' },
   ]);
 });
 
@@ -231,36 +259,90 @@ test('resolveTrackedChange resuelve SOLO la marca del id dado', () => {
     deletionHtml('tres', ANA, 3) +
     '</p>';
   // Aceptar la inserción 0: queda su texto; el resto de marcas, intactas.
-  const acc0 = resolveTrackedChange(doc, 0, true);
+  const acc0 = resolver(doc, true, 0);
   expect(acc0).toBe(
-    '<p>uno' + insertionHtml('dos', ANA, 2) + deletionHtml('tres', ANA, 3) + '</p>',
+    comoFolio('<p>uno' + insertionHtml('dos', ANA, 2) + deletionHtml('tres', ANA, 3) + '</p>'),
   );
   // Rechazar la inserción 1: desaparece; las marcas 0 y 2, intactas.
-  const rej1 = resolveTrackedChange(doc, 1, false);
-  expect(rej1).toBe('<p>' + insertionHtml('uno', ANA, 1) + deletionHtml('tres', ANA, 3) + '</p>');
+  const rej1 = resolver(doc, false, 1);
+  expect(rej1).toBe(
+    comoFolio('<p>' + insertionHtml('uno', ANA, 1) + deletionHtml('tres', ANA, 3) + '</p>'),
+  );
   // Aceptar el borrado 2: se aplica (desaparece su texto).
-  const acc2 = resolveTrackedChange(doc, 2, true);
-  expect(acc2).toBe('<p>' + insertionHtml('uno', ANA, 1) + insertionHtml('dos', ANA, 2) + '</p>');
+  const acc2 = resolver(doc, true, 2);
+  expect(acc2).toBe(
+    comoFolio('<p>' + insertionHtml('uno', ANA, 1) + insertionHtml('dos', ANA, 2) + '</p>'),
+  );
   // Rechazar el borrado 2: se restaura su texto.
-  const rej2 = resolveTrackedChange(doc, 2, false);
+  const rej2 = resolver(doc, false, 2);
   expect(rej2).toBe(
-    '<p>' + insertionHtml('uno', ANA, 1) + insertionHtml('dos', ANA, 2) + 'tres</p>',
+    comoFolio('<p>' + insertionHtml('uno', ANA, 1) + insertionHtml('dos', ANA, 2) + 'tres</p>'),
   );
 });
 
 test('resolveTrackedChange con id fuera de rango es identidad', () => {
   const doc = '<p>' + insertionHtml('uno', ANA, 1) + '</p>';
-  expect(resolveTrackedChange(doc, 5, true)).toBe(doc);
-  expect(resolveTrackedChange(doc, -1, false)).toBe(doc);
+  expect(resolver(doc, true, 5)).toBe(comoFolio(doc));
+  expect(resolver(doc, false, -1)).toBe(comoFolio(doc));
 });
 
 test('resolver por id es coherente con aceptar/rechazar todos (misma numeración)', () => {
   const doc = '<p>' + insertionHtml('a', ANA, 1) + deletionHtml('b', BEA, 2) + '</p>';
   // Resolver una a una en orden inverso (para no reindexar) == resolver todas.
   let acc = doc;
-  for (let id = listTrackedChanges(doc).length - 1; id >= 0; id -= 1) {
-    acc = resolveTrackedChange(acc, id, true);
+  for (let id = cambiosDe(doc).length - 1; id >= 0; id -= 1) {
+    acc = resolver(acc, true, id);
   }
   expect(acc).toBe(acceptTrackedChanges(doc));
   expect(acc).toBe('<p>a</p>');
+});
+
+/* ---------- Las marcas de una comparación (comparar.go), con los vectores de la nativa ---------- */
+
+test.each(comparados.casos.map((c) => [c.nombre, c] as const))('comparar: %s', (_, c) => {
+  expect(cambiosDe(c.sale).map((x) => x.type as string)).toEqual(c.cambios);
+  if (c.sinFormato) return;
+  expect(acceptTrackedChanges(c.sale)).toBe(comoFolio(c.nuevo));
+  expect(rejectTrackedChanges(c.sale)).toBe(comoFolio(c.original));
+});
+
+test('lo que ha cambiado de sitio se resuelve entero desde cualquiera de sus marcas', () => {
+  const c = comparados.casos.find((x) => x.nombre === 'dos párrafos que cambian de sitio juntos')!;
+  for (const accept of [true, false]) {
+    for (const i of c.cambios.keys()) {
+      const folio = document.createElement('div');
+      folio.innerHTML = c.sale;
+      const cambio = listTrackedChanges(folio)[i]!;
+      expect(cambio.juntas).toHaveLength(4);
+      resolveTrackedChange(cambio, accept);
+      expect(folio.innerHTML).toBe(comoFolio(accept ? c.nuevo : c.original));
+    }
+  }
+});
+
+test('dos marcas seguidas de movimientos distintos no se funden', () => {
+  const de = (m: string) =>
+    `<ins data-track data-author-id="u1" data-track-movido="${m}">${m}</ins>`;
+  expect(mergeAdjacentTrackMarks(de('a') + de('b'))).toBe(de('a') + de('b'));
+  expect(mergeAdjacentTrackMarks(de('a') + de('a'))).toContain('>aa</ins>');
+});
+
+test('rechazar un cambio de formato conserva lo que se ha escrito desde entonces, y no ejecuta nada', () => {
+  const antes = '&lt;p&gt;Hola &lt;b onclick=&quot;alert(1)&quot;&gt;ahí&lt;/b&gt;&lt;/p&gt;';
+  expect(rejectTrackedChanges(`<h1 data-track-antes="${antes}">Hola ahí</h1>`)).toBe(
+    '<p>Hola <b>ahí</b></p>',
+  );
+  expect(rejectTrackedChanges(`<h1 data-track-antes="${antes}">Hola <i>a todos</i></h1>`)).toBe(
+    '<p>Hola <i>a todos</i></p>',
+  );
+});
+
+test('la lista sin su último elemento y la tabla sin filas se van con él', () => {
+  const doc =
+    '<ul><li data-track-nodo="del">uno</li> <li data-track-nodo="del">dos</li></ul><p>sigue</p>' +
+    '<table><tbody><tr data-track-nodo="ins"><td>nueva</td></tr></tbody></table>';
+  expect(acceptTrackedChanges(doc)).toBe(
+    '<p>sigue</p><table><tbody><tr><td>nueva</td></tr></tbody></table>',
+  );
+  expect(rejectTrackedChanges(doc)).toBe('<ul><li>uno</li> <li>dos</li></ul><p>sigue</p>');
 });

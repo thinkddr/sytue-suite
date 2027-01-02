@@ -1,18 +1,22 @@
-Fotogalleri och bildredigerare: originalen i Drive, redigeringarna som ett recept.
+Fotogalleri och oförstörande bildredigerare med lager och vektorer.
 
-• En tidslinje per månad med sökning på namn.
-• Album med omslag; helskärmsvisning.
-• Redigering av ljus, färg, rotation, spegling och beskärning i realtid.
-• Varje redigering är ett recept: originalet rörs aldrig.
-• En tidslinje grupperad per månad, med sökning på namn och skarpa miniatyrer.
-• Album: skapa, byt namn, välj omslag, lägg till från visningen och ta bort.
-• En redigerare med fyra reglage (exponering, kontrast, mättnad, temperatur), rotation och spegling.
-• Varje redigering är ett recept som sparas separat: originalet i Drive ändras aldrig.
-• Export i full upplösning, renderad på servern med samma formler som i förhandsvisningen.
-• Papperskorg med återställning.
-• Originalen finns i din Sytue Drive; härledda versioner är en cache som kan återskapas.
-• EXIF-data läses från själva filen; allt i Europeiska unionen.
-• Markera flera per månad: till ett nytt album, till papperskorgen eller ladda ned alla på en gång.
-• Bildspel, full storlek, rotation från visningen och beskärning med fast förhållande.
+• Tidslinje per dag, månad eller år, album, jämförelse sida vid sida och totalsträckskrypterat galleri.
+• Oförstörande lager, grupper, masker, blandningslägen, lagereffekter, justeringar och livefilter.
+• Fullständig retusch, Gör flytande, målning med egna och ABR-penslar, nätförvrängning, 360°-projektion och vektorpenna.
+• Varje redigering är ett recept: originalet i Drive rörs aldrig, med grenad historik och ögonblicksbilder.
+• Originalen ligger i din Sytue Drive, EXIF-data läses lokalt, totalsträckskrypterade foton och album fungerar sömlöst och export sker i full upplösning.
+• Fullständig lagerstapel: kapslade grupper, urklippsmasker, opacitet, alla blandningslägen, tonintervall, lås, länka, färgetiketter, sök, isolera, lagertillstånd och 10 lagereffekter.
+• Kompletta markeringar: ramar, frihand-/polygon-/magnetlasso, trollstav, markeringspensel, lokal motiv- och objektmarkering, efter färg, ljus, kanal eller lager, förfiningspensel, spara och exportera.
+• Oförstörande masker: pensel, flerstegsövertoningar, luminans, färg, kanal, frekvensband, lagerform och sammansatta masker — flyttbara, vridbara och förfinbara.
+• Ljus- och färgjusteringar: exponering, nivåer, kurvor, HSL per färg, omfärgning, kanalblandare, selektiv färg, övertoningskarta, delad toning, gråpunkt, objektivkorrigering, normalkarta, förval och 3D-LUT:er (.cube, .3dl, .csp, .look).
+• Livefilter: Gaussisk, median, bilateral, punkt- och skärpedjupsoskärpa, skärpa, detalj och brus, damm och repor, spektral mönsterborttagning, belysning, relief, raster, förvräng, Voronoi, förskjut och egna formler.
+• Fullständig retusch: lokal innehållsmedveten fyllning, fläckborttagning, lapp, klon och lagning (med skala, rotation, spegling eller källa från annat foto), smeta ut, skugga/efterbelys på ton, röda ögon, retuschlager och frekvensseparation.
+• Nätbaserad Gör flytande: knuffa, sväll, nyp, virvla, turbulens, klona, återställ och frys områden med ställbar styrka och penselprofil.
+• Målningslager med 32 inbyggda penslar, pixelpensel, ljus- eller pigmentblandningspensel, färgersättning, fyllningsverktyg, bakgrunds- och färgsudd, ångrapensel, symmetri, stabilisator och dubbla färger.
+• Egen penselredigerare och kategorier: bygg penslar från grunden, bild eller markering, importera/exportera .abr-paket och rita med tryck, sudd och dubbeltryck på Apple Pencil, S Pen och pennor.
+• Bildstorlek (7 omsamplingsalgoritmer, inkl. pixel-art xBR och EPX, med DPI) och arbetsytestorlek; beskär till exakt mått, proportion, markering eller utanför ramen med stödlinjer, visa beskuret och räta upp efter linje.
+• Oförstörande geometrilager: Bézier-nätförvrängning, en- och tvåplansperspektiv, ankarpunkter och liveprojektion för att redigera sneda ytor eller 360°-foton rakt framifrån.
+• 25 parametriska vektorformer med redigerbara mått, levande QR-koder, enkla och tonade fyllningar och linjer, streckat, ändar, pilspetsar, tryckprofiler och textblock.
+• Ritstift och redigering av Bézier-noder (skarpa, mjuka och automatiska), plus oförstörande sammansatta former och booleska operationer (addera, subtrahera, snitt, uteslut, dela och slå ihop).
 
 Krypterat under överföring (TLS 1.3). Sytues infrastruktur finns i EU. Var externa tjänster finns beror på deras leverantör.

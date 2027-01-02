@@ -23,11 +23,18 @@ type ExtrasFila struct {
 	// Canales son los nombres que un `#canal` puede enlazar, y AlCanal abre el suyo.
 	Canales []string
 	AlCanal func(nombre string)
+	// AlPersona abre la ficha del autor bajo el avatar o el nombre pulsado
+	// (tarjetapersona.go); nil, ni uno ni otro se pulsan.
+	AlPersona func(a Autor, disparador fyne.CanvasObject)
 	// Recientes son sus emoji, el último usado primero.
 	Recientes []string
 	// Borrandose dice si un mensaje espera su plazo para borrarse, y AlDeshacer lo salva.
 	Borrandose func(id string) bool
 	AlDeshacer func(id string)
+	// AlReintentar vuelve a mandar un mensaje que no salió y AlDescartar lo quita.
+	AlReintentar, AlDescartar func(Mensaje)
+	// AlMostrar enseña el mensaje plegado de una persona bloqueada.
+	AlMostrar func(Mensaje)
 	// Eligiendo es que se están seleccionando mensajes del canal; Elegidos, los que van, y
 	// AlElegir mete o saca uno.
 	Eligiendo bool
@@ -96,7 +103,7 @@ func (f *FilaMensaje) canales() []string {
 }
 
 // montarEnlaceCuerpo pone lo que se puede pulsar justo debajo del texto: «Ver más» en uno
-// largo, o «Deshacer» en el que espera a borrarse.
+// largo, «Deshacer» en el que espera a borrarse o «Mostrar» en el de alguien bloqueado.
 func (f *FilaMensaje) montarEnlaceCuerpo() {
 	if f.Extras == nil || f.Editando {
 		return
@@ -106,6 +113,8 @@ func (f *FilaMensaje) montarEnlaceCuerpo() {
 	switch {
 	case f.borrandose:
 		rotulo, al = f.T.T("message.undo", nil), func() { f.Extras.AlDeshacer(f.Mensaje.ID) }
+	case f.Mensaje.Plegado && f.Extras.AlMostrar != nil:
+		rotulo, al = f.T.T("block.show", nil), func() { f.Extras.AlMostrar(f.Mensaje) }
 	case f.texto() != "" && f.corto != "":
 		rotulo = f.rotuloDespliegue()
 	default:
@@ -136,7 +145,7 @@ func (f *FilaMensaje) alternarDespliegue() {
 
 // ponerDespliegue pone el texto y el rótulo de como esté ahora.
 func (f *FilaMensaje) ponerDespliegue() {
-	if f.enlaceCuerpo == nil || f.borrandose || f.enlaceCuerpo.Texto == f.rotuloDespliegue() {
+	if f.enlaceCuerpo == nil || f.borrandose || f.Mensaje.Plegado || f.enlaceCuerpo.Texto == f.rotuloDespliegue() {
 		return
 	}
 	f.enlaceCuerpo.Texto, f.enlaceCuerpo.Nombre = f.rotuloDespliegue(), f.rotuloDespliegue()

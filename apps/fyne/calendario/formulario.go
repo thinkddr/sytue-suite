@@ -5,7 +5,6 @@ package calendario
 
 import (
 	"cmp"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,6 +15,7 @@ import (
 	"fyne.io/fyne/v2/container"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 
@@ -109,7 +109,7 @@ var (
 )
 
 // correoValido es `isEmail`: la validación mínima; la de verdad la hace el servicio.
-var correoValido = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
+var correoValido = expresion.Perezosa(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
 
 // AccionesFormulario son lo que el formulario pide a la app, que es quien habla con el
 // servicio. `listo` se llama al terminar, con `ok` si hay que cerrar.
@@ -187,8 +187,11 @@ type formulario struct {
 	todoElDia  *ui.Conmutador
 	// Los errores que van junto a su campo; vacíos, sin error.
 	errTitulo, errFin, errCorreo string
-	guardar, eliminar, cancelar  *ui.Boton
-	zonas                        []string
+	// separadores son las comas y puntos y coma que tenía el campo de invitar: si hay uno
+	// más, se ha tecleado y confirma lo escrito.
+	separadores                 int
+	guardar, eliminar, cancelar *ui.Boton
+	zonas                       []string
 	// bh es «buscar hueco»; nil si la app no sabe buscar.
 	bh *buscaHueco
 	// El asistente: su campo, «Rellenar» y si la última propuesta no se entendió.
@@ -589,9 +592,27 @@ func (f *formulario) construirInvitados() {
 	p := f.p
 	f.correo = ui.NuevaEntrada(p.t("event.guestPlaceholder", nil))
 	f.correo.AlCambiar(func(s string) {
+		// «,» y «;» también confirman, como en cualquier «Para:». Solo al TECLEARLOS: lo
+		// que se devuelve al campo para corregirlo puede llevar comas, y confirmarlo en
+		// cada letra lo daría por bueno a medio escribir.
+		antes := f.separadores
+		f.separadores = strings.Count(s, ",") + strings.Count(s, ";")
+		if f.separadores > antes {
+			f.anadirInvitado(s)
+			return
+		}
 		f.limpiar(&f.errCorreo, f.correo)
 		f.sugerir(s)
 	})
+	f.correo.AlPegar = func(s string) bool {
+		// Una sola dirección se pega como siempre, para poder retocarla. Una lista entra
+		// entera aquí, antes de que el campo cambie sus saltos de línea por espacios.
+		if !strings.ContainsAny(strings.TrimSpace(s), ",;\r\n\t") {
+			return false
+		}
+		f.anadirInvitado(f.correo.Texto() + "," + s)
+		return true
+	}
 	f.correo.AlTeclear = func(k *fyne.KeyEvent) bool {
 		if f.teclaSugerencias(k) {
 			return true
@@ -764,7 +785,7 @@ func (f *formulario) revisarChoques() {
 // ancho es el de la ventana, que es lo que miran los cortes `sm:` de la hoja.
 func (f *formulario) ventana() float32 {
 	if c := fyne.CurrentApp().Driver().CanvasForObject(f.cuerpo); c != nil {
-		return c.Size().Width
+		return ui.AreaUtil(c).Width
 	}
 	return 1280
 }
@@ -1028,6 +1049,9 @@ func quitar(l []string, s string) []string {
 func (f *formulario) anadirInvitado(bruto string) {
 	correos, resto := CorreosDe(bruto)
 	if len(correos) == 0 && resto == "" {
+		if bruto != "" {
+			f.correo.PonerTexto("") // una coma o unos espacios sueltos
+		}
 		return
 	}
 	antes := len(f.e.Invitados)
@@ -1037,8 +1061,12 @@ func (f *formulario) anadirInvitado(bruto string) {
 		}
 	}
 	if f.correo.Texto() != resto {
-		f.correo.PonerTexto(resto)
+		f.correo.PonerTextoAlFinal(resto) // se sigue corrigiendo por donde acaba
 	}
+	// Lo devuelto para corregir no es una búsqueda: con la lista de la libreta abierta,
+	// Intro añadía a su primera persona en vez de lo escrito.
+	f.turnoSug++
+	f.sugerencias, f.sugActiva = nil, 0
 	f.errCorreo, f.correo.Invalida = "", resto != ""
 	if resto != "" {
 		f.errCorreo = f.p.t("event.guestInvalid", nil)

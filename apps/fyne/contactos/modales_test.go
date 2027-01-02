@@ -5,6 +5,7 @@ package contactos
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -69,7 +70,7 @@ func TestSinCumpleanosLoDice(t *testing.T) {
 	a := appDePrueba(t, &servicioFalso{contactos: []api.Contact{persona("ana", "Ana")}})
 	a.Cargar()
 	d := a.verCumples()
-	if r, es := d.Cuerpo.(*ui.Parrafo); !es || r.Texto != "Ningún contacto tiene guardado su cumpleaños." {
+	if r, es := d.Cuerpo.(*ui.Vacio); !es || r.Titulo != "Ningún contacto tiene guardado su cumpleaños." || r.Glifo == nil {
 		t.Errorf("el cuerpo es %#v", d.Cuerpo)
 	}
 }
@@ -120,6 +121,69 @@ func TestLaPapeleraRestauraYEliminaPreguntandoEnLaFila(t *testing.T) {
 	if !contieneTexto(textosDe(x.cuerpo), "La papelera está vacía.") {
 		t.Errorf("vacía, dice %v", textosDe(x.cuerpo))
 	}
+}
+
+// TestLaPapeleraSeReintentaYNoPierdeElFoco: si no llega, se reintenta desde el propio
+// diálogo; y con el teclado, «Eliminar» lleva a «Sí, eliminar» y «No» devuelve a
+// «Eliminar», aunque la fila se rehaga por el camino.
+//
+// VISTO EN ROJO (2026-12-28): había que cerrar y volver a abrir, y el foco se perdía.
+func TestLaPapeleraSeReintentaYNoPierdeElFoco(t *testing.T) {
+	s := &servicioFalso{
+		contactos: []api.Contact{persona("ana", "Ana")}, fallarPapelera: true,
+		papelera: []api.TrashItem{{ID: "t1", FormattedName: "Carla Benet"}, {ID: "t2", FormattedName: "Héctor Lamas"}},
+	}
+	a := appDePrueba(t, s)
+	a.Cargar()
+	x := a.verPapelera()
+	boton := func(texto string, i int) *ui.Boton {
+		t.Helper()
+		for _, b := range botonesDe(x.cuerpo) {
+			if b.Texto != texto {
+				continue
+			}
+			if i == 0 {
+				return b
+			}
+			i--
+		}
+		t.Fatalf("no hay botón «%s» en %v", texto, textosDe(x.cuerpo))
+		return nil
+	}
+	s.fallarPapelera = false
+	boton(a.Pantalla.t("common.retry", nil), 0).AlPulsar()
+	if !contieneTexto(textosDe(x.cuerpo), "Carla Benet") {
+		t.Fatalf("reintentar deja %v", textosDe(x.cuerpo))
+	}
+	enfocado := func() string {
+		b, _ := a.lienzo().Focused().(*ui.Boton)
+		if b == nil || !slices.Contains(botonesDe(x.cuerpo), b) {
+			return ""
+		}
+		return b.Texto
+	}
+	boton("Eliminar", 1).AlPulsar()
+	if got := enfocado(); got != "Sí, eliminar" {
+		t.Errorf("al preguntar el foco va a %q", got)
+	}
+	boton("No", 0).AlPulsar()
+	if got := enfocado(); got != "Eliminar" || a.lienzo().Focused() != fyne.Focusable(boton("Eliminar", 1)) {
+		t.Errorf("al decir que no el foco vuelve a %q", got)
+	}
+	x.buscador.PonerTexto("zzz")
+	if v := vacioDe(x.cuerpo); v == nil || v.Titulo != a.Pantalla.t("merge.noMatches", nil) || v.Glifo == nil {
+		t.Errorf("sin nadie que case dice %v", textosDe(x.cuerpo))
+	}
+}
+
+func vacioDe(o fyne.CanvasObject) *ui.Vacio {
+	var v *ui.Vacio
+	recorrer(o, func(x fyne.CanvasObject) {
+		if y, es := x.(*ui.Vacio); es {
+			v = y
+		}
+	})
+	return v
 }
 
 // armazonDe saca el armazón de la pantalla montada (va solo, o apilado con el botón

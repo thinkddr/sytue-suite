@@ -163,6 +163,7 @@ func TestLosCamposDeMailSonLosDelServicio(t *testing.T) {
 	for _, campo := range []string{
 		`json:"total_emails"`, `json:"unread_emails"`, `json:"role,omitempty"`, `json:"from_name,omitempty"`, `json:"preview,omitempty"`,
 		`json:"keywords,omitempty"`, `json:"has_attachment"`, `json:"received_at"`, `json:"message_id"`, `json:"in_reply_to,omitempty"`,
+		`json:"auth_spf,omitempty"`, `json:"auth_dkim,omitempty"`, `json:"auth_dmarc,omitempty"`,
 		`FlagSeen     = "\\Seen"`, `FlagFlagged  = "\\Flagged"`,
 	} {
 		if !strings.Contains(dominio, campo) {
@@ -729,5 +730,29 @@ func TestElMensajeGrandeVaSubido(t *testing.T) {
 	}
 	if cuerpos["/api/v1/drafts"]["raw"] != "Subject: corto\r\n\r\n" {
 		t.Errorf("borrador pequeño: %v", cuerpos["/api/v1/drafts"])
+	}
+}
+
+// VISTO EN ROJO: solo la primera página, así que con más de 50 faltaban en la lista y el
+// lateral decía 50 donde la web dice «50+».
+func TestLosProgramadosVanTodos(t *testing.T) {
+	paginas := map[string]string{
+		"":   `{"scheduled":[{"id":"p1"},{"id":"p2"}],"next_cursor":"c1"}`,
+		"c1": `{"scheduled":[{"id":"p3"}],"next_cursor":""}`,
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p, ok := paginas[r.URL.Query().Get("cursor")]
+		if !ok || r.URL.Path != "/api/v1/scheduled" {
+			t.Errorf("petición inesperada: %s", r.URL)
+		}
+		_, _ = io.WriteString(w, p)
+	}))
+	defer srv.Close()
+	xs, err := NewMail(srv.URL, nil, nil).Scheduled(t.Context())
+	if err != nil || len(xs) != 3 || xs[2].ID != "p3" {
+		t.Errorf("%+v %v", xs, err)
+	}
+	if s := webref.Read(t, "services/mail/internal/jmap/scheduled.go"); !strings.Contains(s, `"scheduled": items, "next_cursor": next`) {
+		t.Error("GET /scheduled ya no pagina así: revisar Mail.Scheduled")
 	}
 }

@@ -33,6 +33,7 @@ func enrolledPublicationFixture(t *testing.T) *authorityFixture {
 }
 
 func TestPublicationReserveCommitsIdenticalMarkerAfterLostResponse(t *testing.T) {
+	t.Parallel()
 	f := enrolledPublicationFixture(t)
 	ctx := tenantCtx(f.scope.Tenant)
 	signed := signedPublicationFixture(t, f, "stable-sdk-transaction")
@@ -69,6 +70,7 @@ func TestPublicationReserveCommitsIdenticalMarkerAfterLostResponse(t *testing.T)
 }
 
 func TestPublicationReserveRejectsUnsignedForeignAndStaleAuthority(t *testing.T) {
+	t.Parallel()
 	f := enrolledPublicationFixture(t)
 	ctx := tenantCtx(f.scope.Tenant)
 	for _, fault := range []string{"unsigned", "bad-signature", "foreign-owner", "foreign-product", "resources-namespace", "foreign-room", "generation", "inactive-device"} {

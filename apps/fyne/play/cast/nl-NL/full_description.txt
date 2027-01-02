@@ -1,16 +1,19 @@
 Je video’s en je livestreams, op aanvraag en in realtime, zonder Europa te verlaten.
 
-• Upload een video en die wordt omgezet in meerdere kwaliteiten voor elk scherm.
-• Ga live vanuit uitzendsoftware, vanuit de browser of vanuit de app.
+• Upload een video, kies transcodeerkwaliteiten en zet om naar 8 formaten.
+• Ga live vanuit uitzendsoftware, browser of app — of neem offline op en knip bij.
 • Vier zichtbaarheidsniveaus: openbaar, verborgen, organisatie of specifieke personen.
-• Livechat en reacties, met basismoderatie door wie publiceert.
-• Upload video’s tot 8 GiB; het origineel blijft bewaard.
-• Livestreamen vanuit uitzendsoftware via RTMP, met een streamsleutel per persoon.
-• Live vanuit de browser of de app: camera en microfoon. Schermdelen in ondersteunde browsers, desktopsystemen en Android; niet beschikbaar in de iOS/iPadOS-app.
-• Opnames van livestreams worden vanzelf video’s op aanvraag.
-• Een openbare voorpagina en een kanaal per organisatie, indexeerbaar.
-• Verborgen links, video’s alleen voor de organisatie of toegang voor specifieke personen via @gebruikersnaam.
-• Livechat en reacties in threads, gemodereerd door wie publiceert en door de beheerders van de organisatie.
+• Hoofdstukken, ondertiteling, notities met tijdstempel, livechat en gemodereerde reacties.
+• Upload video's tot 8 GiB met wachtrij en voortgang, kies transcodeerkwaliteiten en opslagschatting terwijl het origineel behouden blijft.
+• Download het origineel of zet video's om naar MP4, WebM, MOV, MKV, GIF, MP3, M4A of Opus.
+• Hoofdstukken op de tijdbalk, klikbare tijdstempels, beeld voor beeld stappen, segment herhalen, frame opslaan of kopiëren en delen vanaf een tijdstip.
+• Livestreamen vanuit uitzendsoftware via RTMP, met een persoonlijke streamsleutel die je altijd kunt vernieuwen.
+• Ga live vanuit browser of app met camera-/microfoonkeuze en niveaumeter, of neem op zonder live te gaan en knip bij vóór publicatie.
+• Schermdelen in ondersteunde browsers, desktopsystemen en Android; opnames van livestreams worden vanzelf video's op aanvraag.
+• Een openbare voorpagina en een indexeerbaar kanaal per organisatie.
+• Verborgen links, video's alleen voor de organisatie of toegang voor specifieke personen via @gebruikersnaam.
+• Livechat en reacties in threads met tijdstempel (doorzoekbaar en sorteerbaar), gemodereerd door de eigenaar en organisatiebeheerders.
+• Persoonlijke bibliotheek: verder kijken, lijst “Later bekijken”, privénotities met tijdstempel, hoofdstukeditor en videobeheer in bulk.
 • Opslag telt mee in je quotum van Sytue Drive; alles in de Europese Unie.
 • “Uploaden naar Cast” vanuit Sytue Drive: een kopie van de video gaat naar Cast en het bestand blijft in Drive.
 

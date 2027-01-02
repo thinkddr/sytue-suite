@@ -6,6 +6,10 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const bg: AppCatalog<typeof en> = {
+  'notebook.review': 'Преглед на бележника',
+  'notebook.titles': 'Повтарящи се заглавия',
+  'notebook.bodies': 'Повтарящ се текст',
+  'notebook.untagged': 'Без етикети',
   'tasks.title': 'Задачи',
   'tasks.cancelled': 'Отменени',
   'tasks.empty.open': 'Няма чакащи задачи',
@@ -145,7 +149,7 @@ export const bg: AppCatalog<typeof en> = {
   'notebook.title': 'Име',
   'layout.label': 'Подредба',
   'layout.tree': 'Дърво',
-  'layout.tree.hint': 'Бележките като дърво отляво, бележката отдясно. По подразбиране.',
+  'layout.tree.hint': 'Бележките като дърво отляво, бележката отдясно.',
   'tree.rename': 'Преименуване',
   'tree.newInside': 'Нова бележка вътре',
   'tree.unnest': 'Изваждане от родителя ѝ',

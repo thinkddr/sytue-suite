@@ -188,14 +188,18 @@ final class DAV {
     }
 
     /// La URL de `ruta`; las carpetas con barra final, que es como las nombra WebDAV.
-    func url(_ ruta: String, carpeta: Bool) -> URL {
+    func url(_ ruta: String, carpeta: Bool) throws -> URL {
         var r = ruta.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ruta
+        if !r.hasPrefix("/") { r = "/" + r }
         if carpeta && !r.hasSuffix("/") { r += "/" }
-        return URL(string: base + r)!
+        guard let u = URL(string: base + r) else {
+            throw URLError(.badURL)
+        }
+        return u
     }
 
-    func peticion(_ metodo: String, _ ruta: String, carpeta: Bool = false) -> URLRequest {
-        var r = URLRequest(url: url(ruta, carpeta: carpeta))
+    func peticion(_ metodo: String, _ ruta: String, carpeta: Bool = false) throws -> URLRequest {
+        var r = URLRequest(url: try url(ruta, carpeta: carpeta))
         r.httpMethod = metodo
         r.setValue(autorizacion, forHTTPHeaderField: "Authorization")
         return r
@@ -261,12 +265,15 @@ final class DAV {
 
     /// PROPFIND con `profundidad` "0" (la propia) o "1" (y sus hijos).
     func listar(_ ruta: String, profundidad: String) async throws -> [Entrada] {
-        var r = peticion("PROPFIND", ruta, carpeta: profundidad == "1" || ruta == "/")
+        var r = try peticion("PROPFIND", ruta, carpeta: profundidad == "1" || ruta == "/")
         r.setValue(profundidad, forHTTPHeaderField: "Depth")
         r.setValue("application/xml; charset=utf-8", forHTTPHeaderField: "Content-Type")
         r.httpBody = DAV.propfind
         let datos = try await hacer(r)
-        let lector = Multiestado(raiz: URL(string: base + "/")!)
+        guard let raizURL = URL(string: base + "/") else {
+            throw URLError(.badURL)
+        }
+        let lector = Multiestado(raiz: raizURL)
         let xml = XMLParser(data: datos)
         xml.shouldProcessNamespaces = true
         xml.delegate = lector
@@ -288,7 +295,7 @@ final class DAV {
 
     func bajar(_ ruta: String, a destino: URL) async throws {
         try validar()
-        let (temporal, respuesta) = try await sesion.download(for: peticion("GET", ruta))
+        let (temporal, respuesta) = try await sesion.download(for: try peticion("GET", ruta))
         defer { try? FileManager.default.removeItem(at: temporal) }
         try validar()
         try DAV.comprobar(respuesta, metodo: "GET")
@@ -298,7 +305,7 @@ final class DAV {
 
     func subir(_ ruta: String, desde origen: URL?) async throws {
         try validar()
-        var r = peticion("PUT", ruta)
+        var r = try peticion("PUT", ruta)
         r.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
         let respuesta: URLResponse
         if let origen {
@@ -311,19 +318,19 @@ final class DAV {
     }
 
     func carpeta(_ ruta: String) async throws {
-        _ = try await hacer(peticion("MKCOL", ruta, carpeta: true))
+        _ = try await hacer(try peticion("MKCOL", ruta, carpeta: true))
     }
 
     func mover(_ de: String, a: String, carpeta: Bool) async throws {
-        var r = peticion("MOVE", de, carpeta: carpeta)
-        r.setValue(url(a, carpeta: carpeta).absoluteString, forHTTPHeaderField: "Destination")
+        var r = try peticion("MOVE", de, carpeta: carpeta)
+        r.setValue(try url(a, carpeta: carpeta).absoluteString, forHTTPHeaderField: "Destination")
         r.setValue("F", forHTTPHeaderField: "Overwrite")
         _ = try await hacer(r)
     }
 
     func borrar(_ ruta: String, carpeta: Bool) async throws {
         // Lo que ya no está, borrado está.
-        _ = try await hacer(peticion("DELETE", ruta, carpeta: carpeta), admite: [404])
+        _ = try await hacer(try peticion("DELETE", ruta, carpeta: carpeta), admite: [404])
     }
 }
 
@@ -360,7 +367,13 @@ final class Multiestado: NSObject, XMLParserDelegate {
         case "href":
             // La ruta, sin el prefijo de la raíz WebDAV (/dav) y decodificada.
             let camino = URL(string: t, relativeTo: raiz)?.path ?? t
-            var r = String(camino.dropFirst(raiz.path.count))
+            let prefijo = raiz.path.hasSuffix("/") ? String(raiz.path.dropLast()) : raiz.path
+            var r: String
+            if !prefijo.isEmpty && camino.hasPrefix(prefijo) {
+                r = String(camino.dropFirst(prefijo.count))
+            } else {
+                r = camino
+            }
             if !r.hasPrefix("/") { r = "/" + r }
             while r.count > 1 && r.hasSuffix("/") { r.removeLast() }
             actual?.ruta = r

@@ -21,6 +21,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth/authtest"
 	privateDrive "git.sytue.eu/sytue/one/apps/nucleo/drive"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/model/xlsmtest"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
 	"git.sytue.eu/sytue/one/apps/nucleo/recoverywrap"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
@@ -346,6 +347,31 @@ func TestNombresQueChocan(t *testing.T) {
 	}
 	if NombreLibre("a", map[string]bool{"a": true}) != "a (2)" || NombreLibre(".odt", map[string]bool{".odt": true}) != ".odt (2)" {
 		t.Fatal("NombreLibre no es el de la web")
+	}
+}
+
+// Un .xlsm recupera las macros que tiene en Drive; si ya no se pueden conservar, no se escribe.
+func TestUnXlsmConservaSusMacros(t *testing.T) {
+	b := nuevoBanco(t)
+	f := b.subir(t, b.carpeta(t, "Hojas"), "Ventas.xlsm", string(xlsmtest.Zip(xlsmtest.Partes())))
+	guardar := func(codigos ...string) error {
+		d := &docs{}
+		_, err := GuardarDocumento(t.Context(), destinosBoveda(t, b.repo, d), Documento{Ancla: "drive:" + f.ID, EsDueno: true, Titulo: "Ventas", Kind: api.DocSheet},
+			func(context.Context, string) ([]byte, error) { return xlsmtest.Exportado(codigos...), nil })
+		return err
+	}
+	if err := guardar("Hoja2", "Hoja1", ""); err != nil {
+		t.Fatal(err)
+	}
+	escrito := b.leer(t, f.ID)
+	if !xlsmtest.ConSusMacros([]byte(escrito)) || !strings.Contains(xlsmtest.Parte([]byte(escrito), "xl/worksheets/sheet1.xml"), "Hoja2") {
+		t.Fatal("lo escrito no lleva sus macros")
+	}
+	if err := guardar("Hoja1"); !errors.Is(err, ErrFormatoSinVuelta) || Motivo(err) != "doc.msg.saveToDriveUnsupported" {
+		t.Fatalf("sin una hoja que tenía código: %v", err)
+	}
+	if b.leer(t, f.ID) != escrito {
+		t.Fatal("se escribió encima")
 	}
 }
 

@@ -1,16 +1,22 @@
-Coedição em tempo real
+Documentos com coedição em tempo real, paginação completa e formatos abertos.
 
-• Tudo guardado no seu Drive europeu.
-• Coedição em tempo real, com presença e sem sobreposições.
-• Friso com separadores: Base, Inserir, Referências, Correspondência e Rever.
-• Tabelas, imagens, formas, SmartArt, gráficos, símbolos e marcas de água.
-• Referências: índice, notas de rodapé, citações e bibliografia.
-• Correspondência: impressão em série para cartas e etiquetas.
-• Comentários em conversa, revisão de alterações e versões.
-• Assistente de IA opcional para reescrever, traduzir ou resumir, só se a sua organização o ativar.
-• Exportação para ODT, DOCX e PDF; abrir ficheiros do Word a partir do Drive.
-• Cabeçalhos, rodapés, numeração de páginas e blocos reutilizáveis.
-• Gravação automática no seu Drive europeu, com histórico.
-• Transferência a partir da página inicial em PDF, HTML, Markdown, OpenDocument ou Microsoft Office.
+• Escreva em conjunto, com presença em direto, comentários em fio e controlo de alterações.
+• Estilos próprios, secções de página, equações, desenhos e referências.
+• Modelos da organização, temas de marca e exportação acessível para PDF/UA-1.
+• Abra ficheiros do Word e OpenDocument; tudo guardado no seu Drive europeu.
+• Edição colaborativa em tempo real com presença em direto, painel Atividade e chamadas de voz ou vídeo diretamente a partir do documento.
+• Friso com separadores: Base, Inserir, Esquema, Referências, Correspondência e Rever.
+• Estilos próprios de parágrafo e caráter, versaletes, espaçamento entre letras, limites e sombreado, estilos de sublinhado, rasurado duplo e efeitos de texto.
+• Paginação completa: secções com formatos e margens próprios, cabeçalhos e rodapés de primeira página e pares, capas, capitulares, números de linha, hifenização automática e marcas invisíveis (¶).
+• Editor vetorial de desenhos, 62 formas do Office (28 com alças amarelas e gradientes), SmartArt, gráficos, caixas de texto com moldagem e brilho/contraste/recolorir em imagens.
+• Tabelas com galeria de 24 estilos, ordenação, conversão texto-tabela e tabela-texto, mais relatórios do Power BI incorporados.
+• Editor de equações, marcadores, ligações internas, esquema recolhível, índices de conteúdo, figuras e tabelas, notas de rodapé e citações MLA, Chicago, ISO 690 e IEEE.
+• Correspondência: impressão em série para cartas, envelopes e etiquetas.
+• Comentários em fio, controlo de alterações, comparação lado a lado de versões e secções protegidas por pessoa.
+• Modelos da organização com versões, blocos reutilizáveis, temas de marca atualizáveis num clique e ligações públicas com palavra-passe e validade.
+• Assistente de IA opcional para reescrever, traduzir ou resumir, apenas se a sua organização o ativar.
+• Exportação para ODT, DOCX, PDF/UA-1 acessível, HTML e Markdown; abrir ficheiros do Word e OpenDocument a partir do Drive.
+• Cabeçalhos, rodapés, numeração personalizada de páginas, símbolos e marcas de água.
+• Gravação automática no seu Drive europeu, com histórico completo de versões.
 
 Cifrado em trânsito (TLS 1.3). A infraestrutura da Sytue está na UE. A localização dos serviços externos depende do respetivo fornecedor.

@@ -303,7 +303,7 @@
   "error.code.fourEyes": "Ní féidir leat doiciméad a chruthaigh tú féin, nó ar iarr tú féin faomhadh dó, a fhaomhadh.",
   "error.code.importNotSimulable": "Ní féidir réamhamharc a fháil ar an gcomhad seo: ní féidir ach iompórtálacha CSV a ionsamhlú.",
   "error.code.invalidAction": "Ní féidir an gníomh sin a chur i bhfeidhm ar roinnt taifead ag an am céanna.",
-  "error.code.invalidBasesConnection": "Níl an nasc Sytue Bases sin bailí don ERP: b’fhéidir gur cúlghaireadh é, go bhfuil sé imithe in éag, nó gur le táirge nó eagraíocht eile é.",
+  "error.code.invalidBasesConnection": "Níl an nasc Sytue Dashboards sin bailí don ERP: b’fhéidir gur cúlghaireadh é, go bhfuil sé imithe in éag, nó gur le táirge nó eagraíocht eile é.",
   "error.code.invalidCsv": "Níorbh fhéidir an comhad a léamh mar CSV.",
   "error.code.invalidIds": "Roghnaigh suas le 500 taifead le heaspórtáil.",
   "error.code.invalidReport": "Níl an tuarascáil sin bailí.",

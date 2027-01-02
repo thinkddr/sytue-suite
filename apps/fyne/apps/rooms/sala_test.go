@@ -26,6 +26,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ui/recorrido"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
@@ -557,12 +558,12 @@ func TestLosEstadosDeLaSala(t *testing.T) {
 	}
 }
 
-// TestEnviarVaciaLaCajaYSiFallaDevuelveElTexto: el mensaje entra cuando el servicio
-// lo confirma; si no, lo escrito vuelve a la caja.
+// TestEnviarVaciaLaCajaYSiFallaNoPierdeElTexto: la caja se vacía ya y lo escrito se ve en
+// el canal, también si el servicio no lo recoge (porenviar_test.go).
 //
-// VISTO EN ROJO (2026-09-22, en el frontal): sin devolver el texto, la caja queda
-// vacía y «otra» se pierde. Deshecho.
-func TestEnviarVaciaLaCajaYSiFallaDevuelveElTexto(t *testing.T) {
+// VISTO EN ROJO (2026-12-27): quitando el envío al fallar, no queda ni en la caja ni en el
+// canal.
+func TestEnviarVaciaLaCajaYSiFallaNoPierdeElTexto(t *testing.T) {
 	s := servicioConDos()
 	sa, _ := salaDePrueba(t, s)
 	sa.Arrancar(context.Background())
@@ -581,8 +582,8 @@ func TestEnviarVaciaLaCajaYSiFallaDevuelveElTexto(t *testing.T) {
 	s.errPost = errors.New("caído")
 	c.PonerTexto("otra")
 	c.area.TypedKey(&fyne.KeyEvent{Name: fyne.KeyReturn})
-	if c.Texto() != "otra" {
-		t.Errorf("con el envío caído la caja queda con %q y tenía que recuperar «otra»", c.Texto())
+	if got := h.Mensajes[len(h.Mensajes)-1]; got.Cuerpo != "otra" || !got.Fallido || c.Texto() != "" {
+		t.Errorf("con el envío caído la caja queda con %q y el canal acaba en %+v", c.Texto(), got)
 	}
 }
 
@@ -1327,44 +1328,48 @@ func TestLaBusquedaEsperaYPregunta(t *testing.T) {
 	}
 }
 
-// TestLaBusquedaConCifradoNoEsUnFallo: con el cifrado activo `/api/search` contesta
-// 409 `encrypted_client_required`. «Archivos del canal» (y la búsqueda a mano) lo
-// explican con un estado vacío y sin «reintentar»; nunca «No se pudo buscar». Otro
-// fallo sigue siendo el aviso de error. Gemelo de SearchPanel.test.tsx en la web.
-func TestLaBusquedaConCifradoNoEsUnFallo(t *testing.T) {
+// TestLaBusquedaConCifradoMiraEnElDispositivo: con el cifrado activo `/api/search` contesta
+// 409 `encrypted_client_required`, y se busca en lo último de cada canal, leído una vez por
+// apertura del panel y diciendo en cuántos mensajes. Otro fallo es el aviso de error, y su
+// «Reintentar» repite la consulta. Gemelo de SearchPanel.test.tsx en la web.
+//
+// El rechazo del servicio cifrado de producción, que no llega a preguntar, está en
+// matrix_test.go: ese servicio no existe en Sytue Office.
+//
+// VISTO EN ROJO (2026-12-27): sin mirar si se descifró sale el ilegible, sin guardar lo
+// leído se pide en cada consulta y sin «Reintentar» no hay salida.
+func TestLaBusquedaConCifradoMiraEnElDispositivo(t *testing.T) {
 	s := servicioConDos()
+	s.mensajes["d1"] = []api.RoomsMessage{
+		{ID: "x", ChannelID: "d1", AuthorSub: "ana", AuthorName: "Ana", Body: "HOLÁ de nuevo", CreatedAt: time.Now()},
+		{ID: "ilegible", ChannelID: "d1", AuthorSub: "ana", Body: "hola", EncryptionError: true, CreatedAt: time.Now()},
+	}
 	s.errBuscar = &api.Error{
 		Status: http.StatusConflict,
 		Body:   `{"error":{"code":"encrypted_client_required","message":"Open an encrypted Rooms client to perform this action."}}`,
 	}
 	sa, relojes := salaDePrueba(t, s)
 	sa.Arrancar(context.Background())
-	sa.VerArchivos()
+	sa.AbrirPanel(PanelBusqueda)
 	l := sa.lista
 	test.WidgetRenderer(l)
+	leidos := s.veces("Messages(d1)")
+	l.PonerConsulta("hola")
 	relojes[EsperaBusqueda]()
-	if !s.pidio("Search(in:#equipo has:file)") || l.Estado != SinPermiso {
-		t.Fatalf("buscar: %v, estado %v", s.llamadas, l.Estado)
+	if !s.pidio("Search(hola)") || len(l.Mensajes) != 2 || l.Mensajes[0].ID != "x" || l.Mensajes[1].ID != "m1" {
+		t.Fatalf("en el dispositivo encuentra %+v", l.Mensajes)
 	}
-	if got := l.textoEstado(); got == "Falló la búsqueda" || got == "" {
+	if got := l.textoEstado(); got != "2 resultados · buscado en los últimos 6 mensajes de este dispositivo" {
 		t.Errorf("la línea de estado dice %q", got)
 	}
-	var vac *ui.Vacio
-	for _, o := range test.LaidOutObjects(l) {
-		if x, ok := o.(*ui.Vacio); ok {
-			vac = x
-		}
-		if a, ok := o.(*AvisoHilo); ok {
-			t.Errorf("con cifrado sale el aviso de fallo %+v", a)
-		}
+	l.PonerConsulta("from:beto")
+	relojes[EsperaBusqueda]()
+	if len(l.Mensajes) != 2 || l.Mensajes[0].ID != "m4" {
+		t.Errorf("from:beto encuentra %+v", l.Mensajes)
 	}
-	if vac == nil || vac.Titulo == "" || vac.Descripcion == "" || vac.Titulo == "Sin resultados" {
-		t.Fatalf("con cifrado no sale el estado que lo explica: %+v", vac)
+	if n := s.veces("Messages(d1)") - leidos; n != 1 {
+		t.Errorf("la historia se lee %d veces con el panel abierto", n)
 	}
-
-	// El rechazo del servicio cifrado de producción, que no llega a preguntar, está en
-	// TestLaBusquedaRechazadaPorElServicioCifradoNoEsUnFallo (matrix_test.go): ese
-	// servicio no existe en Sytue Office.
 
 	s.errBuscar = &api.Error{Status: http.StatusInternalServerError}
 	l.PonerConsulta("adios")
@@ -1372,6 +1377,62 @@ func TestLaBusquedaConCifradoNoEsUnFallo(t *testing.T) {
 	if l.Estado != Error || l.textoEstado() != "Falló la búsqueda" {
 		t.Errorf("un 500 deja %v, %q", l.Estado, l.textoEstado())
 	}
+	s.errBuscar = nil
+	delete(relojes, EsperaBusqueda) // el de la consulta que ha fallado
+	for _, o := range test.LaidOutObjects(l) {
+		if e, ok := o.(*ui.Enlace); ok && e.Texto == "Reintentar" {
+			test.Tap(e)
+		}
+	}
+	if relojes[EsperaBusqueda] == nil {
+		t.Fatal("una búsqueda que falla no se puede reintentar")
+	}
+	relojes[EsperaBusqueda]()
+	if s.veces("Search(adios)") != 2 || l.Estado != Listo {
+		t.Errorf("«Reintentar» no repite la búsqueda: %v", l.Estado)
+	}
+}
+
+// «Archivos del canal» con cifrado recorre SU canal hacia atrás hasta el principio, y no
+// solo la última página: ahí es donde están los archivos de hace un mes.
+//
+// VISTO EN ROJO (2026-12-27): parando en la primera página enseña 1 de los 2 archivos.
+func TestArchivosDelCanalRecorreHaciaAtras(t *testing.T) {
+	base := servicioConDos()
+	base.errBuscar = &api.Error{Status: http.StatusConflict, Body: `{"error":{"code":"encrypted_client_required"}}`}
+	s := &conPaginas{servicioFalso: base}
+	hora := time.Date(2026, 9, 1, 9, 0, 0, 0, time.UTC)
+	for i := range 2*PorPagina + 5 {
+		m := api.RoomsMessage{ID: "f" + strconv.Itoa(i), ChannelID: "c1", AuthorSub: "ana", CreatedAt: hora.Add(time.Duration(i) * time.Minute)}
+		if i == 0 || i == 2*PorPagina {
+			m.Attachments = []api.RoomsAttachment{{FileID: "f", Name: "acta.pdf"}}
+		}
+		s.todos = append(s.todos, m)
+	}
+	sa, relojes := salaDePrueba(t, base)
+	sa.S = s
+	sa.Arrancar(context.Background())
+	sa.VerArchivos()
+	test.WidgetRenderer(sa.lista)
+	relojes[EsperaBusqueda]()
+	l := sa.lista
+	if len(l.Mensajes) != 2 || l.Mensajes[1].ID != "f0" || l.Recorridos != len(s.todos) {
+		t.Errorf("enseña %d archivos tras recorrer %d de %d", len(l.Mensajes), l.Recorridos, len(s.todos))
+	}
+}
+
+// conPaginas es el servicio que da el historial página a página.
+type conPaginas struct {
+	*servicioFalso
+	todos []api.RoomsMessage
+}
+
+func (s *conPaginas) Messages(_ context.Context, _ string, antes time.Time, n int) ([]api.RoomsMessage, error) {
+	ms := s.todos
+	if !antes.IsZero() {
+		ms = slices.DeleteFunc(slices.Clone(ms), func(m api.RoomsMessage) bool { return !m.CreatedAt.Before(antes) })
+	}
+	return ms[max(0, len(ms)-n):], nil
 }
 
 // TestIrAUnMensajeLoResaltaSinDarPorLeido es `goToMessage`: la ventana centrada en el
@@ -1496,6 +1557,51 @@ func TestCrearCanalEsElDeLaWeb(t *testing.T) {
 	if !s.pidio("CreateChannel(t1,Ventas Sur,,privado)") || sa.P.Lateral.CanalID != "nuevo" {
 		t.Errorf("crear: %v, abierto %q", s.llamadas, sa.P.Lateral.CanalID)
 	}
+}
+
+// TestElegirPrivadoSeVe: al elegir «Privado» se quedaban marcadas las dos opciones, porque
+// a la de «Público» se le quitaba la marca sin repintarla.
+func TestElegirPrivadoSeVe(t *testing.T) {
+	sa, _ := salaDePrueba(t, servicioConDos())
+	sa.Arrancar(context.Background())
+	sa.AbrirCrearCanal()
+	f := sa.crearCanal
+	for _, r := range []*ui.Eleccion{f.privado, f.publico} {
+		test.Tap(r)
+		if mal := recorrido.SinRepintar(fyne.CurrentApp().Driver().CanvasForObject(f)); len(mal) > 0 {
+			t.Errorf("al elegir «%s» se ve algo que no es: %v", r.Etiqueta, mal)
+		}
+	}
+}
+
+// TestExplorarCanalesSeMideConLoQueLlega: el diálogo se quedaba con el alto de la rueda (o de
+// la otra pestaña), y lo que llegaba después salía pegado al botón o cortado.
+func TestExplorarCanalesSeMideConLoQueLlega(t *testing.T) {
+	s := servicioConDos()
+	s.explorables = []api.RoomsChannel{{ID: "v1", Name: "ventas", Kind: "public", Purpose: "Pedidos y clientes"}}
+	sa, relojes := salaDePrueba(t, s)
+	sa.Arrancar(context.Background())
+	sa.AbrirExplorar()
+	lienzo := fyne.CurrentApp().Driver().CanvasForObject(sa.P.Objeto())
+	d := hallar[*ui.Dialogo](lienzo.Overlays().Top())
+	pest := hallar[*ui.Pestanas](lienzo.Overlays().Top())
+	if d == nil || pest == nil {
+		t.Fatal("«Explorar canales» no es un diálogo con pestañas")
+	}
+	comprobar := func(cuando string) {
+		t.Helper()
+		alto := d.Size().Height
+		d.Recolocar()
+		if d.Size().Height != alto {
+			t.Errorf("%s el diálogo mide %v y le tocan %v", cuando, alto, d.Size().Height)
+		}
+	}
+	relojes[EsperaBusqueda]()
+	comprobar("con la lista")
+	pest.Elegir(1)
+	comprobar("en «Archivados»")
+	pest.Elegir(0)
+	comprobar("de vuelta en «Canales»")
 }
 
 // TestCrearCanalConPersonas es el campo «Personas» de `CreateChannelModal`: quien crea
@@ -1630,6 +1736,60 @@ func TestNuevoMensajeConAlguienDeFuera(t *testing.T) {
 	nd.Confirmar()
 	if !s.pidio("OpenDirect(t1,g1,ana)") || sa.P.Lateral.CanalID != "dm-g1-ana" || sa.P.Canal.Cabecera.Canal.Nombre != "Grace, Ana Ruiz" {
 		t.Errorf("abrir: %v, abierto %q, «%s»", s.llamadas, sa.P.Lateral.CanalID, sa.P.Canal.Cabecera.Canal.Nombre)
+	}
+}
+
+// Sin nadie más en el equipo, quien administra la organización tiene a dónde ir a dar de
+// alta gente; al resto no se le enseña un botón que no le dejaría hacer nada.
+//
+// VISTO EN ROJO (2026-12-27): sin mirar quién administra, el botón sale para todos.
+func TestSinNadieEnElEquipoSeInvita(t *testing.T) {
+	for _, admin := range []bool{true, false} {
+		s := servicioConDos()
+		s.equipo = []api.RoomsMember{{Subject: "yo", Name: "Yo"}}
+		sa, _ := salaDePrueba(t, s)
+		sa.Apex, sa.AdminOrg = "sytue.localhost", admin
+		abierta := ""
+		sa.AbrirEnlace = func(u *url.URL) error { abierta = u.String(); return nil }
+		sa.Arrancar(context.Background())
+		sa.AbrirNuevoDirecto()
+		var invitar *ui.Boton
+		for _, o := range test.LaidOutObjects(sa.directo) {
+			if b, ok := o.(*ui.Boton); ok && b.Texto == "Invitar personas" {
+				invitar = b
+			}
+		}
+		if (invitar != nil) != admin {
+			t.Fatalf("administra=%v: «Invitar personas» es %v", admin, invitar)
+		}
+		if !admin {
+			continue
+		}
+		test.Tap(invitar)
+		if abierta != api.AppURL("sytue.localhost", "console", sa.org(), "users") {
+			t.Errorf("abre %q", abierta)
+		}
+	}
+}
+
+// «Apps e integraciones» también en el menú del canal, que es donde se busca un bot, y solo
+// para quien las administra.
+//
+// VISTO EN ROJO (2026-12-27): sin la verja, la entrada sale para todos.
+func TestIntegracionesEnElMenuDelCanal(t *testing.T) {
+	sa, _ := salaDePrueba(t, servicioConDos())
+	sa.Arrancar(context.Background())
+	for _, puede := range []bool{true, false} {
+		sa.P.Lateral.PuedeGestionarApps = puede
+		sa.MenuCanal(sa.P.Canal.Cabecera)
+		esta := slices.ContainsFunc(sa.menuCanal.Elementos, func(o fyne.CanvasObject) bool {
+			it, ok := o.(*ui.ElementoMenu)
+			return ok && it.Texto == "Apps e integraciones"
+		})
+		sa.menuCanal.Cerrar()
+		if esta != puede {
+			t.Errorf("puede=%v: la entrada está = %v", puede, esta)
+		}
 	}
 }
 

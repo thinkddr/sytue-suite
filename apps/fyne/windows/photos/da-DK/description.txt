@@ -1,0 +1,22 @@
+Fotogalleri og ikke-destruktiv billededitor med lag og vektorer.
+
+• Tidslinje efter dag, måned eller år, albummer, sammenligning side om side og end-to-end-krypteret galleri.
+• Ikke-destruktive lag, grupper, masker, blandingstilstande, lageffekter, justeringer og livefiltre.
+• Komplet retouchering, Gør flydende, maling med egne og ABR-pensler, netforvrængning, 360°-projektion og vektorpen.
+• Hver redigering er en opskrift: originalen i Drive røres aldrig, med forgrenet historik og snapshots.
+• Originalerne ligger i dit Sytue Drive, EXIF-data læses lokalt, end-to-end-krypterede fotos og albummer virker problemfrit, og eksport kører i fuld opløsning.
+• Komplet lagstak: indlejrede grupper, klippemasker, gennemsigtighed, alle blandingstilstande, toneintervaller, lås, kæd, farvetags, søg, isolér, lagtilstande og 10 lageffekter.
+• Komplette markeringer: rammer, frihånds-/polygon-/magnetlasso, tryllestav, markeringspensel, lokal motiv- og objektmarkering, efter farve, lys, kanal eller lag, forfiningspensel, gem og eksportér.
+• Ikke-destruktive masker: pensel, flertrinsforløb, luminans, farve, kanal, frekvensbånd, lagform og sammensatte masker — flytbare, drejelige og forfinbare.
+• Lys- og farvejusteringer: eksponering, niveauer, kurver, HSL pr. farve, omfarvning, kanalmixer, selektiv farve, forløbskort, opdelt toning, gråpunkt, objektivkorrektion, normalkort, forudindstillinger og 3D-LUT’er (.cube, .3dl, .csp, .look).
+• Livefiltre: Gaussisk, median, bilateral, punkt- og dybdeskarpheds-sløring, skarphed, detalje og støj, støv og ridser, spektral mønsterfjernelse, belysning, relief, raster, forvræng, Voronoi, forskyd og egne formler.
+• Komplet retouchering: lokalt indholdsbaseret fyld, pletfjernelse, lap, klon og heling (med skala, rotation, spejling eller kilde fra andet foto), udtvær, lysne/mørkne på tone, røde øjne, retoucheringslag og frekvensseparation.
+• Netbaseret Gør flydende: skub, oppust, knib, hvirvel, turbulens, klon, genskab og frys områder med valgfri styrke og penselprofil.
+• Malelag med 32 indbyggede pensler, pixelpensel, lys- eller pigmentblandingspensel, farveerstatning, udfyldning, baggrunds- og farveviskelæder, fortrydpensel, symmetri, stabilisator og to farver.
+• Egen penseleditor og kategorier: byg pensler fra bunden, et billede eller en markering, importér/eksportér .abr-pakker, og tegn med tryk, viskelæder og dobbelttryk på Apple Pencil, S Pen og andre penne.
+• Billedstørrelse (7 omsamplingsalgoritmer, inkl. pixel-art xBR og EPX, med DPI) og lærredsstørrelse; beskær til præcis størrelse, forhold, markering eller uden for rammen med hjælpelinjer, vis beskåret og ret op langs linje.
+• Ikke-destruktive geometrilag: Bézier-netforvrængning, ét- og toplansperspektiv, ankerpunkter og liveprojektion til at redigere skrå flader eller 360°-fotos lige forfra.
+• 25 parametriske vektorformer med redigerbare mål, levende QR-koder, ensfarvede og forløbsfyld og -streger, stiplede linjer, ender, pilespidser, trykprofiler og tekstblokke.
+• Penværktøj og redigering af Bézier-knudepunkter (skarpe, bløde og automatiske), plus ikke-destruktive sammensatte former og booleske operationer (læg til, træk fra, snit, udelad, opdel og flet).
+
+Krypteret under overførsel (TLS 1.3). Sytues infrastruktur er i EU. Eksterne tjenesters placering afhænger af deres udbyder.

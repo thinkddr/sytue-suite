@@ -4,7 +4,7 @@
  *
  * Filtros por CONDICIÓN del autofiltro de Calcus (mayor/menor/entre, contiene/
  * empieza/termina, vacías, N superiores/inferiores, por encima/debajo de la media,
- * por color de relleno o de texto) y VISTAS de filtro con nombre.
+ * por color de relleno o de texto, por el icono del formato condicional) y VISTAS de filtro con nombre.
  *
  * Todo PURO (sin DOM ni estado): el lienzo le da las celdas ya calculadas y recibe
  * las filas ocultas. Una condición vive en `SheetAutoFilter.cond[col]` (modelo
@@ -39,6 +39,7 @@ export const FILTER_OPS: readonly FilterOp[] = [
   'belowAvg',
   'fill',
   'fontColor',
+  'icon',
 ];
 
 /** Cuántos operandos de texto pide cada operador (0, 1 o 2). */
@@ -52,17 +53,25 @@ export function operandCount(op: FilterOp): 0 | 1 | 2 {
     op === 'aboveAvg' ||
     op === 'belowAvg' ||
     op === 'fill' ||
-    op === 'fontColor'
+    op === 'fontColor' ||
+    op === 'icon'
   )
     return 0;
   return 1;
 }
 
-/** Una celda del cuerpo del filtro: su valor calculado y su estilo manual. */
+/** Lo que se VE en una celda: sus colores y el icono que le pone el formato condicional. */
+export type EstiloVisto = CellStyle & { icon?: string };
+
+/** Una celda del cuerpo del filtro: su valor calculado y lo que se ve. */
 export interface FilterCell {
   v: CellValue;
-  style?: CellStyle | undefined;
+  style?: EstiloVisto | undefined;
 }
+
+/** ¿Es un icono de los del formato condicional («arrows:2»)? */
+export const esIcono = (s: unknown): s is string =>
+  typeof s === 'string' && /^(arrows|traffic|symbols):[0-2]$/.test(s);
 
 const isHex = (s: unknown): s is string => typeof s === 'string' && /^#[0-9a-fA-F]{6}$/.test(s);
 
@@ -95,6 +104,10 @@ export function sanitizeFilterCond(raw: unknown): FilterCondition | null {
   if (op === 'fill' || op === 'fontColor') {
     if (!isHex(r['color'])) return null;
     out.color = r['color'].toLowerCase();
+  }
+  if (op === 'icon') {
+    if (!esIcono(r['icon'])) return null;
+    out.icon = r['icon'];
   }
   return out;
 }
@@ -210,6 +223,8 @@ export function evalFilterColumn(cond: FilterCondition, cells: readonly FilterCe
         return color !== undefined && style?.fill?.toLowerCase() === color;
       case 'fontColor':
         return color !== undefined && style?.color?.toLowerCase() === color;
+      case 'icon':
+        return cond.icon !== undefined && style?.icon === cond.icon;
     }
   });
 }
@@ -217,7 +232,7 @@ export function evalFilterColumn(cond: FilterCondition, cells: readonly FilterCe
 /** Lo que el filtro necesita leer del lienzo, por posición (col, fila) 0-based. */
 export interface FilterSource {
   value: (c: number, r: number) => CellValue;
-  style: (c: number, r: number) => CellStyle | undefined;
+  style: (c: number, r: number) => EstiloVisto | undefined;
 }
 
 /**

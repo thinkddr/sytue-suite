@@ -27,10 +27,16 @@
 "widgets.recent" = "Hiljutised";
 "widgets.albums" = "Albumid";
 "widgets.noEventsToday" = "Tänaseks pole midagi kavas.";
+"widgets.noUpcoming" = "Eelseisvaid sündmusi pole";
+"widgets.events" = "Tänased sündmused";
+"widgets.withEvents" = "Sündmustega";
+"widgets.toSign" = "Allkirjastada";
 "widgets.greetingMorning" = "Tere hommikust";
 "widgets.greetingAfternoon" = "Tere päevast";
 "widgets.greetingEvening" = "Tere õhtust";
 "widgets.complete" = "Tehtud";
+"widgets.sampleMeeting" = "Meeskonna koosolek";
+"widgets.sampleLunch" = "Lõuna";
 "app.bases.description" = "Ühised seostabelid";
 "app.sheets.description" = "Arvutustabelid";
 "app.calendar.description" = "Sündmused, meeldetuletused ja kutsed";
@@ -47,7 +53,6 @@
 "app.photos.description" = "Fotod, albumid ja töötlus";
 "app.rooms.description" = "Kanalid, sõnumid ja kõned";
 "dataflow.item.files" = "Failid";
-"dataflow.item.events" = "Kalender";
 "dataflow.item.documents" = "Dokumendid";
 "dataflow.item.contacts" = "Kontaktid";
 "widgets.updatedAgo" = "Uuendatud %@";

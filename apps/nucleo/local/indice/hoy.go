@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/calendar/event"
 	"git.sytue.eu/sytue/one/apps/nucleo/calendar/model"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
@@ -52,8 +53,10 @@ type Hoy struct {
 	// Recordatorios son los de las notas que suenan hoy, por su hora.
 	Recordatorios []Elemento
 	// SinLeer es el correo por leer de Recibidos; Correos, los más recientes.
-	SinLeer int
-	Correos []Elemento
+	// ConCorreo dice si Mail tiene aquí su índice y se ha podido leer.
+	SinLeer   int
+	Correos   []Elemento
+	ConCorreo bool
 	// Fallos son las fuentes que no se han podido leer.
 	Fallos map[string]error
 }
@@ -81,6 +84,7 @@ func LeerHoy(datos string, ahora time.Time) Hoy {
 		if h.SinLeer, h.Correos, err = sinLeer(ruta, MaxCorreosHoy); err != nil {
 			h.Fallos["mail"] = err
 		}
+		h.ConCorreo = err == nil
 	}
 	return h
 }
@@ -190,11 +194,7 @@ type notaLeida struct {
 }
 
 type recordatorioLeido struct {
-	NoteID    string     `json:"note_id"`
-	DueAt     time.Time  `json:"due_at"`
-	AllDay    bool       `json:"all_day"`
-	RRule     string     `json:"rrule"`
-	AfterDays int        `json:"after_days"`
+	api.NoteReminder
 	FiredAt   *time.Time `json:"fired_at"`
 	DeletedAt *time.Time `json:"deleted_at"`
 }
@@ -244,6 +244,7 @@ func leerNotas(filas []almacen.Fila) notasLeidas {
 	}
 	for _, r := range recs {
 		if nota, ok := n.notas[r.NoteID]; ok && r.vigente(nota) {
+			r.WaitsDone = nota.Kind == "todo" && !nota.Checked
 			n.recordatorios = append(n.recordatorios, r)
 		}
 	}
@@ -256,8 +257,7 @@ func leerNotas(filas []almacen.Fila) notasLeidas {
 // vigente dice si el recordatorio de una nota legible sigue en pie: si no ha sonado o,
 // si ya sonó, si repite y es de una tarea por hacer.
 func (r recordatorioLeido) vigente(nota notaLeida) bool {
-	repite := r.RRule != "" || r.AfterDays > 0
-	return r.FiredAt == nil || nota.Kind == "todo" && !nota.Checked && repite
+	return r.FiredAt == nil || nota.Kind == "todo" && !nota.Checked && r.Repite()
 }
 
 func (n notasLeidas) elemento(id string, fecha time.Time) Elemento {
@@ -302,12 +302,13 @@ func (n notasLeidas) tareas(hasta time.Time) ([]Elemento, int) {
 	return out[:min(len(out), MaxTareasHoy)], len(out)
 }
 
-// recordatoriosEntre son los recordatorios que suenan en [desde, hasta).
+// recordatoriosEntre son los recordatorios que suenan en [desde, hasta), también las
+// repeticiones.
 func (n notasLeidas) recordatoriosEntre(desde, hasta time.Time) []Elemento {
 	var out []Elemento
 	for _, r := range n.recordatorios {
-		if !r.DueAt.Before(desde) && r.DueAt.Before(hasta) {
-			out = append(out, n.elemento(r.NoteID, r.DueAt))
+		for _, vence := range r.Vencimientos(desde.Add(-1), hasta.Add(-1)) {
+			out = append(out, n.elemento(r.NoteID, vence))
 		}
 	}
 	return out

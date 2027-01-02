@@ -981,3 +981,51 @@ func TestSelloDeVariosRenglones(t *testing.T) {
 		t.Errorf("escribe los renglones vacíos: %v", rs)
 	}
 }
+
+// Un sello de texto lleva su etiqueta en /Contents (para la lista de comentarios) y en
+// una caja muy pequeña encoge el marco y la letra en lugar de dejarlo vacío.
+func TestSelloDeTextoLlevaContentsYSeVeEnCajaPequena(t *testing.T) {
+	t.Parallel()
+	doc := paginaConTexto(t, "")
+	out, err := AnadirAnotacionesPDF(doc, []Anotacion{
+		{Tipo: AnotSello, Rect: [4]float64{20, 200, 140, 240}, Etiqueta: "CONFIDENCIAL", Color: [3]float64{0.8, 0, 0}},
+		{Tipo: AnotSello, Rect: [4]float64{20, 150, 38, 160}, Etiqueta: "OK", Color: [3]float64{0, 0.5, 0}},
+		{Tipo: AnotSello, Rect: [4]float64{50, 150, 74, 162}, Etiqueta: "CONFIDENCIAL", Color: [3]float64{0, 0, 0.8}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := reabrir(t, out)
+	leidas := d.AnotacionesDelDocumento()
+	if len(leidas) != 3 {
+		t.Fatalf("leídas = %d, quiero 3", len(leidas))
+	}
+	for i, quiero := range []string{"CONFIDENCIAL", "OK", "CONFIDENCIAL"} {
+		if leidas[i].Texto != quiero {
+			t.Errorf("sello %d: Texto = %q, quiero %q", i, leidas[i].Texto, quiero)
+		}
+	}
+	anots := arrayResuelto(d, d.paginas[0].dict["Annots"])
+	for i, a := range anots {
+		ad, _ := d.resolver(a).(pdfDict)
+		if d.textoDe(ad["Contents"]) == "" {
+			t.Errorf("sello %d sin /Contents", i)
+		}
+		ap, _ := d.resolver(ad["AP"]).(pdfDict)
+		dibujo, _ := d.resolver(ap["N"]).(*pdfStream)
+		raw, err := d.datosDeFlujo(dibujo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Contains(raw, []byte("Tj")) {
+			t.Errorf("sello %d no dibuja texto en su apariencia: %s", i, string(raw))
+		}
+	}
+	// También un sello viejo guardado sin /Contents dice en la lista lo que pinta.
+	sinContents := reabrir(t, pdfConContenido(t, "", "/Annots [5 0 R]",
+		`<< /Type /Annot /Subtype /Stamp /Rect [20 20 120 60] /AP << /N 6 0 R >> >>`,
+		"<< /Type /XObject /Subtype /Form /BBox [20 20 120 60] /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> /Length 36 >>\nstream\nBT /F1 12 Tf 30 35 Td (VISTO) Tj ET\nendstream"))
+	if got := sinContents.AnotacionesDelDocumento(); len(got) != 1 || got[0].Texto != "VISTO" {
+		t.Errorf("sello sin /Contents: %+v", got)
+	}
+}

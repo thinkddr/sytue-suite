@@ -1,0 +1,257 @@
+{
+  "$comment": "La vista de esquema de Diapos, para la web (slides/esquema.ts) y la app nativa (diapos/esquema.go). `renglones`: lo que se lee de una caja, como texto plano con un tabulador por nivel; null = lleva algo que no son renglones y no se escribe. `escribir`: [caso, HTML, texto nuevo, HTML que queda]; el texto que queda se lee igual que el escrito. `diapos`: cada diapositiva es una lista de HTML de sus cajas; `extra` pone un campo a una de ellas.",
+  "renglones": [
+    ["título y subtítulo", "<h1>Hola</h1><h2>Mundo</h2>", "Hola\nMundo"],
+    [
+      "listas anidadas dentro del elemento",
+      "<ul><li>a<ul><li>b</li><li>c</li></ul></li><li>d</li></ul>",
+      "\ta\n\t\tb\n\t\tc\n\td"
+    ],
+    [
+      "listas anidadas a la manera del navegador",
+      "<ul><li>a</li><ul><li>b</li></ul></ul>",
+      "\ta\n\t\tb"
+    ],
+    ["entidades y formato", "<p>Tú &amp; <b>yo</b>&nbsp;solos</p>", "Tú & yo\u00a0solos"],
+    ["salto dentro del párrafo, y el del final no se ve", "<p>uno<br>dos<br></p>", "uno↵dos"],
+    ["párrafo vacío", "<p>a</p><p style=\"text-align:center\"><br></p>", "a\n"],
+    ["texto suelto delante de un bloque", "Suelto <i>y</i><div>otro</div>", "Suelto y\notro"],
+    ["blancos entre etiquetas", "<ul>\n  <li>a</li>\n</ul>\n<p>b</p>", "\ta\nb"],
+    ["nada", "", ""],
+    ["una tabla no son renglones", "<p>a</p><table><tr><td>x</td></tr></table>", null],
+    ["ni una imagen", "<p><img src=\"x\">a</p>", null],
+    [
+      "ni una ecuación",
+      "<p>Sea <span data-sytue-eq=\"x^2\" contenteditable=\"false\">x^2</span></p>",
+      null
+    ],
+    ["ni una cita", "<blockquote><p>a</p></blockquote>", null],
+    ["ni un párrafo dentro de un elemento", "<ul><li><p>a</p></li></ul>", null],
+    ["ni unas etiquetas mal cerradas", "<ul><li>a</li></ol>", null]
+  ],
+  "escribir": [
+    ["lo mismo no toca nada", "<p >a</p>\n<p>b</p>", "a\nb", "<p >a</p>\n<p>b</p>"],
+    [
+      "una letra más, con el formato de la de delante",
+      "<p>hola <b>mundo</b></p>",
+      "hola mundos",
+      "<p>hola <b>mundos</b></p>"
+    ],
+    [
+      "en medio de una negrita",
+      "<p>hola <b>mundo</b> cruel</p>",
+      "hola mudo cruel",
+      "<p>hola <b>mudo</b> cruel</p>"
+    ],
+    ["al principio, con el de la primera", "<p><b>b</b>c</p>", "abc", "<p><b>ab</b>c</p>"],
+    [
+      "lo cambiado de un lado a otro toma el de la primera letra",
+      "<p>uno <b>dos</b> <i>tres</i></p>",
+      "uno dXs",
+      "<p>uno <b>dX</b><i>s</i></p>"
+    ],
+    ["se escapa", "<p>a</p>", "a<b> & c", "<p>a&lt;b&gt; &amp; c</p>"],
+    [
+      "vaciar deja el hueco y el formato",
+      "<p style=\"color:red\"><b>a</b></p>",
+      "",
+      "<p style=\"color:red\"><b><br></b></p>"
+    ],
+    ["escribir en un hueco", "<p><b><br></b></p>", "a", "<p><b>a</b></p>"],
+    ["escribir en un párrafo sin nada", "<p></p>", "a", "<p>a</p>"],
+    ["escribir en una caja sin nada", "", "a\n\tb", "<p>a</p><ul><li>b</li></ul>"],
+    [
+      "partir un renglón conserva el formato de cada mitad",
+      "<ul><li>hola <b>mundo</b></li></ul>",
+      "\thola\n\tmundo",
+      "<ul><li>hola<b></b></li><li><b>mundo</b></li></ul>"
+    ],
+    [
+      "renglón nuevo al final, con el formato del anterior",
+      "<ul style=\"color:red\"><li><b>a</b></li></ul>",
+      "\ta\n\t",
+      "<ul style=\"color:red\"><li><b>a</b></li><li><b><br></b></li></ul>"
+    ],
+    [
+      "el nuevo no repite el número ni las marcas del anterior",
+      "<ol><li value=\"3\" id=\"z\" style=\"color:red\">a</li></ol>",
+      "\ta\n\tb",
+      "<ol><li value=\"3\" id=\"z\" style=\"color:red\">a</li><li style=\"color:red\">b</li></ol>"
+    ],
+    [
+      "juntar dos renglones conserva el formato de los dos",
+      "<p>hola</p><p><b>mundo</b></p>",
+      "holamundo",
+      "<p>hola<b>mundo</b></p>"
+    ],
+    ["juntar uno vacío con el siguiente", "<p><br></p><p>a</p>", "a", "<p>a</p>"],
+    [
+      "borrar uno de en medio",
+      "<ul><li>a</li><li>b</li><li>c</li></ul>",
+      "\ta\n\tc",
+      "<ul><li>a</li><li>c</li></ul>"
+    ],
+    [
+      "bajar de nivel: sublista del de arriba",
+      "<ol><li>a</li><li>b</li><li>c</li></ol>",
+      "\ta\n\t\tb\n\tc",
+      "<ol><li>a<ol><li>b</li></ol></li><li>c</li></ol>"
+    ],
+    [
+      "bajar un párrafo lo hace elemento",
+      "<p>a</p><p style=\"text-align:center\">b</p>",
+      "a\n\tb",
+      "<p>a</p><ul><li style=\"text-align:center\">b</li></ul>"
+    ],
+    [
+      "bajar un párrafo detrás de una lista entra en ella",
+      "<ul><li>a</li></ul><p>b</p>",
+      "\ta\n\tb",
+      "<ul><li>a</li><li>b</li></ul>"
+    ],
+    [
+      "subir un elemento lo saca de la lista",
+      "<ul><li>a</li><li value=\"2\">b</li><li>c</li></ul>",
+      "\ta\nb\n\tc",
+      "<ul><li>a</li></ul><p>b</p><ul><li>c</li></ul>"
+    ],
+    [
+      "subir uno de una sublista",
+      "<ul><li>a<ul><li>b</li><li>c</li></ul></li></ul>",
+      "\ta\n\tb\n\t\tc",
+      "<ul><li>a</li><li>b<ul><li>c</li></ul></li></ul>"
+    ],
+    [
+      "un título sigue siendo título",
+      "<h1 style=\"color:red\">Título</h1>",
+      "Otro título",
+      "<h1 style=\"color:red\">Otro título</h1>"
+    ],
+    ["salto dentro del párrafo", "<p>ab</p>", "a↵b", "<p>a<br>b</p>"],
+    ["salto al final: se ve", "<p>a</p>", "a↵", "<p>a<br><br></p>"],
+    ["escribir detrás del salto", "<p>a<br><br></p>", "a↵b", "<p>a<br>b<br></p>"],
+    ["emojis enteros", "<p>a😀b</p>", "a😁b", "<p>a😁b</p>"],
+    [
+      "lo que no son renglones no se toca",
+      "<table><tr><td>x</td></tr></table>",
+      "y",
+      "<table><tr><td>x</td></tr></table>"
+    ]
+  ],
+  "diapos": [
+    {
+      "caso": "Intro en el título lo parte en dos diapositivas",
+      "op": "partir",
+      "slides": [["<h1>Uno dos</h1>", "<ul><li>a</li></ul>"], ["<h1>Fin</h1>"]],
+      "args": [0, 0, "Uno", "dos"],
+      "nueva": ["<h1>Título</h1>", "<p>Texto</p>"],
+      "sale": [
+        ["<h1>Uno</h1>", "<ul><li>a</li></ul>"],
+        ["<h1>dos</h1>", "<p><br></p>"],
+        ["<h1>Fin</h1>"]
+      ]
+    },
+    {
+      "caso": "un párrafo pasa a ser diapositiva y se lleva lo de debajo",
+      "op": "ascender",
+      "slides": [["<h1>Uno</h1>", "<p>a</p><p>b</p><ul><li><b>c</b></li></ul>"]],
+      "args": [0, 1, 1],
+      "nueva": ["<h1>Título</h1>", "<p>Texto</p>"],
+      "sale": [
+        ["<h1>Uno</h1>", "<p>a</p>"],
+        ["<h1>b</h1>", "<ul><li><b>c</b></li></ul>"]
+      ]
+    },
+    {
+      "caso": "si era el único renglón, su caja se queda vacía",
+      "op": "ascender",
+      "slides": [["<h1>Uno</h1>", "<p>a</p>"]],
+      "args": [0, 1, 0],
+      "nueva": ["<h1>Título</h1>", "<p>Texto</p>"],
+      "sale": [
+        ["<h1>Uno</h1>", "<p><br></p>"],
+        ["<h1>a</h1>", "<p><br></p>"]
+      ]
+    },
+    {
+      "caso": "sin caja de texto en el diseño, lo de debajo se queda donde estaba",
+      "op": "ascender",
+      "slides": [["<h1>Uno</h1>", "<p>a</p><p>b</p>"]],
+      "args": [0, 1, 0],
+      "nueva": ["<h1>Título</h1>"],
+      "sale": [["<h1>Uno</h1>", "<p>b</p>"], ["<h1>a</h1>"]]
+    },
+    {
+      "caso": "un elemento de lista no asciende a diapositiva",
+      "op": "ascender",
+      "slides": [["<h1>Uno</h1>", "<ul><li>a</li></ul>"]],
+      "args": [0, 1, 0],
+      "nueva": ["<h1>Título</h1>"],
+      "sale": null
+    },
+    {
+      "caso": "el título baja a ser texto de la de delante",
+      "op": "degradar",
+      "slides": [
+        ["<h1>Uno</h1>", "<p>a</p>"],
+        ["<h1><span style=\"color:red\">Dos</span></h1>", "<ul><li><b>b</b></li></ul>"],
+        ["<h1>Tres</h1>"]
+      ],
+      "args": [1],
+      "sale": [["<h1>Uno</h1>", "<p>a</p><p>Dos</p><ul><li><b>b</b></li></ul>"], ["<h1>Tres</h1>"]]
+    },
+    {
+      "caso": "y si la caja de delante estaba vacía, la ocupa",
+      "op": "degradar",
+      "slides": [
+        ["<h1>Uno</h1>", "<p><br></p>"],
+        ["<h1>Dos</h1>", "<p><br></p>"]
+      ],
+      "args": [1],
+      "sale": [["<h1>Uno</h1>", "<p>Dos</p>"]]
+    },
+    {
+      "caso": "la primera no tiene delante a nadie",
+      "op": "degradar",
+      "slides": [["<h1>Uno</h1>"]],
+      "args": [0],
+      "sale": null
+    },
+    {
+      "caso": "ni se pierde lo que lleva de más",
+      "op": "degradar",
+      "slides": [["<h1>Uno</h1>", "<p>a</p>"], ["<h1>Dos</h1>"]],
+      "extra": [1, "notes", "ojo"],
+      "args": [1],
+      "sale": null
+    },
+    {
+      "caso": "ni si la de delante no tiene dónde",
+      "op": "degradar",
+      "slides": [["<h1>Uno</h1>"], ["<h1>Dos</h1>"]],
+      "args": [1],
+      "sale": null
+    },
+    {
+      "caso": "retroceso en una vacía la quita",
+      "op": "borrar",
+      "slides": [["<h1>Uno</h1>"], ["<h1><br></h1>", "<p></p>"]],
+      "args": [1],
+      "sale": [["<h1>Uno</h1>"]]
+    },
+    {
+      "caso": "con algo escrito, no",
+      "op": "borrar",
+      "slides": [["<h1>Uno</h1>"], ["<h1><br></h1>", "<p>a</p>"]],
+      "args": [1],
+      "sale": null
+    },
+    {
+      "caso": "ni la única",
+      "op": "borrar",
+      "slides": [["<h1><br></h1>"]],
+      "args": [0],
+      "sale": null
+    }
+  ]
+}

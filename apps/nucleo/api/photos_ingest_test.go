@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -74,5 +75,42 @@ func TestPrivatePhotosDirectImportNeverFallsBackToLegacyHTTP(t *testing.T) {
 	}
 	if requests.Load() != 0 {
 		t.Fatal("private input reached legacy HTTP", requests.Load())
+	}
+}
+
+// Otra igual del servicio la copia Drive y se indexa la copia, no el fichero de antes.
+func TestOtraIgualDelServicio(t *testing.T) {
+	var hechas []string
+	falla := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cuerpo, _ := io.ReadAll(r.Body)
+		hechas = append(hechas, r.Method+" "+r.URL.Path+" "+string(cuerpo))
+		if falla {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/copy") {
+			_, _ = io.WriteString(w, `{"id":"d2","name":"Copia de a.jpg"}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"id":"f2","driveFileId":"d2"}`)
+	}))
+	defer srv.Close()
+	fotos, drive := NewPhotos(srv.URL, nil, srv.Client()), NewDrive(srv.URL, nil, srv.Client())
+	una := Photo{ID: "f1", DriveFileID: "d1"}
+	otra, err := fotos.OtraIgual(t.Context(), drive, una)
+	if err != nil || otra.ID != "f2" {
+		t.Fatal(otra, err)
+	}
+	quiero := []string{"POST /api/v1/files/d1/copy ", `POST /api/v1/assets {"driveFileId":"d2"}`}
+	if !slices.Equal(hechas, quiero) {
+		t.Fatalf("pedido %q, quería %q", hechas, quiero)
+	}
+	falla, hechas = true, nil
+	if _, err := fotos.OtraIgual(t.Context(), drive, una); err == nil || len(hechas) != 1 {
+		t.Fatal("sin copia no hay nada que indexar", hechas, err)
+	}
+	if _, err := fotos.OtraIgual(t.Context(), drive, Photo{ID: "f1"}); err == nil {
+		t.Fatal("sin su fichero no se puede")
 	}
 }

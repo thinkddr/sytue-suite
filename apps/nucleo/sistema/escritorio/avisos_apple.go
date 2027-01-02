@@ -24,13 +24,18 @@ extern void sytueAvisoPulsado(char *enlace, char *accion, char *texto);
 // `unsafe`: gocritic toma `import "C"` y `unsafe` por el mismo paquete dos veces.
 static void sytueLibre(char *p) { free(p); }
 
-// Lo que se pide al preguntar: en iOS también el número del icono, que allí va con el
-// mismo permiso; en macOS el Dock no lo necesita.
+// Lo que se pide al preguntar: enseñarlos y que suenen, que solo lo hace un recordatorio
+// (un teléfono boca abajo no se mira); en iOS también el número del icono, que allí va con
+// el mismo permiso. En macOS el Dock no lo necesita.
 #if TARGET_OS_IPHONE
-static const UNAuthorizationOptions sytuePermisos = UNAuthorizationOptionAlert | UNAuthorizationOptionBadge;
+static const UNAuthorizationOptions sytuePermisos = UNAuthorizationOptionAlert | UNAuthorizationOptionSound | UNAuthorizationOptionBadge;
 #else
-static const UNAuthorizationOptions sytuePermisos = UNAuthorizationOptionAlert;
+static const UNAuthorizationOptions sytuePermisos = UNAuthorizationOptionAlert | UNAuthorizationOptionSound;
 #endif
+
+// sytuePosponer es el identificador del botón «Posponer» de un aviso PROGRAMADO: lo hace el
+// delegado, sin Go, porque iOS arranca la app solo para eso.
+static NSString *const sytuePosponer = @"sytue.posponer";
 
 // El delegado es lo que entrega el clic: sin él, pulsar el aviso solo trae la app al
 // frente. En el `userInfo` va el ENLACE del aviso entero —clave y destino—, y es lo
@@ -38,9 +43,8 @@ static const UNAuthorizationOptions sytuePermisos = UNAuthorizationOptionAlert;
 // clic, el destino. Si lo que se ha pulsado es un botón, también su identificador y lo que
 // la persona haya escrito en él. Descartar el aviso (la «x») no es ninguna de las dos cosas.
 //
-// No implementa `willPresentNotification`, a propósito: sin ese método, con la app
-// delante el aviso no se enseña, que es lo que hacía el de Fyne y lo que hace cualquier
-// app del Mac —la ventana ya lo dice—.
+// En macOS, con la app delante, se muestran los avisos de Mail: puede haber
+// llegado correo en otra cuenta. En iOS el flujo del Hub vive en primer plano.
 @interface SytueDelegadoAvisos : NSObject <UNUserNotificationCenterDelegate>
 @end
 
@@ -50,6 +54,16 @@ static const UNAuthorizationOptions sytuePermisos = UNAuthorizationOptionAlert;
              withCompletionHandler:(void (^)(void))listo {
 	id enlace = respuesta.notification.request.content.userInfo[@"sytue"];
 	NSString *accion = respuesta.actionIdentifier;
+	if ([accion isEqualToString:sytuePosponer]) {
+		id minutos = respuesta.notification.request.content.userInfo[@"minutos"];
+		NSTimeInterval espera = [minutos isKindOfClass:[NSNumber class]] ? [minutos doubleValue] * 60 : 600;
+		UNNotificationRequest *otra = [UNNotificationRequest
+			requestWithIdentifier:respuesta.notification.request.identifier
+			              content:respuesta.notification.request.content
+			              trigger:[UNTimeIntervalNotificationTrigger triggerWithTimeInterval:MAX(espera, 60) repeats:NO]];
+		[centro addNotificationRequest:otra withCompletionHandler:^(NSError *error) { listo(); }];
+		return;
+	}
 	if ([enlace isKindOfClass:[NSString class]] && ![accion isEqualToString:UNNotificationDismissActionIdentifier]) {
 		NSString *texto = @"";
 		if ([respuesta isKindOfClass:[UNTextInputNotificationResponse class]]) {
@@ -61,6 +75,19 @@ static const UNAuthorizationOptions sytuePermisos = UNAuthorizationOptionAlert;
 		sytueAvisoPulsado((char *)[enlace UTF8String], (char *)[accion UTF8String], (char *)[texto UTF8String]);
 	}
 	listo();
+}
+- (void)userNotificationCenter:(UNUserNotificationCenter *)centro
+       willPresentNotification:(UNNotification *)aviso
+         withCompletionHandler:(void (^)(UNNotificationPresentationOptions))listo {
+#if !TARGET_OS_IPHONE
+	if (![aviso.request.content.threadIdentifier isEqualToString:@"sytue-mail"]) {
+		listo(UNNotificationPresentationOptionNone);
+		return;
+	}
+#endif
+	UNNotificationPresentationOptions o = aviso.request.content.sound != nil ? UNNotificationPresentationOptionSound : 0;
+	o |= UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionList;
+	listo(o);
 }
 @end
 
@@ -153,25 +180,45 @@ static void sytueConCategoria(UNUserNotificationCenter *centro, UNNotificationCa
 
 // sytueAvisar enseña el aviso con su enlace y sus botones y devuelve 0 si no se puede. La
 // primera vez el sistema pregunta si se permiten avisos; si se dice que no, no sale nada y
-// no hay a quién avisar.
-static int sytueAvisar(const char *enlace, const char *titulo, const char *cuerpo, const char *categoria, const char *botones) {
+// no hay a quién avisar. Con `cuando` (segundos desde 1970) lo deja para esa hora, con la app
+// cerrada también, y `minutos` es lo que retrasa su «Posponer». `clave` lo identifica: otro
+// con la misma ocupa su sitio.
+static int sytueAvisar(const char *clave, const char *canal, int alta, const char *enlace, const char *titulo, const char *cuerpo,
+		const char *categoria, const char *botones, double cuando, int minutos) {
 	@autoreleasepool {
 		UNUserNotificationCenter *centro = sytueCentro();
 		if (centro == nil) {
 			return 0;
 		}
-		NSString *e = [NSString stringWithUTF8String:enlace];
+		NSString *e = [NSString stringWithUTF8String:enlace] ?: @"";
 		UNMutableNotificationContent *c = [[UNMutableNotificationContent new] autorelease];
 		c.title = [NSString stringWithUTF8String:titulo] ?: @"";
 		c.body = [NSString stringWithUTF8String:cuerpo] ?: @"";
-		c.userInfo = @{@"sytue" : e};
+		c.userInfo = minutos > 0 ? @{@"sytue" : e, @"minutos" : @(minutos)} : @{@"sytue" : e};
+		c.threadIdentifier = [NSString stringWithUTF8String:canal] ?: @"";
+		if (alta) {
+			c.sound = [UNNotificationSound defaultSound];
+		}
 		UNNotificationCategory *cat = sytueCategoria([NSString stringWithUTF8String:categoria], [NSString stringWithUTF8String:botones]);
 		if (cat != nil) {
 			c.categoryIdentifier = cat.identifier;
 		}
-		UNNotificationRequest *pedido = [UNNotificationRequest requestWithIdentifier:[[NSUUID UUID] UUIDString]
+		UNNotificationTrigger *hora = nil;
+		if (cuando > 0) {
+			// Un instante, no una hora de pared: en UTC, para que cambiar de zona no lo mueva.
+			NSCalendar *utc = [[[NSCalendar alloc] initWithCalendarIdentifier:NSCalendarIdentifierGregorian] autorelease];
+			utc.timeZone = [NSTimeZone timeZoneWithAbbreviation:@"UTC"];
+			NSDateComponents *partes = [utc components:NSCalendarUnitYear | NSCalendarUnitMonth | NSCalendarUnitDay |
+			                                           NSCalendarUnitHour | NSCalendarUnitMinute | NSCalendarUnitSecond
+			                                  fromDate:[NSDate dateWithTimeIntervalSince1970:cuando]];
+			partes.calendar = utc;
+			partes.timeZone = utc.timeZone;
+			hora = [UNCalendarNotificationTrigger triggerWithDateMatchingComponents:partes repeats:NO];
+		}
+		NSString *ident = [NSString stringWithUTF8String:clave] ?: @"";
+		UNNotificationRequest *pedido = [UNNotificationRequest requestWithIdentifier:ident.length > 0 ? ident : [[NSUUID UUID] UUIDString]
 		                                                                     content:c
-		                                                                     trigger:nil];
+		                                                                     trigger:hora];
 		[centro requestAuthorizationWithOptions:sytuePermisos
 		                      completionHandler:^(BOOL permitido, NSError *error) {
 			@autoreleasepool {
@@ -187,6 +234,55 @@ static int sytueAvisar(const char *enlace, const char *titulo, const char *cuerp
 	}
 	return 1;
 }
+
+// sytueRetirar quita los avisos de esas claves (separadas por comas): los que ya se
+// enseñaron o, con `pendientes`, los que esperan su hora.
+static void sytueRetirar(const char *claves, int pendientes) {
+	@autoreleasepool {
+		UNUserNotificationCenter *centro = sytueCentro();
+		if (centro == nil) {
+			return;
+		}
+		NSString *texto = [NSString stringWithUTF8String:claves] ?: @"";
+		NSArray<NSString *> *lista = [texto componentsSeparatedByString:@","];
+		if (pendientes) {
+			[centro removePendingNotificationRequestsWithIdentifiers:lista];
+		} else {
+			[centro removeDeliveredNotificationsWithIdentifiers:lista];
+		}
+	}
+}
+
+// sytuePermitidos: 1 si la persona los permite, 2 si no, 0 si no se sabe (aún no se le ha
+// preguntado, no hay paquete o el sistema no contesta en dos segundos).
+static int sytuePermitidos(void) {
+	__block int r = 0;
+	@autoreleasepool {
+		UNUserNotificationCenter *centro = sytueCentro();
+		if (centro == nil) {
+			return 0;
+		}
+		dispatch_group_t espera = dispatch_group_create();
+		dispatch_group_enter(espera);
+		[centro getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *a) {
+			if (a.authorizationStatus == UNAuthorizationStatusDenied) {
+				r = 2;
+			} else if (a.authorizationStatus != UNAuthorizationStatusNotDetermined) {
+				r = 1;
+			}
+			dispatch_group_leave(espera);
+		}];
+		// Bajo MRC el bloque tiene su propio retain sobre `espera`; siempre se suelta el
+		// nuestro aunque venza el plazo, para no fugar el dispatch_group_t.
+		long tarde = dispatch_group_wait(espera, dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC));
+		dispatch_release(espera);
+		if (tarde != 0) {
+			return 0;
+		}
+	}
+	return r;
+}
+
 // sytuePedirPermiso pregunta si se permiten avisos sin poner ninguno (en iOS, al entrar).
 // No es `static`: la llama escritorio_ios.go desde su propio preámbulo.
 void sytuePedirPermiso(void) {
@@ -198,7 +294,10 @@ void sytuePedirPermiso(void) {
 */
 import "C"
 
-import "cmp"
+import (
+	"cmp"
+	"strings"
+)
 
 // El delegado se pone al cargar el paquete, antes de que el toolkit arranque la
 // aplicación: es la única forma de llegar antes del fin de
@@ -216,17 +315,65 @@ func accionesDeAviso() (botones, texto bool) {
 // avisar lo enseña por `UNUserNotificationCenter` con el delegado de arriba, que
 // devuelve el enlace a [Pulsado] al hacer clic.
 func avisar(a Aviso) error {
+	if a.Destino.Origen == "mail" && a.Canal.ID == canalDefecto {
+		a.Canal.ID = "sytue-mail"
+	}
 	enlace := EnlaceDeAviso(cmp.Or(a.Esquema, "sytue"), apuntar(a), a.Destino)
-	categoria, botones := categoriaDe(a.Acciones)
-	e, titulo, cuerpo := C.CString(enlace), C.CString(a.Titulo), C.CString(a.Cuerpo)
-	cat, bot := C.CString(categoria), C.CString(botones)
-	defer C.sytueLibre(e)
-	defer C.sytueLibre(titulo)
-	defer C.sytueLibre(cuerpo)
-	defer C.sytueLibre(cat)
-	defer C.sytueLibre(bot)
-	if C.sytueAvisar(e, titulo, cuerpo, cat, bot) == 0 {
+	return ponerApple(a.Clave, a.Canal, enlace, a.Titulo, a.Cuerpo, a.Acciones, 0, 0)
+}
+
+// ponerApple es el aviso, ya o para `cuando` (segundos desde 1970).
+func ponerApple(clave string, canal Canal, enlace, titulo, cuerpo string, acciones []Accion, cuando float64, minutos int) error {
+	categoria, botones := categoriaDe(acciones)
+	textos := []*C.char{
+		C.CString(clave), C.CString(canal.ID), C.CString(enlace), C.CString(titulo), C.CString(cuerpo),
+		C.CString(categoria), C.CString(botones),
+	}
+	defer func() {
+		for _, t := range textos {
+			C.sytueLibre(t)
+		}
+	}()
+	alta := C.int(0)
+	if canal.Alta {
+		alta = 1
+	}
+	if C.sytueAvisar(textos[0], textos[1], alta, textos[2], textos[3], textos[4], textos[5], textos[6], C.double(cuando), C.int(minutos)) == 0 {
 		return ErrNoDisponible
 	}
 	return nil
+}
+
+func programar(p Programado) error {
+	var botones []Accion
+	if p.Posponer != "" {
+		botones = []Accion{{ID: accionPosponerApple, Titulo: p.Posponer}}
+	}
+	return ponerApple(p.Clave, p.Canal, p.Enlace, p.Titulo, p.Cuerpo, botones, float64(p.Cuando.Unix()), p.Minutos)
+}
+
+// accionPosponerApple es `sytuePosponer` del delegado.
+const accionPosponerApple = "sytue.posponer"
+
+func retirar(_ string, claves []string) error { return retirarApple(claves, 0) }
+
+func desprogramar(_ string, claves []string) error { return retirarApple(claves, 1) }
+
+// retirarApple: las claves son hexadecimales ([clavesLimpias]), así que la coma no se
+// confunde con ninguna.
+func retirarApple(claves []string, pendientes C.int) error {
+	c := C.CString(strings.Join(claves, ","))
+	defer C.sytueLibre(c)
+	C.sytueRetirar(c, pendientes)
+	return nil
+}
+
+func permisoDeAvisos() Permiso {
+	switch C.sytuePermitidos() {
+	case 1:
+		return PermisoDado
+	case 2:
+		return PermisoNegado
+	}
+	return PermisoDesconocido
 }

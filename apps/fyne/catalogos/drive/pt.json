@@ -223,7 +223,7 @@
     "other": "Não foi possível concluir a movimentação; {count} elementos já tinham sido movidos."
   },
   "files.new": "Novo",
-  "files.new.bases": "Vista do Sytue Bases",
+  "files.new.bases": "Vista do Sytue Dashboards",
   "files.new.document": "Documento",
   "files.new.folder": "Pasta",
   "files.new.presentation": "Apresentação",
@@ -824,6 +824,7 @@
   "trash.purgeBodyFolder": "O conteúdo de «{name}» e de tudo o que está lá dentro será apagado dos servidores do Sytue, juntamente com o histórico de versões. Depois não há forma de o recuperar, nem daqui nem através do suporte. Em troca, liberta o espaço que ocupava.",
   "trash.purgeDenied": "«{name}» não pode ser eliminado",
   "trash.purgeFailed": "Não foi possível eliminar.",
+  "trash.purgeSourceRetained": "O servidor ainda guarda parte da cópia antiga (por exemplo, se estiver partilhada ou tiver mudado depois de ser cifrada).",
   "trash.purgeTitle": "Eliminar definitivamente?",
   "trash.purged": "«{name}» foi eliminado definitivamente.",
   "trash.restore": "Restaurar",

@@ -11,6 +11,7 @@
  * Trabaja sobre un `<template>`: no se ejecuta ni se pinta nada. Fyne hace lo mismo sobre
  * el modelo de sus párrafos (`apps/fyne/diapos/pincel.go`).
  */
+import { cssDeRaya, leerRaya } from '../rayas';
 import type { EstiloDeTexto } from './estilo';
 
 const LETRA = [
@@ -34,6 +35,9 @@ const MARCAS: Readonly<Record<string, [(typeof LETRA)[number], string]>> = {
   STRIKE: ['text-decoration-line', 'line-through'],
   DEL: ['text-decoration-line', 'line-through'],
 };
+/** La línea de cada etiqueta que, en lo copiado, va aparte con su raya. */
+const LINEA_DE = { u: 'underline', s: 'line-through' } as const;
+const RAYA = ['text-decoration-style', 'text-decoration-color', 'text-decoration-thickness'];
 /** Tamaños de `<font size>`, los que escribe el navegador sin `styleWithCSS`. */
 const TALLAS = ['x-small', 'small', 'medium', 'large', 'x-large', 'xx-large', 'xxx-large'];
 const PARRAFOS = 'p,h1,h2,h3,h4,h5,h6,blockquote,div,li,td,th';
@@ -62,15 +66,20 @@ export function estiloDelTexto(html: string): EstiloDeTexto | undefined {
   const lineas = new Set<string>();
   // De dentro afuera: gana lo más cercano a la letra.
   for (let e = primero.parentElement; e; e = e.parentElement) {
-    const deco = e.style.getPropertyValue('text-decoration-line') || e.style.textDecoration;
-    for (const l of ['underline', 'line-through']) if (deco.includes(l)) lineas.add(l);
+    const marca = MARCAS[e.tagName];
+    const deco = `${e.style.getPropertyValue('text-decoration-line') || e.style.textDecoration} ${marca?.[1] ?? ''}`;
+    for (const [cual, l] of Object.entries(LINEA_DE)) {
+      if (!deco.includes(l) || lineas.has(l)) continue;
+      lineas.add(l);
+      const raya = cssDeRaya(leerRaya(e.getAttribute('style') ?? ''));
+      if (raya) letra[cual] = raya;
+    }
     for (const k of LETRA) {
       const v = k === 'text-decoration-line' ? '' : e.style.getPropertyValue(k);
       if (v && letra[k] === undefined) letra[k] = v;
     }
-    const marca = MARCAS[e.tagName];
-    if (marca?.[0] === 'text-decoration-line') lineas.add(marca[1]);
-    else if (marca && letra[marca[0]] === undefined) letra[marca[0]] = marca[1];
+    if (marca && marca[0] !== 'text-decoration-line' && letra[marca[0]] === undefined)
+      letra[marca[0]] = marca[1];
     if (e.tagName === 'FONT') {
       const talla = TALLAS[Number(e.getAttribute('size')) - 1];
       if (talla) letra['font-size'] ??= talla;
@@ -96,8 +105,7 @@ export function estiloDelTexto(html: string): EstiloDeTexto | undefined {
 export function conEstiloDeTexto(html: string, estilo: EstiloDeTexto): string {
   const raiz = plantilla(html);
   for (const e of Array.from(raiz.querySelectorAll<HTMLElement>('*'))) {
-    for (const k of LETRA) e.style.removeProperty(k);
-    e.style.removeProperty('text-decoration');
+    for (const k of [...LETRA, ...RAYA, 'text-decoration']) e.style.removeProperty(k);
     if (!e.getAttribute('style')) e.removeAttribute('style');
     // Las etiquetas que solo daban estilo se van; las demás (enlaces, listas) se quedan.
     const suelta =
@@ -126,9 +134,22 @@ export function conEstiloDeTexto(html: string, estilo: EstiloDeTexto): string {
   if (claves.length > 0)
     for (const n of textos(raiz)) {
       const span = document.createElement('span');
-      for (const [k, v] of claves) span.style.setProperty(k, v);
       n.replaceWith(span);
-      span.append(n);
+      for (const [k, v] of claves) if (!(k in LINEA_DE)) span.style.setProperty(k, v);
+      let dentro: HTMLElement = span;
+      for (const [cual, linea] of Object.entries(LINEA_DE)) {
+        const raya = estilo.letra[cual];
+        if (!raya) continue;
+        // Su raya solo manda en un elemento suyo.
+        const resto = span.style.getPropertyValue('text-decoration-line').replace(linea, '').trim();
+        if (resto) span.style.setProperty('text-decoration-line', resto);
+        else span.style.removeProperty('text-decoration-line');
+        const suyo = document.createElement(cual);
+        suyo.setAttribute('style', raya);
+        dentro.append(suyo);
+        dentro = suyo;
+      }
+      dentro.append(n);
     }
   const caja = document.createElement('div');
   caja.append(raiz);

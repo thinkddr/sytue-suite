@@ -43,8 +43,9 @@ type Repository struct {
 }
 
 var (
-	_ api.DocsData   = (*Repository)(nil)
-	_ api.SlidesData = (*Repository)(nil)
+	_ api.DocsData     = (*Repository)(nil)
+	_ api.DocsRepartos = (*Repository)(nil)
+	_ api.SlidesData   = (*Repository)(nil)
 )
 
 // New creates an encrypted office repository for "docs", "sheets", or "slides".
@@ -186,7 +187,12 @@ func validateCatalogJSONEntry(ctx context.Context, scope storage.Scope, catalog 
 		return model.ErrSource
 	}
 	if object.Key == "" {
-		if entry.Kind == "blob" {
+		if entry.Kind != "blob" {
+			return nil
+		}
+		// Un audio guardado aquí lleva sus bytes en la fila (medios.go); lo demás los tiene aparte.
+		var b storedBlob
+		if json.Unmarshal(raw, &b) != nil || !b.enLaFila() {
 			return model.ErrSource
 		}
 		return nil
@@ -478,12 +484,13 @@ func (r *Repository) loadDocumentState(ctx context.Context, doc storedDocument) 
 	if err != nil {
 		return nil, err
 	}
+	lote := state.EnLote()
 	for _, opRow := range ops {
 		var op model.Op
 		if err := json.Unmarshal(opRow.Op, &op); err != nil {
 			return nil, err
 		}
-		if _, err := state.Apply(op); err != nil {
+		if _, err := lote.Apply(op); err != nil {
 			return nil, err
 		}
 		state.Seq = opRow.Seq
@@ -736,6 +743,8 @@ func (r *Repository) ImportDocument(_ context.Context, nombre string, datos []by
 		Template:  res.Template,
 		Truncated: res.Truncated,
 		Lost:      res.Lost,
+		Media:     res.Media,
+		Macros:    res.Macros,
 	}
 	if len(res.Comments) > 0 {
 		out.Comments = make([]api.ImportadoComentario, len(res.Comments))
@@ -747,6 +756,7 @@ func (r *Repository) ImportDocument(_ context.Context, nombre string, datos []by
 				Quote:    c.Quote,
 				Anchored: c.Anchored,
 				Resolved: c.Resolved,
+				Slide:    c.Slide,
 			}
 			if c.Cell != nil {
 				out.Comments[i].Cell = &api.ImportadoCelda{Hoja: c.Cell.Hoja, Fila: c.Cell.Fila, Col: c.Cell.Col, Text: c.Cell.Text}
@@ -829,6 +839,8 @@ func (r *Repository) storeImportedRootComment(ctx context.Context, docID string,
 	case c.Cell != nil:
 		// El comentario de una celda de un .xlsx/.ods, anclado a ella.
 		datosAncla = ancla.DeCelda(c.Cell.Hoja, c.Cell.Fila, c.Cell.Col, c.Cell.Text)
+	case c.Slide != "":
+		datosAncla = ancla.DeDiapo(c.Slide, c.Quote)
 	}
 	if datosAncla != nil {
 		rawAnchor, err := json.Marshal(datosAncla)
@@ -994,9 +1006,10 @@ func (r *Repository) applyAndPersistOps(ctx context.Context, id string, ops []mo
 	}
 	seq := doc.Seq
 	now := time.Now().UTC()
+	lote := state.EnLote()
 	for _, op := range ops {
 		var err error
-		seq, err = r.appendSingleOp(ctx, id, state, op, actor, seq, now)
+		seq, err = r.appendSingleOp(ctx, id, state, lote, op, actor, seq, now)
 		if err != nil {
 			return 0, err
 		}
@@ -1020,7 +1033,7 @@ func (r *Repository) applyAndPersistOps(ctx context.Context, id string, ops []mo
 	return seq, err
 }
 
-func (r *Repository) appendSingleOp(ctx context.Context, docID string, state *model.State, op model.Op, actor string, seq int64, now time.Time) (int64, error) {
+func (r *Repository) appendSingleOp(ctx context.Context, docID string, state *model.State, lote *model.Lote, op model.Op, actor string, seq int64, now time.Time) (int64, error) {
 	if op.Dot.Actor == "" {
 		op.Dot.Actor = actor
 	}
@@ -1030,7 +1043,7 @@ func (r *Repository) appendSingleOp(ctx context.Context, docID string, state *mo
 	if op.Dot.Counter == 0 {
 		op.Dot.Counter = op.Lamport
 	}
-	if _, err := state.Apply(op); err != nil {
+	if _, err := lote.Apply(op); err != nil {
 		return 0, err
 	}
 	seq++
@@ -1296,27 +1309,7 @@ func (r *Repository) RestoreDocumentVersion(ctx context.Context, id, versionID s
 	if err != nil {
 		return err
 	}
-	verObjID, err := idSourceObjectID("version", versionID)
-	if err != nil {
-		return notFoundError(id)
-	}
-	rawVer, err := r.core.ReadRaw(ctx, "version", verObjID)
-	if errors.Is(err, records.ErrNotFound) {
-		return notFoundError(id)
-	}
-	if err != nil {
-		return err
-	}
-	var ver storedVersion
-	err = json.Unmarshal(rawVer, &ver)
-	clear(rawVer)
-	if err != nil {
-		return err
-	}
-	if ver.DocumentID != id {
-		return notFoundError(id)
-	}
-	snapState, err := r.loadSnapshotState(ctx, ver.SnapshotID)
+	value, err := r.versionContent(ctx, doc.Kind, id, versionID)
 	if err != nil {
 		return err
 	}
@@ -1325,13 +1318,46 @@ func (r *Repository) RestoreDocumentVersion(ctx context.Context, id, versionID s
 		return err
 	}
 	key := api.DocContentKey(api.DocKind(doc.Kind))
-	var value string
-	if reg, ok := snapState.Registers[key]; ok {
-		_ = json.Unmarshal(reg.Value, &value)
-	}
 	lam := curState.Lamport + 1
 	_, err = r.SaveDocumentContent(ctx, id, key, value, api.DocDot{Actor: r.scope.Subject, Counter: lam}, lam, doc.Kind == string(api.DocText), 0)
 	return err
+}
+
+// DocumentVersionContent is the content document id had in one of its saved versions.
+func (r *Repository) DocumentVersionContent(ctx context.Context, id, versionID string) (string, error) {
+	doc, _, _, err := r.readDocumentRow(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	return r.versionContent(ctx, doc.Kind, id, versionID)
+}
+
+func (r *Repository) versionContent(ctx context.Context, kind, id, versionID string) (string, error) {
+	verObjID, err := idSourceObjectID("version", versionID)
+	if err != nil {
+		return "", notFoundError(id)
+	}
+	rawVer, err := r.core.ReadRaw(ctx, "version", verObjID)
+	if errors.Is(err, records.ErrNotFound) {
+		return "", notFoundError(id)
+	}
+	if err != nil {
+		return "", err
+	}
+	var ver storedVersion
+	err = json.Unmarshal(rawVer, &ver)
+	clear(rawVer)
+	if err != nil {
+		return "", err
+	}
+	if ver.DocumentID != id {
+		return "", notFoundError(id)
+	}
+	snapState, err := r.loadSnapshotState(ctx, ver.SnapshotID)
+	if err != nil {
+		return "", err
+	}
+	return snapState.ContentString(api.DocContentKey(api.DocKind(kind))), nil
 }
 
 // ExportDocument exports document id to formato.
@@ -1354,6 +1380,9 @@ func (r *Repository) ExportDocument(ctx context.Context, id, formato string, pla
 	if err != nil {
 		return nil, err
 	}
+	if err := r.cargarMedios(ctx, id, kind, state, format); err != nil {
+		return nil, err
+	}
 	data, _, _, err := model.ExportWithComments(kind, doc.Title, state, format, comments)
 	if err != nil {
 		return nil, err
@@ -1365,6 +1394,19 @@ func (r *Repository) ExportDocument(ctx context.Context, id, formato string, pla
 		}
 	}
 	return data, nil
+}
+
+// ExportarReparto exports presentation id to a PDF as chosen ([model.ImpresionDiapos]).
+func (r *Repository) ExportarReparto(ctx context.Context, id string, que model.ImpresionDiapos) ([]byte, error) {
+	doc, _, _, err := r.readDocumentRow(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	state, err := r.loadDocumentState(ctx, doc)
+	if err != nil {
+		return nil, err
+	}
+	return model.ExportReparto(model.Kind(doc.Kind), doc.Title, cmp.Or(r.Idioma, "es"), que, state)
 }
 
 func (r *Repository) loadModelComments(ctx context.Context, docID string) ([]model.Comment, error) {
@@ -1632,6 +1674,15 @@ func (r *Repository) CreateAnchoredDocumentComment(ctx context.Context, id, cuer
 
 // CreateCellDocumentComment adds a comment anchored to a spreadsheet cell to document id.
 func (r *Repository) CreateCellDocumentComment(ctx context.Context, id, cuerpo string, a api.AnclaCelda) (api.DocComment, error) {
+	anchor, err := json.Marshal(a)
+	if err != nil {
+		return api.DocComment{}, err
+	}
+	return r.createComment(ctx, id, "", cuerpo, anchor)
+}
+
+// CreateSlideDocumentComment adds a comment anchored to a slide to document id.
+func (r *Repository) CreateSlideDocumentComment(ctx context.Context, id, cuerpo string, a api.AnclaDiapo) (api.DocComment, error) {
 	anchor, err := json.Marshal(a)
 	if err != nil {
 		return api.DocComment{}, err

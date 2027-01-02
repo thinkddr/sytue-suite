@@ -84,7 +84,7 @@ func TestLaPantallaNegraTapaYCualquierTeclaVuelve(t *testing.T) {
 	if !contieneObjeto(p, p.r.apagon) {
 		t.Error("la pantalla negra no tapa el visor")
 	}
-	guarda(t, "presentacion-negra.png", fyne.CurrentApp().Driver().CanvasForObject(p).Capture())
+	guardaLienzo(t, "presentacion-negra.png", fyne.CurrentApp().Driver().CanvasForObject(p))
 	p.Tecla(desktop.KeyShiftLeft)
 	if p.Pantalla != Negra {
 		t.Error("Mayúsculas sola devolvió la pantalla")
@@ -126,7 +126,7 @@ func TestInterrogacionAbreLaListaDeTeclas(t *testing.T) {
 	if !p.ayudaAbierta() {
 		t.Fatal("«?» no abrió la lista de teclas")
 	}
-	guarda(t, "presentacion-teclas.png", fyne.CurrentApp().Driver().CanvasForObject(p).Capture())
+	guardaLienzo(t, "presentacion-teclas.png", fyne.CurrentApp().Driver().CanvasForObject(p))
 	// Desde la ventana del moderador la tecla llega al visor: cualquiera la cierra.
 	pulsa(p, fyne.KeyX, 'x')
 	if p.ayudaAbierta() {

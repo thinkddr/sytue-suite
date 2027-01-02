@@ -10,6 +10,8 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
+
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 )
 
 // LOS BANCOS DE LA BANDEJA: refrescarla con 50 y 2.000 conversaciones (un cuarto con
@@ -89,6 +91,43 @@ func BenchmarkMailDesplazar(b *testing.B) {
 				}
 				l.ScrollToOffset(y)
 			}
+		})
+	}
+}
+
+// BenchmarkMailDesplazarMovil mide el arrastre táctil vertical real sobre una fila móvil
+// (con separadores cronológicos y reciclado continuo).
+func BenchmarkMailDesplazarMovil(b *testing.B) {
+	restaurar := ui.TactilDePrueba(true)
+	defer restaurar()
+	for _, n := range []int{50, 2000} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			bj, w := bandejaDeBanco(b, n)
+			bj.ModoMovil = true
+			bj.GestoDerecha = &GestoFila{Accion: "archive", Hacer: func(Conversacion) {}}
+			bj.GestoIzquierda = &GestoFila{Accion: "trash", Hacer: func(Conversacion) {}}
+			w.Resize(fyne.NewSize(390, 780))
+			bj.Refresh()
+			w.Canvas().Capture()
+			var fila *FilaConversacion
+			for f := range bj.filas {
+				fila = f
+				break
+			}
+			ev := &fyne.DragEvent{Dragged: fyne.Delta{DY: -18}}
+			b.ReportAllocs()
+			b.ResetTimer()
+			pasos := 0
+			for b.Loop() {
+				if pasos == 60 {
+					fila.DragEnd()
+					bj.r.lista.ScrollToOffset(0)
+					pasos = 0
+				}
+				fila.Dragged(ev)
+				pasos++
+			}
+			fila.DragEnd()
 		})
 	}
 }

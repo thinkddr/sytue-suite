@@ -346,7 +346,7 @@ export const en = {
   'files.doc.created': 'Document created.',
   'files.doc.createdWhere': 'You have it in “Documents”, in the sidebar.',
   'files.doc.failed': 'The document could not be created.',
-  'files.new.bases': 'Sytue Bases view',
+  'files.new.bases': 'Sytue Dashboards view',
   'files.bases.prompt':
     'Paste the token of a read-only connection granted to Sytue Drive. The view will be saved in this folder as a CSV file.',
   'files.bases.confirm': 'Export here',
@@ -621,6 +621,8 @@ export const en = {
   'trash.restoreConflict': 'There is already an item called “{name}” in its folder.',
   'trash.restoreFailed': 'It could not be restored.',
   'trash.purged': '“{name}” was permanently deleted.',
+  'trash.purgeSourceRetained':
+    'The server still keeps part of the old copy (for example, if it is shared or changed after encryption).',
   'trash.purgeDenied': '“{name}” cannot be deleted',
   'trash.purgeFailed': 'It could not be deleted.',
   'trash.emptyAll': 'Empty trash',

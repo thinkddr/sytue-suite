@@ -1,18 +1,21 @@
 CardDAV-kontakter, delade i hela din organisation.
 
-• En gemensam adressbok för hela organisationen.
-• Import och export i vCard.
-• Slå ihop dubbletter utan att förlora data.
+• En gemensam adressbok för hela din organisation, med senaste kontakter.
+• Import och export i vCard och CSV.
+• Slå ihop dubbletter utan att förlora data och hitta ofullständiga kort.
 • Fungerar med alla CardDAV-klienter.
-• Adressböcker, inklusive organisationens gemensamma.
-• Ett komplett kort: telefonnummer, e-postadresser, adresser, organisation, födelsedag, anteckningar och foto.
-• Etiketter och favoriter för att gruppera och hitta.
-• Upptäckt och sammanslagning av dubbletter utan att förlora data.
-• Import och export av vCard och CSV; export av en enskild kontakt.
-• Massåtgärder och en papperskorg med återställning.
-• Direktsökning och autokomplettering medan du skriver i Mail.
+• Adressböcker, inklusive din organisations gemensamma katalog och gruppering per organisation.
+• Ett komplett kort: telefonnummer, e-postadresser, adresser, organisation, födelsedag, årsdagar, daterade snabbanteckningar, relationer och foto.
+• Panel med senaste kontakter som visar dina senaste mejl och Calendar-händelser med personen, plus kollegor i samma organisation.
+• Etiketter (skapas direkt medan du taggar), favoriter och nyligen visade kontakter.
+• Upptäckt och sammanslagning av dubbletter utan dataförlust, varning vid skapande om någon redan finns samt filter för ofullständiga kort.
+• Import och export av vCard och CSV; duplicera, kopiera kort eller länk, dela via e-post eller exportera en enskild kontakt.
+• Massåtgärder: kopiera e-postadresser, visa telefonnummer eller boka ett möte för ett urval, plus papperskorg med full återställning.
+• Direktsökning med operatorer, sortering efter efternamn och autokomplettering medan du skriver i Mail och Calendar.
 • Fungerar med alla CardDAV-klienter.
-• Kommande födelsedagar från din adressbok, med den här månadens markerade.
-• Skapa ett möte med en kontakt eller kopiera kontaktens e-postadress utan att lämna kortet.
+• Kommande födelsedagar och årsdagar från din adressbok, med tillägg till Calendar med ett klick.
+• Starta ett möte, skicka ett SMS eller kopiera en e-postadress utan att lämna kortet.
+• Klickbara relationer som öppnar den länkade kontakten direkt.
+• Tillgänglig offline på dator och mobil, med valfri synkronisering till Sytue.
 
 Krypterat under överföring (TLS 1.3). Sytues infrastruktur finns i EU. Var externa tjänster finns beror på deras leverantör.

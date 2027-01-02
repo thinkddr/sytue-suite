@@ -10,11 +10,12 @@ import (
 	"encoding/xml"
 	"maps"
 	"math"
-	"regexp"
 	"strconv"
 	"strings"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/htmltext"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/escena"
 )
 
 // Importador .odp (OASIS ODF 1.3) -> doc:slides: el reverso de export_odp.go. Lee el
@@ -35,6 +36,10 @@ type odpState struct {
 	// rellenos son las imágenes de relleno del fichero: su nombre → su parte.
 	rellenos map[string]string
 	enlace   string // el del `draw:a` en el que se está
+	caja     string // el estilo de la caja cuyo texto se lee (odp_texto.go)
+	parrafos int    // los que se han leído de ella
+	// presupuesto es el de la importación, que guarda además los audios de la narración.
+	presupuesto *presupuesto
 }
 
 func importOdp(data []byte, p *presupuesto) (Kind, string, error) {
@@ -166,15 +171,24 @@ func (d *odfDec) leerGrupo(t xml.StartElement, sl *slideT, files map[string][]by
 func parseODPBody(model *slidesModel, content []byte, styles map[string]odfStyleInfo, files map[string][]byte, look odpLook, ink string, layoutIDs map[string]string, ancho, alto float64, p *presupuesto) {
 	dec := p.decodificador(content)
 	d := &odfDec{dec: dec, styles: styles, listSty: parseODFListStyles(content), files: files, paginaW: ancho, paginaH: alto}
-	d.look, d.ink, d.layoutIDs = look, ink, layoutIDs
+	d.look, d.ink, d.layoutIDs, d.presupuesto = look, ink, layoutIDs, p
 	d.rellenos = imagenesDeRelleno(files["styles.xml"], content)
+	d.propios.automatico = tablasAutomaticasODF(content)
+	idDe := map[string]string{} // nombre de la página → id de la diapositiva en el modelo
 	for {
 		tok, err := dec.Token()
 		if err != nil {
 			break
 		}
-		if se, ok := tok.(xml.StartElement); ok && se.Name.Local == "page" {
-			model.Slides = append(model.Slides, d.readODPPage(se, len(model.Slides)+1, files))
+		se, ok := tok.(xml.StartElement)
+		switch {
+		case !ok:
+		case se.Name.Local == "page":
+			sl := d.readODPPage(se, len(model.Slides)+1, files)
+			idDe[attrLocal(se, "name")] = sl.ID
+			model.Slides = append(model.Slides, sl)
+		case se.Name.Local == "show":
+			model.leerPaseODP(se, idDe)
 		}
 	}
 }
@@ -222,6 +236,8 @@ func (d *odfDec) readODPElements(stopTag string, sl *slideT, files map[string][]
 				}
 			case "notes":
 				sl.Notes = d.readODPNotes()
+			case "annotation":
+				d.readAnnotation(t)
 			default:
 				_ = d.dec.Skip()
 			}
@@ -244,13 +260,19 @@ func (d *odfDec) readODPPage(se xml.StartElement, n int, files map[string][]byte
 	}
 	sl.Transition = odpTransition(st)
 	d.ponerPaginaODP(&sl, st)
+	if s := attrLocal(se, "section"); s != "" {
+		sl.Section = nombreDeSeccion(s)
+	}
 	sl.Layout = d.layoutIDs[attrLocal(se, "presentation-page-layout-name")]
 	d.ids, d.conns, d.timing = map[string]int{}, nil, nil
+	d.cm = newODFComments(nil)
 	d.readODPElements("page", &sl, files)
+	d.presupuesto.comentar(sl.ID, n, d.cm.rawList())
 	d.resolveODPConnectors(&sl, d.conns)
 	if d.timing != nil {
 		readOdpTiming(d.timing, d.ids, sl.Boxes)
 	}
+	sl.recogerNarracion(d.presupuesto)
 	return sl
 }
 
@@ -281,6 +303,11 @@ func pathExt(name string) string {
 // su póster; false si el marco no lleva un medio que se pueda llevar.
 func odpMediaBox(b slideBox, plug odpPlugin, imgHref, img string, files map[string][]byte) (slideBox, bool) {
 	href := plug.href
+	if b.audio = files[strings.TrimPrefix(href, "./")]; plug.narracion != nil && len(b.audio) > 0 {
+		b.Kind, b.MediaType, b.narracion = "media", "audio", plug.narracion
+		b.Src = odpMediaSrc(href, files) // por si no se puede guardar aparte
+		return b, true
+	}
 	src := ""
 	if href != "" {
 		src = odpMediaSrc(href, files)
@@ -289,6 +316,7 @@ func odpMediaBox(b slideBox, plug odpPlugin, imgHref, img string, files map[stri
 		return b, false
 	}
 	b.Kind, b.Src, b.Loop, b.MediaType = "media", src, plug.loop, "video"
+	b.TrimStart, b.TrimEnd = plug.recorteIni, plug.recorteFin
 	b.Tracks = odpTracks(plug.tracks, files)
 	if len(b.Tracks) == 0 && !strings.Contains(href, "://") {
 		b.Tracks = pistasJunto(files, strings.TrimPrefix(strings.TrimPrefix(href, "./"), "../"), "")
@@ -307,14 +335,30 @@ func odpMediaBox(b slideBox, plug odpPlugin, imgHref, img string, files map[stri
 // odpPlugin es un <draw:plugin> leído: el origen del medio, si va en bucle y las pistas de
 // subtítulos que el exportador escribe dentro (`sytue:track`).
 type odpPlugin struct {
-	href   string
-	loop   bool
-	tracks []odpTrackRef
+	href                   string
+	loop                   bool
+	recorteIni, recorteFin float64
+	narracion              *slideNarracion // es la narración, con lo que dura
+	tracks                 []odpTrackRef
 }
 
 type odpTrackRef struct {
 	href, lang, label string
 	def               bool
+}
+
+func (pl *odpPlugin) param(nombre, valor string) {
+	s, _ := strconv.ParseFloat(valor, 64)
+	switch nombre {
+	case "Loop":
+		pl.loop = valor == "true"
+	case paramRecorteIni:
+		pl.recorteIni = SegundosDeRecorte(s)
+	case paramRecorteFin:
+		pl.recorteFin = SegundosDeRecorte(s)
+	case paramNarracion:
+		pl.narracion = &slideNarracion{MS: s}
+	}
 }
 
 // readODPPlugin lee un <draw:plugin>.
@@ -327,10 +371,10 @@ func (d *odfDec) readODPPlugin(se xml.StartElement) odpPlugin {
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:
-			switch {
-			case t.Name.Local == "param" && attrLocal(t, "name") == "Loop":
-				pl.loop = attrLocal(t, "value") == "true"
-			case t.Name.Local == "track":
+			switch t.Name.Local {
+			case "param":
+				pl.param(attrLocal(t, "name"), attrLocal(t, "value"))
+			case "track":
 				pl.tracks = append(pl.tracks, odpTrackRef{
 					href: attrLocal(t, "href"), lang: attrLocal(t, "lang"), label: attrLocal(t, "label"),
 					def: attrLocal(t, "default") == "true",
@@ -366,6 +410,7 @@ func (d *odfDec) readODPFrame(se xml.StartElement, files map[string][]byte) (sli
 		_ = d.dec.Skip()
 		return slideBox{}, false
 	}
+	d.empiezaCajaODP(se)
 	b := slideBox{
 		X: odpPct(attrLocal(se, "x"), d.paginaW), Y: odpPct(attrLocal(se, "y"), d.paginaH),
 		W: odpPct(attrLocal(se, "width"), d.paginaW), H: odpPct(attrLocal(se, "height"), d.paginaH),
@@ -393,8 +438,7 @@ fin:
 				b.HTML = blocksToHTML(d.readTextBlocks("text-box", "", 0))
 				ok = true
 			case "p":
-				runs := d.readRuns("p", xrun{})
-				directBlocks = append(directBlocks, xblock{para: &xpara{runs: runs}})
+				directBlocks = append(directBlocks, d.readODFPara(t, "", 0))
 			case "image":
 				imgHref = attrLocal(t, "href")
 				img = dataURLFromZip(imgHref, files)
@@ -406,7 +450,7 @@ fin:
 			case "desc":
 				desc = d.readTextOf("desc")
 			case "table":
-				chartHTML = d.tablaDeMarcoODP()
+				chartHTML = d.tablaDeMarcoODP(t)
 			case "object":
 				grafico = graficoDeODF(attrLocal(t, "href"), files)
 				d.leerObjetoODP(t, files, &chartHTML, &hayOle, &oleHref)
@@ -423,11 +467,9 @@ fin:
 		}
 	}
 	b, ok = cerrarMarcoODP(b, ok, chartHTML, imgHref, img, plug, directBlocks, hayOle, frameName, oleHref, files)
-	if b.Kind == "image" {
-		// El texto alternativo: el `svg:title` del marco o, si no lo lleva, su `svg:desc`.
-		b.Alt = altDiapo(cmp.Or(strings.TrimSpace(titulo), desc))
-	}
 	b.ponerGrafico(grafico)
+	// El texto alternativo: el `svg:title` del marco o, si no lo lleva, su `svg:desc`.
+	b.describir(cmp.Or(strings.TrimSpace(titulo), desc), attrLocal(se, "decorative") == "true")
 	d.ponerAspectoODP(&b, d.look.resolver(attrLocal(se, "style-name")))
 	return b, ok
 }
@@ -575,17 +617,54 @@ func tablaDeGraficoODF(href string, inline *xnode, files map[string][]byte) stri
 	return blocksToHTML([]xblock{{table: xt}})
 }
 
+// odpAjenas son las formas de LibreOffice que no llevan el nombre de Office.
+var odpAjenas = map[string]string{
+	"round-rectangle": "roundRect", "right-triangle": "rtTriangle", "parallelogram": "parallelogram",
+	"trapezoid": "trapezoid", "octagon": "octagon", "cross": "plus", "frame": "frame", "ring": "donut",
+	"cube": "cube", "paper": "foldedCorner", "heart": "heart", "lightning": "lightningBolt", "sun": "sun",
+	"moon": "moon", "cloud": "cloud", "smiley": "smileyFace", "forbidden": "noSmoking",
+	"bracket-pair": "bracketPair", "brace-pair": "bracePair",
+	"right-arrow": "rightArrow", "left-arrow": "leftArrow", "up-arrow": "upArrow", "down-arrow": "downArrow",
+	"left-right-arrow": "leftRightArrow", "up-down-arrow": "upDownArrow", "quad-arrow": "quadArrow",
+	"notched-right-arrow": "notchedRightArrow", "striped-right-arrow": "rightArrow",
+	"pentagon-right": "homePlate", "chevron": "chevron",
+	"flowchart-process": "rect", "flowchart-alternate-process": "roundRect", "flowchart-decision": "diamond",
+	"flowchart-data": "flowChartInputOutput", "flowchart-predefined-process": "flowChartPredefinedProcess",
+	"flowchart-document": "flowChartDocument", "flowchart-multidocument": "flowChartDocument",
+	"flowchart-terminator": "flowChartTerminator", "flowchart-preparation": "hexagon",
+	"flowchart-manual-input": "flowChartManualInput", "flowchart-manual-operation": "flowChartManualOperation",
+	"flowchart-connector": "ellipse", "flowchart-off-page-connector": "flowChartOffpageConnector",
+	"flowchart-card": "snip1Rect", "flowchart-extract": "triangle", "flowchart-delay": "flowChartDelay",
+	"flowchart-magnetic-disk": "cylinder",
+	"star4":                   "star4", "star8": "star8", "star24": "star8", "bang": "irregularSeal1",
+	"round-rectangular-callout": "wedgeRoundRectCallout", "round-callout": "wedgeEllipseCallout",
+	"cloud-callout": "cloudCallout",
+}
+
 // odpShapeOf es la forma del editor de una geometría de ODF (`draw:type` de su
 // `draw:enhanced-geometry`): el inverso de odpShapeTypes, y el cilindro del exportador
-// (por su trazado propio) o el de LibreOffice. Cualquier otra es un rectángulo.
-func odpShapeOf(typ, path string) string {
+// (por su trazado propio) o el de LibreOffice; las de Office, por su nombre de allí, y las que
+// LibreOffice llama a su manera, por odpAjenas. Cualquier otra es su
+// trazado, si no lleva fórmulas; si las lleva, un rectángulo. `ajustes` son sus `draw:modifiers`.
+func odpShapeOf(typ, ajustes, path, lienzo string) string {
+	libre := func() string { return cmp.Or(formaDeTrazadoODF(path, lienzo, false), "rect") }
+	if prst, ok := strings.CutPrefix(typ, "ooxml-"); ok {
+		if prst == "rect" {
+			return prst
+		}
+		return cmp.Or(prstToShape(prstDeODF(prst, ajustes)), libre())
+	}
+	if typ == "round-rectangle" && ajustes != "" { // va en partes de 21600
+		return escena.ConAjustes("roundRect", []int{int(math.Round(numeroLibre(ajustes) / 21600 * ladoLibre))})
+	}
+	if shape := odpAjenas[typ]; shape != "" {
+		return shape
+	}
 	switch typ {
 	case "ellipse", "circle":
 		return "ellipse"
 	case "can":
 		return "cylinder"
-	case "round-rectangular-callout":
-		return "callout"
 	case "non-primitive":
 		if strings.Contains(path, "C 0 -1200 21600 -1200") {
 			return "cylinder"
@@ -596,42 +675,53 @@ func odpShapeOf(typ, path string) string {
 			return shape
 		}
 	}
-	return "rect"
+	if typ == "rectangle" {
+		return "rect"
+	}
+	return libre()
 }
 
 // readODPShapeBody lee el contenido de una forma hasta su cierre: su texto (párrafos,
 // títulos, listas y cuadros de texto) y su geometría.
-func (d *odfDec) readODPShapeBody(tag string, b *slideBox) []xblock {
-	var blocks []xblock
+func (d *odfDec) readODPShapeBody(tag string, b *slideBox) (blocks []xblock, alt string) {
+	var desc string
 	for {
 		tok, err := d.dec.Token()
 		if err != nil {
-			return blocks
+			return blocks, cmp.Or(alt, desc)
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:
 			switch t.Name.Local {
 			case "p":
-				blocks = append(blocks, xblock{para: &xpara{runs: d.readRuns("p", xrun{})}})
+				blocks = append(blocks, d.readODFPara(t, "", 0))
 			case "h":
 				lvl := min(max(atoiDefault(attrLocal(t, "outline-level"), 1), 1), 6)
 				p := xpara{style: "Heading" + strconv.Itoa(lvl), align: d.paraAlign(t)}
-				p.runs = d.readRuns("h", xrun{})
+				p.runs = d.conPropio(t, &p, "h")
 				blocks = append(blocks, xblock{para: &p})
 			case "list":
 				kind := d.listKind(attrLocal(t, "style-name"), 1, "")
 				d.descend(func() { blocks = append(blocks, d.readTextBlocks("list", kind, 1)...) })
 			case "text-box":
 				blocks = append(blocks, d.readTextBlocks("text-box", "", 0)...)
+			case "title":
+				alt = strings.TrimSpace(d.readTextOf("title"))
+			case "desc":
+				desc = d.readTextOf("desc")
 			case "enhanced-geometry":
-				b.Shape = odpShapeOf(attrLocal(t, "type"), attrLocal(t, "enhanced-path"))
+				typ := attrLocal(t, "type")
+				b.Shape = odpShapeOf(typ, attrLocal(t, "modifiers"), attrLocal(t, "enhanced-path"), attrLocal(t, "viewBox"))
+				if typ == "right-arrow" && d.deAntesODP() {
+					b.Shape = "arrow" // la que ponía Diapos cuando no había flechas de bloque
+				}
 				_ = d.dec.Skip()
 			default:
 				_ = d.dec.Skip()
 			}
 		case xml.EndElement:
 			if t.Name.Local == tag {
-				return blocks
+				return blocks, cmp.Or(alt, desc)
 			}
 		}
 	}
@@ -646,17 +736,17 @@ func (d *odfDec) giroODP(b *slideBox, se xml.StartElement) {
 // readODPShape lee una forma (draw:rect/ellipse/line/custom-shape) a un slideBox.
 func (d *odfDec) readODPShape(se xml.StartElement) slideBox {
 	st := d.look.resolver(attrLocal(se, "style-name"))
+	d.empiezaCajaODP(se)
 	b := slideBox{Kind: "shape", Shape: "rect", Fill: st.relleno(), Stroke: st.trazo()}
 	switch se.Name.Local {
 	case "ellipse", "circle":
 		b.Shape = "ellipse"
-	case "line":
-		b.Shape = "line"
+	case "path", "polygon", "polyline":
+		b.Shape = cmp.Or(formaDeODF(se), "rect")
 	}
-	if se.Name.Local == "line" {
-		x1, y1 := odpPct(attrLocal(se, "x1"), d.paginaW), odpPct(attrLocal(se, "y1"), d.paginaH)
-		x2, y2 := odpPct(attrLocal(se, "x2"), d.paginaW), odpPct(attrLocal(se, "y2"), d.paginaH)
-		b.X, b.Y, b.W, b.H = x1, y1, x2-x1, y2-y1
+	esLinea := se.Name.Local == "line"
+	if esLinea {
+		d.lineaDeODP(&b, se, st)
 	} else {
 		b.X = odpPct(attrLocal(se, "x"), d.paginaW)
 		b.Y = odpPct(attrLocal(se, "y"), d.paginaH)
@@ -665,14 +755,14 @@ func (d *odfDec) readODPShape(se xml.StartElement) slideBox {
 		d.giroODP(&b, se)
 	}
 
-	shapeBlocks := d.readODPShapeBody(se.Name.Local, &b)
+	shapeBlocks, alt := d.readODPShapeBody(se.Name.Local, &b)
 	visible := func(c string) bool { return c != "" && c != "transparent" }
 	if len(shapeBlocks) > 0 {
 		b.HTML = blocksToHTML(shapeBlocks)
 		// Sin relleno ni trazo que ver es un cuadro de texto; y una forma personalizada que
 		// no dice su relleno (solo los trae heredados) es el título de una plantilla.
-		explicito := st.fillType == "solid" || st.strokeType == "solid"
-		if !visible(b.Fill) && !visible(b.Stroke) || se.Name.Local == "custom-shape" && !explicito {
+		explicito := st.fillType == "solid" || st.fillType == "gradient" || st.strokeType == "solid"
+		if !esLinea && !visible(b.Fill) && !visible(b.Stroke) || se.Name.Local == "custom-shape" && !explicito {
 			b.Kind = "text"
 		}
 	}
@@ -684,8 +774,12 @@ func (d *odfDec) readODPShape(se xml.StartElement) slideBox {
 		b.H = 20
 	}
 	if b.Kind == "shape" && visible(b.Stroke) {
-		b.StrokeWidth, b.Dash = d.lineaODP(st)
+		b.StrokeWidth, b.Dash = d.trazoLeidoODP(se, st)
 	}
+	if b.Kind == "shape" {
+		b.HTML = sinTintaDeForma(b, shapeBlocks, d.ink)
+	}
+	b.describir(alt, attrLocal(se, "decorative") == "true")
 	d.ponerAspectoODP(&b, st)
 	return b
 }
@@ -989,7 +1083,7 @@ func (d *odpDisenoLO) marcador(se xml.StartElement, ancho, alto float64) {
 	})
 }
 
-var reNoIDDiseno = regexp.MustCompile(`[^A-Za-z0-9_-]`)
+var reNoIDDiseno = expresion.Perezosa(`[^A-Za-z0-9_-]`)
 
 // diseno es el esquema como diseño de Sytue: id `lo-<estilo>` y el nombre de su composición
 // (el mismo idioma que los diseños de serie del editor). false si no trae ningún marcador.

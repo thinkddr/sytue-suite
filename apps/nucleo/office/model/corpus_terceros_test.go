@@ -88,6 +88,7 @@ var columnasCorpus = map[string][]string{
 }
 
 func TestCorpusTerceros(t *testing.T) {
+	t.Parallel()
 	if !corpusProcessLimits {
 		t.Skip("external corpus process limits require Linux")
 	}
@@ -161,6 +162,7 @@ const corpusMemoriaMax = 4 << 30
 // TestCorpusTercerosFichero es el proceso hijo de TestCorpusTerceros: mide un fichero y escribe
 // la medida en una línea «CORPUS:{json}».
 func TestCorpusTercerosFichero(t *testing.T) {
+	t.Parallel()
 	if !corpusProcessLimits {
 		t.Skip("external corpus process limits require Linux")
 	}

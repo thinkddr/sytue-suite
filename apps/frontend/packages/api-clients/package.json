@@ -20,7 +20,8 @@
     "./meet": "./src/meet/index.ts",
     "./hub": "./src/hub/index.ts",
     "./cloud": "./src/cloud/index.ts",
-    "./bases": "./src/bases/index.ts"
+    "./bases": "./src/bases/index.ts",
+    "./origenes": "./src/origenes.ts"
   },
   "files": [
     "src"

@@ -4,15 +4,14 @@ import { RoomsComposerDemo } from './RoomsComposerDemo';
 import '../../../../rooms/src/styles/app.css';
 
 interface Props {
-  forma: 'marco' | 'carril';
   paneles: boolean;
   hilo: boolean;
 }
-const { forma, paneles, hilo } = Astro.props;
+const { paneles, hilo } = Astro.props;
 ---
 
 <!doctype html>
-<html lang="en" class="h-full" data-forma={forma}>
+<html lang="en" class="h-full">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />

@@ -4,8 +4,9 @@
 package calcus
 
 import (
-	"regexp"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // # Descargar la hoja como CSV (`sheets/csv.ts`)
@@ -49,7 +50,7 @@ func csvDeFilas(filas [][]string, sep byte) string {
 	return b.String()
 }
 
-var reNombreHoja = regexp.MustCompile(`[\\/:*?"<>|]+`)
+var reNombreHoja = expresion.Perezosa(`[\\/:*?"<>|]+`)
 
 // nombreCSV es «Título - Hoja.csv», como Sheets. `base` ya va saneado.
 func nombreCSV(base, hoja string) string {

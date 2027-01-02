@@ -329,7 +329,7 @@ export const et: AppCatalog<typeof en> = {
   'activity.kind.signin_locked': 'Sisselogimine blokeeriti pärast ebaõnnestunud katseid',
   'activity.kind.password_changed': 'Parool muudetud',
   'activity.kind.mfa_enabled': 'Kaheastmeline kinnitamine sisse lülitatud',
-  'activity.kind.mfa_disabled': 'Kaheastmeline kinnitamine välja lülitatud',
+  'activity.kind.mfa_disabled': 'Autentimisrakendus eemaldatud',
   'activity.kind.recovery_codes': 'Uued taastekoodid',
   'activity.kind.passkey_added': 'Pääsuvõti lisatud',
   'activity.kind.passkey_removed': 'Pääsuvõti eemaldatud',

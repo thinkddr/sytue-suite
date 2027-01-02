@@ -39,14 +39,14 @@ var catalogoBloques = []struct {
 
 // ListarBloques devuelve los bloques de un tipo en el idioma pedido, en su orden.
 func ListarBloques(kind model.Kind, idioma string) ([]Info, error) {
-	if err := cargar(); err != nil {
+	t, err := cargar(idioma)
+	if err != nil {
 		return nil, err
 	}
-	idioma = Idioma(idioma)
 	out := []Info{}
 	for _, b := range catalogoBloques {
 		if b.kind == kind {
-			out = append(out, info(b.clave, b.kind, idioma))
+			out = append(out, info(b.clave, b.kind, t))
 		}
 	}
 	return out, nil
@@ -55,27 +55,27 @@ func ListarBloques(kind model.Kind, idioma string) ([]Info, error) {
 // GenerarBloque devuelve el bloque en el idioma pedido y vestido con `tema` (nil = sin
 // tema: el bloque sale neutro). ErrNoExiste si la clave no está.
 func GenerarBloque(clave, idioma string, tema *model.TemaComun) (Info, string, error) {
-	if err := cargar(); err != nil {
+	t, err := cargar(idioma)
+	if err != nil {
 		return Info{}, "", err
 	}
-	idioma = Idioma(idioma)
 	for _, b := range catalogoBloques {
 		if b.clave != clave {
 			continue
 		}
-		contenido, err := rellenar("bloques/"+clave, b.kind, idioma)
+		contenido, err := rellenar("bloques/"+clave, b.kind, t)
 		if err != nil {
 			return Info{}, "", err
 		}
-		t := model.TemaComun{ID: model.IDTemaPapel}
+		vestido := model.TemaComun{ID: model.IDTemaPapel}
 		if tema != nil {
-			t = *tema
+			vestido = *tema
 		}
-		contenido, err = model.AplicarTemaBloque(b.kind, contenido, t)
+		contenido, err = model.AplicarTemaBloque(b.kind, contenido, vestido)
 		if err != nil {
 			return Info{}, "", err
 		}
-		return info(clave, b.kind, idioma), contenido, nil
+		return info(clave, b.kind, t), contenido, nil
 	}
 	return Info{}, "", ErrNoExiste
 }

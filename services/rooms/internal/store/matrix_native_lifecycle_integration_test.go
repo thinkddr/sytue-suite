@@ -20,6 +20,7 @@ import (
 )
 
 func TestMatrixNativeLifecyclePermanentlyRetiresOnlyDeniedScope(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, testCipher(t))
 	gate := &matrixGate{}
@@ -101,6 +102,7 @@ func TestMatrixNativeLifecyclePermanentlyRetiresOnlyDeniedScope(t *testing.T) {
 // tiene la fila de la identidad tomada (R2). Antes se esperaba al final de la
 // llamada para negarlo; ahora esperar ese cerrojo sería el fallo.
 func TestMatrixNativeCreationDeniedWhileIdentityWithdrawalCallsSynapse(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, testCipher(t))
 	st.SetMatrixGate(&matrixGate{})
@@ -142,6 +144,7 @@ func TestMatrixNativeCreationDeniedWhileIdentityWithdrawalCallsSynapse(t *testin
 }
 
 func TestMatrixTenantStorageRevocationRetryKeepsDenialAndDoesNotRelockActivation(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	gate := &matrixGate{err: domain.ErrMatrixUnavailable}
@@ -170,6 +173,7 @@ func TestMatrixTenantStorageRevocationRetryKeepsDenialAndDoesNotRelockActivation
 }
 
 func TestMatrixTenantStorageWithdrawalLosesToNewerActivationWhileWaitingForIdentity(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	gate := &matrixGate{}

@@ -15,7 +15,7 @@ import (
 
 // TestLaCabeceraDeLaPaginaVaASangre: «Inicio» va arriba de borde a borde de la columna,
 // como la cabecera de Mail o Drive, y las secciones empiezan debajo con su margen. Dentro
-// de la caja centrada era una franja blanca suelta sobre el gris de Carril (auditoría del
+// de la caja centrada era una franja blanca suelta sobre el gris de la página (auditoría del
 // 2026-11-24).
 func TestLaCabeceraDeLaPaginaVaASangre(t *testing.T) {
 	for _, ancho := range []float32{390, 1020, 1600} {

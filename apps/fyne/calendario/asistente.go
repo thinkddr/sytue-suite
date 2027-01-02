@@ -5,7 +5,6 @@ package calendario
 
 import (
 	"encoding/json"
-	"regexp"
 	"strings"
 	"time"
 
@@ -13,6 +12,7 @@ import (
 	"fyne.io/fyne/v2/container"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
@@ -43,11 +43,11 @@ func InstruccionEvento(ahora time.Time, zona string) string {
 }
 
 var (
-	cercaAbre   = regexp.MustCompile("(?i)^\\s*```(?:json)?\\s*")
-	cercaCierra = regexp.MustCompile("\\s*```\\s*$")
+	cercaAbre   = expresion.Perezosa("(?i)^\\s*```(?:json)?\\s*")
+	cercaCierra = expresion.Perezosa("\\s*```\\s*$")
 	// formaFecha es la de `fechaHora`: la forma se comprueba A MANO, porque un parser
 	// generoso convierte una frase sin resolver en una cita.
-	formaFecha = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?$`)
+	formaFecha = expresion.Perezosa(`^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?$`)
 )
 
 // Las formas que admite formaFecha, con zona y sin ella.

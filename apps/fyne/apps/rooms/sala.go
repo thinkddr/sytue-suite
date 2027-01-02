@@ -145,11 +145,13 @@ type Sala struct {
 	CuentasApps             *api.Integraciones
 	AutorizarApp            func(context.Context, string, string) (string, error)
 	AutorizarAppNueva       func(context.Context, string) (string, error)
+	AutorizarCanalesTeams   func(context.Context, string) (string, error)
 	AutorizarConversaciones func(context.Context, string, string) (string, error)
 	AutorizarReunion        func(context.Context, string, string) (string, error)
 	GeneracionSesion        func() string
 	comprobarWhatsApp       func(string)
 	cerrarConexionApps      func()
+	pararAvisosExternos     context.CancelFunc
 	// Apex es el dominio de la suite, del que sale el enlace a un mensaje.
 	Apex string
 	// Org es la organización activa de la sesión, leída VIVA del token: encabeza el
@@ -219,9 +221,18 @@ type Sala struct {
 	// Timbre hace sonar el de una llamada entrante por un directo y devuelve quien lo
 	// para (`llamada.SonarTimbre` con la tarjeta del sistema); nil, no suena.
 	Timbre func() (parar func())
+	// SonarAviso toca una vez el aviso de un mensaje (`llamada.SonarAviso`); nil, no suena
+	// ni se ofrece su ajuste. Ver sonidoaviso.go.
+	SonarAviso func()
+	// Directorio es la agenda de la organización, de donde sale el correo de la ficha de
+	// una persona (`api.Directorio.AgendaEntera`); nil, va sin correo.
+	Directorio func(context.Context) ([]api.Miembro, error)
 	// AvisarSistema saca el aviso del sistema operativo de una llamada entrante con la
 	// ventana sin foco (`escritorio.Avisar`); nil, no sale.
 	AvisarSistema func(titulo, cuerpo string)
+	// El sondeo es el respaldo de la campana. Al pulsar solo abre el proveedor
+	// en la misma sesión que recibió el aviso.
+	AvisarExterno func(servicio, titulo, cuerpo string, desde time.Time, abrir func())
 	// LlamarAtencion hace saltar o parpadear el icono cuando sale ese aviso
 	// (`ventana.LlamarAtencion`); nil, no lo hace.
 	LlamarAtencion func()
@@ -295,6 +306,7 @@ type Sala struct {
 	// invitacionesPorEnlace: el aviso de una invitación pide la lista, no el aviso que
 	// lleva a ella (COM-15).
 	invitacionesPorEnlace bool
+	servicioPorEnlace     api.DestinoServicioRooms
 	mostrados             map[string]bool
 	// separador es el mensaje ante el que va «Nuevos mensajes», o "".
 	separador string
@@ -318,8 +330,9 @@ type Sala struct {
 	llamada        *VistaLlamada
 	// arrancada es Arrancar ya hecho, y reunionPendiente la reunión de un enlace que
 	// llegó antes.
-	arrancada        bool
-	reunionPendiente string
+	arrancada          bool
+	reunionPendiente   string
+	compartirPendiente *api.Compartir
 	// claves son las de los enlaces de las reuniones sueltas que se conocen (id →
 	// clave): la de la lista, la de la que se acaba de convocar y la del enlace por el
 	// que se entró. Se toca solo desde el hilo de la interfaz.
@@ -343,6 +356,9 @@ type Sala struct {
 	// pidiendoGif los que están en camino o no bajaron.
 	gifsEmoji   map[string]*gif.GIF
 	pidiendoGif map[string]bool
+	// pesanGifs es lo que ocupan, y turnoGif deja bajar unos pocos a la vez: ver gifEmoji.
+	pesanGifs atomic.Int64
+	turnoGif  chan struct{}
 	// noLeidoAbierto enseña el contador del canal abierto: lo pide «Marcar como no
 	// leído» y dura hasta cambiar de canal.
 	noLeidoAbierto bool
@@ -397,6 +413,19 @@ type Sala struct {
 	// presencias es lo último que dijo el Hub de cada `sub`; pararPresencia, el sondeo.
 	presencias     map[string]api.Presencia
 	pararPresencia func()
+	// directorioOrg es la agenda ya pedida, por `sub` (nil: aún no), y persona, la última
+	// ficha abierta (para los guardianes).
+	directorioOrg map[string]api.Miembro
+	persona       *TarjetaPersona
+	// envios son los mensajes sin confirmar (porenviar.go) y enviados, los que han salido, que
+	// les da su identificador.
+	envios   []*envio
+	enviados int
+	// leidos es hasta cuándo ha leído cada persona del directo abierto (visto.go).
+	leidos     []api.RoomsReceipt
+	pararVisto func()
+	// ultimoAviso es cuándo sonó el último mensaje: una ráfaga suena una vez.
+	ultimoAviso time.Time
 	// prefsAviso son las últimas guardadas y ajustesAviso el diálogo abierto.
 	prefsAviso   api.RoomsNotifyPrefs
 	ajustesAviso *AjustesAviso
@@ -406,7 +435,7 @@ type Sala struct {
 	guardandoAdjunto string
 	locales          int
 	// miniaturas son las de los adjuntos ya pedidas (nil: pedida y sin llegar).
-	miniaturas map[string]image.Image
+	miniaturas ui.Ultimas
 	// enlaces son las vistas previas ya pedidas, por enlace.
 	enlaces map[string]vistaEnlace
 	// resumen es el último «Ponme al día» enseñado (para los guardianes).
@@ -416,6 +445,8 @@ type Sala struct {
 	viendoHistorial bool
 	pararResalte    func()
 	pararCifrado    func()
+	// hiloIlegible: en el hilo abierto hay algo que este dispositivo no pudo abrir.
+	hiloIlegible bool
 }
 
 // NuevaSala cablea la Pantalla con el servicio. No pide nada: eso es Arrancar.
@@ -434,7 +465,6 @@ func NuevaSala(p *Pantalla, s Servicio, yo string) *Sala {
 		guardados:   map[string]bool{},
 		seguir:      map[string]bool{},
 		presencias:  map[string]api.Presencia{},
-		miniaturas:  map[string]image.Image{},
 		enlaces:     map[string]vistaEnlace{},
 		borradores:  map[ambito]string{},
 		subidas:     map[ambito]func(){},
@@ -444,6 +474,7 @@ func NuevaSala(p *Pantalla, s Servicio, yo string) *Sala {
 		pidiendoEmoji: map[string]bool{},
 		gifsEmoji:     map[string]*gif.GIF{},
 		pidiendoGif:   map[string]bool{},
+		turnoGif:      make(chan struct{}, 3),
 	}
 	// El registro de paquete es de ESTA Sala: su catálogo llega al arrancar y sus
 	// imágenes, de su Drive.
@@ -456,7 +487,9 @@ func NuevaSala(p *Pantalla, s Servicio, yo string) *Sala {
 		func(id string) { sa.Borrar(Mensaje{ID: id}) }, sa.repintarFilas)
 	sa.extras = &ExtrasFila{
 		AlCanal: sa.abrirCitado, AlElegir: sa.alternarElegido,
+		AlPersona:  sa.AbrirPersona,
 		Borrandose: sa.borrandose.Espera, AlDeshacer: func(id string) { sa.borrandose.Deshacer(id) },
+		AlReintentar: sa.ReintentarEnvio, AlDescartar: sa.DescartarEnvio, AlMostrar: sa.MostrarPlegado,
 	}
 	p.Canal.Historial.Extras = sa.extras
 	l := p.Lateral
@@ -578,6 +611,10 @@ func (sa *Sala) Arrancar(ctx context.Context) {
 	sa.cargarBloqueados()
 	sa.cargarEmojisOrg()
 	sa.arrancada = true
+	if destino := sa.servicioPorEnlace; destino.Servicio != "" {
+		sa.servicioPorEnlace = api.DestinoServicioRooms{}
+		sa.AbrirServicioPorEnlace(destino)
+	}
 	if sa.denunciasPendientes {
 		sa.denunciasPendientes = false
 		sa.AbrirDenuncias()
@@ -590,10 +627,15 @@ func (sa *Sala) Arrancar(ctx context.Context) {
 		sa.reunionPendiente = ""
 		sa.EntrarPorEnlace(id, sa.claves[id]) //nolint:contextcheck // el contexto viaja en sa.ctx, como el de cargarCanales
 	}
+	if comp := sa.compartirPendiente; comp != nil {
+		sa.compartirPendiente = nil
+		sa.Compartir(*comp) //nolint:contextcheck // el contexto viaja en sa.ctx, como el de cargarCanales
+	}
 }
 
 // Parar cierra el tiempo real y los temporizadores. Es el `return () => …` del efecto.
 func (sa *Sala) Parar() {
+	sa.detenerAvisosExternos()
 	sa.MandarBorrados()
 	sa.cancelarAdjuntos()
 	sa.pararSonido()
@@ -621,6 +663,7 @@ func (sa *Sala) Parar() {
 		sa.pararPresencia()
 		sa.pararPresencia = nil
 	}
+	sa.pararSondeoVisto()
 }
 
 // PresenciaDe es el punto del carril que le toca a un estado del servicio; uno que no
@@ -811,7 +854,9 @@ func SumaNoVisto(enFondo bool, m api.RoomsMessage, yo string, c Canal) bool {
 // El sondeo de la llamada del canal abierto se para: la franja no la ve nadie.
 func (sa *Sala) EnSegundoPlano() {
 	sa.enFondo = true
+	sa.iniciarAvisosExternos()
 	sa.pararSondeoLlamada()
+	sa.pararSondeoVisto()
 	if sa.llamada != nil {
 		sa.llamada.Callar() // «Mantener Espacio para hablar» no sigue con la ventana detrás
 	}
@@ -972,6 +1017,7 @@ func (sa *Sala) MenuFila(c Canal, disparador fyne.CanvasObject) {
 	}
 	if c.ID == sa.abierto {
 		es = append(es, ui.NuevoElementoMenu(t.T("goDate.action", nil), iconos.Reloj, sa.AbrirIrAFecha))
+		es = append(es, sa.elementoReunion()...)
 	}
 	es = append(es, ui.NuevoSeparadorMenu())
 	for n := AvisarTodo; n <= AvisarNada; n++ {
@@ -1411,6 +1457,7 @@ func (sa *Sala) abrir(c Canal) {
 			sa.retirarEntrante()
 		}
 		sa.abrirLlamadaActiva()
+		sa.abrirVisto()
 		sa.cargarRoster(c)
 		sa.restaurar(ambito{canal: c.ID}, sa.P.Canal.Compositor)
 	}
@@ -1552,6 +1599,10 @@ func (sa *Sala) pintarMensajes() {
 			h.UltimaLlamadaID = m.ID
 		}
 	}
+	if !sa.viendoHistorial {
+		h.Mensajes = sa.sinConfirmar(h.Mensajes, sa.abierto, "")
+	}
+	sa.ponerVisto(h.Mensajes)
 	h.Estado = Listo
 	if len(h.Mensajes) == 0 {
 		h.Estado = Vacio
@@ -1640,10 +1691,10 @@ func (sa *Sala) mensajeDe(m api.RoomsMessage) Mensaje {
 		out.Menciones = append(out.Menciones, nombre)
 	}
 	// De una persona bloqueada: plegado. Se queda quién y cuándo; el contenido no
-	// se enseña hasta que se pide («Mostrar», en su menú).
+	// se enseña hasta que se pide («Mostrar», debajo).
 	if out.Tipo != Llamada && sa.plegado(m.AuthorSub, m.ID) {
 		out.Cuerpo, out.Menciones, out.Adjuntos = sa.P.T.T("block.folded", nil), nil, nil
-		out.Tarjeta = nil
+		out.Tarjeta, out.Plegado = nil, true
 	}
 	for _, r := range m.Reactions {
 		out.Reacciones = append(out.Reacciones, Reaccion{
@@ -1655,10 +1706,8 @@ func (sa *Sala) mensajeDe(m api.RoomsMessage) Mensaje {
 }
 
 // Enviar publica lo escrito en el canal abierto con sus @menciones y las opciones de
-// la caja (prioridad, acuse), o lo PROGRAMA si la caja tiene hora. La caja se vacía
-// YA —como la web, que no espera al servidor para limpiarla— y el mensaje entra en la
-// lista cuando el servicio lo confirma; si falla, el texto vuelve a la caja para no
-// perderlo.
+// la caja (prioridad, acuse), o lo PROGRAMA si la caja tiene hora. La caja se vacía YA y
+// el mensaje se ve ya, sin esperar al servicio (porenviar.go).
 func (sa *Sala) Enviar(texto string) {
 	canal := sa.abierto
 	if canal == "" || (strings.TrimSpace(texto) == "" && len(sa.P.Canal.Compositor.Subidos()) == 0) {
@@ -1675,7 +1724,8 @@ func (sa *Sala) Enviar(texto string) {
 func (sa *Sala) enviar(canal, texto string) {
 	c := sa.P.Canal.Compositor
 	o := api.RoomsSend{Mentions: MencionesEn(texto, sa.roster), Priority: prioridadAPI[c.Prioridad], RequiresAck: c.Acuse && sa.puede(AccionPedirAcuse)}
-	for _, a := range c.Subidos() {
+	adjuntos := c.Subidos()
+	for _, a := range adjuntos {
 		o.FileIDs = append(o.FileIDs, a.FileID)
 	}
 	cuando := c.ProgramarA
@@ -1687,29 +1737,23 @@ func (sa *Sala) enviar(canal, texto string) {
 		sa.programar(canal, texto, o.FileIDs, cuando)
 		return
 	}
-	pedir(sa, func(ctx context.Context) (api.RoomsMessage, error) {
-		return sa.S.PostWith(ctx, canal, texto, o)
-	}, func(m api.RoomsMessage, err error) {
-		if err != nil {
-			if canal == sa.abierto && sa.P.Canal.Compositor.Texto() == "" {
-				sa.P.Canal.Compositor.PonerTexto(texto)
-			}
-			return
-		}
-		if canal == sa.abierto {
-			sa.anadirEnviado(m)
-		}
-	})
+	if sa.viendoHistorial {
+		sa.IrAlFinal() // lo que se escribe va al final del canal: se vuelve a él para verlo
+	}
+	sa.mandar(canal, "", texto, adjuntos, o)
 }
 
 // anadirEnviado enseña en el canal abierto lo que el servicio acaba de confirmar, si no
-// llegó ya por el tiempo real.
+// llegó ya por el tiempo real. Con el canal aún cargando no: `mensajes` es todavía lo de
+// antes, y lo trae la propia carga.
 func (sa *Sala) anadirEnviado(m api.RoomsMessage) {
-	if slices.ContainsFunc(sa.mensajes, func(x api.RoomsMessage) bool { return x.ID == m.ID }) {
+	if e := sa.P.Canal.Historial.Estado; e != Listo && e != Vacio {
 		return
 	}
-	sa.mensajes = append(sa.mensajes, m)
-	sa.recortarAbajo()
+	if !slices.ContainsFunc(sa.mensajes, func(x api.RoomsMessage) bool { return x.ID == m.ID }) {
+		sa.mensajes = append(sa.mensajes, m)
+		sa.recortarAbajo()
+	}
 	sa.pintarMensajes()
 	sa.P.Canal.Historial.Refresh()
 }
@@ -1773,6 +1817,7 @@ func (sa *Sala) escuchar() {
 				if ctx.Err() != nil || err == nil {
 					return
 				}
+				sa.ponerConexion(false)
 				sa.espera = min(max(2*sa.espera, ReconectarBase), ReconectarTope)
 				// Tras el corte se relee también la pausa: pudo cambiar mientras tanto.
 				pararEspera = sa.Esperar(sa.espera, func() {
@@ -1966,6 +2011,22 @@ func avisaAlWidget(tipo string) bool {
 	return tipo == api.RoomsReady || tipo == "message" || tipo == "message_deleted" || strings.HasPrefix(tipo, "channel_")
 }
 
+// ponerConexion apunta si el tiempo real está abierto. Caído, tu presencia se enseña como
+// «Sin conexión»: el Hub ya no la recibe. Al volver se pide lo que llegó mientras tanto, que
+// ninguna trama va a repetir.
+func (sa *Sala) ponerConexion(abierta bool) {
+	l := sa.P.Lateral
+	if l.SinTiempoReal == !abierta {
+		return
+	}
+	l.SinTiempoReal = !abierta
+	sa.P.Refrescar()
+	if abierta {
+		sa.recargarMensajes()
+		sa.refrescarPendientes()
+	}
+}
+
 // alLlegar reparte una trama: lo del canal abierto recarga su final; lo de otro
 // canal, los contadores; y «escribiendo» apunta el nombre durante 5 s.
 func (sa *Sala) alLlegar(ev api.RoomsEvent) {
@@ -1976,9 +2037,11 @@ func (sa *Sala) alLlegar(ev api.RoomsEvent) {
 	switch ev.Type {
 	case api.RoomsReady:
 		sa.espera = 0
+		sa.ponerConexion(true)
 	case "message", "message_edited", "message_deleted", "reaction", "call_started", "call_ended":
 		if ev.Type == "message" {
 			sa.subirSeguido(ev.Payload)
+			sa.sonarSiToca(ev)
 		}
 		if ev.Type == "call_started" || ev.Type == "call_ended" {
 			sa.alEmpezarOAcabarLlamada(ev.ChannelID, ev.Type == "call_started")
@@ -2178,9 +2241,12 @@ func (sa *Sala) cargarHilo(esqueleto bool) {
 		}
 		h.Raiz, h.Siguiendo, h.Estado = sa.mensajeDe(hilo.Root), hilo.Following, Listo
 		h.Respuestas = h.Respuestas[:0]
+		sa.hiloIlegible = hilo.Root.EncryptionError
 		for _, r := range hilo.Replies {
 			h.Respuestas = append(h.Respuestas, sa.mensajeDe(r))
+			sa.hiloIlegible = sa.hiloIlegible || r.EncryptionError
 		}
+		sa.enviosDelHilo()
 		h.Refresh()
 	})
 }
@@ -2205,9 +2271,8 @@ func (sa *Sala) raizDe(m Mensaje) Mensaje {
 	return m
 }
 
-// Responder publica en el hilo abierto. Como en el canal, la caja se vacía al momento
-// y el texto vuelve si el envío falla. La cuenta de «N respuestas» del canal se pone
-// al día recargando su final.
+// Responder publica en el hilo abierto. Como en el canal, la caja se vacía y la respuesta se
+// ve al momento.
 func (sa *Sala) Responder(texto string) {
 	raiz := sa.raizHilo
 	if raiz == "" || strings.TrimSpace(texto) == "" {
@@ -2227,27 +2292,7 @@ func (sa *Sala) responder(raiz, texto string) {
 	o := api.RoomsSend{Mentions: MencionesEn(texto, sa.roster), AlsoInChannel: h.TambienAlCanal}
 	// Como en la web, la casilla se desmarca tras cada envío: difundir es la excepción.
 	h.PonerTambienAlCanal(false)
-	pedir(sa, func(ctx context.Context) (api.RoomsMessage, error) {
-		return sa.S.ReplyWith(ctx, raiz, texto, o)
-	}, func(m api.RoomsMessage, err error) {
-		if err != nil {
-			if raiz == sa.raizHilo && h.Compositor.Texto() == "" {
-				// Vuelve todo lo que se iba a mandar, también «Enviar también al canal».
-				h.Compositor.PonerTexto(texto)
-				h.PonerTambienAlCanal(o.AlsoInChannel)
-			}
-			return
-		}
-		if raiz != sa.raizHilo {
-			return
-		}
-		if !slices.ContainsFunc(h.Respuestas, func(x Mensaje) bool { return x.ID == m.ID }) {
-			h.Respuestas = append(h.Respuestas, sa.mensajeDe(m))
-			h.Raiz.Respuestas = max(h.Raiz.Respuestas, len(h.Respuestas))
-			h.Refresh()
-		}
-		sa.recargarMensajes()
-	})
+	sa.mandar(sa.canalHilo, raiz, texto, nil, o)
 }
 
 // SeguirHilo conmuta «Seguir»: se pinta ya y se deshace si el servicio dice que no.
@@ -2819,6 +2864,7 @@ func (sa *Sala) AbrirPanel(clave string) {
 		l.Busqueda, l.Canales, l.Estado = true, sa.nombresDeCanal(), Listo
 		l.RotuloCerrar = t.T("search.close", nil)
 		l.AlBuscar = sa.Buscar
+		l.AlReintentar = func() { sa.Buscar(l.Consulta()) }
 	case PanelHilos:
 		l = NuevoPanelLista(t, sa.P.Locale, t.T("threads.title", nil))
 		l.DeHilos, l.RotuloCerrar = true, t.T("threads.close", nil)
@@ -2879,6 +2925,7 @@ func (sa *Sala) VerArchivos() {
 	sa.cerrarDerecho()
 	sa.AbrirPanel(PanelBusqueda)
 	if sa.lista != nil {
+		sa.lista.archivosDe = sa.abierto
 		sa.lista.PonerConsulta("in:#" + sa.P.Canal.Cabecera.Canal.Nombre + " has:file ")
 	}
 }
@@ -2961,9 +3008,6 @@ func (sa *Sala) ponerEnLista(ms []api.RoomsMessage, err error) {
 	l := sa.lista
 	if err != nil {
 		l.Estado = Error
-		if l.Busqueda && cifradoImpideBuscar(err) {
-			l.Mensajes, l.Estado = nil, SinPermiso
-		}
 		l.Refresh()
 		return
 	}
@@ -3224,6 +3268,7 @@ func (sa *Sala) Buscar(q string) {
 	}
 	sa.vistaLista++
 	vista := sa.vistaLista
+	l.EnDispositivo = false
 	if len([]rune(strings.TrimSpace(q))) < MinConsulta {
 		l.Mensajes, l.Estado = nil, Listo
 		l.Refresh()
@@ -3235,9 +3280,14 @@ func (sa *Sala) Buscar(q string) {
 		pedir(sa, func(ctx context.Context) ([]api.RoomsMessage, error) {
 			return sa.S.Search(ctx, strings.TrimSpace(q), PorBusqueda)
 		}, func(ms []api.RoomsMessage, err error) {
-			if vista == sa.vistaLista && sa.lista == l {
-				sa.ponerEnLista(ms, err)
+			if vista != sa.vistaLista || sa.lista != l {
+				return
 			}
+			if cifradoImpideBuscar(err) {
+				sa.buscarAqui(l, strings.TrimSpace(q))
+				return
+			}
+			sa.ponerEnLista(ms, err)
 		})
 	})
 }
@@ -3246,8 +3296,8 @@ func (sa *Sala) Buscar(q string) {
 const PorBusqueda = 30
 
 // cifradoImpideBuscar: con el cifrado de extremo a extremo el servidor no puede leer
-// los mensajes, así que no puede buscarlos. No es un fallo —repetir no cambia nada— y
-// no se pinta como tal. Llega de dos maneras: el servicio cifrado de la app
+// los mensajes, así que no puede buscarlos. No es un fallo —repetir no cambia nada—: se
+// busca en lo de este dispositivo. Llega de dos maneras: el servicio cifrado de la app
 // (`mx.RoomsService`, el de producción) la rechaza sin preguntar con
 // `mx.ErrUnsupported`, igual que la web con `MatrixSecurityError('unsupported')`; y
 // si alguien pregunta al servicio a pelo, `/api/search` contesta 409
@@ -3633,18 +3683,22 @@ func (sa *Sala) AbrirExplorar() {
 	pest := ui.NuevasPestanas([]string{t.T("browse.tabChannels", nil), t.T("archived.tab", nil)},
 		[]fyne.CanvasObject{e, a})
 	pest.Fondo = "surface" // el del diálogo
+	var d *ui.Dialogo
 	pest.AlCambiar = func(i int) {
 		if i == 1 {
 			sa.cargarArchivados(a)
 		}
+		d.Recolocar()
 	}
+	// Lo que llega cambia de alto —la rueda, una lista, un aviso— y el diálogo con ello.
+	pintar := func() { e.Refresh(); d.Recolocar() }
+	a.AlMedir = func() { d.Recolocar() }
 	a.Pestana = func() fyne.Focusable {
 		if p := pest.PestanaActiva(); p != nil {
 			return p
 		}
 		return nil
 	}
-	var d *ui.Dialogo
 	cerrar := ui.NuevoBoton(t.T("action.close", nil), func() { d.Cerrar() }).Con(ui.Secundario, ui.TallaMD)
 	d = ui.NuevoDialogo(t.T("browse.title", nil), pest).Con(ui.DialogoMD, cerrar)
 	d.RotuloCerrar, d.Foco = t.T("action.close", nil), e.Caja()
@@ -3654,7 +3708,7 @@ func (sa *Sala) AbrirExplorar() {
 		vista++
 		v := vista
 		e.Estado = Cargando
-		e.Refresh()
+		pintar()
 		parar = sa.Esperar(EsperaBusqueda, func() {
 			equipo := sa.equipo
 			pedir(sa, func(ctx context.Context) ([]api.RoomsChannel, error) {
@@ -3670,7 +3724,7 @@ func (sa *Sala) AbrirExplorar() {
 				for _, x := range cs {
 					e.Canales = append(e.Canales, sa.canalDe(x))
 				}
-				e.Refresh()
+				pintar()
 			})
 		})
 	}
@@ -3678,7 +3732,7 @@ func (sa *Sala) AbrirExplorar() {
 	e.AlReintentar = func() { buscar(e.Caja().Texto()) }
 	e.AlUnirse = func(canal Canal) {
 		e.Uniendo = canal.ID
-		e.Refresh()
+		pintar()
 		pedir(sa, func(ctx context.Context) (api.RoomsChannel, error) {
 			return sa.S.Join(ctx, canal.ID)
 		}, func(unido api.RoomsChannel, err error) {
@@ -3687,7 +3741,7 @@ func (sa *Sala) AbrirExplorar() {
 				e.Canales = slices.DeleteFunc(e.Canales, func(x Canal) bool { return x.ID == canal.ID })
 				sa.sumar(unido)
 			}
-			e.Refresh()
+			pintar()
 		})
 	}
 	sa.explorar, sa.archivados = e, a
@@ -3703,7 +3757,7 @@ func (sa *Sala) nuevosArchivados() *Archivados {
 	// Al terminar, la fila deja de estar ocupada y el aviso dice qué falló, si falló.
 	cambiar := func(canal Canal, cambio api.RoomsChannelPatch, hecho func(api.RoomsChannel)) {
 		a.Ocupado[canal.ID], a.Aviso = true, ""
-		a.Refresh()
+		a.repintar()
 		pedir(sa, func(ctx context.Context) (api.RoomsChannel, error) {
 			return sa.S.UpdateChannel(ctx, canal.ID, cambio)
 		}, func(nuevo api.RoomsChannel, err error) {
@@ -3713,7 +3767,7 @@ func (sa *Sala) nuevosArchivados() *Archivados {
 			} else {
 				hecho(nuevo)
 			}
-			a.Refresh()
+			a.repintar()
 		})
 	}
 	a.AlDesarchivar = func(canal Canal) {
@@ -3762,14 +3816,14 @@ func (sa *Sala) nuevosArchivados() *Archivados {
 // cargarArchivados pide los canales archivados del equipo y los pinta.
 func (sa *Sala) cargarArchivados(a *Archivados) {
 	a.Estado, a.Aviso, a.Renombrando, a.Borrador = Cargando, "", "", ""
-	a.Refresh()
+	a.repintar()
 	equipo := sa.equipo
 	pedir(sa, func(ctx context.Context) ([]api.RoomsChannel, error) {
 		return sa.S.ArchivedChannels(ctx, equipo)
 	}, func(cs []api.RoomsChannel, err error) {
 		if err != nil {
 			a.Estado = Error
-			a.Refresh()
+			a.repintar()
 			return
 		}
 		sa.archivadosCrudos = SoloArchivados(sa.P.Locale, cs)
@@ -3783,7 +3837,7 @@ func (sa *Sala) pintarArchivados(a *Archivados) {
 	for _, c := range sa.archivadosCrudos {
 		a.Canales = append(a.Canales, sa.canalDe(c))
 	}
-	a.Refresh()
+	a.repintar()
 }
 
 // ---- «Nuevo mensaje» ----
@@ -3804,6 +3858,9 @@ func (sa *Sala) AbrirNuevoDirecto() {
 	d = ui.NuevoDialogo(t.T("dm.title", nil), nd).Con(ui.DialogoSM, pie)
 	d.RotuloCerrar, d.Foco = t.T("action.close", nil), nd.Caja()
 	equipo := sa.equipo
+	if sa.AdminOrg && sa.Apex != "" {
+		nd.AlInvitar = func() { sa.abrirURL(api.AppURL(sa.Apex, "console", sa.org(), "users")) }
+	}
 	sa.alimentarSelector(nd)
 	nd.AlAbrir = func(elegidas []Persona) {
 		ids, nombres := make([]string, 0, len(elegidas)), make([]string, 0, len(elegidas))
@@ -3932,7 +3989,7 @@ func (sa *Sala) nombresRoster() map[string]string {
 }
 
 func miembroDe(m api.RoomsMember) Miembro {
-	return Miembro{ID: m.Subject, Nombre: nombreDe(m.Name, m.Subject), Admin: m.Role == "admin", Externo: m.External, NombreSinCuenta: m.PlainName}
+	return Miembro{ID: m.Subject, Nombre: nombreDe(m.Name, m.Subject), Admin: m.Role == "admin", Externo: m.External, Pendiente: m.Pending, NombreSinCuenta: m.PlainName}
 }
 
 // pintarRoster lleva el roster a la cabecera y al panel.
@@ -4023,6 +4080,7 @@ func (sa *Sala) abrirMiembros() {
 			return &n, err
 		}, t.T("members.added", i18n.Vars{"name": m.Nombre}))
 	}
+	p.AlPersona = sa.AbrirPersona
 	if sa.denuncias() != nil {
 		p.Bloqueado = sa.bloqueado
 		p.AlDenunciar = func(m Miembro) { sa.AbrirDenuncia("", canal, m.ID, m.Nombre) }
@@ -4104,8 +4162,9 @@ func (sa *Sala) MenuCanal(disparador fyne.CanvasObject) {
 		con(t.T("channel.saved", nil), glifoMarcador, func() { sa.AbrirPanel(PanelGuardados) }),
 		con(t.T("channel.scheduledMessages", nil), glifoReloj, func() { sa.AbrirPanel(PanelProgramado) }),
 		ui.NuevoElementoMenu(t.T("goDate.action", nil), iconos.Reloj, sa.AbrirIrAFecha),
-		ui.NuevoElementoMenu(t.T("notify.openSettings", nil), iconos.Campana, sa.AbrirAjustesAviso),
 	)
+	m = ui.NuevoMenu(append(append(m.Elementos, sa.elementoReunion()...),
+		ui.NuevoElementoMenu(t.T("notify.openSettings", nil), iconos.Campana, sa.AbrirAjustesAviso))...)
 	if sa.denuncias() != nil {
 		m.Elementos = append(m.Elementos,
 			ui.NuevoElementoMenu(t.T("block.list", nil), iconos.Ninguno, sa.AbrirBloqueados))
@@ -4116,6 +4175,10 @@ func (sa *Sala) MenuCanal(disparador fyne.CanvasObject) {
 				ui.NuevoElementoMenu(t.T("moderation.title", nil), iconos.Ninguno, sa.AbrirDenuncias))
 		}
 		m = ui.NuevoMenu(m.Elementos...)
+	}
+	if sa.P.Lateral.PuedeGestionarApps { // la misma verja que su entrada del carril
+		m = ui.NuevoMenu(append(m.Elementos,
+			ui.NuevoElementoMenu(t.T("integrations.open", nil), iconos.Codigo, sa.AbrirIntegraciones))...)
 	}
 	// Lo que administra el canal: el tema y cerrarlo al equipo (pasarlo a privado).
 	var gestion []fyne.CanvasObject
@@ -4164,7 +4227,8 @@ func (sa *Sala) Olvidar() {
 	sa.vistaHilo++
 	sa.mensajes = nil
 	// Lo del dispositivo es de cada persona: nada de la anterior se queda puesto.
-	sa.recordatorios, sa.respuestas = nil, nil
+	sa.recordatorios, sa.respuestas, sa.envios, sa.leidos = nil, nil, nil, nil
+	sa.directorioOrg, sa.persona, sa.ultimoAviso = nil, nil, time.Time{}
 	sa.extras.Recientes, sa.extras.desplegados = nil, nil
 	sa.soltarSeleccion()
 	sa.P.Canal.Compositor.ConCtrl = false
@@ -4178,7 +4242,7 @@ func (sa *Sala) Olvidar() {
 	sa.raizHilo = ""
 	sa.arrancada = false
 	sa.Yo = ""
-	clear(sa.miniaturas)
+	sa.miniaturas.Vaciar()
 	clear(sa.enlaces)
 	clear(sa.claves)
 	sa.resumen = ""
@@ -4204,6 +4268,8 @@ func (sa *Sala) seguridadMensaje(m api.RoomsMessage) string {
 	}
 	key := ""
 	switch {
+	case m.EncryptionError && sa.Cifrado.Preparando():
+		key = "matrix.unlocking" // no es que no se pueda leer: todavía no
 	case m.EncryptionError && m.RequiresOriginalDevice:
 		key = "matrix.originalDeviceRequired"
 	case m.EncryptionError:

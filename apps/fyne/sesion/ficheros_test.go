@@ -147,6 +147,29 @@ func TestUnFicheroQueNoSeAbreSeDiceYNoVaALaWeb(t *testing.T) {
 	espia.nadaEnLaWeb(t)
 }
 
+// TestElFormatoDeSinCuentaSeDice: un `.calcus`, el formato propio de cuando se trabaja sin
+// cuenta, llega a esta app porque su FyneApp.toml lo declara. Con cuenta no lo abre, y lo
+// dice; lo que no es suyo de ninguna manera (un `.png` soltado) se deja como estaba.
+func TestElFormatoDeSinCuentaSeDice(t *testing.T) {
+	aparte(t)
+	_ = ajustes.Cambiar(func(a *ajustes.Ajustes) { a.SubirAlAbrir = true })
+	a := test.NewApp()
+	defer a.Quit()
+	s := Abrir(a, "sytue.eu")
+
+	fallos := make(chan struct{}, 2)
+	s.aceptarFicheros(a.NewWindow("calcus"), func() { fallos <- struct{}{} })
+	s.AlAbrirFichero("sheets", func(context.Context, api.Apertura) error { return errors.New("no tenía que llegar") })
+	for _, nombre := range []string{"foto.png", "Cuentas.CALCUS"} {
+		u, _ := url.Parse(storage.NewFileURI(fichero(t, nombre, "x")).String())
+		s.recibirURL(u)
+	}
+	esperar(t, fallos)
+	if len(fallos) != 0 {
+		t.Error("una foto se dice como si fuera suya")
+	}
+}
+
 // TestLosArgumentosQueSonFicheros: lo que Linux y Windows pasan al abrir un documento, y
 // lo que no hay que confundir con él.
 func TestLosArgumentosQueSonFicheros(t *testing.T) {

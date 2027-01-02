@@ -966,9 +966,7 @@ func (s *Server) Router() http.Handler {
 				r.Delete("/admin/org/logo", s.handleAdminDeleteLogo)
 				// Color por defecto de la organización: lo que ve quien no ha elegido
 				// el suyo. Owner/admin por lo mismo que el logo.
-				r.Put("/admin/org/color", s.handleAdminPutApariencia(ejeColor))
-				// Y la forma («Marco» o «Carril»): el mismo trato.
-				r.Put("/admin/org/forma", s.handleAdminPutApariencia(ejeForma))
+				r.Put("/admin/org/color", s.handleAdminPutColor)
 				// Política de contraseñas de la org activa (se aplica en cada alta/cambio).
 				r.Get("/admin/org/password-policy", s.handleGetPasswordPolicy)
 				r.Patch("/admin/org/password-policy", s.handlePatchPasswordPolicy)

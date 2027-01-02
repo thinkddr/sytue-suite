@@ -90,13 +90,23 @@ func (c *control) conocerAutor(e sesion.Estado) {
 //
 //nolint:contextcheck // ver arriba: el documento vive más que la petición que lo abrió
 func (c *control) abrirRuta(ctx context.Context, ruta, volver string) error {
-	c.mu.Lock()
-	c.ruta, c.volver = ruta, volver
-	c.mu.Unlock()
-	fyne.Do(func() {
+	var retenida bool
+	fyne.DoAndWait(func() {
+		if c.p.PreguntarSiHayRespuestas(func() {
+			go func() { _ = c.abrirRuta(context.WithoutCancel(ctx), ruta, volver) }()
+		}) {
+			retenida = true
+			return
+		}
 		c.p.Barra().DesdeDrive = volver != ""
 		c.p.Cargar()
 	})
+	if retenida {
+		return nil
+	}
+	c.mu.Lock()
+	c.ruta, c.volver = ruta, volver
+	c.mu.Unlock()
 	doc, err := certipdf.AbrirDocumento(ctx, c.pdf, ruta)
 	if err != nil {
 		if certipdf.NoEsta(err) {
@@ -118,10 +128,20 @@ func (c *control) abrirLocal(ctx context.Context, uri string) error {
 		fyne.Do(func() { c.p.FalloAlAbrir(err) })
 		return err
 	}
-	fyne.Do(func() {
+	var retenida bool
+	fyne.DoAndWait(func() {
+		if c.p.PreguntarSiHayRespuestas(func() {
+			go func() { _ = c.abrirLocal(context.WithoutCancel(ctx), uri) }()
+		}) {
+			retenida = true
+			return
+		}
 		c.p.Barra().DesdeDrive = false
 		c.p.Cargar()
 	})
+	if retenida {
+		return nil
+	}
 	doc, err := certipdf.SubirYAbrir(ctx, c.pdf, nombre, datos)
 	if err != nil {
 		fyne.Do(func() { c.p.FalloAlAbrir(err) })

@@ -33,7 +33,7 @@ type Deps struct {
 	CalDAV        http.Handler
 	ReadyCheckers []httpx.Checker
 	// Hub recibe la señal de cambios de cada escritura (hubnotify.TrasEscribir), para
-	// los widgets nativos. nil: sin señal.
+	// los widgets nativos y las pantallas abiertas. nil: sin señal.
 	Hub *hubnotify.Client
 	// Traza escribe la traza de acceso (ReglasDeTraza) y sirve su lectura admin.
 	// Nil ⇒ sin traza.
@@ -166,6 +166,8 @@ func NewRouter(d Deps) http.Handler {
 
 		// Recordatorios in-app (VALARM): cola de vencidos + descartar.
 		api.Get("/reminders/due", h.ListDueReminders)
+		// Los que vienen (30 días), para que el dispositivo los deje puestos en el sistema.
+		api.Get("/reminders/upcoming", h.ListUpcomingReminders)
 		api.Post("/reminders/{id}/dismiss", h.DismissReminder)
 		// «Posponer» (5, 10, 30 min… hasta un día): vuelve a sonar a su nueva hora.
 		api.Post("/reminders/{id}/snooze", h.SnoozeReminder)

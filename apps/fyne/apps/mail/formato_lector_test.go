@@ -233,10 +233,17 @@ func TestElCodigoDeUnCorreoLeDaLaRuedaVerticalAlHilo(t *testing.T) {
 	}
 
 	b, _, _ := buzonConVentana(t, servicioConTodas(), fyne.NewSize(1280, 800))
-	b.abrirRedactor(Borrador{Para: "grace@example.org", Asunto: "Con código"})
-	r := b.redaccion.r
-	if r.rico.Pagina == nil || r.rico.Pagina() != r.cuerpo || r.cuerpo == nil {
+	b.abrirRedactor(Borrador{Para: "grace@example.org", Asunto: "Con código", Cuerpo: strings.Repeat("una línea\n", 60)})
+	rd := b.redaccion
+	if rd.r.rico.Pagina == nil || rd.r.rico.Pagina() != rd.r.cuerpo || rd.r.cuerpo == nil {
 		t.Fatal("el editor del redactor no le pasa la rueda vertical al cuerpo")
+	}
+	// Con el texto entero a la vista ahí no queda nada que desplazar: es del diálogo.
+	rd.d.Cerrar()
+	b.redaccion = nil
+	b.abrirRedactor(Borrador{Para: "grace@example.org", Asunto: "Con código"})
+	if rd = b.redaccion; rd.r.rico.Pagina() != rd.d.Desplazador() {
+		t.Error("con un texto corto, la rueda vertical no pasa al diálogo")
 	}
 }
 
@@ -379,5 +386,54 @@ func TestBoletinComercialEnFyne(t *testing.T) {
 	vis := VisiblesEnHTML(adjuntos, out)
 	if len(vis) != 1 || vis[0].Nombre != "cupon.pdf" || vis[0].Indice != 1 {
 		t.Fatalf("VisiblesEnHTML = %+v; esperaba solo cupon.pdf en índice 1", vis)
+	}
+}
+
+type invitacionesFalsas struct{ leidas []string }
+
+func (f *invitacionesFalsas) LeerInvitacion(_ context.Context, id string) (ResumenInvitacion, bool, error) {
+	f.leidas = append(f.leidas, id)
+	return ResumenInvitacion{Resumen: "Revisión", Organizador: "luis@ejemplo.eu", Contestable: true}, true, nil
+}
+
+func (f *invitacionesFalsas) ContestarInvitacion(context.Context, string, string) (bool, error) {
+	return true, nil
+}
+
+// VISTO EN ROJO: en spam salía la tarjeta, y de una cuenta externa se pedía al buzón de Sytue
+// un mensaje que no es suyo. La web no la enseña en ninguno de los dos (`!externo && !enSpam`).
+func TestLaInvitacionNiEnSpamNiEnUnaCuentaExterna(t *testing.T) {
+	b, _ := buzonDePrueba(t, servicioDeEjemplo())
+	inv := &invitacionesFalsas{}
+	b.ConFormato().ConInvitaciones(inv)
+	b.carpetas = []api.Mailbox{{ID: "in", Role: "inbox"}, {ID: "sp", Role: "junk"}}
+	c := Cuerpo{Adjuntos: []eml.Adjunto{{Nombre: "invite.ics", Tipo: "text/calendar"}}}
+	externo := idExterno(OrigenExterno{Cuenta: "gmail", Carpeta: "INBOX", ID: "m1"})
+	b.conFormatoCuerpo("m1", c, "")
+	b.conFormatoCuerpo(externo, c, "")
+	if !slices.Equal(inv.leidas, []string{"m1"}) {
+		t.Errorf("se leyeron %q", inv.leidas)
+	}
+	for carpeta, quiero := range map[string]bool{"in": true, "sp": false} {
+		b.carpetaID = carpeta
+		if r, _, _, _ := b.invitacionDe(Mensaje{ID: "m1"}); (r != nil) != quiero {
+			t.Errorf("en %s: %+v", carpeta, r)
+		}
+	}
+}
+
+// Un texto mandado fuera de la página con `position` no se ve en la web, y aquí tampoco; el que
+// solo se mueve un poco se queda en su sitio.
+//
+// VISTO EN ROJO: «preheader» salía encima del correo.
+func TestLoQueSeMandaFueraDeLaPaginaNoSeLee(t *testing.T) {
+	const h = `<div style="position:absolute;left:-9999px">preheader</div><span style="position:fixed;top:-999em">otro</span>` +
+		`<div style="left:-9999px">sin mover</div><div style="position:relative;left:-4px;top:-900%">visible</div>`
+	const quiero = `<div>sin mover</div><div>visible</div>`
+	if es := sanearParaPantalla(h, medioLectura{ancho: 600}); es != quiero {
+		t.Errorf("queda %s", es)
+	}
+	if es := SanearHTMLLectura(h); es != quiero {
+		t.Errorf("en el papel queda %s", es)
 	}
 }

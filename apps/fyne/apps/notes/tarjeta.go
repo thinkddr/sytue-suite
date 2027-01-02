@@ -8,10 +8,10 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -23,6 +23,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/htmltext"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
@@ -97,7 +98,9 @@ type Tarjeta struct {
 	// AlEditar abre el editor: pulsar el cuerpo, como una ficha de papel. AlEnlace sigue
 	// un enlace pulsado en el cuerpo.
 	AlEditar func()
-	AlEnlace func(href string)
+	// AlEditarEn es lo mismo sabiendo sobre qué letra se ha pulsado.
+	AlEditarEn func(Pos)
+	AlEnlace   func(href string)
 	// AlImagen amplía una imagen, AlCopiarCodigo copia un bloque de código y AlTitulo lleva a
 	// un título de la nota (lectura.go). Indice es el índice de la hoja abierto; AlIndice lo
 	// abre o lo cierra y AlAncho cambia entre ancho de lectura y completo.
@@ -124,7 +127,9 @@ type Tarjeta struct {
 	// desplazan de lado, en la prosa y en el editor (codigo.go).
 	pagina        func() fyne.Scrollable
 	AlSeleccionar func()
-	AlMarcar      func(bool)
+	// AlMantener entra en la selección múltiple del cuaderno con esta nota marcada.
+	AlMantener func()
+	AlMarcar   func(bool)
 	// AlConvertir hace tarea una línea de texto al pulsar su raya (convertir.go); nil, la
 	// raya es solo dibujo.
 	AlConvertir func()
@@ -305,7 +310,7 @@ func (t *Tarjeta) geometria() (mx, hueco, sangria float32) {
 }
 
 // soloRaya es el contenido de una nota que es solo un separador (`---`).
-var soloRaya = regexp.MustCompile(`(?i)^\s*<hr\s*/?>\s*$`)
+var soloRaya = expresion.Perezosa(`(?i)^\s*<hr\s*/?>\s*$`)
 
 // esSeparador dice si la fila es solo una raya: se pinta como tal, sin viñeta.
 func (t *Tarjeta) esSeparador() bool {
@@ -630,7 +635,12 @@ func (t *Tarjeta) cabecera(v tema.Variante) (izq []pieza, titulo fyne.CanvasObje
 	}
 	if t.nota.Traslados > 0 && !t.nota.Terminada() && t.anchoVentana() >= ui.CorteSM {
 		// `notes-carry` (`max-sm:hidden`): cuántas veces ha pasado de un día al siguiente.
-		der = append(der, pieza{lineaTok(t.tr.T("task.carried", i18n.Vars{"count": t.nota.Traslados}), tema.TextoXS, ui.Normal, "text-subtle", v), bajaGlifoTarjeta})
+		veces := lineaTok(t.tr.T("task.carried", i18n.Vars{"count": t.nota.Traslados}), tema.TextoXS, ui.Normal, "text-subtle", v)
+		if dia, err := time.Parse(time.DateOnly, t.nota.TrasladadaDe); err == nil {
+			// Al pasar, para qué día era.
+			veces = ui.NuevaPista(t.tr.T("task.carriedFrom", i18n.Vars{"date": i18n.FormatDate(t.tr.Locale(), dia)}), veces)
+		}
+		der = append(der, pieza{veces, bajaGlifoTarjeta})
 	}
 	if t.nota.Fijada {
 		// En una línea, en gris: la chincheta está, no llama.
@@ -836,8 +846,8 @@ func (t *Tarjeta) titulo(v tema.Variante) fyne.CanvasObject {
 		tinta = "text-muted"
 	}
 	texto := t.nota.Titulo
-	if texto == "" && len(t.nota.Enlaces) > 0 {
-		texto = t.nota.Enlaces[0].Label
+	if texto == "" {
+		texto = t.nota.nombreDeSuEnlace()
 	}
 	escalon, peso := t.letraTitulo()
 	if t.SinAcciones || t.AlRenombrar == nil {
@@ -1016,7 +1026,7 @@ func (t *Tarjeta) cuerpoContenido(v tema.Variante) fyne.CanvasObject {
 	}
 	p.Llenar = t.Llenar
 	if !t.SoloLectura {
-		p.AlPulsar = t.AlEditar
+		p.AlPulsar, p.AlPulsarEn = t.AlEditar, t.AlEditarEn
 		p.AlPlegar = t.AlPlegar
 		p.AlMarcarTarea = t.AlMarcarTarea
 	}
@@ -1329,7 +1339,8 @@ func (r *tarjetaRenderer) Refresh() {
 		r.marca.Hide()
 	}
 	r.aro.Pintar(v)
-	r.aro.Ver(t.enfocado)
+	// La hoja no lleva aro (pintarFondo), y sin caja que lo tape la llenaría entera.
+	r.aro.Ver(t.enfocado && !t.hoja())
 	if r.raya != nil {
 		r.raya.FillColor = tema.Color(map[bool]string{true: "text-muted", false: "text-subtle"}[t.encima || t.enfocado || t.Editor != nil], v)
 		r.raya.Refresh()
@@ -1392,7 +1403,7 @@ func (r *tarjetaRenderer) pintarFondo(v tema.Variante) {
 // veloLibreta es la tinta del texto con ese alfa, ya compuesta sobre la hoja: oscurece el
 // papel en claro y lo aclara en oscuro.
 func veloLibreta(alfa float64, v tema.Variante) color.NRGBA {
-	return tokens.SobreSRGB(tokens.ConAlfa(tema.Color("text", v), alfa), tema.Color(ui.FondoHoja(), v))
+	return tokens.SobreSRGB(tokens.ConAlfa(tema.Color("text", v), alfa), tema.Color(ui.FondoHoja, v))
 }
 
 const (
@@ -1501,7 +1512,13 @@ func nuevaAsa(t *Tarjeta) *asaArrastre {
 
 func (a *asaArrastre) FocusLost() {
 	a.enfocada = false
-	a.CancelarArrastre()
+	if a.t.arrastrando {
+		ui.TrasSoltar(func() {
+			if !a.enfocada {
+				a.CancelarArrastre()
+			}
+		})
+	}
 	a.Boton.FocusLost()
 	a.t.Refresh()
 }
@@ -1602,6 +1619,16 @@ func (t *Tarjeta) Tapped(*fyne.PointEvent) {
 	}
 	llamar0(t.AlSeleccionar)
 }
+
+// TappedSecondary entra en la selección múltiple con esta nota ya marcada.
+func (t *Tarjeta) TappedSecondary(*fyne.PointEvent) {
+	if t.AlMantener != nil {
+		t.AlMantener()
+	}
+}
+
+// MantenerDisponible dice al filtro móvil si mantener pulsada la nota entra en selección.
+func (t *Tarjeta) MantenerDisponible() bool { return t.AlMantener != nil }
 
 // MouseIn, MouseMoved y MouseOut son el `:hover` que sube la sombra.
 func (t *Tarjeta) MouseIn(*desktop.MouseEvent)    { t.encima = true; t.Refresh() }

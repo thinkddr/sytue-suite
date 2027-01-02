@@ -13,6 +13,7 @@ import (
 // `packages/office/test/sheets-refshift.test.ts`, uno a uno.
 
 func TestTokenizeFxEsElDeLaWeb(t *testing.T) {
+	t.Parallel()
 	toksSum := TokenizeFx("=SUM(A1;B2)")
 	got := make([]string, 0, len(toksSum))
 	for _, tk := range toksSum {
@@ -30,6 +31,7 @@ func TestTokenizeFxEsElDeLaWeb(t *testing.T) {
 }
 
 func TestLoQueHayBajoElCursor(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		texto    string
 		cursor   int
@@ -85,6 +87,7 @@ func TestLoQueHayBajoElCursor(t *testing.T) {
 }
 
 func TestF4CiclaElAnclaje(t *testing.T) {
+	t.Parallel()
 	for ref, quiero := range map[string]string{
 		"A1": "$A$1", "$A$1": "A$1", "A$1": "$A1", "$A1": "A1", "Hoja1!A1": "Hoja1!$A$1",
 		"A1:B2": "$A$1:$B$2", "$A$1:$B$2": "A$1:B$2", "no-es-ref": "no-es-ref",
@@ -105,6 +108,7 @@ func TestF4CiclaElAnclaje(t *testing.T) {
 }
 
 func TestExtractRefsEsElDeLaWeb(t *testing.T) {
+	t.Parallel()
 	var got []string
 	for _, r := range ExtractRefs("=A1+B2*A1") {
 		got = append(got, fmt.Sprintf("%s@%d:%d#%d", r.Texto, r.Inicio, r.Fin, r.Color))
@@ -183,6 +187,7 @@ func TestExtractRefsEsElDeLaWeb(t *testing.T) {
 }
 
 func TestInsertarYBorrarReescribeLasFormulas(t *testing.T) {
+	t.Parallel()
 	insFila := func(desde int) Desplazamiento {
 		return Desplazamiento{Filas: true, Desde: desde, Cantidad: 1, Tope: 100}
 	}
@@ -251,6 +256,7 @@ func TestInsertarYBorrarReescribeLasFormulas(t *testing.T) {
 // las de la propia hoja (sin prefijo o con él) y, desde OTRA hoja, las que la nombran.
 // Son los mismos casos que `sheets-refshift.test.ts` de la web.
 func TestReescribirFormulaSoloLaHojaQueSeMueve(t *testing.T) {
+	t.Parallel()
 	ins := Desplazamiento{Filas: true, Desde: 1, Cantidad: 1, Tope: 100, Hoja: "Ventas"}
 	del := Desplazamiento{Filas: true, Desde: 3, Cantidad: -1, Tope: 100, Hoja: "Ventas"}
 	col := Desplazamiento{Desde: 1, Cantidad: 1, Tope: 26, Hoja: "Hoja 2"}
@@ -293,6 +299,7 @@ func TestReescribirFormulaSoloLaHojaQueSeMueve(t *testing.T) {
 // Extremos son las posiciones que MoverReferencia lee y mueve: las del eje que se pide,
 // ninguna del eje que la referencia no tiene, y ninguna si no la sabe leer.
 func TestExtremosSonLosDeMoverReferencia(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		ref         string
 		filas, cols string

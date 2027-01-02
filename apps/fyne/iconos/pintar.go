@@ -11,7 +11,6 @@ import (
 	"image/color"
 	"image/draw"
 	"math"
-	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -26,6 +25,7 @@ import (
 	"golang.org/x/image/math/fixed"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
@@ -208,8 +208,24 @@ func rasterizaCon(svg []byte, w, h int, impares []int) *image.NRGBA {
 		icono.SVGPaths[i].DrawTransformed(trazador, 1, icono.Transform)
 	}
 
+	return sinPremultiplicar(rgba)
+}
+
+// sinPremultiplicar es `rgba` con el color suelto de su opacidad: lo mismo que da `draw.Draw`, que
+// para esta pareja no tiene atajo y pregunta punto a punto. En un icono casi todo es
+// transparente u opaco, y eso se copia tal cual.
+func sinPremultiplicar(rgba *image.RGBA) *image.NRGBA {
 	out := image.NewNRGBA(rgba.Bounds())
-	draw.Draw(out, rgba.Bounds(), rgba, rgba.Bounds().Min, draw.Src)
+	copy(out.Pix, rgba.Pix)
+	for i := 3; i < len(out.Pix); i += 4 {
+		a := uint32(out.Pix[i])
+		if a == 0 || a == 0xff {
+			continue
+		}
+		for k := i - 3; k < i; k++ {
+			out.Pix[k] = uint8(uint32(out.Pix[k]) * 0x101 * 0xffff / (a * 0x101) >> 8 & 0xff)
+		}
+	}
 	return out
 }
 
@@ -220,24 +236,24 @@ var (
 	// `ry` toma el valor de `rx` cuando no se declara. `oksvg` lo deja en 0 y entonces
 	// `rasterx.AddRoundRect` pinta la tesela CUADRADA: las diecinueve marcas de
 	// producto perdían su esquina redonda.
-	rectSinRy = regexp.MustCompile(`(<rect\b[^>]*?\brx="([0-9.]+)")([^>]*?)(/?>)`)
-	yaTieneRy = regexp.MustCompile(`\bry="`)
+	rectSinRy = expresion.Perezosa(`(<rect\b[^>]*?\brx="([0-9.]+)")([^>]*?)(/?>)`)
+	yaTieneRy = expresion.Perezosa(`\bry="`)
 	// `scale(k)` es `scale(k, k)`. `oksvg` pide dos números y, si solo hay uno, aborta
 	// el fichero ENTERO con «param mismatch»: la marca se quedaba sin su glifo.
-	escalaDeUno = regexp.MustCompile(`scale\(\s*(-?[0-9.]+)\s*\)`)
+	escalaDeUno = expresion.Perezosa(`scale\(\s*(-?[0-9.]+)\s*\)`)
 	// Los semicírculos relativos necesitan una holgura en sus radios para evitar
 	// puntos de control en NaN por el redondeo de sus extremos; ver `holgura`.
-	atributoD = regexp.MustCompile(`(\s)d="([^"]*)"`)
-	numeroSVG = regexp.MustCompile(`^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?`)
+	atributoD = expresion.Perezosa(`(\s)d="([^"]*)"`)
+	numeroSVG = expresion.Perezosa(`^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?`)
 	// Un `stroke-width` DENTRO de un `<g transform="… scale(…)">` se pinta en el sistema
 	// ya escalado del grupo, así que el grosor también encoge; `oksvg` transforma los
 	// puntos pero no el grosor. Se multiplica por la escala del grupo (la media
 	// geométrica de sus ejes). Solo el EXPLÍCITO: el heredado se queda como está, y de
 	// eso vive el glifo de PDF (`GlifoPDF` en apps/certipdf), cuyo sello a 0,63 tiene
 	// que salir con el mismo grosor que la hoja.
-	grupoEscalado  = regexp.MustCompile(`(?s)<g\b[^>]*\btransform="([^"]*)"[^>]*>.*?</g>`)
-	escalaDeGrupo  = regexp.MustCompile(`scale\(\s*(-?[0-9.]+)[\s,]+(-?[0-9.]+)\s*\)`)
-	grosorExplicit = regexp.MustCompile(`\bstroke-width="([0-9.]+)"`)
+	grupoEscalado  = expresion.Perezosa(`(?s)<g\b[^>]*\btransform="([^"]*)"[^>]*>.*?</g>`)
+	escalaDeGrupo  = expresion.Perezosa(`scale\(\s*(-?[0-9.]+)[\s,]+(-?[0-9.]+)\s*\)`)
+	grosorExplicit = expresion.Perezosa(`\bstroke-width="([0-9.]+)"`)
 )
 
 // arcosConHolgura ajusta los radios sin separar los arcos agrupados: `oksvg` ya
@@ -521,7 +537,7 @@ func grosorEnGrupo(g []byte) []byte {
 // Se corrige AQUÍ y no en `branding/`, que es la fuente compartida con la web y no se
 // toca: la misma decisión que con `ry` y `scale(k)`, con el mismo guardián que enseña el
 // estropicio si se quita.
-var varCSS = regexp.MustCompile(`var\(\s*--sytue-([a-z0-9-]+)\s*(?:,\s*([^)]*?)\s*)?\)`)
+var varCSS = expresion.Perezosa(`var\(\s*--sytue-([a-z0-9-]+)\s*(?:,\s*([^)]*?)\s*)?\)`)
 
 // conTokens sustituye cada `var(--sytue-X)` por el hex del token X en esa variante.
 //
@@ -556,7 +572,7 @@ var conocidos = func() map[string]bool {
 
 // El `width` y el `height` del `<svg>`, para saber a qué tamaño natural va una
 // ilustración sin escribirlo a mano en dos sitios.
-var anchoAlto = regexp.MustCompile(`<svg\b[^>]*?\bwidth="([0-9.]+)"[^>]*?\bheight="([0-9.]+)"`)
+var anchoAlto = expresion.Perezosa(`<svg\b[^>]*?\bwidth="([0-9.]+)"[^>]*?\bheight="([0-9.]+)"`)
 
 func medidaSVG(svg []byte) (float32, float32) {
 	p := anchoAlto.FindSubmatch(svg)

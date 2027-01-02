@@ -30,7 +30,7 @@ ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
 
 // El ejecutable lo pone la fase «Compilar el Go» (empaquetar.sh xcode), que lee todo
 // apps/fyne: fuera del sandbox de guiones. Ni dSYM ni strip: no hay nada que enlace Xcode,
-// y el binario de Go ya sale sin DWARF. Las extensiones en Swift sí llevan dSYM: lo pone
+// y el binario de Go ya sale sin DWARF ni símbolos locales (`-s` en empaquetar.sh). Las extensiones en Swift sí llevan dSYM: lo pone
 // tools/generar-xcode (dsymSwift) en sus targets, que mandan sobre este valor.
 ENABLE_USER_SCRIPT_SANDBOXING = NO
 ALWAYS_SEARCH_USER_PATHS = NO

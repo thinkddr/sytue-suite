@@ -130,3 +130,21 @@ func (c *Client) unlockStore() {
 		c.releaseStore = nil
 	}
 }
+
+// releasePreLoginStore drops the device lease and suspension tracking before handing
+// off to the system browser during Login / LoginNative. No Olm store or sync loop is
+// open yet; holding an App Group file lock across an external browser round-trip
+// triggers unnecessary iOS suspension cycles and lets another process touching the
+// lease permanently close this pre-login client with ErrDeviceLost.
+func (c *Client) releasePreLoginStore() {
+	c.opening.Lock()
+	defer c.opening.Unlock()
+	c.storeMu.Lock()
+	defer c.storeMu.Unlock()
+	untrackSuspension(c)
+	c.unlockStore()
+	c.leaseToken = ""
+	c.suspended = false
+	c.leaseLost.Store(false)
+	c.resumeSync()
+}

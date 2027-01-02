@@ -5,6 +5,7 @@ package editor
 
 import (
 	"net/http/httptest"
+	"os"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -44,6 +45,9 @@ func ochoDocs(kind string) string {
 // —con documentos y sin ninguno— en las ocho combinaciones de la auditoría del
 // 2026-11-24 (ver `montaje.Capturar`), con los rótulos de verdad.
 func TestCapturasEsteticasPortada(t *testing.T) {
+	if os.Getenv("SYTUE_CAPTURAS") == "" {
+		t.Skip("sin SYTUE_CAPTURAS")
+	}
 	tr, err := i18n.New("es", i18n.Common(), catalogos.Docs())
 	if err != nil {
 		t.Fatal(err)

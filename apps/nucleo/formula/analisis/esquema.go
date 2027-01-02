@@ -15,10 +15,12 @@ package analisis
 import (
 	"cmp"
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
+	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 )
 
 // NivelMaximo es `MAX_OUTLINE_LEVEL`: siete niveles, como Excel.
@@ -196,6 +198,137 @@ func Desagrupar(gs []Grupo, start, end int) []Grupo {
 	return out
 }
 
+// ---- Esquema automático ----
+
+// FormulaDeEsquema es una fórmula y lo que lee de su misma hoja.
+type FormulaDeEsquema struct {
+	C, F int
+	Refs []formula.Rect
+}
+
+// PosicionResumen es `SheetData.summary`: dónde está el resumen de cada grupo, si no es debajo y a
+// la derecha del detalle.
+type PosicionResumen struct {
+	Above bool `json:"above,omitempty"`
+	Left  bool `json:"left,omitempty"`
+}
+
+// Arriba e Izquierda se pueden preguntar sin que la haya.
+func (p *PosicionResumen) Arriba() bool    { return p != nil && p.Above }
+func (p *PosicionResumen) Izquierda() bool { return p != nil && p.Left }
+
+// Para es `posicionResumen`: la que vale en una hoja con grupos de filas, de columnas o de ninguna.
+func (p *PosicionResumen) Para(filas, cols bool) *PosicionResumen {
+	q := PosicionResumen{Above: p.Arriba() && filas, Left: p.Izquierda() && cols}
+	if q == (PosicionResumen{}) {
+		return nil
+	}
+	return &q
+}
+
+// AlOtroLado es `resumenAlOtroLado`: con los de las filas, o los de las columnas, al otro lado del detalle.
+func (p *PosicionResumen) AlOtroLado(cols bool) *PosicionResumen {
+	return &PosicionResumen{Above: p.Arriba() != !cols, Left: p.Izquierda() != cols}
+}
+
+// EsquemaAutomatico es `esquemaAutomatico`: los grupos que se ven en las fórmulas. Las filas que
+// resume otra justo debajo (`=SUM(B2:B9)` en B10) o justo encima, y las columnas que resume otra a su
+// derecha o a su izquierda; un total de subtotales (`=B5+B10`) abarca lo que resumen ellos. Una hoja
+// solo tiene los resúmenes a un lado: el que más tenga; si empatan, debajo y a la derecha.
+func EsquemaAutomatico(formulas []FormulaDeEsquema) (filas, cols []Grupo, donde *PosicionResumen) {
+	traspuestas := make([]FormulaDeEsquema, len(formulas))
+	for i, x := range formulas {
+		t := FormulaDeEsquema{C: x.F, F: x.C}
+		for _, r := range x.Refs {
+			t.Refs = append(t.Refs, formula.Rect{C1: r.R1, R1: r.C1, C2: r.R2, R2: r.C2})
+		}
+		traspuestas[i] = t
+	}
+	var p PosicionResumen
+	filas, p.Above = esquemaPorFilas(formulas)
+	cols, p.Left = esquemaPorFilas(traspuestas)
+	return filas, cols, p.Para(len(filas) > 0, len(cols) > 0)
+}
+
+// esquemaPorFilas son los grupos de filas y si sus resúmenes están encima.
+func esquemaPorFilas(formulas []FormulaDeEsquema) (grupos []Grupo, encima bool) {
+	// Encima es lo mismo que debajo, con la hoja del revés.
+	delReves := make([]FormulaDeEsquema, len(formulas))
+	for i, x := range formulas {
+		t := FormulaDeEsquema{C: x.C, F: -x.F}
+		for _, r := range x.Refs {
+			t.Refs = append(t.Refs, formula.Rect{C1: r.C1, R1: -r.R2, C2: r.C2, R2: -r.R1})
+		}
+		delReves[i] = t
+	}
+	tramos, arriba := filasResumidas(formulas), filasResumidas(delReves)
+	if encima = len(arriba) > len(tramos); encima {
+		tramos = arriba
+		for i, t := range tramos {
+			tramos[i].Start, tramos[i].End = -t.End, -t.Start
+		}
+	}
+	// De fuera adentro, que es como `Agrupar` da los niveles; dos que se cruzan no caben.
+	slices.SortStableFunc(tramos, func(a, b Grupo) int {
+		return cmp.Or((b.End-b.Start)-(a.End-a.Start), a.Start-b.Start)
+	})
+	grupos = []Grupo{}
+	for _, t := range tramos {
+		cruza := slices.ContainsFunc(grupos, func(g Grupo) bool {
+			return g.Start <= t.End && g.End >= t.Start && (g.Start > t.Start || g.End < t.End)
+		})
+		if !cruza {
+			grupos = Agrupar(grupos, t.Start, t.End, t.End+1)
+		}
+	}
+	return grupos, encima
+}
+
+// filasResumidas es lo que resume cada fila de totales, que está justo debajo.
+func filasResumidas(formulas []FormulaDeEsquema) []Grupo {
+	celdas := slices.Clone(formulas)
+	slices.SortStableFunc(celdas, func(a, b FormulaDeEsquema) int { return a.F - b.F })
+	inicio := map[int]int{} // donde empieza lo que resume cada fila de totales
+	var totales []int
+	for _, x := range celdas {
+		de, ok := loQueResume(x, inicio)
+		if !ok {
+			continue
+		}
+		if antes, hay := inicio[x.F]; hay {
+			de = min(de, antes)
+		} else {
+			totales = append(totales, x.F)
+		}
+		inicio[x.F] = de
+	}
+	out := make([]Grupo, 0, len(totales))
+	for _, f := range totales {
+		out = append(out, Grupo{Start: inicio[f], End: f - 1})
+	}
+	return out
+}
+
+// loQueResume es la primera fila de las que resume una fórmula, que acaban justo encima.
+func loQueResume(x FormulaDeEsquema, inicio map[int]int) (de int, ok bool) {
+	ultima, varias, totales := math.MinInt, false, true
+	sueltas := map[int]bool{}
+	de = x.F
+	for _, r := range x.Refs {
+		if r.C1 != x.C || r.C2 != x.C {
+			continue
+		}
+		ultima, varias = max(ultima, r.R2), varias || r.R2 > r.R1
+		sueltas[r.R1] = true
+		suya, es := inicio[r.R1]
+		if !es {
+			suya, totales = r.R1, false
+		}
+		de = min(de, suya)
+	}
+	return de, ultima == x.F-1 && (varias || totales && len(sueltas) > 1)
+}
+
 // ---- Subtotales ----
 
 // Agregacion es la función del asistente de Subtotales (`TableTotalFn` sin «none»).
@@ -288,7 +421,7 @@ const (
 	SinHueco = "no-room"
 )
 
-var reSubtotal = regexp.MustCompile(`(?i)^=.*\bSUBTOTAL\s*\(`)
+var reSubtotal = expresion.Perezosa(`(?i)^=.*\bSUBTOTAL\s*\(`)
 
 // letras es el nombre de columna A..Z, AA….
 func letras(c int) string {

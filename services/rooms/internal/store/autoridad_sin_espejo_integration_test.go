@@ -27,6 +27,7 @@ import (
 // autoridad y verifica sus pruebas. Lo de Matrix sigue cortado por el espejo, y lo
 // que no recibe por la bóveda también.
 func TestAutoridadDelCorreoConElEspejoDeMatrixDenegado(t *testing.T) {
+	t.Parallel()
 	f := newAuthorityFixture(t)
 	ctx := tenantCtx(f.scope.Tenant)
 	challenge := f.challenge(t)
@@ -96,6 +97,7 @@ func TestAutoridadDelCorreoConElEspejoDeMatrixDenegado(t *testing.T) {
 // Una cuenta nueva (sin autoridad de Matrix) con el espejo denegado: su bóveda es
 // la autoridad del correo, y sin clave es una cuenta nueva, no un 403.
 func TestBovedaNuevaConElEspejoDeMatrixDenegado(t *testing.T) {
+	t.Parallel()
 	f := newAuthorityFixture(t)
 	ctx := tenantCtx(f.scope.Tenant)
 	sytue := &clavesDeSytueID{err: store.ErrSinClaveDeBoveda}

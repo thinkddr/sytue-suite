@@ -29,6 +29,7 @@ func salidaAnotada(ctx context.Context, t *testing.T, st *store.Store, orgID, us
 // ahí), y lo que lee la suelta lo ve; volver a darle membresía lo borra. Quitar a
 // quien no es miembro no anota nada.
 func TestQuitarUnaMembresiaAnotaLaSalida(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	acme, err := st.CreateOrg(ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})
 	if err != nil {
@@ -88,6 +89,7 @@ func TestQuitarUnaMembresiaAnotaLaSalida(t *testing.T) {
 // La fusión vacía la organización absorbida: quien sale de ella queda anotado, y
 // quien entra en el destino deja de tener allí una salida anotada.
 func TestLaFusionAnotaYBorraSalidas(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	origen, err := st.CreateOrg(ctx, nil, domain.Organization{Slug: "huerfana", Name: "Huérfana"})
 	if err != nil {
@@ -121,6 +123,7 @@ func TestLaFusionAnotaYBorraSalidas(t *testing.T) {
 // La purga de una cuenta borrada se lleva sus salidas: no vuelve, y la purga está
 // para romper el vínculo entre la persona y sus organizaciones.
 func TestLaPurgaBorraLasSalidas(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	acme, err := st.CreateOrg(ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})
 	if err != nil {

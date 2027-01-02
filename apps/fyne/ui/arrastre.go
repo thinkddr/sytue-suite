@@ -84,8 +84,36 @@ func (a *AsaArrastre) DragEnd() {
 }
 
 func (a *AsaArrastre) FocusLost() {
-	a.Cancelar()
 	a.Boton.FocusLost()
+	if a.arrastrando {
+		TrasSoltar(func() {
+			if !a.enfocado {
+				a.Cancelar()
+			}
+		})
+	}
+}
+
+// TrasSoltar deja f para después del evento en curso. Es lo que espera un asa antes de dar por
+// cancelado un arrastre porque ha perdido el foco: en escritorio, soltar el botón del ratón se lo
+// quita a lo que no está debajo del puntero, y DragEnd llega justo después. En el teléfono, donde
+// levantar el dedo no toca el foco, f se hace en el acto.
+func TrasSoltar(f func()) { trasSoltar(f) }
+
+var trasSoltar = func(f func()) {
+	if esMovil() {
+		f()
+		return
+	}
+	fyne.Do(f)
+}
+
+// TrasSoltarDePrueba pone cómo se aplaza: el driver de pruebas hace en el acto lo de fyne.Do.
+// Devuelve con qué volver a como estaba. Solo pruebas, como TactilDePrueba.
+func TrasSoltarDePrueba(aplazar func(func())) (restaurar func()) {
+	antes := trasSoltar
+	trasSoltar = aplazar
+	return func() { trasSoltar = antes }
 }
 
 func (a *AsaArrastre) Cancelar() {

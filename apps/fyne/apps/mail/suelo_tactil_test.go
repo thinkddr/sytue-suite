@@ -163,7 +163,7 @@ func TestLoQueNoCabeEnUnaFilaBajaDeLinea(t *testing.T) {
 
 	v := tema.Claro
 	fila := &filaAjuste{
-		titulo:   ui.NuevoRotulo("Respuesta automática de vacaciones", tema.TextoSM, ui.SemiNegrita, "text"),
+		titulo:   textoAjuste("Respuesta automática de vacaciones", ui.SemiNegrita, v),
 		insignia: ui.NuevaInsignia("En este dispositivo", ui.InsigniaNeutra),
 		desc:     ui.NuevoParrafo("Contesta por ti mientras no estás.", tema.TextoSM, ui.Normal, "text-muted", v),
 		control:  ui.NuevoBoton("Editar", nil).Con(ui.Secundario, ui.TallaSM),
@@ -174,6 +174,12 @@ func TestLoQueNoCabeEnUnaFilaBajaDeLinea(t *testing.T) {
 	if p.X+s.Width > ancho || p.Y < fila.titulo.Size().Height || fila.desc.Position().Y < p.Y+s.Height {
 		t.Errorf("la insignia va en %v con %v, el título mide %v y la descripción empieza en %v",
 			p, s, fila.titulo.Size(), fila.desc.Position().Y)
+	}
+
+	// Al encoger otra vez, el título también puede ocupar más de una línea.
+	fila.colocar(0, 0, 172, fila.medir(172))
+	if fila.titulo.Size().Height <= tema.TextoSM.Linea || fila.insignia.Position().Y < fila.titulo.Position().Y+fila.titulo.Size().Height {
+		t.Errorf("el título de %v se recorta o pisa la insignia en %v", fila.titulo.Size(), fila.insignia.Position())
 	}
 
 	if got := nuevoCampoCuando(time.Now()).objeto().MinSize().Width; got > 286 {

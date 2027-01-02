@@ -13,6 +13,7 @@ import (
 // desbordan la pila al cargar, dieciséis mil «-» no se evalúan en minutos, y un
 // rango de miles de millones de filas no se materializa.
 func TestUnaCeldaHostilNoTumbaNiCongelaElMotor(t *testing.T) {
+	t.Parallel()
 	inicio := time.Now()
 	e := New(Options{})
 	e.SetCellAt("Hoja1", 0, 0, "="+strings.Repeat("(", 100_000)+"1"+strings.Repeat(")", 100_000))

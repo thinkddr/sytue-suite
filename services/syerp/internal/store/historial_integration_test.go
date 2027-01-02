@@ -19,6 +19,7 @@ import (
 // vuelta, firmado por quien actúa; las notas se añaden y nada de otra
 // organización se ve.
 func TestHistorialDeUnRegistro(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	c := cat(t)

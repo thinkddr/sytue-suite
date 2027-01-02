@@ -60,8 +60,11 @@ public final class Biometria {
             return "";
         }
         BiometricManager m = ctx.getSystemService(BiometricManager.class);
-        CharSequence s = m == null ? null
-                : m.getStrings(BiometricManager.Authenticators.BIOMETRIC_STRONG).getSettingName();
+        if (m == null) {
+            return "";
+        }
+        BiometricManager.Strings cadenas = m.getStrings(BiometricManager.Authenticators.BIOMETRIC_STRONG);
+        CharSequence s = cadenas == null ? null : cadenas.getSettingName();
         return s == null ? "" : s.toString();
     }
 
@@ -135,18 +138,32 @@ public final class Biometria {
         KeyStore almacen = KeyStore.getInstance("AndroidKeyStore");
         almacen.load(null);
         if (!almacen.containsAlias(CLAVE_LOCAL)) {
-            KeyPairGenerator generador = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore");
-            generador.initialize(new KeyGenParameterSpec.Builder(CLAVE_LOCAL, KeyProperties.PURPOSE_SIGN)
-                    .setAlgorithmParameterSpec(new ECGenParameterSpec("secp256r1"))
-                    .setDigests(KeyProperties.DIGEST_SHA256).setUserAuthenticationRequired(true)
-                    .setUserAuthenticationParameters(0,
-                            KeyProperties.AUTH_BIOMETRIC_STRONG | KeyProperties.AUTH_DEVICE_CREDENTIAL).build());
-            generador.generateKeyPair();
-            almacen.load(null);
+            generarClaveLocal(almacen);
         }
         Signature firma = Signature.getInstance("SHA256withECDSA");
-        firma.initSign((PrivateKey) almacen.getKey(CLAVE_LOCAL, null));
-        return firma;
+        try {
+            firma.initSign((PrivateKey) almacen.getKey(CLAVE_LOCAL, null));
+            return firma;
+        } catch (android.security.keystore.KeyPermanentlyInvalidatedException e) {
+            // Al añadir o quitar una huella, Android invalida esta clave de reto local
+            // (no cifra datos de usuario): se regenera para no dejar el desbloqueo roto.
+            almacen.deleteEntry(CLAVE_LOCAL);
+            generarClaveLocal(almacen);
+            firma = Signature.getInstance("SHA256withECDSA");
+            firma.initSign((PrivateKey) almacen.getKey(CLAVE_LOCAL, null));
+            return firma;
+        }
+    }
+
+    private static void generarClaveLocal(KeyStore almacen) throws Exception {
+        KeyPairGenerator generador = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore");
+        generador.initialize(new KeyGenParameterSpec.Builder(CLAVE_LOCAL, KeyProperties.PURPOSE_SIGN)
+                .setAlgorithmParameterSpec(new ECGenParameterSpec("secp256r1"))
+                .setDigests(KeyProperties.DIGEST_SHA256).setUserAuthenticationRequired(true)
+                .setUserAuthenticationParameters(0,
+                        KeyProperties.AUTH_BIOMETRIC_STRONG | KeyProperties.AUTH_DEVICE_CREDENTIAL).build());
+        generador.generateKeyPair();
+        almacen.load(null);
     }
 
 }

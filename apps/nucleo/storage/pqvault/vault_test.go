@@ -39,6 +39,7 @@ func record(scope storage.Scope, object, revision string, payload []byte, previo
 }
 
 func TestOpenCreatesVaultOnceAndRegistersSigningKey(t *testing.T) {
+	t.Parallel()
 	server, cfg := newFake(t, testScope)
 	first, err := Open(t.Context(), withKey(cfg, unlockKey(1)))
 	if err != nil {
@@ -68,6 +69,7 @@ func TestOpenCreatesVaultOnceAndRegistersSigningKey(t *testing.T) {
 }
 
 func TestOpenWithoutUnlockKeyAsksToSignIn(t *testing.T) {
+	t.Parallel()
 	_, cfg := newFake(t, testScope)
 	for _, key := range [][]byte{nil, unlockKey(1)[:16]} {
 		if _, err := Open(t.Context(), withKey(cfg, key)); !errors.Is(err, ErrSignin) {
@@ -77,6 +79,7 @@ func TestOpenWithoutUnlockKeyAsksToSignIn(t *testing.T) {
 }
 
 func TestRecordsRoundTripIncludingFragments(t *testing.T) {
+	t.Parallel()
 	_, cfg := newFake(t, testScope)
 	vault, err := Open(t.Context(), withKey(cfg, unlockKey(1)))
 	if err != nil {
@@ -115,6 +118,7 @@ func TestRecordsRoundTripIncludingFragments(t *testing.T) {
 }
 
 func TestWrongKeyOnEmptyVaultResetsSilently(t *testing.T) {
+	t.Parallel()
 	server, cfg := newFake(t, testScope)
 	old, err := Open(t.Context(), withKey(cfg, unlockKey(1)))
 	if err != nil {
@@ -140,6 +144,7 @@ func TestWrongKeyOnEmptyVaultResetsSilently(t *testing.T) {
 }
 
 func TestWrongKeyWithDataNeedsAChoice(t *testing.T) {
+	t.Parallel()
 	server, cfg := newFake(t, testScope)
 	old, err := Open(t.Context(), withKey(cfg, unlockKey(1)))
 	if err != nil {
@@ -167,6 +172,7 @@ func TestWrongKeyWithDataNeedsAChoice(t *testing.T) {
 }
 
 func TestConfirmedResetEmptiesTheVault(t *testing.T) {
+	t.Parallel()
 	server, cfg := newFake(t, testScope)
 	server.RecentLogin = true
 	old, err := Open(t.Context(), withKey(cfg, unlockKey(1)))
@@ -205,6 +211,7 @@ func TestConfirmedResetEmptiesTheVault(t *testing.T) {
 // web termina su importación y deja el recibo), el servidor lo rechaza y no se
 // borra nada. Con lo visto ya viejo, ni se pregunta al servidor.
 func TestResetRefusesWhenTheVaultChangedSinceItWasSeen(t *testing.T) {
+	t.Parallel()
 	server, cfg := newFake(t, testScope)
 	vault, err := Open(t.Context(), withKey(cfg, unlockKey(1)))
 	if err != nil {
@@ -244,6 +251,7 @@ func TestResetRefusesWhenTheVaultChangedSinceItWasSeen(t *testing.T) {
 }
 
 func TestTamperedProofIsRejected(t *testing.T) {
+	t.Parallel()
 	server, cfg := newFake(t, testScope)
 	vault, err := Open(t.Context(), withKey(cfg, unlockKey(1)))
 	if err != nil {
@@ -319,6 +327,7 @@ func loadVectors(t *testing.T) (webVector, recordVector) {
 // La prueba de propietario es la de pq-vault.ts: el vector se comprobó con una
 // copia literal de computeRecordDigest/signProof en JavaScript.
 func TestOwnerProofMatchesWebVector(t *testing.T) {
+	t.Parallel()
 	wrap, rec := loadVectors(t)
 	digest, err := RecordDigest(rec.VaultID, rec.Record)
 	if err != nil || digest != rec.Digest {
@@ -333,6 +342,7 @@ func TestOwnerProofMatchesWebVector(t *testing.T) {
 // Lo que dejó la web —su envoltorio sellado por el puente y un registro sellado por
 // su núcleo Wasm con su prueba— lo abre la app nativa con la misma clave.
 func TestNativeOpensWhatTheWebStored(t *testing.T) {
+	t.Parallel()
 	wrap, rec := loadVectors(t)
 	scope := storage.Scope{Tenant: wrap.Tenant, Subject: wrap.Subject, Product: wrap.Product}
 	server, cfg := newFake(t, scope)
@@ -375,6 +385,7 @@ func TestNativeOpensWhatTheWebStored(t *testing.T) {
 // Una transacción que ya pertenece a otro registro aceptado no se da por buena: lo
 // que se lee de vuelta tiene que ser exactamente lo que se quería guardar.
 func TestPutChecksTheAcceptedRecord(t *testing.T) {
+	t.Parallel()
 	_, cfg := newFake(t, testScope)
 	vault, err := Open(t.Context(), withKey(cfg, unlockKey(1)))
 	if err != nil {
@@ -386,5 +397,45 @@ func TestPutChecksTheAcceptedRecord(t *testing.T) {
 	}
 	if _, err := vault.Put(t.Context(), "txn_1", record(testScope, "contact_1", "rev_2", []byte(`{"a":2}`))); !errors.Is(err, ErrIdentity) {
 		t.Fatalf("otro registro bajo la misma transacción: %v", err)
+	}
+}
+
+// TestOpenExistingOnlyNeverCreatesOrResets: con ExistingOnly, abrir una bóveda que no
+// existe falla con ErrMissing sin crearla, una clave distinta falla con ErrWrong incluso
+// si la bóveda está vacía, y una existente abre con su clave sin escribir llaves nuevas.
+func TestOpenExistingOnlyNeverCreatesOrResets(t *testing.T) {
+	t.Parallel()
+	server, cfg := newFake(t, testScope)
+	cfg.ExistingOnly = true
+	if _, err := Open(t.Context(), withKey(cfg, unlockKey(1))); !errors.Is(err, ErrMissing) {
+		t.Fatalf("sin bóveda, ExistingOnly devolvió %v; quiero ErrMissing", err)
+	}
+	if len(server.Resets()) != 0 || len(server.Keys) != 0 {
+		t.Fatalf("ExistingOnly creó una bóveda inexistente: resets=%v keys=%d", server.Resets(), len(server.Keys))
+	}
+
+	// Crear la bóveda fuera de ExistingOnly (vacía) y comprobar que otra clave nunca la reinicia.
+	createCfg := cfg
+	createCfg.ExistingOnly = false
+	created, err := Open(t.Context(), withKey(createCfg, unlockKey(1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	created.Close()
+	if _, err := Open(t.Context(), withKey(cfg, unlockKey(2))); !errors.Is(err, ErrWrong) {
+		t.Fatalf("con clave distinta sobre bóveda vacía, ExistingOnly devolvió %v; quiero ErrWrong", err)
+	}
+	if len(server.Resets()) != 1 || server.VaultID != created.VaultID() {
+		t.Fatal("ExistingOnly reinició la bóveda vacía con una clave distinta")
+	}
+
+	// Con la clave correcta abre sin tocar claves ni registro de firma.
+	opened, err := Open(t.Context(), withKey(cfg, unlockKey(1)))
+	if err != nil {
+		t.Fatalf("ExistingOnly con clave correcta falló: %v", err)
+	}
+	defer opened.Close()
+	if opened.VaultID() != created.VaultID() || len(server.Resets()) != 1 {
+		t.Fatalf("ExistingOnly cambió la bóveda o escribió claves: id=%s resets=%v", opened.VaultID(), server.Resets())
 	}
 }

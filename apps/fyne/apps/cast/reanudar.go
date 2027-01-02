@@ -212,20 +212,27 @@ func (a *App) misPuntos() Puntos {
 func (a *App) visto(id string) float64 { return a.misPuntos().Visto(id, time.Now()) }
 
 // prepararReanudo, al abrir el reproductor de la página de un vídeo bajo demanda,
-// apunta qué vídeo se recuerda y devuelve dónde seguirlo (cero: desde el principio).
+// apunta qué vídeo se recuerda y devuelve dónde empezarlo: donde diga el enlace o, sin
+// decirlo, donde se dejó (cero: desde el principio).
 // Solo la primera vez: cambiar de calidad no vuelve atrás, y la gestión del póster
 // (que usa el mismo reproductor) ni recuerda ni sigue.
 func (a *App) prepararReanudo() time.Duration {
 	vid := a.ver.video
-	if a.ruta != RutaVer || vid.ID == "" || vid.EnDirecto() || a.persona() == "" {
+	if a.ruta != RutaVer || vid.ID == "" || vid.EnDirecto() {
 		return 0
 	}
-	a.reanudo, a.guardadoEn = vid.ID, time.Now()
+	recuerda := a.persona() != ""
+	if recuerda {
+		a.reanudo, a.guardadoEn = vid.ID, time.Now()
+	}
 	if a.ver.reanudado {
 		return 0
 	}
 	a.ver.reanudado = true
-	a.ver.desde = a.misPuntos().Desde(vid.ID, time.Now())
+	a.ver.desde = a.ver.inicio
+	if a.ver.desde == 0 && recuerda {
+		a.ver.desde = a.misPuntos().Desde(vid.ID, time.Now())
+	}
 	return a.ver.desde
 }
 
@@ -234,6 +241,7 @@ func (a *App) ofrecerInicio(r *video.Reproductor) {
 	if a.visor == nil {
 		return
 	}
+	a.visor.Retomado = r.Posicion()
 	a.visor.AlDesdeInicio = func() {
 		a.visor.AlDesdeInicio = nil
 		r.Buscar(0)
@@ -249,17 +257,20 @@ func (a *App) ofrecerInicio(r *video.Reproductor) {
 // con `forzar`, al salir. Visto entero, se olvida.
 func (a *App) anotarPosicion(forzar bool) {
 	r := a.reproductor
-	if a.reanudo == "" || r == nil {
+	if r == nil {
 		return
 	}
-	pos, total := r.Posicion(), r.Duracion()
-	if r.Terminado() {
+	pos, total := a.mandoDe(r).Posicion(), r.Duracion()
+	if a.ver.corte == nil && r.Terminado() {
 		pos = total
 	}
 	if x := a.visor; x != nil && x.AlDesdeInicio != nil && pos > a.ver.desde+15*time.Second {
 		// El ofrecimiento de volver al principio sobra cuando ya se lleva un rato.
 		x.AlDesdeInicio = nil
 		x.Rehacer()
+	}
+	if a.reanudo == "" {
+		return
 	}
 	if !forzar && (r.Pausado() || time.Since(a.guardadoEn) < ReanudarCada) {
 		return

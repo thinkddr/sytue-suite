@@ -43,19 +43,38 @@ func TestUnaTablaVuelveEntera(t *testing.T) {
 	}
 }
 
-// TestInsertarUnaTablaYEscribirEnElla: `insertarTabla(3, 3)` al final de una línea deja
+// TestInsertarUnaTablaDejaElCursorEnSuPrimeraCelda: la tabla nueva de una nota lleva fila de
+// cabecera y ningún estilo, y se empieza a rellenar en el acto (`insertarTabla` de RichText.tsx).
+//
+// VISTO EN ROJO (2026-12-27, en la ventana de verdad): el cursor quedaba detrás de la tabla, sin
+// cabecera, y hasta guardarla se veía con los bordes claros de un correo.
+func TestInsertarUnaTablaDejaElCursorEnSuPrimeraCelda(t *testing.T) {
+	d := editar(t, "<p>hola</p>")
+	p := d.InsertarTabla(Pos{0, 4}, 3, 2)
+	fila := "<tr>" + strings.Repeat("<td><br/></td>", 2) + "</tr>"
+	quiero(t, d, `<p>hola</p><table><thead><tr><th><br/></th><th><br/></th></tr></thead><tbody>`+fila+fila+`</tbody></table><p><br/></p>`)
+	if p != (Pos{1, 0}) {
+		t.Fatalf("el cursor queda en %v y no en la primera celda", p)
+	}
+	d.Insertar(p, "Cuarto", estiloEn(d.Bloques[1], 0))
+	if got := d.ParaGuardar(); !strings.Contains(got, `<tr><th>Cuarto</th><th>`) || !Leer(got).Fiel() {
+		t.Errorf("lo escrito queda en %s", got)
+	}
+}
+
+// TestInsertarUnaTablaYEscribirEnElla: la de un correo al final de una línea deja
 // la tabla y un párrafo vacío detrás con el cursor; lo escrito en una celda nueva pisa
 // su `&nbsp;`; Intro parte la celda por dentro y no sale de ella.
 func TestInsertarUnaTablaYEscribirEnElla(t *testing.T) {
 	d := editar(t, "<p>hola</p>")
-	p := d.InsertarTabla(Pos{0, 4}, 3, 3)
+	p := d.insertarTablaDeCorreo(Pos{0, 4}, 3, 3)
 	fila := "<tr>" + strings.Repeat(tdNueva, 3) + "</tr>"
 	quiero(t, d, `<p>hola</p><table style="border-collapse: collapse; width: 100%"><tbody>`+
 		strings.Repeat(fila, 3)+`</tbody></table><p><br/></p>`)
 	if p != (Pos{10, 0}) {
 		t.Errorf("el cursor queda en %v y tenía que ir al párrafo de detrás", p)
 	}
-	if d.InsertarTabla(Pos{1, 0}, 2, 2) != (Pos{1, 0}) || len(d.Bloques) != 11 {
+	if d.insertarTablaDeCorreo(Pos{1, 0}, 2, 2) != (Pos{1, 0}) || d.InsertarTabla(Pos{1, 0}, 2, 2) != (Pos{1, 0}) || len(d.Bloques) != 11 {
 		t.Error("dentro de una celda no se mete otra tabla")
 	}
 

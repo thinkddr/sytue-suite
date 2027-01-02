@@ -75,6 +75,67 @@ test("openWizardFixture espera al selector hidratado aunque main ya exista en SS
   expect(listeners.size).toBe(0);
 });
 
+test("openWizardFixture reintenta si Vite dispara un full-reload durante la hidratación y falla a la primera si no hubo recarga", async () => {
+  const navListeners = new Set<(frame: unknown) => void>();
+  const main = { id: "main" };
+  let gotoCalls = 0;
+  let hydrated = false;
+
+  const page = {
+    mainFrame: () => main,
+    on(event: string, fn: (arg: unknown) => void) {
+      if (event === "framenavigated") navListeners.add(fn);
+    },
+    off(event: string, fn: (arg: unknown) => void) {
+      if (event === "framenavigated") navListeners.delete(fn);
+    },
+    async goto(_url: string) {
+      gotoCalls += 1;
+    },
+    locator() {
+      return {
+        async waitFor() {
+          if (gotoCalls === 1) {
+            for (const fn of navListeners) fn(main);
+            throw new Error("Timeout 60000ms exceeded");
+          }
+          hydrated = true;
+        },
+      };
+    },
+  };
+
+  await openWizardFixture(
+    page as never,
+    "http://127.0.0.1:4343/photos/prueba/dev/app?vista=gallery",
+    "ul.filas img >> nth=0",
+  );
+  expect(hydrated).toBe(true);
+  expect(gotoCalls).toBe(2);
+  expect(navListeners.size).toBe(0);
+
+  let noRetryGotos = 0;
+  const broken = {
+    mainFrame: () => main,
+    on() {},
+    off() {},
+    async goto() {
+      noRetryGotos += 1;
+    },
+    locator() {
+      return {
+        async waitFor() {
+          throw new Error("real failure");
+        },
+      };
+    },
+  };
+  await expect(
+    openWizardFixture(broken as never, "http://127.0.0.1:4343/x", "main"),
+  ).rejects.toThrow("real failure");
+  expect(noRetryGotos).toBe(1);
+});
+
 test("todas las sondas wizard de almacenamiento-externo usan openWizardFixture y margen >= 30 s en astro dev frío", () => {
   const systemLanguage = readFileSync(
     join(e2eDir, "system-language.mjs"),

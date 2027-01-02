@@ -32,6 +32,7 @@ func pdfConTexto(t *testing.T, lineas ...string) []byte {
 }
 
 func TestImportPDFRecuperaElTexto(t *testing.T) {
+	t.Parallel()
 	datos := pdfConTexto(t, "Primera línea del contrato", "Segunda línea del contrato")
 
 	res, err := Import("contrato.pdf", datos)
@@ -51,6 +52,7 @@ func TestImportPDFRecuperaElTexto(t *testing.T) {
 }
 
 func TestImportPDFDetectaPorFirmaAunqueLaExtensionMienta(t *testing.T) {
+	t.Parallel()
 	// Un PDF llamado «.txt» leído como texto plano volcaría su fuente binaria
 	// dentro del documento, que es un destrozo silencioso.
 	datos := pdfConTexto(t, "soy un pdf")
@@ -72,6 +74,7 @@ func TestImportPDFDetectaPorFirmaAunqueLaExtensionMienta(t *testing.T) {
 }
 
 func TestImportPDFEscapaElHTML(t *testing.T) {
+	t.Parallel()
 	// El texto del PDF acaba dentro de <p>: sin escapar, un documento con
 	// «<script>» se convertiría en marcado dentro del editor.
 	datos := pdfConTexto(t, "a < b & c > d")
@@ -90,6 +93,7 @@ func TestImportPDFEscapaElHTML(t *testing.T) {
 }
 
 func TestImportPDFSeparaLasPaginas(t *testing.T) {
+	t.Parallel()
 	w := pdfsimple.Nuevo()
 	w.Texto("página uno", "F1", 12)
 	w.NuevaPagina()
@@ -108,6 +112,7 @@ func TestImportPDFSeparaLasPaginas(t *testing.T) {
 
 // Lo que da «Exportar a…» llega entero al documento: el título, la letra, la tabla y la imagen.
 func TestImportPDFConservaElFormato(t *testing.T) {
+	t.Parallel()
 	contenido := "BT /F1 24 Tf 50 740 Td (Informe) Tj ET BT /F1 11 Tf 50 700 Td (Un parrafo que llena el renglon de lado a lado y que sigue) Tj 0 -13 Td (en el de debajo, con su final.) Tj ET " +
 		"50 600 200 40 re S 50 620 m 250 620 l S 150 600 m 150 640 l S BT /F1 11 Tf 55 626 Td (Que) Tj 100 0 Td (Cuanto) Tj -100 -20 Td (Pan) Tj 100 0 Td (2) Tj ET " +
 		"q 60 0 0 30 50 500 cm BI /W 2 /H 1 /CS /G /BPC 8 ID \x00\x80 EI Q"
@@ -129,6 +134,7 @@ func TestImportPDFConservaElFormato(t *testing.T) {
 }
 
 func TestImportPDFSinTextoLoDiceClaro(t *testing.T) {
+	t.Parallel()
 	// Un PDF escaneado no es un error del fichero: es que aún no sabemos leerlo,
 	// y decirlo es mejor que devolver un documento vacío que parece un fallo.
 	objs := []string{
@@ -148,6 +154,7 @@ func TestImportPDFSinTextoLoDiceClaro(t *testing.T) {
 // Un formulario XFA dinámico trae una hoja de «espere» sin texto: lo que se
 // importa son las páginas que genera su plantilla.
 func TestImportPDFXFADinamicoTraeSusPaginas(t *testing.T) {
+	t.Parallel()
 	plantilla := `<template xmlns="http://www.xfa.org/schema/xfa-template/3.3/"><subform name="f" layout="tb">` +
 		`<draw w="3in" h="0.5in"><value><text>Solicitud de alta</text></value></draw></subform></template>`
 	objs := []string{
@@ -167,6 +174,7 @@ func TestImportPDFXFADinamicoTraeSusPaginas(t *testing.T) {
 }
 
 func TestImportPDFCifradoDaErrorDeFormato(t *testing.T) {
+	t.Parallel()
 	datos := pdftest.Minimo(t, `<< /Size 5 /Root 1 0 R /Encrypt 4 0 R >>`, nil)
 	if _, err := Import("protegido.pdf", datos); err == nil {
 		t.Error("un PDF cifrado debería fallar al importar")
@@ -178,6 +186,7 @@ func TestImportPDFCifradoDaErrorDeFormato(t *testing.T) {
 // --- El círculo completo -----------------------------------------------------
 
 func TestPDFaWordCierraElCirculo(t *testing.T) {
+	t.Parallel()
 	// En cuanto el PDF es un documento, se exporta como cualquiera.
 	datos := pdfConTexto(t, "Contenido que viaja del PDF a Word")
 
@@ -214,6 +223,7 @@ func TestPDFaWordCierraElCirculo(t *testing.T) {
 
 // Un PDF largo no cabe con todos sus estilos: se abre entero sin ellos, como copia aparte y dicho.
 func TestImportPDFLargoSeAbreSinSusEstilos(t *testing.T) {
+	t.Parallel()
 	objetos := append(make([]string, 0, 3+2*40), `<< /Type /Catalog /Pages 2 0 R >>`, "", `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>`)
 	en := func(n int) string { // sin cifras: serían números de página
 		return string([]byte{'a' + byte(n/26), 'a' + byte(n%26)})
@@ -245,6 +255,7 @@ func TestImportPDFLargoSeAbreSinSusEstilos(t *testing.T) {
 }
 
 func TestSinEstilos(t *testing.T) {
+	t.Parallel()
 	for _, c := range [][2]string{
 		{`<p style="margin:0">Hola</p>`, `<p>Hola</p>`},
 		{`<p><span style="color:red">a <span lang="es" style="x:y">b</span></span> c</p>`, `<p>a <span lang="es">b</span> c</p>`},
@@ -260,6 +271,7 @@ func TestSinEstilos(t *testing.T) {
 }
 
 func TestRecortarPDF(t *testing.T) {
+	t.Parallel()
 	ruido := image.NewNRGBA(image.Rect(0, 0, 64, 64))
 	for i := range ruido.Pix {
 		ruido.Pix[i] = byte(i*i>>3 ^ i*7)
@@ -316,6 +328,7 @@ func fotoRuidosa(t *testing.T) string {
 // Las imágenes se reducen lo justo: el primer paso con el que caben, y si no caben ni las letras,
 // lo más que se puede.
 func TestCaberReduceLoJusto(t *testing.T) {
+	t.Parallel()
 	foto := fotoRuidosa(t)
 	lado := func(s string) int {
 		t.Helper()
@@ -345,6 +358,7 @@ func TestCaberReduceLoJusto(t *testing.T) {
 
 // Lo que cabe con las imágenes más pequeñas se abre entero, y solo lo que no cabe ni así se recorta.
 func TestCaberElPDF(t *testing.T) {
+	t.Parallel()
 	foto := fotoRuidosa(t)
 	aviso := avisoRecortadoHTML("es")
 	for _, c := range []struct {

@@ -1,0 +1,17 @@
+Allt Sytue One í einum smelli, um sömu dyr.
+
+• Sérsníðanlegt ræsiforrit með forritunum þínum, ólesnum merkjum og tengdum verkfærum.
+• Fundir dagsins með tenglum, ólesinn póstur, heimsklukkur, geymslumælir og nýleg verk.
+• Innbyggð forrit fyrir tölvu og farsíma sem virka líka án nettengingar og án reiknings.
+• Sérsníðanlegt ræsiforrit með öllum forritum pakkans (raða, fela, ólesin merki) og verkfærum þriðju aðila sem fyrirtækið tengir.
+• Flýtiaðgerðir: skrifa tölvupóst, nýtt skjal, hlaða upp í Drive, búa til viðburð, tengilið, glósu eða rás.
+• Forsíða með fundartenglum, niðurtalningu, morgundeginum og vikunni, ólesnum pósti, heimsklukkum og geymslunotkun.
+• Nýleg virkni í öllum pakkanum með festingu og fjarlægingu, ásamt leit og síun í Virkni.
+• Sameiginleg tilkynningamiðstöð fyrir öll fyrirtæki þín, með leit, hóptengingu tvítekninga, fjöldalesningu og sérsniðinni stöðu með gildistíma.
+• Sjálfsafgreiðsluleiðsögnin „Komdu með gögnin þín“ til að flytja inn póst, skrár, dagatal og tengiliði frá Google Workspace eða Microsoft 365.
+• Ein innskráning opnar skammtaþolnu dulkóðuðu hvelfinguna í Drive, Mail, Photos, Notepads og Rooms.
+• Tengdu tækin þín: prófíll fyrir iPhone og Mac, Android og borðtölvu, í tveimur skrefum.
+• Innbyggð forrit fyrir tölvu og farsíma með gagnvirkum kerfisgræjum, sjálfvirkum uppfærslum og fullri notkun án nettengingar og reiknings.
+• Móttökuaðstoð sem gerir fyrirtækið tilbúið án handbóka.
+
+Dulkóðað í flutningi (TLS 1.3). Innviðir Sytue eru innan ESB. Staðsetning ytri þjónustu fer eftir þjónustuveitanda hennar.

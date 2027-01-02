@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/bases/copiatabla"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -210,13 +211,13 @@ func TestUnCsvSeLeeComoEnLaWeb(t *testing.T) {
 func TestCopiarReasignaLosIdsComoLaWeb(t *testing.T) {
 	var c casosCompartidos
 	leerCasos(t, "mejoras.json", &c)
-	ids := mapaDeIDs(c.IDs)
+	ids := copiatabla.IDs(c.IDs)
 	for _, x := range c.Formulas {
-		if got := reasignarFormula(x.De, ids); got != x.A {
+		if got := copiatabla.Formula(x.De, ids); got != x.A {
 			t.Errorf("%s pasa a %s, y es %s", x.De, got, x.A)
 		}
 	}
-	igual(t, "la configuración de una vista", reasignarConfig(c.Config.De, ids), c.Config.A)
+	igual(t, "la configuración de una vista", copiatabla.Config(c.Config.De, ids), c.Config.A)
 	for _, x := range c.Creacion {
 		for i := range x.Campos {
 			x.Campos[i].Kind = api.BasesKindText
@@ -224,12 +225,12 @@ func TestCopiarReasignaLosIdsComoLaWeb(t *testing.T) {
 				x.Campos[i].Kind = api.BasesKindFormula
 			}
 		}
-		igual(t, x.Que, idsDe(ordenDeCreacion(x.Campos)), x.Orden)
+		igual(t, x.Que, idsDe(copiatabla.Orden(x.Campos)), x.Orden)
 	}
 	for _, x := range c.Copias {
 		i := slices.IndexFunc(c.Registros, func(r api.BasesRecord) bool { return r.ID == x.Registro })
-		got := copiaDeRegistro(c.Campos, c.Registros[i], ids)
-		igual(t, "copia de "+x.Registro, []any{got.datos, got.enlaces, got.propios, got.retirados}, []any{x.Datos, x.Enlaces, x.Propios, x.Retirados})
+		got := copiatabla.DeRegistro(c.Campos, c.Registros[i], ids)
+		igual(t, "copia de "+x.Registro, []any{got.Datos, got.Enlaces, got.Propios, got.Retirados}, []any{x.Datos, x.Enlaces, x.Propios, x.Retirados})
 	}
 }
 
@@ -352,5 +353,18 @@ func TestLasPlantillasValenEnTodosLosIdiomas(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestHojasConComillas(t *testing.T) {
+	if got := bloque("\uFEFF\"a\tb\"\t\"c\"\"d\r\ne\"\rf\tg\r"); !reflect.DeepEqual(got, [][]string{{"a\tb", "c\"d\ne"}, {"f", "g"}}) {
+		t.Errorf("bloque = %q", got)
+	}
+	h, ok := leerCsv("\n\"a,b,c\";d\r1;2\r")
+	if !ok || !slices.Equal(h.cabecera, []string{"a,b,c", "d"}) {
+		t.Errorf("hoja = %v", h)
+	}
+	if !buscarPalabras("CAFE pedidos")("Pedidos de ayer", "Café") {
+		t.Error("faltan palabras")
 	}
 }

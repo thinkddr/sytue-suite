@@ -53,7 +53,14 @@ import type { PaginaDeFicheros, PickerItem } from '@sytue/shell';
 import { restaurarZoomDelViewport } from '@sytue/ui/browser/zoom';
 import { formatDateTime, formatList, formatTime, type Locale } from '@sytue/i18n';
 import { useT, type T } from '../i18n/index.js';
-import { formatBytes, parseAddresses, fullDate, toLocalInput, type ComposeDraft } from './utils.js';
+import {
+  addressToField,
+  formatBytes,
+  parseAddresses,
+  fullDate,
+  toLocalInput,
+  type ComposeDraft,
+} from './utils.js';
 import { ROTULOS, opcionesDePosponer, type OpcionDePosponer } from './PosponerMenu.js';
 
 /**
@@ -250,16 +257,21 @@ function composeTitle(t: T, subject?: string): string {
   return t('compose.newTitle');
 }
 
-/** HTML inicial del editor: cuerpo (cita de respuesta) + firma (salvo en borradores). */
+/**
+ * HTML inicial del editor: cuerpo (cita de respuesta) + firma, salvo que ya venga
+ * compuesto (un borrador reabierto, «Usar como nuevo» o un envío deshecho).
+ */
 export function seedHtml(
   initial: ComposeDraft | undefined,
   signature: string,
   isDraft: boolean,
 ): string {
-  // Un borrador reabierto con formato ya trae su HTML: convertir `body` (su
-  // versión en texto plano, siempre presente para el extracto) lo aplanaría de
-  // nuevo. Sin `htmlBody` (redactar nuevo, responder…) sigue como antes.
-  const bodyHtml = initial?.htmlBody ?? textToHtml(initial?.body ?? '');
+  // Un borrador reabierto, «Usar como nuevo» o un envío deshecho ya trae su HTML
+  // compuesto (con la firma que tuviera, o sin ella si se quitó): convertir `body`
+  // aplanaría el formato y volver a añadir `bloqueDeFirma` la duplicaría. Sin
+  // `htmlBody` (redactar nuevo, responder…) sigue como antes.
+  if (initial?.htmlBody !== undefined) return initial.htmlBody;
+  const bodyHtml = textToHtml(initial?.body ?? '');
   return isDraft ? bodyHtml : bodyHtml + bloqueDeFirma(signature);
 }
 
@@ -414,7 +426,7 @@ function BarraMinimizada({
       data-minimizado=""
       aria-label={t('compose.restore', { subject: rotulo })}
       onClick={onAbrir}
-      class="bg-surface-raised border-border-strong text-text sytue-focus-ring hover:bg-bg-subtle fixed right-24 bottom-[calc(max(1rem,var(--sytue-safe-bottom,0px))+var(--sytue-sheet-gap,0px))] z-20 flex h-12 max-w-80 min-w-56 items-center gap-2 rounded-lg border px-4 text-sm font-medium shadow-[var(--shadow-xl)] max-md:inset-x-4 max-md:bottom-[calc(max(1rem,var(--sytue-safe-bottom,0px))+4.5rem)] max-md:max-w-none"
+      class="bg-surface-raised border-border-strong text-text sytue-focus-ring hover:bg-bg-subtle fixed right-24 bottom-[max(1rem,var(--sytue-safe-bottom,0px))] z-20 flex h-12 max-w-80 min-w-56 items-center gap-2 rounded-lg border px-4 text-sm font-medium shadow-[var(--shadow-xl)] max-md:inset-x-4 max-md:bottom-[calc(max(1rem,var(--sytue-safe-bottom,0px))+4.5rem)] max-md:max-w-none"
     >
       <Glyph name="compose" size={16} class="shrink-0" />
       <span class="min-w-0 flex-1 truncate text-left">{rotulo}</span>
@@ -639,7 +651,7 @@ function Redactor({
   // sin asunto casi siempre es un olvido, y llega al otro lado como «(Sin asunto)».
   const [sinAsunto, setSinAsunto] = useState(false);
   const anyadirDeLibreta = (elegidos: Destinatario[]) => {
-    const texto = elegidos.map((d) => (d.name ? `${d.name} <${d.email}>` : d.email)).join(', ');
+    const texto = elegidos.map(addressToField).join(', ');
     const juntar = (prev: string) => {
       const base = prev.trim().replace(/[,;]\s*$/, '');
       return base ? `${base}, ${texto}, ` : `${texto}, `;
@@ -752,7 +764,8 @@ function Redactor({
     setShowCcBcc(Boolean(initial?.cc || initial?.bcc));
     setSubject(initial?.subject ?? '');
     setBodyHtml(seedHtml(initial, signatureRef.current, Boolean(initialDraftId)));
-    firmaPuesta.current = initialDraftId ? null : signatureRef.current;
+    firmaPuesta.current =
+      initialDraftId || initial?.htmlBody !== undefined ? null : signatureRef.current;
     setMinimizado(false);
     destinoDelFoco.current = (initial?.to ?? '').trim() ? 'body' : 'to';
     setEditorKey((k) => k + 1);
@@ -1588,15 +1601,27 @@ function Redactor({
     }
   }
 
-  // Lo que se enseña al reabrir si se deshace el envío: el contenido de ahora, como un
-  // borrador (rich-text → texto). No depende de recrearlo en el servidor.
+  // Lo que se enseña al reabrir si se deshace el envío: el contenido de ahora con su
+  // formato, remitente y adjuntos. No depende de recrearlo en el servidor.
   function instantanea(): ComposeDraft {
     return {
+      ...(from ? { from } : {}),
       to,
       ...(cc ? { cc } : {}),
       ...(bcc ? { bcc } : {}),
       subject,
-      body: htmlToText(bodyHtml),
+      body: composedTextForDraft(),
+      htmlBody: composedHtml(),
+      ...(files.length
+        ? {
+            attachments: files.map(({ name, type, contentBase64, contentId }) => ({
+              name,
+              type,
+              contentBase64,
+              ...(contentId ? { contentId } : {}),
+            })),
+          }
+        : {}),
       // Deshacer y volver a enviar sigue siendo contestar a ese correo.
       ...(initial?.answers ? { answers: initial.answers } : {}),
     };
@@ -2013,6 +2038,9 @@ function Redactor({
         onCloseButtonClick={handleCloseButtonClick}
         title={initialDraftId ? t('compose.editDraftTitle') : composeTitle(t, initial?.subject)}
         size="lg"
+        // En el teléfono, grande: se abre para escribir, y con el alto de su contenido
+        // dejaba media pantalla de bandeja encima y cuatro líneas para el mensaje.
+        tallOnPhone
         footer={
           /* `flex-wrap`: sin él este pie NO cabe en un teléfono de 320px y, lo que es
              peor, no se puede alcanzar. El diálogo mide ahí 288px y su cuerpo tiene
@@ -2058,6 +2086,7 @@ function Redactor({
                   seguidos («Adjuntar» / «Adjuntar de Drive») repetían la palabra y
                   en alemán empujaban «Enviar» fuera del pie. */}
               <Dropdown
+                cierraAlElegir
                 label={t('compose.attach')}
                 align="start"
                 // Hacia arriba: el disparador vive en el PIE del modal y el menú
@@ -2077,33 +2106,21 @@ function Redactor({
                   />
                 )}
               >
-                {(close) => (
-                  <>
-                    <MenuItem
-                      icon={<Icon name="plus" size={16} />}
-                      onClick={() => {
-                        close();
-                        fileInput.current?.click();
-                      }}
-                    >
-                      {t('compose.attachFromDevice')}
-                    </MenuItem>
-                    <MenuItem
-                      icon={<Icon name="grid" size={16} />}
-                      onClick={() => {
-                        close();
-                        void abrirDrive();
-                      }}
-                    >
-                      {t('compose.attachFromDrive')}
-                    </MenuItem>
-                  </>
-                )}
+                <MenuItem
+                  icon={<Icon name="plus" size={16} />}
+                  onClick={() => fileInput.current?.click()}
+                >
+                  {t('compose.attachFromDevice')}
+                </MenuItem>
+                <MenuItem icon={<Icon name="grid" size={16} />} onClick={() => void abrirDrive()}>
+                  {t('compose.attachFromDrive')}
+                </MenuItem>
               </Dropdown>
               {/* Plantillas de respuesta: un menú y no una lista fija, como «Adjuntar».
                   Sin ninguna, el menú dice dónde se crean en vez de esconder el botón:
                   quien no sabe que existen no las va a buscar en Ajustes. */}
               <Dropdown
+                cierraAlElegir
                 label={t('compose.templates')}
                 align="start"
                 side="top"
@@ -2120,32 +2137,26 @@ function Redactor({
                   />
                 )}
               >
-                {(close) =>
-                  templates.length === 0 ? (
-                    <MenuItem disabled onClick={close}>
-                      {t('compose.templatesEmpty')}
+                {templates.length === 0 ? (
+                  <MenuItem disabled>{t('compose.templatesEmpty')}</MenuItem>
+                ) : (
+                  templates.map((p) => (
+                    <MenuItem
+                      key={p.id}
+                      onClick={() => {
+                        // Texto plano: una plantilla nunca mete marcado en el cuerpo.
+                        editorControl.current?.insertarTexto(p.body);
+                      }}
+                    >
+                      {p.name}
                     </MenuItem>
-                  ) : (
-                    <>
-                      {templates.map((p) => (
-                        <MenuItem
-                          key={p.id}
-                          onClick={() => {
-                            close();
-                            // Texto plano: una plantilla nunca mete marcado en el cuerpo.
-                            editorControl.current?.insertarTexto(p.body);
-                          }}
-                        >
-                          {p.name}
-                        </MenuItem>
-                      ))}
-                    </>
-                  )
-                }
+                  ))
+                )}
               </Dropdown>
               {/* Las firmas de más. Sin ninguna no sale: la de siempre ya va puesta. */}
               {firmas.length > 0 ? (
                 <Dropdown
+                  cierraAlElegir
                   label={t('signature.title')}
                   align="start"
                   side="top"
@@ -2212,8 +2223,10 @@ function Redactor({
             </div>
             {/* Las dos salidas del diálogo. `flex-1` para quedarse con el hueco que
                 dejan las herramientas, y `flex-wrap` por si a 320px no caben en
-                una línea. */}
-            <div class="flex flex-1 flex-wrap items-center justify-end gap-2">
+                una línea. En el teléfono piden 16rem: partiendo de cero cabían en los
+                94px que dejan las herramientas a 390, se plegaban por dentro y «Enviar»
+                quedaba pequeño bajo el icono de guardar en vez de llenar su fila. */}
+            <div class="flex flex-1 flex-wrap items-center justify-end gap-2 max-md:basis-64">
               {/* Sin `aria-live`: cada pocos segundos, taparía lo que se está escribiendo. */}
               {autoguardando || guardadoA ? (
                 <span
@@ -2327,7 +2340,10 @@ function Redactor({
             se escribiera ahí no iría en el envío (lo preparado ya no cambia), y al
             confirmarlo se perdía sin que nadie lo dijera. */}
         <div
-          class={cx('relative flex flex-col', (sending || preparado) && 'opacity-60')}
+          class={cx(
+            'relative flex flex-col max-md:shrink-0 max-md:grow',
+            (sending || preparado) && 'opacity-60',
+          )}
           inert={sending || Boolean(preparado)}
           data-compose-campos
         >
@@ -2490,7 +2506,7 @@ function Redactor({
               vacío del diálogo. El nombre accesible no se pierde: el editor lo
               lleva en su `ariaLabel`, que es lo que anuncia un lector de pantalla
               al entrar en el `contenteditable`. */}
-          <div class="min-h-0 flex-1">
+          <div class="min-h-0 flex-1 max-md:flex max-md:flex-col">
             <RichTextEditor
               key={editorKey}
               locale={locale}

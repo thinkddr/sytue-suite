@@ -21,6 +21,7 @@ import (
 )
 
 func TestFacturasPendientesProcesoAcotaYPaginaAntesDelLimite(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -76,6 +77,7 @@ func TestFacturasPendientesProcesoAcotaYPaginaAntesDelLimite(t *testing.T) {
 }
 
 func TestBorrarUltimoJustificanteReabreSoloSuProceso(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -129,6 +131,7 @@ func TestBorrarUltimoJustificanteReabreSoloSuProceso(t *testing.T) {
 }
 
 func TestTerminarYBorrarJustificanteConcurrentes(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

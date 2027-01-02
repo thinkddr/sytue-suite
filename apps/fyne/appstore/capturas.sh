@@ -23,54 +23,54 @@ im="$(command -v magick || command -v convert || true)"
 # cambia cuando cambia la app: tras regenerar, se vuelven a mirar.
 elegidas() { # <clase> <app>
   case "$1/$2" in
-  iphone/bases) echo 001 005 015 019 ;;
+  iphone/bases) echo 901 902 ;;
   iphone/calcus) echo 072 001 ;;
-  iphone/calendar) echo 001 034 054 062 ;;
-  iphone/cast) echo 001 008 011 032 ;;
+  iphone/calendar) echo 901 902 903 904 ;;
+  iphone/cast) echo 901 902 903 ;;
   iphone/certipdf) echo 019 020 023 ;;
   iphone/contacts) echo 001 004 002 003 ;;
   iphone/diapos) echo 002 013 ;;
   iphone/docus) echo 007 013 001 ;;
-  iphone/drive) echo 001 007 013 ;;
+  iphone/drive) echo 901 902 903 904 ;;
   iphone/erp) echo 001 014 003 036 ;;
-  iphone/hub) echo 001 002 ;;
-  iphone/mail) echo 001 003 014 002 ;;
-  iphone/notes) echo 001 044 040 041 ;;
-  iphone/photos) echo 003 014 036 ;;
-  iphone/rooms) echo 001 004 002 003 ;;
+  iphone/hub) echo 901 ;;
+  iphone/mail) echo 901 902 903 904 ;;
+  iphone/notes) echo 901 902 903 904 ;;
+  iphone/photos) echo 901 902 903 904 ;;
+  iphone/rooms) echo 901 902 903 904 ;;
   # iPad y Mac: revisadas visualmente el 2026-10-14 antes de publicar la ficha.
   # Se excluyen errores del servicio falso, estados aún cargando y texto de prueba.
-  ipad/bases) echo 001 003 ;;
+  ipad/bases) echo 901 902 ;;
   ipad/calcus) echo 068 001 ;;
-  ipad/calendar) echo 001 102 101 096 ;;
-  ipad/cast) echo 001 014 019 043 ;;
+  ipad/calendar) echo 901 902 903 904 ;;
+  ipad/cast) echo 901 902 903 ;;
   ipad/certipdf) echo 040 041 044 ;;
   ipad/contacts) echo 001 ;;
   ipad/diapos) echo 002 013 ;;
   ipad/docus) echo 005 013 001 ;;
-  ipad/drive) echo 001 014 004 007 ;;
+  ipad/drive) echo 901 902 903 904 ;;
   ipad/erp) echo 001 ;;
-  ipad/hub) echo 001 002 ;;
-  ipad/mail) echo 011 022 010 001 ;;
-  ipad/notes) echo 001 ;;
-  ipad/photos) echo 012 024 ;;
-  ipad/rooms) echo 001 024 008 ;;
+  ipad/hub) echo 901 ;;
+  ipad/mail) echo 901 902 903 904 ;;
+  ipad/notes) echo 901 902 903 904 ;;
+  ipad/photos) echo 901 902 903 904 ;;
+  ipad/rooms) echo 901 902 903 904 ;;
   # En el Mac la numeración se corre uno donde aparece una «inicio-desplazada» de más.
-  mac/bases) echo 001 003 ;;
+  mac/bases) echo 901 902 ;;
   mac/calcus) echo 069 001 ;;
-  mac/calendar) echo 001 103 102 096 ;;
-  mac/cast) echo 001 016 022 ;;
+  mac/calendar) echo 901 902 903 904 ;;
+  mac/cast) echo 901 902 903 ;;
   mac/certipdf) echo 040 041 044 ;;
   mac/contacts) echo 001 ;;
   mac/diapos) echo 002 013 ;;
   mac/docus) echo 005 014 001 ;;
-  mac/drive) echo 001 014 004 007 ;;
+  mac/drive) echo 901 902 903 904 ;;
   mac/erp) echo 001 ;;
-  mac/hub) echo 001 002 ;;
-  mac/mail) echo 011 022 010 001 ;;
-  mac/notes) echo 001 ;;
-  mac/photos) echo 003 014 ;;
-  mac/rooms) echo 001 024 008 ;;
+  mac/hub) echo 901 ;;
+  mac/mail) echo 901 902 903 904 ;;
+  mac/notes) echo 901 902 903 904 ;;
+  mac/photos) echo 901 902 903 904 ;;
+  mac/rooms) echo 901 902 903 904 ;;
   *) echo "capturas.sh: no hay capturas elegidas para $1/$2" >&2; return 1 ;;
   esac
 }

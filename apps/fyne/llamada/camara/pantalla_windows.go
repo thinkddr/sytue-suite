@@ -21,18 +21,24 @@ static int sytuePantallaWin(uint8_t *dst, int cap, int *ancho, int *alto) {
 	*ancho = w; *alto = h;
 	if (w <= 0 || h <= 0) return -1;
 	if (w * h * 4 > cap) return -3;
-	HDC pantalla = GetDC(NULL), mem = CreateCompatibleDC(pantalla);
+	HDC pantalla = GetDC(NULL);
+	if (!pantalla) return -1;
+	HDC mem = CreateCompatibleDC(pantalla);
+	if (!mem) { ReleaseDC(NULL, pantalla); return -1; }
 	HBITMAP bmp = CreateCompatibleBitmap(pantalla, w, h);
+	if (!bmp) { DeleteDC(mem); ReleaseDC(NULL, pantalla); return -1; }
 	HGDIOBJ viejo = SelectObject(mem, bmp);
-	BitBlt(mem, 0, 0, w, h, pantalla, 0, 0, SRCCOPY | CAPTUREBLT);
-	BITMAPINFO bi = {0};
-	bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
-	bi.bmiHeader.biWidth = w;
-	bi.bmiHeader.biHeight = -h; // de arriba abajo
-	bi.bmiHeader.biPlanes = 1;
-	bi.bmiHeader.biBitCount = 32;
-	bi.bmiHeader.biCompression = BI_RGB;
-	int r = GetDIBits(mem, bmp, 0, h, dst, &bi, DIB_RGB_COLORS) == h ? 0 : -1;
+	int r = -1;
+	if (BitBlt(mem, 0, 0, w, h, pantalla, 0, 0, SRCCOPY | CAPTUREBLT)) {
+		BITMAPINFO bi = {0};
+		bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
+		bi.bmiHeader.biWidth = w;
+		bi.bmiHeader.biHeight = -h; // de arriba abajo
+		bi.bmiHeader.biPlanes = 1;
+		bi.bmiHeader.biBitCount = 32;
+		bi.bmiHeader.biCompression = BI_RGB;
+		r = GetDIBits(mem, bmp, 0, h, dst, &bi, DIB_RGB_COLORS) == h ? 0 : -1;
+	}
 	SelectObject(mem, viejo);
 	DeleteObject(bmp);
 	DeleteDC(mem);

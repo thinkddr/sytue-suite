@@ -156,5 +156,5 @@ func TestLaCapturaDelAutoAvance(t *testing.T) {
 	if b.hiloID != "h2" {
 		t.Fatalf("tras archivar se lee %q", b.hiloID)
 	}
-	guardarCaptura(t, w.Canvas().Capture(), "mail-escritorio-auto-avance")
+	capturarCanvas(t, w, "mail-escritorio-auto-avance")
 }

@@ -154,7 +154,10 @@ type EditorNota struct {
 	escribiendo bool
 	xDeseada    float32
 	hayX        bool
-	shift       bool
+	// alFinal es la posición que se pinta al final de su renglón y no al principio del
+	// siguiente, que es la misma: la que dejan Fin, ↑ y ↓ en una palabra partida.
+	alFinal Pos
+	shift   bool
 
 	marca string
 	zona  *zonaEdicion
@@ -172,6 +175,10 @@ type EditorNota struct {
 	// formato al cerrar la marca (autoformato.go). Lo enciende Notepads; el redactor de
 	// Mail, que en la web no lo tiene, escribe las marcas tal cual.
 	AutoformatoEnLinea bool
+	// desplegado es la capa que ha abierto la barra o un comando (desplegar).
+	desplegado fyne.CanvasObject
+	// seguido es dónde estaba el cursor la última vez que se llevó a la vista (cursor_vista.go).
+	seguido sitioCursor
 	// cambios cuenta los cambios del documento (lo escribe avisarCambio): el pie sabe así
 	// si tiene que volver a contar.
 	cambios int
@@ -193,6 +200,11 @@ type EditorNota struct {
 	// SinAsa oculta el carril izquierdo del asa de bloque (Mail, que no reordena bloques
 	// y espera el margen clásico `PXZonaEd`).
 	SinAsa bool
+	// DeCorreo es el redactor de Sytue Mail, que escribe a secas como el `contenteditable` de
+	// su web: ni Markdown al teclear, ni los menús de «/» y «:», ni los atajos que abren algo
+	// de una nota (Mail solo monta la zona, y no se verían). «Quitar formato» quita también
+	// el enlace.
+	DeCorreo bool
 
 	AlCambiar  func(html string)
 	AlTerminar func()
@@ -206,6 +218,11 @@ type EditorNota struct {
 	// aloja el editor los guarda como adjuntos de la nota y vuelve con InsertarAdjunto
 	// (adjuntos_cuerpo.go). Sin él (Mail), «Imagen» y «Archivo» no se ofrecen.
 	AlAdjuntar func(imagen bool)
+	// AlDibujar abre una hoja para dibujar a mano (dibujo.go), y EsDibujo dice si la imagen de un
+	// `src` es una de ellas, que AlEditarDibujo vuelve a abrir. Sin ellos, no se ofrece.
+	AlDibujar      func()
+	EsDibujo       func(src string) bool
+	AlEditarDibujo func(src string)
 	// AlPegarImagen pega la imagen del portapapeles (una captura) cuando Ctrl/⌘+V no
 	// trae texto, como la web: quien aloja el editor la guarda como adjunto y la pone con
 	// InsertarAdjunto. Sin él, pegar sin texto no hace nada.
@@ -270,10 +287,11 @@ type EditorNota struct {
 	descartada *Pos
 	burbuja    *flotante
 	buscador   *buscadorNota
-	// simbolos es el último selector de símbolos abierto (simbolos.go) e insertando, el
-	// último menú «+» (insertar.go).
-	simbolos   *selectorSimbolos
-	insertando *ui.Emergente
+	// simbolos es el último selector de símbolos abierto, con su búsqueda (simbolos.go), e
+	// insertando, el último menú «+» (insertar.go).
+	simbolos      *selectorSimbolos
+	buscaSimbolos *ui.Entrada
+	insertando    *ui.Emergente
 	// enlaces es lo que ofrece «[[»: la búsqueda de la herramienta de enlaces, sin Drive.
 	// Sin ella (Mail, una nota compartida conmigo), «[[» es texto.
 	enlaces *busquedaEnlaces
@@ -298,9 +316,10 @@ type EditorNota struct {
 	// portal es donde van el menú y la burbuja para que nada los tape (flotante.go); sin
 	// él (Mail, las pruebas), van con el editor.
 	portal *portal
-	// Pagina es el desplazador de la página en que va el editor: se lleva la rueda
-	// vertical que cae sobre un bloque de código que se desplaza de lado (codigo.go). En
-	// Notepads lo pone la tarjeta; sin él, esa rueda desplaza el bloque.
+	// Pagina es el desplazador de la página en que va el editor: sigue al cursor
+	// (cursor_vista.go) y se lleva la rueda vertical que cae sobre un bloque de código que se
+	// desplaza de lado (codigo.go). En Notepads lo pone la tarjeta; sin él, esa rueda desplaza
+	// el bloque.
 	Pagina func() fyne.Scrollable
 	// tecladoAlto es lo que tapa el teclado del teléfono mientras se escribe: con él, la
 	// barra de formato va pegada encima (barra_teclado.go).
@@ -364,7 +383,7 @@ func editable(b Bloque) bool { return b.Tipo != Regla && b.Tipo != BloqueOpaco }
 
 // hacer aplica un cambio con su paso de deshacer y avisa.
 func (e *EditorNota) hacer(f func()) {
-	e.escribiendo = false
+	e.escribiendo, e.hayX = false, false
 	e.guardarFoto()
 	f()
 	e.cambiado()
@@ -381,7 +400,7 @@ func (e *EditorNota) guardarFoto() {
 // rechazarCambio restores the last accepted HTML when the original session
 // refuses a new edit. It cannot retain that unaccepted change in Undo/Redo.
 func (e *EditorNota) rechazarCambio(html string) {
-	e.doc = Leer(html).ParaEditar()
+	e.doc = LeerNota(html).ParaEditar()
 	e.doc.rotuloExpandir = e.tr.T("editor.expand", nil)
 	e.cur, e.ancla = e.acotar(e.cur), e.acotar(e.ancla)
 	e.deshacer, e.rehacer = nil, nil
@@ -422,6 +441,7 @@ func (e *EditorNota) repintar() {
 		_, arriba, alto := e.zona.cajaCursor()
 		e.AlMoverCursor(PYZonaEd+arriba, alto)
 	}
+	e.seguirCursor()
 	e.mirarMenu()
 	e.Refresh() // la burbuja sigue a la selección
 }
@@ -543,10 +563,15 @@ func (e *EditorNota) Orden(orden, valor string) {
 		if !e.haySeleccion() {
 			return
 		}
-		e.hacer(func() { e.doc.QuitarFormato(a, b) })
+		e.hacer(func() {
+			e.doc.QuitarFormato(a, b)
+			if e.DeCorreo {
+				e.doc.tramos(a, b, func(t *Tramo) { t.Enlace, t.Externo = "", false })
+			}
+		})
 	case "tabla":
 		// `insertarTabla(3, 3)`: la de partida de cualquier editor, que crece con la
-		// barra de tabla.
+		// barra de tabla. En Mail, la de un correo.
 		if e.bloqueActual().Celda.EnTabla() {
 			return
 		}
@@ -554,7 +579,11 @@ func (e *EditorNota) Orden(orden, valor string) {
 			if e.haySeleccion() {
 				e.cur = e.doc.Borrar(a, b)
 			}
-			e.cur = e.doc.InsertarTabla(e.cur, 3, 3)
+			if valor == TablaDeCorreo {
+				e.cur = e.doc.insertarTablaDeCorreo(e.cur, 3, 3)
+			} else {
+				e.cur = e.doc.InsertarTabla(e.cur, 3, 3)
+			}
 			e.ancla = e.cur
 		})
 	case "filaEncima", "filaDebajo", "colAntes", "colDespues", "borrarFila", "borrarCol", "borrarTabla":
@@ -876,12 +905,16 @@ func (e *EditorNota) tecla(k fyne.KeyName) {
 		return
 	}
 	switch k {
+	case fyne.KeyF10:
+		e.menuConTeclado()
 	case fyne.KeyLeft, fyne.KeyRight:
 		e.moverHorizontal(k == fyne.KeyRight)
 	case fyne.KeyUp, fyne.KeyDown:
 		e.moverVertical(k == fyne.KeyDown)
 	case fyne.KeyHome, fyne.KeyEnd:
 		e.moverExtremo(k == fyne.KeyEnd)
+	case fyne.KeyPageUp, fyne.KeyPageDown:
+		e.moverPagina(k == fyne.KeyPageDown)
 	case fyne.KeyBackspace, fyne.KeyDelete:
 		e.hacer(func() {
 			switch {
@@ -925,7 +958,7 @@ func (e *EditorNota) intro() {
 		e.escribiendo = false
 		return
 	}
-	if orden, _, borrar, ok := atajoMarkdown(e.lineaAntes(), true); ok && orden == "regla" {
+	if orden, _, borrar, ok := atajoMarkdown(e.lineaAntes(), true); ok && orden == "regla" && !e.DeCorreo {
 		e.hacer(func() {
 			inicio := Pos{e.cur.B, e.cur.O - borrar}
 			e.cur = e.doc.Borrar(inicio, e.cur)
@@ -962,7 +995,7 @@ func (e *EditorNota) lineaAntes() string {
 // línea; si no, es una letra más.
 func (e *EditorNota) espacio() {
 	orden, valor, borrar, ok := atajoMarkdown(e.lineaAntes(), false)
-	if !ok || e.haySeleccion() || orden == "regla" {
+	if !ok || e.haySeleccion() || orden == "regla" || e.DeCorreo {
 		e.escribir(" ")
 		return
 	}
@@ -993,7 +1026,10 @@ func (e *EditorNota) moverA(p Pos) {
 		e.ancla = p
 	}
 	e.cur = p
-	e.pendiente = nil
+	if p != e.alFinal {
+		e.alFinal = Pos{}
+	}
+	e.pendiente, e.hayX = nil, false
 	e.escribiendo = false
 	e.repintar()
 }
@@ -1013,7 +1049,6 @@ func (e *EditorNota) moverEnPulsacion(p Pos) {
 }
 
 func (e *EditorNota) moverHorizontal(adelante bool) {
-	e.hayX = false
 	if e.haySeleccion() && !e.shift {
 		a, b := e.seleccion()
 		if adelante {
@@ -1058,6 +1093,9 @@ func (e *EditorNota) lineaDe(m *Maquetado, p Pos) int {
 		if l.Bloque != p.B {
 			continue
 		}
+		if p == e.alFinal && p.O == l.Hasta {
+			return i
+		}
 		if mejor < 0 || (p.O >= l.Desde && (p.O < l.Hasta || i == len(m.Lineas)-1 || m.Lineas[i+1].Bloque != p.B)) {
 			mejor = i
 			if p.O >= l.Desde && p.O < l.Hasta {
@@ -1086,23 +1124,34 @@ func (e *EditorNota) moverVertical(abajo bool) {
 	}
 	l := m.Lineas[j]
 	x := e.xDeseada
-	e.moverA(e.acotar(Pos{l.Bloque, l.PosEn(x)}))
+	p := e.acotar(Pos{l.Bloque, m.letraEn(j, x)})
+	if p.O == l.Hasta {
+		e.alFinal = p
+	}
+	e.moverA(p)
 	e.xDeseada, e.hayX = x, true
 }
 
 // moverExtremo es Inicio y Fin: el principio o el final de la LÍNEA.
 func (e *EditorNota) moverExtremo(fin bool) {
+	p := e.extremo(fin)
+	if fin {
+		e.alFinal = p
+	}
+	e.moverA(p)
+}
+
+func (e *EditorNota) extremo(fin bool) Pos {
 	m := e.zona.maquetado()
 	i := e.lineaDe(m, e.cur)
 	if i < 0 {
-		return
+		return e.cur
 	}
 	l := m.Lineas[i]
 	if fin {
-		e.moverA(e.acotar(Pos{l.Bloque, l.Hasta}))
-		return
+		return e.acotar(Pos{l.Bloque, m.finDe(i)})
 	}
-	e.moverA(e.acotar(Pos{l.Bloque, l.Desde}))
+	return e.acotar(Pos{l.Bloque, l.Desde})
 }
 
 // atajo atiende las combinaciones con Ctrl (Cmd en macOS).
@@ -1137,7 +1186,7 @@ func (e *EditorNota) atajo(s fyne.Shortcut) {
 	case *fyne.ShortcutRedo:
 		e.rehacerUno()
 	case *desktop.CustomShortcut:
-		if !e.pegarSinFormato(x) {
+		if !e.pegarSinFormato(x) && !e.subirBajarBloque(x) && !e.moverConModificador(x) && !e.atajoDeFormato(x) {
 			e.atajoPropio(x)
 		}
 	}
@@ -1168,6 +1217,10 @@ func (e *EditorNota) pegarSinFormato(x *desktop.CustomShortcut) bool {
 	return true
 }
 
+// atajosDeNota son los de Ctrl/⌘ que abren o cambian algo de una nota (DeCorreo): buscar,
+// reemplazar, plegar una lista, ir a otra nota y la hoja de atajos.
+var atajosDeNota = []fyne.KeyName{fyne.KeyF, fyne.KeyH, fyne.KeyPeriod, fyne.KeyP, fyne.KeyO, fyne.KeySlash}
+
 //nolint:gocyclo // un caso por tecla.
 func (e *EditorNota) atajoPropio(x *desktop.CustomShortcut) {
 	ctrl := x.Modifier&fyne.KeyModifierShortcutDefault != 0
@@ -1183,6 +1236,9 @@ func (e *EditorNota) atajoPropio(x *desktop.CustomShortcut) {
 			}
 			e.Orden("bloque", valor)
 		}
+		return
+	}
+	if e.DeCorreo && slices.Contains(atajosDeNota, x.KeyName) {
 		return
 	}
 	switch x.KeyName {
@@ -1372,6 +1428,9 @@ func (e *EditorNota) paletaColor(disparador fyne.CanvasObject) {
 func (e *EditorNota) reenfocar() {
 	e.zona.pararSalidaMovil()
 	if c := fyne.CurrentApp().Driver().CanvasForObject(e.zona); c != nil {
+		if e.desplegado != nil && c.Overlays().Top() == e.desplegado {
+			return // lo que se acaba de abrir lo devuelve al cerrarse
+		}
 		ui.Enfocar(c, e.zona)
 	}
 }
@@ -1604,6 +1663,7 @@ func (z *zonaEdicion) FocusGained() {
 	z.pararSalidaMovil()
 	z.enfocado = true
 	z.vigilarTeclado()
+	ui.SeguirTeclado(z) // en un diálogo (el redactor de Mail), la hoja sube con el teclado
 	z.encenderCursor()
 	z.Refresh()
 	z.e.Refresh()
@@ -1730,8 +1790,12 @@ func (z *zonaEdicion) KeyUp(k *fyne.KeyEvent) {
 
 // posEn es la letra bajo un punto del cuerpo.
 func (z *zonaEdicion) posEn(p fyne.Position) (Pos, bool) {
-	m := z.maquetado()
-	x, y := p.X-z.pxIzq(), p.Y-PYZonaEd
+	q, ok := z.maquetado().posEn(p.X-z.pxIzq(), p.Y-PYZonaEd)
+	return z.e.acotar(q), ok
+}
+
+// posEn es la letra bajo un punto de lo maquetado, o la más cercana; falso si no hay ninguna.
+func (m *Maquetado) posEn(x, y float32) (Pos, bool) {
 	mejor, dist := -1, float32(1e9)
 	enCelda := false
 	// Dentro de la caja de una celda de tabla, elegir siempre una línea de esa celda
@@ -1769,7 +1833,7 @@ func (z *zonaEdicion) posEn(p fyne.Position) (Pos, bool) {
 		return Pos{}, false
 	}
 	l := m.Lineas[mejor]
-	return z.e.acotar(Pos{l.Bloque, l.PosEn(m.xEnLinea(l, x))}), true
+	return Pos{l.Bloque, m.letraEn(mejor, m.xEnLinea(l, x))}, true
 }
 
 // MouseDown pone el foco y el cursor donde se pulsa, antes de soltar: es lo que usa
@@ -1836,6 +1900,9 @@ func (z *zonaEdicion) Tapped(ev *fyne.PointEvent) {
 	if z.tocarEspecial(ev.Position) {
 		return // una etiqueta, una fecha o el título de un desplegable (insertar.go)
 	}
+	if z.tocarDebajoDeTodo(y) {
+		return
+	}
 	if z.dobleToque(ev.Position) {
 		return // el segundo toque selecciona la palabra (editor_menu.go)
 	}
@@ -1843,6 +1910,35 @@ func (z *zonaEdicion) Tapped(ev *fyne.PointEvent) {
 		z.e.hayX = false
 		z.e.moverA(p)
 	}
+}
+
+// tocarDebajoDeTodo abre un párrafo vacío al final (o sitúa el cursor en el que ya
+// está) cuando se toca estrictamente por debajo del último bloque, para que siempre
+// se pueda seguir escribiendo debajo de una tabla, una imagen, una regla, un código,
+// un panel, unas columnas, un título o una lista. Con Mayús pulsada no crea nada: se
+// está ampliando la selección hasta el final.
+func (z *zonaEdicion) tocarDebajoDeTodo(y float32) bool {
+	if z.e.shift || len(z.e.doc.Bloques) == 0 {
+		return false
+	}
+	m := z.maquetado()
+	if y <= m.FinContenido {
+		return false
+	}
+	n := len(z.e.doc.Bloques)
+	ultimo := z.e.doc.Bloques[n-1]
+	if ultimo.Tipo == Parrafo && !ultimo.Celda.EnTabla() && ultimo.Caja == nil && largo(ultimo) == 0 {
+		z.e.hayX = false
+		z.e.moverA(Pos{n - 1, 0})
+		return true
+	}
+	z.e.hayX = false
+	z.e.hacer(func() {
+		z.e.doc.Bloques = append(z.e.doc.Bloques, Bloque{Tipo: Parrafo, Etiqueta: "p"})
+		z.e.cur = Pos{len(z.e.doc.Bloques) - 1, 0}
+		z.e.ancla = z.e.cur
+	})
+	return true
 }
 
 // Dragged selecciona arrastrando: el ancla en el punto de partida. Si se empieza en el
@@ -1895,6 +1991,7 @@ func (z *zonaEdicion) Dragged(ev *fyne.DragEvent) {
 		z.e.cur = p
 		z.e.escribiendo, z.e.pendiente = false, nil
 		z.Refresh()
+		z.e.seguirCursor() // al llegar al borde, lo que sigue entra en la vista
 	}
 }
 
@@ -2026,29 +2123,10 @@ func (r *zonaRenderer) seleccion(v tema.Variante) []fyne.CanvasObject {
 		return nil
 	}
 	a, b := z.e.seleccion()
-	tinte := velo(tema.Color("primary", v), 0.25)
+	tinte := ui.TinteElegido(v)
 	var out []fyne.CanvasObject
-	for _, l := range z.maq.Lineas {
-		if l.Bloque < a.B || l.Bloque > b.B {
-			continue
-		}
-		desde, hasta := l.Desde, l.Hasta
-		if l.Bloque == a.B {
-			desde = max(desde, a.O)
-		}
-		if l.Bloque == b.B {
-			hasta = min(hasta, b.O)
-		}
-		if hasta < desde || (hasta == desde && l.Bloque == b.B) {
-			continue
-		}
-		x0, x1 := l.XDe(desde), l.XDe(hasta)
-		// Lo seleccionado que sigue en la línea siguiente o en otro bloque se ve con un
-		// hueco al final, como el salto que el navegador pinta seleccionado.
-		if (Pos{l.Bloque, l.Hasta}).antes(b) {
-			x1 += z.e.letra.Escalon.Tam * 0.3
-		}
-		out = append(out, r.deLado.de(l, rect(tinte, z.pxIzq()+x0, PYZonaEd+l.Y, max(x1-x0, 0), l.Alto, 0))...)
+	for _, f := range z.maq.franjas(a, b, z.e.letra.Escalon.Tam*0.3) {
+		out = append(out, r.deLado.de(f.linea, rect(tinte, z.pxIzq()+f.x0, PYZonaEd+f.linea.Y, f.x1-f.x0, f.linea.Alto, 0))...)
 	}
 	return out
 }

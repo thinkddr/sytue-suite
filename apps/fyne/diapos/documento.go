@@ -83,6 +83,19 @@ func (d *Documento) Guardar(ctx context.Context, modelo string) error {
 	return nil
 }
 
+// Releer trae el contenido que hay ahora en el servicio, que pasa a ser la base del siguiente
+// guardado.
+func (d *Documento) Releer(ctx context.Context) (string, error) {
+	c, err := d.svc.Content(ctx, d.id)
+	if err != nil {
+		return "", err
+	}
+	d.mu.Lock()
+	d.base = c
+	d.mu.Unlock()
+	return c.Modelo, nil
+}
+
 // Renombrar cambia el título.
 func (d *Documento) Renombrar(ctx context.Context, titulo string) error {
 	return d.svc.Rename(ctx, d.id, titulo)

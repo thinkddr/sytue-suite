@@ -24,7 +24,15 @@ export interface Accion {
 export interface TipoDePaso {
   rotulo: DocsKey;
   /** El de la operación suelta. Sin él, no tiene nada que elegir. */
-  dialogo?: 'herramientas' | 'organizar' | 'capas' | 'proteger' | 'imprenta' | 'exportar';
+  dialogo?:
+    | 'herramientas'
+    | 'organizar'
+    | 'capas'
+    | 'proteger'
+    | 'imprenta'
+    | 'exportar'
+    | 'exportar-formulario'
+    | 'proteger-certificado';
   paso: Paso;
   /** Necesita un servicio: con la bóveda no está. */
   soloServidor?: boolean;
@@ -65,12 +73,25 @@ export const TIPOS: readonly TipoDePaso[] = [
   { rotulo: 'pdf.tools.archive.run', dialogo: 'herramientas', paso: { op: 'archivo' } },
   { rotulo: 'pdf.press.copy.title', dialogo: 'imprenta', paso: { op: 'imprenta' } },
   { rotulo: 'pdf.dialog.proteger.title', dialogo: 'proteger', paso: { op: 'proteger' } },
+  {
+    rotulo: 'pdf.batch.protectCert',
+    dialogo: 'proteger-certificado',
+    paso: { op: 'proteger-certificado' },
+  },
   { rotulo: 'pdf.dialog.proteger.remove', paso: { op: 'desproteger' } },
+  {
+    rotulo: 'pdf.batch.exportForm',
+    dialogo: 'exportar-formulario',
+    paso: { op: 'exportar-formulario' },
+  },
   { rotulo: 'pdf.export.title', dialogo: 'exportar', paso: { op: 'exportar' } },
 ];
 
-/** Lo exportado ya no es un PDF: tras ese paso no va ninguno, y no hay dos. */
-export const esElUltimo = (paso: Paso | undefined): boolean => paso?.op === 'exportar';
+/** Lo exportado ya no es un PDF y lo cifrado con certificado no se vuelve a abrir con clave. */
+export const esElUltimo = (paso: Paso | undefined): boolean =>
+  paso?.op === 'exportar' ||
+  paso?.op === 'exportar-formulario' ||
+  paso?.op === 'proteger-certificado';
 
 export const tipoDe = (paso: Paso): TipoDePaso | undefined =>
   TIPOS.find(
@@ -83,6 +104,10 @@ export const nombreDePaso = (paso: Paso, t: DocsT): string => {
   const { formato } = (paso.datos ?? {}) as Partial<OpcionesDeExportar>;
   if (paso.op === 'exportar' && formato)
     return `${t('pdf.export.run')}: ${nombreDeFormato(formato, t)}`;
+  if (paso.op === 'exportar-formulario') {
+    const f = typeof paso.campos?.formato === 'string' ? paso.campos.formato.trim() : '';
+    return f ? `${t('pdf.batch.exportForm')}: ${f.toUpperCase()}` : t('pdf.batch.exportForm');
+  }
   const texto = paso.campos?.texto;
   const nombre = t(tipoDe(paso)?.rotulo ?? 'pdf.menu.tools');
   return typeof texto === 'string' && texto !== '' ? `${nombre}: ${texto}` : nombre;
@@ -90,7 +115,10 @@ export const nombreDePaso = (paso: Paso, t: DocsT): string => {
 
 /** Una contraseña no se guarda: proteger la pide siempre. */
 export const pregunta = (paso: PasoDeAccion): boolean =>
-  paso.op === 'proteger' || paso.preguntar === true;
+  paso.op === 'proteger' ||
+  (paso.op === 'proteger-certificado' &&
+    (typeof paso.campos?.certificados !== 'string' || paso.campos.certificados.trim() === '')) ||
+  paso.preguntar === true;
 
 /** Los pasos que admite el puente (`MAX_PASOS`). */
 export const TOPE_DE_PASOS = 30;

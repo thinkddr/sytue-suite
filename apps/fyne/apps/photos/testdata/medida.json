@@ -1,0 +1,30 @@
+[
+  { "unidad": "px", "px": 1234.56, "largo": "1234,6 px", "area": "1234,6 px²" },
+  { "unidad": "%", "px": 50, "largo": "50 px", "area": "50 px²" },
+  { "unidad": "%", "px": 60, "eje": 0, "largo": "15 %", "area": "60 px²" },
+  { "unidad": "%", "px": 60, "eje": 1, "largo": "20 %", "area": "60 px²" },
+  {
+    "unidad": "mm",
+    "px": 100,
+    "eje": 1,
+    "largo": "8,47 mm",
+    "area": "0,72 mm²"
+  },
+  { "unidad": "in", "px": 100, "largo": "0,333 in", "area": "0,001 in²" },
+  { "unidad": "real", "px": 50, "largo": "50 px", "area": "50 px²" },
+  {
+    "unidad": "real",
+    "q": { "metros": 10 },
+    "px": 100,
+    "largo": "2,5 m",
+    "area": "0,06 m²"
+  },
+  {
+    "unidad": "real",
+    "q": { "metros": 6437.376, "medida": 7 },
+    "px": 125,
+    "eje": 1,
+    "largo": "1,25 mi",
+    "area": "0,013 mi²"
+  }
+]

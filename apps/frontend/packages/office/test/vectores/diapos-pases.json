@@ -1,0 +1,49 @@
+{
+  "comentario": "VECTORES COMPARTIDOS de las presentaciones personalizadas: los prueban la web (test/slides-pases.test.ts, sobre slides/pases.ts) y la app nativa (apps/fyne/diapos/pases_test.go). 'diapos' son los ids de la presentación, con «id>N» si tiene una caja con enlace a la diapositiva N. 'sale' es lo que se presenta: el id, su número en la presentación entera y a dónde va su enlace (0 = a ninguna parte).",
+  "modelos": [
+    {
+      "nombre": "en su orden y repetidas",
+      "diapos": ["a", "b", "c"],
+      "pase": ["c", "a", "c"],
+      "sale": [
+        ["c", 3],
+        ["a", 1],
+        ["c", 3]
+      ]
+    },
+    {
+      "nombre": "sin las que ya no están",
+      "diapos": ["a", "b"],
+      "pase": ["borrada", "b"],
+      "sale": [["b", 2]]
+    },
+    {
+      "nombre": "un enlace va a donde esté su diapositiva, o a ninguna parte",
+      "diapos": ["a>3", "b>2", "c"],
+      "pase": ["c", "a"],
+      "sale": [
+        ["c", 3],
+        ["a", 1, 1]
+      ]
+    },
+    {
+      "nombre": "un enlace a una que no se presenta",
+      "diapos": ["a>2", "b"],
+      "pase": ["a"],
+      "sale": [["a", 1, 0]]
+    }
+  ],
+  "sanea": [
+    { "entra": null, "sale": [] },
+    {
+      "entra": [
+        { "id": "p", "name": "  Corta ", "slides": ["a", 3, "", "b"] },
+        { "id": "p", "name": "Repetido", "slides": ["a"] },
+        { "id": "q", "name": "", "slides": ["a"] },
+        { "id": "r", "name": "Vacía", "slides": [] },
+        { "name": "Sin id", "slides": ["a"] }
+      ],
+      "sale": [{ "id": "p", "name": "Corta", "slides": ["a", "b"] }]
+    }
+  ]
+}

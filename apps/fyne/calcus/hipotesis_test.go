@@ -189,10 +189,10 @@ func TestLosCuatroEmergentesDeHipotesis(t *testing.T) {
 		}
 		pulsar("action.ok")
 		if tam.Width == 1280 {
-			guarda(t, w.Canvas().Capture())
+			guardaLienzo(t, w.Canvas())
 		} else if d := os.Getenv("SYTUE_CAPTURA"); d != "" {
 			t.Setenv("SYTUE_CAPTURA", strings.TrimSuffix(d, ".png")+"-360.png")
-			guarda(t, w.Canvas().Capture())
+			guardaLienzo(t, w.Canvas())
 		}
 		pulsar("action.apply")
 		if cuota, _ := lz.Libro.Valor(1, 3).(float64); math.Abs(cuota-700) > 1e-6 {

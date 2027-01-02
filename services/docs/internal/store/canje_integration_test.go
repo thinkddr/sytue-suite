@@ -16,6 +16,7 @@ import (
 // se escribe en la anfitriona; `docs_anfitrion` solo la dice a quien es externo; y
 // revocar el enlace quita lo canjeado sin tocar un permiso directo.
 func TestCanjearEnlaceEntreOrganizaciones(t *testing.T) {
+	t.Parallel()
 	st := newStore(t)
 	acme, globex := tenantCtx("acme"), tenantCtx("globex")
 	doc, _, err := st.CreateDocument(acme, domain.CreateDocumentParams{Kind: domain.KindDocument, Title: "T", OwnerSub: "owner"})

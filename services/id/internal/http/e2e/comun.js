@@ -394,28 +394,64 @@
    * uso (migrate) y la copia en claro se sobrescribe. Cerrar sesión lo borra todo.
    */
   var DB = "sytue-e2e";
-  function idb(mode, fn) {
-    return new Promise(function (resolve, reject) {
+  var dbPromise = null;
+  function dropDB(db) {
+    dbPromise = null;
+    try {
+      if (db) db.close();
+    } catch (_) {}
+  }
+  function openDB() {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise(function (resolve, reject) {
       var req = global.indexedDB.open(DB, 1);
       req.onupgradeneeded = function () {
         req.result.createObjectStore("k");
       };
       req.onerror = function () {
+        dbPromise = null;
         reject(req.error);
+      };
+      req.onblocked = function () {
+        dbPromise = null;
+        reject(new Error("idb_blocked"));
       };
       req.onsuccess = function () {
         var db = req.result;
-        var tx = db.transaction("k", mode);
+        db.onversionchange = function () {
+          dropDB(db);
+        };
+        db.onclose = function () {
+          dbPromise = null;
+        };
+        resolve(db);
+      };
+    });
+    return dbPromise;
+  }
+  function idb(mode, fn, retried) {
+    return openDB().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx;
+        try {
+          tx = db.transaction("k", mode);
+        } catch (err) {
+          dropDB(db);
+          if (!retried) {
+            idb(mode, fn, true).then(resolve, reject);
+            return;
+          }
+          reject(err);
+          return;
+        }
         var out = fn(tx.objectStore("k"));
         tx.oncomplete = function () {
-          db.close();
           resolve(out && "result" in out ? out.result : out && out.value);
         };
         tx.onerror = tx.onabort = function () {
-          db.close();
           reject(tx.error);
         };
-      };
+      });
     });
   }
   var store = {
@@ -453,6 +489,26 @@
     keys: function () {
       return idb("readonly", function (s) {
         return s.getAllKeys();
+      });
+    },
+    /** Lee todas las parejas clave-valor en UNA transacción de solo lectura. */
+    snapshot: function () {
+      return idb("readonly", function (s) {
+        var out = { value: [] };
+        var keysReq = s.getAllKeys();
+        var valsReq = s.getAll();
+        var done = 0;
+        function combine() {
+          if (++done < 2) return;
+          var ks = keysReq.result || [];
+          var vs = valsReq.result || [];
+          var items = [];
+          for (var i = 0; i < ks.length; i++) items.push([String(ks[i]), vs[i]]);
+          out.value = items;
+        }
+        keysReq.onsuccess = combine;
+        valsReq.onsuccess = combine;
+        return out;
       });
     },
     clear: function () {
@@ -661,21 +717,37 @@
   var migrated = null;
   E.migrate = function () {
     if (!migrated) {
-      migrated = E.store
-        .keys()
-        .then(function (names) {
-          var chain = Promise.resolve();
-          (names || []).forEach(function (name) {
-            name = String(name);
-            chain = chain.then(function () {
-              return E.store.get(name).then(function (value) {
-                return convert(name, value).then(function (next) {
-                  if (next === value) return undefined;
-                  clearBytes(value);
-                  return next === null
-                    ? E.store.del(name)
-                    : E.store.put(name, next);
+      var readAll =
+        typeof E.store.snapshot === "function"
+          ? E.store.snapshot()
+          : E.store.keys().then(function (names) {
+              var items = [];
+              var chain = Promise.resolve();
+              (names || []).forEach(function (name) {
+                name = String(name);
+                chain = chain.then(function () {
+                  return E.store.get(name).then(function (value) {
+                    items.push([name, value]);
+                  });
                 });
+              });
+              return chain.then(function () {
+                return items;
+              });
+            });
+      migrated = readAll
+        .then(function (entries) {
+          var chain = Promise.resolve();
+          (entries || []).forEach(function (pair) {
+            var name = pair[0];
+            var value = pair[1];
+            chain = chain.then(function () {
+              return convert(name, value).then(function (next) {
+                if (next === value) return undefined;
+                clearBytes(value);
+                return next === null
+                  ? E.store.del(name)
+                  : E.store.put(name, next);
               });
             });
           });

@@ -203,6 +203,7 @@ export function Migas({ label, migas, class: cls, acotar, galonInicial }: MigasP
         <span class="flex shrink-0 items-center gap-0.5">
           <Galon />
           <Dropdown
+            cierraAlElegir
             align="start"
             label={nombreOcultos}
             trigger={(props) => (
@@ -217,22 +218,14 @@ export function Migas({ label, migas, class: cls, acotar, galonInicial }: MigasP
               </button>
             )}
           >
-            {(cerrar) =>
-              ocultos.map((i) => {
-                const m = migas[i]!;
-                return (
-                  <MenuItem
-                    key={m.clave}
-                    onClick={() => {
-                      cerrar();
-                      m.onIr();
-                    }}
-                  >
-                    <span class="min-w-0 truncate">{m.nombre}</span>
-                  </MenuItem>
-                );
-              })
-            }
+            {ocultos.map((i) => {
+              const m = migas[i]!;
+              return (
+                <MenuItem key={m.clave} onClick={m.onIr}>
+                  <span class="min-w-0 truncate">{m.nombre}</span>
+                </MenuItem>
+              );
+            })}
           </Dropdown>
         </span>
       ) : null}

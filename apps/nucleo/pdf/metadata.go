@@ -35,6 +35,10 @@ type PageIndex struct {
 	Extracto *string `json:"extracto,omitempty"`
 	// Transicion es cómo entra al presentar el documento; nil, de golpe.
 	Transicion *Transicion `json:"transicion,omitempty"`
+	// Escala es la escala de medición principal de la página (/VP), 1:Escala; 0 si no declara ninguna.
+	Escala float64 `json:"escala,omitempty"`
+	// Escalas son las zonas de medición (/VP) de la página, en el orden del documento.
+	Escalas []ViewportDeMedida `json:"escalas,omitempty"`
 }
 
 // IndexPages builds page metadata with a bounded text-extraction budget.
@@ -94,6 +98,10 @@ func (d *PDFDoc) pageIndex(i int, p PDFPagina) PageIndex {
 			}
 			out.Cajas[nombre] = c
 		}
+	}
+	if escalas := d.escalasDe(p); len(escalas) > 0 {
+		out.Escalas = escalas
+		out.Escala = EscalaPrincipalDeViewports(escalas)
 	}
 	return out
 }

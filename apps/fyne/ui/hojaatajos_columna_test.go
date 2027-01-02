@@ -120,8 +120,9 @@ func TestEnLaHojaDelTelefonoNadaSeSalePorElCanto(t *testing.T) {
 	d, parrafos, teclas := abrirHojaDeMuestra(t, fyne.NewSize(320, 640))
 	defer d.Cerrar()
 	s := seccionesDe(d)[1]
-	if s.columna > s.ancho/2 {
-		t.Errorf("la columna de teclas mide %.1f en una hoja de %.1f: pasa de la mitad", s.columna, s.ancho)
+	ancho := s.Size().Width
+	if columna := s.columna.para(ancho); columna > ancho/2 {
+		t.Errorf("la columna de teclas mide %.1f en una hoja de %.1f: pasa de la mitad", columna, ancho)
 	}
 	derecha := fyne.CurrentApp().Driver().AbsolutePositionForObject(s).X + s.Size().Width
 	for _, p := range parrafos {
@@ -202,6 +203,23 @@ func TestCapturasDeLaHojaDeAtajos(t *testing.T) {
 			guardarDialogoMovil(t, w.Canvas(), fmt.Sprintf("atajos-%s-%s", tam.nombre, tono))
 			d.Cerrar()
 			tactilDePrueba = antes
+		}
+	}
+}
+
+func TestAtajosRepartenDeNuevoLasColumnasAlGirar(t *testing.T) {
+	columna := medirColumnaAtajos(gruposDeMuestra)
+	s := nuevaSeccionAtajos(gruposDeMuestra[1], 520, columna)
+	r := test.WidgetRenderer(s).(*seccionAtajosRenderer)
+	if AltoA(s, 210) <= AltoA(s, 520) {
+		t.Fatal("el alto no responde al ancho")
+	}
+	for _, ancho := range []float32{520, 210, 520} {
+		s.Resize(fyne.NewSize(ancho, AltoA(s, ancho)))
+		for _, p := range r.textos {
+			if p.Position().X != ColumnaTeclasAtajos(gruposDeMuestra, ancho)+huecoFilaAtajo || p.Position().Y+p.Size().Height > s.Size().Height {
+				t.Fatal("se desajustaron las columnas al girar")
+			}
 		}
 	}
 }

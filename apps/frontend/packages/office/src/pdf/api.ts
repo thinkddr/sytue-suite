@@ -13,7 +13,8 @@ import type { InformeDeImprenta, OpcionesDeImprenta } from './imprenta';
 import type { OpcionesDeTintas, TintasDeLaPagina } from './tintas';
 import type { PaginaRefluida } from './columna';
 import type { LoOptimizable } from './optimizar';
-import type { ObjetoDePagina } from './objetosDePagina';
+import type { ObjetoDePagina, SegmentoDeTrazado } from './objetosDePagina';
+export type { SegmentoDeTrazado };
 import type { TextoDePagina } from './textosDePagina';
 import type { Rotulos } from './rotulos';
 import type { Encargo, ResultadoDeEncargo } from './encadenar';
@@ -35,6 +36,15 @@ import type { InformeLTV, InformeVerificacion } from './verificacion';
 export const CAJAS_DE_PAGINA = ['recorte', 'corte', 'sangrado', 'arte'] as const;
 export type CajaDePagina = (typeof CAJAS_DE_PAGINA)[number];
 
+/** Zona de escala de medición declarada en el `/VP` de una página (ISO 32000-1 §12.9). */
+export interface ViewportDeMedida {
+  bbox: [number, number, number, number];
+  nombre?: string;
+  escala: number;
+  rotulo?: string;
+  unidad?: string;
+}
+
 /** Página tal y como la describe el motor. */
 export interface Pagina {
   numero: number;
@@ -52,6 +62,10 @@ export interface Pagina {
   extracto?: string;
   /** Cómo entra al presentar; sin ella, de golpe. */
   transicion?: Transicion;
+  /** Escala de medición principal de la página (`/VP`), 1:escala; ausente si no declara ninguna. */
+  escala?: number;
+  /** Zonas de medición (`/VP`) de la página, en el orden del documento. */
+  escalas?: ViewportDeMedida[];
 }
 
 /** `/Trans` y `/Dur` de una página (Go: `pdf.Transicion`). */
@@ -138,6 +152,12 @@ export interface SitioDeCampo {
   marca?: 'uve' | 'circulo' | 'aspa' | 'rombo' | 'cuadrado' | 'estrella';
   /** Puntos de su letra; sin él, la que quepa. */
   tamano?: number;
+  /** Letra y estilo pedidos por `/DA` (o `/DR`), para rellenar con la del campo. */
+  fuente?: string;
+  negrita?: boolean;
+  cursiva?: boolean;
+  remate?: boolean;
+  ancho_fijo?: boolean;
   color?: string;
   fondo?: string;
   borde?: string;
@@ -536,6 +556,8 @@ export interface OpcionesDeExportar {
   color?: '' | 'gris' | 'bn';
   /** Todas las páginas en la misma imagen, una debajo de otra. */
   una?: boolean;
+  /** En PNG: entrelazado (Adam7) para carga progresiva. */
+  entrelazado?: boolean;
   /** Un TIFF por partes: los bytes que lleva hecho, y si detrás va otra. */
   desde?: number;
   sigue?: boolean;
@@ -792,6 +814,8 @@ export interface AnotacionNueva extends AspectoDeComentario {
   escala?: number;
   /** La de un volumen, de verdad y en metros. */
   altura?: number;
+  /** Separador decimal con el que el motor escribe las medidas (',' o '.'). */
+  decimal?: ',' | '.';
 }
 
 /** Error del BFF con el código estable del motor, cuando lo trae. */
@@ -863,8 +887,8 @@ async function errorDe(res: Response): Promise<ErrorPDF> {
 }
 
 /** Un fichero del documento o sacado de él, en sus bytes. */
-async function pedirFichero(cuerpo: Record<string, unknown>): Promise<Blob> {
-  const r = await fetch('/api/pdf', {
+async function pedirFichero(cuerpo: Record<string, unknown>, url = '/api/pdf'): Promise<Blob> {
+  const r = await fetch(url, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(cuerpo),
@@ -1333,6 +1357,15 @@ export const api = {
       ...(fichero ? { original: await leerBase64(fichero) } : {}),
     }),
 
+  /** Texto plano de cada página (0-based), para el índice de texto completo (`op=texto-paginas`). */
+  textoPorPagina: async (path: string, clave?: string, fichero?: File) =>
+    pedir<{ paginas: string[] }>('/api/pdf', {
+      path,
+      op: 'texto-paginas',
+      clave,
+      ...(fichero ? { original: await leerBase64(fichero) } : {}),
+    }),
+
   /** Las marcas de agua, encabezados, pies y numeraciones que ya lleva. */
   capasPuestas: (path: string, clave?: string) =>
     pedir<{ capas: CapaPuesta[] | null }>('/api/pdf', { path, op: 'capas-puestas', clave }),
@@ -1455,6 +1488,13 @@ export const api = {
       ...encargo,
       ...(fichero ? { original: await leerBase64(fichero) } : {}),
     }),
+
+  /** Prepara un PDF listo para imprimir (marcas de corte, sangrado, sobreimpresión o marcadores). */
+  imprimir: (path: string, campos: Record<string, string>, clave?: string) =>
+    pedirFichero(
+      { path, op: 'paginas', destino: 'imprimir', clave, campos: { ...campos, op: 'imprimir' } },
+      '/api/pdf-aplicar',
+    ),
 
   /** Los PDF de esas rutas; una carpeta son todos los suyos. */
   pdfsDe: (rutas: string[]) =>

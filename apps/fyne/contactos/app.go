@@ -9,6 +9,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/url"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -60,9 +61,9 @@ type App struct {
 	// libreta (orden.go). Nil: por nombre, sin guardar.
 	Almacen Almacen
 	// ElegirFichero abre el selector de ficheros del sistema con esas extensiones y le
-	// pasa a `listo` lo leído, en el hilo de la interfaz. nil: no hay selector, y
-	// «Importar» sale apagado.
-	ElegirFichero func(extensiones []string, listo func(datos []byte))
+	// pasa a `listo` lo leído, o por qué no se ha podido leer, en el hilo de la interfaz.
+	// nil: no hay selector, y «Importar» sale apagado.
+	ElegirFichero func(extensiones []string, listo func(datos []byte, err error))
 	// Descargas guarda un fichero descargado. nil: la carpeta de descargas del
 	// sistema; el guardián lo cambia para no escribir en el disco.
 	Descargas func(nombre string, contenido []byte) error
@@ -100,6 +101,9 @@ type App struct {
 	Yo         func() string
 	// vistos y distintos son los de recuerdos.go, de quien está dentro.
 	vistos, distintos []string
+	// Hub es la búsqueda federada de «Interacciones recientes» (interacciones.go); nil (la
+	// edición local), la sección no sale.
+	Hub BuscadorHub
 	// IA es quien rellena la ficha con el asistente «Rellenar» (Sytue AI o la IA de
 	// Sytue Office, `api.Asistente`); nil, no sale.
 	IA api.Asistente
@@ -209,6 +213,7 @@ func (a *App) repintar() { a.repintarPartes(Todo) }
 // en pantalla tal cual. Si la pantalla cambia de forma, se rehace entera.
 func (a *App) repintarPartes(partes Partes) {
 	a.volcar()
+	a.pedirInteracciones()
 	if a.raiz == nil {
 		return
 	}
@@ -325,6 +330,7 @@ func (a *App) enganchar() {
 	p.AlDuplicar = func(c api.Contact) { a.abrirFormularioCon(&c, true) }
 	p.AlNota = a.guardarNota
 	p.AlVerOrganizacion = a.verOrganizacion
+	p.AlAbrirInteraccion = a.abrirInteraccion
 	p.AlCrearEtiquetaPara = func(cs []api.Contact) { a.dialogoEtiqueta(nil, cs...) }
 	p.AlReunionATodos = func(sel []api.Contact) { a.reunirATodos(sel, "") }
 	p.AlReunionEtiqueta = func() {
@@ -620,6 +626,9 @@ func (a *App) conexion(hay bool) {
 		return
 	}
 	p.SinConexion = !hay
+	if hay && p.interacciones != nil && p.interacciones.estado == ui.EstadoError {
+		p.interacciones = nil // se piden otra vez al repintar
+	}
 	if !hay {
 		for _, d := range a.escrituras {
 			d.Cerrar()
@@ -1408,8 +1417,12 @@ func (a *App) guardarDescarga(nombre string, contenido []byte) error {
 		return a.Descargas(nombre, contenido)
 	}
 	carpeta, err := ficheros.Carpeta()
-	if err == nil {
-		_, err = ficheros.Guardar(carpeta, nombre, bytes.NewReader(contenido))
+	if err != nil {
+		return err
+	}
+	ruta, err := ficheros.Guardar(carpeta, nombre, bytes.NewReader(contenido))
+	if err == nil && (runtime.GOOS == "ios" || runtime.GOOS == "android") {
+		_ = ficheros.Revelar(ruta)
 	}
 	return err
 }
@@ -1603,9 +1616,15 @@ func (a *App) elegirEImportar(extensiones []string, importar func(cargaContacts,
 		return
 	}
 	scope := a.capturar()
-	a.ElegirFichero(extensiones, func(datos []byte) {
-		if a.vigente(scope) {
+	a.ElegirFichero(extensiones, func(datos []byte, err error) {
+		switch {
+		case !a.vigente(scope):
+		case err == nil:
 			a.programarEn(scope, func(scope cargaContacts) { importar(scope, datos) })
+		case slices.Contains(extensiones, ".csv"):
+			a.avisar(ui.AvisoPeligro, "io.csvFailed", "io.csvFailedHint")
+		default:
+			a.avisar(ui.AvisoPeligro, "io.vcardReadFailed", "")
 		}
 	})
 }

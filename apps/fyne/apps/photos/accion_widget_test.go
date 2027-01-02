@@ -6,6 +6,8 @@ package photos
 import (
 	"testing"
 	"time"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
 
 // TestAnyadirFotosDelWidgetAbreElSelector: la acción «Añadir fotos» del widget
@@ -28,7 +30,7 @@ func TestAnyadirFotosDelWidgetAbreElSelector(t *testing.T) {
 	if a.ruta != RutaFotos {
 		t.Fatalf("la acción deja la galería en %v, no en «Fotos»", a.ruta)
 	}
-	a.ed = &estadoEditor{}
+	a.ed = &estadoEditor{loEditado: nuevoEditado(api.RecetaVacia())}
 	a.AnyadirFotos()
 	select {
 	case <-abierto:

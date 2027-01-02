@@ -5,7 +5,6 @@ package calcus
 
 import (
 	"encoding/json"
-	"math"
 	"os"
 	"reflect"
 	"slices"
@@ -13,6 +12,7 @@ import (
 	"testing"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/aspecto"
 )
 
 // Las funciones de Calcus que comparten reglas con la web, contra los VECTORES COMPARTIDOS
@@ -46,11 +46,6 @@ type casoHoja struct {
 
 //nolint:tagliatelle // los nombres los fijan los vectores
 type vectoresFunciones struct {
-	Periodos []struct {
-		P    string `json:"p"`
-		Hoy  int    `json:"hoy"`
-		Sale [2]int `json:"sale"`
-	} `json:"periodos"`
 	Series []struct {
 		Inicio float64         `json:"inicio"`
 		Orden  json.RawMessage `json:"orden"`
@@ -71,10 +66,16 @@ type vectoresFunciones struct {
 		Sale  json.RawMessage `json:"sale"`
 	} `json:"sugeridas"`
 	Ordenes []struct {
-		Nota   string              `json:"nota"`
-		Filas  [][]json.RawMessage `json:"filas"`
-		Claves json.RawMessage     `json:"claves"`
-		Sale   []int               `json:"sale"`
+		Nota  string              `json:"nota"`
+		Filas [][]json.RawMessage `json:"filas"`
+		// Estilos de las primeras celdas de cada fila.
+		Estilos [][]struct {
+			Fill  string `json:"fill"`
+			Color string `json:"color"`
+			Icon  string `json:"icon"`
+		} `json:"estilos"`
+		Claves json.RawMessage `json:"claves"`
+		Sale   []int           `json:"sale"`
 	} `json:"ordenes"`
 	Cabeceras []struct {
 		Filas [][]json.RawMessage `json:"filas"`
@@ -90,6 +91,22 @@ type vectoresFunciones struct {
 		Saltar []string `json:"saltar"`
 		Sale   []string `json:"sale"`
 	} `json:"especiales"`
+	EspecialesMas struct {
+		Cells            map[string]string
+		Rango, Activa    string
+		Zonas, NoValidas []string
+		Casos            []struct {
+			Clase string
+			Sale  []string
+		}
+	} `json:"especialesMas"`
+	Ultimas []struct {
+		Nota         string     `json:"nota"`
+		Hoja         hojaVector `json:"hoja"`
+		FilasOcultas []int      `json:"filasOcultas"`
+		ColsOcultas  []int      `json:"colsOcultas"`
+		Sale         string     `json:"sale"`
+	} `json:"ultimas"`
 	EspecialesHoja struct {
 		Cells   map[string]string `json:"cells"`
 		Rango   string            `json:"rango"`
@@ -117,18 +134,6 @@ type vectoresFunciones struct {
 		Valores []json.RawMessage `json:"valores"`
 		Sale    json.RawMessage   `json:"sale"`
 	} `json:"estadisticas"`
-	Tendencias []struct {
-		Xs      []float64  `json:"xs"`
-		Ys      []*float64 `json:"ys"`
-		Tipo    string     `json:"tipo"`
-		Periodo int        `json:"periodo"`
-		En      []float64  `json:"en"`
-		Sale    []*float64 `json:"sale"`
-	} `json:"tendencias"`
-	Discontinuos []struct {
-		Pts  [][2]float64 `json:"pts"`
-		Sale string       `json:"sale"`
-	} `json:"discontinuos"`
 	Graficos []struct {
 		Nota   string            `json:"nota"`
 		Cells  map[string]string `json:"cells"`
@@ -167,14 +172,6 @@ type vectoresFunciones struct {
 			Fuera   int      `json:"fuera"`
 		} `json:"casos"`
 	} `json:"rastreo"`
-	Condicionales []struct {
-		Celdas map[string]json.RawMessage `json:"celdas"`
-		Reglas []reglaCruda               `json:"reglas"`
-		Sale   map[string]struct {
-			Fill string `json:"fill"`
-			Mark string `json:"mark"`
-		} `json:"sale"`
-	} `json:"condicionales"`
 	Pintar   []casoHoja `json:"pintar"`
 	Pegar    []casoHoja `json:"pegar"`
 	Rellenar []casoHoja `json:"rellenar"`
@@ -188,6 +185,12 @@ type vectoresFunciones struct {
 		Ancla string                     `json:"ancla"`
 		Sale  map[string]json.RawMessage `json:"sale"`
 	} `json:"cortes"`
+	OrigenesGrafico []struct {
+		Texto  string            `json:"texto"`
+		Hojas  []string          `json:"hojas"`
+		Activa string            `json:"activa"`
+		Sale   map[string]string `json:"sale"`
+	} `json:"origenesGrafico"` //nolint:tagliatelle // el nombre lo fija la web
 	Bloques []struct {
 		Nota         string          `json:"nota"`
 		Hoja         hojaVector      `json:"hoja"`
@@ -329,11 +332,6 @@ func mapasDe(l *Libro) map[string]any {
 
 func TestFuncionesPeriodosSeriesYOrden(t *testing.T) {
 	v := leerFunciones(t)
-	for _, x := range v.Periodos {
-		if a, b := tramoDePeriodo(x.P, x.Hoy); [2]int{a, b} != x.Sale {
-			t.Errorf("%s desde %d: [%d %d], quiere %v", x.P, x.Hoy, a, b, x.Sale)
-		}
-	}
 	for _, x := range v.Series {
 		o, ok := saneaSerie(string(x.Orden))
 		if sale := valoresDeSerie(x.Inicio, o, x.N); !ok || !slices.Equal(sale, x.Sale) {
@@ -354,7 +352,14 @@ func TestFuncionesPeriodosSeriesYOrden(t *testing.T) {
 		for i := range filas {
 			filas[i] = i
 		}
-		if sale := filasOrdenadas(filas, o.Claves, deFilas(x.Filas)); !ok || !slices.Equal(sale, x.Sale) {
+		estilo := func(c, f int) estiloVisto {
+			if f >= len(x.Estilos) || c >= len(x.Estilos[f]) {
+				return estiloVisto{}
+			}
+			e := x.Estilos[f][c]
+			return estiloVisto{Estilo{Relleno: e.Fill, Tinta: e.Color}, e.Icon}
+		}
+		if sale := filasOrdenadas(filas, o.Claves, deFilas(x.Filas), estilo); !ok || !slices.Equal(sale, x.Sale) {
 			t.Errorf("%s: %v, quiere %v", x.Nota, sale, x.Sale)
 		}
 	}
@@ -373,6 +378,28 @@ func TestFuncionesPeriodosSeriesYOrden(t *testing.T) {
 	if _, ok := saneaOrden(`{"header":true,"keys":[{"col":9}]}`, rc); ok {
 		t.Error("una orden sin ninguna clave de dentro vale")
 	}
+	// Una columna puede ir una vez por cada color; de izquierda a derecha las claves son filas.
+	o, _ = saneaOrden(`{"across":true,"keys":[{"col":9,"by":"fill","color":"#FF0000"},{"col":9},{"col":9,"by":"fill","color":"#ff0000"}]}`, rc)
+	if !reflect.DeepEqual(o, ordenFilas{Columnas: true, Claves: []claveOrden{{Col: 9, Por: porRelleno, Color: "#ff0000"}, {Col: 9}}}) {
+		t.Errorf("la orden de izquierda a derecha es %+v", o)
+	}
+}
+
+func TestLoQueHayEnUnaColumna(t *testing.T) {
+	celdas := []string{"mar", "", "Lun", "lun "}
+	hay := queHay(len(celdas), func(i int) (formula.Value, estiloVisto) {
+		return celdas[i], estiloVisto{Estilo{Relleno: "#FF0000"}, "arrows:1"}
+	})
+	if !reflect.DeepEqual(hay, loQueHay{[]string{"mar", "Lun"}, map[string][]string{porRelleno: {"#ff0000"}, porIcono: {"arrows:1"}}}) {
+		t.Errorf("hay %+v", hay)
+	}
+	dias := []string{"lun", "mar", "mié"}
+	if sale := listaSugerida(hay.valores, [][]string{{"ene"}, dias}); !slices.Equal(sale, dias) {
+		t.Errorf("para los días sugiere %v", sale)
+	}
+	if sale := listaSugerida([]string{"Alta", "Baja"}, [][]string{dias}); !slices.Equal(sale, []string{"Alta", "Baja"}) {
+		t.Errorf("sin lista conocida sugiere %v", sale)
+	}
 }
 
 func TestFuncionesEspecialPegadoYEstadisticas(t *testing.T) {
@@ -386,10 +413,33 @@ func TestFuncionesEspecialPegadoYEstadisticas(t *testing.T) {
 	hoja := celdasDe(t, v.EspecialesHoja.Cells)
 	for _, x := range v.Especiales {
 		sale := celdasEspeciales(hoja, rangoDe(t, v.EspecialesHoja.Rango), x.Clase,
-			func(c, f int) bool { return slices.Contains(v.EspecialesHoja.Errores, Ref(c, f)) },
-			func(c, f int) bool { return slices.Contains(x.Saltar, Ref(c, f)) })
+			miradaEspecial{
+				esError: func(c, f int) bool { return slices.Contains(v.EspecialesHoja.Errores, Ref(c, f)) },
+				saltar:  func(c, f int) bool { return slices.Contains(x.Saltar, Ref(c, f)) },
+			})
 		if refs := mapear(sale, func(k Celda) string { return Ref(k.C, k.F) }); !slices.Equal(refs, x.Sale) {
 			t.Errorf("ir a %s: %v, quiere %v", x.Clase, refs, x.Sale)
+		}
+	}
+	mas := v.EspecialesMas
+	mira := miradaEspecial{
+		saltar:   func(int, int) bool { return false },
+		noValida: func(c, f int) bool { return slices.Contains(mas.NoValidas, Ref(c, f)) },
+		activa:   una(t, mas.Activa),
+	}
+	for _, z := range mas.Zonas {
+		mira.zonas = append(mira.zonas, rangoDe(t, z))
+	}
+	for _, x := range mas.Casos {
+		sale := celdasEspeciales(celdasDe(t, mas.Cells), rangoDe(t, mas.Rango), x.Clase, mira)
+		if refs := mapear(sale, func(k Celda) string { return Ref(k.C, k.F) }); !slices.Equal(refs, x.Sale) {
+			t.Errorf("ir a %s: %v, quiere %v", x.Clase, refs, x.Sale)
+		}
+	}
+	for _, x := range v.Ultimas {
+		h := libroDeHoja(t, x.Hoja).h()
+		if sale := h.ultimaCelda(estaEn(x.ColsOcultas), estaEn(x.FilasOcultas)); sale != una(t, x.Sale) {
+			t.Errorf("%s: %v, quiere %s", x.Nota, sale, x.Sale)
 		}
 	}
 	for _, x := range v.Vecinas {
@@ -416,37 +466,16 @@ func TestFuncionesEspecialPegadoYEstadisticas(t *testing.T) {
 
 func TestFuncionesTendencia(t *testing.T) {
 	v := leerFunciones(t)
-	for i, x := range v.Tendencias {
-		ys := mapear(x.Ys, func(y *float64) float64 {
-			if y == nil {
-				return math.NaN()
-			}
-			return *y
-		})
-		sale := tendencia(x.Xs, ys, x.Tipo, x.Periodo, x.En)
-		if len(sale) != len(x.Sale) || (sale == nil) != (x.Sale == nil) {
-			t.Errorf("tendencia %d: %v, quiere %d valores", i, sale, len(x.Sale))
-			continue
-		}
-		for j, n := range x.Sale {
-			if n == nil && !math.IsNaN(sale[j]) || n != nil && !(math.Abs(sale[j]-*n) < 1e-8) {
-				t.Errorf("tendencia %d, punto %d: %v", i, j, sale[j])
-			}
-		}
-	}
-	for _, x := range v.Discontinuos {
-		if s := rayas(x.Pts); s != x.Sale {
-			t.Errorf("a rayas %v: %s, quiere %s", x.Pts, s, x.Sale)
-		}
-	}
 	for _, x := range v.Graficos {
 		l := libroDeHoja(t, hojaVector{Cells: x.Cells})
-		g, ok := x.Spec.sanear()
+		g, ok := x.Spec.Sanear()
 		if !ok {
 			t.Fatalf("%s: el gráfico no vale", x.Nota)
 		}
 		trazos := []any{}
-		for _, m := range verGrafico(g, l.Valor, "Otros", func(s string) string { return "T " + s }, nil).Escena.Marcas {
+		conTendencia := textosDePrueba
+		conTendencia.Tendencia = func(s string) string { return "T " + s }
+		for _, m := range aspecto.Ver(g, l.Valor, conTendencia, nil, nil).Escena.Marcas {
 			if m.K != "path" {
 				continue
 			}
@@ -511,34 +540,6 @@ func TestFuncionesFormatoRastreoYCondicional(t *testing.T) {
 		}
 		if aqui := refsDeRangos(sale.aqui); !slices.Equal(aqui, x.Aqui) || sale.fuera != x.Fuera {
 			t.Errorf("%s de %s: %v y %d fuera, quiere %v y %d", x.Tipo, x.De, aqui, sale.fuera, x.Aqui, x.Fuera)
-		}
-	}
-	for i, x := range v.Condicionales {
-		vals := map[Celda]formula.Value{}
-		for ref, val := range x.Celdas {
-			vals[una(t, ref)] = valorDe(val)
-		}
-		reglas := make([]ReglaCond, 0, len(x.Reglas))
-		for _, cr := range x.Reglas {
-			g, ok := cr.sanear()
-			if !ok {
-				t.Fatalf("condicional %d: una regla no vale", i)
-			}
-			reglas = append(reglas, g)
-		}
-		sale := decorar(reglas, func(c, f int) formula.Value {
-			if val, ok := vals[Celda{C: c, F: f}]; ok {
-				return val
-			}
-			return ""
-		}, nunca, MaxColumnas, MaxFilas, 46378)
-		if len(sale) != len(x.Sale) {
-			t.Errorf("condicional %d: decora %d celdas, quiere %d", i, len(sale), len(x.Sale))
-		}
-		for ref, q := range x.Sale {
-			if d := sale[una(t, ref)]; d == nil || d.relleno != q.Fill || d.marca != q.Mark {
-				t.Errorf("condicional %d, %s: %+v, quiere %+v", i, ref, d, q)
-			}
 		}
 	}
 }

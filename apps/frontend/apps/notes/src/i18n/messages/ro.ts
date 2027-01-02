@@ -6,6 +6,10 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const ro: AppCatalog<typeof en> = {
+  'notebook.review': 'Prezentare generală a caietului',
+  'notebook.titles': 'Titluri duplicate',
+  'notebook.bodies': 'Text duplicat',
+  'notebook.untagged': 'Fără etichete',
   'tasks.title': 'Sarcini',
   'tasks.cancelled': 'Anulate',
   'tasks.empty.open': 'Nicio sarcină în așteptare',
@@ -149,7 +153,7 @@ export const ro: AppCatalog<typeof en> = {
   'notebook.title': 'Nume',
   'layout.label': 'Aranjare',
   'layout.tree': 'Arbore',
-  'layout.tree.hint': 'Notițele ca arbore în stânga, notița în dreapta. Varianta implicită.',
+  'layout.tree.hint': 'Notițele ca arbore în stânga, notița în dreapta.',
   'tree.rename': 'Redenumește',
   'tree.newInside': 'Notiță nouă înăuntru',
   'tree.unnest': 'Scoate din părintele ei',

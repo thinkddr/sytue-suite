@@ -141,7 +141,7 @@ type nodoFDF struct {
 func (d *PDFDoc) ExportarFDF(nombreFichero string) ([]byte, error) {
 	campos := d.CamposDelFormulario()
 	if len(campos) == 0 {
-		return nil, fmt.Errorf("pdf: el documento no tiene campos de formulario")
+		return nil, ErrSinFormulario
 	}
 	raiz := &nodoFDF{hijos: map[string]*nodoFDF{}}
 	for _, c := range campos {

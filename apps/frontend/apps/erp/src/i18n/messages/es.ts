@@ -276,7 +276,7 @@ export const es: AppCatalog<typeof en> = {
   'error.code.invalidAction': 'Esa acción no se puede aplicar a varios registros a la vez.',
   'error.code.noIds': 'Selecciona al menos un registro.',
   'error.code.invalidBasesConnection':
-    'Esa conexión de Sytue Bases no vale para el ERP: puede que se haya revocado, que haya caducado o que sea de otro producto u otra organización.',
+    'Esa conexión de Sytue Dashboards no vale para el ERP: puede que se haya revocado, que haya caducado o que sea de otro producto u otra organización.',
   'error.code.attachmentType':
     'Sube un PDF, una imagen (JPEG, PNG o WebP) o el XML de una factura electrónica.',
   'error.code.attachmentTooLarge': 'El fichero ocupa más de 10 MB.',

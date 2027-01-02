@@ -39,9 +39,9 @@ func TestLosGlifosSonLosDeLaWeb(t *testing.T) {
 	// Los doce del triaje, los diez de la barra del redactor que el común no tiene, los
 	// siete de la tabla, el embudo de «Opciones de búsqueda», la campana tachada de
 	// «Silenciar conversación» y los cuatro de la vista móvil estilo modernized (redactar,
-	// bandeja principal, promociones y boletines; menuShort vive en iconos).
-	if len(glifosPropios) != 35 {
-		t.Errorf("hay %d glifos propios y eran 35: si se porta uno más, dilo aquí", len(glifosPropios))
+	// bandeja principal, promociones y boletines; menuShort vive en iconos), más la impresora.
+	if len(glifosPropios) != 36 {
+		t.Errorf("hay %d glifos propios y eran 36: si se porta uno más, dilo aquí", len(glifosPropios))
 	}
 }
 

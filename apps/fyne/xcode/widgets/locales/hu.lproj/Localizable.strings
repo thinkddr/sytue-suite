@@ -27,10 +27,16 @@
 "widgets.recent" = "Legutóbbiak";
 "widgets.albums" = "Albumok";
 "widgets.noEventsToday" = "Mára nincs semmi a naptárban.";
+"widgets.noUpcoming" = "Nincsenek közelgő események";
+"widgets.events" = "Mai események";
+"widgets.withEvents" = "Van esemény";
+"widgets.toSign" = "Aláírandó";
 "widgets.greetingMorning" = "Jó reggelt";
 "widgets.greetingAfternoon" = "Jó napot";
 "widgets.greetingEvening" = "Jó estét";
 "widgets.complete" = "Kész";
+"widgets.sampleMeeting" = "Csapatmegbeszélés";
+"widgets.sampleLunch" = "Ebéd";
 "app.bases.description" = "Közös relációs táblák";
 "app.sheets.description" = "Táblázatok";
 "app.calendar.description" = "Események, emlékeztetők és meghívók";
@@ -47,7 +53,6 @@
 "app.photos.description" = "Fotók, albumok és szerkesztés";
 "app.rooms.description" = "Csatornák, üzenetek és hívások";
 "dataflow.item.files" = "Fájlok";
-"dataflow.item.events" = "Naptár";
 "dataflow.item.documents" = "Dokumentumok";
 "dataflow.item.contacts" = "Névjegyek";
 "widgets.updatedAgo" = "Frissítve %@";

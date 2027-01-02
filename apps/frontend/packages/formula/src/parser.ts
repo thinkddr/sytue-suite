@@ -71,6 +71,9 @@ export type AstNode =
   | { kind: 'implicit'; operand: AstNode }
   | { kind: 'spill'; operand: AstNode }
   | { kind: 'call'; name: string; args: AstNode[] }
+  // Invocación inmediata de una expresión que devuelve un LAMBDA:
+  // `LAMBDA(x, x*2)(5)`, `LAMBDA(x, LAMBDA(y, x+y))(2)(3)` o `IF(c, LAMBDA(…), LAMBDA(…))(5)`.
+  | { kind: 'apply'; fn: AstNode; args: AstNode[] }
   // Argumento OMITIDO entre separadores: IF(A1,,2), GROUPBY(A:A,B:B,SUM,,0). Para quien lo
   // recibe es un valor en blanco; GROUPBY/PIVOTBY y los LAMBDA con parámetros opcionales
   // lo distinguen de un argumento vacío de verdad (ISOMITTED).
@@ -201,14 +204,20 @@ export const ERROR_RE =
   /#(?:DIV\/0!|¡DIV\/0!|VALUE!|¡VALOR!|NAME\?|¿NOMBRE\?|REF!|¡REF!|N\/A|N\/D|NUM!|¡NUM!|NULL!|¡NULO!|SPILL!|¡DESBORDAMIENTO!|CALC!|¡CALC!|CIRC!)/iy;
 const DIGIT = /[0-9]/;
 
-function lex(s: string): Tok[] {
+/** Dónde empieza y dónde acaba algo en el texto de la fórmula. */
+export type Tramo = readonly [ini: number, fin: number];
+
+/** Con `tramos`, apunta dónde está cada pieza. */
+function lex(s: string, tramos?: Tramo[]): Tok[] {
   const toks: Tok[] = [];
   const n = s.length;
   let i = 0;
   let vistos = 0; // tokens que había en la vuelta anterior: el nuevo lleva `esp`
   let esp = false;
+  let desde = 0;
   while (i < n) {
     if (toks.length > vistos) {
+      tramos?.push([desde, i]);
       if (esp) toks[toks.length - 1]!.esp = true;
       vistos = toks.length;
       esp = false;
@@ -220,6 +229,7 @@ function lex(s: string): Tok[] {
       i++;
       continue;
     }
+    desde = i;
     if (DIGIT.test(c) || (c === '.' && DIGIT.test(s[i + 1] ?? ''))) {
       let j = i + 1;
       while (j < n && /[0-9.]/.test(s[j]!)) j++;
@@ -380,6 +390,7 @@ function lex(s: string): Tok[] {
     throw new ParseError(`carácter inesperado: «${c}»`);
   }
   if (esp && toks.length > vistos) toks[toks.length - 1]!.esp = true;
+  if (toks.length > vistos) tramos?.push([desde, i]);
   return toks;
 }
 
@@ -453,6 +464,15 @@ export function parseArrayLiteral(inner: string): CellValue[][] {
 
 /* ---------- Parser (descenso recursivo por precedencia) ---------- */
 
+/** ¿Puede el nodo devolver un LAMBDA y recibir una lista de argumentos «(…)» detrás? */
+function esInvocable(n: AstNode): boolean {
+  return n.kind === 'call' || n.kind === 'apply' || n.kind === 'name';
+}
+
+function esLambdaNodo(n: AstNode): boolean {
+  return n.kind === 'call' && n.name.toUpperCase() === 'LAMBDA';
+}
+
 /** ¿Puede el nodo ser una referencia, y no un valor? Es lo que admiten «:», « », «#» y «@». */
 function esReferible(n: AstNode): boolean {
   switch (n.kind) {
@@ -472,7 +492,17 @@ function esReferible(n: AstNode): boolean {
 
 class Parser {
   private p = 0;
-  constructor(private readonly toks: Tok[]) {}
+  constructor(
+    private readonly toks: Tok[],
+    private readonly tramos?: readonly Tramo[],
+    private readonly donde?: Map<AstNode, Tramo>,
+  ) {}
+
+  /** Apunta que `n` va desde la pieza `desde` hasta la última leída, si alguien lo pide. */
+  private marca(n: AstNode, desde: number): AstNode {
+    if (this.tramos) this.donde?.set(n, [this.tramos[desde]![0], this.tramos[this.p - 1]![1]]);
+    return n;
+  }
 
   private peek(): Tok | undefined {
     return this.toks[this.p];
@@ -495,71 +525,79 @@ class Parser {
   }
 
   private compare(): AstNode {
+    const desde = this.p;
     let left = this.concat();
     while (this.isOp('=', '<>', '<', '>', '<=', '>=')) {
       const op = this.next().v as BinOp;
       const right = this.concat();
-      left = { kind: 'binary', op, left, right };
+      left = this.marca({ kind: 'binary', op, left, right }, desde);
     }
     return left;
   }
   private concat(): AstNode {
+    const desde = this.p;
     let left = this.addSub();
     while (this.isOp('&')) {
       this.next();
       const right = this.addSub();
-      left = { kind: 'binary', op: '&', left, right };
+      left = this.marca({ kind: 'binary', op: '&', left, right }, desde);
     }
     return left;
   }
   private addSub(): AstNode {
+    const desde = this.p;
     let left = this.mulDiv();
     while (this.isOp('+', '-')) {
       const op = this.next().v as BinOp;
       const right = this.mulDiv();
-      left = { kind: 'binary', op, left, right };
+      left = this.marca({ kind: 'binary', op, left, right }, desde);
     }
     return left;
   }
   private mulDiv(): AstNode {
+    const desde = this.p;
     let left = this.power();
     while (this.isOp('*', '/')) {
       const op = this.next().v as BinOp;
       const right = this.power();
-      left = { kind: 'binary', op, left, right };
+      left = this.marca({ kind: 'binary', op, left, right }, desde);
     }
     return left;
   }
   private power(): AstNode {
     // Asocia por la IZQUIERDA, como Excel: 2^3^2 es 64, no 512.
+    const desde = this.p;
     let left = this.unary();
     while (this.isOp('^')) {
       this.next();
-      left = { kind: 'binary', op: '^', left, right: this.unary() };
+      left = this.marca({ kind: 'binary', op: '^', left, right: this.unary() }, desde);
     }
     return left;
   }
   private unary(): AstNode {
     if (this.isOp('-', '+')) {
+      const desde = this.p;
       const op = this.next().v as '-' | '+';
-      return { kind: 'unary', op, operand: this.unary() };
+      return this.marca({ kind: 'unary', op, operand: this.unary() }, desde);
     }
     return this.postfix();
   }
   private postfix(): AstNode {
+    const desde = this.p;
     let node = this.interseccion();
     while (this.peek()?.t === 'percent') {
       this.next();
-      node = { kind: 'percent', operand: node };
+      node = this.marca({ kind: 'percent', operand: node }, desde);
     }
     return node;
   }
 
   /** «B:B 3:3»: dos referencias separadas solo por un espacio. */
   private interseccion(): AstNode {
+    const desde = this.p;
     if (this.peek()?.t === 'at') {
       this.next();
-      return { kind: 'implicit', operand: this.interseccion() };
+      return this.marca({ kind: 'implicit', operand: this.interseccion() }, desde);
     }
     let left = this.rango();
     for (;;) {
@@ -572,30 +610,70 @@ class Parser {
       if (!abre || !t.esp || !esReferible(left)) return left;
       const right = this.rango();
       if (!esReferible(right)) throw new ParseError('la intersección pide dos referencias');
-      left = { kind: 'refop', op: ' ', left, right };
+      left = this.marca({ kind: 'refop', op: ' ', left, right }, desde);
     }
   }
 
   /** «A1:INDEX(…)»: un rango con algún extremo que no es una celda escrita (los demás los
    *  cierra `finishRange`), y detrás el «#» de lo derramado. */
   private rango(): AstNode {
+    const desde = this.p;
     let left = this.derramado();
     while (this.peek()?.t === 'colon') {
       if (!esReferible(left)) throw new ParseError('«:» une dos referencias');
       this.next();
       const right = this.derramado();
       if (!esReferible(right)) throw new ParseError('se esperaba una referencia tras «:»');
-      left = { kind: 'refop', op: ':', left, right };
+      left = this.marca({ kind: 'refop', op: ':', left, right }, desde);
     }
     return left;
   }
 
   private derramado(): AstNode {
-    const node = this.primary();
+    const desde = this.p;
+    const node = this.aplicacion();
     const t = this.peek();
     if (t?.t !== 'hash' || t.esp || !esReferible(node)) return node;
     this.next();
-    return { kind: 'spill', operand: node };
+    return this.marca({ kind: 'spill', operand: node }, desde);
+  }
+
+  /** Llamadas inmediatas encadenadas tras un primario: `LAMBDA(x,x*2)(5)`,
+   *  `LAMBDA(x,LAMBDA(y,x+y))(2)(3)` o `(LAMBDA(x,x*2))(5)`. Con un espacio delante de «(»
+   *  solo aplica sobre LAMBDA, para no chocar con el operador de intersección. */
+  private aplicacion(): AstNode {
+    const desde = this.p;
+    let node = this.marca(this.primary(), desde); // con sus paréntesis, si los lleva
+    for (
+      let t = this.peek();
+      t?.t === 'lparen' && esInvocable(node) && (!t.esp || esLambdaNodo(node));
+      t = this.peek()
+    ) {
+      node = this.marca({ kind: 'apply', fn: node, args: this.argumentos() }, desde);
+    }
+    return node;
+  }
+
+  /** Lee «(arg1, arg2, …)», admitiendo argumentos omitidos entre separadores. */
+  private argumentos(): AstNode[] {
+    this.next(); // «(»
+    const args: AstNode[] = [];
+    // Un argumento puede faltar entre dos separadores o antes del «)» tras un «,»;
+    // «F()» sin nada sigue siendo cero argumentos.
+    const argumento = (): AstNode => {
+      const t = this.peek()?.t;
+      return t === 'sep' || t === 'rparen' ? { kind: 'empty' } : this.compare();
+    };
+    if (this.peek()?.t !== 'rparen') {
+      args.push(argumento());
+      while (this.peek()?.t === 'sep') {
+        this.next();
+        args.push(argumento());
+      }
+    }
+    const close = this.next();
+    if (close.t !== 'rparen') throw new ParseError('falta «)» en la llamada');
+    return args;
   }
 
   private primary(): AstNode {
@@ -706,24 +784,7 @@ class Parser {
 
     // Llamada a función: palabra (no cualificada) seguida de «(».
     if (!sheet && this.peek()?.t === 'lparen') {
-      this.next();
-      const args: AstNode[] = [];
-      // Un argumento puede faltar entre dos separadores o antes del «)» tras un «,»;
-      // «F()» sin nada sigue siendo cero argumentos.
-      const argumento = (): AstNode => {
-        const t = this.peek()?.t;
-        return t === 'sep' || t === 'rparen' ? { kind: 'empty' } : this.compare();
-      };
-      if (this.peek()?.t !== 'rparen') {
-        args.push(argumento());
-        while (this.peek()?.t === 'sep') {
-          this.next();
-          args.push(argumento());
-        }
-      }
-      const close = this.next();
-      if (close.t !== 'rparen') throw new ParseError('falta «)» en la llamada');
-      return { kind: 'call', name: word.v, args };
+      return { kind: 'call', name: word.v, args: this.argumentos() };
     }
 
     const up = word.v.toUpperCase();
@@ -910,4 +971,13 @@ export function parseFormula(input: string): AstNode {
   let src = input;
   if (src.startsWith('=')) src = src.slice(1);
   return new Parser(lex(src)).parse();
+}
+
+/** `parseFormula` de una expresión SIN su «=», y dónde está cada nodo en ella (los argumentos
+ *  omitidos, no). */
+export function parseConTramos(src: string): { ast: AstNode; donde: Map<AstNode, Tramo> } {
+  const tramos: Tramo[] = [];
+  const donde = new Map<AstNode, Tramo>();
+  const ast = new Parser(lex(src, tramos), tramos, donde).parse();
+  return { ast, donde };
 }

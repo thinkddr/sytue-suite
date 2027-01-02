@@ -7,10 +7,25 @@ import type { en } from './en.js';
 
 export const nb: AppCatalog<typeof en> = {
   'matrix.notYetEncrypted': 'Ikke tilgjengelig ennå i ende-til-ende-krypterte samtaler.',
-  'external.title': 'Eksterne kanaler',
+  'external.title': 'Tilkoblede apper',
   'external.body':
-    'Les og svar i Slack, Teams og Google Chat. Leverandøren behandler disse meldingene; de bruker ikke Rooms sin ende-til-ende-kryptering.',
+    'Les og svar i Slack, Zoom, Teams og Google Chat. Leverandøren behandler disse meldingene; de bruker ikke Rooms sin ende-til-ende-kryptering.',
+  'external.linked': 'Konto tilkoblet',
+  'external.chatUnavailable':
+    'Kunne ikke laste inn samtalene. Sjekk at kontoen har tilgang til {provider}, eller legg til en annen konto.',
   'external.addAccount': 'Legg til konto',
+  'external.readChannels': 'Tillat lesing av kanaler',
+  'external.allChannels': 'Alle kanaler',
+  'external.zoom.assistance': 'Hjelp og støtte',
+  'external.zoom.help': 'Zoom i Rooms',
+  'external.zoom.start':
+    'Du trenger en Zoom-konto. Velg Zoom for direktemeldinger eller videosamtaler under tilkoblede apper. Logg på og gi Sytue One tilgang.',
+  'external.zoom.use':
+    'Åpne en kontakt eller kanal for å sende en melding eller legge ved filer. Rooms viser samtaler fra de siste 28 dagene. Zoom behandler meldinger og filer.',
+  'external.zoom.support':
+    'Fortell oss hvilket trinn som feilet og hvilken enhet du bruker. Utelat passord og private meldinger.',
+  'external.zoom.body': 'Lag en Zoom-lenke med din egen Zoom-konto, og del den der du vil.',
+  'external.zoom.unknown': 'Møtet kan ha blitt opprettet. Sjekk Zoom før du oppretter et nytt.',
   'external.unavailable': 'Tilkoblingen til {provider} er ikke konfigurert ennå.',
   'external.open': 'Åpne samtale',
   'external.protection': '{provider} · uten ende-til-ende-kryptering fra Rooms',

@@ -61,17 +61,7 @@ func (h *Handler) exportarDocumentos(ctx context.Context, subj domain.Subject, p
 			if d.OwnerSub != subj.Sub {
 				continue
 			}
-			state, _, err := h.svc.LoadFull(ctx, subj, d.ID, h.hydrateFromS3)
-			if err != nil {
-				return err
-			}
-			var comments []domain.Comment
-			if d.Kind == domain.KindDocument || d.Kind == domain.KindSpreadsheet {
-				if comments, err = h.store.ListComments(ctx, d.ID, true); err != nil {
-					return err
-				}
-			}
-			data, _, ext, err := domain.ExportWithComments(d.Kind, d.Title, state, domain.FormatOOXML, comments)
+			data, ext, err := h.ficheroDe(ctx, subj, d)
 			if err != nil {
 				return err
 			}
@@ -91,4 +81,21 @@ func (h *Handler) exportarDocumentos(ctx context.Context, subj domain.Subject, p
 		f.BeforeUpdatedAt, f.BeforeID = &ultimo.UpdatedAt, ultimo.ID
 	}
 	return portabilidad.Tabla(p, "documents", "document", portabilidad.Todas(todos))
+}
+
+// ficheroDe es el documento en el formato de Office, con sus comentarios y su narración.
+func (h *Handler) ficheroDe(ctx context.Context, subj domain.Subject, d domain.Document) ([]byte, string, error) {
+	state, _, err := h.svc.LoadFull(ctx, subj, d.ID, h.hydrateFromS3)
+	if err != nil {
+		return nil, "", err
+	}
+	comments, err := h.store.ListComments(ctx, d.ID, true)
+	if err != nil {
+		return nil, "", err
+	}
+	if err := h.cargarMedios(ctx, d.ID, d.Kind, state, domain.FormatOOXML); err != nil {
+		return nil, "", err
+	}
+	data, _, ext, err := domain.ExportWithComments(d.Kind, d.Title, state, domain.FormatOOXML, comments)
+	return data, ext, err
 }

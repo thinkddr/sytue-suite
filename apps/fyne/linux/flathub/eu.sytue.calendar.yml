@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Daniel Delgado Ramos
+#
+# Manifiesto Flathub de Sytue Calendar (`eu.sytue.calendar`).
+# `go run ./tools/tiendas-escritorio flathub` estampa versión y SHA-256 reales de cada release.
+app-id: eu.sytue.calendar
+runtime: org.freedesktop.Platform
+runtime-version: "24.08"
+sdk: org.freedesktop.Sdk
+command: sytue-calendar
+finish-args:
+  - --share=ipc
+  - --socket=fallback-x11
+  - --socket=wayland
+  - --device=dri
+  - --share=network
+  - --talk-name=org.freedesktop.secrets
+  - --talk-name=org.freedesktop.Notifications
+modules:
+  - name: sytue-calendar
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 sytue-calendar/bin/sytue-calendar /app/bin/sytue-calendar
+      - install -Dm644 sytue-calendar/share/applications/eu.sytue.calendar.desktop /app/share/applications/eu.sytue.calendar.desktop
+      - install -Dm644 sytue-calendar/share/icons/hicolor/512x512/apps/eu.sytue.calendar.png /app/share/icons/hicolor/512x512/apps/eu.sytue.calendar.png
+      - install -Dm644 sytue-calendar/share/metainfo/eu.sytue.calendar.metainfo.xml /app/share/metainfo/eu.sytue.calendar.metainfo.xml
+    sources:
+      - type: archive
+        only-arches:
+          - x86_64
+        url: https://github.com/thinkddr/sytue-suite/releases/download/v__SYTUE_VERSION__/sytue-calendar-linux-tienda-amd64.tar.xz
+        sha256: __SYTUE_SHA256_AMD64__
+        strip-components: 0
+      - type: archive
+        only-arches:
+          - aarch64
+        url: https://github.com/thinkddr/sytue-suite/releases/download/v__SYTUE_VERSION__/sytue-calendar-linux-tienda-arm64.tar.xz
+        sha256: __SYTUE_SHA256_ARM64__
+        strip-components: 0

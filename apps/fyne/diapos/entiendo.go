@@ -6,6 +6,8 @@ package diapos
 import (
 	"slices"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/fyne/editor/dibujo"
 )
 
 // NoPintado son las claves de catálogo de lo que hay en la presentación y este lienzo
@@ -32,7 +34,7 @@ func (m *Modelo) NoPintado() []string {
 	for i := range m.Diapos {
 		for _, c := range m.CajasResueltas(i) {
 			if c.Tipo == "image" {
-				if _, ok := imagenDe(c.Src); !ok {
+				if _, ok := dibujo.Imagen(c.Src); !ok {
 					añadir(claveDe(c))
 				}
 			}

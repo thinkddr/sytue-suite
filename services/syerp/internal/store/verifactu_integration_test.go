@@ -68,6 +68,7 @@ func xmlDeRegistros(ctx context.Context, t *testing.T, st *store.Store) []string
 // Emitir deja el alta encadenada en la misma transacción; la base no deja tocar
 // ni la factura emitida ni sus registros; anular deja su registro de anulación.
 func TestVerifactuEmiteEncadenaYProtege(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	st.Version = "v-test"
@@ -241,6 +242,7 @@ func TestVerifactuEmiteEncadenaYProtege(t *testing.T) {
 // El envío: se reclama un lote por turno, se anota lo que dice la AEAT, lo
 // rechazado se convierte en una tarea y se corrige con un alta por rechazo.
 func TestVerifactuEnvioRespuestaYSubsanacion(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	st.Version = "v-test"
@@ -333,6 +335,7 @@ func TestVerifactuEnvioRespuestaYSubsanacion(t *testing.T) {
 // TestUnEnvioLlenoQueFallaEspera (NEG-21): con mil registros pendientes el envío
 // no espera al plazo de la AEAT, pero si falla, el siguiente sí espera.
 func TestUnEnvioLlenoQueFallaEspera(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -364,6 +367,7 @@ func TestUnEnvioLlenoQueFallaEspera(t *testing.T) {
 // el `externo_id` de una factura importada, ni por la tienda, que la creaba ya
 // pagada y `registroQueToca` la daba por emitida.
 func TestNingunaFacturaEmitidaQuedaFueraDeLaCadena(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	st.Version = "v-test"
@@ -433,6 +437,7 @@ func TestNingunaFacturaEmitidaQuedaFueraDeLaCadena(t *testing.T) {
 // las demás. Un NIF español identifica al cliente aunque el pedido vaya a otro
 // país: con la dirección de envío en Portugal, el alta lo mandaba como «PT» + NIF.
 func TestLasFacturasDeLaTiendaEntranEnLaCadena(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	st.Version = "v-test"
@@ -546,6 +551,7 @@ func emitirCertStorePrueba(t *testing.T, orgID string) (certPEM, keyPEM []byte) 
 // producción no vale el certificado de plataforma: cada organización necesita
 // su propio certificado cualificado cuyo NIF coincida con el NIF emisor.
 func TestVerifactuProduccionExigeCertificadoPropioConMismoNIF(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	cifra, err := keycrypto.New(bytes.Repeat([]byte("k"), keycrypto.KeyLen))

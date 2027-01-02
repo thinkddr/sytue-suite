@@ -1,18 +1,21 @@
 Kontakty přes CardDAV sdílené v celé organizaci.
 
-• Sdílený adresář pro celou organizaci.
-• Import a export ve formátu vCard.
-• Slučování duplicit bez ztráty dat.
+• Sdílený adresář v celé vaší organizaci s nedávnými interakcemi.
+• Import a export ve formátech vCard a CSV.
+• Slučujte duplicity bez ztráty dat a odhalujte neúplné karty.
 • Funguje s jakýmkoli klientem CardDAV.
-• Adresáře, včetně sdíleného adresáře vaší organizace.
-• Úplná karta: telefony, e-maily, adresy, organizace, narozeniny, poznámky a fotka.
-• Štítky a oblíbené pro seskupení a hledání.
-• Rozpoznání a sloučení duplicit bez ztráty dat.
-• Import a export vCard a CSV; export jednoho kontaktu.
-• Hromadné akce a koš s obnovením.
-• Okamžité vyhledávání a automatické doplňování při psaní v Mail.
+• Adresáře, včetně sdíleného adresáře vaší organizace a seskupování podle organizace.
+• Úplná karta: telefony, e-maily, adresy, organizace, narozeniny, výročí, rychlé poznámky s datem, vztahy a fotka.
+• Panel nedávných interakcí s posledními e-maily a událostmi z Calendar s danou osobou i lidmi ze stejné organizace.
+• Štítky (vytvářené rovnou při označování), oblíbené a naposledy zobrazené kontakty.
+• Rozpoznání a sloučení duplicit bez ztráty dat, varování při vytváření existující osoby a filtr neúplných karet.
+• Import a export vCard a CSV; duplikujte, kopírujte kartu nebo odkaz, sdílejte e-mailem nebo exportujte jediný kontakt.
+• Hromadné akce: kopírování e-mailů, zobrazení telefonů nebo naplánování schůzky pro výběr, plus koš s plným obnovením.
+• Okamžité vyhledávání s operátory, řazení podle příjmení a automatické doplňování při psaní v Mail a Calendar.
 • Funguje s jakýmkoli klientem CardDAV.
-• Blížící se narozeniny z adresáře, se zvýrazněním těch v tomto měsíci.
-• Naplánování schůzky s kontaktem nebo zkopírování e-mailu kontaktu bez opuštění karty.
+• Blížící se narozeniny a výročí z vašeho adresáře s přidáním do Calendar na jedno kliknutí.
+• Naplánujte schůzku, pošlete SMS nebo zkopírujte e-mailovou adresu bez opuštění karty.
+• Klikací vztahy, které přímo otevřou propojený kontakt.
+• K dispozici offline na počítači i mobilu, s volitelnou synchronizací se Sytue.
 
 Šifrování při přenosu (TLS 1.3). Infrastruktura Sytue je v EU. Umístění externích služeb závisí na jejich poskytovateli.

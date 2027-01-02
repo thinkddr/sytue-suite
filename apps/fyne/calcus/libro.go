@@ -12,6 +12,8 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula/analisis"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/aspecto"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/consulta"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/model"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/nombrehoja"
 )
@@ -53,6 +55,9 @@ type Libro struct {
 	pasado, futuro []foto
 	// perdidas es lo que traía el fichero del que salió y el libro no guarda (`lost`).
 	perdidas []string
+	// macros: el fichero del que salió las tiene; codigo, cómo se llama el libro en ellas.
+	macros bool
+	codigo string
 
 	// version cuenta los cambios, para no recalcular el formato condicional en cada
 	// pintado si nada ha cambiado.
@@ -102,6 +107,9 @@ type Libro struct {
 	// propietario quita una protección (`esPropietario` de la web). Un libro sin servicio
 	// es de quien lo tiene delante, así que el cero es «propietario».
 	ajeno bool
+	// vistas son las vistas de filtro personales de quien edita, que no son del libro: ni se
+	// guardan con él ni se deshacen (vistas_filtro.go). nil: no hay dónde guardarlas.
+	vistas *vistasFiltro
 	// sobre son las contraseñas de protección tecleadas que el servicio aún no ha
 	// recibido (`state/proteccion.ts` de la web): NUNCA entran en el modelo, viajan aparte
 	// con el guardado (Sobre).
@@ -149,6 +157,7 @@ type hojaLibro struct {
 	formatos map[Celda]FormatoNum
 	estilos  map[Celda]Estilo
 	fijas    Fijas
+	division *analisis.Division // la ventana dividida (division.go)
 	// condiciones son las reglas de formato condicional, en orden de prioridad.
 	condiciones []ReglaCond
 	// validaciones son las de datos; si dos cubren una celda, gana la última.
@@ -160,6 +169,10 @@ type hojaLibro struct {
 	// grupFilas y grupCols son el esquema (`rowGroups`, `colGroups`); inmutables, así
 	// que la foto los comparte: cambiarlos es poner otra lista.
 	grupFilas, grupCols []analisis.Grupo
+	// codigo es cómo se llama la hoja en las macros de su fichero (`codeName`).
+	codigo string
+	// resumen es dónde está el de cada grupo, si no es debajo y a la derecha (`summary`); inmutable.
+	resumen *analisis.PosicionResumen
 	// ocultFilas y ocultCols son las filas y columnas ocultas a mano (`hiddenRows`,
 	// `hiddenCols`, en tramos); inmutables como el esquema.
 	ocultFilas, ocultCols []analisis.Tramo
@@ -173,6 +186,11 @@ type hojaLibro struct {
 	minis    []Minigrafico
 	graficos []Grafico
 	segs     []Segmentacion
+	// figuras son las imágenes, las formas y los cuadros de texto (figuras.go), del fondo al
+	// frente. La lista es inmutable, así que la foto la comparte.
+	figuras []Figura
+	// externas son las tablas que vienen de datos externos (`externalTables`, externas.go).
+	externas []consulta.TablaExterna
 	// anchos y altos son las medidas personalizadas de la web (`colWidths`, `rowHeights`):
 	// la rejilla las pinta (`geometria.go`) y se cambian a mano (`redimensionar.go`).
 	// Inmutables, así que la foto los comparte: cambiarlas es poner otro mapa.
@@ -185,6 +203,11 @@ type hojaLibro struct {
 	// oculta, sinCuadricula y sinEncabezados son `hidden`, `hideGrid` y `hideHeadings`
 	// (visibilidad.go).
 	oculta, sinCuadricula, sinEncabezados bool
+	// vigiladas son las celdas a la vista en la ventana de inspección (`watches`,
+	// inspeccion.go); inmutable, así que la foto la comparte.
+	vigiladas []string
+	// impresion es cómo sale en papel (`print`, impresion.go); inmutable: cambiarla es poner otra.
+	impresion *analisis.Impresion
 	// id es la identidad de la hoja (`id`, sheets/idhoja.ts), "" en un libro anterior a
 	// ellas; filasA y colsA, la de sus filas y columnas (`rowIds`, `colIds`). Anclan los
 	// comentarios de una celda (anclas.go).
@@ -209,6 +232,7 @@ func (h hojaLibro) clonar() hojaLibro {
 	h.condiciones, h.validaciones = slices.Clone(h.condiciones), slices.Clone(h.validaciones)
 	h.tablas, h.minis, h.graficos, h.segs = slices.Clone(h.tablas), slices.Clone(h.minis), slices.Clone(h.graficos), slices.Clone(h.segs)
 	h.dinamicas, h.escenarios = slices.Clone(h.dinamicas), slices.Clone(h.escenarios)
+	h.externas = slices.Clone(h.externas)
 	return h
 }
 
@@ -303,7 +327,7 @@ func (l *Libro) Pintura(c, f int) (texto, color string) {
 	if conFmt {
 		pf = &fmtNum
 	}
-	if info, ok := infoTablaEn(l.tablasActivas(), c, f); ok && info.papel == papelTotal {
+	if info, ok := infoTablaEn(l.tablasActivas(), c, f); ok && info.Papel == papelTotal {
 		return l.totalDeTabla(info, l.FilasOcultas(), l.traducir("sheet.total", nil)), ""
 	}
 	if html == "" {
@@ -488,6 +512,16 @@ func (l *Libro) NegritaOCursiva(negrita bool, ac, af, c1, f1, c2, f2 int) {
 		objetivo = !ancla.b
 	}
 	l.cambiarHTML(c1, f1, c2, f2, func(p *partes) {
+		if strings.Contains(p.dentro, "<") { // la de toda la celda manda sobre la de sus trozos
+			*p = leerCelda(formula.LetraEn(p.html(), 0, len(p.dentro), func(x *formula.LetraTramo) {
+				if negrita {
+					x.Negrita = objetivo
+				} else {
+					x.Cursiva = objetivo
+				}
+			}))
+			return
+		}
 		if negrita {
 			p.b = objetivo
 		} else {
@@ -600,6 +634,7 @@ func (l *Libro) CambiarEstilo(p Parche, c1, f1, c2, f2 int) {
 	l.anotar()
 	h := l.h()
 	rango(c1, f1, c2, f2, func(k Celda) { l.ponerEstilo(h, k, p) })
+	l.igualarLetra(letraDelParche(p), c1, f1, c2, f2)
 }
 
 func (l *Libro) ponerEstilo(h *hojaLibro, k Celda, p Parche) {
@@ -616,6 +651,7 @@ func (l *Libro) QuitarEstilo(c1, f1, c2, f2 int) {
 	l.anotar()
 	h := l.h()
 	rango(c1, f1, c2, f2, func(k Celda) { delete(h.estilos, k) })
+	l.igualarLetra(func(x *formula.LetraTramo) { *x = formula.LetraTramo{} }, c1, f1, c2, f2)
 }
 
 // PonerBordes es el comando `border`: "all" (caja a cada celda), "outer" (solo el
@@ -641,14 +677,14 @@ func (l *Libro) PonerBordes(modo string, c1, f1, c2, f2 int) {
 }
 
 // Fijar es el comando `freeze`: inmoviliza `cols` columnas y `filas` filas (0, 0
-// descongela). Se acotan a la rejilla menos una, como en la web.
+// descongela) y deja la ventana sin dividir. Se acotan a la rejilla menos una, como en la web.
 func (l *Libro) Fijar(cols, filas int) {
 	nuevo := Fijas{Cols: clamp(cols, MaxColumnas-1), Rows: clamp(filas, MaxFilas-1)}
-	if nuevo == l.h().fijas {
+	if nuevo == l.h().fijas && l.h().division == nil {
 		return
 	}
 	l.anotar()
-	l.h().fijas = nuevo
+	l.h().fijas, l.h().division = nuevo, nil
 }
 
 // ---- hojas ----
@@ -678,10 +714,12 @@ func (l *Libro) NombreLibre(nombrar func(n int) string, desde int) string {
 
 // Anadir crea una hoja vacía al final y la activa. El nombre lo elige quien llama, libre
 // (NombreLibre).
-func (l *Libro) Anadir(nombre string) {
+func (l *Libro) Anadir(nombre string) { l.anadirHoja(nuevaHoja(nombre)) }
+
+// anadirHoja pone esa hoja al final, con un id nuevo, y la activa.
+func (l *Libro) anadirHoja(nueva hojaLibro) {
 	l.anotar()
 	f := l.copia()
-	nueva := nuevaHoja(nombre)
 	nueva.id = nuevoIDHoja()
 	f.hojas = append(f.hojas, nueva)
 	f.activa = len(f.hojas) - 1
@@ -698,7 +736,7 @@ func (l *Libro) Duplicar() {
 	i := f.activa + 1
 	nueva := f.hojas[f.activa].clonar()
 	nueva.nombre = l.NombreLibre(func(n int) string { return src + " (" + strconv.Itoa(n) + ")" }, 2)
-	nueva.id = nuevoIDHoja()
+	nueva.id, nueva.codigo = nuevoIDHoja(), "" // el código es de la hoja de la que sale
 	f.hojas = slices.Insert(f.hojas, i, nueva)
 	f.activa = i
 	l.restaurar(f)
@@ -822,6 +860,13 @@ func (l *Libro) anotar() {
 		l.pasado = l.pasado[len(l.pasado)-TopeHistorial:]
 	}
 	l.futuro = nil
+}
+
+// unirPaso junta el último cambio con el anterior: se deshacen los dos a la vez.
+func (l *Libro) unirPaso() {
+	if n := len(l.pasado); n > 1 {
+		l.pasado = l.pasado[:n-1]
+	}
 }
 
 // copia es una foto PROFUNDA del estado.
@@ -959,7 +1004,7 @@ func (l *Libro) cambiarCondiciones(reglas []ReglaCond) {
 // AnadirCondicion es el comando `condadd`: la regla, saneada, al final (la de menor
 // prioridad). false si no vale.
 func (l *Libro) AnadirCondicion(crudo reglaCruda) bool {
-	r, ok := crudo.sanear()
+	r, ok := crudo.Sanear()
 	if !ok {
 		return false
 	}
@@ -990,11 +1035,6 @@ func (l *Libro) MoverCondicion(i, dir int) {
 	l.cambiarCondiciones(nuevas)
 }
 
-// celdaApoyo es `SCRATCH`: la celda de apoyo del motor donde se evalúan las reglas de
-// fórmula. Es la última celda de Excel: con la rejilla ya sin el tope de 26×100, ZZ1000
-// podía ser una celda de verdad de la hoja y se pisaba.
-const celdaApoyo = "XFD1048576"
-
 // decoracionDe es lo que el formato condicional le pone a la celda (c, f) de la hoja
 // activa, o nil. Se recalcula solo cuando el libro cambia.
 func (l *Libro) decoracionDe(c, f int) *decoracion {
@@ -1006,33 +1046,7 @@ func (l *Libro) decoracionDe(c, f int) *decoracion {
 }
 
 func (l *Libro) decorar() map[Celda]*decoracion {
-	reglas := l.h().condiciones
-	if len(reglas) == 0 {
-		return map[Celda]*decoracion{}
-	}
-	hoja := l.Hoja()
-	usada := false
-	evaluar := func(f string, dc, df int) bool {
-		if !strings.HasPrefix(f, "=") {
-			f = "=" + f
-		}
-		movida := formula.ShiftRefs(f, dc, df)
-		usada = true
-		_ = l.motor.SetCell(hoja, celdaApoyo, movida)
-		v, _ := l.motor.GetValue(hoja, celdaApoyo)
-		switch x := v.(type) {
-		case bool:
-			return x
-		case float64:
-			return x != 0
-		}
-		return false
-	}
 	uc, uf := l.Usado()
 	topeC, topeF := extension(uc, uf, 0, 0, Vista{}, AnchoCelda, AltoCelda)
-	mapa := decorar(reglas, l.Valor, evaluar, topeC, topeF, serialDeHoy())
-	if usada {
-		_ = l.motor.SetCell(hoja, celdaApoyo, "")
-	}
-	return mapa
+	return aspecto.Condicionales(l.motor, l.Hoja(), l.h().condiciones, l.Valor, topeC, topeF, serialDeHoy())
 }

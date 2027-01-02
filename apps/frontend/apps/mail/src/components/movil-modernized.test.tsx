@@ -160,6 +160,13 @@ test('MessageList móvil enseña píldoras de categoría, estrella interactiva y
   expect(seleccionadas).toEqual(['t-gp-1']);
   expect(abiertas).toEqual([]);
 
+  // Los separadores cronológicos (Hoy, Ayer, Esta semana…) se enseñan también en móvil.
+  const separadores = [...host.querySelectorAll('.sytue-mail-date-group')];
+  expect(separadores.length).toBeGreaterThan(0);
+  for (const sep of separadores) {
+    expect(sep.className).not.toContain('max-md:hidden');
+  }
+
   document.body.innerHTML = '';
 });
 

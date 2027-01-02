@@ -3,7 +3,7 @@
 
 package fuentes
 
-import "embed"
+import _ "embed"
 
 // Noto Color Emoji es la cara CBDT/CBLC (PNG) de la release estable
 // v2026-09-24-unicode18_0 de googlefonts/noto-emoji, commit
@@ -13,19 +13,15 @@ import "embed"
 // Símbolos separados del FS de Figtree: importar fuentes para servir las letras
 // del IdP no debe incorporar diez megas de emoji al binario ni a sus rutas HTTP.
 //
-//go:embed NotoColorEmoji.ttf OFL-NotoColorEmoji.txt
-var emoji embed.FS
+//go:embed NotoColorEmoji.ttf
+var emoji string
 
-// Emoji devuelve la fuente de color completa, sin depender de letras del sistema.
-func Emoji() []byte { return leerEmoji("NotoColorEmoji.ttf") }
+//go:embed OFL-NotoColorEmoji.txt
+var licenciaEmoji string
+
+// Emoji devuelve la fuente de color completa, sin depender de letras del sistema. Son los
+// bytes del ejecutable sin copiar, de solo lectura como los de [Leer].
+func Emoji() []byte { return sinCopiar(emoji) }
 
 // LicenciaEmoji conserva el SIL OFL 1.1 original junto al recurso distribuido.
-func LicenciaEmoji() []byte { return leerEmoji("OFL-NotoColorEmoji.txt") }
-
-func leerEmoji(nombre string) []byte {
-	datos, err := emoji.ReadFile(nombre)
-	if err != nil {
-		panic("fuentes: " + err.Error())
-	}
-	return datos
-}
+func LicenciaEmoji() []byte { return []byte(licenciaEmoji) }

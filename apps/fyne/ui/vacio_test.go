@@ -193,3 +193,24 @@ func TestElVacioDeErrorRespetaLaIlustracion(t *testing.T) {
 		t.Error("el error compacto no lleva el glifo de peligro a LadoGlifoVacioCompacto")
 	}
 }
+
+func TestVacioConNombreLargoNoCruzaElBorde(t *testing.T) {
+	largo := strings.Repeat("proyecto", 9)
+	v := NuevoVacio(largo, largo)
+	for _, ancho := range []float32{190, 360, 600} {
+		titulo, desc := v.lineasTitulo(ancho), v.lineas(ancho)
+		if strings.Join(titulo, "") != largo || strings.Join(desc, "") != largo {
+			t.Fatal("se perdió texto")
+		}
+		for _, l := range titulo {
+			if Medir(l, v.escalonTitulo(), v.pesoTitulo()).Width > ancho-2*v.margenX() {
+				t.Fatal("el título se sale")
+			}
+		}
+		for _, l := range desc {
+			if Medir(l, v.escalonParrafo(), Normal).Width > AnchoDescripcion {
+				t.Fatal("la descripción se sale")
+			}
+		}
+	}
+}

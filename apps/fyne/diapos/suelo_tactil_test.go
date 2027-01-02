@@ -9,6 +9,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 
+	"git.sytue.eu/sytue/one/apps/fyne/editor"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 )
 
@@ -52,7 +53,7 @@ func TestLosDatosDelGraficoSeAlcanzanEnElTelefono(t *testing.T) {
 // TestLosPanelesDeAbajoLleganA44ConElDedo: los botones de los paneles y las filas del
 // diagrama, sin que el pie ni la fila los recorten.
 //
-// EN ROJO (deducido leyendo, sin ejecutar) con `ladoBotonFila` y `botonPanelXS` a pelo: 24.
+// EN ROJO (deducido leyendo, sin ejecutar) con `editor.LadoBotonFila` y `editor.AltoBotonPanel` a pelo: 24.
 func TestLosPanelesDeAbajoLleganA44ConElDedo(t *testing.T) {
 	defer ui.TactilDePrueba(true)()
 	e, _, w := montar(t, conGraficoYDiagrama)
@@ -61,7 +62,7 @@ func TestLosPanelesDeAbajoLleganA44ConElDedo(t *testing.T) {
 		e.SeleccionarSolo(id)
 		e.alternarAbajo(abajo)
 		w.Canvas().Capture()
-		botones := buscar[*botonPanel](e.panel)
+		botones := buscar[*editor.BotonPanel](e.panel)
 		if len(botones) == 0 {
 			t.Fatalf("%s: el panel no tiene botones", abajo)
 		}

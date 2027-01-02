@@ -28,6 +28,7 @@ import (
 // ya estaba preparado: <nil>», «se quitó lo que pidió otro catálogo: <nil>» y «se quitó
 // lo que pidió otro dispositivo de la bóveda: <nil>».
 func TestQuitarNoEscondeLoQueYaSePidioEnviar(t *testing.T) {
+	t.Parallel()
 	zero := 0
 	yaPedido := func(t *testing.T, err error, que string) {
 		t.Helper()
@@ -109,6 +110,7 @@ func TestQuitarNoEscondeLoQueYaSePidioEnviar(t *testing.T) {
 // lo tiene cancelado: {…}» y, con eso quitado, «en otro diario vuelve a ofrecerse: […
 // Preparado:false …]» y «en otro diario se preparó otra vez: <nil>».
 func TestQuitarValeEnTodosLosDispositivos(t *testing.T) {
+	t.Parallel()
 	zero := 0
 	f, raw, _ := setupRetainedOutbound(t, "queued", "scheduled", &zero)
 	transport := &outboundTransportFixture{raw: raw}
@@ -157,6 +159,7 @@ func (relevoQueNoRegistra) Register(context.Context, model.SubmissionRegistratio
 // quitar: HTTP 403 Forbidden en »; y apuntándolo solo en el diario, como antes, «sin
 // relevo se quitó».
 func TestQuitarLoQueElRelevoNoDejaRegistrar(t *testing.T) {
+	t.Parallel()
 	zero := 0
 	f, raw, _ := setupRetainedOutbound(t, "queued", "scheduled", &zero)
 	conRelevo(f, relevoQueNoRegistra{relevoDeRetenidos{&outboundTransportFixture{raw: raw}, nil}})
@@ -186,6 +189,7 @@ func TestQuitarLoQueElRelevoNoDejaRegistrar(t *testing.T) {
 // VISTO EN ROJO (2026-12-13), con todo lo que no se puede enviar como dudoso: «queued
 // sin retener: "dudoso", se esperaba "no_llego"» y lo mismo con deferred.
 func TestRetenidoDiceQueLePaso(t *testing.T) {
+	t.Parallel()
 	zero, one := 0, 1
 	for _, caso := range []struct {
 		nombre, state, hold string
@@ -217,6 +221,7 @@ func TestRetenidoDiceQueLePaso(t *testing.T) {
 // VISTO EN ROJO (2026-12-13), guardando el índice igual: «el asunto vacío se quedó en
 // el índice: ""».
 func TestUnAsuntoQueNoSeLeyoNoSeQuedaVacio(t *testing.T) {
+	t.Parallel()
 	zero := 0
 	f, _, _ := setupRetainedOutbound(t, "queued", "scheduled", &zero)
 	typ, id := sourceArchive(storage.StreamSourceRow{Kind: "mime_outbound", ID: "held"})
@@ -248,6 +253,7 @@ func TestUnAsuntoQueNoSeLeyoNoSeQuedaVacio(t *testing.T) {
 // que ya conoce»; y sin olvidarlo al preparar: «tras prepararlo se sigue recordando que
 // nadie lo pidió».
 func TestAlRelevoNoSeLePreguntaDosVeces(t *testing.T) {
+	t.Parallel()
 	zero := 0
 	t.Run("lo que nadie pidió", func(t *testing.T) {
 		f, raw, _ := setupRetainedOutbound(t, "queued", "scheduled", &zero)
@@ -293,6 +299,7 @@ func TestAlRelevoNoSeLePreguntaDosVeces(t *testing.T) {
 // VISTO EN ROJO (2026-12-13), leyéndolos con r.mu cogido: «se leyeron los metadatos con
 // el repositorio cogido».
 func TestRetenidosSeLeenSinCogerElRepositorio(t *testing.T) {
+	t.Parallel()
 	zero := 0
 	f, _, _ := setupRetainedOutbound(t, "queued", "scheduled", &zero)
 	repo := f.repo
@@ -490,6 +497,7 @@ func filasDeRetenidos(b *testing.B, pendientes int) int {
 // VISTO EN ROJO (2026-12-13), sin mirar si el recibo del Register está cancelado: «al
 // confirmar: mail: submission control generation changed».
 func TestUnEnvioQuitadoEnOtroDispositivoVuelveABorradores(t *testing.T) {
+	t.Parallel()
 	zero := 0
 	f, raw, _ := setupRetainedOutbound(t, "queued", "scheduled", &zero)
 	transport := &outboundTransportFixture{raw: raw}
@@ -536,6 +544,7 @@ func TestUnEnvioQuitadoEnOtroDispositivoVuelveABorradores(t *testing.T) {
 // VISTO EN ROJO (2026-12-13), con cualquier recibo como «ya pedido»: «motivo
 // "envio_empezado", se esperaba envio_quitado».
 func TestEnviarLoQueOtroQuitoDiceQueSeQuito(t *testing.T) {
+	t.Parallel()
 	zero := 0
 	f, raw, _ := setupRetainedOutbound(t, "queued", "scheduled", &zero)
 	transport := &outboundTransportFixture{raw: raw}
@@ -568,6 +577,7 @@ func TestEnviarLoQueOtroQuitoDiceQueSeQuito(t *testing.T) {
 // VISTO EN ROJO (2026-12-13), con cualquier fallo al abrirlo como pasajero: «con un
 // MIME roto se volvieron a leer los metadatos: 1 veces».
 func TestUnMIMERotoNoDejaLaListaSinIndice(t *testing.T) {
+	t.Parallel()
 	zero := 0
 	f, _, _ := setupRetainedOutbound(t, "queued", "scheduled", &zero)
 	typ, id := sourceArchive(storage.StreamSourceRow{Kind: "mime_outbound", ID: "held"})
@@ -612,6 +622,7 @@ func TestUnMIMERotoNoDejaLaListaSinIndice(t *testing.T) {
 // VISTO EN ROJO (2026-12-13), sin mirar el catálogo: «se quitó lo que otro dispositivo
 // ya había publicado: <nil>».
 func TestQuitarNoQuitaLoPublicadoPorOtroDispositivo(t *testing.T) {
+	t.Parallel()
 	zero := 0
 	f, raw, _ := setupRetainedOutbound(t, "queued", "scheduled", &zero)
 	transport := &outboundTransportFixture{raw: raw}
@@ -665,6 +676,7 @@ func (f relevoQueNoCancela) Control(ctx context.Context, change model.Submission
 // VISTO EN ROJO (2026-12-13), sin terminarlo al cargar: «el quitar a medias sigue sin
 // cancelar: {… Generation:1 …}».
 func TestUnQuitarAMediasSeTerminaAlCargar(t *testing.T) {
+	t.Parallel()
 	zero := 0
 	f, raw, _ := setupRetainedOutbound(t, "queued", "scheduled", &zero)
 	transport := &outboundTransportFixture{raw: raw}
@@ -735,6 +747,7 @@ func (f relevoQueEspera) Receipt(context.Context, string) (model.SubmissionRecei
 // VISTO EN ROJO (2026-12-13), preguntando uno tras otro: «nunca hubo dos preguntas a
 // la vez: 1».
 func TestAlRelevoSeLePreguntaALaVez(t *testing.T) {
+	t.Parallel()
 	zero, one := 0, 1
 	f := setupImport(t)
 	release := time.Now().UTC().Add(-time.Hour)
@@ -761,6 +774,7 @@ func TestAlRelevoSeLePreguntaALaVez(t *testing.T) {
 // VISTO EN ROJO (2026-12-13), leyéndolos con readDocument: «2 viajes por los metadatos
 // de un envío, se esperaba 1».
 func TestLosMetadatosDeUnRetenidoSonUnViaje(t *testing.T) {
+	t.Parallel()
 	zero := 0
 	f, _, _ := setupRetainedOutbound(t, "queued", "scheduled", &zero)
 	typ, id := sourceArchive(storage.StreamSourceRow{Kind: "outbound", ID: "held"})

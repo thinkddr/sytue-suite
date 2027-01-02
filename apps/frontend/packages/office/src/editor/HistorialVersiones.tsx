@@ -53,6 +53,7 @@ export function MenuHistorial({
   return (
     <>
       <Dropdown
+        cierraAlElegir
         label={t('versions.history')}
         align={align}
         {...(cls ? { class: cls } : {})}

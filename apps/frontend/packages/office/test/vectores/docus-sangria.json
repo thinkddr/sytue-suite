@@ -1,0 +1,264 @@
+{
+  "version": 1,
+  "nota": "Aumentar y disminuir la sangría de Docus: `margen` es la del primer bloque elegido antes de la orden. Lo escribe `TestSangriaSegunLosVectores` (apps/fyne/editor/docus) con SYTUE_ACTUALIZAR=1 y lo comprueba también docs-sangria.test.ts.",
+  "casos": [
+    {
+      "nombre": "un párrafo",
+      "antes": "<p>Uno</p><p>Dos</p>",
+      "desde": 0,
+      "hasta": 0,
+      "margen": 0,
+      "sale": "<p style=\"margin-left: 40px;\">Uno</p><p>Dos</p>"
+    },
+    {
+      "nombre": "varios a la vez",
+      "antes": "<p>Uno</p><h2>Dos</h2><p>Tres</p>",
+      "desde": 0,
+      "hasta": 1,
+      "margen": 0,
+      "sale": "<p style=\"margin-left: 40px;\">Uno</p><h2 style=\"margin-left: 40px;\">Dos</h2><p>Tres</p>"
+    },
+    {
+      "nombre": "dos pasos",
+      "antes": "<p style=\"text-align: right; margin-left: 40px;\">Uno</p>",
+      "desde": 0,
+      "hasta": 0,
+      "margen": 40,
+      "sale": "<p style=\"text-align: right; margin-left: 80px;\">Uno</p>"
+    },
+    {
+      "nombre": "quitar el último paso",
+      "antes": "<p style=\"margin-left: 40px;\">Uno</p><p>Dos</p>",
+      "desde": 0,
+      "hasta": 1,
+      "menos": true,
+      "margen": 40,
+      "sale": "<p>Uno</p><p>Dos</p>"
+    },
+    {
+      "nombre": "sin sangría no hay qué quitar",
+      "antes": "<p>Uno</p>",
+      "desde": 0,
+      "hasta": 0,
+      "menos": true,
+      "margen": 0,
+      "sale": "<p>Uno</p>"
+    },
+    {
+      "nombre": "una cita sigue siéndolo",
+      "antes": "<blockquote>Uno</blockquote>",
+      "desde": 0,
+      "hasta": 0,
+      "margen": 0,
+      "sale": "<blockquote style=\"margin-left: 40px;\">Uno</blockquote>"
+    },
+    {
+      "nombre": "sobre la que ponía el navegador",
+      "antes": "<blockquote style=\"margin: 0 0 0 40px; border: none; padding: 0px;\"><p>Uno</p><p>Dos</p></blockquote><p>Tres</p>",
+      "desde": 0,
+      "hasta": 0,
+      "margen": 40,
+      "sale": "<p style=\"margin-left: 80px;\">Uno</p><p style=\"margin-left: 40px;\">Dos</p><p>Tres</p>"
+    },
+    {
+      "nombre": "quitar una de las que ponía el navegador",
+      "antes": "<blockquote style=\"margin: 0 0 0 40px; border: none; padding: 0px;\"><p>Uno</p><p>Dos</p></blockquote><p>Tres</p>",
+      "desde": 1,
+      "hasta": 1,
+      "menos": true,
+      "margen": 40,
+      "sale": "<p style=\"margin-left: 40px;\">Uno</p><p>Dos</p><p>Tres</p>"
+    },
+    {
+      "nombre": "una dentro de otra",
+      "antes": "<blockquote style=\"margin: 0 0 0 40px; border: none; padding: 0px;\"><blockquote style=\"margin: 0 0 0 40px; border: none; padding: 0px;\"><p>Uno</p></blockquote></blockquote>",
+      "desde": 0,
+      "hasta": 0,
+      "menos": true,
+      "margen": 80,
+      "sale": "<p style=\"margin-left: 40px;\">Uno</p>"
+    },
+    {
+      "nombre": "con el texto suelto dentro",
+      "antes": "<blockquote style=\"margin: 0 0 0 40px; border: none; padding: 0px;\">Uno <b>dos</b></blockquote>",
+      "desde": 0,
+      "hasta": 0,
+      "margen": 40,
+      "sale": "<p style=\"margin-left: 80px;\">Uno <b>dos</b></p>"
+    },
+    {
+      "nombre": "con la de la regla además",
+      "antes": "<blockquote style=\"margin: 0 0 0 40px; border: none; padding: 0px;\"><p style=\"margin-left: 15px;\">Uno</p></blockquote>",
+      "desde": 0,
+      "hasta": 0,
+      "margen": 55,
+      "sale": "<p style=\"margin-left: 95px;\">Uno</p>"
+    },
+    {
+      "nombre": "el texto suelto de una celda",
+      "antes": "<table><tbody><tr><td>Uno</td><td>Dos</td></tr></tbody></table>",
+      "desde": 0,
+      "hasta": 0,
+      "margen": 0,
+      "sale": "<table><tbody><tr><td><p style=\"margin-left: 40px;\">Uno</p></td><td>Dos</td></tr></tbody></table>"
+    },
+    {
+      "nombre": "lista: un elemento entra bajo el de encima",
+      "antes": "<ul><li>A</li><li>B</li><li>C</li></ul>",
+      "desde": 1,
+      "hasta": 1,
+      "margen": 0,
+      "sale": "<ul><li>A<ul><li>B</li></ul></li><li>C</li></ul>"
+    },
+    {
+      "nombre": "lista: dos a la vez",
+      "antes": "<ul><li>A</li><li>B</li><li>C</li></ul>",
+      "desde": 1,
+      "hasta": 2,
+      "margen": 0,
+      "sale": "<ul><li>A<ul><li>B</li><li>C</li></ul></li></ul>"
+    },
+    {
+      "nombre": "lista: se une a los que ya estaban debajo",
+      "antes": "<ul><li>A<ul><li>B</li></ul></li><li>C</li></ul>",
+      "desde": 2,
+      "hasta": 2,
+      "margen": 0,
+      "sale": "<ul><li>A<ul><li>B</li><li>C</li></ul></li></ul>"
+    },
+    {
+      "nombre": "lista: lo que llevaba debajo se queda en su nivel",
+      "antes": "<ul><li>A</li><li>B<ul><li>C</li></ul></li><li>D</li></ul>",
+      "desde": 1,
+      "hasta": 1,
+      "margen": 0,
+      "sale": "<ul><li>A<ul><li>B</li><li>C</li></ul></li><li>D</li></ul>"
+    },
+    {
+      "nombre": "lista: el primero, sin nada encima",
+      "antes": "<ul><li>A</li><ul><li>B</li></ul><li>C</li></ul>",
+      "desde": 0,
+      "hasta": 0,
+      "margen": 0,
+      "sale": "<ul><ul><li>A</li><li>B</li></ul><li>C</li></ul>"
+    },
+    {
+      "nombre": "lista: como lo dejaba el navegador",
+      "antes": "<ul><li>A</li><ul><li>B</li></ul><li>C</li></ul>",
+      "desde": 2,
+      "hasta": 2,
+      "margen": 0,
+      "sale": "<ul><li>A</li><ul><li>B</li><li>C</li></ul></ul>"
+    },
+    {
+      "nombre": "lista: una casilla sigue siéndolo",
+      "antes": "<ul data-checklist=\"\"><li data-checked=\"0\">A</li><li data-checked=\"1\">B</li></ul>",
+      "desde": 1,
+      "hasta": 1,
+      "margen": 0,
+      "sale": "<ul data-checklist=\"\"><li data-checked=\"0\">A<ul data-checklist=\"\"><li data-checked=\"1\">B</li></ul></li></ul>"
+    },
+    {
+      "nombre": "lista: una numerada con su estilo y un número fijado",
+      "antes": "<ol start=\"3\" style=\"list-style-type: lower-alpha;\"><li>A</li><li value=\"9\" style=\"text-align: center;\">B</li><li>C</li></ol>",
+      "desde": 1,
+      "hasta": 1,
+      "margen": 0,
+      "sale": "<ol start=\"3\" style=\"list-style-type: lower-alpha;\"><li>A<ol style=\"list-style-type: lower-roman;\"><li style=\"text-align: center;\">B</li></ol></li><li>C</li></ol>"
+    },
+    {
+      "nombre": "lista: lo de debajo, de otra clase",
+      "antes": "<ul><li>A</li><li>B<ol><li>C</li></ol></li></ul>",
+      "desde": 1,
+      "hasta": 1,
+      "margen": 0,
+      "sale": "<ul><li>A<ul><li>B</li></ul><ol><li>C</li></ol></li></ul>"
+    },
+    {
+      "nombre": "lista: sale, y los siguientes siguen debajo de él",
+      "antes": "<ul><li>A<ul><li>B</li><li>C</li></ul></li><li>D</li></ul>",
+      "desde": 1,
+      "hasta": 1,
+      "menos": true,
+      "margen": 0,
+      "sale": "<ul><li>A</li><li>B<ul><li>C</li></ul></li><li>D</li></ul>"
+    },
+    {
+      "nombre": "lista: sale el último",
+      "antes": "<ul><li>A<ul><li>B</li><li>C</li></ul></li><li>D</li></ul>",
+      "desde": 2,
+      "hasta": 2,
+      "menos": true,
+      "margen": 0,
+      "sale": "<ul><li>A<ul><li>B</li></ul></li><li>C</li><li>D</li></ul>"
+    },
+    {
+      "nombre": "lista: sale de como lo dejaba el navegador",
+      "antes": "<ul><li>A</li><ul><li>B</li><li>C</li></ul><li>D</li></ul>",
+      "desde": 1,
+      "hasta": 1,
+      "menos": true,
+      "margen": 0,
+      "sale": "<ul><li>A</li><li>B<ul><li>C</li></ul></li><li>D</li></ul>"
+    },
+    {
+      "nombre": "lista: salen los dos",
+      "antes": "<ul><li>A<ul><li>B</li><li>C</li></ul></li></ul>",
+      "desde": 1,
+      "hasta": 2,
+      "menos": true,
+      "margen": 0,
+      "sale": "<ul><li>A</li><li>B</li><li>C</li></ul>"
+    },
+    {
+      "nombre": "lista: sale y lo suyo se queda",
+      "antes": "<ul><li>A<ul><li>B<ul><li>C</li></ul></li></ul></li></ul>",
+      "desde": 1,
+      "hasta": 1,
+      "menos": true,
+      "margen": 0,
+      "sale": "<ul><li>A</li><li>B<ul><ul><li>C</li></ul></ul></li></ul>"
+    },
+    {
+      "nombre": "lista: el de fuera del todo no se sale",
+      "antes": "<ul><li>A</li><li>B</li><li>C</li></ul>",
+      "desde": 1,
+      "hasta": 1,
+      "menos": true,
+      "margen": 0,
+      "sale": "<ul><li>A</li><li>B</li><li>C</li></ul>"
+    },
+    {
+      "nombre": "lista: un párrafo y un elemento",
+      "antes": "<p>P</p><ul><li>A</li><li>B</li></ul>",
+      "desde": 0,
+      "hasta": 2,
+      "margen": 0,
+      "sale": "<p style=\"margin-left: 40px;\">P</p><ul><ul><li>A</li><li>B</li></ul></ul>"
+    },
+    {
+      "nombre": "lista: no pasa de nueve niveles",
+      "antes": "<ul><li>A<ul><li>A<ul><li>A<ul><li>A<ul><li>A<ul><li>A<ul><li>A<ul><li>A<ul><li>A</li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul>",
+      "desde": 8,
+      "hasta": 8,
+      "margen": 0,
+      "sale": "<ul><li>A<ul><li>A<ul><li>A<ul><li>A<ul><li>A<ul><li>A<ul><li>A<ul><li>A<ul><li>A</li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul></li></ul>"
+    },
+    {
+      "nombre": "lista: numeradas por niveles",
+      "antes": "<ol><li>A<ol style=\"list-style-type: lower-alpha;\"><li>B</li><li>C</li></ol></li><li>D</li></ol>",
+      "desde": 2,
+      "hasta": 2,
+      "margen": 0,
+      "sale": "<ol><li>A<ol style=\"list-style-type: lower-alpha;\"><li>B<ol style=\"list-style-type: lower-roman;\"><li>C</li></ol></li></ol></li><li>D</li></ol>"
+    },
+    {
+      "nombre": "lista: una numerada cualquiera",
+      "antes": "<ol><li>A</li><li>B</li></ol>",
+      "desde": 1,
+      "hasta": 1,
+      "margen": 0,
+      "sale": "<ol><li>A<ol style=\"list-style-type: lower-alpha;\"><li>B</li></ol></li></ol>"
+    }
+  ]
+}

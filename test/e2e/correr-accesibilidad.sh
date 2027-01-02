@@ -51,25 +51,62 @@ export ACC_URL="$CINTA_URL"
 PASOS="${ACC_SOLO_PASOS:-cinta,paridad,accesibilidad,dibujo,superposiciones}"
 ejecutar_paso() { [[ ",$PASOS," == *",$1,"* ]]; }
 estado=0
-if ejecutar_paso cinta; then
-  echo "=== cinta.mjs ==="
-  bun run cinta.mjs || estado=1
-fi
-if ejecutar_paso paridad; then
-  echo "=== paridad-cinta-web.mjs ==="
-  bun run paridad-cinta-web.mjs || estado=1
-fi
-if ejecutar_paso accesibilidad; then
-  echo "=== accesibilidad-office.mjs ==="
-  bun run accesibilidad-office.mjs || estado=1
-fi
-if ejecutar_paso dibujo; then
-  echo "=== dibujo.mjs ==="
-  bun run dibujo.mjs || estado=1
-fi
-if ejecutar_paso superposiciones; then
-  echo "=== superposiciones.mjs ==="
-  bun run superposiciones.mjs || estado=1
+# `cinta.mjs` corre en paralelo con la rama (`paridad` + `dibujo` + `superposiciones`)
+# cuando coinciden en el mismo lote (`editor-cinta`), compartiendo el mismo servidor de Docus.
+if ejecutar_paso cinta && { ejecutar_paso paridad || ejecutar_paso dibujo || ejecutar_paso superposiciones; }; then
+  log_cinta="$DIRECTORIO_LOG/cinta.log"
+  log_resto="$DIRECTORIO_LOG/resto.log"
+  (
+    echo "=== cinta.mjs ==="
+    bun run cinta.mjs
+  ) >"$log_cinta" 2>&1 &
+  pid_cinta=$!
+  (
+    rc=0
+    if ejecutar_paso paridad; then
+      echo "=== paridad-cinta-web.mjs ==="
+      bun run paridad-cinta-web.mjs || rc=1
+    fi
+    if ejecutar_paso dibujo; then
+      echo "=== dibujo.mjs ==="
+      bun run dibujo.mjs || rc=1
+    fi
+    if ejecutar_paso superposiciones; then
+      echo "=== superposiciones.mjs ==="
+      bun run superposiciones.mjs || rc=1
+    fi
+    exit "$rc"
+  ) >"$log_resto" 2>&1 &
+  pid_resto=$!
+  wait "$pid_cinta" || estado=1
+  wait "$pid_resto" || estado=1
+  cat "$log_cinta"
+  cat "$log_resto"
+  if ejecutar_paso accesibilidad; then
+    echo "=== accesibilidad-office.mjs ==="
+    bun run accesibilidad-office.mjs || estado=1
+  fi
+else
+  if ejecutar_paso cinta; then
+    echo "=== cinta.mjs ==="
+    bun run cinta.mjs || estado=1
+  fi
+  if ejecutar_paso paridad; then
+    echo "=== paridad-cinta-web.mjs ==="
+    bun run paridad-cinta-web.mjs || estado=1
+  fi
+  if ejecutar_paso accesibilidad; then
+    echo "=== accesibilidad-office.mjs ==="
+    bun run accesibilidad-office.mjs || estado=1
+  fi
+  if ejecutar_paso dibujo; then
+    echo "=== dibujo.mjs ==="
+    bun run dibujo.mjs || estado=1
+  fi
+  if ejecutar_paso superposiciones; then
+    echo "=== superposiciones.mjs ==="
+    bun run superposiciones.mjs || estado=1
+  fi
 fi
 if [ "$estado" -ne 0 ]; then
   echo "=== diagnóstico del servidor de Docus ==="

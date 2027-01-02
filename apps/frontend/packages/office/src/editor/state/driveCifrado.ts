@@ -31,30 +31,26 @@
  * guardar. El ancla se crea en el primer «Guardar en Drive», que es explícito.
  */
 import type { DocKind } from '@sytue/api-clients';
-import { registerLogoutCleanup, rutaDeLogin } from '@sytue/auth/client';
 import { PrivateDriveError, type PrivateDriveRepository } from '@sytue/offline/matrix';
-import { bridgeHandoffKey, type PqVault, type PqVaultOpenOptions } from '@sytue/offline/vault';
 import {
-  closeSharedConsumerPrivateDrives,
-  consumerPrivateDriveFailure,
   freePrivateDriveName,
-  openConsumerPrivateDrive,
-  openSharedConsumerPrivateDrive,
+  motivoDeDrive,
   privateDriveFolderEntries,
   privateDriveRootFolder,
-  type ConsumerPrivateDrive,
   type DiarioDeDrive,
-  type PrivateDriveSource,
+  type MotivoDeDrive,
 } from '@sytue/offline/vault/drive';
-import { withBase } from '@sytue/ui';
 import type { ExportFormat } from '../types';
 import { exportFilename } from '../exportName';
 import { anclaDeBoveda, leerAncla, sePuedeAnclarEnBoveda } from './anclaDrive';
-import { baseDelBff, fuenteDelNavegador } from './driveEnBoveda';
 
-// La pregunta de si el Drive está en la bóveda va aparte, sin el Drive de la bóveda: el
-// editor la hace al abrir y este módulo lo baja solo al guardar (`useDocument`).
-export { driveEnBoveda, RUTA_DRIVE_CIFRADO } from './driveEnBoveda';
+// Abrir el Drive cifrado es lo mismo en todas las apps (`@sytue/shell/drive-boveda`).
+export {
+  abrirDriveCifrado,
+  abrirRepositorioCifrado,
+  driveEnBoveda,
+  urlDeDesbloqueo,
+} from '@sytue/shell/drive-boveda';
 /** La carpeta de los documentos: la misma que en el Drive del servidor. */
 export const CARPETA_DOCUMENTOS = 'Sytue Docs';
 
@@ -84,7 +80,7 @@ export const FORMATO_POR_EXTENSION: Readonly<Record<string, ExportFormat>> = {
  * dispositivo y se subirá sin volver a guardar (`GuardadoEnElDiario`); `fallo`,
  * cualquier otra cosa.
  */
-export type MotivoDriveCifrado = 'entrar' | 'pendiente' | 'formato' | 'fusion' | 'diario' | 'fallo';
+export type MotivoDriveCifrado = MotivoDeDrive | 'formato' | 'diario';
 
 /** El fichero anclado no se puede reescribir con su formato. */
 export class FormatoSinVuelta extends Error {
@@ -127,14 +123,7 @@ export class GuardadoEnElDiario extends Error {
 export function motivoDriveCifrado(error: unknown): MotivoDriveCifrado {
   if (error instanceof FormatoSinVuelta) return 'formato';
   if (error instanceof GuardadoEnElDiario) return 'diario';
-  const motivo = consumerPrivateDriveFailure(error);
-  return motivo === 'signin'
-    ? 'entrar'
-    : motivo === 'pending'
-      ? 'pendiente'
-      : motivo === 'merging'
-        ? 'fusion'
-        : 'fallo';
+  return motivoDeDrive(error);
 }
 
 /** Lo que guardar usa del repositorio de Drive de la bóveda. */
@@ -373,96 +362,7 @@ async function soltarTrasLaReanudacion(
   }
 }
 
-/* --- Lo del navegador: el BFF de la ofimática y la apertura de la bóveda --- */
-
-let limpiezaAlSalirRegistrada = false;
-
-function asegurarLimpiezaAlSalir(): void {
-  if (limpiezaAlSalirRegistrada) return;
-  limpiezaAlSalirRegistrada = true;
-  registerLogoutCleanup(() => closeSharedConsumerPrivateDrives());
-}
-
-/** Cierra las sesiones compartidas de Drive cifrado abiertas en esta página. */
-export const cerrarDriveCifradoCompartido = closeSharedConsumerPrivateDrives;
-
-/**
- * URL de Sytue ID para traer la clave de desbloqueo al puente de esta app, con la
- * clave efímera del puente (`clavePuente: bridgeHandoffKey()`): en Safari permite
- * `entregaSinTeclear` en un solo salto sin volver a teclear la contraseña.
- */
-export function urlDeDesbloqueo(): string {
-  const returnTo = window.location.pathname + window.location.search;
-  return withBase(
-    import.meta.env.BASE_URL ?? '/',
-    rutaDeLogin(returnTo, {
-      desbloquear: true,
-      clavePuente: bridgeHandoffKey(),
-    }),
-  );
-}
-
-/**
- * Abre el Drive de la bóveda (solo si existe y tiene el recibo de la migración).
- * En el navegador reutiliza la sesión compartida de la pestaña (ADR 0095) para que
- * pulsar «Guardar en Drive» o trabajar con PDFs cifrados no vuelva a arrancar el
- * worker `pqc-wasm` ni a reabrir el puente en cada acción; con dobles de prueba
- * (`abrir` o `fuente`) abre una instancia aislada.
- */
-export async function abrirDriveCifrado(options: {
-  actor: string;
-  tenant?: string | undefined;
-  signal?: AbortSignal | undefined;
-  /** Sustituibles en pruebas. */
-  abrir?: (options: PqVaultOpenOptions) => Promise<PqVault>;
-  fuente?: () => PrivateDriveSource;
-  base?: string;
-}): Promise<DriveCifradoAbierto> {
-  const usarCompartido = options.abrir === undefined && options.fuente === undefined;
-  if (usarCompartido) asegurarLimpiezaAlSalir();
-  const drive = usarCompartido
-    ? await openSharedConsumerPrivateDrive({
-        actor: options.actor,
-        tenant: options.tenant,
-        basePath: options.base ?? baseDelBff(),
-        source: fuenteDelNavegador,
-        signal: options.signal,
-      })
-    : await openConsumerPrivateDrive({
-        actor: options.actor,
-        tenant: options.tenant,
-        basePath: options.base ?? baseDelBff(),
-        source: options.fuente ?? fuenteDelNavegador,
-        signal: options.signal,
-        open: options.abrir,
-      });
-  return {
-    repositorio: drive.repository,
-    signal: drive.signal,
-    diario: drive.diario,
-    reanudado: drive.reanudado,
-    cerrar: drive.close,
-  };
-}
-
-/**
- * Lo mismo que `abrirDriveCifrado`, con el repositorio ENTERO: CertiPDF lista los PDF
- * de la bóveda y los baja para firmarlos en el dispositivo (`pdf/dispositivo`).
- */
-export function abrirRepositorioCifrado(options: {
-  actor: string;
-  tenant?: string | undefined;
-  signal?: AbortSignal | undefined;
-}): Promise<ConsumerPrivateDrive> {
-  asegurarLimpiezaAlSalir();
-  return openSharedConsumerPrivateDrive({
-    actor: options.actor,
-    tenant: options.tenant,
-    basePath: baseDelBff(),
-    source: fuenteDelNavegador,
-    signal: options.signal,
-  });
-}
+/* --- Lo del navegador: el BFF de la ofimática --- */
 
 /** Los bytes del documento en `formato`, por el mismo BFF que la descarga. */
 export async function exportarDocumento(id: string, formato: ExportFormat): Promise<Blob> {

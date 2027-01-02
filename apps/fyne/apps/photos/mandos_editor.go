@@ -4,65 +4,24 @@
 package photos
 
 import (
-	"image"
 	"image/color"
 	"slices"
 	"strings"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
-	xdraw "golang.org/x/image/draw"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
-	"git.sytue.eu/sytue/one/apps/nucleo/miniatura"
+	"git.sytue.eu/sytue/one/apps/nucleo/photos/visores"
 )
 
 // # Lo que ayuda a revelar en el panel del editor
 //
-// El histograma, el ajuste automático y los filtros propios. Todo se calcula aquí, también
-// con una foto cifrada.
-
-// ladoMuestra es a cuánto se reduce la foto para contar su luz, y altoHistograma, lo que
-// mide la gráfica.
-const (
-	ladoMuestra    = 256
-	altoHistograma = 64
-)
-
-// muestra es la foto con su geometría y sin color, reducida para contar su luz.
-func (e *estadoEditor) muestra() *image.NRGBA {
-	if e.reducidaDe != e.fuente {
-		w, h := miniatura.Dimensiones(e.fuente.Rect.Dx(), e.fuente.Rect.Dy(), ladoMuestra)
-		e.reducida, e.reducidaDe, e.cuenta = image.NewNRGBA(image.Rect(0, 0, w, h)), e.fuente, nil
-		xdraw.ApproxBiLinear.Scale(e.reducida, e.reducida.Rect, e.fuente, e.fuente.Rect, xdraw.Src, nil)
-	}
-	return e.reducida
-}
-
-// contar es el histograma de lo que enseña el lienzo, o nil si está cerrado. Solo se vuelve
-// a contar cuando cambia lo que se ve.
-func (e *estadoEditor) contar(vista api.Receta) *Histograma {
-	if !e.conHistograma || e.fuente == nil {
-		return nil
-	}
-	m := e.muestra()
-	if e.cuenta == nil || !e.contada.Igual(vista) {
-		h := histograma(colorear(m, vista).Pix)
-		e.cuenta, e.contada = &h, vista
-	}
-	return e.cuenta
-}
-
-func (a *App) alternarHistograma() {
-	if e := a.ed; e != nil {
-		e.conHistograma = !e.conHistograma
-		a.pintarEditor()
-	}
-}
+// El ajuste automático y los filtros propios; el histograma y los demás visores, en
+// panel_visores.go. Todo se calcula aquí, también con una foto cifrada.
 
 // equilibrar es el «Ajuste automático»: exposición y contraste según la luz de la foto SIN
 // color, en un solo cambio. Los demás ajustes no se tocan. Si no hay nada que mejorar, se
@@ -72,7 +31,7 @@ func (a *App) equilibrar() {
 	if e == nil || !e.editable() || e.fuente == nil {
 		return
 	}
-	exposicion, contraste, hay := ajusteAutomatico(histograma(e.muestra().Pix).Barras)
+	exposicion, contraste, hay := ajusteAutomatico(histograma(visores.Contar(enPequenyo(e.fuente, ladoMuestra), nil)).Barras)
 	if !hay {
 		e.equilibrada = true
 		a.pintarEditor()
@@ -170,7 +129,7 @@ func opcionDelEditor(rotulo string, elegida, inerte bool, al func()) *BotonEdito
 // filaFiltros son los de un toque y los propios —el que coincide con los deslizadores sale
 // elegido, y pulsarlo lo quita—, y debajo lo que se hace con ellos y el histograma.
 func filaFiltros(v Vista, d Editor) fyne.CanvasObject {
-	apagado := d.apagado()
+	apagado, t := d.apagado(), d.taller()
 	hijos := make([]fyne.CanvasObject, 0, len(Filtros)+len(d.Propios))
 	anyadir := func(rotulo string, f Filtro) {
 		hijos = append(hijos, opcionDelEditor(rotulo, f.puesto(d.Receta), apagado, func() {
@@ -199,21 +158,16 @@ func filaFiltros(v Vista, d Editor) fyne.CanvasObject {
 		encoger(quitar, ancho)
 		acciones = append(acciones, quitar)
 	}
-	acciones = append(acciones, opcionDelEditor(v.Traduce("editor.histogram"), d.ConHistograma, apagado, d.AlHistograma))
+	acciones = append(acciones, opcionDelEditor(v.Traduce("editor.histogram"), t.luz.abierto, apagado, d.AlHistograma))
 	flujo := ui.Flujo{Hueco: tema.Espacio(1), Ancho: ancho}
 	bloques := []ui.Bloque{
 		{Obj: ParrafoEn(v.Traduce("editor.filters"), tema.TextoSM, ui.Normal, "text", v.Variante), Margen: tema.Espacio(1.5)},
 		{Obj: container.New(flujo, hijos...), Margen: tema.Espacio(1.5)},
 		{Obj: container.New(flujo, acciones...)},
 	}
-	if d.ConHistograma {
-		bloques[2].Margen = tema.Espacio(1.5)
-		bloques = append(bloques, ui.Bloque{Obj: graficaHistograma(v, d.Histograma), Alto: func(float32) float32 { return altoHistograma }, Margen: tema.Espacio(1)})
-		frase := ""
-		if h := d.Histograma; h != nil {
-			frase = v.Traduce("editor.histogramClipped", i18n.Vars{"low": h.Sombras, "high": h.Luces})
-		}
-		bloques = append(bloques, bloqueLargo(ui.NuevoParrafo(frase, tema.TextoXS, ui.Normal, "text-muted", v.Variante), 0))
+	if t.luz.abierto {
+		bloques[2].Margen = tema.Espacio(2)
+		bloques = append(bloques, t.panelDeVisores(v, d)...)
 	}
 	return ui.PilaBloques(bloques...)
 }
@@ -228,28 +182,6 @@ func encoger(b *ui.Boton, cabe float32) {
 	t := ui.Texto(b.Texto, tema.TextoSM, ui.Medio, color.NRGBA{})
 	ui.Truncar(t, b.Texto, tema.TextoSM, ui.Medio, ui.Medir(b.Texto, tema.TextoSM, ui.Medio).Width-sobra)
 	b.Rotulo, b.Texto = b.Texto, t.Text
-}
-
-// graficaHistograma son las 64 barras. Es para la vista: lo que se lee es la frase de debajo.
-func graficaHistograma(v Vista, h *Histograma) fyne.CanvasObject {
-	fondo := canvas.NewRectangle(tema.Color("bg-subtle", v.Variante))
-	fondo.CornerRadius = tema.RadioSM
-	if h == nil {
-		return fondo
-	}
-	// Las puntas no cuentan para la escala: un cielo quemado dejaría lo demás en una raya.
-	tope := max(1, slices.Max(h.Barras[1:barrasHistograma-1]))
-	tinta := tema.Color("text-muted", v.Variante)
-	return container.NewStack(fondo, canvas.NewRaster(func(w, alto int) image.Image {
-		img := image.NewNRGBA(image.Rect(0, 0, w, alto))
-		for x := range w {
-			n := min(tope, h.Barras[min(barrasHistograma-1, x*barrasHistograma/w)])
-			for y := alto - n*alto/tope; y < alto; y++ {
-				img.SetNRGBA(x, y, tinta)
-			}
-		}
-		return img
-	}))
 }
 
 // botonAutomatico es «Ajuste automático» y, si no había nada que mejorar, que ya está bien.

@@ -23,6 +23,7 @@ import (
 // guardan ninguna fila suya: un nombre que aún tiene filas aquí no es un resto, y
 // sus objetos se quedan (en la duda no se borra). Lo que no es un slug, tampoco.
 func TestLaPurgaSinAdmisionBarreLosNombresQueDaSytueID(t *testing.T) {
+	t.Parallel()
 	const (
 		absorbida = "absorbida"
 		conFilas  = "con-filas"

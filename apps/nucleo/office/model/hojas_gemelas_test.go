@@ -46,6 +46,7 @@ func libroDe(hojas ...string) mj {
 // salvo mayúsculas se rechaza (ErrHojaGemela, que es una operación inválida); un nombre
 // distinto pasa. VISTO EN ROJO sin la regla: los dos guardados se aceptaban.
 func TestUnGuardadoNoCreaHojasGemelas(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		que   string
 		antes []string
@@ -78,6 +79,7 @@ func TestUnGuardadoNoCreaHojasGemelas(t *testing.T) {
 // poder guardarse —editar, añadir otra hoja, reordenar, deshacer la gemela—, pero no se
 // le puede hacer una tercera.
 func TestUnLibroConGemelasSeSigueGuardando(t *testing.T) {
+	t.Parallel()
 	for _, ahora := range [][]string{
 		{"Ventas", "VENTAS"},
 		{"Ventas", "VENTAS", "Hoja 3"},
@@ -99,6 +101,7 @@ func TestUnLibroConGemelasSeSigueGuardando(t *testing.T) {
 // lo guardado; sin nada guardado no hay con qué comparar y el contenido se acepta; una
 // restauración puede devolver las gemelas de entonces.
 func TestLasGemelasNoCuestanUnaLecturaEnCadaGuardado(t *testing.T) {
+	t.Parallel()
 	s, p, lecturas := gemelasT(t, "Ventas")
 	if err := s.escribir(libroDe("Ventas", "Resumen"), false, *p); err != nil || *lecturas != 0 {
 		t.Errorf("un guardado sin gemelas da %v y lee el registro %d veces", err, *lecturas)
@@ -123,6 +126,7 @@ func TestLasGemelasNoCuestanUnaLecturaEnCadaGuardado(t *testing.T) {
 // TestLasGemelasEnUnLoteSeComparanConLaAnterior: con dos modelos en un lote, el segundo se
 // compara con el primero (el que acaba de ganar), no con lo guardado.
 func TestLasGemelasEnUnLoteSeComparanConLaAnterior(t *testing.T) {
+	t.Parallel()
 	s, p, _ := gemelasT(t, "Ventas", "VENTAS")
 	op := func(m mj, lam uint64) Op {
 		return Op{Kind: OpSet, Key: claveHoja, Value: valT(t, m), Dot: Dot{Actor: "c", Counter: lam}, Lamport: lam}
@@ -136,6 +140,7 @@ func TestLasGemelasEnUnLoteSeComparanConLaAnterior(t *testing.T) {
 // TestUnLibroProtegidoComparaConSuModelo: con protección el estado ya guarda el modelo
 // vigente y la regla compara con él, sin leer el registro.
 func TestUnLibroProtegidoComparaConSuModelo(t *testing.T) {
+	t.Parallel()
 	s := nuevaSimP(t)
 	protegidaT(t, s, "k", nil)
 	hoja := hojaT("H", mj{"A1": "10", "A2": "20", "B1": "libre"}, mj{"protect": mj{"hasPassword": true}, "styles": mj{"B1": mj{"locked": false}}})
@@ -157,6 +162,7 @@ func TestUnLibroProtegidoComparaConSuModelo(t *testing.T) {
 // «Ventas (2)» ya está— y sus nombres definidos van con ella. VISTO EN ROJO sin la
 // reparación: «Ventas,VENTAS,Ventas (2)».
 func TestElImportadorReparaLasHojasGemelas(t *testing.T) {
+	t.Parallel()
 	m := &sheetModel{
 		Sheets: []sheetData{
 			{Name: "Ventas", Cells: map[string]string{"A1": "1"}},

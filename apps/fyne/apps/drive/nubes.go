@@ -119,7 +119,7 @@ func (q *VistaNube) cabecera(v tema.Variante) fyne.CanvasObject {
 func (q *VistaNube) cuerpo(v tema.Variante) fyne.CanvasObject {
 	switch q.Fase {
 	case Cargando:
-		return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), container.NewVScroll(esqueletoFilas(q.t("team.loading"), canalonLista(q.Ventana))))
+		return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja, v)), container.NewVScroll(esqueletoFilas(q.t("team.loading"), canalonLista(q.Ventana))))
 	case Vacia:
 		x := ui.NuevoVacio(q.t("team.folder.emptyTitle"), "")
 		x.Ilustracion = ilustracion(iconos.VacioDrive, v)
@@ -145,10 +145,9 @@ func (q *VistaNube) cuerpo(v tema.Variante) fyne.CanvasObject {
 	if q.desplazable == nil {
 		q.desplazable = container.NewVScroll(contenido)
 	} else {
-		q.desplazable.Content = contenido
-		q.desplazable.Refresh()
+		ui.Reponer(q.desplazable, contenido)
 	}
-	return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), q.desplazable)
+	return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja, v)), q.desplazable)
 }
 
 // fila es un elemento: la carpeta en `primary-text` entra, el fichero en `text-muted`

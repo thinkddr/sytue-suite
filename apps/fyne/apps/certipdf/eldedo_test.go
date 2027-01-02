@@ -75,7 +75,7 @@ func TestTodoSeAciertaConElDedo(t *testing.T) {
 		t.Errorf("en los paneles se han mirado %d", enPaneles)
 	}
 	if mirar("la contraseña", nuevoFormularioClave(p.t, "", func(string) {})) == 0 ||
-		mirar("una franja", selectorDeFranja("", []string{"1×"}, 0, nil)) == 0 ||
+		mirar("una franja", ui.NuevoSelectorDeFranja("", []string{"1×"}, 0, nil)) == 0 ||
 		mirar("el certificado", nuevoPideCertificado().clave) == 0 ||
 		mirar("la escala", p.barra.campoDeEscala()) == 0 {
 		t.Error("no se ha mirado alguno")

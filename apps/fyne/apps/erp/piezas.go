@@ -614,6 +614,18 @@ func (l *lienzo) objeto(alto float32) (fyne.CanvasObject, float32) {
 	return container.New(l, objs...), alto
 }
 
+// pistaDebajo es el `title` de la web en un botón de una cabecera: la pista de la suite,
+// debajo, que encima se saldría de la página. conTitulo, lo mismo como pieza de un lienzo.
+func pistaDebajo(texto string, b fyne.CanvasObject) *ui.Pista {
+	t := ui.NuevaPista(texto, b)
+	t.Abajo = true
+	return t
+}
+
+func conTitulo(texto string, b *ui.Boton) pieza {
+	return piezaDe(pistaDebajo(texto, b), b.MinSize())
+}
+
 func (l *lienzo) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSize(0, l.alto) }
 
 func (l *lienzo) Layout([]fyne.CanvasObject, fyne.Size) {

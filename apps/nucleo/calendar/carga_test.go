@@ -28,7 +28,7 @@ import (
 // una agenda de trabajo llena: 20.000 eventos en
 // cinco calendarios, uno de cada veinte una serie semanal y uno de cada cuatro con
 // recordatorio, escritos con el repositorio de la edición conectada como lo abre
-// `cmd-local/calendar` (sus tres opciones) sobre el puerto real en disco. Se mide la
+// `local/apps/calendar` (sus tres opciones) sobre el puerto real en disco. Se mide la
 // apertura en frío en un proceso nuevo (preparar el motor y la primera pantalla: los
 // calendarios y la semana de cada uno, a la vez, como `calendario.App`), su memoria,
 // pasar a otra semana, guardar un evento y buscar. Los umbrales son la propuesta de
@@ -81,7 +81,7 @@ func TestCargaCalendario(t *testing.T) {
 }
 
 // TestCargaAlmanaque mide la misma carga en el almanaque SQLite (`local/almanaque`, el
-// plan B de §5.6), como la abre hoy `cmd-local/calendar`. Primero se pasa a él el
+// plan B de §5.6), como la abre hoy `local/apps/calendar`. Primero se pasa a él el
 // almacén de TestCargaCalendario, que es lo que espera la persona la primera vez que
 // abre Calendar (con la barra de avance), y eso también se mide, en disco y desde una
 // copia nueva cada vez; después, lo mismo que en el almacén.
@@ -218,7 +218,7 @@ func semana(ctx context.Context, repo *calendar.Repository, cals []api.Calendar,
 	return todas, primero
 }
 
-// abrirCalendarioMidiendo es lo que hace `cmd-local/calendar` al arrancar, cronometrado:
+// abrirCalendarioMidiendo es lo que hace `local/apps/calendar` al arrancar, cronometrado:
 // el almacén, el repositorio y su catálogo, y la primera pantalla.
 func abrirCalendarioMidiendo(dir string, r *cargaprueba.Reloj) (func(), error) {
 	ctx := context.Background()
@@ -242,7 +242,7 @@ func abrirCalendarioMidiendo(dir string, r *cargaprueba.Reloj) (func(), error) {
 	return primeraPantalla(r, repo, func() { repo.Close(); rec.Cerrar() })
 }
 
-// abrirAlmanaqueMidiendo es lo que hace hoy `cmd-local/calendar` al arrancar con el
+// abrirAlmanaqueMidiendo es lo que hace hoy `local/apps/calendar` al arrancar con el
 // almanaque ya migrado, cronometrado: abrirlo con su repositorio y la primera pantalla.
 func abrirAlmanaqueMidiendo(dir string, r *cargaprueba.Reloj) (func(), error) {
 	var repo *calendar.Repository
@@ -279,7 +279,7 @@ func primeraPantalla(r *cargaprueba.Reloj, repo *calendar.Repository, cerrar fun
 	return cerrar, nil
 }
 
-// repositorioDeCarga es el repositorio como lo monta `cmd-local/calendar`
+// repositorioDeCarga es el repositorio como lo monta `local/apps/calendar`
 // (nuevoRepositorio), con sus tres opciones.
 func repositorioDeCarga(cfg calendar.Config) (*calendar.Repository, error) {
 	repo, err := calendar.New(cfg)

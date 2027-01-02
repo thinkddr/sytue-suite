@@ -8,6 +8,10 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const fr: AppCatalog<typeof en> = {
+  'notebook.review': 'Revue du carnet',
+  'notebook.titles': 'Titres en double',
+  'notebook.bodies': 'Texte en double',
+  'notebook.untagged': 'Sans étiquette',
   'tasks.title': 'Tâches',
   'tasks.cancelled': 'Annulées',
   'tasks.empty.open': 'Aucune tâche en attente',
@@ -146,7 +150,7 @@ export const fr: AppCatalog<typeof en> = {
 
   'layout.label': 'Disposition',
   'layout.tree': 'Arborescence',
-  'layout.tree.hint': 'Les notes en arbre à gauche, la note à droite. La vue par défaut.',
+  'layout.tree.hint': 'Les notes en arbre à gauche, la note à droite.',
   'tree.rename': 'Renommer',
   'tree.newInside': 'Nouvelle note à l’intérieur',
   'tree.unnest': 'Sortir de sa note parente',

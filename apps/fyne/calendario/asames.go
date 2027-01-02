@@ -46,8 +46,8 @@ const (
 	// últimos milisegundos del gesto.
 	VentanaVelocidad = 100 * time.Millisecond
 	// EstironMax es `ESTIRON_MAX`: lo más que estira la hoja por debajo del mes. Tirar
-	// del asa hacia abajo con la rejilla entera no refresca nunca (eso es de la lista):
-	// la hoja cede con resistencia y al soltar vuelve.
+	// del asa hacia abajo con la rejilla entera no lleva a ninguna vista: la hoja cede con
+	// resistencia y al soltar vuelve.
 	EstironMax float32 = 48
 )
 
@@ -167,16 +167,18 @@ func PosicionTrasPaso(p PosicionAsa, paso int) PosicionAsa {
 	return PosicionAsa(min(max(int(p)+paso, int(PosMes)), int(PosAgenda)))
 }
 
-// PosicionDeVista es `posicionDeVista`; el día y los varios días no tienen asa (false).
+// PosicionDeVista es `posicionDeVista`; los varios días no tienen asa (false). El DÍA es la
+// hoja plegada a la semana, como la semana: cambia lo de debajo, sus horas en vez de su
+// lista.
 func PosicionDeVista(v Vista) (PosicionAsa, bool) {
 	switch v {
 	case VistaMes:
 		return PosMes, true
-	case VistaSemana:
+	case VistaSemana, VistaDia:
 		return PosSemana, true
 	case VistaAgenda:
 		return PosAgenda, true
-	case VistaDias, VistaDia:
+	case VistaDias:
 	}
 	return PosMes, false
 }

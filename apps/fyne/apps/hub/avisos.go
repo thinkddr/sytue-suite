@@ -205,7 +205,7 @@ const (
 )
 
 // Silenciado es el `silenciado` de la web: solo cuenta la regla del ORIGEN entero (sin
-// `kind`). Las de un tipo concreto las pone quien las pone, no esta pantalla.
+// `kind`). Las de un tipo las mira TipoSilenciado.
 func Silenciado(reglas []api.HubNotificationPref, origen string) bool {
 	for _, p := range reglas {
 		if p.Source == origen && p.Kind == "" && p.Muted {
@@ -304,10 +304,35 @@ type Avisos struct {
 	AlDesmarcar         func(api.HubNotification)
 	AlSilenciarComoEste func(api.HubNotification)
 	AlSilenciar         func(origen string, silenciar bool)
-	AlReintentar        func()
+	// AlSilenciarFila calla una parte de un origen («Por tipo»), y tiposAbiertos son los
+	// orígenes que la tienen desplegada. Cerrada de entrada: lo normal es callar entero.
+	AlSilenciarFila func(origen string, fila FilaDeTipos, silenciar bool)
+	tiposAbiertos   map[string]bool
+	AlReintentar    func()
+	r               *avisosRenderer
 }
 
-var _ fyne.Widget = (*Avisos)(nil)
+var (
+	_ fyne.Widget       = (*Avisos)(nil)
+	_ ui.ConHijosGestos = (*Avisos)(nil)
+)
+
+// HijosGestos expone las filas de avisos y controles encima al árbitro de gestos móviles.
+func (a *Avisos) HijosGestos() []fyne.CanvasObject {
+	if a.r == nil {
+		return nil
+	}
+	return a.r.objetos
+}
+
+// empezarElegir entra en el modo selección con este aviso ya marcado (pulsación larga).
+func (a *Avisos) empezarElegir(n api.HubNotification) {
+	if a.Eligiendo {
+		return
+	}
+	a.Eligiendo, a.Lote = true, nil
+	a.elegir(true, n)
+}
 
 // NuevaAvisos crea la pantalla.
 func NuevaAvisos(t *i18n.Translator) *Avisos {
@@ -374,6 +399,7 @@ func (a *Avisos) CreateRenderer() fyne.WidgetRenderer {
 		a:            a,
 		fondo:        ui.NuevoFondoSuite(tema.De(fyne.CurrentApp().Settings().ThemeVariant())),
 		conmutadores: map[string]*ui.Conmutador{},
+		tipos:        map[string]*tiposDeOrigen{},
 
 		enlacesPliegue: map[string]*ui.Enlace{},
 	}
@@ -390,6 +416,9 @@ func (a *Avisos) CreateRenderer() fyne.WidgetRenderer {
 			}
 		})
 		r.conmutadores[clave] = c
+		if ts := a.nuevosTipos(clave, nombre); ts != nil {
+			r.tipos[clave] = ts
+		}
 	}
 	nombreFijo := OrigenFijo
 	if p, ok := ProductoDe(OrigenFijo); ok {
@@ -409,6 +438,7 @@ func (a *Avisos) CreateRenderer() fyne.WidgetRenderer {
 		a.Eligiendo, a.Elegidos, a.Lote = !a.Eligiendo, nil, nil
 		a.Refresh()
 	}).Con(ui.Secundario, ui.TallaMD)
+	a.r = r
 	a.alDesplazar = r.pegarLote
 	r.rehacer()
 	return r
@@ -458,6 +488,7 @@ type avisosRenderer struct {
 	tituloReglas *canvas.Text
 	textoReglas  *ui.Parrafo
 	conmutadores map[string]*ui.Conmutador
+	tipos        map[string]*tiposDeOrigen // «Por tipo» de cada origen (avisos_tipos.go)
 	// Lo de las reglas que cambia con su carga: los grupos visibles con su leyenda, los
 	// fantasmas (dos por origen) mientras cargan, el aviso con «Reintentar» si fallan y
 	// el texto de la fila cuyo guardado falló.
@@ -669,6 +700,7 @@ func (r *avisosRenderer) filaDe(n api.HubNotification, ancho float32) *FilaAviso
 	f.Conocido, f.Marca = ok, p.Marca
 	f.SinLeer, f.Enlace, f.Ancho = !n.Read, n.URL != "", ancho
 	f.RotuloPunto = a.T.T("inbox.unreadDot", nil)
+	f.AlMantener = func() { a.empezarElegir(n) }
 	return f
 }
 
@@ -751,6 +783,7 @@ func (r *avisosRenderer) recomponer() {
 			if p := r.fallosFila[o]; p != nil {
 				r.objetos = append(r.objetos, p)
 			}
+			r.objetos = append(r.objetos, r.objetosDeTipos(o)...)
 		}
 	}
 	if r.conFijo() {
@@ -839,6 +872,7 @@ func (r *avisosRenderer) rehacerReglas(v tema.Variante) {
 				}
 				r.fallosFila[o] = ui.NuevoParrafo(t.T("inbox.prefsSaveError", nil), tema.TextoXS, ui.Normal, "danger-text", v)
 			}
+			r.rehacerTipos(o, v)
 		}
 	}
 	if r.cargaReglas != nil {
@@ -1188,7 +1222,7 @@ func (r *avisosRenderer) reglas(x, y, ancho float32, mover bool) float32 {
 }
 
 // celdaRegla coloca el interruptor de un origen (o su fantasma) con, debajo, el texto
-// de su guardado fallido, y devuelve lo que ocupa.
+// de su guardado fallido y su «Por tipo», y devuelve lo que ocupa.
 func (r *avisosRenderer) celdaRegla(o string, x, y, ancho float32, mover bool) float32 {
 	if f, ok := r.fantasmas[o]; ok {
 		if mover {
@@ -1215,7 +1249,7 @@ func (r *avisosRenderer) celdaRegla(o string, x, y, ancho float32, mover bool) f
 		}
 		alto += SangriaFalloRegla + h
 	}
-	return alto
+	return alto + r.colocarTipos(o, x, y+alto, ancho, mover)
 }
 
 // ---- La fila de aviso ----
@@ -1241,6 +1275,8 @@ type FilaAviso struct {
 	ConMenu bool
 	// Elegible es una fila con su casilla al lado, que es la que toma el foco.
 	Elegible bool
+	// AlMantener entra en selección múltiple con este aviso marcado (pulsación larga).
+	AlMantener func()
 	// Ancho es el de la lista, que es el que decide en cuántas líneas cae el texto.
 	Ancho float32
 }
@@ -1254,7 +1290,23 @@ func (f *FilaAviso) Enable() {}
 // Disable no hace nada (ver Enable).
 func (f *FilaAviso) Disable() {}
 
-var _ fyne.Widget = (*FilaAviso)(nil)
+// TappedSecondary inicia la selección múltiple con este aviso marcado.
+func (f *FilaAviso) TappedSecondary(*fyne.PointEvent) {
+	if f.AlMantener != nil && !f.Elegible {
+		f.AlMantener()
+	}
+}
+
+// MantenerDisponible dice al filtro móvil si mantener pulsado el aviso inicia selección.
+func (f *FilaAviso) MantenerDisponible() bool {
+	return f.AlMantener != nil && !f.Elegible
+}
+
+var (
+	_ fyne.Widget            = (*FilaAviso)(nil)
+	_ fyne.SecondaryTappable = (*FilaAviso)(nil)
+	_ ui.MantenerDisponible  = (*FilaAviso)(nil)
+)
 
 // NuevaFilaAviso crea la fila.
 func NuevaFilaAviso(titulo, cuerpo, meta string, alPulsar func()) *FilaAviso {

@@ -13,6 +13,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/apps/photos"
 	"git.sytue.eu/sytue/one/apps/fyne/cifrado"
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
+	"git.sytue.eu/sytue/one/apps/fyne/subida"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
@@ -20,6 +21,8 @@ import (
 	privateDrive "git.sytue.eu/sytue/one/apps/nucleo/drive"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/subir"
 	privatePhotos "git.sytue.eu/sytue/one/apps/nucleo/photos"
 	"git.sytue.eu/sytue/one/apps/nucleo/sistema"
 )
@@ -38,6 +41,20 @@ type almacenPhotos struct {
 	// galeriaCifrada, solo por la API: el Drive de la bóveda para la galería cifrada
 	// (photos.App.GaleriaCifrada).
 	galeriaCifrada func(context.Context, bool) (*api.Drive, error)
+	// alFrente dice si Photos es la sección que se ve; nil, siempre.
+	alFrente func() bool
+	// alCambiarCopia avisa al bucle residente (si lo hay) de cambios en la copia.
+	alCambiarCopia func(photos.AjustesCopia)
+}
+
+// asistente es Sytue AI para describir fotos; nil, no se ofrece. Con repositorio todas son
+// privadas y la ficha no lo dice foto a foto: describirlas las sacaría del cifrado sin su
+// aviso (ADR 0098).
+func (a almacenPhotos) asistente(base string) api.Asistente {
+	if a.repository != nil {
+		return nil
+	}
+	return api.NewIA(base, a.cuenta.HTTP(), nil)
 }
 
 func newPhotosPresenter(application fyne.App, window fyne.Window, suite *sesion.Suite, translate *i18n.Translator, almacen almacenPhotos) (*photosPresenter, error) {
@@ -58,8 +75,10 @@ func newPhotosPresenter(application fyne.App, window fyne.Window, suite *sesion.
 	presenter := photos.Nueva(client, view, window)
 	presenter.Drive = drive
 	presenter.Almacen = suite.PorPersona()
+	presenter.RutaPinceles = func() (string, error) { return photos.RutaPinceles(suite.PorPersona().Persona()) }
 	presenter.DriveDeSubida = almacen.driveDeSubida
 	presenter.GaleriaCifrada = almacen.galeriaCifrada
+	presenter.IA = almacen.asistente(suite.URL("ai"))
 	presenter.ClaveEnDispositivo = func() bool { return claveEnDispositivo(suite.Sesion) }
 	resources := almacen.cuenta
 	presenter.Directorio = api.NewDirectorio(suite.URL("id"), resources.HTTP(), nil)
@@ -92,18 +111,60 @@ func newPhotosPresenter(application fyne.App, window fyne.Window, suite *sesion.
 	if ruta, err := photos.RutaRegistroCopia(); err == nil {
 		presenter.Copia = photos.CopiaDe(presenter.Galeria, ruta)
 	}
-	presenter.FondoDisponible = runtime.GOOS == "android" || runtime.GOOS == "ios"
+	presenter.FondoDisponible = suite.TareaEnFondoDisponible()
 	switch runtime.GOOS {
 	case "darwin":
 		presenter.DestinoGaleria = photos.GaleriaFotos
 	case "windows", "linux":
 		presenter.DestinoGaleria = photos.GaleriaImagenes
 	}
-	presenter.AlCambiarCopia = func(aj photos.AjustesCopia) { suite.ProgramarTareaEnFondo(aj.Activa, aj.ConDatos) }
+	presenter.AlCambiarCopia = func(aj photos.AjustesCopia) {
+		suite.ProgramarTareaEnFondo(aj.Activa, aj.ConDatos)
+		if almacen.alCambiarCopia != nil {
+			almacen.alCambiarCopia(aj)
+		}
+	}
 	presenter.SeguirEnFondo = sistema.SeguirEnFondo
+	presenter.PausaEnFondo = runtime.GOOS == "ios"
 	presenter.CambiarSesion(almacen.identity.Issuer + "\x00" + almacen.identity.Subject + "\x00" + almacen.identity.Organization)
 	presenter.Arrancar()
+	// Lo que se guardó en este equipo sin cuenta, para quien quiera tenerlo también en ella.
+	subida.Ofrecer(subida.Oferta{
+		App: application, Ventana: window, Idioma: translate.Locale(), Producto: "photos", Vida: resources.Context(), Alcance: resources.PrivateStorageScope(),
+		AlFrente: almacen.alFrente,
+		Abrir: func(ctx context.Context, e *espacio.Espacio) (*subir.Lote, error) {
+			return subir.Fotos(ctx, e, client, presenter.DestinoDelEquipo())
+		},
+		AlCopiar: presenter.RecargarGaleria,
+	})
 	return &photosPresenter{app: presenter, client: client, repository: almacen.repository, resources: resources}, nil
+}
+
+// newPublicPhotosPresenter monta un presentador de solo enlaces públicos (/p/<token>,
+// D5) sin sesión ni acceso a la galería ni al Drive privados de la cuenta.
+func newPublicPhotosPresenter(application fyne.App, window fyne.Window, suite *sesion.Suite, translate *i18n.Translator) *photosPresenter {
+	client := api.NewPhotos(suite.URL("photos"), nil, nil)
+	thumbnails, large := photos.NuevaFototeca(), photos.NuevaFototeca()
+	large.Variante = photos.VarianteGrande
+	view := photos.Vista{T: translate, Teca: thumbnails, TecaGrande: large, Ventana: anchoInicial, Variante: tema.De(application.Settings().ThemeVariant())}
+	presenter := photos.Nueva(client, view, window)
+	presenter.AlEntrar = func() { go func() { _ = suite.Entrar(context.Background()) }() }
+	presenter.AbrirWeb = func(target string) { _ = api.AbrirFuera(application, target) }
+	presenter.WebDe = func(path string) string { return api.AppURL(suite.Apex(), "photos", "", path) }
+	presenter.NoEncontrado = suite.NoEncontrado
+	presenter.Guardar = func(name string, raw []byte) (string, error) {
+		if runtime.GOOS == "ios" || runtime.GOOS == "android" {
+			if err := guardarEnGaleria(presenter, name, raw); !errors.Is(err, carrete.ErrNoDisponible) {
+				return "", err
+			}
+		}
+		directory, err := ficheros.Carpeta()
+		if err != nil {
+			return "", err
+		}
+		return ficheros.Guardar(directory, name, bytes.NewReader(raw))
+	}
+	return &photosPresenter{app: presenter, client: client}
 }
 
 // clientesPhotos son los clientes de Photos y de Drive de la galería. Con
@@ -141,7 +202,24 @@ func clientesPhotos(photosURL, driveURL string, escrituras *http.Client, almacen
 
 func (h *photosStorage) OpenDriveFile(ctx context.Context, opening api.Apertura) error {
 	current := h.presenter.Load()
-	if current == nil {
+	if (current == nil || current.resources == nil) && h.suite != nil && h.suite.Estado().Dentro() {
+		h.montadoMu.Lock()
+		ch, cerrada := h.montadoCh, h.cerradoCh
+		h.montadoMu.Unlock()
+		if current = h.presenter.Load(); current == nil || current.resources == nil {
+			if ch != nil {
+				select {
+				case <-ch:
+					current = h.presenter.Load()
+				case <-cerrada:
+					return context.Canceled
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			}
+		}
+	}
+	if current == nil || current.resources == nil {
 		return privatePhotos.ErrNotReady
 	}
 	if err := current.resources.Check(ctx); err != nil {

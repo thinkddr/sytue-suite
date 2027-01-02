@@ -1,0 +1,18 @@
+Titkosított csatornák, üzenetek és csapat-videohívások egy helyen.
+
+• Végpontok között titkosított csatornák, közvetlen üzenetek és szervezetek közötti csevegések.
+• Minden csatornába beépített videohívások és hangüzenetek.
+• Említések, emlékeztetők, mentett válaszok és egységes értesítések a csomagban.
+• Nyilvános és privát csatornák kategóriákban, közvetlen üzenetek, csoportok és szervezetek közötti beszélgetések globális @felhasználónévvel.
+• Végpontok között titkosított üzenetküldés eszközökön a Matrixon keresztül, automatikus feloldással a Sytue ID-val, kulcs-helyreállítással és offline olvasással újracsatlakozáskor.
+• Szálak, reakciók, idézetek, említések, kitűzések, mentett üzenetek, mentett válaszok, piszkozatok, emlékeztetők, többszörös kijelölés és törlés visszavonása.
+• Formázás „Aa” sávval és billentyűparancsokkal: félkövér, dőlt, kód, idézetek, listák, #csatorna hivatkozások és URL-ek.
+• Mellékletek, nagyítható képek, GIF-ek és egyéni emojik; fájlok megosztása a Drive-ból vagy titkosított mellékletek mentése közvetlenül a Drive-ba.
+• Ütemezett megbeszélések, meghívási hivatkozások és külső kapcsolatok (beleértve a Google Meet hivatkozásokat).
+• Botok, webhookok és integrációk más eszközökkel.
+• Személykártyák (állapot, e-mail, helyi idő, üzenet, hívás), jelenlét, egyéni állapot, csatornánkénti értesítések, rejtett előnézetek és eszközönkénti hangbeállítások.
+• Csak olvasatlan csatornák szűrője, külön Említések nézet és dátumra ugrás.
+• Valós idő WebSocketen, gyors újracsatlakozással és elveszett üzenetek nélkül.
+• Teljes értékű natív asztali és mobilalkalmazások rendszerértesítésekkel.
+
+Titkosítás átvitel közben (TLS 1.3). A Sytue infrastruktúrája az EU-ban található. A külső szolgáltatások helye a szolgáltatójuktól függ.

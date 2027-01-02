@@ -25,6 +25,7 @@ func e2eFenceBlocked(err error) bool {
 // These are database-fence tests, not fake signature acceptance. Runtime routes
 // additionally require the shared root-pinned resource VerifiedAccess/Publication.
 func TestOfficeEncryptedResourceDurableHoldAndAtomicReceipt(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	ctx := tenantCtx("acme")
 	hash := strings.Repeat("a", 64)
@@ -151,6 +152,7 @@ func TestOfficeEncryptedResourceDurableHoldAndAtomicReceipt(t *testing.T) {
 }
 
 func TestOfficeEncryptedResourceRejectsPlaintextAndMissingCipherFields(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	ctx := tenantCtx("acme")
 	for _, raw := range []string{`{}`, `{"body":"secret"}`, `{"algorithm":"m.megolm.v1.aes-sha2","session_id":"s"}`, `{"algorithm":"m.megolm.v1.aes-sha2","ciphertext":"x","session_id":"s","msgtype":"m.text"}`} {

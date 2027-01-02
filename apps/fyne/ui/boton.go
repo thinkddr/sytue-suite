@@ -80,7 +80,7 @@ func pesoRotulo(t Talla) Peso {
 	return PesoRotulo
 }
 
-// radioTalla es el `rounded-control` de Button.tsx —4 px en las dos formas—,
+// radioTalla es el `rounded-control` de Button.tsx —4 px—,
 // o el `rounded-sm` de la talla de texto, que también mide 4 px.
 func radioTalla(t Talla) float32 {
 	if medidas[t].deTexto {
@@ -284,7 +284,7 @@ type Boton struct {
 	Grupo Grupo
 	// Sobre es el token de lo que hay DETRÁS del botón, que es contra lo que se compone
 	// al apagarse (`disabled:opacity-50`, ver atenuar). Vacío es `surface`; en la hoja va
-	// `FondoHoja()` y en el pie y el cuerpo de un diálogo lo pone el propio Dialogo.
+	// `FondoHoja` y en el pie y el cuerpo de un diálogo lo pone el propio Dialogo.
 	Sobre string
 	// Rotulo es el `aria-label`: el nombre accesible. Como en el navegador, MANDA sobre
 	// el texto escrito («Copiar» se anuncia «Copiar la dirección para Slack»); vacío, se
@@ -307,14 +307,23 @@ type Boton struct {
 	AlMover func(delta int, extremo bool)
 	// AlEscapar es Escape con el foco dentro de la barra. Sin él, Escape no es suyo.
 	AlEscapar func()
+	// SubeTeclas deja que las teclas y letras que el botón no usa lleguen a la ventana, como
+	// en Eleccion. Ver [DejarSubirTeclas].
+	SubeTeclas bool
 	// AlEnfocar se llama al ganar el foco. Lo pone quien lo contiene cuando tiene que
 	// enseñarlo —la TiraDeslizable lo desplaza a la vista, como hace el navegador al
 	// enfocar un botón que se sale de un `overflow-x-auto`—.
 	AlEnfocar   func()
 	mostrarFoco func()
 
+	// Ayuda es el `title` de la web: la pista que sale al pasar el puntero o al enfocarlo,
+	// para lo que el rótulo no dice, como su atajo. Vacía, ninguna; la que lo envuelva con
+	// [NuevaPista] manda sobre ella.
+	Ayuda string
+
 	encima, pulsado, enfocado bool
 	pista                     *Pista // la ayuda que lo envuelve, para abrirla con el teclado
+	propia                    *Pista // la de Ayuda, en una caja de lado cero dentro del botón
 	// fueraDelRecorrido aparta el botón del TABULADOR sin deshabilitarlo: es el
 	// `tabindex="-1"` del «roving tabindex». Ver EnElRecorrido.
 	fueraDelRecorrido bool
@@ -348,6 +357,7 @@ func (b *Boton) aroVisible() bool { return b.enfocado && !b.sinAro }
 func (b *Boton) teclear() {
 	if b.sinAro {
 		b.sinAro = false
+		b.ayudar()
 		b.pista.alFoco(true)
 		b.Refresh()
 	}
@@ -567,18 +577,77 @@ func (b *Boton) glifos() int {
 // si los hay, los glifos —que son `canvas.Raster`, no imágenes escaladas (ver el
 // comentario de `iconos/pintar.go`).
 func (b *Boton) CreateRenderer() fyne.WidgetRenderer {
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	r := &botonRenderer{b: b}
+	r.montar(tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
+	return r
+}
+
+// piezasBoton es lo que decide de qué piezas está hecho el botón, y sitioBoton lo que las
+// mueve sin cambiarle la caja. Fyne solo llama a Layout si cambia el tamaño: lo que se toca
+// en un botón ya montado —el icono, la variante, «Guardar» que pasa a «Guardado»— lo ve
+// Refresh comparando con lo de la última vez.
+type piezasBoton struct {
+	variante              Variante
+	talla                 Talla
+	icono                 iconos.Icono
+	glifo                 *iconos.Dibujo
+	detras, solo          bool
+	tam                   float32
+	atenuado, destructivo bool
+	ayuda                 *Pista
+}
+
+type sitioBoton struct {
+	texto              string
+	cargando, alInicio bool
+	hueco, margen      float32
+}
+
+func (b *Boton) piezas() piezasBoton {
+	return piezasBoton{
+		b.Variante, b.Talla, b.Icono, b.Glifo, b.IconoDetras != iconos.Ninguno, b.SoloIcono, b.TamIcono,
+		b.Atenuado, b.Destructivo, b.propia,
+	}
+}
+
+func (b *Boton) sitio() sitioBoton {
+	return sitioBoton{b.Texto, b.Cargando, b.AlInicio, b.Hueco, b.MargenIcono}
+}
+
+type botonRenderer struct {
+	b               *Boton
+	aro             *Aro
+	caja            *Caja
+	texto           *canvas.Text
+	delante, detras *iconos.Dibujo
+	// iconoDetras es el dibujo que pinta `detras`, para saber si `IconoDetras` ha cambiado.
+	iconoDetras iconos.Icono
+	// tenirDelante es falso cuando el glifo lo trae la app con su propio color: un
+	// `Glifo` puesto a mano no se repinta con la tinta del rótulo.
+	tenirDelante bool
+	// rueda se monta la primera vez que el botón carga, y ya no se tira: ver
+	// `montarRueda`.
+	rueda *Rueda
+	// piezas y sitio son con lo que se montó y se colocó: ver piezasBoton.
+	piezas piezasBoton
+	sitio  sitioBoton
+	// ultimo es lo último que se colocó, para recolocar cuando aparece la rueda.
+	ultimo  fyne.Size
+	objetos []fyne.CanvasObject
+}
+
+// montar hace las piezas del botón con lo que lleva ahora.
+func (r *botonRenderer) montar(v tema.Variante) {
+	b := r.b
+	r.piezas = b.piezas()
 	relleno, colTexto, borde := b.colores(v)
 	m := medidas[b.Talla]
-	r := &botonRenderer{
-		b:     b,
-		aro:   NuevoAroCon(b.tokenAro(), radioTalla(b.Talla), ConHueco, v),
-		caja:  NuevaCaja(b.pintura(relleno, v), b.pintura(borde, v), radioTalla(b.Talla)),
-		texto: Texto(b.Texto, m.texto, pesoRotulo(b.Talla), b.pintura(colTexto, v)),
-	}
+	r.aro = NuevoAroCon(b.tokenAro(), radioTalla(b.Talla), ConHueco, v)
+	r.caja = NuevaCaja(b.pintura(relleno, v), b.pintura(borde, v), radioTalla(b.Talla))
+	r.texto = Texto(b.Texto, m.texto, pesoRotulo(b.Talla), b.pintura(colTexto, v))
+	r.delante, r.detras = nil, nil
 	if b.Variante == Fantasma {
-		// ponytail: el fantasma no tiene caja en reposo y su aro va abierto (punto 3 de
-		// `Aro`); si la variante cambia DESPUÉS de montarlo, el aro se queda como nació.
+		// El fantasma no tiene caja en reposo y su aro va abierto (punto 3 de `Aro`).
 		r.aro.Abierto()
 	}
 	r.objetos = append(r.aro.Objetos(), r.caja.Objetos()...)
@@ -598,14 +667,14 @@ func (b *Boton) CreateRenderer() fyne.WidgetRenderer {
 	// web. Se dice aquí y no se deja al color porque un botón inerte lleva la tinta
 	// MEZCLADA con la superficie (`atenuar`), que ya no es reconocible como `on-primary`.
 	//
-	// ponytail: se fija al montar, como el aro del fantasma; si la variante cambia
-	// después entre rellena y fantasma, el acento se queda como nació.
-	//
 	// El secundario ya no es de color: con `text-text` sobre la superficie, la web no le
 	// pone el relleno del glifo en `currentColor` y conserva el acento, como el fantasma.
 	sobreRelleno := b.Variante == Primario || b.Variante == Peligro
 	if r.delante != nil && sobreRelleno {
 		r.delante.AcentoTinta()
+	}
+	if r.rueda != nil {
+		r.objetos = append(r.objetos, r.rueda) // ya ha cargado antes: no se tira
 	}
 	r.montarRueda(tinta)
 	// Con `iconOnly` el rótulo no se pinta, pero el texto sigue en el árbol como
@@ -619,9 +688,12 @@ func (b *Boton) CreateRenderer() fyne.WidgetRenderer {
 		if sobreRelleno {
 			r.detras.AcentoTinta()
 		}
+		r.detras.Ver(!b.Cargando)
 		r.objetos = append(r.objetos, r.detras.Objeto())
 	}
-	return r
+	if b.propia != nil {
+		r.objetos = append(r.objetos, b.propia)
+	}
 }
 
 // atenuar es `disabled:opacity-50`, y devuelve un color OPACO ya mezclado con `fondo`,
@@ -707,7 +779,7 @@ func FondoDe(sobre string, v tema.Variante) color.NRGBA {
 // de fuera. Una caja hueca y un desplazamiento sí dejan ver lo de fuera, y en esos entra.
 //
 // Es para quien sabe sobre qué va una tira entera de controles: el pie y el cuerpo de un
-// diálogo (`panel-surface`) o la barra de una lista apoyada en la hoja (`FondoHoja()`).
+// diálogo (`panel-surface`) o la barra de una lista apoyada en la hoja (`FondoHoja`).
 func PonerSobre(o fyne.CanvasObject, sobre string) {
 	poner := func(campo *string) bool {
 		if *campo != "" {
@@ -797,6 +869,7 @@ func (b *Boton) MouseIn(*desktop.MouseEvent) {
 		return
 	}
 	b.encima = true
+	b.ayudar()
 	b.pista.alPuntero(true)
 	b.Refresh()
 }
@@ -833,25 +906,6 @@ func (b *Boton) pulsacionDePuntero(pulsado bool) {
 }
 
 func (b *Boton) pulsacionDisponible() bool { return !b.inerte() }
-
-type botonRenderer struct {
-	b               *Boton
-	aro             *Aro
-	caja            *Caja
-	texto           *canvas.Text
-	delante, detras *iconos.Dibujo
-	// iconoDetras es el dibujo que pinta `detras`, para saber si `IconoDetras` ha cambiado.
-	iconoDetras iconos.Icono
-	// tenirDelante es falso cuando el glifo lo trae la app con su propio color: un
-	// `Glifo` puesto a mano no se repinta con la tinta del rótulo.
-	tenirDelante bool
-	// rueda se monta la primera vez que el botón carga, y ya no se tira: ver
-	// `montarRueda`.
-	rueda *Rueda
-	// ultimo es lo último que se colocó, para recolocar cuando aparece la rueda.
-	ultimo  fyne.Size
-	objetos []fyne.CanvasObject
-}
 
 // MinSize es la medida declarada. No hay otra cuenta: si el botón ocupa algo distinto,
 // es que Layout o el pintor se han desviado, y eso es lo que mira el guardián.
@@ -893,20 +947,14 @@ func (r *botonRenderer) Destroy() {}
 // No se monta siempre: su animación es infinita y arrancarla en todos los botones de la
 // suite sería un hilo por botón. Y una vez creada no se tira: un botón que carga dos
 // veces no debe arrancar dos animaciones ni rasterizar de nuevo.
-//
-// Devuelve si la lista de objetos ha cambiado, porque entonces hay que recolocar: una
-// pieza que aparece después de montar el widget no la coloca nadie —`Layout` solo corre
-// al redimensionar— y se pinta en la esquina.
-func (r *botonRenderer) montarRueda(tinta color.NRGBA) bool {
+func (r *botonRenderer) montarRueda(tinta color.NRGBA) {
 	if !r.b.Cargando && r.rueda == nil {
-		return false
+		return
 	}
-	nueva := false
 	if r.rueda == nil {
 		r.rueda = NuevaRuedaCon(r.b.tamIcono(), tinta)
 		r.rueda.Rotulo = r.b.AccessibilityLabel()
 		r.objetos = append(r.objetos, r.rueda)
-		nueva = true
 	}
 	if r.b.Cargando {
 		r.rueda.Show()
@@ -922,7 +970,6 @@ func (r *botonRenderer) montarRueda(tinta color.NRGBA) bool {
 	if r.detras != nil {
 		r.detras.Ver(!r.b.Cargando)
 	}
-	return nueva
 }
 
 // Layout coloca la caja a tamaño completo y el rótulo centrado en su caja de línea.
@@ -930,7 +977,7 @@ func (r *botonRenderer) montarRueda(tinta color.NRGBA) bool {
 // El centrado se hace sobre la caja de LÍNEA y no sobre la de la fuente: si no, el
 // rótulo sube un par de píxeles respecto a la web, y en una botonera se ve.
 func (r *botonRenderer) Layout(t fyne.Size) {
-	r.ultimo = t
+	r.ultimo, r.sitio = t, r.b.sitio()
 	r.aro.Colocar(t)
 	r.caja.Redimensionar(t)
 	glifos, lado := r.b.delante()
@@ -1034,9 +1081,14 @@ func (r *botonRenderer) colocarRueda(x, y, lado float32) {
 	r.rueda.Resize(fyne.NewSize(lado, lado))
 }
 
-// Refresh repinta con los colores del estado actual sin reconstruir la geometría.
+// Refresh repinta con los colores del estado actual. La geometría solo se rehace si ha
+// cambiado lo que lleva el botón (ver piezasBoton).
 func (r *botonRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	rehecho := r.piezas != r.b.piezas()
+	if rehecho {
+		r.montar(v)
+	}
 	relleno, colTexto, borde := r.b.colores(v)
 	tinta := r.b.pintura(colTexto, v)
 	// El radio es de la forma, que puede cambiar con la app abierta.
@@ -1059,7 +1111,7 @@ func (r *botonRenderer) Refresh() {
 	}
 	// El de detrás puede cambiar de dibujo: es el galón de un botón que despliega
 	// («Mostrar texto citado» ▾ / «Ocultar texto citado» ▴), que en la web es el
-	// mismo `<Icon>` con otro `name`. Quitarlo o ponerlo después de montar no cuenta.
+	// mismo `<Icon>` con otro `name`.
 	if r.detras != nil && r.b.IconoDetras != iconos.Ninguno && r.b.IconoDetras != r.iconoDetras {
 		r.iconoDetras = r.b.IconoDetras
 		r.detras.Cambiar(r.iconoDetras, tinta)
@@ -1070,8 +1122,9 @@ func (r *botonRenderer) Refresh() {
 	if r.rueda != nil {
 		r.rueda.Tenir(tinta)
 	}
-	if r.montarRueda(tinta) && r.ultimo.Width > 0 {
-		r.Layout(r.ultimo) // la rueda acaba de aparecer y nadie la ha colocado
+	r.montarRueda(tinta)
+	if (rehecho || r.sitio != r.b.sitio()) && r.ultimo.Width > 0 {
+		r.Layout(r.ultimo) // lo que acaba de aparecer o de cambiar de ancho no lo coloca nadie
 	}
 }
 
@@ -1087,6 +1140,7 @@ func (r *botonRenderer) Refresh() {
 // FocusGained enciende el aro.
 func (b *Boton) FocusGained() {
 	b.enfocado = true
+	b.ayudar()
 	b.pista.alFoco(!b.sinAro)
 	b.Refresh()
 	if b.AlEnfocar != nil {
@@ -1112,11 +1166,29 @@ func (b *Boton) FocusLost() {
 
 func (b *Boton) ponerPista(p *Pista) { b.pista = p }
 
+// ayudar pone al día la pista de Ayuda, y la crea la primera vez que hace falta.
+func (b *Boton) ayudar() {
+	if b.Ayuda == "" || b.pista != nil && b.pista != b.propia {
+		return
+	}
+	if b.propia == nil {
+		b.propia = NuevaPista(b.Ayuda, canvas.NewRectangle(color.NRGBA{}))
+		b.propia.ancla, b.pista = b.Size, b.propia
+		b.Refresh() // entra en las piezas del botón
+	}
+	if !b.propia.Abierta() {
+		b.propia.Rotulo, b.propia.Portal = b.Ayuda, portalDePistas(b)
+	}
+}
+
 // TypedRune pulsa con la barra espaciadora.
 func (b *Boton) TypedRune(r rune) {
 	b.teclear()
-	if r == ' ' {
+	switch {
+	case r == ' ':
 		b.Tapped(nil)
+	case b.SubeTeclas:
+		SubirRuna(lienzoDe(b), r)
 	}
 }
 
@@ -1144,7 +1216,13 @@ func (b *Boton) TypedKey(e *fyne.KeyEvent) {
 			b.AlEscapar()
 			return
 		}
-		SubirEscape(b, e)
+		if !SubirEscape(b, e) && b.SubeTeclas {
+			SubirTecla(lienzoDe(b), e)
+		}
+	default:
+		if b.SubeTeclas {
+			SubirTecla(lienzoDe(b), e)
+		}
 	}
 }
 

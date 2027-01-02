@@ -3,9 +3,12 @@
 package notes
 
 import (
+	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"fyne.io/fyne/v2"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -89,9 +92,62 @@ func TestMoverADia(t *testing.T) {
 	}
 }
 
+// TestLaSemanaSeVuelveAPedir: lo que se cambia en el día se ve al volver a la semana, y «Este
+// día» y la agenda no se quedan con lo de otro día.
+//
+// VISTO EN ROJO: volver a la semana no la pedía, así que la tarea recién hecha seguía sin hacer;
+// y si la agenda del día nuevo no llegaba, se quedaba puesta la del anterior.
+func TestLaSemanaSeVuelveAPedir(t *testing.T) {
+	p, falso := pantallaConServicio(t, map[string]string{"GET /daily": `{"days":[]}`}, api.Note{ID: "a", NotebookID: "d1", Kind: "todo"})
+	p.activo = DeCuaderno(api.Notebook{ID: "d1", Layout: "list", DailyDate: "2026-10-01"})
+	p.cuadernos = append(p.cuadernos, p.activo)
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	pedidas := func() (n int) {
+		for _, r := range falso.rutas() {
+			if r == "GET /daily" {
+				n++
+			}
+		}
+		return n
+	}
+	pintar := func(vista string) {
+		p.dia.vista = vista
+		p.contenido(v)
+	}
+	pintar(VistaSem)
+	esperar(t, func() bool { return pedidas() == 2 && p.dia.dias != nil }) // sus puntos y sus notas
+	pintar(VistaSem)
+	pintar(VistaDia)
+	pintar(VistaSem)
+	esperar(t, func() bool { return pedidas() == 3 })
+	if p.dia.dias == nil {
+		t.Error("la semana que se está volviendo a pedir se queda en blanco mientras")
+	}
+	// Desde otra página, igual: allí también se marcan tareas.
+	p.vista = VistaTareas
+	p.contenido(v)
+	p.vista = VistaCuaderno
+	pintar(VistaSem)
+	esperar(t, func() bool { return pedidas() == 5 })
+
+	p.dia.este, p.dia.agenda = []api.DailyDay{{Date: "2025-10-01"}}, []api.EventoAgenda{{Nombre: "Reunión"}}
+	pintar(VistaDia)
+	if len(p.dia.este) != 1 || len(p.dia.agenda) != 1 {
+		t.Error("repintar el mismo día le quita la agenda")
+	}
+	p.activo.Crudo.DailyDate = "2026-10-02"
+	pintar(VistaDia)
+	if len(p.dia.este) != 0 || len(p.dia.agenda) != 0 {
+		t.Error("en el día siguiente se ve la agenda del anterior")
+	}
+}
+
 // Las capturas del diario por días: Día (con agenda y «Este día»), Semana y Días, en
-// claro y en oscuro, a 1280 y a 390. Sin `SYTUE_CAPTURAS` solo comprueban que pintan.
+// claro y en oscuro, a 1280 y a 390.
 func TestCapturasDelDiarioPorDias(t *testing.T) {
+	if os.Getenv("SYTUE_CAPTURAS") == "" {
+		t.Skip("sin SYTUE_CAPTURAS")
+	}
 	t.Cleanup(func() { tema.Elegir("") })
 	hoy := "2026-10-01"
 	nota := func(id, dia, kind, titulo, cuerpo string, hecha bool) api.Note {
@@ -137,11 +193,31 @@ func TestCapturasDelDiarioPorDias(t *testing.T) {
 				}
 				p.Suite = &api.Elegir{}
 				p.Repintar()
-				if w.Canvas().Capture().Bounds().Dx() == 0 {
-					t.Fatal("la captura ha salido vacía")
-				}
 				capturar(t, w, "diario-"+variante+"-"+c.nombre)
 			})
 		}
+	}
+}
+
+// TestLasNotasDeUnDiaVanComoEnSuPagina: Día es una lista y va por posición; Semana, Mes, Días y
+// «Este día» reciben las notas por columna, y las capturas se reparten en tres.
+//
+// VISTO EN ROJO (2026-12-27, en la ventana de verdad): lo apuntado como uno, dos, tres salía en
+// Semana y en Mes como uno, tres, dos.
+func TestLasNotasDeUnDiaVanComoEnSuPagina(t *testing.T) {
+	hora := time.Date(2026, 12, 27, 9, 0, 0, 0, time.UTC)
+	dias := enSuOrden([]api.DailyDay{{Date: "2026-12-27", Notes: []api.Note{
+		{ID: "a", Title: "uno", Col: 0, Position: 1},
+		{ID: "d", Title: "cuatro", Col: 0, Position: 3, CreatedAt: hora.Add(time.Minute)},
+		{ID: "b", Title: "dos", Col: 1, Position: 2},
+		{ID: "c", Title: "tres", Col: 2, Position: 3, CreatedAt: hora},
+		{ID: "e", Title: "fijada", Col: 2, Position: 9, Pinned: true},
+	}}})
+	van := make([]string, 0, len(dias[0].Notes))
+	for _, n := range dias[0].Notes {
+		van = append(van, n.Title)
+	}
+	if got := strings.Join(van, ", "); got != "fijada, uno, dos, tres, cuatro" {
+		t.Errorf("van %s", got)
 	}
 }

@@ -1,0 +1,22 @@
+Jūsų nuotraukos ir visavertė nedestrukcinė vaizdų rengyklė, neišvykstant iš Europos.
+
+• Laiko juosta pagal dieną, mėnesį ar metus, albumai, gretinis palyginimas ir ištisiniu šifravimu apsaugota galerija.
+• Nedestrukciniai sluoksniai, grupės, kaukės, maišymo režimai, sluoksnių efektai, korekcijos ir gyvi filtrai.
+• Visapusiškas retušavimas, Plastika, tapyba savais ir ABR teptukais, tinklelio iškraipymas, 360° projekcija ir vektorinė plunksna.
+• Kiekvienas pakeitimas yra receptas: originalas Drive niekada neliečiamas, su išsišakojančia istorija ir momentinėmis kopijomis.
+• Originalai saugomi jūsų Sytue Drive, EXIF duomenys skaitomi vietoje, ištisiniu šifravimu apsaugotos nuotraukos ir albumai veikia sklandžiai, o eksportas vyksta visa raiška.
+• Visavertis sluoksnių rinkinys: įdėtinės grupės, apkarpymo kaukės, nepermatomumas, visi maišymo režimai, toniniai maišymo diapazonai, užrakinimas, susiejimas, spalvų žymos, paieška, izoliavimas, sluoksnių būsenos ir 10 sluoksnių efektų.
+• Visapusiškas žymėjimas: rėmeliai, laisvasis/daugiakampis/magnetinis lasas, stebuklinga lazdelė, žymėjimo teptukas, objekto parinkimas įrenginyje, pagal spalvą, šviesą, kanalą ar sluoksnį, tikslinimo teptukas, išsaugojimas ir eksportas.
+• Nedestrukcinės kaukės: teptukas, daugiapakopiai gradientai, skaistis, spalva, kanalas, dažnių juosta, sluoksnio forma ir sudėtinės kaukės — perkeliamos, pasukamos ir tikslinamos.
+• Šviesos ir spalvų korekcijos: ekspozicija, lygiai, kreivės, HSL pagal spalvą, perspalvinimas, kanalų maišytuvas, pasirinktinė spalva, gradiento žemėlapis, dvigubas tonavimas, pilkas taškas, objektyvo korekcija, normalių žemėlapis, išankstiniai nustatymai ir 3D LUT (.cube, .3dl, .csp, .look importas ir eksportas).
+• Gyvi filtrai: Gauso, medianos, dvikryptis, taškinis ir lauko gylio suliejimas, ryškinimas, detalės ir triukšmas, dulkės ir įbrėžimai, spektrinių raštų šalinimas, apšvietimas, reljefas, pustoniai, iškraipymas, Voronoi, poslinkis ir savitos lygtys.
+• Visapusiškas retušavimas: kontekstinis užpildymas įrenginyje, dėmelių šalinimas, lopymas, klonavimas ir gydymas (su masteliu, pasukimu, apvertimu ar šaltiniu iš kitos nuotraukos), tepimas, toninis šviesinimas/tamsinimas, raudonos akys, atskiri retušavimo sluoksniai ir dažnių atskyrimas.
+• Tinklelio Plastika: stūmimas, pūtimas, suspaudimas, sukimas, turbulencija, klonavimas, atkūrimas ir sričių užšaldymas su reguliuojamu stiprumu ir teptuko profiliu.
+• Tapybos sluoksniai su 32 integruotais teptukais, pikselių teptuku, šviesos ar pigmento maišymo teptuku, spalvos keitimu, užpildymu, fono ir spalvos trintukais, atšaukimo teptuku, simetrija, stabilizatoriumi ir dviem spalvomis.
+• Savų teptukų rengyklė ir kategorijos: kurkite teptukus nuo nulio, iš vaizdo ar žymėjimo, importuokite ir eksportuokite .abr rinkinius ir pieškite su spaudimu, trintuku bei dvigubu bakstelėjimu naudojant Apple Pencil, S Pen ir kitus rašiklius.
+• Vaizdo dydžio keitimas (7 perskaičiavimo algoritmai, įskaitant xBR ir EPX pikselių menui, su DPI) ir drobės dydis; apkarpymas pagal tikslų dydį, santykį, žymėjimą ar už rėmo su kreiptuvais, apkarpytos srities rodymu ir ištiesinimu pagal liniją.
+• Nedestrukciniai geometrijos sluoksniai: Bézier tinklelio iškraipymas, vienos ir dviejų plokštumų perspektyva, inkariniai taškai ir gyva projekcija pasvirusiems paviršiams ar 360° nuotraukoms redaguoti tiesiai.
+• 25 parametrinės vektorinės figūros su redaguojamais matmenimis, gyvi QR kodai, vientisi ir gradientiniai užpildai bei kontūrai, punktyrinės linijos, galai, rodyklės, spaudimo profiliai ir teksto blokai.
+• Plunksnos įrankis ir Bézier mazgų redagavimas (aštrūs, sklandūs ir automatiniai mazgai), taip pat nedestrukcinės sudėtinės figūros ir Būlio operacijos (sudėtis, atimtis, sankirta, pašalinimas, padalijimas ir sujungimas).
+
+Šifruojama perduodant (TLS 1.3). „Sytue“ infrastruktūra yra ES. Išorinių paslaugų vieta priklauso nuo jų teikėjo.

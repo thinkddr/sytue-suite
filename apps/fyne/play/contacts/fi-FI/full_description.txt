@@ -1,18 +1,21 @@
 CardDAV-yhteystiedot jaettuna koko organisaatiossasi.
 
-• Yhteinen osoitekirja koko organisaatiolle.
-• Tuonti ja vienti vCard-muodossa.
-• Yhdistä kaksoiskappaleet menettämättä tietoja.
+• Yhteinen osoitekirja organisaatiollesi viimeisimpine yhteydenottoineen.
+• Tuonti ja vienti vCard- ja CSV-muodoissa.
+• Yhdistä kaksoiskappaleet menettämättä tietoja ja tunnista puutteelliset kortit.
 • Toimii minkä tahansa CardDAV-asiakasohjelman kanssa.
-• Osoitekirjat, myös organisaatiosi yhteinen osoitekirja.
-• Täydellinen kortti: puhelinnumerot, sähköpostit, osoitteet, organisaatio, syntymäpäivä, muistiinpanot ja kuva.
-• Tunnisteet ja suosikit ryhmittelyyn ja löytämiseen.
-• Kaksoiskappaleiden tunnistus ja yhdistäminen tietoja menettämättä.
-• vCard- ja CSV-tuonti ja -vienti; yksittäisen yhteystiedon vienti.
-• Joukkotoiminnot ja palautuksen mahdollistava roskakori.
-• Välitön haku ja automaattinen täydennys, kun kirjoitat Mailissa.
+• Osoitekirjat, mukaan lukien organisaatiosi yhteinen hakemisto ja ryhmittely organisaation mukaan.
+• Täysi kortti: puhelinnumerot, sähköpostit, osoitteet, organisaatio, syntymäpäivä, merkkipäivät, päivätyt pikamuistiinpanot, suhteet ja kuva.
+• Viimeisimpien yhteydenottojen paneeli, joka näyttää uusimmat Mail-viestit ja Calendar-tapahtumat henkilön kanssa sekä kollegat samasta organisaatiosta.
+• Tunnisteet (luotavissa merkitsemisen yhteydessä), suosikit ja äskettäin katsotut yhteystiedot.
+• Kaksoiskappaleiden tunnistus ja yhdistäminen tietoja menettämättä, varoitus luotaessa jos henkilö on jo listalla ja puutteellisten korttien suodatin.
+• Tuonti ja vienti vCard- ja CSV-muodoissa; monista, kopioi kortti tai linkki, jaa sähköpostilla tai vie yksittäinen yhteystieto.
+• Erätoiminnot: kopioi sähköpostit, katso numerot tai luo tapaaminen valituille, sekä roskakori täydellä palautuksella.
+• Välitön haku operaattoreilla, lajittelu sukunimen mukaan ja automaattinen täydennys kirjoittaessasi Mailissa ja Calendarissa.
 • Toimii minkä tahansa CardDAV-asiakasohjelman kanssa.
-• Tulevat syntymäpäivät osoitekirjastasi, tämän kuun päivät korostettuina.
-• Luo tapaaminen yhteystiedon kanssa tai kopioi yhteystiedon sähköposti poistumatta kortilta.
+• Tulevat syntymäpäivät ja merkkipäivät osoitekirjastasi, lisättävissä Calendariin yhdellä napsautuksella.
+• Aloita tapaaminen, lähetä tekstiviesti tai kopioi sähköpostiosoite poistumatta kortista.
+• Napsautettavat suhteet, jotka avaavat linkitetyn yhteystiedon suoraan.
+• Käytettävissä offline-tilassa tietokoneella ja mobiilissa valinnaisella Sytue-synkronoinnilla.
 
 Salattu siirron aikana (TLS 1.3). Sytuen infrastruktuuri sijaitsee EU:ssa. Ulkoisten palvelujen sijainti riippuu niiden tarjoajasta.

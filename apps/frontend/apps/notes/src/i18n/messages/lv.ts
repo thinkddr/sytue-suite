@@ -6,6 +6,10 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const lv: AppCatalog<typeof en> = {
+  'notebook.review': 'Piezīmju grāmatiņas pārskats',
+  'notebook.titles': 'Atkārtoti virsraksti',
+  'notebook.bodies': 'Atkārtots teksts',
+  'notebook.untagged': 'Bez atzīmēm',
   'tasks.title': 'Uzdevumi',
   'tasks.cancelled': 'Atceltie',
   'tasks.empty.open': 'Nav neizpildītu uzdevumu',
@@ -149,7 +153,7 @@ export const lv: AppCatalog<typeof en> = {
   'notebook.title': 'Nosaukums',
   'layout.label': 'Izkārtojums',
   'layout.tree': 'Koks',
-  'layout.tree.hint': 'Piezīmes kā koks pa kreisi, piezīme pa labi. Noklusējums.',
+  'layout.tree.hint': 'Piezīmes kā koks pa kreisi, piezīme pa labi.',
   'tree.rename': 'Pārdēvēt',
   'tree.newInside': 'Jauna piezīme iekšā',
   'tree.unnest': 'Izņemt no vecāka',

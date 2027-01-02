@@ -120,7 +120,7 @@ func (h *Handlers) avisarComentario(r *http.Request, a domain.Actor, c domain.Co
 	ctx := r.Context()
 	cl, _ := authn.FromContext(ctx)
 	aviso := func(para, tipo, titulo string) hubnotify.Notification {
-		nombre := cmp.Or(av.BaseName, "Sytue Bases")
+		nombre := cmp.Or(av.BaseName, "Sytue Dashboards")
 		quien := cmp.Or(strings.TrimSpace(cl.Name), cl.Email)
 		params := map[string]string{"name": nombre}
 		if quien != "" {

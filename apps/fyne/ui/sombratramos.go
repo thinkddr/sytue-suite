@@ -89,14 +89,20 @@ func (t *tramosSombra) generar(capas []tema.CapaSombra, radio float32, tam fyne.
 	}
 	w, h := pl.Rect.Dx(), pl.Rect.Dy()
 	t.filasArriba, t.filasAbajo = medio, h-medio-1
-	t.arriba.Image = pl.SubImage(image.Rect(0, 0, w, medio))
-	t.medio.Image = pl.SubImage(image.Rect(0, medio, w, medio+1))
-	t.abajo.Image = pl.SubImage(image.Rect(0, medio+1, w, h))
+	t.arriba.Image = filasDe(pl, w, 0, medio)
+	t.medio.Image = filasDe(pl, w, medio, medio+1)
+	t.abajo.Image = filasDe(pl, w, medio+1, h)
 	t.medio.Show()
 	t.abajo.Show()
 	for _, img := range []*canvas.Image{t.arriba, t.medio, t.abajo} {
 		img.Refresh()
 	}
+}
+
+// filasDe son esas filas de la imagen, sin copiarlas y contadas desde cero: con un `SubImage`, que
+// conserva su sitio, Fyne pinta sin escalar desde el (0,0), donde ya no hay nada.
+func filasDe(img *image.NRGBA, w, desde, hasta int) *image.NRGBA {
+	return &image.NRGBA{Pix: img.Pix[desde*img.Stride : hasta*img.Stride], Stride: img.Stride, Rect: image.Rect(0, 0, w, hasta-desde)}
 }
 
 // colocar reparte los tres tramos en el sitio de la imagen entera, que mide `tam` y

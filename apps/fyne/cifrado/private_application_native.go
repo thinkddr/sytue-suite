@@ -111,7 +111,9 @@ func NewPrivateApplication[R PrivateRepository](cfg PrivateApplicationConfig[R])
 		}
 		panel := func() *Panel {
 			value := &Panel{Base: mx.Config{SytueApex: cfg.Suite.Apex(), StoreDir: filepath.Join(directory, cfg.Product+"-matrix"), DeviceName: "Sytue " + cfg.Product + " · " + runtime.GOOS}, Lienzo: cfg.Window.Canvas, Traducir: cfg.Translate, Copiar: func(text string) { cfg.Application.Clipboard().SetContent(text) }}
-			value.Abrir = func(target string) error { return open(ctx, target) }
+			// Panel.uia llama a value.Abrir desde fyne.Do (el hilo de la interfaz):
+			// esperar otro fyne.Do aquí bloquearía el hilo principal.
+			value.Abrir = func(target string) error { return api.AbrirFuera(cfg.Application, target) }
 			// NativeFactory applies the supported native broker on mobile/consumer apps.
 			// This desktop default carries the same operation context and opens system UI.
 			value.Login = func(ctx context.Context, configuration mx.Config) (*mx.Client, error) {

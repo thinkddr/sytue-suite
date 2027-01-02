@@ -1093,3 +1093,44 @@ func TestElSobreDeContrasenaLlevaLaContrasenaYLaSesionDeLaPeticion(t *testing.T)
 		t.Errorf("passkey: %+v", v)
 	}
 }
+
+func TestElPuenteDevuelveETagY304(t *testing.T) {
+	s := &Server{cfg: Config{Env: pcfg.EnvProd, Issuer: "https://id.sytue.eu"}}
+	for _, tc := range []struct {
+		nombre  string
+		handler http.HandlerFunc
+		ruta    string
+	}{
+		{"bridge", s.handleUnlockBridge, "/e2e/bridge?o=" + url.QueryEscape("https://mail.sytue.eu")},
+		{"cuenta", s.handleUnlockBridgeCuenta, "/e2e/cuenta"},
+	} {
+		t.Run(tc.nombre, func(t *testing.T) {
+			h := securityHeaders(s.cfg)(tc.handler)
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.ruta, http.NoBody))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d", rec.Code)
+			}
+			etag := rec.Header().Get("ETag")
+			if etag == "" || !strings.Contains(rec.Header().Get("Cache-Control"), "max-age=300") || rec.Header().Get("Vary") != "Accept-Encoding" {
+				t.Fatalf("cabeceras puente: ETag=%q Cache-Control=%q Vary=%q", etag, rec.Header().Get("Cache-Control"), rec.Header().Get("Vary"))
+			}
+
+			req304 := httptest.NewRequest(http.MethodGet, tc.ruta, http.NoBody)
+			req304.Header.Set("If-None-Match", etag)
+			rec304 := httptest.NewRecorder()
+			h.ServeHTTP(rec304, req304)
+			if rec304.Code != http.StatusNotModified || rec304.Body.Len() != 0 {
+				t.Fatalf("304: status=%d body=%d", rec304.Code, rec304.Body.Len())
+			}
+
+			reqMiss := httptest.NewRequest(http.MethodGet, tc.ruta, http.NoBody)
+			reqMiss.Header.Set("If-None-Match", `"otra-cosa"`)
+			recMiss := httptest.NewRecorder()
+			h.ServeHTTP(recMiss, reqMiss)
+			if recMiss.Code != http.StatusOK || recMiss.Body.Len() == 0 {
+				t.Fatalf("miss: status=%d body=%d", recMiss.Code, recMiss.Body.Len())
+			}
+		})
+	}
+}

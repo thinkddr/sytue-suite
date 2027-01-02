@@ -54,6 +54,13 @@ func (a *App) presencia(ab *abierto, m api.DocMensaje) {
 			}
 		}
 	}
+	if c := m.Cursor; c != nil && strings.TrimSpace(c.Name) != "" {
+		if ab.nombres == nil {
+			ab.nombres = map[string]string{}
+		}
+		ab.nombres[c.Sub] = strings.TrimSpace(c.Name) // se guarda aunque su cursor se vaya
+		a.ponerPresentes(ab)
+	}
 	if c := m.Cursor; c != nil && c.Cursor.Kind == "doc" {
 		if ab.pares == nil {
 			ab.pares = map[string]*parAjeno{}

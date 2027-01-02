@@ -58,6 +58,7 @@ func appleKeychainDebe(t *testing.T, que string, r guiontest.Resultado) guiontes
 }
 
 func TestAppleKeychainDosAppsFirmadasCompartenElLlaveroReal(t *testing.T) {
+	t.Parallel()
 	identidad := os.Getenv("SYTUE_KEYCHAIN_QA_IDENTITY")
 	if identidad == "" {
 		t.Skip("falta SYTUE_KEYCHAIN_QA_IDENTITY: esta prueba solo corre en el job de macOS que la prepara (apple-keychain-ci.sh)")

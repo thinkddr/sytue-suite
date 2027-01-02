@@ -255,11 +255,12 @@ func esColorDML(local string) bool {
 
 // pinturaDML es un relleno ya leído.
 type pinturaDML struct {
-	color  rgbDML
-	hay    bool   // hay color (liso, medio de un degradado o mezcla de una trama)
-	nada   bool   // a:noFill
-	imagen string // r:embed de un a:blipFill
-	grupo  bool   // a:grpFill: el del grupo que lo contiene
+	color     rgbDML
+	hay       bool   // hay color (liso, medio de un degradado o mezcla de una trama)
+	nada      bool   // a:noFill
+	imagen    string // r:embed de un a:blipFill
+	grupo     bool   // a:grpFill: el del grupo que lo contiene
+	degradado degradadoDML
 }
 
 // esRellenoDML dice si el elemento es un relleno.
@@ -282,7 +283,6 @@ func rellenoDML(dec *xml.Decoder, se xml.StartElement, esquema func(string) stri
 	var p pinturaDML
 	var paradas []paradaDML
 	var fg, bg *rgbDML
-	pos := 0.0
 	for {
 		tok, err := dec.Token()
 		if err != nil {
@@ -291,8 +291,7 @@ func rellenoDML(dec *xml.Decoder, se xml.StartElement, esquema func(string) stri
 		switch t := tok.(type) {
 		case xml.StartElement:
 			switch {
-			case t.Name.Local == "gs":
-				pos = float64(atoiDefault(attrLocal(t, "pos"), 0)) / 100000
+			case p.degradado.orientar(t):
 			case t.Name.Local == "blip":
 				p.imagen = attrLocal(t, "embed")
 				_ = dec.Skip()
@@ -300,7 +299,7 @@ func rellenoDML(dec *xml.Decoder, se xml.StartElement, esquema func(string) stri
 				if c, ok := colorDML(dec, t, esquema); ok && se.Name.Local == "solidFill" {
 					p.color, p.hay = c, true
 				} else if ok {
-					paradas = append(paradas, paradaDML{pos, c})
+					paradas = append(paradas, paradaDML{p.degradado.en, c})
 				}
 			case t.Name.Local == "fgClr" || t.Name.Local == "bgClr":
 				if c, ok := colorHijo(dec, t, esquema); ok && t.Name.Local == "fgClr" {
@@ -316,6 +315,7 @@ func rellenoDML(dec *xml.Decoder, se xml.StartElement, esquema func(string) stri
 			switch se.Name.Local {
 			case "gradFill":
 				p.color, p.hay = mediaDeDegradado(paradas)
+				p.degradado.paradas = paradas
 			case "pattFill":
 				p.color, p.hay = mezclaDeTrama(fg, bg, attrLocal(se, "prst")), true
 			}

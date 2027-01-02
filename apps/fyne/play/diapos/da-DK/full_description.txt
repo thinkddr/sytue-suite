@@ -1,16 +1,20 @@
 Fortæl historien; sliden følger med.
 
-• Præsentationstemaer med din organisations identitet.
-• Præsentationsvisning med noter og næste slide.
-• Billeder, figurer, diagrammer og SmartArt.
+• Egne temaer, layout og slidemastere med din organisations brand.
+• Præsentationsvisning med noter, laserpeger, livepen og udsendelse via Cast.
+• 62 figurer, sammenfletning af vektorformer, effekter, diagrammer, SmartArt og ligninger.
 • Eksport til ODP, PPTX og PDF; åbn PowerPoint-filer.
-• Temaer og paletter i tråd med din organisations brand.
-• Et lærred med figurer, billeder, diagrammer, SmartArt og forbindelseslinjer.
-• Præsenter i fuld skærm med præsentationsvisning og noter.
-• Samarbejde i realtid med tilstedeværelse og kommentarer.
-• Slides med baggrunde, plakater og layout.
-• Eksport til ODP, PPTX og PDF.
-• Åbn PowerPoint-filer fra Drive.
-• Automatisk lagring med versioner.
+• Egne temaer og paletter med din organisations brand, tilpassede slidelayout, redigering af slidemaster og kontrastadvarsler.
+• 62 Office-figurer med gule håndtag, sammenfletning af figurer og frihåndstegning, farveforløb, SmartArt, diagrammer, forbindelseslinjer og ligninger.
+• Visuelle effekter på figurer, billeder og tekst: ydre og indre skygge, glød, bløde kanter, refleksion, skråkant, teksteffekter, beskær/erstat billede og lysstyrke/kontrast/omfarvning.
+• Tabelgalleri med 24 stile, navngivne sektioner i filmstrimlen, dispositionsvisning og genbrug af slides med sektioner og kommentarer fra andre præsentationer.
+• Indlejret video og lyd med indbygget trimning, flersprogede WebVTT-undertekster og indtalt kommentar pr. slide.
+• Tilpassede præsentationer, øv tidsindstillinger, animationer og overgange (tør, dæk, afdæk, del, boks) med varighed og forsinkelse.
+• Præsenter live over Sytue Cast, med planlagt udsendelse og synkronisering af den aktive slide.
+• Samarbejde i realtid med tilstedeværelse, kommentarer forankret til sliden, fortryd/gentag for hele præsentationen og opkald direkte fra præsentationen.
+• Beskyt slides, objekter eller slidemasteren mod redigering, med eller uden adgangskode.
+• Tilgængelighedstjek af slides og master, søg og erstat i talernoter samt udskrivning af uddelingskopier eller notesider.
+• Eksport til ODP, PPTX og PDF; åbn PowerPoint- og Impress-filer fra Drive.
+• Automatisk lagring med fuld versionshistorik.
 
 Krypteret under overførsel (TLS 1.3). Sytues infrastruktur er i EU. Eksterne tjenesters placering afhænger af deres udbyder.

@@ -11,7 +11,7 @@ import (
 )
 
 // El contrato de Notepads (TestContratoDeNotas) corre también sobre la base SQLite de
-// Sytue Office, abierta como la abre `cmd-local/notes`: local/cuadernos importa notes,
+// Sytue Office, abierta como la abre `local/apps/notes`: local/cuadernos importa notes,
 // así que el puerto se pone desde aquí, fuera del paquete.
 func init() {
 	notes.PonerPuertoDeNotas("en SQLite", func(t *testing.T) *notes.Repository {

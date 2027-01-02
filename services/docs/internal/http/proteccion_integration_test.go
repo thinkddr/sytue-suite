@@ -33,6 +33,7 @@ import (
 // GET /state y la restauración de versiones, contra el servicio Go con PostgreSQL real
 // (no contra un fake: la regla vive dentro de la transacción de escritura).
 func TestProteccionPorRutasREST(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, docsdb.Migrations, docsdb.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenancy.Into(context.Background(), tenancy.Tenant{Slug: "acme"})
@@ -147,6 +148,7 @@ func TestProteccionPorRutasREST(t *testing.T) {
 // doc:sheet que toca lo protegido recibe «protected», no un ack; con la contraseña
 // mala, «protection_password»; con la buena, ack. Contra el servicio real, no un fake.
 func TestProteccionPorWebSocket(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, docsdb.Migrations, docsdb.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenancy.Into(context.Background(), tenancy.Tenant{Slug: "acme"})

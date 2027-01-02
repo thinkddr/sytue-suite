@@ -167,6 +167,13 @@ func TestRutasLocalesDeNotas(t *testing.T) {
 	if err != nil || len(recs) != 1 || !recs[0].DueAt.Equal(cuando) || recs[0].NotebookID != libro.ID {
 		t.Fatal("recordatorio tras reabrir", recs, err)
 	}
+	// Sin servicio que lo pase a la siguiente vez, uno que repite da ya la que toca.
+	if _, err := repo.SetReminder(ctx, hecha.ID, api.NoteReminderInput{DueAt: time.Now().Add(-36 * time.Hour), RRule: "FREQ=DAILY"}); err != nil {
+		t.Fatal("recordatorio diario", err)
+	}
+	if recs, err := repo.ListReminders(ctx); err != nil || len(recs) != 1 || recs[0].WaitsDone || time.Until(recs[0].DueAt) <= 0 || time.Until(recs[0].DueAt) > 13*time.Hour {
+		t.Fatal("el diario de anteayer toca dentro de doce horas", recs, err)
+	}
 	if err := repo.DeleteReminder(ctx, hecha.ID); err != nil {
 		t.Fatal(err)
 	}

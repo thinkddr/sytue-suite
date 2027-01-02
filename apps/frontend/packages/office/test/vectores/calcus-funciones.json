@@ -146,6 +146,93 @@
       ],
       "claves": [{ "col": 0 }],
       "sale": [2, 0, 1]
+    },
+    {
+      "nota": "por una lista propia: lo que no está va detrás, de menor a mayor, y las vacías al final",
+      "filas": [
+        ["", 0],
+        ["Baja", 1],
+        ["otra", 2],
+        ["ALTA", 3],
+        ["Media", 4],
+        ["algo", 5]
+      ],
+      "claves": [{ "col": 0, "list": ["Alta", " Media ", "", "alta", "Baja"] }],
+      "sale": [3, 4, 1, 5, 2, 0]
+    },
+    {
+      "nota": "la lista al revés no adelanta lo que no está en ella",
+      "filas": [
+        ["", 0],
+        ["Baja", 1],
+        ["otra", 2],
+        ["ALTA", 3],
+        ["Media", 4],
+        ["algo", 5]
+      ],
+      "claves": [{ "col": 0, "desc": true, "list": ["Alta", "Media", "Baja"] }],
+      "sale": [1, 4, 3, 5, 2, 0]
+    },
+    {
+      "nota": "por colores, dos de la misma columna, y luego por el valor",
+      "filas": [
+        ["d", 1],
+        ["c", 2],
+        ["b", 3],
+        ["a", 4]
+      ],
+      "estilos": [[{}], [{ "fill": "#FEF08A" }], [{ "fill": "#bbf7d0" }], [{ "fill": "#fef08a" }]],
+      "claves": [
+        { "col": 0, "by": "fill", "color": "#BBF7D0" },
+        { "col": 0, "by": "fill", "color": "#fef08a" },
+        { "col": 0 }
+      ],
+      "sale": [2, 3, 1, 0]
+    },
+    {
+      "nota": "el color de la letra, al final",
+      "filas": [
+        ["a", 1],
+        ["b", 2],
+        ["c", 3]
+      ],
+      "estilos": [[{ "color": "#dc2626" }], [{ "fill": "#dc2626" }], [{}]],
+      "claves": [{ "col": 0, "by": "color", "color": "#dc2626", "desc": true }],
+      "sale": [1, 2, 0]
+    },
+    {
+      "nota": "por el icono de una regla, y uno que no existe no ordena por nada",
+      "filas": [
+        ["a", 1],
+        ["b", 9],
+        ["c", 5],
+        ["d", 9]
+      ],
+      "estilos": [
+        [{ "icon": "arrows:0" }],
+        [{ "icon": "arrows:2" }],
+        [{ "icon": "traffic:2" }],
+        [{ "icon": "arrows:2" }]
+      ],
+      "claves": [
+        { "col": 0, "by": "icon", "icon": "arrows:7" },
+        { "col": 0, "by": "icon", "icon": "arrows:2" },
+        { "col": 0, "by": "icon", "icon": "traffic:2", "desc": true },
+        { "col": 0, "desc": true }
+      ],
+      "sale": [3, 1, 0, 2]
+    },
+    {
+      "nota": "un color que no lo es no ordena por nada",
+      "filas": [
+        ["b", 1],
+        ["a", 2]
+      ],
+      "claves": [
+        { "col": 0, "by": "fill", "color": "rojo" },
+        { "col": 1, "desc": true }
+      ],
+      "sale": [1, 0]
     }
   ],
   "cabeceras": [
@@ -192,6 +279,60 @@
     },
     { "clase": "error", "saltar": [], "sale": ["B1"] },
     { "clase": "constant", "saltar": [], "sale": ["A1", "A2", "C3"] }
+  ],
+  "especialesMas": {
+    "cells": {
+      "A1": "a",
+      "B1": "a",
+      "C1": "b",
+      "A2": "1",
+      "B2": "=A2*2",
+      "C2": "=B2*2",
+      "A3": "2",
+      "B3": "=A3*3",
+      "C3": "=B3*2",
+      "A4": "3",
+      "B4": "=A4*2",
+      "C4": "=B4*2"
+    },
+    "rango": "A1:C4",
+    "activa": "B2",
+    "zonas": ["A1:B1", "B1:B2", "Z1:Z9"],
+    "noValidas": ["C1", "A4", "D9"],
+    "casos": [
+      { "clase": "cond", "sale": ["A1", "B1", "B2"] },
+      { "clase": "validation", "sale": ["A1", "B1", "B2"] },
+      { "clase": "note", "sale": ["A1", "B1", "B2"] },
+      { "clase": "invalid", "sale": ["C1", "A4"] },
+      { "clase": "rowdiff", "sale": ["C1", "A2", "A3", "C3", "A4"] },
+      { "clase": "coldiff", "sale": ["A1", "B1", "C1", "A3", "B3", "A4"] },
+      { "clase": "inconsistent", "sale": ["B3"] }
+    ]
+  },
+  "ultimas": [
+    { "nota": "en blanco", "hoja": { "cells": {} }, "sale": "A1" },
+    {
+      "nota": "el cruce de la última fila y la última columna, aunque esté vacío",
+      "hoja": { "cells": { "B9": "x", "E2": "=B9" } },
+      "sale": "E9"
+    },
+    {
+      "nota": "un formato, un estilo y una combinada también cuentan",
+      "hoja": {
+        "cells": { "A1": "1" },
+        "formats": { "C2": { "id": "percent" } },
+        "styles": { "B7": { "fill": "#FEF08A" } },
+        "merges": ["D3:F4"]
+      },
+      "sale": "F7"
+    },
+    {
+      "nota": "si la última no se ve, la de antes que se vea",
+      "hoja": { "cells": { "D6": "x" } },
+      "filasOcultas": [4, 5],
+      "colsOcultas": [3],
+      "sale": "C4"
+    }
   ],
   "especialesHoja": {
     "cells": { "A1": "1", "B1": "=A1/0", "A2": "texto", "B2": "=A1", "C3": "0", "E1": "fuera" },
@@ -1140,6 +1281,70 @@
       "valor": "asc",
       "sale": { "A1": "1", "B1": "=#REF!+1", "A2": "2" },
       "valores": { "A1": 1, "A2": 2 }
+    },
+    {
+      "nota": "de izquierda a derecha: cada fórmula va con su columna y el total no se toca",
+      "hojas": [
+        {
+          "name": "Obra",
+          "cells": {
+            "A1": "Mes",
+            "B1": "Marzo",
+            "C1": "Enero",
+            "D1": "Febrero",
+            "F1": "Total",
+            "A2": "Previsto",
+            "B2": "300",
+            "C2": "100",
+            "D2": "200",
+            "A3": "Real",
+            "B3": "310",
+            "C3": "90",
+            "D3": "250",
+            "A4": "Diferencia",
+            "B4": "=B3-B2",
+            "C4": "=C3-C2",
+            "D4": "=D3-D$2*Tasas!A1",
+            "F4": "=SUM(B4:D4)"
+          }
+        },
+        { "name": "Tasas", "cells": { "A1": "1" } }
+      ],
+      "desde": "A1",
+      "hasta": "D4",
+      "cmd": "sortmulti",
+      "valor": "{\"across\":true,\"header\":true,\"keys\":[{\"col\":1}]}",
+      "sale": {
+        "A1": "Mes",
+        "B1": "Enero",
+        "C1": "Febrero",
+        "D1": "Marzo",
+        "F1": "Total",
+        "A2": "Previsto",
+        "B2": "100",
+        "C2": "200",
+        "D2": "300",
+        "A3": "Real",
+        "B3": "90",
+        "C3": "250",
+        "D3": "310",
+        "A4": "Diferencia",
+        "B4": "=B3-B2",
+        "C4": "=C3-C$2*Tasas!A1",
+        "D4": "=D3-D2",
+        "F4": "=SUM(B4:D4)"
+      },
+      "valores": { "B4": -10, "C4": 50, "D4": 10, "F4": 50 }
+    },
+    {
+      "nota": "y la que miraba a la columna de la izquierda y llega a la primera, sin a quién mirar",
+      "hojas": [{ "name": "Obra", "cells": { "A1": "2", "B1": "1", "B2": "=A1+1" } }],
+      "desde": "A1",
+      "hasta": "B2",
+      "cmd": "sortmulti",
+      "valor": "{\"across\":true,\"keys\":[{\"col\":0}]}",
+      "sale": { "A1": "1", "A2": "=#REF!+1", "B1": "2" },
+      "valores": { "A1": 1, "B1": 2 }
     }
   ],
   "formas": {
@@ -1409,6 +1614,557 @@
           ]
         },
         "sale": 2
+      },
+      {
+        "nota": "superíndice",
+        "hoja": {
+          "cells": {
+            "A1": "m2"
+          },
+          "styles": {
+            "A1": {
+              "sup": true
+            }
+          }
+        },
+        "sale": 3
+      },
+      {
+        "nota": "subíndice",
+        "hoja": { "cells": { "A1": "CO2" }, "styles": { "A1": { "sub": true } } },
+        "sale": 4
+      },
+      {
+        "nota": "subrayado doble",
+        "hoja": { "cells": { "A1": "9" }, "styles": { "A1": { "u": true, "ul": "double" } } },
+        "sale": 4
+      },
+      {
+        "nota": "título de error de validación",
+        "hoja": {
+          "cells": {
+            "A1": "1"
+          },
+          "validations": [
+            {
+              "range": "B1:B3",
+              "values": ["Sí", "No"],
+              "errorTitle": "Valor fuera de lista",
+              "strict": true
+            }
+          ]
+        },
+        "sale": 3
+      },
+      {
+        "nota": "gráfico que calcula lo que pinta",
+        "hoja": {
+          "cells": {
+            "A1": "1"
+          },
+          "charts": [
+            {
+              "id": "g1",
+              "type": "histogram",
+              "range": "A1:B3"
+            }
+          ]
+        },
+        "sale": 4
+      },
+      {
+        "nota": "gráfico dinámico",
+        "hoja": {
+          "cells": {
+            "A1": "1"
+          },
+          "charts": [
+            {
+              "id": "g1",
+              "type": "bar",
+              "range": "A1:B3",
+              "pivot": "TablaDinámica1"
+            }
+          ]
+        },
+        "sale": 4
+      },
+      {
+        "nota": "gráfico de cascada y superíndice",
+        "hoja": {
+          "cells": {
+            "A1": "1"
+          },
+          "styles": {
+            "A1": {
+              "sup": true
+            }
+          },
+          "charts": [
+            {
+              "id": "g1",
+              "type": "waterfall",
+              "range": "A1:B3"
+            }
+          ]
+        },
+        "sale": 4
+      },
+      {
+        "nota": "gráfico con los datos en otra hoja",
+        "hoja": {
+          "cells": { "A1": "1" },
+          "charts": [{ "id": "g1", "type": "bar", "range": "A1:B3", "sheet": "Datos" }]
+        },
+        "sale": 4
+      },
+      {
+        "nota": "gráfico apilado al 100 %",
+        "hoja": {
+          "cells": {
+            "A1": "1"
+          },
+          "charts": [
+            {
+              "id": "g1",
+              "range": "A1:B3",
+              "type": "bar",
+              "stacked": true,
+              "percent": true
+            }
+          ]
+        },
+        "sale": 4
+      },
+      {
+        "nota": "gráfico con el mínimo del eje en cero",
+        "hoja": {
+          "cells": {
+            "A1": "1"
+          },
+          "charts": [
+            {
+              "id": "g1",
+              "range": "A1:B3",
+              "type": "line",
+              "min": 0
+            }
+          ]
+        },
+        "sale": 4
+      },
+      {
+        "nota": "gráfico en escala logarítmica",
+        "hoja": {
+          "cells": {
+            "A1": "1"
+          },
+          "charts": [
+            {
+              "id": "g1",
+              "range": "A1:B3",
+              "type": "scatter",
+              "log": true
+            }
+          ]
+        },
+        "sale": 4
+      },
+      {
+        "nota": "gráfico con barras de error",
+        "hoja": {
+          "cells": {
+            "A1": "1"
+          },
+          "charts": [
+            {
+              "id": "g1",
+              "range": "A1:B3",
+              "type": "line",
+              "errors": "stderr"
+            }
+          ]
+        },
+        "sale": 4
+      },
+      {
+        "nota": "tendencia con su ecuación",
+        "hoja": {
+          "cells": {
+            "A1": "1"
+          },
+          "charts": [
+            {
+              "id": "g1",
+              "range": "A1:B3",
+              "type": "line",
+              "trend": "linear",
+              "trendEq": true
+            }
+          ]
+        },
+        "sale": 4
+      },
+      {
+        "nota": "tendencia polinómica",
+        "hoja": {
+          "cells": {
+            "A1": "1"
+          },
+          "charts": [
+            {
+              "id": "g1",
+              "range": "A1:B3",
+              "type": "line",
+              "trend": "poly"
+            }
+          ]
+        },
+        "sale": 4
+      },
+      {
+        "nota": "gráfico más lejos de lo que dejaba la versión anterior",
+        "hoja": {
+          "cells": { "A1": "1" },
+          "charts": [{ "id": "g1", "type": "bar", "range": "A1:B3", "x": 96, "y": 2201 }]
+        },
+        "sale": 4
+      },
+      {
+        "nota": "escala de tiempo",
+        "hoja": {
+          "cells": { "A1": "1" },
+          "slicers": [{ "id": "s1", "col": 0, "dates": "months", "x": 96, "y": 48 }]
+        },
+        "sale": 4
+      },
+      {
+        "nota": "segmentación más lejos de lo que dejaba la versión anterior",
+        "hoja": {
+          "cells": { "A1": "1" },
+          "slicers": [{ "id": "s1", "col": 0, "x": 2201, "y": 48 }]
+        },
+        "sale": 4
+      },
+      {
+        "nota": "tabla dinámica con un tramo de fechas",
+        "hoja": {
+          "cells": { "A1": "1" },
+          "pivots": [
+            {
+              "name": "T1",
+              "source": "A1:B3",
+              "anchor": "H1",
+              "rows": [],
+              "cols": [],
+              "values": [],
+              "dateFilters": [{ "field": 0, "from": 46023, "to": 46112 }]
+            }
+          ]
+        },
+        "sale": 4
+      },
+      {
+        "nota": "tabla dinámica ordenada por un valor",
+        "hoja": {
+          "cells": { "A1": "1" },
+          "pivots": [
+            {
+              "name": "T1",
+              "source": "A1:B3",
+              "anchor": "H1",
+              "rows": [{ "field": 0, "by": 0 }],
+              "cols": [],
+              "values": []
+            }
+          ]
+        },
+        "sale": 4
+      },
+      {
+        "nota": "tabla dinámica con un filtro por valor",
+        "hoja": {
+          "cells": { "A1": "1" },
+          "pivots": [
+            {
+              "name": "T1",
+              "source": "A1:B3",
+              "anchor": "H1",
+              "rows": [],
+              "cols": [{ "field": 0, "where": { "by": 0, "op": "top", "n": 3 } }],
+              "values": []
+            }
+          ]
+        },
+        "sale": 4
+      },
+      {
+        "nota": "tabla dinámica con un filtro de rótulo",
+        "hoja": {
+          "cells": { "A1": "1" },
+          "pivots": [
+            {
+              "name": "T1",
+              "source": "A1:B3",
+              "anchor": "H1",
+              "rows": [],
+              "cols": [{ "field": 0, "text": { "op": "begins", "v": "a" } }],
+              "values": []
+            }
+          ]
+        },
+        "sale": 4
+      },
+      {
+        "nota": "tabla dinámica con grupos hechos a mano",
+        "hoja": {
+          "cells": { "A1": "1" },
+          "pivots": [
+            {
+              "name": "T1",
+              "source": "A1:B3",
+              "anchor": "H1",
+              "rows": [],
+              "cols": [],
+              "values": [],
+              "filters": [{ "field": 0, "groups": [{ "name": "G", "items": ["a"] }] }]
+            }
+          ]
+        },
+        "sale": 4
+      },
+      {
+        "nota": "tabla dinámica con un campo calculado",
+        "hoja": {
+          "cells": { "A1": "1" },
+          "pivots": [
+            {
+              "name": "T1",
+              "source": "A1:B3",
+              "anchor": "H1",
+              "rows": [],
+              "cols": [],
+              "values": [{ "field": 0, "fn": "sum", "formula": "=Total*2" }]
+            }
+          ]
+        },
+        "sale": 4
+      },
+      {
+        "nota": "tabla dinámica con una diferencia",
+        "hoja": {
+          "cells": { "A1": "1" },
+          "pivots": [
+            {
+              "name": "T1",
+              "source": "A1:B3",
+              "anchor": "H1",
+              "rows": [],
+              "cols": [],
+              "values": [{ "field": 1, "fn": "sum", "show": "diff", "base": { "field": 0 } }]
+            }
+          ]
+        },
+        "sale": 4
+      },
+      {
+        "nota": "tabla dinámica compacta",
+        "hoja": {
+          "cells": { "A1": "1" },
+          "pivots": [
+            {
+              "name": "T1",
+              "source": "A1:B3",
+              "anchor": "H1",
+              "rows": [],
+              "cols": [],
+              "values": [],
+              "layout": "compact"
+            }
+          ]
+        },
+        "sale": 4
+      },
+      {
+        "nota": "tabla dinámica con filas en blanco",
+        "hoja": {
+          "cells": { "A1": "1" },
+          "pivots": [
+            {
+              "name": "T1",
+              "source": "A1:B3",
+              "anchor": "H1",
+              "rows": [],
+              "cols": [],
+              "values": [],
+              "blank": true
+            }
+          ]
+        },
+        "sale": 4
+      },
+      {
+        "nota": "tabla dinámica con un estilo",
+        "hoja": {
+          "cells": { "A1": "1" },
+          "pivots": [
+            {
+              "name": "T1",
+              "source": "A1:B3",
+              "anchor": "H1",
+              "rows": [],
+              "cols": [],
+              "values": [],
+              "style": "green"
+            }
+          ]
+        },
+        "sale": 4
+      },
+      {
+        "nota": "tabla dinámica con un filtro por fecha",
+        "hoja": {
+          "cells": { "A1": "1" },
+          "pivots": [
+            {
+              "name": "T1",
+              "source": "A1:B3",
+              "anchor": "H1",
+              "rows": [{ "field": 0, "when": { "op": "thisMonth" } }],
+              "cols": [],
+              "values": []
+            }
+          ]
+        },
+        "sale": 4
+      },
+      {
+        "nota": "tabla dinámica con un elemento calculado",
+        "hoja": {
+          "cells": { "A1": "1" },
+          "pivots": [
+            {
+              "name": "T1",
+              "source": "A1:B3",
+              "anchor": "H1",
+              "rows": [{ "field": 0, "calc": [{ "name": "N", "formula": "=1" }] }],
+              "cols": [],
+              "values": []
+            }
+          ]
+        },
+        "sale": 4
+      },
+      {
+        "nota": "tabla dinámica con un porcentaje de los de antes",
+        "hoja": {
+          "cells": { "A1": "1" },
+          "pivots": [
+            {
+              "name": "T1",
+              "source": "A1:B3",
+              "anchor": "H1",
+              "rows": [{ "field": 0, "order": "desc" }],
+              "cols": [],
+              "values": [{ "field": 1, "fn": "sum", "show": "pctRow" }]
+            }
+          ]
+        },
+        "sale": 0
+      },
+      {
+        "nota": "gráfico con límites en el eje secundario",
+        "hoja": {
+          "cells": { "A1": "1" },
+          "charts": [
+            { "id": "g1", "type": "line", "range": "A1:B3", "secondaryAxis": [1], "secMin": 0 }
+          ]
+        },
+        "sale": 4
+      },
+      {
+        "nota": "gráfico con el eje secundario logarítmico",
+        "hoja": {
+          "cells": { "A1": "1" },
+          "charts": [
+            { "id": "g1", "type": "line", "range": "A1:B3", "secondaryAxis": [1], "secLog": true }
+          ]
+        },
+        "sale": 4
+      },
+      {
+        "nota": "gráfico con barras de error horizontales",
+        "hoja": {
+          "cells": { "A1": "1" },
+          "charts": [{ "id": "g1", "type": "scatter", "range": "A1:B3", "errorsX": "stderr" }]
+        },
+        "sale": 4
+      },
+      {
+        "nota": "gráfico con una tendencia prolongada hacia delante",
+        "hoja": {
+          "cells": { "A1": "1" },
+          "charts": [
+            {
+              "id": "g1",
+              "type": "scatter",
+              "range": "A1:B3",
+              "trend": "linear",
+              "trendForward": 2
+            }
+          ]
+        },
+        "sale": 4
+      },
+      {
+        "nota": "gráfico con una tendencia prolongada hacia atrás",
+        "hoja": {
+          "cells": { "A1": "1" },
+          "charts": [
+            {
+              "id": "g1",
+              "type": "scatter",
+              "range": "A1:B3",
+              "trend": "linear",
+              "trendBackward": 0.5
+            }
+          ]
+        },
+        "sale": 4
+      },
+      {
+        "nota": "filtro por icono",
+        "hoja": {
+          "cells": { "A1": "1" },
+          "autofilter": {
+            "row": 0,
+            "c1": 0,
+            "c2": 0,
+            "cond": { "0": { "op": "icon", "icon": "arrows:2" } }
+          }
+        },
+        "sale": 4
+      },
+      {
+        "nota": "filtro por color",
+        "hoja": {
+          "cells": { "A1": "1" },
+          "autofilter": {
+            "row": 0,
+            "c1": 0,
+            "c2": 0,
+            "cond": { "0": { "op": "fill", "color": "#ff0000" } }
+          }
+        },
+        "sale": 0
+      },
+      {
+        "nota": "gráfico en el tope de antes",
+        "hoja": {
+          "cells": { "A1": "1" },
+          "charts": [{ "id": "g1", "type": "bar", "range": "A1:B3", "x": 2200, "y": 2200 }]
+        },
+        "sale": 0
       }
     ],
     "quitar": [
@@ -1480,6 +2236,827 @@
         "celda": "A1",
         "cmd": "validdel",
         "valor": "0"
+      }
+    ]
+  },
+  "figuras": {
+    "nota": "Las figuras de una hoja (sheets/figuras.ts y figuras.go). `casos`: qué queda de una al leerla, o nada. `imagenes`: [ancho, alto] y lo que miden al ponerlas. `tamanos`: la caja [10, 20, 100, 50] con ese giro al tirar de su esquina.",
+    "casos": [
+      {
+        "nota": "lo de serie no se escribe",
+        "entra": {
+          "id": "f",
+          "kind": "shape",
+          "shape": "rect",
+          "x": 10,
+          "y": 20,
+          "w": 100,
+          "h": 50,
+          "strokeWidth": 2,
+          "size": 14,
+          "opacity": 1,
+          "rot": 0,
+          "flipH": false,
+          "align": "center",
+          "valign": "middle",
+          "dash": "solid",
+          "text": "  \n "
+        },
+        "sale": {
+          "id": "f",
+          "kind": "shape",
+          "shape": "rect",
+          "x": 10,
+          "y": 20,
+          "w": 100,
+          "h": 50
+        }
+      },
+      {
+        "nota": "todo lo que lleva una forma",
+        "entra": {
+          "id": "f",
+          "kind": "shape",
+          "shape": "rect",
+          "x": 10,
+          "y": 20,
+          "w": 100,
+          "h": 50,
+          "fill": "#FFFFFF",
+          "stroke": "transparent",
+          "strokeWidth": 5,
+          "dash": "dashDot",
+          "rot": 45.12345,
+          "flipH": true,
+          "flipV": true,
+          "opacity": 0.5,
+          "shadow": true,
+          "text": "Hola\r\nmundo\rfin",
+          "size": 20,
+          "bold": true,
+          "color": "#0F7680",
+          "align": "left",
+          "valign": "bottom",
+          "alt": " Un\n cartel ",
+          "link": " https://example.org/a "
+        },
+        "sale": {
+          "id": "f",
+          "kind": "shape",
+          "shape": "rect",
+          "x": 10,
+          "y": 20,
+          "w": 100,
+          "h": 50,
+          "fill": "#FFFFFF",
+          "stroke": "transparent",
+          "strokeWidth": 5,
+          "dash": "dashDot",
+          "rot": 45.123,
+          "flipH": true,
+          "flipV": true,
+          "opacity": 0.5,
+          "shadow": true,
+          "text": "Hola\nmundo\nfin",
+          "size": 20,
+          "bold": true,
+          "color": "#0F7680",
+          "align": "left",
+          "valign": "bottom",
+          "alt": "Un cartel",
+          "link": "https://example.org/a"
+        }
+      },
+      {
+        "nota": "fuera de los topes",
+        "entra": {
+          "id": "f",
+          "kind": "shape",
+          "shape": "rect",
+          "x": -5,
+          "y": 200000,
+          "w": 1,
+          "h": 9000,
+          "rot": -90,
+          "strokeWidth": 99,
+          "size": 500,
+          "opacity": -1
+        },
+        "sale": {
+          "id": "f",
+          "kind": "shape",
+          "shape": "rect",
+          "x": 0,
+          "y": 100000,
+          "w": 8,
+          "h": 4000,
+          "rot": 270,
+          "strokeWidth": 24,
+          "size": 96,
+          "opacity": 0
+        }
+      },
+      {
+        "nota": "medidas con decimales",
+        "entra": {
+          "id": "f",
+          "kind": "shape",
+          "shape": "rect",
+          "x": 10.5,
+          "y": 19.4,
+          "w": 99.5,
+          "h": 50.4,
+          "size": 6.4
+        },
+        "sale": {
+          "id": "f",
+          "kind": "shape",
+          "shape": "rect",
+          "x": 11,
+          "y": 19,
+          "w": 100,
+          "h": 50,
+          "size": 6
+        }
+      },
+      {
+        "nota": "colores que no lo son",
+        "entra": {
+          "id": "f",
+          "kind": "shape",
+          "shape": "rect",
+          "x": 10,
+          "y": 20,
+          "w": 100,
+          "h": 50,
+          "link": "javascript:alert(1)",
+          "fill": "red",
+          "stroke": "#abc",
+          "color": "transparent"
+        },
+        "sale": {
+          "id": "f",
+          "kind": "shape",
+          "shape": "rect",
+          "x": 10,
+          "y": 20,
+          "w": 100,
+          "h": 50
+        }
+      },
+      {
+        "nota": "tipos que no tocan",
+        "entra": {
+          "id": "f",
+          "kind": "shape",
+          "shape": "rect",
+          "x": "10",
+          "y": null,
+          "w": 100,
+          "h": 50,
+          "rot": "45",
+          "flipH": "sí",
+          "opacity": "0.5",
+          "shadow": 1,
+          "text": 5,
+          "size": "20",
+          "bold": 1,
+          "alt": 3
+        },
+        "sale": {
+          "id": "f",
+          "kind": "shape",
+          "shape": "rect",
+          "x": 0,
+          "y": 0,
+          "w": 100,
+          "h": 50
+        }
+      },
+      {
+        "nota": "una línea no lleva texto",
+        "entra": {
+          "id": "f",
+          "kind": "shape",
+          "shape": "line",
+          "x": 10,
+          "y": 20,
+          "w": 100,
+          "h": 50,
+          "strokeWidth": 3,
+          "text": "no",
+          "size": 20,
+          "bold": true,
+          "color": "#0F7680",
+          "align": "left",
+          "stroke": "#0F7680"
+        },
+        "sale": {
+          "id": "f",
+          "kind": "shape",
+          "shape": "line",
+          "x": 10,
+          "y": 20,
+          "w": 100,
+          "h": 50,
+          "stroke": "#0F7680"
+        }
+      },
+      {
+        "nota": "una flecha con el grosor de una forma",
+        "entra": {
+          "id": "f",
+          "kind": "shape",
+          "shape": "arrow",
+          "x": 10,
+          "y": 20,
+          "w": 100,
+          "h": 50,
+          "strokeWidth": 2
+        },
+        "sale": {
+          "id": "f",
+          "kind": "shape",
+          "shape": "arrow",
+          "x": 10,
+          "y": 20,
+          "w": 100,
+          "h": 50,
+          "strokeWidth": 2
+        }
+      },
+      {
+        "nota": "imagen con su recorte",
+        "entra": {
+          "id": "f",
+          "kind": "image",
+          "src": "data:image/png;base64,iVBORw0KGgo=",
+          "x": 10,
+          "y": 20,
+          "w": 100,
+          "h": 50,
+          "crop": {
+            "t": 0.1,
+            "r": 0,
+            "b": 0.8,
+            "l": 0.5
+          },
+          "alt": "Logo",
+          "fill": "#FFFFFF",
+          "text": "no"
+        },
+        "sale": {
+          "id": "f",
+          "kind": "image",
+          "src": "data:image/png;base64,iVBORw0KGgo=",
+          "x": 10,
+          "y": 20,
+          "w": 100,
+          "h": 50,
+          "crop": {
+            "t": 0.1,
+            "r": 0,
+            "b": 0.8,
+            "l": 0.5
+          },
+          "alt": "Logo"
+        }
+      },
+      {
+        "nota": "recorte que se come la imagen",
+        "entra": {
+          "id": "f",
+          "kind": "image",
+          "src": "data:image/png;base64,iVBORw0KGgo=",
+          "x": 10,
+          "y": 20,
+          "w": 100,
+          "h": 50,
+          "crop": {
+            "t": 0.6,
+            "r": 0.9,
+            "b": 0.6,
+            "l": 0.9
+          }
+        },
+        "sale": {
+          "id": "f",
+          "kind": "image",
+          "src": "data:image/png;base64,iVBORw0KGgo=",
+          "x": 10,
+          "y": 20,
+          "w": 100,
+          "h": 50,
+          "crop": {
+            "t": 0.45,
+            "r": 0.45,
+            "b": 0.45,
+            "l": 0.45
+          }
+        }
+      },
+      {
+        "nota": "recorte que no quita nada",
+        "entra": {
+          "id": "f",
+          "kind": "image",
+          "src": "data:image/png;base64,iVBORw0KGgo=",
+          "x": 10,
+          "y": 20,
+          "w": 100,
+          "h": 50,
+          "crop": {
+            "t": 0,
+            "r": 0,
+            "b": -1,
+            "l": 0
+          }
+        },
+        "sale": {
+          "id": "f",
+          "kind": "image",
+          "src": "data:image/png;base64,iVBORw0KGgo=",
+          "x": 10,
+          "y": 20,
+          "w": 100,
+          "h": 50
+        }
+      },
+      {
+        "nota": "imagen de fuera",
+        "entra": {
+          "id": "f",
+          "kind": "image",
+          "src": "https://ejemplo.eu/a.png",
+          "x": 10,
+          "y": 20,
+          "w": 100,
+          "h": 50
+        },
+        "sale": null
+      },
+      {
+        "nota": "imagen que es una página",
+        "entra": {
+          "id": "f",
+          "kind": "image",
+          "src": "data:text/html,hola",
+          "x": 10,
+          "y": 20,
+          "w": 100,
+          "h": 50
+        },
+        "sale": null
+      },
+      {
+        "nota": "forma desconocida",
+        "entra": {
+          "id": "f",
+          "kind": "shape",
+          "shape": "nube",
+          "x": 10,
+          "y": 20,
+          "w": 100,
+          "h": 50
+        },
+        "sale": null
+      },
+      {
+        "nota": "sin tamaño",
+        "entra": {
+          "id": "f",
+          "kind": "shape",
+          "shape": "rect",
+          "x": 10,
+          "y": 20,
+          "h": 50
+        },
+        "sale": null
+      },
+      {
+        "nota": "de otra clase",
+        "entra": {
+          "id": "f",
+          "kind": "tinta",
+          "shape": "rect",
+          "x": 10,
+          "y": 20,
+          "w": 100,
+          "h": 50
+        },
+        "sale": null
+      }
+    ],
+    "tintas": [
+      {
+        "nota": "sin relleno propio",
+        "sale": "#FFFFFF"
+      },
+      {
+        "nota": "sobre blanco",
+        "fill": "#FFFFFF",
+        "sale": "#0A0A0A"
+      },
+      {
+        "nota": "sin relleno",
+        "fill": "transparent",
+        "sale": "#0A0A0A"
+      },
+      {
+        "nota": "sobre amarillo",
+        "fill": "#FACC15",
+        "sale": "#0A0A0A"
+      },
+      {
+        "nota": "la suya",
+        "fill": "#FFFFFF",
+        "color": "#DC2626",
+        "sale": "#DC2626"
+      }
+    ],
+    "imagenes": [
+      [100, 50, 100, 50],
+      [960, 300, 480, 150],
+      [1000, 3000, 120, 360],
+      [4, 4, 8, 8],
+      [0, 0, 8, 8]
+    ],
+    "nuevas": [
+      {
+        "que": "heart",
+        "sale": {
+          "kind": "shape",
+          "shape": "heart",
+          "x": 40,
+          "y": 24,
+          "w": 96,
+          "h": 96
+        }
+      },
+      {
+        "que": "moon",
+        "sale": {
+          "kind": "shape",
+          "shape": "moon",
+          "x": 40,
+          "y": 24,
+          "w": 48,
+          "h": 96
+        }
+      },
+      {
+        "que": "rightArrow",
+        "sale": {
+          "kind": "shape",
+          "shape": "rightArrow",
+          "x": 40,
+          "y": 24,
+          "w": 160,
+          "h": 80
+        }
+      },
+      {
+        "que": "bracketPair",
+        "sale": {
+          "kind": "shape",
+          "shape": "bracketPair",
+          "x": 40,
+          "y": 24,
+          "w": 160,
+          "h": 96,
+          "fill": "transparent"
+        }
+      },
+      {
+        "que": "rect",
+        "sale": {
+          "kind": "shape",
+          "shape": "rect",
+          "x": 40,
+          "y": 24,
+          "w": 160,
+          "h": 96
+        }
+      },
+      {
+        "que": "arrow",
+        "sale": {
+          "kind": "shape",
+          "shape": "arrow",
+          "x": 40,
+          "y": 24,
+          "w": 160,
+          "h": 24
+        }
+      },
+      {
+        "que": "text",
+        "sale": {
+          "kind": "shape",
+          "shape": "rect",
+          "x": 40,
+          "y": 24,
+          "w": 200,
+          "h": 80,
+          "fill": "#FFFFFF",
+          "stroke": "#94A3B8",
+          "strokeWidth": 1,
+          "align": "left",
+          "valign": "top"
+        }
+      }
+    ],
+    "tamanos": [
+      {
+        "nota": "sin giro",
+        "giro": 0,
+        "mueve": [30, 10],
+        "sale": [10, 20, 130, 60]
+      },
+      {
+        "nota": "sin giro y con su proporción",
+        "giro": 0,
+        "mueve": [30, 10],
+        "proporcion": 0.5,
+        "sale": [10, 20, 130, 65]
+      },
+      {
+        "nota": "de lado",
+        "giro": 90,
+        "mueve": [0, 20],
+        "sale": [0, 30, 120, 50]
+      },
+      {
+        "nota": "de lado y con su proporción",
+        "giro": 90,
+        "mueve": [0, 20],
+        "proporcion": 0.5,
+        "sale": [-5, 25, 120, 60]
+      },
+      {
+        "nota": "boca abajo, hacia dentro",
+        "giro": 180,
+        "mueve": [200, 200],
+        "sale": [102, 62, 8, 8]
+      }
+    ]
+  },
+  "seguir": [
+    {
+      "nota": "dos filas nuevas por encima",
+      "p": 154,
+      "origen": 24,
+      "serie": 24,
+      "antes": { "medidas": {}, "ocultas": [] },
+      "despues": { "medidas": {}, "ocultas": [] },
+      "d": { "desde": 2, "cantidad": 2 },
+      "sale": 202
+    },
+    {
+      "nota": "una por debajo no la mueve",
+      "p": 154,
+      "origen": 24,
+      "serie": 24,
+      "antes": { "medidas": {}, "ocultas": [] },
+      "despues": { "medidas": {}, "ocultas": [] },
+      "d": { "desde": 6, "cantidad": 1 },
+      "sale": 154
+    },
+    {
+      "nota": "una en su propia fila sí",
+      "p": 154,
+      "origen": 24,
+      "serie": 24,
+      "antes": { "medidas": {}, "ocultas": [] },
+      "despues": { "medidas": {}, "ocultas": [] },
+      "d": { "desde": 5, "cantidad": 1 },
+      "sale": 178
+    },
+    {
+      "nota": "dos filas menos por encima",
+      "p": 154,
+      "origen": 24,
+      "serie": 24,
+      "antes": { "medidas": {}, "ocultas": [] },
+      "despues": { "medidas": {}, "ocultas": [] },
+      "d": { "desde": 1, "cantidad": -2 },
+      "sale": 106
+    },
+    {
+      "nota": "si se borra la suya, se queda donde estaban las borradas",
+      "p": 154,
+      "origen": 24,
+      "serie": 24,
+      "antes": { "medidas": {}, "ocultas": [] },
+      "despues": { "medidas": {}, "ocultas": [] },
+      "d": { "desde": 4, "cantidad": -3 },
+      "sale": 120
+    },
+    {
+      "nota": "sobre los encabezados no hay celda debajo",
+      "p": 10,
+      "origen": 24,
+      "serie": 24,
+      "antes": { "medidas": {}, "ocultas": [] },
+      "despues": { "medidas": {}, "ocultas": [] },
+      "d": { "desde": 0, "cantidad": 3 },
+      "sale": 10
+    },
+    {
+      "nota": "con filas de otro alto",
+      "p": 146,
+      "origen": 24,
+      "serie": 24,
+      "antes": { "medidas": { "3": 100 }, "ocultas": [] },
+      "despues": { "medidas": { "4": 100 }, "ocultas": [] },
+      "d": { "desde": 0, "cantidad": 1 },
+      "sale": 170
+    },
+    {
+      "nota": "una columna más ancha a su izquierda",
+      "p": 252,
+      "origen": 40,
+      "serie": 96,
+      "antes": { "medidas": {}, "ocultas": [] },
+      "despues": { "medidas": { "1": 200 }, "ocultas": [] },
+      "sale": 356
+    },
+    {
+      "nota": "si la suya encoge, no se sale de ella",
+      "p": 216,
+      "origen": 40,
+      "serie": 96,
+      "antes": { "medidas": {}, "ocultas": [] },
+      "despues": { "medidas": { "1": 50 }, "ocultas": [] },
+      "sale": 186
+    },
+    {
+      "nota": "al ocultar una columna a su izquierda",
+      "p": 252,
+      "origen": 40,
+      "serie": 96,
+      "antes": { "medidas": {}, "ocultas": [] },
+      "despues": { "medidas": {}, "ocultas": [0] },
+      "sale": 156
+    },
+    {
+      "nota": "al ocultar la suya",
+      "p": 216,
+      "origen": 40,
+      "serie": 96,
+      "antes": { "medidas": {}, "ocultas": [] },
+      "despues": { "medidas": {}, "ocultas": [1] },
+      "sale": 136
+    },
+    {
+      "nota": "al volver a verse",
+      "p": 60,
+      "origen": 40,
+      "serie": 96,
+      "antes": { "medidas": {}, "ocultas": [0] },
+      "despues": { "medidas": {}, "ocultas": [] },
+      "sale": 156
+    },
+    {
+      "nota": "el tope de la hoja",
+      "p": 99990,
+      "origen": 24,
+      "serie": 24,
+      "antes": { "medidas": {}, "ocultas": [] },
+      "despues": { "medidas": {}, "ocultas": [] },
+      "d": { "desde": 0, "cantidad": 10 },
+      "sale": 100000
+    }
+  ],
+  "escala": {
+    "nota": "La escala de tiempo (sheets/escalaTiempo.ts y calcus/escala.go). Un periodo es un entero: el año, el trimestre, el mes o el día. `condiciones` y `tramos`: del tramo a la condición «entre» del autofiltro y al revés.",
+    "periodos": [
+      {
+        "nivel": "years",
+        "dia": 46378,
+        "sale": 2026,
+        "tramo": [46023, 46387],
+        "pagina": 2016
+      },
+      {
+        "nivel": "quarters",
+        "dia": 46378,
+        "sale": 8107,
+        "tramo": [46296, 46387],
+        "pagina": 8100
+      },
+      {
+        "nivel": "quarters",
+        "dia": 45382,
+        "sale": 8096,
+        "tramo": [45292, 45382],
+        "pagina": 8088
+      },
+      {
+        "nivel": "months",
+        "dia": 45351,
+        "sale": 24289,
+        "tramo": [45323, 45351],
+        "pagina": 24288
+      },
+      {
+        "nivel": "months",
+        "dia": 46357.75,
+        "sale": 24323,
+        "tramo": [46357, 46387],
+        "pagina": 24312
+      },
+      {
+        "nivel": "days",
+        "dia": 46378.5,
+        "sale": 46378,
+        "tramo": [46378, 46378],
+        "pagina": 46377
+      },
+      {
+        "nivel": "months",
+        "dia": 59,
+        "sale": 22801,
+        "tramo": [32, 59],
+        "pagina": 22800
+      }
+    ],
+    "condiciones": [
+      {
+        "tramo": [46023, 46112],
+        "horas": false,
+        "sale": {
+          "op": "between",
+          "a": "01/01/2026",
+          "b": "31/03/2026"
+        }
+      },
+      {
+        "tramo": [46023, 46053],
+        "horas": true,
+        "sale": {
+          "op": "between",
+          "a": "01/01/2026",
+          "b": "46053,999999"
+        }
+      }
+    ],
+    "tramos": [
+      {
+        "cond": {
+          "op": "between",
+          "a": "31/03/2026",
+          "b": "2026-01-01"
+        },
+        "sale": [46023, 46112]
+      },
+      {
+        "cond": {
+          "op": "between",
+          "a": "01/01/2026",
+          "b": "46053,999999"
+        },
+        "sale": [46023, 46053]
+      },
+      {
+        "cond": {
+          "op": "between",
+          "a": "enero",
+          "b": "31/01/2026"
+        },
+        "sale": null
+      },
+      {
+        "cond": {
+          "op": "ge",
+          "a": "01/01/2026"
+        },
+        "sale": null
+      },
+      {
+        "cond": {
+          "op": "between",
+          "a": "-5",
+          "b": "10"
+        },
+        "sale": null
+      }
+    ],
+    "limites": [
+      {
+        "valores": ["Fecha", 46086, "", 45659, true, -3, 3000000],
+        "sale": [45659, 46086],
+        "horas": false
+      },
+      {
+        "valores": [46086.25],
+        "sale": [46086, 46086],
+        "horas": true
+      },
+      {
+        "valores": ["a", "", 0.5],
+        "sale": null,
+        "horas": false
       }
     ]
   },
@@ -1568,6 +3145,40 @@
     }
   ],
   "cortes": [
+    {
+      "nota": "las vigiladas van con sus celdas, sin repetirse donde ya había una",
+      "libro": {
+        "sheets": [
+          { "name": "H", "cells": { "A1": "1", "B2": "2" }, "watches": ["B2", "D5", "A1", "C4"] }
+        ]
+      },
+      "de": 0,
+      "rango": "A1:B2",
+      "a": 0,
+      "ancla": "C4",
+      "sale": {
+        "sheets": [{ "name": "H", "cells": { "C4": "1", "D5": "2" }, "watches": ["D5", "C4"] }]
+      }
+    },
+    {
+      "nota": "y a otra hoja",
+      "libro": {
+        "sheets": [
+          { "name": "H", "cells": { "A1": "1", "B9": "2" }, "watches": ["A1", "B9"] },
+          { "name": "Otra", "cells": {}, "watches": ["E1", "F1"] }
+        ]
+      },
+      "de": 0,
+      "rango": "A1",
+      "a": 1,
+      "ancla": "F1",
+      "sale": {
+        "sheets": [
+          { "name": "H", "cells": { "B9": "2" }, "watches": ["B9"] },
+          { "name": "Otra", "cells": { "F1": "1" }, "watches": ["E1", "F1"] }
+        ]
+      }
+    },
     {
       "nota": "lo de debajo se va aunque lo cortado esté vacío",
       "libro": {
@@ -1734,6 +3345,175 @@
       "a": 0,
       "ancla": "XFD1",
       "sale": null
+    },
+    {
+      "nota": "los rangos de las barras de error de un gráfico siguen a sus celdas, vayan o no sus datos",
+      "libro": {
+        "sheets": [
+          {
+            "name": "H",
+            "cells": { "D1": "1" },
+            "charts": [
+              {
+                "id": "g1",
+                "type": "scatter",
+                "range": "A1:B3",
+                "errors": "custom",
+                "errorPlus": "D1:D3",
+                "errorMinus": "E1",
+                "errorsX": "custom",
+                "errorXMinus": "D2"
+              },
+              {
+                "id": "g2",
+                "type": "scatter",
+                "range": "D1:E3",
+                "errors": "custom",
+                "errorPlus": "D1:E3"
+              }
+            ]
+          }
+        ]
+      },
+      "de": 0,
+      "rango": "D1:E3",
+      "a": 0,
+      "ancla": "G2",
+      "sale": {
+        "sheets": [
+          {
+            "name": "H",
+            "cells": { "G2": "1" },
+            "charts": [
+              {
+                "id": "g1",
+                "type": "scatter",
+                "range": "A1:B3",
+                "errors": "custom",
+                "errorPlus": "G2:G4",
+                "errorMinus": "H2",
+                "errorsX": "custom",
+                "errorXMinus": "G3"
+              },
+              {
+                "id": "g2",
+                "type": "scatter",
+                "range": "G2:H4",
+                "errors": "custom",
+                "errorPlus": "G2:H4"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "nota": "a otra hoja van con sus datos, y las que no se cortan con ellos se quedan sin sitio",
+      "libro": {
+        "sheets": [
+          {
+            "name": "H",
+            "cells": { "A1": "1" },
+            "charts": [
+              {
+                "id": "g1",
+                "type": "scatter",
+                "range": "A1:B3",
+                "errors": "custom",
+                "errorPlus": "B1:B3",
+                "errorMinus": "D1",
+                "errorsX": "custom",
+                "errorXMinus": "D2"
+              },
+              {
+                "id": "g2",
+                "type": "scatter",
+                "range": "D1:E3",
+                "errors": "custom",
+                "errorPlus": "A1:A3"
+              }
+            ]
+          },
+          { "name": "Otra", "cells": {} }
+        ]
+      },
+      "de": 0,
+      "rango": "A1:B3",
+      "a": 1,
+      "ancla": "A2",
+      "sale": {
+        "sheets": [
+          {
+            "name": "H",
+            "cells": {},
+            "charts": [
+              {
+                "id": "g1",
+                "type": "scatter",
+                "range": "A2:B4",
+                "errors": "custom",
+                "errorPlus": "B2:B4",
+                "sheet": "Otra"
+              },
+              {
+                "id": "g2",
+                "type": "scatter",
+                "range": "D1:E3",
+                "errors": "custom",
+                "errorPlus": "A1:A3"
+              }
+            ]
+          },
+          { "name": "Otra", "cells": { "A2": "1" } }
+        ]
+      }
+    },
+    {
+      "nota": "los gráficos de cualquier hoja siguen a sus datos, y el que no los tiene enteros se queda",
+      "libro": {
+        "sheets": [
+          {
+            "name": "Datos",
+            "cells": { "A1": "1", "A2": "2" },
+            "charts": [
+              { "id": "g1", "type": "bar", "range": "A1:A2" },
+              { "id": "g2", "type": "bar", "range": "A1:B2" }
+            ]
+          },
+          {
+            "name": "Panel",
+            "cells": {},
+            "charts": [
+              { "id": "g3", "type": "pie", "range": "A1:A2", "sheet": "Datos" },
+              { "id": "g4", "type": "pie", "range": "A1:A2" }
+            ]
+          }
+        ]
+      },
+      "de": 0,
+      "rango": "A1:A2",
+      "a": 1,
+      "ancla": "C1",
+      "sale": {
+        "sheets": [
+          {
+            "name": "Datos",
+            "cells": {},
+            "charts": [
+              { "id": "g1", "type": "bar", "range": "C1:C2", "sheet": "Panel" },
+              { "id": "g2", "type": "bar", "range": "A1:B2" }
+            ]
+          },
+          {
+            "name": "Panel",
+            "cells": { "C1": "1", "C2": "2" },
+            "charts": [
+              { "id": "g3", "type": "pie", "range": "C1:C2" },
+              { "id": "g4", "type": "pie", "range": "A1:A2" }
+            ]
+          }
+        ]
+      }
     }
   ],
   "bloques": [
@@ -2034,6 +3814,74 @@
       "serie": true,
       "sale": { "A3": "3", "A4": "oculta", "A5": "4" },
       "filasOcultas": [3]
+    }
+  ],
+  "origenesGrafico": [
+    {
+      "texto": "A1:C9",
+      "hojas": ["Panel", "Ventas", "Hoja 2", "L'Horta"],
+      "activa": "Panel",
+      "sale": { "range": "A1:C9" }
+    },
+    {
+      "texto": " ventas!A1:C9 ",
+      "hojas": ["Panel", "Ventas", "Hoja 2", "L'Horta"],
+      "activa": "Panel",
+      "sale": { "range": "A1:C9", "sheet": "Ventas" }
+    },
+    {
+      "texto": "=Ventas!$A$1:$C$9",
+      "hojas": ["Panel", "Ventas", "Hoja 2", "L'Horta"],
+      "activa": "Panel",
+      "sale": { "range": "$A$1:$C$9", "sheet": "Ventas" }
+    },
+    {
+      "texto": "'Hoja 2'!A1:C9",
+      "hojas": ["Panel", "Ventas", "Hoja 2", "L'Horta"],
+      "activa": "Panel",
+      "sale": { "range": "A1:C9", "sheet": "Hoja 2" }
+    },
+    {
+      "texto": "'L''Horta'!B2",
+      "hojas": ["Panel", "Ventas", "Hoja 2", "L'Horta"],
+      "activa": "Panel",
+      "sale": { "range": "B2", "sheet": "L'Horta" }
+    },
+    {
+      "texto": "Panel!A1:C9",
+      "hojas": ["Panel", "Ventas", "Hoja 2", "L'Horta"],
+      "activa": "Panel",
+      "sale": { "range": "A1:C9" }
+    },
+    {
+      "texto": "Otra!A1:C9",
+      "hojas": ["Panel", "Ventas", "Hoja 2", "L'Horta"],
+      "activa": "Panel",
+      "sale": null
+    },
+    {
+      "texto": "Ventas!",
+      "hojas": ["Panel", "Ventas", "Hoja 2", "L'Horta"],
+      "activa": "Panel",
+      "sale": null
+    },
+    {
+      "texto": "!A1",
+      "hojas": ["Panel", "Ventas", "Hoja 2", "L'Horta"],
+      "activa": "Panel",
+      "sale": null
+    },
+    {
+      "texto": "Ventas!A1:",
+      "hojas": ["Panel", "Ventas", "Hoja 2", "L'Horta"],
+      "activa": "Panel",
+      "sale": null
+    },
+    {
+      "texto": "",
+      "hojas": ["Panel", "Ventas", "Hoja 2", "L'Horta"],
+      "activa": "Panel",
+      "sale": null
     }
   ]
 }

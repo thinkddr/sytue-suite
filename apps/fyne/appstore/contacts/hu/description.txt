@@ -1,18 +1,21 @@
 CardDAV-névjegyek, az egész szervezetben megosztva.
 
-• Közös címjegyzék az egész szervezet számára.
-• Importálás és exportálás vCard formátumban.
-• Ismétlődések egyesítése adatvesztés nélkül.
+• Közös címjegyzék az egész szervezetben, a legutóbbi kapcsolatokkal.
+• Importálás és exportálás vCard és CSV formátumban.
+• Ismétlődések egyesítése adatvesztés nélkül és hiányos adatlapok kiszűrése.
 • Bármely CardDAV-klienssel működik.
-• Címjegyzékek, köztük a szervezet közös címjegyzéke.
-• Teljes adatlap: telefonszámok, e-mailek, címek, szervezet, születésnap, jegyzetek és fotó.
-• Címkék és kedvencek a csoportosításhoz és a kereséshez.
-• Ismétlődések felismerése és egyesítése adatvesztés nélkül.
-• vCard és CSV importálása és exportálása; egyetlen névjegy exportálása.
-• Tömeges műveletek és helyreállítható kuka.
-• Azonnali keresés és automatikus kiegészítés gépelés közben a Mailben.
+• Címjegyzékek, köztük a szervezete közös címtára és szervezet szerinti csoportosítás.
+• Teljes adatlap: telefonszámok, e-mailek, címek, szervezet, születésnap, évfordulók, dátumozott gyorsjegyzetek, kapcsolatok és fotó.
+• Legutóbbi interakciók panel az adott személlyel váltott legfrissebb levelekkel és Calendar-eseményekkel, valamint azonos szervezetbeli kollégákkal.
+• Címkék (címkézés közben menet közben létrehozhatók), kedvencek és nemrég megtekintett névjegyek.
+• Ismétlődések felismerése és egyesítése adatvesztés nélkül, figyelmeztetés meglévő névjegy létrehozásakor és hiányos adatlapok szűrője.
+• vCard és CSV importálása és exportálása; adatlap vagy hivatkozás duplikálása és másolása, megosztás e-mailben vagy egyetlen névjegy exportálása.
+• Tömeges műveletek: e-mail-címek másolása, telefonszámok megtekintése vagy megbeszélés ütemezése kijelöléshez, valamint teljes helyreállítást adó kuka.
+• Azonnali keresés operátorokkal, vezetéknév szerinti rendezés és automatikus kiegészítés gépelés közben a Mailben és a Calendarban.
 • Bármely CardDAV-klienssel működik.
-• Közelgő születésnapok a címjegyzékből, a hónap születésnapjai kiemelve.
-• Megbeszélés létrehozása egy névjeggyel vagy a névjegy e-mail-címének másolása az adatlap elhagyása nélkül.
+• Közelgő születésnapok és évfordulók a címjegyzékéből, egy kattintással a Calendarba tehetők.
+• Megbeszélés indítása, SMS küldése vagy e-mail-cím másolása az adatlap elhagyása nélkül.
+• Kattintható kapcsolatok, amelyek közvetlenül megnyitják a hivatkozott névjegyet.
+• Offline is elérhető asztali gépen és mobilon, opcionális szinkronizálással a Sytue-val.
 
 Titkosítás átvitel közben (TLS 1.3). A Sytue infrastruktúrája az EU-ban található. A külső szolgáltatások helye a szolgáltatójuktól függ.

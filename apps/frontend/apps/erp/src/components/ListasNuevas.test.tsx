@@ -381,7 +381,9 @@ test('la tarjeta que el servicio rechaza vuelve a su etapa y se dice por qué', 
 
   const mover = async (): Promise<void> => {
     await pulsar(t('board.moveCard', { name: 'Nombre de t1' }));
+    expect(document.body.querySelector('[role="menu"]')).not.toBeNull();
     await pulsar(t('form.moveTo', { state: 'Hecho' }));
+    expect(document.body.querySelector('[role="menu"]')).toBeNull();
   };
   await mover();
   expect(enColumna('nuevo')).toEqual(['t1']);

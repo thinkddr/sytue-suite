@@ -26,6 +26,7 @@ import (
 )
 
 func TestPrivateStorageSharedFenceUpgradesExistingFrozenSource(t *testing.T) {
+	t.Parallel()
 	old := fstest.MapFS{}
 	entries, err := fs.ReadDir(db.Migrations, db.MigrationsDir)
 	if err != nil {
@@ -89,6 +90,7 @@ func TestPrivateStorageSharedFenceUpgradesExistingFrozenSource(t *testing.T) {
 }
 
 func TestPrivateStorageSharedFenceRejectsOldSnapshotWithInitiallyMissingState(t *testing.T) {
+	t.Parallel()
 	h, st, ctx, _, file := privateDriveFixture(t)
 	if err := h.Pool.InMaintenanceTx(ctx, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `DELETE FROM drive_private_storage_states WHERE tenant='acme' AND owner_sub='alice'`)
@@ -119,6 +121,7 @@ func TestPrivateStorageSharedFenceRejectsOldSnapshotWithInitiallyMissingState(t 
 }
 
 func TestPrivateStorageSharedGuardActuallyHoldsTheStateRow(t *testing.T) {
+	t.Parallel()
 	h, _, ctx, _, _ := privateDriveFixture(t)
 	writer, err := h.Pool.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
@@ -145,6 +148,7 @@ func TestPrivateStorageSharedGuardActuallyHoldsTheStateRow(t *testing.T) {
 }
 
 func TestPrivateStorageSharedGuardDoesNotRecreateMergedTenant(t *testing.T) {
+	t.Parallel()
 	h, _, ctx, _, _ := privateDriveFixture(t)
 	err := h.Pool.InMergeTx(ctx, func(tx pgx.Tx) error {
 		for _, query := range []string{`UPDATE drive_private_storage_states SET tenant='merged' WHERE tenant='acme'`, `UPDATE files SET tenant='merged' WHERE tenant='acme'`, `UPDATE folders SET tenant='merged' WHERE tenant='acme'`} {
@@ -167,6 +171,7 @@ func TestPrivateStorageSharedGuardDoesNotRecreateMergedTenant(t *testing.T) {
 }
 
 func TestPrivateStorageSharedGuardRejectsUnregisteredTables(t *testing.T) {
+	t.Parallel()
 	h, _, ctx, _, _ := privateDriveFixture(t)
 	err := h.Pool.InTenantTx(ctx, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `SELECT sytue_private_storage_guard('public.files'::regclass,'acme','alice')`)
@@ -179,6 +184,7 @@ func TestPrivateStorageSharedGuardRejectsUnregisteredTables(t *testing.T) {
 }
 
 func TestPrivateStorageSharedRoutingSeesFrozenOwnerWithoutOpeningStateRLS(t *testing.T) {
+	t.Parallel()
 	h, st, ctx, _, _ := privateDriveFixture(t)
 	if _, err := st.BeginPrivateStorageMigration(ctx, uuid.New()); err != nil {
 		t.Fatal(err)
@@ -210,6 +216,7 @@ func TestPrivateStorageSharedRoutingSeesFrozenOwnerWithoutOpeningStateRLS(t *tes
 }
 
 func TestPrivateStorageSharedStateGuardKeepsFrozenInventoryIdentity(t *testing.T) {
+	t.Parallel()
 	h, st, ctx, _, _ := privateDriveFixture(t)
 	if _, err := st.BeginPrivateStorageMigration(ctx, uuid.New()); err != nil {
 		t.Fatal(err)

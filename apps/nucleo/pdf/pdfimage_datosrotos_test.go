@@ -8,6 +8,7 @@ import (
 	"image"
 	"image/jpeg"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -185,4 +186,64 @@ func TestJPEGIlegibleDejaElRecuadroEnPNG(t *testing.T) {
 		t.Fatal(err)
 	}
 	cercaDe(t, img, 50, 50, 0xe5, 0xe5, 0xe5, "el JPEG ilegible")
+}
+
+// Un JPEG válido cuyo tamaño no coincide con lo que dice el diccionario del PDF
+// no se pinta (queda blanco, como en PDFium en bug_603518), en vez de sacar el
+// recuadro gris de lo ilegible. Si el tamaño sí coincide pero /ColorSpace dice
+// otro número de componentes, sigue pintándose con los propios colores del JPEG.
+func TestJPEGTamanoQueNoCuadraDejaBlanco(t *testing.T) {
+	t.Parallel()
+	rojo := image.NewRGBA(image.Rect(0, 0, 8, 8))
+	for i := 0; i < len(rojo.Pix); i += 4 {
+		rojo.Pix[i], rojo.Pix[i+3] = 255, 255
+	}
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, rojo, &jpeg.Options{Quality: 95}); err != nil {
+		t.Fatal(err)
+	}
+	jpg := buf.String()
+	for _, c := range []struct{ nombre, dict string }{
+		{"tamaño mayor que el JPEG", "/Width 32 /Height 32 /ColorSpace /DeviceRGB"},
+		{"alto mayor que el JPEG", "/Width 8 /Height 20 /ColorSpace /DeviceRGB"},
+		{"ancho mayor que el JPEG", "/Width 20 /Height 8 /ColorSpace /DeviceRGB"},
+	} {
+		t.Run(c.nombre, func(t *testing.T) {
+			t.Parallel()
+			d, err := LeerPDF(pdfConContenido(t, "q 100 0 0 100 0 0 cm /Im0 Do Q",
+				`/Resources << /XObject << /Im0 5 0 R >> >>`,
+				"<< /Type /XObject /Subtype /Image "+c.dict+" /BitsPerComponent 8"+
+					" /Filter /DCTDecode /Length "+strconv.Itoa(len(jpg))+" >>\nstream\n"+jpg+"\nendstream"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			img, err := d.RenderizarPaginaRGBA(0, OpcionesRender{Escala: 1})
+			if err != nil {
+				t.Fatal(err)
+			}
+			cercaDe(t, img, 50, 50, 255, 255, 255, c.nombre)
+			svg, err := d.RenderizarPaginaSVG(0, OpcionesRender{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(svg, "#e5e5e5") || strings.Contains(svg, "<image") {
+				t.Errorf("%s: el SVG no debía pintar ni recuadro gris ni imagen", c.nombre)
+			}
+		})
+	}
+	t.Run("mismo tamaño con /ColorSpace distinto se pinta", func(t *testing.T) {
+		t.Parallel()
+		d, err := LeerPDF(pdfConContenido(t, "q 100 0 0 100 0 0 cm /Im0 Do Q",
+			`/Resources << /XObject << /Im0 5 0 R >> >>`,
+			"<< /Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceGray /BitsPerComponent 8"+
+				" /Filter /DCTDecode /Length "+strconv.Itoa(len(jpg))+" >>\nstream\n"+jpg+"\nendstream"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		img, err := d.RenderizarPaginaRGBA(0, OpcionesRender{Escala: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cercaDe(t, img, 50, 50, 254, 0, 0, "JPEG RGB declarado como DeviceGray")
+	})
 }

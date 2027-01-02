@@ -179,6 +179,11 @@ var migraciones = []string{
 	// (respuestas.go): dejados para Calendar o descartados.
 	"CREATE TABLE IF NOT EXISTS respuestas_imip (mensaje INTEGER PRIMARY KEY, message_id TEXT NOT NULL DEFAULT '', estado TEXT NOT NULL, cuando INTEGER NOT NULL DEFAULT 0)",
 	"CREATE INDEX IF NOT EXISTS respuestas_imip_mid ON respuestas_imip (message_id)",
+	// Lo pospuesto que vence se mira cada tres segundos y las carpetas se cuentan con cada
+	// cambio. Cada fila lleva el texto de su mensaje (buscable): sin estos dos índices, las dos
+	// consultas leían el buzón entero, 200 MB con 50.000 mensajes.
+	"CREATE INDEX IF NOT EXISTS mensajes_pospuesto ON mensajes (pospuesto) WHERE pospuesto > 0",
+	"CREATE INDEX IF NOT EXISTS mensajes_cuentas ON mensajes (cuenta, carpeta, pospuesto, marcas)",
 }
 
 func migrar(ctx context.Context, db *sql.DB) error {

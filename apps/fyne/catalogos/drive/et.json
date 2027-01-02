@@ -223,7 +223,7 @@
     "other": "Teisaldamist ei õnnestunud lõpetada; {count} üksust oli juba teisaldatud."
   },
   "files.new": "Uus",
-  "files.new.bases": "Sytue Basesi vaade",
+  "files.new.bases": "Sytue Dashboardsi vaade",
   "files.new.document": "Dokument",
   "files.new.folder": "Kaust",
   "files.new.presentation": "Esitlus",
@@ -824,6 +824,7 @@
   "trash.purgeBodyFolder": "Kausta „{name}“ ja kogu selle sisu andmed kustutatakse Sytue serveritest koos versiooniajalooga. Hiljem pole neid võimalik taastada, ei siit ega toe kaudu. Vastutasuks vabastate nende kasutatud ruumi.",
   "trash.purgeDenied": "„{name}“ ei saa kustutada",
   "trash.purgeFailed": "Kustutamine ebaõnnestus.",
+  "trash.purgeSourceRetained": "Server hoiab endiselt osa vanast koopiast alles (näiteks kui see on jagatud või muutus pärast krüptimist).",
   "trash.purgeTitle": "Kas kustutada jäädavalt?",
   "trash.purged": "„{name}“ on jäädavalt kustutatud.",
   "trash.restore": "Taasta",

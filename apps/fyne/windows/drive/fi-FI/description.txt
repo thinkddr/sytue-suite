@@ -1,0 +1,20 @@
+Tiedostot ja yhteistyö omalla brändilläsi.
+
+• Lataa, järjestä ja jaa hallituilla linkeillä (oikeudet ja vanhentuminen).
+• Asiakaspuolen kvanttiturvallinen salattu holvi, joka avautuu Sytue ID:lläsi.
+• Yhdistä oma ulkoinen tallennustila: Google Drive, OneDrive, S3, WebDAV tai NAS.
+• S3-tallennus eurooppalaisilla alueilla, sisäänrakennetut katselimet ja PDF-työkalut.
+• Oma asema, tiimiasemat, kanssani jaetut, kiinnitetyt kansiot, viimeisimmät, suosikit ja haettava roskakori massapalautuksella.
+• Jakolinkit kahdella tasolla (luku tai muokkaus), salasana ja vanhentuminen sekä luottamuksellisuustunnisteet, jotka estävät julkiset linkit.
+• Versiohistoria palautuksella ja versioiden rinnakkaisvertailulla.
+• Sisäänrakennetut katselimet lataamatta: kuvat zoomilla, kierrolla ja diaesityksellä, muotoiltu Markdown, CSV-taulukot, PDF ja ZIP-esikatselu/purku.
+• Luo ja muokkaa tekstitiedostoja suoraan tai avaa toimistoasiakirjat Docusissa, Calcusissa, Diaposissa ja CertiPDF:ssä.
+• Järjestä PDF-sivuja suoraan Drivesta: valitse, järjestä, poista, kierrä, numeroi, vesileimaa sekä lisää ylä- ja alatunnisteet.
+• Asiakaspuolen kvanttiturvallinen salattu holvi (age-MLKEM768-X25519), joka avataan kerran Sytue ID:llä ja jaetaan koko kokonaisuudessa.
+• Yhdistä oma tallennustila: Google Drive, Microsoft OneDrive, S3-säilöt, WebDAV tai paikallinen NAS Sytue-tunnelin kautta.
+• Tilanhallinta: suodatus tiedostotyypin mukaan, kansiokoot, kaksoiskappaleiden etsintä, eniten tilaa vievät kohteet ja CSV-kansioluettelo.
+• Jaa Rooms-kanavalle, liitä Mailiin tiedostoa kopioimatta tai kopioi video suoraan Sytue Castiin.
+• S3-tallennus eurooppalaisilla alueilla, tallennuskiintiösi aina näkyvillä.
+• Offline-jono natiivisovelluksessa ja haku koko kokonaisuudesta.
+
+Salattu siirron aikana (TLS 1.3). Sytuen infrastruktuuri sijaitsee EU:ssa. Ulkoisten palvelujen sijainti riippuu niiden tarjoajasta.

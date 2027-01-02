@@ -123,7 +123,7 @@ func (a *App) compartir(c api.Calendar) {
 	correo.AlTeclear = intro(enviar)
 	pintar = func() {
 		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-		formulario := p.formularioCompartir(anchoUtilFormulario(lienzo.Size()), correo, errCorreo, permiso, ocupado, func(valor string) { permiso = valor; pintar() }, enviar, v)
+		formulario := p.formularioCompartir(anchoUtilFormulario(ui.AreaUtil(lienzo)), correo, errCorreo, permiso, ocupado, func(valor string) { permiso = valor; pintar() }, enviar, v)
 		abajo := p.quienLoVe(cargando, lista, revocar, v)
 		filete := canvas.NewRectangle(tema.Color("border", v))
 		cuerpo.Objects = []fyne.CanvasObject{container.New(ui.Columna{Hueco: tema.Espacio(5)},

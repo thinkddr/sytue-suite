@@ -46,22 +46,38 @@ func EnHilos(lista []api.CastComment) []Hilo {
 
 var marca = regexp.MustCompile(`(?:(\d{1,2}):)?(\d{1,2}):(\d{2})`)
 
-// MinutoDe es el primer minuto del que habla un comentario; false si no nombra ninguno.
-func MinutoDe(cuerpo string) (time.Duration, bool) {
+// MarcaDeTiempo es un «1:23» en un texto: los bytes que ocupa y el momento del que habla.
+type MarcaDeTiempo struct {
+	Desde, Hasta int
+	En           time.Duration
+}
+
+// MarcasDe son las de un texto, en orden: sin dígitos ni «:» pegados y con minutos y segundos
+// posibles (`trozosDe` de la web).
+func MarcasDe(texto string) []MarcaDeTiempo {
 	pegado := func(i int) bool {
-		return i >= 0 && i < len(cuerpo) && (cuerpo[i] == ':' || (cuerpo[i] >= '0' && cuerpo[i] <= '9'))
+		return i >= 0 && i < len(texto) && (texto[i] == ':' || (texto[i] >= '0' && texto[i] <= '9'))
 	}
-	for _, m := range marca.FindAllStringSubmatchIndex(cuerpo, -1) {
+	var out []MarcaDeTiempo
+	for _, m := range marca.FindAllStringSubmatchIndex(texto, -1) {
 		if pegado(m[0]-1) || pegado(m[1]) {
 			continue
 		}
 		h := ""
 		if m[2] >= 0 {
-			h = cuerpo[m[2]:m[3]]
+			h = texto[m[2]:m[3]]
 		}
-		if d, ok := segundosDe(h, cuerpo[m[4]:m[5]], cuerpo[m[6]:m[7]]); ok {
-			return d, true
+		if d, ok := segundosDe(h, texto[m[4]:m[5]], texto[m[6]:m[7]]); ok {
+			out = append(out, MarcaDeTiempo{m[0], m[1], d})
 		}
+	}
+	return out
+}
+
+// MinutoDe es el primer minuto del que habla un comentario; false si no nombra ninguno.
+func MinutoDe(cuerpo string) (time.Duration, bool) {
+	if ms := MarcasDe(cuerpo); len(ms) > 0 {
+		return ms[0].En, true
 	}
 	return 0, false
 }

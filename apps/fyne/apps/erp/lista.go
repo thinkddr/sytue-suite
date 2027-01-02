@@ -501,16 +501,16 @@ func (l *Lista) cabecera(v tema.Variante, ancho float32) (fyne.CanvasObject, flo
 	// un Linux sin zenity ni kdialog) no se pinta: un botón que no hace nada miente más
 	// que uno que no está.
 	if !l.SoloLectura && l.AlImportar != nil {
-		clave := "list.import"
+		clave, ayuda := "list.import", "list.importHint"
 		if l.Modelo.Recibe {
-			clave = "list.importInvoices"
+			clave, ayuda = "list.importInvoices", "list.importInvoicesHint"
 		}
 		imp := ui.NuevoBoton(l.textoSM(clave), l.AlImportar).Con(ui.Secundario, ui.TallaSM)
 		imp.ConIcono(iconos.Subir, 14)
 		imp.MargenIcono = 1 * 0.25 * tema.Rem
 		imp.Rotulo, imp.Cargando = l.t(clave), l.Importando
-		c.der = append(c.der, piezaDe(imp, imp.MinSize()))
-		hijos = append(hijos, imp)
+		c.der = append(c.der, conTitulo(l.t(ayuda), imp))
+		hijos = append(hijos, c.der[len(c.der)-1].obj)
 	}
 	if !l.SoloLectura && l.AlNueva != nil {
 		nuevo := ui.NuevoBoton(l.t("action.new"), l.AlNueva).Con(ui.Primario, ui.TallaSM)

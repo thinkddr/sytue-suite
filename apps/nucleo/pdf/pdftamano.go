@@ -8,9 +8,10 @@ import (
 	"fmt"
 	"maps"
 	"math"
-	"regexp"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // TamanoDePagina dice cómo queda el papel de una página y qué se hace con lo que lleva.
@@ -340,7 +341,7 @@ func conTamanoEnDA(da string, s float64) string {
 	return strings.Join(partes, " ")
 }
 
-var tamanoEnEstilo = regexp.MustCompile(`(font-size:\s*|font:[^;"']*?)(\d+(?:\.\d+)?)(\s*pt)`)
+var tamanoEnEstilo = expresion.Perezosa(`(font-size:\s*|font:[^;"']*?)(\d+(?:\.\d+)?)(\s*pt)`)
 
 // conLetraDe cambia los tamaños en puntos de un texto con estilos (§12.7.3.4).
 func conLetraDe(estilo string, s float64) string {

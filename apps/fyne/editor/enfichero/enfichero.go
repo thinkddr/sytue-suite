@@ -22,6 +22,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -122,6 +123,12 @@ func Extensiones(kind api.DocKind) []string {
 // AbrirLocal es `editor.AbrirArchivo.AbrirLocal`: un fichero de la máquina se trae
 // anclado a su documento. Lo que no es una ruta (un `content://`) se importa como siempre.
 func (e *Enfichero) AbrirLocal(ctx context.Context, ap api.Apertura) (api.Document, error) {
+	// En iOS y Android las rutas devueltas por el selector o por el sistema suelen ser
+	// copias temporales o URLs de security-scope efímeras: importarlas en la biblioteca
+	// en vez de anclar el documento a esa ruta temporal.
+	if runtime.GOOS == "ios" || runtime.GOOS == "android" {
+		return api.Document{}, editor.ErrSeguirImportando
+	}
 	ruta, ok := biblioteca.RutaDe(ap.Local)
 	if !ok {
 		return api.Document{}, editor.ErrSeguirImportando

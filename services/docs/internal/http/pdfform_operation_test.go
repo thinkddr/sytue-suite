@@ -192,3 +192,44 @@ func TestErrorDeDominioLlevaElCampoRechazado(t *testing.T) {
 		t.Fatalf("errorDeDominio = %#v", err)
 	}
 }
+
+func TestPDFFormHTTPExportJSONCSVAndNoFields(t *testing.T) {
+	w := pdfsimple.Nuevo()
+	w.Texto("sin formulario", "F1", 12)
+	plano := w.Bytes()
+
+	// Sin campos devuelve 422 pdf_no_fields (los lotes lo omiten sin abortar).
+	res := httptest.NewRecorder()
+	(&Handler{}).pdfFormulario(res, formOperationRequest(t, plano, map[string]string{"op": "exportar-datos"}, nil))
+	if res.Code != http.StatusUnprocessableEntity || !strings.Contains(res.Body.String(), "pdf_no_fields") {
+		t.Fatalf("sin campos: %d %s", res.Code, res.Body)
+	}
+
+	// Con un campo relleno: JSON y CSV con cabeceras de descarga.
+	creado := httptest.NewRecorder()
+	(&Handler{}).pdfFormulario(creado, formOperationRequest(t, plano, map[string]string{
+		"op":     "crear",
+		"campos": `[{"tipo":"texto","nombre":"Empresa","pagina":0,"rect":[10,10,160,35]}]`,
+	}, nil))
+	relleno := httptest.NewRecorder()
+	(&Handler{}).pdfFormulario(relleno, formOperationRequest(t, creado.Body.Bytes(), map[string]string{
+		"op":      "rellenar",
+		"valores": `{"Empresa":"Sytue SL"}`,
+	}, nil))
+
+	resJSON := httptest.NewRecorder()
+	(&Handler{}).pdfFormulario(resJSON, formOperationRequest(t, relleno.Body.Bytes(), map[string]string{"op": "exportar-datos", "formato": "json"}, nil))
+	if resJSON.Code != http.StatusOK || resJSON.Header().Get("Content-Type") != "application/json" ||
+		!strings.Contains(resJSON.Header().Get("Content-Disposition"), "datos.json") ||
+		!strings.Contains(resJSON.Body.String(), `"Empresa":"Sytue SL"`) {
+		t.Fatalf("exportar json: %d %v %s", resJSON.Code, resJSON.Header(), resJSON.Body)
+	}
+
+	resCSV := httptest.NewRecorder()
+	(&Handler{}).pdfFormulario(resCSV, formOperationRequest(t, relleno.Body.Bytes(), map[string]string{"op": "exportar-datos", "formato": "csv"}, nil))
+	if resCSV.Code != http.StatusOK || resCSV.Header().Get("Content-Type") != "text/csv; charset=utf-8" ||
+		!strings.Contains(resCSV.Header().Get("Content-Disposition"), "datos.csv") ||
+		!strings.Contains(resCSV.Body.String(), "Sytue SL") {
+		t.Fatalf("exportar csv: %d %v %s", resCSV.Code, resCSV.Header(), resCSV.Body)
+	}
+}

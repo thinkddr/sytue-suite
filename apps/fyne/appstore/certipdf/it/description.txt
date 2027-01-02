@@ -1,17 +1,21 @@
-Il PDF, dall’inizio alla fine, nel tuo browser.
+Il PDF, dall’inizio alla fine, nel tuo browser e nelle app native.
 
-• Evidenziare, sottolineare, commentare e disegnare sul documento.
-• Moduli: compila i campi o crea i tuoi.
-• Unire, estrarre, ruotare, numerare e applicare filigrane.
-• Pannello delle firme, oscuramento definitivo e documenti protetti da password.
-• Visualizzatore veloce con indice, miniature, ricerca e zoom a pagina o a larghezza.
-• Annotazioni: evidenziare, sottolineare, barrare, commentare, disegnare, forme, frecce e timbri.
-• Caselle di testo, misure e ritagli di zona.
-• Moduli: compila i campi esistenti o aggiungi i tuoi.
-• Pannello delle firme del documento.
-• Oscuramento definitivo: ciò che segni sparisce dal file, non solo dalla vista.
-• Pagine: unire, estrarre, eliminare, ruotare, numerare (anche Bates), intestazioni e piè di pagina.
-• Filigrana, sfondo e metadati modificabili.
-• Documenti protetti da password e permessi.
+• Leggi comodamente, evidenzia, commenta, disegna, misura e confronta documenti.
+• Firma con il tuo certificato, richiedi firme esterne e verifica la revoca.
+• Organizzatore visivo di pagine: unisci, dividi, intercala, opuscolo, ritaglia e filigrana.
+• Moduli, oscuramento definitivo, OCR, password e supporto completo della cassaforte sul dispositivo.
+• Visualizzatore veloce con indice, miniature, ricerca evidenziata, torna al punto precedente, riprendi da dove avevi lasciato, carta scura e seppia, scorrimento automatico e modalità presentazione.
+• Annotazioni: evidenzia, sottolinea, barra, commenti in thread, disegno a mano libera, forme, frecce, timbri personalizzati e controlli di tratto, riempimento e opacità.
+• Caselle di testo, misure di distanza e area, catture di zona ed estrazione immagini.
+• Moduli: compila i campi esistenti oppure crea e modifica i tuoi.
+• Firme digitali: firma con il certificato di sistema (inclusi sigilli qualificati) e richiedi firme a persone dentro o fuori la tua organizzazione.
+• Pannello di verifica firme con controllo opzionale di revoca OCSP/CRL e supporto dell’Elenco di fiducia UE.
+• Oscuramento definitivo: ciò che segni scompare dal file stesso, non solo dalla vista.
+• Organizzatore visivo di pagine: unisci, dividi in file, estrai, elimina, riordina, ruota, intercala, dividi pagine doppie, più pagine per foglio e opuscolo.
+• Ritaglio visivo o rimozione automatica dei margini bianchi, numerazione (anche Bates), intestazioni, piè di pagina, filigrane, sfondi e metadati modificabili.
+• Confronto affiancato di due PDF e stampa selettiva delle pagine scelte.
+• Livello di testo OCR per rendere ricercabili i PDF scansionati (quando Sytue AI è attivato dalla tua organizzazione).
+• Documenti protetti da password e permessi granulari.
+• Supporto completo sul dispositivo per i PDF della tua cassaforte cifrata di Drive: proteggi, oscura, firma, confronta e certifica senza uscire dal dispositivo.
 
 Cifratura in transito (TLS 1.3). L’infrastruttura di Sytue si trova nell’UE. La posizione dei servizi esterni dipende dal loro fornitore.

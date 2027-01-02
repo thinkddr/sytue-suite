@@ -19,6 +19,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula/analisis"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/aspecto"
 )
 
 // # La segmentación de datos: `SheetSlicer` y `slicer.ts`
@@ -62,14 +63,14 @@ func (l *Libro) Segmentaciones() []Segmentacion { return l.h().segs }
 
 // AnadirSegmentacion es `sliceradd`: reutiliza el autofiltro de la hoja (o lo crea
 // sobre el rango) ensanchándolo si el campo cae fuera, y añade la tarjeta. false y
-// `repetida` si ya hay una de esa columna.
-func (l *Libro) AnadirSegmentacion(rango string, col int) (ok, repetida bool) {
+// `repetida` si ya hay una de esa columna. Con `unidad`, es una escala de tiempo.
+func (l *Libro) AnadirSegmentacion(rango string, col int, unidad string) (ok, repetida bool) {
 	r, valido := celdasDeRango(rango)
 	if !valido || col < 0 || col >= MaxColumnas {
 		return false, false
 	}
 	h := l.h()
-	if slices.ContainsFunc(h.segs, func(s Segmentacion) bool { return s.Pivot == "" && s.Col == col }) {
+	if slices.ContainsFunc(h.segs, func(s Segmentacion) bool { return s.repite("", col, unidad) }) {
 		return false, true
 	}
 	af := h.filtro
@@ -83,9 +84,14 @@ func (l *Libro) AnadirSegmentacion(rango string, col int) (ok, repetida bool) {
 	l.anotar()
 	h = l.h()
 	h.filtro = nuevo
-	h.segs = append(slices0(h.segs), Segmentacion{ID: nuevoID(), Col: col, X: &x, Y: &y})
+	h.segs = append(slices0(h.segs), Segmentacion{ID: nuevoID(), Col: col, Dates: unidad, X: &x, Y: &y})
 	l.version++
 	return true, false
+}
+
+// repite dice si ya es la de esa columna: una lista y una escala de tiempo de la misma caben.
+func (s Segmentacion) repite(dinamica string, col int, unidad string) bool {
+	return s.Pivot == dinamica && s.Col == col && (s.Dates == "") == (unidad == "")
 }
 
 // MoverSegmentacion es `moveSlicer`.
@@ -97,7 +103,8 @@ func (l *Libro) MoverSegmentacion(id string, x, y float64) bool {
 }
 
 // QuitarSegmentacion es `removeSlicer`. La de un campo que no está en su tabla dinámica
-// se lleva su filtro oculto (nada más lo enseña), en el mismo paso de deshacer. Si la
+// se lleva su filtro oculto (nada más lo enseña), en el mismo paso de deshacer, y una escala
+// de tiempo, su tramo. Si la
 // tabla no se puede reescribir, la tarjeta se queda y `fallo` dice por qué: "protected"
 // con la hoja protegida, o el error de EscribirDinamica.
 func (l *Libro) QuitarSegmentacion(id string, t func(string, i18n.Vars) string) (quitada bool, fallo string) {
@@ -108,6 +115,10 @@ func (l *Libro) QuitarSegmentacion(id string, t func(string, i18n.Vars) string) 
 	s := l.h().segs[i]
 	d, hay := l.dinamicaDe(s.Pivot)
 	sin, conFiltro := sinFiltroOculto(d, s.Col)
+	if s.Dates != "" {
+		_, conFiltro = tramoDeDinamica(d, s.Col)
+		sin = conTramo(d, s.Col, nil)
+	}
 	if !hay || !conFiltro {
 		return l.cambiarSegmentacion(id, func(s Segmentacion) (Segmentacion, bool) { return s, false }), ""
 	}
@@ -156,25 +167,37 @@ func (l *Libro) Segmentar(col int, elegidos map[string]bool) bool {
 	if af == nil {
 		return false
 	}
-	var unicos []string
-	for _, e := range l.ValoresFiltro(col) {
-		unicos = append(unicos, e.Valor)
-	}
-	excl := excluidosDeSeleccion(unicos, elegidos)
-	nuevo := af.conExcluidos(col, excl)
+	nuevo := af.conExcluidos(col, l.fueraDeSeleccion(col, elegidos))
 	l.anotar()
 	l.h().filtro = nuevo
 	l.version++
 	return true
 }
 
+// fueraDeSeleccion son los valores de la columna que la tarjeta deja sin elegir.
+func (l *Libro) fueraDeSeleccion(col int, elegidos map[string]bool) []string {
+	valores := l.ValoresFiltro(col)
+	unicos := make([]string, 0, len(valores))
+	for _, e := range valores {
+		unicos = append(unicos, e.Valor)
+	}
+	return excluidosDeSeleccion(unicos, elegidos)
+}
+
 // ---- la de una tabla dinámica ----
 
 // dinamicaDe es la tabla dinámica de la hoja activa con ese nombre.
 func (l *Libro) dinamicaDe(nombre string) (analisis.Dinamica, bool) {
-	for _, d := range l.h().dinamicas {
-		if nombre != "" && d.Name == nombre {
-			return d, true
+	return l.dinamicaEnHoja(nombre, "")
+}
+
+// dinamicaEnHoja es la de esa hoja («», la activa).
+func (l *Libro) dinamicaEnHoja(nombre, hoja string) (analisis.Dinamica, bool) {
+	if h := l.hojaDeDatos(hoja); h != nil && nombre != "" {
+		for _, d := range h.dinamicas {
+			if d.Name == nombre {
+				return d, true
+			}
 		}
 	}
 	return analisis.Dinamica{}, false
@@ -183,45 +206,65 @@ func (l *Libro) dinamicaDe(nombre string) (analisis.Dinamica, bool) {
 // AnadirSegmentacionDinamica es `sliceradd` con `pivot`: una tarjeta para el campo
 // `campo` del origen de esa tabla, esté o no en ella (como Excel). No toca el
 // autofiltro. false y `repetida` si ya hay una de ese campo en esa tabla.
-func (l *Libro) AnadirSegmentacionDinamica(nombre string, campo int) (ok, repetida bool) {
+func (l *Libro) AnadirSegmentacionDinamica(nombre string, campo int, unidad string) (ok, repetida bool) {
 	d, hay := l.dinamicaDe(nombre)
 	rejilla, _, leido := l.origenDinamica(d)
 	if !hay || !leido || len(rejilla) == 0 || campo < 0 || campo >= len(rejilla[0]) {
 		return false, false
 	}
 	h := l.h()
-	if slices.ContainsFunc(h.segs, func(s Segmentacion) bool { return s.Pivot == nombre && s.Col == campo }) {
+	if slices.ContainsFunc(h.segs, func(s Segmentacion) bool { return s.repite(nombre, campo, unidad) }) {
 		return false, true
 	}
 	n := len(h.segs)
 	x, y := float64(96+(n%8)*24), float64(48+(n%8)*24)
 	l.anotar()
 	h = l.h()
-	h.segs = append(slices0(h.segs), Segmentacion{ID: nuevoID(), Col: campo, Pivot: nombre, X: &x, Y: &y})
+	h.segs = append(slices0(h.segs), Segmentacion{ID: nuevoID(), Col: campo, Pivot: nombre, Dates: unidad, X: &x, Y: &y})
 	l.version++
 	return true, false
+}
+
+// campoDeDinamica es el origen de la tabla de una segmentación y el nombre de su campo; false si
+// la tabla ya no está o ya no lo tiene.
+func (l *Libro) campoDeDinamica(s Segmentacion, t func(string, i18n.Vars) string) (rejilla [][]formula.Value, campo string, ok bool) {
+	campo = t("common.columnN", i18n.Vars{"n": s.Col + 1})
+	d, hay := l.dinamicaDe(s.Pivot)
+	rejilla, _, leido := l.origenDinamica(d)
+	if !hay || !leido || len(rejilla) == 0 || s.Col >= len(rejilla[0]) {
+		return nil, campo, false
+	}
+	if nombre, _ := textoConFormato(rejilla[0][s.Col], nil); nombre != "" {
+		campo = nombre
+	}
+	return rejilla, campo, true
+}
+
+// campoDeFiltro es el nombre de una columna del autofiltro —su cabecera, o su letra— y si el
+// autofiltro la cubre.
+func (l *Libro) campoDeFiltro(col int) (string, bool) {
+	campo := formula.NumToCol(col)
+	af := l.Autofiltro()
+	if af == nil {
+		return campo, false
+	}
+	if v := l.textoFiltro(col, af.Row); v != "" {
+		campo = v
+	}
+	return campo, col >= af.C1 && col <= af.C2
 }
 
 // estadoDinamica es `pivotSlicerView`: el nombre del campo (su encabezado en el
 // origen), sus elementos —por su clave, con su rótulo y lo que la tabla oculta— y si
 // sigue viva (la tabla está y el campo existe en su origen).
 func (l *Libro) estadoDinamica(s Segmentacion, t func(string, i18n.Vars) string) (activa bool, campo string, entradas []EntradaFiltro) {
-	campo = t("common.columnN", i18n.Vars{"n": s.Col + 1})
-	d, hay := l.dinamicaDe(s.Pivot)
-	rejilla, formatoCampo, leido := l.origenDinamica(d)
-	if !hay || !leido || len(rejilla) == 0 || s.Col >= len(rejilla[0]) {
+	rejilla, campo, activa := l.campoDeDinamica(s, t)
+	if !activa {
 		return false, campo, nil
 	}
-	r := rotulosConFormato(t, formatoCampo)
-	if nombre := r.Show(rejilla[0][s.Col], -1); nombre != "" {
-		campo = nombre
-	}
-	ref := refSegmentacion(d.DefDinamica, s.Col)
-	claves, rotulos := analisis.ElementosDinamica(rejilla, ref, r)
-	for i, k := range claves {
-		entradas = append(entradas, EntradaFiltro{Valor: k, Rotulo: rotulos[i], Oculto: slices.Contains(ref.Hidden, k)})
-	}
-	return true, campo, entradas
+	d, _ := l.dinamicaDe(s.Pivot)
+	_, formatoCampo, _ := l.origenDinamica(d)
+	return true, campo, aspecto.EntradasDinamica(rejilla, d.DefDinamica, s.Col, rotulosConFormato(t, formatoCampo))
 }
 
 // SegmentarDinamica es `applyPivotSlicer`: el campo oculta lo que no está elegido y la
@@ -239,31 +282,25 @@ func (l *Libro) SegmentarDinamica(s Segmentacion, elegidos map[string]bool, t fu
 	return l.escribirDinamicas([]analisis.Dinamica{conOcultos(d, s.Col, excluidosDeSeleccion(unicos, elegidos))}, t) == ""
 }
 
-// refSegmentacion es `pivotSlicerRef`: el campo en filtros, filas o columnas, por ese
-// orden (con su agrupación); si no está en la tabla, su filtro oculto, o uno nuevo.
-func refSegmentacion(d analisis.DefDinamica, campo int) analisis.CampoDinamica {
-	for _, c := range slices.Concat(d.Filters, d.Rows, d.Cols, d.HiddenFilters) {
-		if c.Field == campo {
-			return c
-		}
-	}
-	return analisis.CampoDinamica{Field: campo}
-}
-
 // conOcultos es `pivotWithHidden`: el campo oculta `ocultos` (vacío = todo a la vista)
-// en TODOS los sitios en que está; si no está en la tabla, en su filtro oculto. No toca
-// las listas de d: son las de la foto de deshacer.
+// en TODOS los sitios en que está con la agrupación que enseña la segmentación; si no está
+// en la tabla, en su filtro oculto. No toca las listas de d: son las de la foto de deshacer.
 func conOcultos(d analisis.Dinamica, campo int, ocultos []string) analisis.Dinamica {
 	var h []string
 	if len(ocultos) > 0 {
 		h = slices.Clone(ocultos)
 	}
-	enTabla := false
+	uso, enTabla := aspecto.CampoSegmentado(d.DefDinamica, campo), false
+	base := uso.Base()
 	poner := func(cs []analisis.CampoDinamica) []analisis.CampoDinamica {
 		out := slices.Clone(cs)
 		for i := range out {
-			if out[i].Field == campo {
-				out[i].Hidden, enTabla = h, true
+			if out[i].Field != campo {
+				continue
+			}
+			enTabla = true
+			if base.Es(out[i]) && (out[i].Bin == nil) == (uso.Bin == nil) {
+				out[i].Hidden = h
 			}
 		}
 		return out
@@ -305,6 +342,7 @@ type TarjetaSegmentacion struct {
 	moviendo  bool
 	corriendo bool // el dedo corre la lista
 	cancelado bool
+	regla     estadoRegla // la de una escala de tiempo (escala_tarjeta.go)
 	desp      fyne.Delta
 	desY      float32 // el desplazamiento de la lista
 	// puntero es dónde está el ratón sobre la tarjeta, si está (`conPuntero`): la fila no
@@ -318,6 +356,8 @@ type TarjetaSegmentacion struct {
 	filasLista int
 
 	borrar, quitar *botonTarjeta
+	// Los de una escala de tiempo: pasar de página y la unidad.
+	antes, despues, unidad *botonTarjeta
 }
 
 var (
@@ -336,6 +376,10 @@ func nuevaTarjetaSegmentacion(lz *Lienzo, id string) *TarjetaSegmentacion {
 		if !ok {
 			return
 		}
+		if s.Dates != "" {
+			t.filtrarFechas(s, nil)
+			return
+		}
 		todos := map[string]bool{}
 		_, _, entradas := t.estado()
 		for _, e := range entradas {
@@ -349,6 +393,7 @@ func nuevaTarjetaSegmentacion(lz *Lienzo, id string) *TarjetaSegmentacion {
 	// La cabecera es `text-text-muted`, y sus botones heredan esa tinta (la del gráfico
 	// lleva la apagada, `MUTED`).
 	t.borrar.tinta, t.quitar.tinta = colorPapel("text-muted"), colorPapel("text-muted")
+	t.botonesDeEscala()
 	t.ExtendBaseWidget(t)
 	return t
 }
@@ -382,15 +427,7 @@ func (t *TarjetaSegmentacion) estado() (activa bool, campo string, entradas []En
 	if s.Pivot != "" {
 		return l.estadoDinamica(s, t.lz.t)
 	}
-	af := l.Autofiltro()
-	campo = formula.NumToCol(s.Col)
-	if af == nil {
-		return false, campo, nil
-	}
-	if v := l.textoFiltro(s.Col, af.Row); v != "" {
-		campo = v
-	}
-	if s.Col < af.C1 || s.Col > af.C2 {
+	if campo, activa = l.campoDeFiltro(s.Col); !activa {
 		return false, campo, nil
 	}
 	return true, campo, l.ValoresFiltro(s.Col)
@@ -422,8 +459,13 @@ func (t *TarjetaSegmentacion) aplicar(s Segmentacion, elegidos map[string]bool) 
 	t.lz.segmentar(s.Col, elegidos)
 }
 
-func (t *TarjetaSegmentacion) MouseDown(*desktop.MouseEvent) {}
-func (t *TarjetaSegmentacion) MouseUp(*desktop.MouseEvent)   {}
+// MouseDown apunta si va con Mayús, que en una escala de tiempo alarga el tramo.
+func (t *TarjetaSegmentacion) MouseDown(e *desktop.MouseEvent) {
+	t.regla.mayus = e != nil && e.Modifier&fyne.KeyModifierShift != 0
+}
+
+// MouseUp no hace nada: pulsar y arrastrar tienen los suyos.
+func (t *TarjetaSegmentacion) MouseUp(*desktop.MouseEvent) {}
 
 // MouseIn, MouseMoved y MouseOut siguen el puntero para encender la fila de debajo.
 func (t *TarjetaSegmentacion) MouseIn(e *desktop.MouseEvent) { t.seguirPuntero(e.Position, true) }
@@ -436,9 +478,9 @@ func (t *TarjetaSegmentacion) MouseOut() { t.seguirPuntero(fyne.Position{}, fals
 
 // seguirPuntero guarda dónde está el ratón y repinta solo si cambia la fila de debajo.
 func (t *TarjetaSegmentacion) seguirPuntero(p fyne.Position, dentro bool) {
-	antes := t.filaEncima(t.filasLista)
+	antes, periodo := t.filaEncima(t.filasLista), t.periodoEncima()
 	t.puntero, t.conPuntero = p, dentro
-	if t.filaEncima(t.filasLista) != antes {
+	if t.filaEncima(t.filasLista) != antes || t.periodoEncima() != periodo {
 		t.Refresh()
 	}
 }
@@ -474,6 +516,10 @@ func (t *TarjetaSegmentacion) filaEn(p fyne.Position, n int) int {
 
 // Tapped alterna el valor de la fila pulsada.
 func (t *TarjetaSegmentacion) Tapped(e *fyne.PointEvent) {
+	if t.esEscala() {
+		t.pulsarRegla(e.Position)
+		return
+	}
 	activa, _, entradas := t.estado()
 	if !activa {
 		return
@@ -485,6 +531,10 @@ func (t *TarjetaSegmentacion) Tapped(e *fyne.PointEvent) {
 
 // Scrolled desplaza la lista (`overflow-auto`).
 func (t *TarjetaSegmentacion) Scrolled(e *fyne.ScrollEvent) {
+	if t.esEscala() {
+		t.lz.Rejilla.Scrolled(e) // no tiene nada que desplazar: se mueve la hoja, como en la web
+		return
+	}
 	_, _, entradas := t.estado()
 	z := t.lz.Rejilla.z()
 	total := float32(len(entradas))*altoFilaSeg()*z - (altoMaxListaSeg-2*rellenoListaSeg)*z
@@ -498,10 +548,13 @@ func (t *TarjetaSegmentacion) Dragged(e *fyne.DragEvent) {
 		return
 	}
 	z := t.lz.Rejilla.z()
+	if !t.moviendo && t.arrastrarRegla(e) {
+		return
+	}
 	if !t.moviendo {
 		if t.corriendo || e.Position.Y-e.Dragged.DY >= (tema.Borde+altoCabeceraTarjeta)*z {
 			// El dedo no tiene rueda: sin esto, los valores que no caben no se alcanzaban.
-			if t.corriendo = ui.EsTactil(); t.corriendo {
+			if t.corriendo = ui.EsTactil() && !t.esEscala(); t.corriendo {
 				t.Scrolled(&fyne.ScrollEvent{Scrolled: e.Dragged})
 			}
 			return
@@ -519,6 +572,7 @@ func (t *TarjetaSegmentacion) DragEnd() {
 		t.cancelado = false
 		return
 	}
+	t.soltarRegla()
 	if !t.moviendo {
 		return
 	}
@@ -534,10 +588,10 @@ func (t *TarjetaSegmentacion) DragEnd() {
 
 // CancelarArrastre descarta el desplazamiento provisional sin mover la segmentación.
 func (t *TarjetaSegmentacion) CancelarArrastre() {
-	if !t.moviendo {
+	if !t.moviendo && t.regla.gesto == nil {
 		return
 	}
-	t.moviendo, t.cancelado, t.desp = false, true, fyne.Delta{}
+	t.moviendo, t.cancelado, t.desp, t.regla.gesto = false, true, fyne.Delta{}, nil
 	t.lz.Rejilla.Refresh()
 }
 
@@ -545,6 +599,9 @@ func altoFilaSeg() float32 { return tema.TextoXS.Linea + 2*margenFilaSegY }
 
 // medida es el tamaño a zoom 1.
 func (t *TarjetaSegmentacion) medida() fyne.Size {
+	if t.esEscala() {
+		return t.medidaEscala()
+	}
 	activa, _, entradas := t.estado()
 	alto := 2*tema.Borde + altoCabeceraTarjeta
 	if !activa || len(entradas) == 0 {
@@ -559,11 +616,15 @@ func (t *TarjetaSegmentacion) medida() fyne.Size {
 // CreateRenderer monta la tarjeta. Es `.sytue-papel`, como la del gráfico: fondo, líneas,
 // tintas y selección son los del papel en los dos temas (ver `rolesPapel`).
 func (t *TarjetaSegmentacion) CreateRenderer() fyne.WidgetRenderer {
+	icono := iconos.EdSegmentacion
+	if t.esEscala() {
+		icono = iconos.EdEscalaTiempo
+	}
 	return &tarjetaSegRenderer{
 		t: t, sombra: ui.NuevaSombra(tema.SombraMD, tema.RadioLG),
 		caja:     ui.NuevaCaja(colorPapel("surface"), colorPapel("border"), tema.RadioLG),
 		lineaCab: canvas.NewRectangle(colorPapel("border")), lineaPie: canvas.NewRectangle(colorPapel("border")),
-		icono: iconos.TrazoEdConTinta(iconos.EdSegmentacion, iconoSM, colorPapel("text-muted")),
+		icono: iconos.TrazoEdConTinta(icono, iconoSM, colorPapel("text-muted")),
 		campo: ui.Texto("", tema.TextoXS, ui.Medio, colorPapel("text")),
 		aviso: ui.Texto("", tema.Texto2XS, ui.Normal, colorPapel("text-subtle")),
 		pie:   ui.Texto("", tema.Texto2XS, ui.Normal, colorPapel("text-subtle")),
@@ -580,6 +641,7 @@ type tarjetaSegRenderer struct {
 	fondos             []*canvas.Rectangle
 	textos             []*canvas.Text
 	tics               []*iconos.Dibujo
+	regla              dibujoRegla
 	objetos            []fyne.CanvasObject
 }
 
@@ -597,15 +659,20 @@ func (r *tarjetaSegRenderer) Refresh() {
 }
 
 func (r *tarjetaSegRenderer) Layout(tam fyne.Size) {
+	if r.t.esEscala() {
+		r.objetos = r.escala(tam)
+		return
+	}
+	r.objetos = r.lista(tam)
+}
+
+// cabecera coloca la caja, el icono, el nombre del campo y los dos botones, que son iguales en
+// la lista y en la escala de tiempo.
+func (r *tarjetaSegRenderer) cabecera(tam fyne.Size, campo string, filtrado bool) []fyne.CanvasObject {
 	t := r.t
 	z := t.lz.Rejilla.z()
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	b := tema.Borde * z
-	activa, campo, entradas := t.estado()
-	t.filasLista = 0
-	if activa {
-		t.filasLista = len(entradas)
-	}
 	r.sombra.Ajustar(fyne.NewPos(0, 0), tam, v)
 	r.caja.Redimensionar(tam)
 	cab := altoCabeceraTarjeta * z
@@ -615,11 +682,7 @@ func (r *tarjetaSegRenderer) Layout(tam fyne.Size) {
 	x += (iconoSM + huecoCabecera) * z
 	lado := ladoBotonTarjeta * z
 	der := tam.Width - b - margenTarjeta*z
-	oculto := false
-	for _, e := range entradas {
-		oculto = oculto || e.Oculto
-	}
-	t.borrar.Inerte = !oculto
+	t.borrar.Inerte = !filtrado
 	for _, bt := range []*botonTarjeta{t.quitar, t.borrar} {
 		der -= lado
 		bt.Move(fyne.NewPos(der, b+(cab-b-lado)/2))
@@ -627,29 +690,54 @@ func (r *tarjetaSegRenderer) Layout(tam fyne.Size) {
 		bt.Refresh()
 		der -= huecoCabecera * z
 	}
-	esc := func(e tema.Escalon) tema.Escalon { return tema.Escalon{Tam: e.Tam * z, Linea: e.Linea * z} }
-	r.campo.TextSize = tema.TextoXS.Tam * z
-	ui.Truncar(r.campo, campo, esc(tema.TextoXS), ui.Medio, max(der-x, 0))
-	ui.ColocarTexto(r.campo, esc(tema.TextoXS), x, b+(cab-b-tema.TextoXS.Linea*z)/2)
+	esc := aZoom(tema.TextoXS, z)
+	r.campo.TextSize = esc.Tam
+	ui.Truncar(r.campo, campo, esc, ui.Medio, max(der-x, 0))
+	ui.ColocarTexto(r.campo, esc, x, b+(cab-b-esc.Linea)/2)
 
 	o := []fyne.CanvasObject{r.sombra.Objeto()}
 	o = append(o, r.caja.Objetos()...)
-	o = append(o, r.lineaCab, r.icono.Objeto(), r.campo, t.borrar, t.quitar)
-	cuerpo := b + cab
-	if !activa || len(entradas) == 0 {
-		clave := "slicer.noValues"
-		if s, _ := t.segmentacion(); !activa && s.Pivot != "" {
-			clave = "slicer.pivotInactive"
-		} else if !activa {
-			clave = "slicer.inactive"
-		}
-		r.aviso.TextSize = tema.Texto2XS.Tam * z
-		ui.Truncar(r.aviso, t.lz.t(clave, nil), esc(tema.Texto2XS), ui.Normal, tam.Width-2*b-2*margenTarjeta*z)
-		ui.ColocarTexto(r.aviso, esc(tema.Texto2XS), b+margenTarjeta*z, cuerpo+rellenoAvisoSegY*z)
-		o = append(o, r.aviso)
-		r.objetos = o
-		return
+	return append(o, r.lineaCab, r.icono.Objeto(), r.campo, t.borrar, t.quitar)
+}
+
+// aZoom es un escalón de texto al zoom de la hoja.
+func aZoom(e tema.Escalon, z float32) tema.Escalon {
+	return tema.Escalon{Tam: e.Tam * z, Linea: e.Linea * z}
+}
+
+// sinCuerpo es el aviso de una tarjeta que no tiene qué enseñar: `vacia` si lo que filtra sigue
+// en la hoja, y si no, que ya no está.
+func (r *tarjetaSegRenderer) sinCuerpo(activa bool, vacia string, tam fyne.Size) fyne.CanvasObject {
+	t := r.t
+	z := t.lz.Rejilla.z()
+	b := tema.Borde * z
+	if s, _ := t.segmentacion(); !activa && s.Pivot != "" {
+		vacia = "slicer.pivotInactive"
+	} else if !activa {
+		vacia = "slicer.inactive"
 	}
+	esc := aZoom(tema.Texto2XS, z)
+	r.aviso.TextSize = esc.Tam
+	ui.Truncar(r.aviso, t.lz.t(vacia, nil), esc, ui.Normal, tam.Width-2*b-2*margenTarjeta*z)
+	ui.ColocarTexto(r.aviso, esc, b+margenTarjeta*z, b+(altoCabeceraTarjeta+rellenoAvisoSegY)*z)
+	return r.aviso
+}
+
+// lista es la tarjeta de los valores.
+func (r *tarjetaSegRenderer) lista(tam fyne.Size) []fyne.CanvasObject {
+	t := r.t
+	z := t.lz.Rejilla.z()
+	b := tema.Borde * z
+	activa, campo, entradas := t.estado()
+	t.filasLista = 0
+	if activa {
+		t.filasLista = len(entradas)
+	}
+	o := r.cabecera(tam, campo, slices.ContainsFunc(entradas, func(e EntradaFiltro) bool { return e.Oculto }))
+	if !activa || len(entradas) == 0 {
+		return append(o, r.sinCuerpo(activa, "slicer.noValues", tam))
+	}
+	cuerpo := b + altoCabeceraTarjeta*z
 	o = append(o, r.filas(entradas, t.filaEncima(t.filasLista), cuerpo, tam, z)...)
 	lista := min(float32(len(entradas))*altoFilaSeg()+2*rellenoListaSeg, altoMaxListaSeg) * z
 	pie := cuerpo + lista
@@ -662,9 +750,8 @@ func (r *tarjetaSegRenderer) Layout(tam fyne.Size) {
 	}
 	r.pie.TextSize = tema.Texto2XS.Tam * z
 	r.pie.Text = t.lz.t("slicer.count", i18n.Vars{"selected": elegidos, "total": len(entradas)})
-	ui.ColocarTexto(r.pie, esc(tema.Texto2XS), b+margenTarjeta*z, pie+b+rellenoLeyendaY*z)
-	o = append(o, r.lineaPie, r.pie)
-	r.objetos = o
+	ui.ColocarTexto(r.pie, aZoom(tema.Texto2XS, z), b+margenTarjeta*z, pie+b+rellenoLeyendaY*z)
+	return append(o, r.lineaPie, r.pie)
 }
 
 // filas pinta los botones de la lista que caben: `bg-selected text-text` los elegidos
@@ -735,6 +822,14 @@ func (r *tarjetaSegRenderer) filas(entradas []EntradaFiltro, encima int, arriba 
 // segmentar aplica la selección de una tarjeta, con el permiso del autofiltro si la hoja
 // está protegida (como `filterset`).
 func (c *Lienzo) segmentar(col int, elegidos map[string]bool) {
+	// Con una vista de filtro activa la tarjeta mueve LA VISTA, que solo la ve esta persona:
+	// ni el papel ni la protección tienen nada que decir.
+	if c.Libro.VistaActiva() != nil {
+		fuera := c.Libro.fueraDeSeleccion(col, elegidos)
+		c.Libro.editarVista(col, func(af *Autofiltro) *Autofiltro { return af.conExcluidos(col, fuera) })
+		c.trasVista()
+		return
+	}
 	if c.Rejilla.SoloLectura {
 		return
 	}
@@ -747,9 +842,14 @@ func (c *Lienzo) segmentar(col int, elegidos map[string]bool) {
 	}
 }
 
-// segmentarDinamica aplica la selección de la tarjeta de una tabla dinámica: es
-// reescribir celdas, así que con la hoja protegida queda vetada como `pivot`.
+// segmentarDinamica aplica la selección de la tarjeta de una tabla dinámica.
 func (c *Lienzo) segmentarDinamica(s Segmentacion, elegidos map[string]bool) {
+	c.cambiarDinamica(func() bool { return c.Libro.SegmentarDinamica(s, elegidos, c.t) })
+}
+
+// cambiarDinamica es reescribir celdas, así que con la hoja protegida queda vetado como
+// `pivot`.
+func (c *Lienzo) cambiarDinamica(cambiar func() bool) {
 	if c.Rejilla.SoloLectura {
 		return
 	}
@@ -757,7 +857,7 @@ func (c *Lienzo) segmentarDinamica(s Segmentacion, elegidos map[string]bool) {
 		c.avisarProtegida(c.Rejilla.sel)
 		return
 	}
-	if c.Libro.SegmentarDinamica(s, elegidos, c.t) {
+	if cambiar() {
 		c.trasCambio()
 	}
 }
@@ -785,22 +885,23 @@ func (c *Lienzo) anadirSegmentacion(valor string) bool {
 		Range string `json:"range"`
 		Col   any    `json:"col"`
 		Pivot string `json:"pivot"`
+		Dates string `json:"dates"` // con unidad, una escala de tiempo
 	}
 	if json.Unmarshal([]byte(valor), &req) != nil {
 		return false
 	}
 	col, ok := numeroEntero(req.Col)
-	if !ok {
+	if !ok || req.Dates != "" && porPagina[req.Dates] == 0 {
 		return false
 	}
 	if req.Pivot != "" {
-		hecho, repetida := c.Libro.AnadirSegmentacionDinamica(req.Pivot, col)
+		hecho, repetida := c.Libro.AnadirSegmentacionDinamica(req.Pivot, col, req.Dates)
 		if repetida && c.AlAviso != nil {
 			c.AlAviso(ui.AvisoInfo, c.t("sheet.msg.slicerExists", nil), "")
 		}
 		return hecho
 	}
-	hecho, repetida := c.Libro.AnadirSegmentacion(req.Range, col)
+	hecho, repetida := c.Libro.AnadirSegmentacion(req.Range, col, req.Dates)
 	if repetida && c.AlAviso != nil {
 		c.AlAviso(ui.AvisoInfo, c.t("sheet.msg.slicerExists", nil), c.t("sheet.msg.slicerExists.detail", i18n.Vars{"col": formula.NumToCol(col)}))
 	}

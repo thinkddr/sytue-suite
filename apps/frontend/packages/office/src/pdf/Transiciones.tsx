@@ -17,7 +17,7 @@ import {
   useAplicarYCerrar,
 } from './camposDeDialogo';
 import type { Aplicar } from './Paneles';
-import { menosMovimiento } from './Presentacion';
+import { menosMovimiento } from './efectosDePagina';
 
 const NOMBRES: readonly [string, DocsKey][] = [
   ['Fade', 'slides.trans.fade'],

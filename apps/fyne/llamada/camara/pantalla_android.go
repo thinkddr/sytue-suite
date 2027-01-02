@@ -67,6 +67,10 @@ func (p *pantallaAndroid) Leer() (*image.YCbCr, bool) {
 	if p.cerrada {
 		return nil, false
 	}
+	if estadoPantalla() != 1 {
+		p.cerrada = true
+		return nil, false
+	}
 	var b []byte
 	_ = llamarClase(clasePantalla, func(env jni.Env, _ jni.Object, cls jni.Class) error {
 		o, err := jni.CallStaticObjectMethod(env, cls, jni.GetStaticMethodID(env, cls, "leer", "()[B"))

@@ -25,6 +25,18 @@ static void sytueInsignia(const char *texto) {
 		});
 	}
 }
+
+// La página de Avisos de Ajustes del Sistema, en la de esta app (macOS 13 y posteriores; en
+// uno anterior abre la lista). El identificador lo pone el propio paquete.
+static void sytueAjustesDeAvisosMac(void) {
+	@autoreleasepool {
+		NSString *app = [[NSBundle mainBundle] bundleIdentifier] ?: @"";
+		NSURL *u = [NSURL URLWithString:[@"x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=" stringByAppendingString:app]];
+		if (u != nil) {
+			[[NSWorkspace sharedWorkspace] openURL:u];
+		}
+	}
+}
 */
 import "C"
 
@@ -42,3 +54,8 @@ func insignia(_ string, n int) error {
 }
 
 func hayBandeja() bool { return true }
+
+func abrirAjustesDeAvisos(string) error {
+	C.sytueAjustesDeAvisosMac()
+	return nil
+}

@@ -5,11 +5,9 @@ Sytue One adună tot spațiul dumneavoastră de lucru într-o singură aplicați
 • Diapos: prezentări cu temele organizației dumneavoastră.
 • CertiPDF: citiți, adnotați și semnați PDF-uri cu propriul certificat.
 • Cast: videoclipuri, canale și transmisiuni live.
-• Drive: încărcați, organizați și partajați fișiere prin linkuri controlate.
-• Photos: galerie și editor foto, cu originalele păstrate în Drive.
-• Bases: tabele legate pentru clienți, comenzi sau stocuri.
+• Dashboards: rapoarte interactive, date externe și tabele legate pentru clienți, comenzi sau stocuri.
 • ERP: clienți, vânzări, facturare și contabilitatea organizației dumneavoastră.
 
-Mail, Calendar, Notepads și Rooms sunt aplicații separate care folosesc același Sytue ID.
+Mail, Calendar, Notepads, Drive, Photos și Rooms sunt aplicații separate care folosesc același Sytue ID.
 
 Criptare în tranzit (TLS 1.3). Infrastructura Sytue se află în UE. Locația serviciilor externe depinde de furnizorul lor.

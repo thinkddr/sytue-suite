@@ -23,6 +23,7 @@ import (
 // los datos del servidor tal como se congelaron, y una congelación nueva los exporta
 // otra vez para la bóveda nueva. Solo con la época vista y en el ámbito de la sesión.
 func TestPrivateStorageReleaseReturnsDriveToTheFrozenServerData(t *testing.T) {
+	t.Parallel()
 	_, st, ctx, _, file := privateDriveFixture(t)
 	scope := storage.Scope{Tenant: "acme", Subject: "alice", Product: "drive"}
 	release := func(epoch uuid.UUID) pg.PrivateStorageRelease {
@@ -100,6 +101,7 @@ func TestPrivateStorageReleaseReturnsDriveToTheFrozenServerData(t *testing.T) {
 // Sin VISTO EN ROJO: necesita PostgreSQL, que no hay donde se escribió; corre en
 // ci-integration.
 func TestPQVaultResetReleasesTheSourceAtomically(t *testing.T) {
+	t.Parallel()
 	_, st, ctx, _, _ := privateDriveFixture(t)
 	scope := storage.Scope{Tenant: "acme", Subject: "alice", Product: "drive"}
 	soltar := func(epoch uuid.UUID) *store.PQVaultRelease {

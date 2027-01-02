@@ -6,17 +6,14 @@ import (
 	"slices"
 	"testing"
 
-	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
 
 func pulsarPieCorreo(t *testing.T, c *correoExterno, key string) {
 	t.Helper()
-	for _, item := range c.pie.Objects {
-		if b, ok := item.(*ui.Boton); ok && b.Texto == c.t(key) {
-			b.AlPulsar()
-			return
-		}
+	if b := botonDelCorreo(c, key); b != nil {
+		b.AlPulsar()
+		return
 	}
 	t.Fatalf("no se encontró el botón %s", key)
 }
@@ -31,17 +28,13 @@ func TestCuentaNuevaNoHeredaOpcionesOcultasDeOtraCuenta(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.reconectar(a)
-	var plegar *ui.Boton
-	for _, item := range c.cuerpo.Objects {
-		if b, ok := item.(*ui.Boton); ok && b.Texto == c.t("externalMail.advanced") {
-			plegar = b
+	for range 2 { // abrir y plegar: cada pulsación rehace el botón
+		plegar := enCorreo[*todoPulsable](c)
+		if len(plegar) == 0 {
+			t.Fatal("no se encuentran las opciones avanzadas")
 		}
+		plegar[0].AlPulsar()
 	}
-	if plegar == nil {
-		t.Fatal("no se encuentran las opciones avanzadas")
-	}
-	plegar.AlPulsar()
-	plegar.AlPulsar()
 	if c.campos["username"].Texto() != "user-a" || c.campos["smtpPort"].Texto() != "2525" {
 		t.Fatal("reconectar perdió la configuración deliberada de A")
 	}

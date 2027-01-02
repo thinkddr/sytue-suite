@@ -251,7 +251,7 @@ export const hu: AppCatalog<typeof en> = {
   'error.code.invalidAction': 'Ez a művelet nem alkalmazható egyszerre több rekordra.',
   'error.code.noIds': 'Válasszon ki legalább egy rekordot.',
   'error.code.invalidBasesConnection':
-    'Ez a Sytue Bases-kapcsolat nem érvényes az ERP-hez: lehet, hogy visszavonták, lejárt, vagy egy másik termékhez vagy szervezethez tartozik.',
+    'Ez a Sytue Dashboards-kapcsolat nem érvényes az ERP-hez: lehet, hogy visszavonták, lejárt, vagy egy másik termékhez vagy szervezethez tartozik.',
   'error.code.attachmentType':
     'Töltsön fel egy PDF-et, egy képet (JPEG, PNG vagy WebP) vagy egy e-számla XML-fájlját.',
   'error.code.attachmentTooLarge': 'A fájl nagyobb 10 MB-nál.',

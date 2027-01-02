@@ -78,7 +78,16 @@ typedef struct {
 static sytue_p11 *sytue_p11_abrir(const char *ruta) {
 	CK_RV (*lista)(sytue_p11 **) = NULL;
 #ifdef _WIN32
-	HMODULE h = LoadLibraryA(ruta);
+	int nw = MultiByteToWideChar(CP_UTF8, 0, ruta, -1, NULL, 0);
+	if (nw <= 0) return NULL;
+	wchar_t *wruta = (wchar_t *)malloc((size_t)nw * sizeof(wchar_t));
+	if (!wruta) return NULL;
+	if (MultiByteToWideChar(CP_UTF8, 0, ruta, -1, wruta, nw) <= 0) {
+		free(wruta);
+		return NULL;
+	}
+	HMODULE h = LoadLibraryW(wruta);
+	free(wruta);
 	if (!h) return NULL;
 	lista = (CK_RV (*)(sytue_p11 **))GetProcAddress(h, "C_GetFunctionList");
 #else
@@ -134,6 +143,7 @@ static CK_RV sytue_p11_atributo(sytue_p11 *f, CK_ULONG h, CK_ULONG o, CK_ULONG t
 	if (rv) return rv;
 	if (a.ulValueLen == (CK_ULONG)-1) return 0x12; // CKR_ATTRIBUTE_TYPE_INVALID
 	a.pValue = malloc(a.ulValueLen ? a.ulValueLen : 1);
+	if (!a.pValue) return 0x01; // CKR_HOST_MEMORY
 	rv = f->C_GetAttributeValue(h, o, &a, 1);
 	if (rv) { free(a.pValue); return rv; }
 	*v = a.pValue; *n = a.ulValueLen;

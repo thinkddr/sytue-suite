@@ -8,6 +8,7 @@ import (
 )
 
 func TestDOCXEstilosLocalizadosHerenciaYCiclos(t *testing.T) {
+	t.Parallel()
 	const styles = `<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
 <w:style w:type="paragraph" w:styleId="Ttulo1"><w:name w:val="heading 1"/></w:style>
 <w:style w:type="paragraph" w:styleId="Cita"><w:name w:val="Quote"/></w:style>

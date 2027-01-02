@@ -60,6 +60,7 @@ func rejilla(img image.Image) string {
 // memoria se confunden justo los cuatro con espejo — que es la mitad que nadie
 // prueba porque casi ninguna cámara los produce.
 func TestOrientar_lasOchoDelEstandar(t *testing.T) {
+	t.Parallel()
 	casos := map[domain.Orientacion]string{
 		1: "AB/CD", // como está
 		2: "BA/DC", // espejo horizontal
@@ -82,6 +83,7 @@ func TestOrientar_lasOchoDelEstandar(t *testing.T) {
 // 1, 3, 6 y 8 y equivocado para 2, 4, 5 y 7: por eso el test de arriba lleva
 // las ocho y no una muestra.
 func TestOrientar_elEspejoVaAntesDelGiro(t *testing.T) {
+	t.Parallel()
 	// La 5 es transponer. Si el espejo se aplicara DESPUÉS del giro, saldría
 	// "DB/CA" —que es la 7— en vez de "AC/BD".
 	if got := rejilla(Orientar(patron(), 5)); got != "AC/BD" {
@@ -92,6 +94,7 @@ func TestOrientar_elEspejoVaAntesDelGiro(t *testing.T) {
 // Las orientaciones con cuarto de vuelta INTERCAMBIAN los lados. Reservar el
 // lienzo con el ancho equivocado deja la cuadrícula llena de huecos que saltan.
 func TestOrientar_intercambiaLosLados(t *testing.T) {
+	t.Parallel()
 	ancho := image.NewNRGBA(image.Rect(0, 0, 4, 2))
 	for _, o := range []domain.Orientacion{5, 6, 7, 8} {
 		b := Orientar(ancho, o).Bounds()
@@ -110,6 +113,7 @@ func TestOrientar_intercambiaLosLados(t *testing.T) {
 // Sin rotación no se copia: es el caso más frecuente con diferencia y copiar
 // una imagen de 24 megapíxeles para no cambiarla es puro desperdicio.
 func TestOrientar_sinRotacionDevuelveElMismo(t *testing.T) {
+	t.Parallel()
 	src := patron()
 	for _, o := range []domain.Orientacion{0, 1, 9, 200} {
 		if got := Orientar(src, o); got != src {

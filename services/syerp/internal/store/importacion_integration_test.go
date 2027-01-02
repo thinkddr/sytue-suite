@@ -20,6 +20,7 @@ import (
 // revertir deshace tanto lo creado como lo actualizado, y —la que de verdad
 // importa— que NO pisa lo que alguien tocó después.
 func TestImportacionSeSimulaYSeRevierte(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -132,5 +133,45 @@ func TestImportacionSeSimulaYSeRevierte(t *testing.T) {
 	// 6. Un lote que no existe no revienta.
 	if _, err := st.Revertir(ctx, "00000000-0000-0000-0000-000000000000", "jefa"); !errors.Is(err, store.ErrNoEncontrado) {
 		t.Fatalf("revertir un lote inexistente: %v, quiero ErrNoEncontrado", err)
+	}
+}
+
+// TestBuscarPorEtiquetaYRef verifica la paridad con la edición local: encuentra
+// por etiqueta (sin distinguir mayúsculas ni tildes) y por referencia (ref),
+// devuelve el más antiguo si hay varios, ignora borrados y no casa cadena vacía.
+func TestBuscarPorEtiquetaYRef(t *testing.T) {
+	t.Parallel()
+	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
+	st := store.New(h.Pool)
+	ctx := tenantCtx("acme")
+	c := cat(t)
+	contacto := modelo(t, c, "contacto")
+	factura := modelo(t, c, "factura_venta")
+
+	ana := crear(ctx, t, st, contacto, `{"nombre":"Ana López","tipo":"persona"}`)
+	_ = crear(ctx, t, st, contacto, `{"nombre":"Ana López","tipo":"persona"}`)
+	fac := crear(ctx, t, st, factura, `{"cliente":"`+ana.ID+`","fecha":"2026-05-04","base":10000}`)
+
+	// Por etiqueta, sin tildes ni mayúsculas, y devuelve el más antiguo.
+	if got, err := st.BuscarPorEtiqueta(ctx, "contacto", "  ana lopez  "); err != nil || got != ana.ID {
+		t.Fatalf("por etiqueta: got=%q err=%v, quiero %q", got, err, ana.ID)
+	}
+	// Por referencia (FV-2026-00001), también en minúsculas.
+	if got, err := st.BuscarPorEtiqueta(ctx, "factura_venta", fac.Ref); err != nil || got != fac.ID {
+		t.Fatalf("por ref exacta (%s): got=%q err=%v, quiero %q", fac.Ref, got, err, fac.ID)
+	}
+	if got, err := st.BuscarPorEtiqueta(ctx, "factura_venta", "fv-2026-00001"); err != nil || got != fac.ID {
+		t.Fatalf("por ref minúsculas: got=%q err=%v, quiero %q", got, err, fac.ID)
+	}
+	// Cadena vacía no casa un contacto cuyo ref es ''.
+	if _, err := st.BuscarPorEtiqueta(ctx, "contacto", "   "); !errors.Is(err, store.ErrNoEncontrado) {
+		t.Fatalf("cadena vacía: err=%v, quiero ErrNoEncontrado", err)
+	}
+	// Borrado no se devuelve.
+	if err := st.Borrar(ctx, "factura_venta", fac.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.BuscarPorEtiqueta(ctx, "factura_venta", fac.Ref); !errors.Is(err, store.ErrNoEncontrado) {
+		t.Fatalf("factura borrada: err=%v, quiero ErrNoEncontrado", err)
 	}
 }

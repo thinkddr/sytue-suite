@@ -4,22 +4,24 @@
 package rico
 
 import (
-	"bytes"
 	"encoding/json"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
 	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/papeleria"
 )
 
 // La COMBINACIÓN DE CORRESPONDENCIA de «Referencias» (`mailmerge.ts` y
-// Correspondencia.tsx), con el mismo HTML: el origen de datos va embebido en un
-// `<script type="application/json" data-sytue-mailmerge>` con sus campos y sus registros,
-// y cada campo es la ficha `<span data-mergefield="Campo" contenteditable="false">«Campo»</span>`,
-// que no se edita.
+// Correspondencia.tsx), con el mismo HTML: el origen de datos va en una capa vacía,
+// `<div data-sytue-mailmerge='{"fields":…,"records":…}'>`, y cada campo es la ficha
+// `<span data-mergefield="Campo" contenteditable="false">«Campo»</span>`, que no se edita.
+// Antes el origen iba en un `<script type="application/json" data-sytue-mailmerge>`: se sigue
+// leyendo, y al cambiarlo pasa a su capa.
 
 // Origen es el de la combinación (`MergeSource`): los campos, en orden, y un registro por
 // fila con TODOS los campos.
@@ -28,62 +30,81 @@ type Origen struct {
 	Registros []map[string]string `json:"records"`
 }
 
-func esOrigen(n *xhtml.Node) bool {
-	return n != nil && n.DataAtom == atom.Script && n.Namespace == "" && tieneAtributo(n, "data-sytue-mailmerge") &&
+// atributosOrigen son los de la capa del origen.
+var atributosOrigen = []string{atributoOrigen, "contenteditable", "aria-hidden"}
+
+const atributoOrigen = "data-sytue-mailmerge"
+
+// esCapaOrigen dice si n es la capa del origen, y esScriptOrigen, si es la forma de antes.
+func esCapaOrigen(n *xhtml.Node) bool {
+	return n != nil && n.DataAtom == atom.Div && n.Namespace == "" && tieneAtributo(n, atributoOrigen)
+}
+
+func esScriptOrigen(n *xhtml.Node) bool {
+	return n != nil && n.DataAtom == atom.Script && n.Namespace == "" && tieneAtributo(n, atributoOrigen) &&
 		atributo(n, "type") == "application/json"
 }
+
+func esOrigen(n *xhtml.Node) bool { return esCapaOrigen(n) || esScriptOrigen(n) }
 
 func esCampoCombinacion(n *xhtml.Node) bool {
 	return n != nil && n.DataAtom == atom.Span && n.Namespace == "" && tieneAtributo(n, "data-mergefield")
 }
 
-func (d *Documento) scriptOrigen() *xhtml.Node {
-	for h := d.raiz.FirstChild; h != nil; h = h.NextSibling {
-		if esOrigen(h) {
-			return h
-		}
-	}
-	return nil
-}
-
-// OrigenCombinacion es `readMergeSource`: el origen embebido, o nil si no hay o está roto.
+// OrigenCombinacion es `leerOrigen`: el del documento, o nil si no hay o está roto. Lo que no sea
+// texto, vacío.
 func (d *Documento) OrigenCombinacion() *Origen {
-	s := d.scriptOrigen()
-	if s == nil || s.FirstChild == nil {
+	n := d.capa(esOrigen)
+	if n == nil {
 		return nil
 	}
-	var o Origen
-	if json.Unmarshal([]byte(textoDe(s)), &o) != nil || o.Campos == nil || o.Registros == nil {
+	crudo := atributo(n, atributoOrigen)
+	if esScriptOrigen(n) {
+		crudo = textoDe(n)
+	}
+	var leido struct {
+		Campos    []any `json:"fields"`
+		Registros []any `json:"records"`
+	}
+	if json.Unmarshal([]byte(crudo), &leido) != nil || leido.Campos == nil || leido.Registros == nil {
 		return nil
 	}
-	return &o
-}
-
-// PonerOrigen es `writeMergeSource` (y, con nil, `removeMergeSource`).
-func (d *Documento) PonerOrigen(o *Origen) {
-	s := d.scriptOrigen()
-	if o == nil {
-		for s != nil {
-			s.Parent.RemoveChild(s)
-			s = d.scriptOrigen()
+	o := &Origen{Campos: []string{}, Registros: make([]map[string]string, len(leido.Registros))}
+	for _, c := range leido.Campos {
+		if campo, ok := c.(string); ok {
+			o.Campos = append(o.Campos, campo)
 		}
-		return
 	}
-	if s == nil {
-		s = elemento("script", xhtml.Attribute{Key: "type", Val: "application/json"}, xhtml.Attribute{Key: "data-sytue-mailmerge"})
-		d.raiz.AppendChild(s)
+	for i, r := range leido.Registros {
+		o.Registros[i] = make(map[string]string, len(o.Campos))
+		registro, _ := r.(map[string]any)
+		for _, campo := range o.Campos {
+			o.Registros[i][campo], _ = registro[campo].(string)
+		}
 	}
-	ponerTexto(s, jsonWeb(o))
+	return o
 }
 
-// jsonWeb es `JSON.stringify(x).replace(/</g, '\u003c')`: sin el escape HTML de Go, con
-// «<» escapado para que ningún valor cierre el `<script>`.
+// PonerOrigen es `escribirOrigen`: quita el que haya, también el de la forma de antes, y con uno
+// nuevo pone su capa la primera.
+func (d *Documento) PonerOrigen(o *Origen) {
+	for n := d.capa(esOrigen); n != nil; n = d.capa(esOrigen) {
+		d.raiz.RemoveChild(n)
+	}
+	if o != nil {
+		d.ponerCapa(esCapaOrigen, elemento("div",
+			xhtml.Attribute{Key: atributoOrigen, Val: jsonWeb(o)},
+			xhtml.Attribute{Key: "contenteditable", Val: "false"}, xhtml.Attribute{Key: "aria-hidden", Val: "true"}))
+	}
+}
+
+// jsonWeb es `JSON.stringify(x)`: sin el escape HTML de Go, que en un atributo no hace falta.
 func jsonWeb(x any) string {
-	var b bytes.Buffer
+	var b strings.Builder
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false)
 	_ = enc.Encode(x)
-	return strings.ReplaceAll(strings.TrimSuffix(b.String(), "\n"), "<", `\u003c`)
+	return strings.TrimSuffix(b.String(), "\n")
 }
 
 // delimitador es `detectDelimiter`: el tabulador si lo hay en la cabecera; si no, el que
@@ -189,16 +210,16 @@ func ParsearOrigen(texto string) Origen {
 func (e *Edicion) InsertarCampoCombinacion(pos int, campo string) {
 	span := elemento("span", xhtml.Attribute{Key: "data-mergefield", Val: campo}, xhtml.Attribute{Key: "contenteditable", Val: "false"})
 	span.AppendChild(&xhtml.Node{Type: xhtml.TextNode, Data: "«" + campo + "»"})
-	pos = max(0, min(pos, len(e.runas)))
-	cadena := append(slices.Clip(fueraDeMarcador(e.hereda(pos))), span)
-	e.runas = slices.Insert(e.runas, pos, ObjetoRuna)
-	e.cadenas = slices.Insert(e.cadenas, pos, cadena)
-	e.hayPendiente = false
-	e.reescribir()
+	e.insertarFicha(pos, span)
+}
+
+// insertarFicha mete en pos una pieza en línea que se edita entera: UNA runa.
+func (e *Edicion) insertarFicha(pos int, span *xhtml.Node) {
+	e.insertarObjeto(pos, span, func(p int) []*xhtml.Node { return fueraDeMarcador(e.hereda(p)) })
 }
 
 // reCampo es `MERGE_FIELD_RE`: el marcador entero, con su nombre (escapado) en el grupo.
-var reCampo = regexp.MustCompile(`(?is)<span\b[^>]*\bdata-mergefield="([^"]*)"[^>]*>.*?</span>`)
+var reCampo = expresion.Perezosa(`(?is)<span\b[^>]*\bdata-mergefield="([^"]*)"[^>]*>.*?</span>`)
 
 var desescapar = strings.NewReplacer("&amp;", "&", "&lt;", "<", "&gt;", ">", "&quot;", `"`, "&#39;", "'", "&apos;", "'")
 
@@ -218,11 +239,16 @@ func SustituirCampos(html string, reg map[string]string) string {
 const saltoCombinacion = `<div data-page-break="" contenteditable="false" ` +
 	`style="page-break-after:always;break-after:page;border-top:2px dashed #cbd5e1;margin:1.5em 0"></div>`
 
-// Combinado es `buildMerged`: una copia del documento —sin el origen embebido— por
-// registro, con los campos sustituidos, separadas por un salto de página.
+// Combinado es `combinar`: una copia del documento —sin el origen— por registro, con los
+// campos sustituidos, separadas por un salto de página. Con una hoja de etiquetas o un sobre, su
+// misma tabla con uno por registro.
 func (d *Documento) Combinado(o Origen) string {
 	copia := Parse(d.cuerpoHTML())
 	copia.PonerOrigen(nil)
+	if tabla, p, ok := papeleria.En(copia.raiz); ok {
+		papeleria.Combinar(tabla, p, o.Registros)
+		return copia.cuerpoHTML()
+	}
 	cuerpo := copia.cuerpoHTML()
 	partes := make([]string, len(o.Registros))
 	for i, r := range o.Registros {

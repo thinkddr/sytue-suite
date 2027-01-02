@@ -102,7 +102,7 @@ const (
 // no se dibuja: lo que se elija es para la siguiente, como con la mano.
 func (h Herramienta) clave() string {
 	switch {
-	case h == Mano || h == Ampliar:
+	case h == Mano || h == Ampliar || h == Calibrar:
 		return conLaMano
 	case esMarca(h):
 		return "marca"

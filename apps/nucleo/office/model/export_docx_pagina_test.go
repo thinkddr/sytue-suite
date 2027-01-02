@@ -13,6 +13,7 @@ import (
 // igual al exportar: una carta apaisada con márgenes distintos y papel de color vuelve como era.
 // Antes se perdía al importar y la exportación no decía tamaño: Word la abría en su papel.
 func TestDocxPaginaIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	cuerpo := `<w:p><w:r><w:t>Hola</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="15840" w:h="12240" w:orient="landscape"/>` +
 		`<w:pgMar w:top="720" w:right="1080" w:bottom="-1440" w:left="1800" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr>`
 	files := map[string]string{"word/document.xml": `<w:document ` + wNS + `><w:background w:color="FFF2CC"/><w:body>` + cuerpo + `</w:body></w:document>`}
@@ -69,6 +70,7 @@ func TestDocxPaginaIdaYVuelta(t *testing.T) {
 // Docus -> .docx -> Docus no pierde ninguna declaración. Antes la exportación solo leía el color
 // de los tramos y la alineación, y todo lo demás se quedaba en el editor.
 func TestDocxFormatoIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	h := `<h1 style="font-family:Georgia,serif;font-size:20pt;font-weight:400">Título fino</h1>` +
 		`<p style="font-family:'Avenir Next',sans-serif;font-size:11pt;color:#5F5F5F;margin-top:12px;margin-bottom:6px;line-height:1.38;margin-left:48px;text-indent:-24px;background-color:#FFF2CC;border-bottom:1px solid #000000;white-space:pre-wrap;tab-size:48px;--sytue-tabs:0px left, 200px right dot">` +
 		`1.	Uno <span style="font-size:14pt;letter-spacing:1pt;text-transform:uppercase;background-color:#FFFF00">dos</span><sup>3</sup>	fin</p>` +
@@ -137,6 +139,7 @@ func declaracionesDe(h string) map[string]int {
 // exportar, y un salto de línea borrado con control de cambios (<del data-track><br></del>)
 // vuelve íntegro tras exportar y reimportar.
 func TestDocxIdaYVueltaSinPerdidasDeBaseNiEspacios(t *testing.T) {
+	t.Parallel()
 	styles := `<w:styles ` + wNS + `><w:docDefaults><w:rPrDefault><w:rPr>` +
 		`<w:rFonts w:ascii="Times New Roman"/><w:color w:val="5F5F5F"/><w:sz w:val="20"/>` +
 		`</w:rPr></w:rPrDefault></w:docDefaults></w:styles>`

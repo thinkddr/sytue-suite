@@ -23,6 +23,7 @@ import (
 // esos: ni los de quien sigue, ni los de otra organización de la misma persona, ni los
 // de quien todavía no ha pasado a la que absorbe a la suya.
 func TestBarrerTokensDeBajas(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	ctx := l.ctx
 	cloud := pgtest.New(t, clouddb.Migrations, clouddb.MigrationsDir)

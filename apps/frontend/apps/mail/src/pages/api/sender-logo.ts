@@ -9,7 +9,7 @@
  */
 import type { APIRoute } from 'astro';
 import { getApiSession } from '../../lib/session.js';
-import { mailGet } from '../../lib/mailrest.js';
+import { mailOrigin } from '../../lib/mailrest.js';
 import { dominioRegistrable } from '../../lib/dominioRemitente.js';
 
 export const prerender = false;
@@ -25,15 +25,18 @@ export const GET: APIRoute = async (ctx) => {
 
   let res: Response;
   try {
-    res = await mailGet(
-      session.accessToken,
-      `/api/v1/sender-logo?d=${encodeURIComponent(dominio)}`,
-    );
+    res = await fetch(`${mailOrigin()}/api/v1/sender-logo?d=${encodeURIComponent(dominio)}`, {
+      headers: {
+        authorization: `Bearer ${session.accessToken}`,
+        accept: 'image/png',
+      },
+    });
   } catch {
     return vacio(502, 'no-store');
   }
   if (res.status === 404) return vacio(404, 'private, max-age=86400');
-  if (!res.ok || res.headers.get('content-type') !== 'image/png') {
+  const tipo = res.headers.get('content-type')?.toLowerCase() ?? '';
+  if (!res.ok || !tipo.startsWith('image/png')) {
     void res.body?.cancel();
     return vacio(502, 'no-store');
   }

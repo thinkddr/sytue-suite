@@ -109,6 +109,7 @@ export function CapasDelDocumento({
                 </span>
               </label>
               <Dropdown
+                cierraAlElegir
                 label={t('pdf.layer.options', { v: nombre })}
                 panelClass="max-h-80"
                 trigger={(tp) => (
@@ -122,61 +123,44 @@ export function CapasDelDocumento({
                   </IconButton>
                 )}
               >
-                {(cerrar) => {
-                  const accion = (cambio: Parameters<typeof cambiar>[1]) => () => {
-                    cerrar();
-                    cambiar(c, cambio);
-                  };
-                  return (
-                    <>
-                      <MenuItem
-                        size="sm"
-                        disabled={trabajando}
-                        onClick={() => {
-                          cerrar();
-                          void renombrar(c);
-                        }}
-                      >
-                        {t('file.rename')}
-                      </MenuItem>
-                      <MenuItem
-                        size="sm"
-                        disabled={trabajando || !c.sube}
-                        onClick={accion({ hacer: 'mover', pasos: -1 })}
-                      >
-                        {t('common.moveUp')}
-                      </MenuItem>
-                      <MenuItem
-                        size="sm"
-                        disabled={trabajando || !c.baja}
-                        onClick={accion({ hacer: 'mover', pasos: 1 })}
-                      >
-                        {t('common.moveDown')}
-                      </MenuItem>
-                      <MenuItem
-                        size="sm"
-                        danger
-                        disabled={trabajando}
-                        onClick={accion({ hacer: 'borrar' })}
-                      >
-                        {t('pdf.layer.deleteAll')}
-                      </MenuItem>
-                      {capas.length > 1 && <MenuSeparator />}
-                      {capas
-                        .filter((x) => x.id !== c.id)
-                        .map((x) => (
-                          <MenuItem
-                            key={x.id}
-                            size="sm"
-                            disabled={trabajando}
-                            onClick={accion({ hacer: 'juntar', con: x.id })}
-                          >
-                            {t('pdf.layer.mergeWith', { v: deNombre(x) })}
-                          </MenuItem>
-                        ))}
-                    </>
-                  );
-                }}
+                <MenuItem size="sm" disabled={trabajando} onClick={() => void renombrar(c)}>
+                  {t('file.rename')}
+                </MenuItem>
+                <MenuItem
+                  size="sm"
+                  disabled={trabajando || !c.sube}
+                  onClick={() => cambiar(c, { hacer: 'mover', pasos: -1 })}
+                >
+                  {t('common.moveUp')}
+                </MenuItem>
+                <MenuItem
+                  size="sm"
+                  disabled={trabajando || !c.baja}
+                  onClick={() => cambiar(c, { hacer: 'mover', pasos: 1 })}
+                >
+                  {t('common.moveDown')}
+                </MenuItem>
+                <MenuItem
+                  size="sm"
+                  danger
+                  disabled={trabajando}
+                  onClick={() => cambiar(c, { hacer: 'borrar' })}
+                >
+                  {t('pdf.layer.deleteAll')}
+                </MenuItem>
+                {capas.length > 1 && <MenuSeparator />}
+                {capas
+                  .filter((x) => x.id !== c.id)
+                  .map((x) => (
+                    <MenuItem
+                      key={x.id}
+                      size="sm"
+                      disabled={trabajando}
+                      onClick={() => cambiar(c, { hacer: 'juntar', con: x.id })}
+                    >
+                      {t('pdf.layer.mergeWith', { v: deNombre(x) })}
+                    </MenuItem>
+                  ))}
               </Dropdown>
             </div>
           </div>
@@ -186,14 +170,15 @@ export function CapasDelDocumento({
       <Button
         size="xs"
         variant="secondary"
-        class="mt-1"
-        disabled={trabajando}
-        onClick={() =>
+        class="mt-1 aria-disabled:opacity-50"
+        aria-disabled={trabajando || undefined}
+        onClick={() => {
+          if (trabajando) return;
           void onAplicar(
             { op: 'capas', campos: { cambio: JSON.stringify({ hacer: 'aplanar' }) } },
             t('pdf.saved.annotated'),
-          )
-        }
+          );
+        }}
       >
         {t('pdf.layer.flatten')}
       </Button>

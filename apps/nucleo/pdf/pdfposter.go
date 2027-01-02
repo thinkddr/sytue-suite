@@ -164,10 +164,39 @@ func leerQueSeImprime(s string) (QueSeImprime, error) {
 	return "", inputError(fmt.Sprintf("%q is not valid: use sin-comentarios, solo-pagina, comentarios-ocultos or nothing.", s))
 }
 
+// OpcionesImprimir dice qué lleva y cómo sale una copia para imprimir.
+type OpcionesImprimir struct {
+	// Ver son las anotaciones que salen en el papel; vacío, todas.
+	Ver QueSeImprime
+	// Marcas dibuja marcas de corte, sangrado, registro y color fuera de la sangre.
+	Marcas bool
+	// Sangrado es el sangrado en milímetros más allá del corte (0 usa el /BleedBox del
+	// documento, o 0 si no declara ninguno).
+	Sangrado float64
+	// Sobreimpresion simula la sobreimpresión CMYK y de tintas directas al imprimir.
+	Sobreimpresion bool
+}
+
 // ParaImprimirPDF son las páginas elegidas —sin decirlas, todas— con lo que sale en el papel.
 func ParaImprimirPDF(doc *PDFDoc, elegidas []int, ver QueSeImprime) ([]byte, error) {
+	return ParaImprimirConOpcionesPDF(doc, elegidas, OpcionesImprimir{Ver: ver})
+}
+
+// ParaImprimirConOpcionesPDF prepara las páginas elegidas para el papel con marcas de corte y
+// sangrado y/o simulación de sobreimpresión.
+//
+// Cuando Sobreimpresion está activa, cada página se compone en tintas (SepararTintasPDF + Componer)
+// y se incrusta a resolución de impresión para que la sobreimpresión CMYK y de tintas planas se
+// reproduzca fielmente en cualquier impresora o visor.
+func ParaImprimirConOpcionesPDF(doc *PDFDoc, elegidas []int, op OpcionesImprimir) ([]byte, error) {
+	if !finitos(op.Sangrado) || op.Sangrado < 0 || op.Sangrado > maxSangre {
+		return nil, inputError(fmt.Sprintf("%q must be a number from 0 to %g.", "sangrado", float64(maxSangre)))
+	}
+	if op.Sobreimpresion {
+		return ComoImagenParaImprimirConOpcionesPDF(doc, elegidas, op)
+	}
 	elegidas = todasSiNada(doc, elegidas)
-	if ver == "" {
+	if op.Ver == "" && !op.Marcas && op.Sangrado == 0 {
 		return ExtraerPaginasPDF(doc, elegidas)
 	}
 	e := NuevoEnsambladorPDF()
@@ -178,17 +207,24 @@ func ParaImprimirPDF(doc *PDFDoc, elegidas []int, ver QueSeImprime) ([]byte, err
 		if err != nil {
 			return nil, err
 		}
-		anots, _ := doc.resolver(p.dict["Annots"]).(pdfArray)
-		quedan := pdfArray{}
-		for _, a := range anots {
-			if ad, ok := doc.resolver(a).(pdfDict); ok {
-				if tipo, _ := doc.resolver(ad["Subtype"]).(pdfName); ver.sale(tipo) {
-					quedan = append(quedan, a)
+		var opts opcionesPagina
+		if op.Ver != "" {
+			anots, _ := doc.resolver(p.dict["Annots"]).(pdfArray)
+			quedan := pdfArray{}
+			for _, a := range anots {
+				if ad, ok := doc.resolver(a).(pdfDict); ok {
+					if tipo, _ := doc.resolver(ad["Subtype"]).(pdfName); op.Ver.sale(tipo) {
+						quedan = append(quedan, a)
+					}
 				}
 			}
+			opts.annots = quedan
 		}
-		if err := e.anadirPagina(doc, i, 0, opcionesPagina{annots: quedan}); err != nil {
+		if err := e.anadirPagina(doc, i, 0, opts); err != nil {
 			return nil, err
+		}
+		if op.Marcas || op.Sangrado > 0 {
+			e.aplicarCajasYMarcas(e.ultimaPendiente(), op.Marcas, op.Sangrado)
 		}
 	}
 	return e.Bytes()

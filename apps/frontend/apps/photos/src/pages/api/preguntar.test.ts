@@ -8,6 +8,7 @@
  * a otro. Por eso se vigila aquí y no en una revisión.
  */
 import { expect, test } from 'bun:test';
+import { fotoDelNavegador } from '../../lib/fotoDelNavegador.js';
 
 const ruta = new URL('./preguntar.ts', import.meta.url).pathname;
 const rutaComun = new URL('../../lib/visionIA.ts', import.meta.url).pathname;
@@ -57,4 +58,24 @@ test('el tipo de imagen va con el nombre del contrato, en snake', () => {
   // Como CLAVE, no como palabra: el comentario de al lado nombra el error que
   // se está evitando, y buscar la palabra suelta daría un fallo por citarlo.
   expect(comun).not.toMatch(/imagenTipo\s*:/);
+});
+
+test('una foto de la bóveda la manda el navegador, y solo vale un JPEG que quepa', () => {
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5]).toString('base64');
+  expect(fotoDelNavegador(jpeg)).toBe(jpeg);
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2]).toString('base64');
+  for (const mala of [
+    undefined,
+    7,
+    '',
+    png,
+    `${jpeg}\n`,
+    '/9j/<b>=',
+    `/9j/${'A'.repeat(256 * 1024)}`,
+  ])
+    expect(fotoDelNavegador(mala)).toBeNull();
+  // Y con ella no se pide nada por id: el servidor no tiene esa foto.
+  expect(fuente.indexOf('fotoDelNavegador(imagen)')).toBeLessThan(
+    fuente.indexOf('await miniaturaEnBase64('),
+  );
 });

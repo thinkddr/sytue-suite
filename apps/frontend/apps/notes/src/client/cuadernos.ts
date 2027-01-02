@@ -86,17 +86,17 @@ export function colocarCuaderno(
 }
 
 /** La rama de un cuaderno: él y todo lo que cuelga de él, a cualquier nivel. */
-function ramaDe(notebooks: readonly Notebook[], id: string): Set<string> {
-  const rama = new Set([id]);
-  for (let cambio = true; cambio;) {
-    cambio = false;
-    for (const n of notebooks) {
-      if (n.parent_id && rama.has(n.parent_id) && !rama.has(n.id)) {
-        rama.add(n.id);
-        cambio = true;
-      }
-    }
+export function ramaDe(notebooks: readonly Notebook[], id: string): Set<string> {
+  const hijos = new Map<string, string[]>();
+  for (const n of notebooks) {
+    if (!n.parent_id) continue;
+    const lista = hijos.get(n.parent_id) ?? [];
+    lista.push(n.id);
+    hijos.set(n.parent_id, lista);
   }
+  const rama = new Set([id]);
+  // Set visita también las altas durante el recorrido, una sola vez incluso con ciclos.
+  for (const padre of rama) for (const hijo of hijos.get(padre) ?? []) rama.add(hijo);
   return rama;
 }
 

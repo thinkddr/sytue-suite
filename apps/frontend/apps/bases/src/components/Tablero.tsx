@@ -336,6 +336,7 @@ export function Tablero({
                           {etiqueta}
                         </button>
                         <Dropdown
+                          cierraAlElegir
                           class="shrink-0"
                           align="end"
                           label={acciones}
@@ -351,40 +352,30 @@ export function Tablero({
                             </IconButton>
                           )}
                         >
-                          {(cerrar) => (
+                          <MenuItem
+                            size="sm"
+                            icon={<Icon name="maximizar" size={14} />}
+                            onClick={() => onAbrir(r)}
+                          >
+                            {t('board.open', { name: etiqueta })}
+                          </MenuItem>
+                          {puedeEditar ? (
                             <>
-                              <MenuItem
-                                size="sm"
-                                icon={<Icon name="maximizar" size={14} />}
-                                onClick={() => {
-                                  cerrar();
-                                  onAbrir(r);
-                                }}
-                              >
-                                {t('board.open', { name: etiqueta })}
-                              </MenuItem>
-                              {puedeEditar ? (
-                                <>
-                                  <MenuSeparator />
-                                  {columnas
-                                    .filter((c) => c.valor !== valorDe(r))
-                                    .map((c) => (
-                                      <MenuItem
-                                        key={c.valor || '__sin__'}
-                                        size="sm"
-                                        icon={<Icon name="chevronRight" size={14} />}
-                                        onClick={() => {
-                                          cerrar();
-                                          void mover(r, c.valor);
-                                        }}
-                                      >
-                                        {t('board.moveToColumn', { name: nombreDe(c.valor) })}
-                                      </MenuItem>
-                                    ))}
-                                </>
-                              ) : null}
+                              <MenuSeparator />
+                              {columnas
+                                .filter((c) => c.valor !== valorDe(r))
+                                .map((c) => (
+                                  <MenuItem
+                                    key={c.valor || '__sin__'}
+                                    size="sm"
+                                    icon={<Icon name="chevronRight" size={14} />}
+                                    onClick={() => void mover(r, c.valor)}
+                                  >
+                                    {t('board.moveToColumn', { name: nombreDe(c.valor) })}
+                                  </MenuItem>
+                                ))}
                             </>
-                          )}
+                          ) : null}
                         </Dropdown>
                       </div>
                       {enTarjeta(r.id).length > 0 ? (

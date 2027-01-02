@@ -22,6 +22,7 @@ import (
 )
 
 func TestCustomEmojiCRUDAndUnique(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -61,6 +62,7 @@ func TestCustomEmojiCRUDAndUnique(t *testing.T) {
 }
 
 func TestCustomEmojiDeleteAuthorOrAdmin(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -89,6 +91,7 @@ func TestCustomEmojiDeleteAuthorOrAdmin(t *testing.T) {
 }
 
 func TestCustomEmojiTenantIsolation(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctxA := tenantCtx("tenant-a")

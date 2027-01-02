@@ -160,15 +160,27 @@ func (c *cerrojosTomados) empezarBreve() bool {
 	return true
 }
 
-// otraVuelta espera antes de volver a intentarlo.
+// otraVuelta espera antes de volver a intentarlo, con espera corta inicial
+// (2 -> 4 -> 8 -> 16 -> 20 ms) para no regalar 20 ms ante contenciones breves.
 func (c *cerrojosTomados) otraVuelta(ctx context.Context, vuelta int) error {
 	if vuelta%vueltasSinTiempo == 0 {
 		c.conTiempo()
 	}
+	espera := 20 * time.Millisecond
+	switch vuelta {
+	case 1:
+		espera = 2 * time.Millisecond
+	case 2:
+		espera = 4 * time.Millisecond
+	case 3:
+		espera = 8 * time.Millisecond
+	case 4:
+		espera = 16 * time.Millisecond
+	}
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
-	case <-time.After(20 * time.Millisecond):
+	case <-time.After(espera):
 		return nil
 	}
 }

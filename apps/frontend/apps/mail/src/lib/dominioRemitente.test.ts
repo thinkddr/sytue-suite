@@ -25,5 +25,6 @@ describe('dominioDeLogo', () => {
     for (const c of casos) {
       expect(dominioDeLogo(c.correo), c.correo).toBe(c.dominio);
     }
+    expect(dominioDeLogo(' <facturas@mail.mercadona.es> ')).toBe('mercadona.es');
   });
 });

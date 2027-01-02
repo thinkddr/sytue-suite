@@ -97,6 +97,7 @@ func deGaleria(ids ...string) []string {
 // Con la foto se van su miniatura y su ficha, en la misma petición y sin contarlas; lo que
 // se llama igual en otro sitio, y los álbumes, no.
 func TestEliminarUnaFotoSeLlevaSuMiniaturaYSuFicha(t *testing.T) {
+	t.Parallel()
 	b := nuevoBancoFotos(t)
 	quedan := b.trozos()
 	una := b.foto(b.fotos.ID, "una.jpg", 40)
@@ -145,6 +146,7 @@ func TestEliminarUnaFotoSeLlevaSuMiniaturaYSuFicha(t *testing.T) {
 
 // La foto que alguien restaura antes de vaciar conserva lo suyo; la de una carpeta, no.
 func TestVaciarConFotosRestauradasYEnCarpetas(t *testing.T) {
+	t.Parallel()
 	b := nuevoBancoFotos(t)
 	viaje, err := b.repo.CreateFolder(t.Context(), b.fotos.ID, "Viaje")
 	b.bien(err)
@@ -174,6 +176,7 @@ func TestVaciarConFotosRestauradasYEnCarpetas(t *testing.T) {
 // Lo que dejó un borrado anterior se lo lleva el siguiente. Es limpieza: si no se puede, lo
 // que se pidió se elimina igual.
 func TestElSiguienteBorradoLimpiaLasMiniaturasDeAntes(t *testing.T) {
+	t.Parallel()
 	b := nuevoBancoFotos(t)
 	quedan := b.trozos()
 	foto := b.foto(b.fotos.ID, "antes.jpg", 40)
@@ -208,6 +211,7 @@ func TestElSiguienteBorradoLimpiaLasMiniaturasDeAntes(t *testing.T) {
 // La carpeta de miniaturas que dos dispositivos cambiaron a la vez se une al escribir, y con
 // la foto se van las suyas. (Antes se quedaba con dos cabezas para siempre, y ellas dentro.)
 func TestEliminarTrasCambiarALaVezLaCarpetaDeMiniaturas(t *testing.T) {
+	t.Parallel()
 	b := nuevoBancoFotos(t)
 	foto := b.foto(b.fotos.ID, "una.jpg", 40)
 	miniaturas := b.carpetaDe(galeriacifrada.CarpetaGaleria, galeriacifrada.CarpetaMiniaturas)
@@ -230,6 +234,7 @@ func TestEliminarTrasCambiarALaVezLaCarpetaDeMiniaturas(t *testing.T) {
 // Algo de un tipo que esta versión no conoce puede estar usando el contenido de un fichero:
 // ante la duda no se borra. Sin contenido no hay duda.
 func TestEliminarConAlgoQueNoSeConoce(t *testing.T) {
+	t.Parallel()
 	b := nuevoBancoEliminar(t)
 	f := b.sube(carpetaID, "a.txt", []byte("quizá lo use otro"))
 	b.bien(b.repo.Delete(t.Context(), api.DriveFile, f.ID))

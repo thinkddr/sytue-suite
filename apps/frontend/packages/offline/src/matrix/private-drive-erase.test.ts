@@ -1062,3 +1062,33 @@ test('si no cabe todo en una petición, cada foto va con lo suyo', async () => {
   expect(await remains(f, [gone.id, gone.thumbnail, gone.entry])).toEqual([0, 0, 0]);
   await x.close();
 }, 60_000);
+
+test('si el servidor conserva parte de la copia anterior, purge devuelve sourceRetained', async () => {
+  const x = await fixture(),
+    { f, drive } = x,
+    base = await upload(drive, 'root', 'Molde.txt', 'viejo'),
+    pointer = await bodyOf(f, base);
+  await f.addFileRow(
+    'importado',
+    {
+      id: 'importado',
+      folder_id: 'root',
+      name: 'Contrato.pdf',
+      version: 1,
+      size_bytes: 5,
+      content_type: 'application/pdf',
+      updated_at: '2026-01-01T00:00:00Z',
+    },
+    pointer,
+    epoch,
+  );
+  await drive.refresh();
+  await drive.delete('file', 'importado');
+  f.hooks.eraseSourceRetained = (source) => source.length;
+  expect(await drive.purge([{ kind: 'file', id: 'importado' }])).toEqual({
+    erased: 1,
+    failed: 0,
+    sourceRetained: 1,
+  });
+  await x.close();
+});

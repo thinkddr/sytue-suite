@@ -19,13 +19,10 @@ import (
 	"testing"
 	"time"
 
-	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/test"
 	"github.com/google/uuid"
 	"maunium.net/go/mautrix"
 
 	"git.sytue.eu/sytue/one/apps/fyne/internal/nativestoragetest"
-	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth/authtest"
 	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
@@ -229,12 +226,9 @@ func TestPrivateAlbumsAgainstSynapsePreserveRelationsAndResumeMetadata(t *testin
 	if len(application.alb.lista) != 1 || application.alb.lista[0].Count != 2 {
 		t.Fatal("native albums were not private", application.alb.error)
 	}
-	application.campoAlbum.PonerTexto("Created on device")
-	page := PantallaAlbumes(application.v, application.datosAlbumes())
-	form := page.Objects[1].(*fyne.Container).Objects[1].(*fyne.Container)
-	test.Tap(form.Objects[1].(*ui.Boton))
+	application.crearAlbum("Created on device")
 	if len(application.alb.lista) != 2 || application.alb.lista[0].Title != "Created on device" {
-		t.Fatal("real create control did not persist", application.alb.error)
+		t.Fatal("the created album did not persist", application.alb.error)
 	}
 	application.AbrirAlbum(albumID)
 	if len(application.uno.fotos) != 2 || application.uno.fotos[0].ID != first {

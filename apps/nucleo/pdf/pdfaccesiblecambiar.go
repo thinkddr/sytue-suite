@@ -148,10 +148,12 @@ type correctorDeEtiquetas struct {
 	cambiados map[int]objetoSalida
 	raiz      *elementoLeido
 	// dicts son los elementos con algo cambiado, ya como quedan, y hijos, los que además
-	// tienen otros hijos u otro orden.
-	dicts   map[*elementoLeido]pdfDict
-	hijos   map[*elementoLeido]bool
-	adornos map[marcaDeContenido]bool
+	// tienen otros hijos u otro orden. vaciados son padres de los que se sacó algo y que
+	// quizá quedaron vacíos al acabar la tanda.
+	dicts    map[*elementoLeido]pdfDict
+	hijos    map[*elementoLeido]bool
+	adornos  map[marcaDeContenido]bool
+	vaciados []*elementoLeido
 }
 
 // elementos hace los cambios en el árbol leído.
@@ -176,6 +178,7 @@ func (t *correctorDeEtiquetas) elementos(cambios []CambioDeElemento) error {
 			return err
 		}
 	}
+	t.podarVacios()
 	return nil
 }
 
@@ -300,6 +303,7 @@ func (t *correctorDeEtiquetas) mover(e, junto *elementoLeido, donde string) erro
 			t.dict(x)["Pg"] = pdfRef{Num: x.hijos[i].pagina}
 		}
 	})
+	anterior := e.padre
 	h := t.sacar(e)
 	en := len(padre.hijos)
 	if donde != "dentro" {
@@ -316,6 +320,9 @@ func (t *correctorDeEtiquetas) mover(e, junto *elementoLeido, donde string) erro
 	e.padre = padre
 	t.hijos[padre] = true
 	t.dict(e) // cambia de padre
+	if anterior != padre && len(anterior.hijos) == 0 {
+		t.vaciados = append(t.vaciados, anterior)
+	}
 	return nil
 }
 
@@ -326,6 +333,32 @@ func (t *correctorDeEtiquetas) sacar(e *elementoLeido) hijoLeido {
 	e.padre.hijos = slices.Delete(slices.Clone(e.padre.hijos), i, i+1)
 	t.hijos[e.padre] = true
 	return h
+}
+
+// podable dice si un elemento que quedó sin hijos se puede quitar del árbol: ni la
+// raíz ni el /Document que cuelga de ella, ni una celda de tabla (sin ella las demás
+// columnas se corren).
+func (t *correctorDeEtiquetas) podable(e *elementoLeido) bool {
+	if e == nil || e.padre == nil || e.padre == t.raiz && e.tipo == etDocumento {
+		return false
+	}
+	return e.tipo != etCelda && e.tipo != etCabecera
+}
+
+// podarVacios sube quitando los padres que quedaron sin hijos al final de la tanda.
+func (t *correctorDeEtiquetas) podarVacios() {
+	for _, p := range t.vaciados {
+		for e := p; len(e.hijos) == 0 && t.podable(e); {
+			padre := e.padre
+			if slices.IndexFunc(padre.hijos, func(x hijoLeido) bool { return x.elemento == e }) < 0 {
+				break
+			}
+			t.sacar(e)
+			delete(t.dicts, e)
+			delete(t.hijos, e)
+			e = padre
+		}
+	}
 }
 
 // adorno lo saca del árbol, y a lo que lo llevaba si se queda sin nada.
@@ -351,14 +384,12 @@ func (t *correctorDeEtiquetas) adorno(e *elementoLeido) error {
 	for _, m := range marcas {
 		t.adornos[m] = true
 	}
-	for {
-		padre := e.padre
-		t.sacar(e)
-		if len(padre.hijos) > 0 || padre.padre == nil || !slices.Contains(tiposDeBloque, padre.tipo) {
-			return nil
-		}
-		e = padre
+	padre := e.padre
+	t.sacar(e)
+	if len(padre.hijos) == 0 {
+		t.vaciados = append(t.vaciados, padre)
 	}
+	return nil
 }
 
 // --- Escribirlo ---------------------------------------------------------------------

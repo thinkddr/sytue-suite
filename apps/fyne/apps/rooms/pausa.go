@@ -107,6 +107,7 @@ func (sa *Sala) cargarPausa() {
 // app en segundo plano: ya está a la vista. Antes de arrancar no hay nada que releer.
 func (sa *Sala) EnPrimerPlano() {
 	sa.enFondo = false
+	sa.detenerAvisosExternos()
 	if len(sa.noVistos) > 0 {
 		clear(sa.noVistos)
 		sa.decirNoLeidos()
@@ -117,6 +118,7 @@ func (sa *Sala) EnPrimerPlano() {
 	sa.cargarPausa()
 	// Al volver se pregunta YA: es cuando la franja vuelve a estar a la vista.
 	sa.refrescarLlamadaActiva()
+	sa.refrescarVisto()
 }
 
 // PausarAvisos pausa con esa duración, o reanuda con "". La pausa se apunta cuando el

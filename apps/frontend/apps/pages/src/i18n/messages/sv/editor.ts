@@ -14,19 +14,19 @@ export const editor = {
   'editor.conflict.cancel': 'Avbryt',
   'editor.conflict.overwrite': 'Skriv över',
   'editor.conflict.reload': 'Läs in utkastet på nytt',
-  'editor.bases.insert': 'Tabell från Sytue Bases',
+  'editor.bases.insert': 'Tabell från Sytue Dashboards',
   'editor.bases.desc': 'Posterna i en vy, precis som de är nu',
-  'editor.bases.title': 'Tabell från Sytue Bases',
+  'editor.bases.title': 'Tabell från Sytue Dashboards',
   'editor.bases.prompt':
     'Klistra in token för en skrivskyddad anslutning som beviljats till Sytue Webs. Data i den vyn blir innehåll på webbplatsen och blir offentliga när den publiceras.',
   'editor.bases.confirm': 'Hämta vyn',
   'editor.bases.invalid':
     'Den anslutningen är inte giltig för Sytue Webs: den kan vara återkallad, utgången eller beviljad till en annan produkt eller organisation.',
   'editor.bases.large':
-    'Vyn får inte plats i en tabell på webbplatsen (högst 50 rader och 8 kolumner). Begränsa den i Sytue Bases.',
+    'Vyn får inte plats i en tabell på webbplatsen (högst 50 rader och 8 kolumner). Begränsa den i Sytue Dashboards.',
   'editor.bases.forbidden':
-    'Endast de som administrerar organisationen kan hämta data från Sytue Bases till en webbplats.',
-  'editor.bases.generic': 'Det gick inte att läsa från Sytue Bases. Försök igen.',
+    'Endast de som administrerar organisationen kan hämta data från Sytue Dashboards till en webbplats.',
+  'editor.bases.generic': 'Det gick inte att läsa från Sytue Dashboards. Försök igen.',
   'editor.pages.title': 'Webbplatsens sidor ({count})',
   'editor.pages.add': 'Lägg till',
   'editor.pages.new_title': 'Titel på den nya sidan',

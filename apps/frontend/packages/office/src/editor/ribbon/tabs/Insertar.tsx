@@ -27,11 +27,16 @@ import { formatDate, formatTime, type Locale } from '@sytue/i18n';
 import { useT } from '../../context';
 import type { DocsKey, DocsT } from '../../../i18n';
 import type { EditorContext } from '../../types';
+import { GaleriaFormas } from '../../GaleriaFormas';
+import { FORMAS_SUELTAS } from '../../formas';
 import { getEditorRoot } from '../../canvas/exec';
+import { conDeshacer } from '../../canvas/historia';
+import { estadoDeSeccion, regionDelCursor } from '../../canvas/ordenesDeSeccion';
+import { paginaDelCursor, regionEnPagina } from '../../canvas/usePaginas';
 import { estadoDeTabla } from '../../canvas/ordenes';
 import { buildEmbedHtml } from '../../canvas/embedDom';
 import { applyImage, getSelectedImage, readModel, removeImage } from '../../canvas/imageDom';
-import { encodeSlideImage } from '../../slides/imagen';
+import { BotonImagen } from '../BotonImagen';
 import { IMAGE_WRAPS, isFloatWrap } from '../../images';
 import type { ImageAlign, ImageWrap } from '../../images';
 import { leerNumeroDePagina, valorDeNumero } from '../../numeroPagina';
@@ -42,7 +47,6 @@ import {
   dispatchSlidesCommand,
   mediaKindFor,
   safeMediaSrc,
-  SLIDE_SHAPES,
   SMARTART_LAYOUTS,
 } from '../../slides/mando';
 import {
@@ -61,16 +65,20 @@ import {
   type CapturedSelection,
 } from '../emergente';
 import {
+  CapitalCuerpo,
   ConvertirCuerpo,
   EnlaceCuerpo,
   MarcadoresCuerpo,
   NumeroDePaginaCuerpo,
   OrdenarTablaCuerpo,
+  PortadaCuerpo,
   SimbolosCuerpo,
 } from '../docus/cuerpos';
 import { SmartArtDocGroup } from './SmartArtDoc';
 import { DibujoDocGroup } from './DibujoDoc';
 import { BloquesGroup } from '../BloquesGroup';
+import { ControlesDeCuadro } from '../docus/CuadroDeTexto';
+import { EstilosDeTablaButton } from '../EstilosDeTabla';
 import { FormasDocGroup, GraficoDocGroup } from './BloquesDoc';
 
 /* ---------- Recetas de clases (mismo lenguaje que primitives §5) ---------- */
@@ -174,40 +182,18 @@ function TablaPanel(props: { captured: CapturedSelection; close: () => void }): 
   );
 }
 
-/* ---------- Imagen: fichero → dataURL → insertImage / caja de diapositiva ---------- */
+/* ---------- Imagen de un documento: fichero → dataURL → insertImage ---------- */
 
 function ImagenGroup({ ctx }: { ctx: EditorContext }): JSX.Element {
   const t = useT();
   const toast = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
 
-  /** Camino de presentación: reescala en cliente y crea una caja 'image'. */
-  const insertSlideImage = (file: File): void => {
-    encodeSlideImage(file).then(
-      (dataUrl) => {
-        if (dataUrl) {
-          dispatchSlidesCommand('imagen', dataUrl);
-        } else {
-          toast.notify({
-            tone: 'warning',
-            title: t('slides.msg.imageTooBig'),
-            description: t('insert.msg.imageTooBig.detail'),
-          });
-        }
-      },
-      () => toast.notify({ tone: 'danger', title: t('insert.msg.imageReadFailed') }),
-    );
-  };
-
   const onFile = (e: TargetedEvent<HTMLInputElement>): void => {
     const input = e.currentTarget;
     const file = input.files?.[0];
     input.value = ''; // permite volver a elegir el mismo fichero
     if (!file) return;
-    if (ctx.kind === 'presentation') {
-      insertSlideImage(file);
-      return;
-    }
     const reader = new FileReader();
     reader.onload = () => {
       const dataUrl = typeof reader.result === 'string' ? reader.result : '';
@@ -225,7 +211,7 @@ function ImagenGroup({ ctx }: { ctx: EditorContext }): JSX.Element {
   return (
     <RibbonGroup label={t('slides.box.image')}>
       <RibbonButton
-        commandId={ctx.kind === 'presentation' ? 'imagen' : 'insertImage'}
+        commandId="insertImage"
         icon="image"
         onAction={() => inputRef.current?.click()}
       />
@@ -240,7 +226,7 @@ function FormasGroup(): JSX.Element {
   const t = useT();
   return (
     <RibbonGroup label={t('blocks.shapes')}>
-      {SLIDE_SHAPES.map((s) => (
+      {FORMAS_SUELTAS.map((s) => (
         <RibbonButton
           commandId="forma"
           key={s.id}
@@ -249,6 +235,20 @@ function FormasGroup(): JSX.Element {
           onAction={() => dispatchSlidesCommand('forma', s.id)}
         />
       ))}
+      <RibbonPopover
+        commandId="forma"
+        icon="chevronDown"
+        label={t('slides.shape.more')}
+        render={({ close }) => (
+          <GaleriaFormas
+            rotulo={(name) => t('slides.insert.shape', { name: name.toLowerCase() })}
+            onElegir={(id) => {
+              dispatchSlidesCommand('forma', id);
+              close();
+            }}
+          />
+        )}
+      />
     </RibbonGroup>
   );
 }
@@ -717,25 +717,6 @@ function ComentarioPanel(props: {
 
 /* ---------- Encabezado y pie de página (solo documento) ---------- */
 
-/* Bandas absolutas ancladas al folio (position:relative en PageCanvas), alineadas
- * al área de contenido vía var(--doc-page-margin) —el margen VIVO— con reserva
- * 96px para el export autocontenido. Estilos EN LÍNEA porque el HTML del folio ES
- * el modelo y viaja a los exports (mismo criterio que el salto de página y las
- * columnas). Hairline sobrio (§ anti-slop), sin degradados. */
-/* Anclaje al borde del área de contenido con `calc(margen − banda)`: la banda
- * (≈30px) cae SIEMPRE dentro del margen (incluso el estrecho de 48px), sin pisar
- * el cuerpo, y sigue el margen vivo. Reserva 96px para el export autocontenido. */
-const HEADER_STYLE =
-  'position:absolute;left:var(--doc-page-margin,96px);right:var(--doc-page-margin,96px);' +
-  'top:calc(var(--doc-page-margin,96px) - 30px);' +
-  'display:flex;align-items:flex-end;gap:8px;min-height:20px;padding-bottom:6px;' +
-  'border-bottom:1px solid rgba(15,23,42,0.16);font-size:12px';
-const FOOTER_STYLE =
-  'position:absolute;left:var(--doc-page-margin,96px);right:var(--doc-page-margin,96px);' +
-  'bottom:calc(var(--doc-page-margin,96px) - 30px);' +
-  'display:flex;align-items:flex-start;gap:8px;min-height:20px;padding-top:6px;' +
-  'border-top:1px solid rgba(15,23,42,0.16);font-size:12px';
-
 /** Coloca el caret dentro de `el` (colapsado al final) y emite `input`. */
 function caretInto(root: HTMLElement, el: HTMLElement): void {
   const active = document.activeElement;
@@ -751,25 +732,19 @@ function caretInto(root: HTMLElement, el: HTMLElement): void {
   root.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-/** Crea (o enfoca si ya existe) la región de encabezado o pie del folio. */
-function ensureRegion(which: 'header' | 'footer'): void {
+/** Lleva el cursor al encabezado o al pie de su página; si no hay, lo crea. */
+function irAlMargen(clase: 'header' | 'footer'): void {
   const root = getEditorRoot();
   if (!root) return;
-  const sel = `[data-doc-${which}]`;
-  let region = root.querySelector<HTMLElement>(sel);
-  if (!region) {
-    region = document.createElement('div');
-    region.setAttribute(`data-doc-${which}`, '');
-    region.setAttribute('style', which === 'header' ? HEADER_STYLE : FOOTER_STYLE);
-    if (which === 'header') {
-      root.insertBefore(region, root.firstChild);
-    } else {
-      // Antes de la sección de notas al pie si existe (queda al final del folio).
-      root.insertBefore(region, root.querySelector('section[data-footnotes]'));
-    }
-  }
-  caretInto(root, region);
-  region.scrollIntoView({ block: 'nearest' });
+  conDeshacer(root, () => {
+    const pagina = paginaDelCursor();
+    const corriente = regionDelCursor(clase);
+    // Una en blanco, o la primera sin el suyo, no llevan: el corriente, donde salga.
+    const region = regionEnPagina(pagina, clase) ?? corriente;
+    if (!region) return;
+    caretInto(root, region);
+    region.scrollIntoView({ block: 'nearest' });
+  });
 }
 
 /** Inserta el campo de número de página en el caret (útil en encabezado/pie). */
@@ -786,25 +761,13 @@ export function insertPageField(captured: CapturedSelection, t: DocsT): void {
   );
 }
 
-/** Alterna «primera página distinta» (oculta el encabezado del primer folio). */
-function toggleFirstPageDifferent(): void {
-  const root = getEditorRoot();
-  const header = root?.querySelector<HTMLElement>('[data-doc-header]');
-  if (!root || !header) return;
-  if (header.hasAttribute('data-first-page-different')) {
-    header.removeAttribute('data-first-page-different');
-  } else {
-    header.setAttribute('data-first-page-different', '');
-  }
-  root.dispatchEvent(new Event('input', { bubbles: true }));
-}
-
 function EncabezadoPieGroup({ ctx }: { ctx: EditorContext }): JSX.Element {
   const t = useT();
+  const seccion = estadoDeSeccion();
   return (
     <RibbonGroup label={t('group.headerFooter')}>
-      <RibbonButton commandId="header" icon="header" onAction={() => ensureRegion('header')} />
-      <RibbonButton commandId="footer" icon="footer" onAction={() => ensureRegion('footer')} />
+      <RibbonButton commandId="header" icon="header" onAction={() => irAlMargen('header')} />
+      <RibbonButton commandId="footer" icon="footer" onAction={() => irAlMargen('footer')} />
       <RibbonButton
         commandId="pageNumber"
         icon="pageNumber"
@@ -826,8 +789,23 @@ function EncabezadoPieGroup({ ctx }: { ctx: EditorContext }): JSX.Element {
       <RibbonButton
         commandId="differentFirstPage"
         icon="pagePortrait"
-        onAction={toggleFirstPageDifferent}
+        active={seccion.primera}
+        onAction={() => ctx.exec('differentFirstPage')}
       />
+      <RibbonButton
+        commandId="oddEvenHeaders"
+        icon="oddEven"
+        active={seccion.pares}
+        onAction={() => ctx.exec('oddEvenHeaders')}
+      />
+      {seccion.i > 0 && (
+        <RibbonButton
+          commandId="linkHeaders"
+          icon="link"
+          active={seccion.vinculada}
+          onAction={() => ctx.exec('linkHeaders')}
+        />
+      )}
     </RibbonGroup>
   );
 }
@@ -890,6 +868,7 @@ function TablaContextualGroup({ ctx }: { ctx: EditorContext }): JSX.Element {
         icon="splitCells"
         onAction={() => exec('tableSplitCell')}
       />
+      <EstilosDeTablaButton ctx={ctx} />
       <RibbonColorSwatch
         commandId="tableCellBg"
         icon="highlight"
@@ -1401,7 +1380,16 @@ export function InsertarTab({ ctx }: { ctx: EditorContext }): JSX.Element {
         </>
       )}
       <RibbonSeparator />
-      <ImagenGroup ctx={ctx} />
+      {ctx.kind === 'presentation' ? (
+        <RibbonGroup label={t('slides.box.image')}>
+          <BotonImagen
+            commandId="imagen"
+            onImagen={(src) => dispatchSlidesCommand('imagen', src)}
+          />
+        </RibbonGroup>
+      ) : (
+        <ImagenGroup ctx={ctx} />
+      )}
       {ctx.kind === 'presentation' && (
         <>
           <RibbonSeparator />
@@ -1414,12 +1402,20 @@ export function InsertarTab({ ctx }: { ctx: EditorContext }): JSX.Element {
           <SmartArtGroup />
           <RibbonSeparator />
           <MultimediaGroup />
+          <RibbonSeparator />
+          <RibbonGroup label={t('group.elements')}>
+            <RibbonButton
+              commandId="equation"
+              icon="equation"
+              onAction={() => ctx.setUi({ ecuacion: true })}
+            />
+          </RibbonGroup>
         </>
       )}
       {ctx.kind === 'document' && (
         <>
           <RibbonSeparator />
-          <FormasDocGroup />
+          <FormasDocGroup ctx={ctx} />
           <RibbonSeparator />
           <GraficoDocGroup />
           <RibbonSeparator />
@@ -1430,7 +1426,15 @@ export function InsertarTab({ ctx }: { ctx: EditorContext }): JSX.Element {
           <PowerBiEmbedGroup />
         </>
       )}
-      {/* Herramientas de la imagen seleccionada (contextual, como la de tabla). */}
+      {/* Las del cuadro de texto del cursor y las de la imagen seleccionada, contextuales como la de tabla. */}
+      {ctx.kind === 'document' && ctx.fmt.textBox !== '' && (
+        <>
+          <RibbonSeparator />
+          <RibbonGroup label={t('slides.textBox')}>
+            <ControlesDeCuadro ctx={ctx} />
+          </RibbonGroup>
+        </>
+      )}
       {ctx.kind === 'document' && ctx.fmt.imageSelected && (
         <>
           <RibbonSeparator />
@@ -1464,6 +1468,15 @@ export function InsertarTab({ ctx }: { ctx: EditorContext }): JSX.Element {
       </RibbonGroup>
       <RibbonSeparator />
       <RibbonGroup label={t('group.elements')}>
+        {ctx.kind === 'document' && (
+          <RibbonPopover
+            commandId="coverPage"
+            icon="coverPage"
+            label={t('cover.title')}
+            clase="w-72"
+            render={({ close }) => <PortadaCuerpo ctx={ctx} close={close} />}
+          />
+        )}
         <RibbonButton commandId="insertHr" icon="hr" onAction={() => ctx.exec('insertHr')} />
         <RibbonButton
           commandId="pageBreak"
@@ -1489,6 +1502,22 @@ export function InsertarTab({ ctx }: { ctx: EditorContext }): JSX.Element {
             )
           }
         />
+        {ctx.kind === 'document' && (
+          <RibbonPopover
+            commandId="dropCap"
+            icon="dropCap"
+            label={t('dropCap.title')}
+            clase="w-48"
+            render={({ close }) => <CapitalCuerpo ctx={ctx} close={close} />}
+          />
+        )}
+        {ctx.kind === 'document' && (
+          <RibbonButton
+            commandId="equation"
+            icon="equation"
+            onAction={() => ctx.setUi({ ecuacion: true })}
+          />
+        )}
         {ctx.kind === 'document' && (
           <RibbonPopover
             commandId="insertDateTime"

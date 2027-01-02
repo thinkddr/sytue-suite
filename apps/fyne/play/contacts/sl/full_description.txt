@@ -1,18 +1,21 @@
 Stiki CardDAV v skupni rabi v celotni organizaciji.
 
-• Skupni imenik za celotno organizacijo.
-• Uvoz in izvoz v formatu vCard.
-• Združevanje dvojnikov brez izgube podatkov.
+• Skupni imenik v celotni organizaciji, z nedavnimi stiki in dogodki.
+• Uvoz in izvoz v formatih vCard in CSV.
+• Združevanje dvojnikov brez izgube podatkov in iskanje nepopolnih kartic.
 • Deluje s katerim koli odjemalcem CardDAV.
-• Imeniki, vključno s skupnim imenikom vaše organizacije.
-• Popolna kartica: telefoni, e-poštni naslovi, naslovi, organizacija, rojstni dan, opombe in fotografija.
-• Oznake in priljubljeni za združevanje in iskanje.
-• Zaznavanje in združevanje dvojnikov brez izgube podatkov.
-• Uvoz in izvoz vCard in CSV; izvoz posameznega stika.
-• Množična dejanja in koš z obnovitvijo.
-• Takojšnje iskanje in samodokončanje med pisanjem v Mail.
+• Imeniki, vključno s skupnim imenikom vaše organizacije in združevanjem po organizaciji.
+• Popolna kartica: telefoni, e-poštni naslovi, naslovi, organizacija, rojstni dan, obletnice, hitre opombe z datumom, odnosi in fotografija.
+• Plošča nedavnih interakcij z zadnjimi e-poštnimi sporočili in dogodki Calendar s to osebo ter kolegi iz iste organizacije.
+• Oznake (ustvarjene sproti pri označevanju), priljubljeni in nedavno ogledani stiki.
+• Zaznavanje in združevanje dvojnikov brez izgube podatkov, opozorilo ob ustvarjanju, če oseba že obstaja, in filter nepopolnih kartic.
+• Uvoz in izvoz vCard in CSV; podvajanje, kopiranje kartice ali povezave, deljenje po e-pošti ali izvoz posameznega stika.
+• Množična dejanja: kopiranje e-poštnih naslovov, ogled telefonov ali načrtovanje sestanka za izbor ter koš s popolno obnovitvijo.
+• Takojšnje iskanje z operatorji, razvrščanje po priimku in samodokončanje med pisanjem v Mail in Calendar.
 • Deluje s katerim koli odjemalcem CardDAV.
-• Bližajoči se rojstni dnevi iz imenika, z označenimi v tem mesecu.
-• Ustvarjanje sestanka s stikom ali kopiranje e-poštnega naslova stika brez zapuščanja kartice.
+• Bližajoči se rojstni dnevi in obletnice iz vašega imenika, z dodajanjem v Calendar z enim klikom.
+• Začnite sestanek, pošljite SMS ali kopirajte e-poštni naslov brez zapuščanja kartice.
+• Klikljivi odnosi, ki neposredno odprejo povezani stik.
+• Na voljo brez povezave na računalniku in mobilnih napravah, z izbirno sinhronizacijo s Sytue.
 
 Šifrirano med prenosom (TLS 1.3). Infrastruktura Sytue je v EU. Lokacija zunanjih storitev je odvisna od njihovega ponudnika.

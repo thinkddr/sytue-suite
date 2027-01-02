@@ -43,6 +43,7 @@ func freshOutboundRepository(t *testing.T, f *importFixture, transport api.Priva
 }
 
 func TestSharedPrivateOutboundEmptyJournalAdoptsExactMIMEAndNewerEncryptedSchedule(t *testing.T) {
+	t.Parallel()
 	f := setupDrafts(t, "sent", "scheduled")
 	raw := revisionMIME(t, "Shared outgoing original")
 	transport := &outboundTransportFixture{raw: raw}
@@ -115,6 +116,7 @@ func TestSharedPrivateOutboundEmptyJournalAdoptsExactMIMEAndNewerEncryptedSchedu
 }
 
 func TestSharedPrivateOutboundFreshDeviceCancelsWithoutDownloadingOriginal(t *testing.T) {
+	t.Parallel()
 	f := setupDrafts(t, "sent", "scheduled")
 	raw := revisionMIME(t, "Shared canceled original")
 	transport := &outboundTransportFixture{raw: raw}
@@ -173,6 +175,7 @@ func (f *lostSharedControlACK) Control(ctx context.Context, change model.Submiss
 }
 
 func TestSharedPrivateOutboundFreshDeviceCompletesEncryptedProposalAfterLostControlACK(t *testing.T) {
+	t.Parallel()
 	f := setupDrafts(t, "sent", "scheduled")
 	raw := revisionMIME(t, "Shared proposal original")
 	base := &outboundTransportFixture{raw: raw}
@@ -209,6 +212,7 @@ func TestSharedPrivateOutboundFreshDeviceCompletesEncryptedProposalAfterLostCont
 }
 
 func TestPrivateOutboundProvisionsMissingPrivateSystemMailboxesWithoutConfiguration(t *testing.T) {
+	t.Parallel()
 	f := setupDrafts(t)
 	raw := revisionMIME(t, "Existing account first private send")
 	transport := &outboundTransportFixture{raw: raw}

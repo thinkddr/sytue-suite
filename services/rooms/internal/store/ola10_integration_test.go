@@ -24,6 +24,7 @@ import (
 // abra quien lo abra) reusa el mismo canal; el 1:1 sigue funcionando (y no colisiona
 // con el grupo); y valida no-miembro/duplicado/actor/tope.
 func TestOpenGroupDirectSetIdempotentAndCap(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -99,6 +100,7 @@ func TestOpenGroupDirectSetIdempotentAndCap(t *testing.T) {
 // OTROS miembros (per-visor, ordenados por nombre) y expone peers para distinguirlo
 // de un 1:1.
 func TestGroupDirectDisplayPerViewer(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")

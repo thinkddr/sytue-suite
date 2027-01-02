@@ -8,6 +8,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
+  BotonFlotante,
   Button,
   CopyField,
   DURACION_DESHACER,
@@ -15,6 +16,7 @@ import {
   enTandas,
   Icon,
   IconButton,
+  Input,
   marcarAppLista,
   marcarConTramo,
   MenuItem,
@@ -56,6 +58,7 @@ import {
   conOrden,
   leerOrdenesDeFotos,
   ordenarFotos,
+  ORDENES_FOTOS,
   type OrdenFotos,
 } from '../lib/ordenFotos.js';
 import { useApunte } from '../lib/personal.js';
@@ -64,9 +67,11 @@ import { posicionVisor } from '../lib/posicionVisor.js';
 import { ESCALA, useVista } from '../lib/vista.js';
 import { esPortada, mandoPortada, tituloRenombrado } from '../lib/edicionAlbum.js';
 import { RUTA, rutaEnLaGaleria } from '../lib/ruta.js';
+import { CAMPO_TACTIL } from '../lib/tactil.js';
 import { conAvisos, FalloDeCarga, useAvisoDeFallo } from './Fallo.js';
 import { textoDeFallo } from '../lib/fallo.js';
-import { Marco, PAGINA } from './Marco.js';
+import { Cabecera, Marco, PAGINA } from './Marco.js';
+import { GrupoDeMenu, Marcable, MenuDeOpciones } from './MenuDeOpciones.js';
 import type { SytueUser } from '@sytue/auth';
 import { AnyadirAlAlbum } from './AnyadirAlAlbum.js';
 import {
@@ -79,12 +84,12 @@ import {
 } from './Lote.js';
 import { Comparar, MAX_COMPARAR } from './Comparar.js';
 import { conDescritas, useEtiquetasEnLote, useFavoritasEnLote } from './EnLote.js';
-import { HerramientasDeAlbum, SinAciertos } from './HerramientasDeAlbum.js';
+import { ROTULO_ORDEN, SinAciertos } from './HerramientasDeAlbum.js';
 import { EstadoDeSubida, useSubida } from './Subida.js';
 import { alTeclearEnGaleria, Miniatura } from './PhotosApp.js';
-import { descargar, Filete, Visor } from './Visor.js';
+import { Visor } from './Visor.js';
+import { descargar } from '../lib/descargar.js';
 import { nombreDeZip, planDeZip, prefijoDeAlbum } from '../lib/descargaZip.js';
-import { Nav } from './Nav.js';
 import { EsqueletoFilas } from './Esqueletos.js';
 
 export const AlbumView = conAvisos(VistaDeAlbum);
@@ -609,145 +614,147 @@ function VistaDeAlbum({
   const i = recorrido.findIndex((f) => f.id === abierta);
 
   return (
-    <Marco user={user} hubBaseUrl={hubBaseUrl} locale={locale} title={al?.title ?? t('nav.albums')}>
+    <Marco
+      user={user}
+      hubBaseUrl={hubBaseUrl}
+      locale={locale}
+      title={t('nav.albums')}
+      activa="albums"
+      flotante={
+        <BotonFlotante
+          label={t('album.addPhotos')}
+          disabled={!al || fotos === null}
+          onClick={() => setAnyadiendo(true)}
+        />
+      }
+      cabecera={
+        <Cabecera
+          volver={{ href: `${RUTA}albums`, rotulo: t('albums.back') }}
+          titulo={al?.title ?? ''}
+          {...(fotos ? { detalle: t('gallery.photoCount', { count: fotos.length }) } : {})}
+          // UNA acción a la vista —compartir con personas, que es para lo que se abre un
+          // álbum además de mirarlo— y las demás en el menú: eran nueve botones seguidos.
+          acciones={
+            <>
+              {/* Con una sola foto no hay nada que buscar. */}
+              {fotos && fotos.length > 1 ? (
+                <div class="max-md:w-full md:w-56">
+                  <Input
+                    type="search"
+                    value={busca}
+                    onInput={(e) => buscar((e.target as HTMLInputElement).value)}
+                    placeholder={t('album.search')}
+                    aria-label={t('album.search')}
+                    leadingIcon={<Icon name="search" size={16} />}
+                    class={CAMPO_TACTIL}
+                  />
+                </div>
+              ) : null}
+              <Button
+                variant="primary"
+                size="sm"
+                leadingIcon={<Icon name="users" />}
+                disabled={!al}
+                onClick={() => setConPersonas(true)}
+              >
+                {translate(locale, 'sharePeople.open')}
+              </Button>
+              <MenuDeOpciones rotulo={t('gallery.options')}>
+                {fotos && fotos.length > 0 ? (
+                  <>
+                    <MenuItem
+                      icon={<Icon name="check" size={16} />}
+                      onClick={() => (seleccion === null ? empezarSeleccion() : dejarMarcadas([]))}
+                    >
+                      {t(seleccion === null ? 'gallery.select' : 'gallery.cancelSelection')}
+                    </MenuItem>
+                    <MenuItem
+                      icon={<Icon name="play" size={16} />}
+                      disabled={visibles.length < 2}
+                      onClick={() => {
+                        setEnPase(true);
+                        setAbierta(visibles[0]?.id ?? null);
+                      }}
+                    >
+                      {t('viewer.slideshow')}
+                    </MenuItem>
+                  </>
+                ) : null}
+                <MenuItem
+                  icon={<Icon name="upload" size={16} />}
+                  disabled={!al || fotos === null || subida.subida !== null}
+                  onClick={subida.elegir}
+                >
+                  {t('album.upload')}
+                </MenuItem>
+                {/* El álbum entero en UN ZIP con los originales, como «Descargar» de la
+                    selección: antes había que ir a la galería y marcarlas una a una. */}
+                <MenuItem
+                  icon={<Icon name="download" size={16} />}
+                  disabled={!al || !fotos || fotos.length === 0}
+                  onClick={() => descargarFotos(fotos ?? [])}
+                >
+                  {t('album.download')}
+                </MenuItem>
+                <MenuSeparator />
+                <MenuItem
+                  icon={<Icon name="link" size={16} />}
+                  disabled={!al}
+                  onClick={() => void compartir()}
+                >
+                  {al?.shared ? t('album.newLink') : t('album.share')}
+                </MenuItem>
+                {al?.shared ? (
+                  <MenuItem
+                    icon={<Icon name="close" size={16} />}
+                    onClick={() => void dejarDeCompartir()}
+                  >
+                    {t('album.unshare')}
+                  </MenuItem>
+                ) : null}
+                <MenuItem
+                  icon={<Icon name="pen" size={16} />}
+                  disabled={!al}
+                  onClick={() => void renombrar()}
+                >
+                  {t('album.rename')}
+                </MenuItem>
+                {fotos && fotos.length > 1 ? (
+                  <>
+                    <MenuSeparator />
+                    <GrupoDeMenu rotulo={t('albums.sort.label')}>
+                      {ORDENES_FOTOS.map((o) => (
+                        <Marcable key={o} puesta={orden === o} onClick={() => reordenar(o)}>
+                          {t(ROTULO_ORDEN[o])}
+                        </Marcable>
+                      ))}
+                    </GrupoDeMenu>
+                  </>
+                ) : null}
+                <MenuSeparator />
+                <MenuItem
+                  danger
+                  icon={<Icon name="trash" size={16} />}
+                  disabled={!al}
+                  onClick={() => void borrar()}
+                >
+                  {t('albums.delete')}
+                </MenuItem>
+              </MenuDeOpciones>
+            </>
+          }
+        />
+      }
+    >
       {/* `min-h-full`: soltar un fichero en el hueco de debajo de las fotos también vale. */}
       <div class={cx(PAGINA, 'min-h-full')} {...subida.zona}>
-        <Nav t={t} locale={locale} activa="albums" />
-        <header class="mb-4 flex flex-wrap items-center gap-2">
-          <Button
-            href={`${RUTA}albums`}
-            variant="ghost"
-            size="sm"
-            leadingIcon={<Icon name="chevronLeft" />}
-          >
-            {t('albums.back')}
-          </Button>
-          <h1 class="truncate text-lg font-semibold">{al?.title ?? ''}</h1>
-          {fotos ? (
-            <span class="text-text-muted text-sm">
-              {t('gallery.photoCount', { count: fotos.length })}
-            </span>
-          ) : null}
-          {/* UNA acción principal —compartir con personas, que es para lo que se
-              abre un álbum además de mirarlo—, las demás de fantasma y borrar
-              aparte, tras un filete y sin gritar: eran cuatro botones seguidos, dos
-              de ellos rellenos y del mismo peso. */}
-          <span class="ml-auto flex flex-wrap items-center gap-1">
-            <Button
-              variant="ghost"
-              size="sm"
-              leadingIcon={<Icon name="plus" />}
-              disabled={!al || fotos === null}
-              onClick={() => setAnyadiendo(true)}
-            >
-              {t('album.addPhotos')}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              leadingIcon={<Icon name="upload" />}
-              disabled={!al || fotos === null || subida.subida !== null}
-              onClick={subida.elegir}
-            >
-              <span class="max-md:sr-only">{t('album.upload')}</span>
-            </Button>
-            {subida.selector}
-            {fotos && fotos.length > 0 ? (
-              <>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  leadingIcon={<Icon name="check" />}
-                  aria-pressed={seleccion !== null}
-                  onClick={() => (seleccion === null ? empezarSeleccion() : dejarMarcadas([]))}
-                >
-                  <span class="max-md:sr-only">{t('gallery.select')}</span>
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  leadingIcon={<Icon name="play" />}
-                  disabled={visibles.length < 2}
-                  onClick={() => {
-                    setEnPase(true);
-                    setAbierta(visibles[0]?.id ?? null);
-                  }}
-                >
-                  <span class="max-md:sr-only">{t('viewer.slideshow')}</span>
-                </Button>
-              </>
-            ) : null}
-            <Button
-              variant="primary"
-              size="sm"
-              leadingIcon={<Icon name="users" />}
-              disabled={!al}
-              onClick={() => setConPersonas(true)}
-            >
-              {translate(locale, 'sharePeople.open')}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              leadingIcon={<Icon name="link" />}
-              disabled={!al}
-              onClick={() => void compartir()}
-            >
-              {al?.shared ? t('album.newLink') : t('album.share')}
-            </Button>
-            {al?.shared ? (
-              <Button variant="ghost" size="sm" onClick={() => void dejarDeCompartir()}>
-                {t('album.unshare')}
-              </Button>
-            ) : null}
-            <Button
-              variant="ghost"
-              size="sm"
-              leadingIcon={<Icon name="pen" />}
-              disabled={!al}
-              onClick={() => void renombrar()}
-            >
-              <span class="max-md:sr-only">{t('album.rename')}</span>
-            </Button>
-            {/* El álbum entero en UN ZIP con los originales, como «Descargar» de la
-                selección: antes había que ir a la galería y marcarlas una a una. */}
-            <Button
-              variant="ghost"
-              size="sm"
-              leadingIcon={<Icon name="download" />}
-              disabled={!al || !fotos || fotos.length === 0}
-              onClick={() => descargarFotos(fotos ?? [])}
-            >
-              <span class="max-md:sr-only">{t('album.download')}</span>
-            </Button>
-            <Filete />
-            <IconButton
-              label={t('albums.delete')}
-              tone="danger"
-              size="lg"
-              disabled={!al}
-              onClick={() => void borrar()}
-            >
-              <Icon name="trash" />
-            </IconButton>
-          </span>
-        </header>
+        {subida.selector}
         {enlace ? (
           <div ref={cajaDelEnlace} class="mb-4">
             <CopyField label={t('album.shared')} value={enlace} labelWidth="sm" />
           </div>
         ) : null}
         <EstadoDeSubida t={t} subida={subida} aviso={aviso} />
-        {/* Con una sola foto no hay nada que ordenar ni que buscar. */}
-        {fotos && fotos.length > 1 ? (
-          <HerramientasDeAlbum
-            t={t}
-            busca={busca}
-            alBuscar={buscar}
-            orden={orden}
-            alOrdenar={reordenar}
-          />
-        ) : null}
         {seleccion !== null && fotos ? (
           <BarraDeLote
             t={t}
@@ -766,38 +773,33 @@ function VistaDeAlbum({
               ocupado: ocupada,
               alPulsar: () => void quitarDeAqui(),
             }}
-            mas={(cerrar) => (
+            mas={
               <>
                 <MenuSeparator />
                 <MenuDeAjustes
                   t={t}
                   ajustes={ajustes}
                   marcadas={marcadas}
-                  cerrar={cerrar}
                   alAcabar={dejarMarcadas}
                 />
                 <MenuItem
                   icon={<Icon name="dosPaginas" size={16} />}
                   disabled={marcadas.length < 2 || marcadas.length > MAX_COMPARAR}
-                  onClick={() => {
-                    cerrar();
-                    setComparando(marcadas);
-                  }}
+                  onClick={() => setComparando(marcadas)}
                 >
                   {t('gallery.compare')}
                 </MenuItem>
                 <MenuItem
                   icon={<Icon name="tag" size={16} />}
                   disabled={marcadas.length === 0 || etiquetas.ocupado}
-                  onClick={() => {
-                    cerrar();
-                    void etiquetas.etiquetar(marcadas).then((no) => no && dejarMarcadas(no));
-                  }}
+                  onClick={() =>
+                    void etiquetas.etiquetar(marcadas).then((no) => no && dejarMarcadas(no))
+                  }
                 >
                   {t('gallery.tagSelected')}
                 </MenuItem>
               </>
-            )}
+            }
           >
             <MenuDeAlbumes
               t={t}

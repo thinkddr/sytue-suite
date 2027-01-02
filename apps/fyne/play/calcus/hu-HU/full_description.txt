@@ -1,18 +1,21 @@
-Értelmes számok egy táblázatban, amely együtt dolgozik Önnel.
+Táblázatok képletekkel, külső adatokkal és diagramokkal, sok kéz általi szerkesztéssel.
 
-• Képletek, feltételes formázás és adatérvényesítés.
-• Külső adatok behozása és lekérdezése a táblázat elhagyása nélkül.
-• Diagramok, értékgörbék, szeletelők és adattáblák.
-• Exportálás ODS és XLSX formátumba; Excel-fájlok megnyitása.
-• Képletek környezetfüggő súgóval és azonnali újraszámolással.
-• Feltételes formázás, adatérvényesítés és területi beállítás szerinti számformátumok.
-• Többféle diagram, értékgörbék és szeletelők.
-• Adattáblák összegekkel és rendezéssel; kimutatás.
-• Külső adatok: csatlakoztasson egy forrást, és kérdezze le a táblázatból.
-• Solver a célt teljesítő érték megtalálásához.
-• Makrók az ismétlődő feladatok automatizálásához.
-• Valós idejű együttműködés jelenléttel és megjegyzésekkel.
-• Szűrők, szeletelők és keresés a táblázaton belül.
-• Exportálás ODS, XLSX és PDF formátumba; Excel-fájlok megnyitása a Drive-ból.
+• Több mint 850 képlet, Névkezelő, Gyorselemzés és képletellenőrzés.
+• Külső adatok behozatala és átalakítása SQL-adatbázisokból, API-kból és a Sytue Dashboardsból.
+• Haladó kimutatások, idővonalak, szeletelők és több mint 15 diagramtípus.
+• Exportálás ODS, XLSX és PDF formátumba; Excel-fájlok megnyitása.
+• Több mint 850 képlet környezetfüggő súgóval, azonnali újraszámítással és Névkezelővel (munkafüzet- vagy munkalapszinten).
+• Képletellenőrzés: képletek megjelenítése, előzmények és függőségek nyomkövetése, lépésenkénti kiértékelés, Figyelőablak, osztott ablakok és Ugrás irányítottan.
+• Formázás: cellastílusok, feltételes formázás (átlagok, dátumok, ikonok, sávok), dupla és könyvelési aláhúzás, szövegforgatás, zsugorítás igazításhoz és területi számformátumok.
+• Személyes, elnevezett szűrőnézetek, irányított szűrő feltételekkel, többoszlopos rendezés, valamint rendezés és szűrés szín vagy ikon szerint.
+• Diagramok: vízesés, hisztogram, Pareto, tölcsér, dobozdiagram, fatérkép, napkitörés, buborék, tőzsde, kimutatásdiagramok, értékgörbék, trendvonalak, hibasávok és másodlagos tengelyek.
+• Kimutatások számított mezőkkel és elemekkel, csoportosítással, eltérésekkel, rangsorokkal, idővonalakkal, szeletelőkkel és részletezéssel.
+• Külső adatok: adatok behozatala, lépésenkénti átalakítása és frissítése PostgreSQL, MySQL, MariaDB, SQL Server, REST API-k és a Sytue Dashboards forrásaiból.
+• Solver a célt teljesítő érték megtalálásához, valamint felhasználói szkriptek és makrók.
+• Alakzatok és képek a munkalapon: 62 Office-alakzat sárga fogantyúkkal, színátmenetek, tükröződés, ragyogás, térhatás és képbeállítások.
+• Védett munkalapok személyenként szerkeszthető tartományokkal, cellákhoz rögzített megjegyzésekkel és valós idejű együttműködéssel, jelenléttel.
+• Nyomtatási beállítások: nyomtatási terület, ismétlődő fejlécsorok/-oszlopok, margók, papírméret és oldalakhoz igazított méretezés.
+• Keresés a teljes munkafüzetben, aktív sor és oszlop kiemelése, valamint munkalapok elrejtése és megjelenítése.
+• Exportálás ODS, XLSX és PDF formátumba; Excel- és Calc-fájlok megnyitása a Drive-ból.
 
 Titkosítás átvitel közben (TLS 1.3). A Sytue infrastruktúrája az EU-ban található. A külső szolgáltatások helye a szolgáltatójuktól függ.

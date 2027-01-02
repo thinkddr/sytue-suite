@@ -117,6 +117,7 @@ func capturaSoltadaDeBases(t *testing.T, admin *pg.Pool, tenant, owner string) {
 // destino sale aparte, sin borrar; en las que no lo están (Notes) el destino no se
 // mira, porque la fusión no lo mueve ni lo toca (TestCapturaDelDestinoNoBloqueaLaFusion).
 func TestLoMuertoNoBloqueaYSeCuentaEnLasDos(t *testing.T) {
+	t.Parallel()
 	sinBloqueos := func(t *testing.T, h *pgtest.Harness) {
 		t.Helper()
 		ctx := t.Context()
@@ -175,6 +176,7 @@ func TestLoMuertoNoBloqueaYSeCuentaEnLasDos(t *testing.T) {
 
 // La época vigente sigue bloqueando: la fuente congelada y sus capturas.
 func TestLaEpocaVigenteSigueBloqueando(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, notesdb.Migrations, notesdb.MigrationsDir)
 	admin := h.PoolSinRLS(t)
 	sembrarFuenteCongelada(t, admin, origen, "bob")
@@ -197,6 +199,7 @@ func TestLaEpocaVigenteSigueBloqueando(t *testing.T) {
 // nada, y con ella solo borra lo muerto. El guardián lo comprueba otra vez en la
 // fila, así que ni con los ajustes de la purga a mano se toca lo vivo.
 func TestLaPurgaPideLaAdmisionCerradaYSoloBorraLoMuerto(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, notesdb.Migrations, notesdb.MigrationsDir)
 	ctx := t.Context()
 	admin := h.PoolSinRLS(t)
@@ -256,6 +259,7 @@ func TestLaPurgaPideLaAdmisionCerradaYSoloBorraLoMuerto(t *testing.T) {
 // capturas de la época soltada. Notes no está ligada al ámbito; Bases sí; en
 // Photos, el preflight abandonado antes de aceptarse está muerto.
 func TestMoveServiceTrasSoltarLaFuente(t *testing.T) {
+	t.Parallel()
 	t.Run("notes", func(t *testing.T) {
 		h := pgtest.New(t, notesdb.Migrations, notesdb.MigrationsDir)
 		ctx := t.Context()
@@ -394,6 +398,7 @@ func estadoDelHub(t *testing.T, admin *pg.Pool, tenant, owner string, releases .
 // se queda donde está, con el nombre retirado: su guarda conserva la historia. La
 // de una época dada de alta y no soltada sigue bloqueando.
 func TestEntradaDelHubDeEpocaSoltadaNoBloquea(t *testing.T) {
+	t.Parallel()
 	t.Run("soltada", func(t *testing.T) {
 		h := pgtest.New(t, hubdb.Migrations, hubdb.MigrationsDir)
 		ctx := t.Context()
@@ -454,6 +459,7 @@ func TestEntradaDelHubDeEpocaSoltadaNoBloquea(t *testing.T) {
 //
 // Sin VISTO EN ROJO: necesita PostgreSQL, que no había donde se escribió.
 func TestLaPurgaDeDriveApuntaLoPropioConSuOrganizacion(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, drivedb.Migrations, drivedb.MigrationsDir)
 	ctx := t.Context()
 	admin := h.PoolSinRLS(t)
@@ -508,6 +514,7 @@ func TestLaPurgaDeDriveApuntaLoPropioConSuOrganizacion(t *testing.T) {
 // muerto, pero en el destino no se borra nada: la comprobación previa lo da como
 // bloqueo del destino (BlockSharedState) y no se escribe nada.
 func TestPhotosConElPreflightDelDestinoAtadoASuEstadoBloqueaAntes(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, photosdb.Migrations, photosdb.MigrationsDir)
 	ctx := t.Context()
 	admin := h.PoolSinRLS(t)
@@ -579,6 +586,7 @@ func lineaDeFuente(t *testing.T, h *pgtest.Harness) (pg.ScopeBoundBlocker, Bloqu
 // organización, al soltar la tendría en las dos, y eso bloquea sin salida: sale
 // atado (Tied) y su línea no es soltable. Sin nada en la otra, sí lo es.
 func TestSoltarNoSePrometeAQuienQuedariaConHistoriaEnLasDos(t *testing.T) {
+	t.Parallel()
 	t.Run("con historia en el destino", func(t *testing.T) {
 		h := pgtest.New(t, notesdb.Migrations, notesdb.MigrationsDir)
 		admin := h.PoolSinRLS(t)

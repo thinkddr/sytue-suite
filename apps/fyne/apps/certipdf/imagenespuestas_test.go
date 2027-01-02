@@ -177,7 +177,7 @@ func TestCambiarUnaImagenElegida(t *testing.T) {
 // Los botones de girar y voltear mandan cada uno lo suyo, y nada mientras se guarda.
 func TestLasOpcionesDeUnaImagen(t *testing.T) {
 	p, _, _, _ := conHerramientaDeImagenes(t)
-	e := elegidos{0, []string{p.puestas.de[0][0].ID}}
+	e := elegidos{pagina: 0, ids: []string{p.puestas.de[0][0].ID}}
 	p.elegirObjetos(&p.puestas, e)
 	m := p.hojas[0].marco
 	p.Trabajando = true
@@ -248,7 +248,7 @@ func TestElegirVariasImagenes(t *testing.T) {
 		t.Fatalf("con Mayúsculas quedan %q", got)
 	}
 	mayusculas = func() bool { return false }
-	p.elegirObjetos(&p.puestas, elegidos{0, []string{ims[1].ID, ims[2].ID}})
+	p.elegirObjetos(&p.puestas, elegidos{pagina: 0, ids: []string{ims[1].ID, ims[2].ID}})
 	h.AlGesto(h, Gesto{Desde: otro, Hasta: alLado(otro, 10, 0)}, true)
 	trasGuardar(t, p, caja, listo, 1)
 	ims = p.puestas.de[0]
@@ -264,7 +264,7 @@ func TestElegirVariasImagenes(t *testing.T) {
 // «En todas» cambia el logotipo en las tres, y sigue marcado para lo siguiente.
 func TestCambiarUnaImagenEnTodasLasPaginas(t *testing.T) {
 	p, _, caja, listo := conHerramientaDeImagenes(t)
-	p.elegirObjetos(&p.puestas, elegidos{0, []string{p.puestas.de[0][1].ID}})
+	p.elegirObjetos(&p.puestas, elegidos{pagina: 0, ids: []string{p.puestas.de[0][1].ID}})
 	casilla := func() (c *casillaNativa) {
 		todos(p.hojas[0].marco.opciones, func(o fyne.CanvasObject) {
 			if x, ok := o.(*casillaNativa); ok {
@@ -276,7 +276,7 @@ func TestCambiarUnaImagenEnTodasLasPaginas(t *testing.T) {
 	if casilla() != nil {
 		t.Error("ofrece cambiarla en todas y solo está en una")
 	}
-	p.elegirObjetos(&p.puestas, elegidos{0, []string{p.puestas.de[0][0].ID}})
+	p.elegirObjetos(&p.puestas, elegidos{pagina: 0, ids: []string{p.puestas.de[0][0].ID}})
 	casilla().Tapped(nil)
 	if !p.puestas.enTodas {
 		t.Fatal("la casilla no hace nada")
@@ -299,8 +299,8 @@ func TestCambiarUnaImagenEnTodasLasPaginas(t *testing.T) {
 	}
 	// En otra página, el mismo nombre es de otra.
 	id := p.puestas.de[0][0].ID
-	p.puestas.elegidas, p.puestas.enTodas = elegidos{1, []string{id}}, true
-	p.elegirObjetos(&p.puestas, elegidos{0, []string{id}})
+	p.puestas.elegidas, p.puestas.enTodas = elegidos{pagina: 1, ids: []string{id}}, true
+	p.elegirObjetos(&p.puestas, elegidos{pagina: 0, ids: []string{id}})
 	if p.puestas.enTodas {
 		t.Error("al elegir otra, en otra página, sigue «en todas»")
 	}
@@ -315,7 +315,7 @@ func TestSustituirYAnadirImagenes(t *testing.T) {
 		titulos = append(titulos, titulo)
 		hecho(pngLiso(t, 30, 30))
 	}
-	p.elegirObjetos(&p.puestas, elegidos{0, []string{p.puestas.de[0][2].ID, p.puestas.de[0][1].ID}})
+	p.elegirObjetos(&p.puestas, elegidos{pagina: 0, ids: []string{p.puestas.de[0][2].ID, p.puestas.de[0][1].ID}})
 	pulsarOpcion(t, p.hojas[0].marco, "Sustituir…")
 	trasGuardar(t, p, caja, listo, 1)
 	ims := p.puestas.de[0]
@@ -351,7 +351,7 @@ func TestSustituirYAnadirImagenes(t *testing.T) {
 func TestSoltarLaImagenElegida(t *testing.T) {
 	p, w, _, _ := conHerramientaDeImagenes(t)
 	h := p.hojas[0]
-	una := elegidos{0, []string{p.puestas.de[0][0].ID}}
+	una := elegidos{pagina: 0, ids: []string{p.puestas.de[0][0].ID}}
 	z := h.puestas[0].(*enlaceHoja)
 	z.TypedKey(&fyne.KeyEvent{Name: fyne.KeyReturn})
 	if !p.puestas.elegidas.son(una) || w.Canvas().Focused() != fyne.Focusable(h.marco) {

@@ -282,6 +282,18 @@ export function compactTitle(locale: Locale, cursor: Date, hoy: Date): string {
 }
 
 /**
+ * El mismo título por debajo de 360 px, donde los botones de la barra le dejan unos 70:
+ * de otro año, en cifras («9/2027»), que el año es lo que no se puede perder y el mes
+ * abreviado no cabe en todos los idiomas («červenec 2027», «mar. de 2027»).
+ * En Fyne no hace falta: su barra lleva menos botones y el largo cabe.
+ */
+export function compactTitleNarrow(locale: Locale, cursor: Date, hoy: Date): string {
+  return cursor.getFullYear() === hoy.getFullYear()
+    ? monthLabel(locale, cursor)
+    : fmt(locale, 'monthYearDigits', { month: '2-digit', year: 'numeric' }).format(cursor);
+}
+
+/**
  * Número de semana ISO 8601 de la fecha (hora local): la semana es la de su jueves, y la
  * 1 es la que contiene el 4 de enero. El 31-dic-2024 es la 1 de 2025 y el 1-ene-2027 la
  * 53 de 2026. Pareja en Fyne: `time.ISOWeek`.

@@ -115,6 +115,23 @@ func (p *Prosa) imagenesAmpliables(adjuntos []Adjunto) []imagenDeVisor {
 	return out
 }
 
+// flecha es hacia dónde mueve el contenido esa tecla.
+func flecha(k fyne.KeyName) (dx, dy float32, ok bool) {
+	switch k {
+	case fyne.KeyLeft:
+		dx = 1
+	case fyne.KeyRight:
+		dx = -1
+	case fyne.KeyUp:
+		dy = 1
+	case fyne.KeyDown:
+		dy = -1
+	default:
+		return 0, 0, false
+	}
+	return dx, dy, true
+}
+
 // verImagenes abre el visor en la imagen `i` de `lista`. Pulsarla la pone a su tamaño real, para
 // leer un plano o una captura, y otra vez la ajusta.
 func (p *Pantalla) verImagenes(lista []imagenDeVisor, i int) {
@@ -134,17 +151,8 @@ func (p *Pantalla) verImagenes(lista []imagenDeVisor, i int) {
 		siguiente  *botonVisor
 	)
 	teclear := func(k *fyne.KeyEvent) bool {
-		var dx, dy float32
-		switch k.Name {
-		case fyne.KeyLeft:
-			dx = 1
-		case fyne.KeyRight:
-			dx = -1
-		case fyne.KeyUp:
-			dy = 1
-		case fyne.KeyDown:
-			dy = -1
-		default:
+		dx, dy, ok := flecha(k.Name)
+		if !ok {
 			return false
 		}
 		if entera { // a su tamaño, las flechas la mueven y no la cambian
@@ -189,13 +197,19 @@ func (p *Pantalla) verImagenes(lista []imagenDeVisor, i int) {
 		}
 		tam := img.Bounds().Size()
 		caja.natural = fyne.NewSize(float32(tam.X), float32(tam.Y))
-		im.Image = img
+		ponerFoto(im, img)
 		im.SetMinSize(fyne.Size{})
 		cuerpo.Objects = []fyne.CanvasObject{foto}
 		if entera {
 			im.SetMinSize(caja.natural)
 			scroll = container.NewScroll(foto)
 			cuerpo.Objects = []fyne.CanvasObject{scroll}
+			p.conTodosSusPuntos(img, func(toda image.Image) {
+				if entera && i == k {
+					im.Image = toda
+					im.Refresh()
+				}
+			})
 		}
 		d.Titulo = cmp.Or(x.alt, t("note.imageView", nil))
 		d.CambiarPie(p.pieDeVisor(x, i, len(lista), anterior, siguiente))
@@ -216,6 +230,19 @@ func (p *Pantalla) verImagenes(lista []imagenDeVisor, i int) {
 	}
 	pintar(i)
 	p.mostrar(d)
+}
+
+// conTodosSusPuntos lee entera una foto que en la nota va reducida (fotos.go).
+func (p *Pantalla) conTodosSusPuntos(img image.Image, llega func(image.Image)) {
+	f, ok := img.(*fotoAdjunta)
+	if !ok || max(f.tam.X, f.tam.Y) <= ladoFoto {
+		return
+	}
+	p.iniciar(func() {
+		if toda, err := f.entera(0); err == nil {
+			p.enHilo(func() { llega(toda) })
+		}
+	})
 }
 
 // pieDeVisor es lo de debajo de la imagen `i` de `total`: pasar a la de al lado y descargarla.

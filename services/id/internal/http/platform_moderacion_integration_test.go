@@ -18,6 +18,7 @@ import (
 // y cada paso queda en el registro de plataforma y en el de la organización
 // afectada. Un fallo aquí deja leer contenido de clientes sin rastro.
 func TestPlatformModeracion_SoloElevadoYConTraza(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	conMFA := []string{"pwd", "mfa"}
 	op := pimActor(t, l, "operadora@id.test")

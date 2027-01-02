@@ -1,0 +1,22 @@
+Kalendar CalDAV povezan s ostatkom paketa.
+
+• Prikazi dana, više dana po izboru, tjedna, mjeseca i rasporeda s drugom vremenskom zonom.
+• Ponavljajući događaji, upozorenja na preklapanja, dijeljena dostupnost i izvorni podsjetnici.
+• Stvarajte događaje izravno iz e-poruke u Mailu ili iz bilješke.
+• Radi sa svakim klijentom CalDAV.
+• Prikazi mjeseca, tjedna, 2 do 6 dana, dana i rasporeda, s točkicama događaja u malom kalendaru, gumbom „Danas”, 12/24 h formatom, prilagođenim prvim danom tjedna i automatskim osvježavanjem.
+• Druga vremenska zona prikazana uz vaš glavni raspored.
+• Fleksibilno ponavljanje (dnevno, tjedno, mjesečno svakih N ili po položaju u mjesecu); uređivanje samo ovog, ovog i sljedećih ili svih.
+• Podsjetnici po događaju s odgodom, gumb „Pridruži se sastanku” i izvorne obavijesti sustava koje zvone i dok je aplikacija zatvorena (i za dijeljene kalendare).
+• Pozivnice s odgovorima (dolazim, možda, ne), lijepljenje više pozvanih uz automatsko dovršavanje iz Contactsa i skrivanje odbijenih događaja.
+• „Pronađi termin” slobodan među pozvanim osobama, status slobodno/zauzeto, upozorenja na preklapanja i dijeljiva dostupnost.
+• Dvorane i resursi za rezervaciju s dostupnošću u stvarnom vremenu.
+• Dijeljeni kalendari s dopuštenjima, skupovi kalendara, zadani kalendar i kalendari podijeljeni s vama.
+• Pretplata na vanjske kalendare (ICS), uvoz .ics datoteka, više kalendara u bojama i bojanje pojedinih događaja.
+• Predlošci događaja, brza izrada, brza trajanja, klikabilne poveznice i stvaranje događaja izravno iz Maila ili Notepadsa.
+• Duplicirajte događaj ili ga kopirajte na drugi dan ili kalendar te ga izvezite kao .ics ili u kalendar sustava.
+• Ispišite svoj raspored ili ga spremite kao PDF.
+• Radi sa svakim klijentom CalDAV: Apple Calendar, Thunderbird i drugi.
+• Red za rad bez interneta i izvorni widgeti kalendara na računalu i mobitelu.
+
+Šifrirano u prijenosu (TLS 1.3). Infrastruktura Sytuea nalazi se u EU-u. Lokacija vanjskih usluga ovisi o njihovu pružatelju.

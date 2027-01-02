@@ -134,6 +134,17 @@ interface Env {
   matricial?: boolean | undefined;
   /** Parámetros del LAMBDA en curso que no recibieron argumento (ISOMITTED). */
   omitidos?: Set<string> | undefined;
+  /** Clausuras ligadas en LET o pasadas como parámetro a un LAMBDA. */
+  lambdas?: Map<string, Clausura> | undefined;
+}
+
+/** Un LAMBDA con el entorno léxico que ve al definirse (invocación inmediata, currificación, LET). */
+interface Clausura {
+  lam: Extract<AstNode, { kind: 'call' }>;
+  sheet: string;
+  locals: Map<string, Valor[][]> | undefined;
+  omitidos: Set<string> | undefined;
+  lambdas: Map<string, Clausura> | undefined;
 }
 
 /** Un array derramado (spill): su rectángulo y la matriz que lo llena. */
@@ -377,6 +388,7 @@ function mightSpill(ast: AstNode): boolean {
     case 'structured':
     case 'refop':
     case 'spill':
+    case 'apply':
       return true;
     case 'ref':
       return ast.ref.sheet?.includes(':') === true; // un tramo de hojas
@@ -772,6 +784,8 @@ export class Engine {
         vistos.add(nombre);
         return this.esVolatil(def.ast, vistos);
       }
+      case 'apply':
+        return this.esVolatil(n.fn, vistos) || n.args.some((a) => this.esVolatil(a, vistos));
       case 'name': {
         const nombre = n.name.toUpperCase();
         const def = this.definedNames.get(nombre);
@@ -1473,6 +1487,10 @@ export class Engine {
           }
           break;
         }
+        case 'apply':
+          walk(n.fn, sheet);
+          for (const a of n.args) walk(a, sheet);
+          break;
         default:
           break;
       }
@@ -1523,6 +1541,10 @@ export class Engine {
         return this.evalBinary(node, env);
       case 'call': {
         const r = this.evalCall(node, env);
+        return Array.isArray(r) ? collapse(r) : r;
+      }
+      case 'apply': {
+        const r = this.evalApply(node, env);
         return Array.isArray(r) ? collapse(r) : r;
       }
       case 'empty':
@@ -1577,17 +1599,21 @@ export class Engine {
     if (nombre === 'LAMBDA') return ERR.CALC;
     const fn = this.registry.get(node.name);
     if (!fn) {
+      const localLam = env.lambdas?.get(nombre);
+      if (localLam) return this.llamarClausura(localLam, node.args, env);
       // Un nombre definido que guarda un LAMBDA se llama como una función: =DOBLE(A1).
       const def = this.definedNames.get(nombre);
       if (def && esLambda(def.ast)) {
-        const valores = node.args.map((a) => this.evalNodeMatrix(a, { ...env, matricial: true }));
-        const omitidos = node.args.map((a) => a.kind === 'empty');
-        return this.ejecutarLambda(
-          def.ast,
-          valores,
-          omitidos,
-          { ...env, sheet: def.sheet, locals: undefined, omitidos: undefined },
-          undefined,
+        return this.llamarClausura(
+          {
+            lam: def.ast,
+            sheet: def.sheet,
+            locals: undefined,
+            omitidos: undefined,
+            lambdas: undefined,
+          },
+          node.args,
+          env,
         );
       }
       return ERR.NAME;
@@ -1637,37 +1663,251 @@ export class Engine {
   /**
    * LET(nombre1, valor1, [nombre2, valor2, …], cálculo): liga nombres locales a
    * valores (cada uno ve los definidos antes) y evalúa el cálculo con ellos. Los
-   * valores se guardan como matriz, así una variable puede ser un array entero.
+   * valores se guardan como matriz (o clausura si es un LAMBDA).
    */
   private evalLet(node: Extract<AstNode, { kind: 'call' }>, env: Env): Valor | Valor[][] {
+    const res = this.ligarLet(node, env);
+    if (res instanceof FormulaError) return res;
+    return this.evalNodeMatrix(res.cuerpo, res.env);
+  }
+
+  private ligarLet(
+    node: Extract<AstNode, { kind: 'call' }>,
+    env: Env,
+  ): { cuerpo: AstNode; env: Env } | FormulaError {
     const a = node.args;
     if (a.length < 3 || a.length % 2 === 0) return ERR.VALUE; // pares nombre/valor + cálculo
     const locals = new Map(env.locals ?? []);
-    const childEnv: Env = { ...env, locals };
+    const lambdas = new Map(env.lambdas ?? []);
+    const childEnv: Env = { ...env, locals, lambdas };
     for (let i = 0; i + 1 < a.length - 1; i += 2) {
       const nameNode = a[i]!;
       if (nameNode.kind !== 'name') return ERR.VALUE; // el nombre debe ser un identificador
-      locals.set(
-        nameNode.name.toUpperCase(),
-        this.evalNodeMatrix(a[i + 1]!, { ...childEnv, matricial: true }),
-      );
+      const clave = nameNode.name.toUpperCase();
+      const { m, cl } = this.evalValorOLambda(a[i + 1]!, { ...childEnv, matricial: true });
+      locals.set(clave, m);
+      if (cl) lambdas.set(clave, cl);
+      else lambdas.delete(clave);
     }
-    return this.evalNodeMatrix(a[a.length - 1]!, childEnv);
+    return { cuerpo: a[a.length - 1]!, env: childEnv };
   }
 
   /** Tope de llamadas anidadas a LAMBDA (una con nombre puede llamarse a sí misma). */
   private profundidadLambda = 0;
 
+  private static nuevaClausura(lam: Extract<AstNode, { kind: 'call' }>, env: Env): Clausura {
+    return {
+      lam,
+      sheet: env.sheet,
+      locals: env.locals ? new Map(env.locals) : undefined,
+      omitidos: env.omitidos ? new Set(env.omitidos) : undefined,
+      lambdas: env.lambdas ? new Map(env.lambdas) : undefined,
+    };
+  }
+
+  /** Invocación inmediata `expr(args…)`: `LAMBDA(x,x*2)(5)`, `LAMBDA(x,LAMBDA(y,x+y))(2)(3)`… */
+  private evalApply(node: Extract<AstNode, { kind: 'apply' }>, env: Env): Valor | Valor[][] {
+    const { m, cl } = this.evalValorOLambda(node.fn, env);
+    if (!cl) {
+      const v = collapse(m);
+      return v instanceof FormulaError ? v : ERR.VALUE;
+    }
+    return this.llamarClausura(cl, node.args, env);
+  }
+
+  /** ¿Puede `n` producir una clausura sin evaluarlo? Evita desviar IF/CHOOSE matriciales. */
+  private puedeSerLambda(n: AstNode, env: Env): boolean {
+    if (n.kind === 'apply') return true;
+    if (n.kind === 'name') {
+      const up = n.name.toUpperCase();
+      if (env.lambdas?.has(up)) return true;
+      const def = this.definedNames.get(up);
+      return !!def && esLambda(def.ast);
+    }
+    if (n.kind === 'call') {
+      const up = n.name.toUpperCase();
+      if (up === 'LAMBDA') return true;
+      if (up === 'LET') {
+        return n.args.length >= 3 && this.puedeSerLambda(n.args[n.args.length - 1]!, env);
+      }
+      if (up === 'IF' || up === 'CHOOSE') {
+        return n.args.slice(1).some((a) => this.puedeSerLambda(a, env));
+      }
+      if (!this.registry.has(n.name)) {
+        if (env.lambdas?.has(up)) return true;
+        const def = this.definedNames.get(up);
+        return !!def && esLambda(def.ast);
+      }
+    }
+    return false;
+  }
+
+  /** Evalúa un nodo que puede devolver un valor normal O una clausura sin evaluar dos veces. */
+  private evalValorOLambda(node: AstNode, env: Env): { m: Valor[][]; cl: Clausura | undefined } {
+    if (node.kind === 'call') {
+      if (node.name.toUpperCase() === 'LAMBDA') {
+        return { m: [[ERR.CALC]], cl: Engine.nuevaClausura(node, env) };
+      }
+      return this.evalCallOLambda(node, env);
+    }
+    if (node.kind === 'name') {
+      const up = node.name.toUpperCase();
+      const localLam = env.lambdas?.get(up);
+      if (localLam) return { m: [[ERR.CALC]], cl: localLam };
+      const def = this.definedNames.get(up);
+      if (def && esLambda(def.ast)) {
+        return {
+          m: [[ERR.CALC]],
+          cl: {
+            lam: def.ast,
+            sheet: def.sheet,
+            locals: undefined,
+            omitidos: undefined,
+            lambdas: undefined,
+          },
+        };
+      }
+    }
+    if (node.kind === 'apply') {
+      const { m, cl } = this.evalValorOLambda(node.fn, env);
+      if (!cl) {
+        const v = collapse(m);
+        return { m: [[v instanceof FormulaError ? v : ERR.VALUE]], cl: undefined };
+      }
+      return this.aplicarClausuraOLambda(cl, node.args, env);
+    }
+    return { m: this.evalNodeMatrix(node, env), cl: undefined };
+  }
+
+  private evalCallOLambda(
+    node: Extract<AstNode, { kind: 'call' }>,
+    env: Env,
+  ): { m: Valor[][]; cl: Clausura | undefined } {
+    const up = node.name.toUpperCase();
+    if (up === 'LET') {
+      const res = this.ligarLet(node, env);
+      if (res instanceof FormulaError) return { m: [[res]], cl: undefined };
+      return this.evalValorOLambda(res.cuerpo, res.env);
+    }
+    if (
+      up === 'IF' &&
+      node.args.length >= 2 &&
+      node.args.length <= 3 &&
+      node.args.slice(1).some((a) => this.puedeSerLambda(a, env))
+    ) {
+      const b = coerceBoolean(this.evalNode(node.args[0]!, env));
+      if (isError(b)) return { m: [[b]], cl: undefined };
+      if (b) return this.evalValorOLambda(node.args[1]!, env);
+      return node.args.length === 3
+        ? this.evalValorOLambda(node.args[2]!, env)
+        : { m: [[false]], cl: undefined };
+    }
+    if (
+      up === 'CHOOSE' &&
+      node.args.length >= 2 &&
+      node.args.slice(1).some((a) => this.puedeSerLambda(a, env))
+    ) {
+      const idx = coerceNumber(this.evalNode(node.args[0]!, env));
+      if (isError(idx)) return { m: [[idx]], cl: undefined };
+      const k = Math.trunc(idx);
+      if (k < 1 || k >= node.args.length) return { m: [[ERR.VALUE]], cl: undefined };
+      return this.evalValorOLambda(node.args[k]!, env);
+    }
+    if (!this.registry.has(node.name)) {
+      const localLam = env.lambdas?.get(up);
+      if (localLam) return this.aplicarClausuraOLambda(localLam, node.args, env);
+      const def = this.definedNames.get(up);
+      if (def && esLambda(def.ast)) {
+        return this.aplicarClausuraOLambda(
+          {
+            lam: def.ast,
+            sheet: def.sheet,
+            locals: undefined,
+            omitidos: undefined,
+            lambdas: undefined,
+          },
+          node.args,
+          env,
+        );
+      }
+    }
+    return { m: this.evalNodeMatrix(node, env), cl: undefined };
+  }
+
+  private evaluarArgsLambda(
+    args: readonly AstNode[],
+    env: Env,
+  ): { valores: Valor[][][]; omitidos: boolean[]; lams: Map<number, Clausura> | undefined } {
+    const valores: Valor[][][] = [];
+    const omitidos: boolean[] = [];
+    let lams: Map<number, Clausura> | undefined;
+    const mEnv: Env = { ...env, matricial: true };
+    for (let i = 0; i < args.length; i += 1) {
+      const a = args[i]!;
+      if (a.kind === 'empty') {
+        omitidos.push(true);
+        valores.push([[VACIA]]);
+        continue;
+      }
+      omitidos.push(false);
+      const { m, cl } = this.evalValorOLambda(a, mEnv);
+      valores.push(m);
+      if (cl) {
+        lams ??= new Map();
+        lams.set(i, cl);
+      }
+    }
+    return { valores, omitidos, lams };
+  }
+
+  private llamarClausura(
+    cl: Clausura,
+    args: readonly AstNode[],
+    env: Env,
+  ): Valor[][] | FormulaError {
+    const { valores, omitidos, lams } = this.evaluarArgsLambda(args, env);
+    const ligado = this.ligarClausura(cl, valores, omitidos, lams, env);
+    if (ligado instanceof FormulaError) return ligado;
+    this.profundidadLambda += 1;
+    try {
+      return this.evalNodeMatrix(ligado.cuerpo, ligado.env);
+    } finally {
+      this.profundidadLambda -= 1;
+    }
+  }
+
+  private aplicarClausuraOLambda(
+    cl: Clausura,
+    args: readonly AstNode[],
+    env: Env,
+  ): { m: Valor[][]; cl: Clausura | undefined } {
+    const { valores, omitidos, lams } = this.evaluarArgsLambda(args, env);
+    const ligado = this.ligarClausura(cl, valores, omitidos, lams, env);
+    if (ligado instanceof FormulaError) return { m: [[ligado]], cl: undefined };
+    this.profundidadLambda += 1;
+    try {
+      return this.evalValorOLambda(ligado.cuerpo, ligado.env);
+    } finally {
+      this.profundidadLambda -= 1;
+    }
+  }
+
   /**
    * Aplica una función a unos argumentos ya evaluados: un LAMBDA literal (cierra sobre las
-   * variables de su sitio), el nombre de un LAMBDA definido o el de una función de la
-   * librería (`BYROW(A1:C3, SUM)`). #VALUE! si el nodo no es nada de eso o la aridad no
+   * variables de su sitio), el nombre de un LAMBDA definido o de LET, o el de una función de
+   * la librería (`BYROW(A1:C3, SUM)`). #VALUE! si el nodo no es nada de eso o la aridad no
    * cuadra; #NAME? si el nombre no existe.
    */
   private aplicarLambda(lam: AstNode, valores: Valor[][][], env: Env): Valor[][] | FormulaError {
     if (lam.kind === 'name') return this.aplicarPorNombre(lam.name, valores, env);
-    if (!esLambda(lam)) return ERR.VALUE;
-    return this.ejecutarLambda(lam, valores, [], env, env.locals);
+    if (esLambda(lam)) {
+      return this.ejecutarClausura(Engine.nuevaClausura(lam, env), valores, [], undefined, env);
+    }
+    if (this.puedeSerLambda(lam, env)) {
+      const { cl } = this.evalValorOLambda(lam, env);
+      if (cl) return this.ejecutarClausura(cl, valores, [], undefined, env);
+    }
+    return ERR.VALUE;
   }
 
   private aplicarPorNombre(
@@ -1675,10 +1915,24 @@ export class Engine {
     valores: Valor[][][],
     env: Env,
   ): Valor[][] | FormulaError {
-    const def = this.definedNames.get(nombre.toUpperCase());
+    const up = nombre.toUpperCase();
+    const localLam = env.lambdas?.get(up);
+    if (localLam) return this.ejecutarClausura(localLam, valores, [], undefined, env);
+    const def = this.definedNames.get(up);
     if (def && esLambda(def.ast)) {
-      const limpio: Env = { ...env, sheet: def.sheet, locals: undefined, omitidos: undefined };
-      return this.ejecutarLambda(def.ast, valores, [], limpio, undefined);
+      return this.ejecutarClausura(
+        {
+          lam: def.ast,
+          sheet: def.sheet,
+          locals: undefined,
+          omitidos: undefined,
+          lambdas: undefined,
+        },
+        valores,
+        [],
+        undefined,
+        env,
+      );
     }
     const fn = this.registry.get(nombre);
     if (!fn) return ERR.NAME;
@@ -1688,20 +1942,19 @@ export class Engine {
   }
 
   /**
-   * Cuerpo de un LAMBDA con sus parámetros ligados, como LET. Un parámetro entre corchetes,
-   * `[x]`, es opcional: si falta el argumento (o llega omitido, `F(1,,3)`) vale en blanco y
-   * ISOMITTED(x) da VERDADERO. Los opcionales van al final; faltar uno obligatorio o sobrar
-   * argumentos es #VALUE!. `locales` son las variables que el LAMBDA ve además de las suyas:
-   * las del sitio donde se escribió si es literal, ninguna si viene de un nombre definido.
+   * Liga los parámetros del LAMBDA de `cl` a los argumentos recibidos. Un parámetro entre
+   * corchetes, `[x]`, es opcional: si falta el argumento (o llega omitido, `F(1,,3)`) vale en
+   * blanco y ISOMITTED(x) da VERDADERO. Los opcionales van al final; faltar uno obligatorio o
+   * sobrar argumentos es #VALUE!.
    */
-  private ejecutarLambda(
-    lam: Extract<AstNode, { kind: 'call' }>,
+  private ligarClausura(
+    cl: Clausura,
     valores: Valor[][][],
     omitidosPorPosicion: readonly boolean[],
+    lams: Map<number, Clausura> | undefined,
     env: Env,
-    locales: Map<string, Valor[][]> | undefined,
-  ): Valor[][] | FormulaError {
-    const partes = lam.args;
+  ): { cuerpo: AstNode; env: Env } | FormulaError {
+    const partes = cl.lam.args;
     if (partes.length < 1) return ERR.VALUE;
     const params = partes.slice(0, -1);
     const cuerpo = partes[partes.length - 1]!;
@@ -1719,8 +1972,9 @@ export class Engine {
       return ERR.VALUE;
     }
     if (this.profundidadLambda >= 256) return ERR.NUM;
-    const ligadas = new Map(locales ?? []);
-    const omitidos = new Set(env.omitidos ?? []);
+    const ligadas = new Map(cl.locals ?? []);
+    const omitidos = new Set(cl.omitidos ?? []);
+    const lambdas = new Map(cl.lambdas ?? []);
     for (let i = 0; i < nombres.length; i += 1) {
       const { nombre, opcional } = nombres[i]!;
       const faltaOOmitido = i >= valores.length || omitidosPorPosicion[i] === true;
@@ -1728,14 +1982,33 @@ export class Engine {
       if (faltaOOmitido) {
         ligadas.set(nombre, [[VACIA]]);
         omitidos.add(nombre);
+        lambdas.delete(nombre);
       } else {
         ligadas.set(nombre, valores[i]!);
         omitidos.delete(nombre);
+        const argCl = lams?.get(i);
+        if (argCl) lambdas.set(nombre, argCl);
+        else lambdas.delete(nombre);
       }
     }
+    return {
+      cuerpo,
+      env: { ...env, sheet: cl.sheet, locals: ligadas, omitidos, lambdas },
+    };
+  }
+
+  private ejecutarClausura(
+    cl: Clausura,
+    valores: Valor[][][],
+    omitidosPorPosicion: readonly boolean[],
+    lams: Map<number, Clausura> | undefined,
+    env: Env,
+  ): Valor[][] | FormulaError {
+    const ligado = this.ligarClausura(cl, valores, omitidosPorPosicion, lams, env);
+    if (ligado instanceof FormulaError) return ligado;
     this.profundidadLambda += 1;
     try {
-      return this.evalNodeMatrix(cuerpo, { ...env, locals: ligadas, omitidos });
+      return this.evalNodeMatrix(ligado.cuerpo, ligado.env);
     } finally {
       this.profundidadLambda -= 1;
     }
@@ -2017,6 +2290,10 @@ export class Engine {
     }
     if (node.kind === 'call') {
       const r = this.evalCall(node, env);
+      return enMatriz(r);
+    }
+    if (node.kind === 'apply') {
+      const r = this.evalApply(node, env);
       return enMatriz(r);
     }
     if (node.kind === 'name') {

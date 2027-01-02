@@ -47,7 +47,7 @@ type Fuente struct {
 	bbox                       [4]int
 	italicAngle                float64
 	peso                       int
-	negrita, cursiva           bool
+	negrita, cursiva, fija     bool
 }
 
 func u16(b []byte, o int) int { return int(binary.BigEndian.Uint16(b[o:])) }
@@ -158,6 +158,7 @@ func (f *Fuente) leerCabeceras() error {
 	}
 	if post := f.tablas["post"]; len(post) >= 8 {
 		f.italicAngle = float64(int32(binary.BigEndian.Uint32(post[4:]))) / 65536 //nolint:gosec // Fixed 16.16 con signo
+		f.fija = len(post) >= 16 && u32(post, 12) != 0
 	}
 	return nil
 }
@@ -193,6 +194,11 @@ func (f *Fuente) Avance(g uint16) int {
 	}
 	adv := u16(f.tablas["hmtx"], 4*i)
 	return int(math.Round(float64(adv) * 1000 / float64(f.upem)))
+}
+
+// Metricas es lo que la fuente sube y baja de la línea base, en partes de su cuerpo.
+func (f *Fuente) Metricas() (sube, baja float64) {
+	return float64(f.ascent) / float64(f.upem), -float64(f.descent) / float64(f.upem)
 }
 
 // SFNT expone la cara ya parseada para quien solo lee contornos (el rasterizador de PDF).

@@ -5,11 +5,11 @@ package model
 
 import (
 	"encoding/xml"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 )
 
@@ -38,12 +38,12 @@ type xlsxDefinedName struct {
 
 // nombresDeXlsx convierte los <definedName> en nombres del editor. El localSheetId es
 // el índice de la hoja en <sheets>. Fuera los que Excel se reserva (`_xlnm.`: área de
-// impresión, títulos, la base del filtro…), que no son de la persona.
+// impresión, títulos, la base del filtro…) o pone él para sus gráficos, que no son de la persona.
 func nombresDeXlsx(defs []xlsxDefinedName, hojas []string) []definedName {
 	var out []definedName
 	for _, d := range defs {
 		ref := strings.TrimPrefix(strings.TrimSpace(d.Ref), "=")
-		if d.Name == "" || ref == "" || strings.HasPrefix(d.Name, "_xlnm.") {
+		if d.Name == "" || ref == "" || strings.HasPrefix(d.Name, "_xlnm.") || strings.HasPrefix(d.Name, prefijoNombreGrafico) {
 			continue
 		}
 		n := definedName{Name: d.Name, Ref: formulaDeXlsx(ref), Comment: d.Comment}
@@ -85,7 +85,7 @@ func nombresXlsx(names []definedName, hojas []string, extra string) string {
 }
 
 // reRangoNombre es una definición que es SOLO un rango, con su hoja o sin ella.
-var reRangoNombre = regexp.MustCompile(`^(?:('(?:[^']|'')*'|[A-Za-z_][A-Za-z0-9_.]*)!)?(\$?[A-Za-z]{1,3}\$?[0-9]+(?::\$?[A-Za-z]{1,3}\$?[0-9]+)?)$`)
+var reRangoNombre = expresion.Perezosa(`^(?:('(?:[^']|'')*'|[A-Za-z_][A-Za-z0-9_.]*)!)?(\$?[A-Za-z]{1,3}\$?[0-9]+(?::\$?[A-Za-z]{1,3}\$?[0-9]+)?)$`)
 
 // nombresODS es el <table:named-expressions> de los nombres de ámbito `hoja` ("" = los
 // del libro); base es la hoja contra la que se leen sus refs sin hoja (la suya, o la
@@ -151,7 +151,7 @@ func hojaEditor(h string) string {
 	return "'" + strings.ReplaceAll(h, "'", "''") + "'"
 }
 
-var reHojaSimple = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.$]*$`)
+var reHojaSimple = expresion.Perezosa(`^[A-Za-z_][A-Za-z0-9_.$]*$`)
 
 // nombreDeODS lee un <table:named-range> o <table:named-expression>; hoja es su ámbito
 // ("" si cuelga del libro).

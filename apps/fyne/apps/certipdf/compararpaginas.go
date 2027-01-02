@@ -54,7 +54,7 @@ func nuevasPaginasComparadas(v *vistaComparada) *paginasComparadas {
 	g := &paginasComparadas{v: v, filas: map[int][]*celdaComparada{}}
 	x := v.x
 	g.dibujos[0] = nuevosDibujos(v, v.p.Contenido.Paginas, func(ctx context.Context, desde, hasta int, escala float64) (map[int]image.Image, error) {
-		return x.abierto.dibujar(ctx, desde, hasta, escala, x.abierto.pdf.RenderPNG)
+		return x.abierto.dibujar(ctx, desde, hasta, escala, x.abierto.pdf.Dibujar)
 	})
 	g.dibujos[1] = nuevosDibujos(v, v.otro.Paginas, x.dibujar)
 	g.suelo = &sueloComparado{g: g, dentro: container.NewWithoutLayout()}

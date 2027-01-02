@@ -107,11 +107,11 @@ func validateConsentTemplate(section, key string) error {
 			return httpx.ErrBadRequest
 		}
 	case teamsMeetingSection:
-		if key != tmplTeamsChat {
+		if key != tmplTeamsChat && key != tmplZoomRooms {
 			return httpx.ErrBadRequest
 		}
 	case "external-chat":
-		if !externalChatTemplate(key) {
+		if !externalChatTemplate(key) && keyMeetingProvider(key) == "" {
 			return httpx.ErrBadRequest
 		}
 	case "native-storage":
@@ -454,32 +454,9 @@ func (h *Handlers) redeemAndStore(r *http.Request, rd consent.Redeem) error {
 	}
 	rt := h.egressRuntime(conn, log.From(ctx))
 
-	body := strings.NewReader(rd.Form(flow.ClientID, secret).Encode())
-	req, err := http.NewRequestWithContext(policy.SinCredencial(ctx), http.MethodPost, flow.TokenURL, body)
+	tok, err := requestToken(ctx, rt, flow.TokenURL, rd.Form(flow.ClientID, secret))
 	if err != nil {
-		return fmt.Errorf("construir el canje: %w", err)
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Accept", "application/json")
-
-	resp, err := rt.HTTP.Do(req)
-	if err != nil {
-		return fmt.Errorf("canjear el código: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	// 64 KiB: una respuesta de token son cientos de bytes; más que eso es un proveedor
-	// mal configurado o un intento de agotar memoria.
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
-	if err != nil {
-		return fmt.Errorf("leer la respuesta del canje: %w", err)
-	}
-	if resp.StatusCode != http.StatusOK {
-		// El cuerpo NO se propaga: puede llevar eco de la credencial enviada.
-		return fmt.Errorf("el proveedor rechazó el canje con %d", resp.StatusCode)
-	}
-	var tok tokenResponse
-	if err := json.Unmarshal(raw, &tok); err != nil {
-		return fmt.Errorf("respuesta de token ilegible: %w", err)
+		return err
 	}
 	if inst.TemplateKey == tmplSlackChat {
 		tok, err = externalSlackUserToken(tok)
@@ -692,7 +669,7 @@ func (h *Handlers) revokeAtProvider(ctx context.Context, id, templateKey string,
 		form.Set("client_secret", sec)
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, revokeURL, strings.NewReader(form.Encode()))
+	req, err := oauthFormRequest(ctx, revokeURL, form)
 	if err != nil {
 		return
 	}
@@ -713,17 +690,34 @@ func (h *Handlers) revokeAtProvider(ctx context.Context, id, templateKey string,
 	}
 }
 
-// postTokenForm habla con el token endpoint del proveedor para el REFRESCO de
-// un token (ver handlers_internal_storage.go). El cuerpo va en el formulario,
-// nunca en la URL. ponytail: redeemAndStore hace su propio canje con el mismo
-// esquema; unificarlos cuando se toque el canje por otra razón.
-func postTokenForm(ctx context.Context, rt connector.Runtime, tokenURL string, form url.Values) (tokenResponse, error) {
-	req, err := http.NewRequestWithContext(policy.SinCredencial(ctx), http.MethodPost, tokenURL, strings.NewReader(form.Encode()))
+// Zoom exige client_secret_basic en los tres pasos. No se envía la
+// credencial en dos sitios ni se inyecta el Bearer que se va a renovar.
+func oauthFormRequest(ctx context.Context, target string, form url.Values) (*http.Request, error) {
+	basic := (target == "https://zoom.us/oauth/token" || target == "https://zoom.us/oauth/revoke") && form.Get("client_secret") != ""
+	id, secret := form.Get("client_id"), form.Get("client_secret")
+	if basic {
+		form.Del("client_id")
+		form.Del("client_secret")
+	}
+	req, err := http.NewRequestWithContext(policy.SinCredencial(ctx), http.MethodPost, target, strings.NewReader(form.Encode()))
 	if err != nil {
-		return tokenResponse{}, fmt.Errorf("construir el canje: %w", err)
+		return nil, err
+	}
+	if basic {
+		req.SetBasicAuth(id, secret)
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
+	return req, nil
+}
+
+// Slack devuelve el token personal dentro de authed_user al autorizar, pero
+// lo devuelve en la raíz al renovar. El llamante valida el tipo y el grant.
+func requestToken(ctx context.Context, rt connector.Runtime, tokenURL string, form url.Values) (tokenResponse, error) {
+	req, err := oauthFormRequest(ctx, tokenURL, form)
+	if err != nil {
+		return tokenResponse{}, fmt.Errorf("construir el canje: %w", err)
+	}
 	resp, err := rt.HTTP.Do(req)
 	if err != nil {
 		return tokenResponse{}, fmt.Errorf("canjear el código: %w", err)
@@ -740,7 +734,7 @@ func postTokenForm(ctx context.Context, rt connector.Runtime, tokenURL string, f
 	if err := json.Unmarshal(raw, &tok); err != nil {
 		return tokenResponse{}, fmt.Errorf("respuesta de token ilegible: %w", err)
 	}
-	if strings.TrimSpace(tok.AccessToken) == "" {
+	if form.Get("grant_type") == "refresh_token" && strings.TrimSpace(tok.AccessToken) == "" {
 		return tokenResponse{}, errors.New("el proveedor no devolvió access_token")
 	}
 	return tok, nil

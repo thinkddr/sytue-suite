@@ -8,7 +8,6 @@ import (
 	"encoding/binary"
 	"fmt"
 	"net/netip"
-	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf16"
@@ -16,6 +15,7 @@ import (
 
 	"golang.org/x/text/encoding/charmap"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 )
 
@@ -100,9 +100,9 @@ func textoDeCSV(data []byte) (string, error) {
 	return strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(texto), nil
 }
 
-var reTextoExcel = regexp.MustCompile(`^="([^"]*)"$`)
+var reTextoExcel = expresion.Perezosa(`^="([^"]*)"$`)
 
-var reSepExcel = regexp.MustCompile(`^"?sep=([^\n])"?(?:\n|$)`)
+var reSepExcel = expresion.Perezosa(`^"?sep=([^\n])"?(?:\n|$)`)
 
 // separadorCSV es el que parte el fichero en columnas, y el texto sin la línea «sep=;» con la
 // que Excel lo dice. Si no lo dice, el que da el mismo número de columnas en más filas.
@@ -189,14 +189,14 @@ type columnaCSV struct {
 }
 
 var (
-	reCifrasCSV = regexp.MustCompile(`^[-+(]?[€$£¥]? ?[-+]?(\d+(?:[.,]\d+)*) ?[)%€$£¥]?$`)
-	reFechaCSV  = regexp.MustCompile(`^(\d{1,2})([/.-])(\d{1,2})([/.-])(\d{4}|\d{2})((?:T|,? )\d{1,2}:.*)?$`)
+	reCifrasCSV = expresion.Perezosa(`^[-+(]?[€$£¥]? ?[-+]?(\d+(?:[.,]\d+)*) ?[)%€$£¥]?$`)
+	reFechaCSV  = expresion.Perezosa(`^(\d{1,2})([/.-])(\d{1,2})([/.-])(\d{4}|\d{2})((?:T|,? )\d{1,2}:.*)?$`)
 	// Con los miles entre espacios; duros, o con decimales detrás: «600 111 222» es un teléfono.
-	reEspaciados = regexp.MustCompile(`^[-+]?\d{1,3}(?:(?:[\x{a0}\x{202f}]\d{3})+(?:[.,]\d+)?|(?: \d{3})+[.,]\d+)(?:[ \x{a0}\x{202f}]?[%€$£¥])?$`)
-	reMilesCSV   = regexp.MustCompile(`[ \x{a0}\x{202f}](\d{3})`)
+	reEspaciados = expresion.Perezosa(`^[-+]?\d{1,3}(?:(?:[\x{a0}\x{202f}]\d{3})+(?:[.,]\d+)?|(?: \d{3})+[.,]\d+)(?:[ \x{a0}\x{202f}]?[%€$£¥])?$`)
+	reMilesCSV   = expresion.Perezosa(`[ \x{a0}\x{202f}](\d{3})`)
 	// Lo que al teclearlo sería un número o una fecha y en un fichero suele ser un código, una
 	// fracción o un resultado: «1E5», «3/4», «mar-24», «15 mar».
-	reCodigoCSV = regexp.MustCompile(`^(?:\d+[eE]\d+|[-+]?(?:\d+ )?\d+/\d+|\p{L}+\.?-\d+|\d+\.?[-/ ](?:de )?\p{L}+\.?)$`)
+	reCodigoCSV = expresion.Perezosa(`^(?:\d+[eE]\d+|[-+]?(?:\d+ )?\d+/\d+|\p{L}+\.?-\d+|\d+\.?[-/ ](?:de )?\p{L}+\.?)$`)
 )
 
 // columnasCSV mira cada columna entera. La que no tiene con qué decidir hace lo que las demás, y

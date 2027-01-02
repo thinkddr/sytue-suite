@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/formula/analisis"
 )
 
 // Las TABLAS DINÁMICAS de una hoja, hacia fuera: en .xlsx como pivotCacheDefinition +
@@ -37,22 +39,51 @@ type pivotSpec struct {
 	// HiddenFilters filtran sin estar en la tabla (los de una segmentación): en Excel, un
 	// pivotField sin eje con elementos ocultos; en Calc, un campo «hidden» con miembros.
 	HiddenFilters []pivotFieldSpec `json:"hiddenFilters,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
-	GrandRows     *bool            `json:"grandRows,omitempty"`     //nolint:tagliatelle // el nombre lo fija la web
-	GrandCols     *bool            `json:"grandCols,omitempty"`     //nolint:tagliatelle // el nombre lo fija la web
-	Subtotals     *bool            `json:"subtotals,omitempty"`
-	raw           json.RawMessage
+	// DateFilters son los tramos de una escala de tiempo (sheet_escalas.go).
+	DateFilters []pivotDateFilter `json:"dateFilters,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
+	GrandRows   *bool             `json:"grandRows,omitempty"`   //nolint:tagliatelle // el nombre lo fija la web
+	GrandCols   *bool             `json:"grandCols,omitempty"`   //nolint:tagliatelle // el nombre lo fija la web
+	Subtotals   *bool             `json:"subtotals,omitempty"`
+	// El diseño y los colores (sheet_dinamica_diseno.go).
+	Layout       string `json:"layout,omitempty"`
+	SubtotalsTop bool   `json:"subtotalsTop,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
+	Repeat       bool   `json:"repeat,omitempty"`
+	Blank        bool   `json:"blank,omitempty"`
+	Style        string `json:"style,omitempty"`
+	BandRows     bool   `json:"bandRows,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
+	BandCols     bool   `json:"bandCols,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
+	raw          json.RawMessage
 }
 
+// pivotFieldSpec es un campo de un eje: cómo se agrupa (sheet_dinamica_grupos.go), en qué orden
+// salen sus elementos y cuáles no se ven.
 type pivotFieldSpec struct {
-	Field  int      `json:"field"`
-	Hidden []string `json:"hidden,omitempty"`
+	Field int       `json:"field"`
+	Date  string    `json:"date,omitempty"`
+	Bin   *pivotBin `json:"bin,omitempty"`
+	Order string    `json:"order,omitempty"`
+	// By ordena por ese valor de la tabla en vez de por el propio campo, y Where filtra por uno
+	// (sheet_dinamica_valores.go).
+	By     *int        `json:"by,omitempty"`
+	Hidden []string    `json:"hidden,omitempty"`
+	Where  *pivotWhere `json:"where,omitempty"`
+	// Groups son sus grupos hechos a mano (sheet_dinamica_mano.go) y Text, su filtro por rótulo
+	// (sheet_dinamica_calculos.go).
+	Groups []analisis.GrupoDinamica `json:"groups,omitempty"`
+	Text   *analisis.FiltroDeRotulo `json:"text,omitempty"`
+	// When es su filtro por fechas y Calc, sus elementos calculados (sheet_dinamica_diseno.go).
+	When *analisis.FiltroDeFechas     `json:"when,omitempty"`
+	Calc []analisis.ElementoCalculado `json:"calc,omitempty"`
 }
 
 type pivotValueSpec struct {
-	Field int    `json:"field"`
-	Fn    string `json:"fn"`
-	Show  string `json:"show,omitempty"`
-	Name  string `json:"name,omitempty"`
+	Field int        `json:"field"`
+	Fn    string     `json:"fn"`
+	Show  string     `json:"show,omitempty"`
+	Base  *pivotBase `json:"base,omitempty"`
+	Name  string     `json:"name,omitempty"`
+	// Formula es la de un campo calculado, que no lee Field.
+	Formula string `json:"formula,omitempty"`
 }
 
 // UnmarshalJSON guarda también el objeto entero, para la extensión sin pérdida.
@@ -93,7 +124,8 @@ var (
 		"countNums": "countNums", "stdev": "stdDev", "stdevp": "stdDevp", "var": "var", "varp": "varp",
 	}
 	pivotShowXlsx = map[string]string{
-		"pctGrand": "percentOfTotal", "pctCol": "percentOfCol", "pctRow": "percentOfRow", "pctParent": "percentOfParentRow",
+		"pctGrand": "percentOfTotal", "pctCol": "percentOfCol", "pctRow": "percentOfRow", "index": "index",
+		"diff": "difference", "pctOf": "percent", "pctDiff": "percentDiff", "running": "runTotal",
 	}
 	pivotFnOds = map[string]string{
 		"sum": "sum", "count": "count", "avg": "average", "max": "max", "min": "min", "product": "product",
@@ -127,6 +159,7 @@ type pivotItem struct {
 	text  string
 	isNum bool
 	num   float64
+	fecha bool // la celda lo enseña como una fecha
 }
 
 // pivotSourceGrid lee el origen: los nombres de los campos y, por campo, sus valores.
@@ -149,6 +182,7 @@ func pivotSourceGrid(sd sheetData, source string) (names []string, cols [][]pivo
 			if cv.isNum {
 				it.isNum = true
 				it.num, _ = strconv.ParseFloat(cv.numText, 64)
+				it.fecha = sd.enFecha(A1Ref(r, c))
 			}
 			if cv.isForm {
 				it.text = "" // el servicio no calcula: una fórmula del origen va como vacía
@@ -224,14 +258,8 @@ func (p pivotSpec) dentro(n int) pivotSpec {
 		}
 	}
 	p.HiddenFilters = sueltos
-	var vs []pivotValueSpec
-	for _, v := range p.Values {
-		if v.Field >= 0 && v.Field < n {
-			vs = append(vs, v)
-		}
-	}
-	p.Values = vs
-	return p
+	p.DateFilters = slices.DeleteFunc(slices.Clone(p.DateFilters), func(t pivotDateFilter) bool { return t.Field < 0 || t.Field >= n })
+	return p.conLosQue(func(v pivotValueSpec) bool { return v.Formula != "" || v.Field >= 0 && v.Field < n })
 }
 
 // ---- OOXML ----
@@ -243,9 +271,12 @@ type pivotePlaneado struct {
 	hoja    int
 	p       pivotSpec
 	srcName string
-	names   []string
-	cols    [][]pivotItem
+	names   []string      // los campos del origen
+	cols    [][]pivotItem // y sus valores
+	campos  []campoXlsx   // los de la caché, que son los que cita `p`
 	cacheID int
+	fechas  map[int]bool // los campos que van a la caché como fechas: los que filtra un tramo o una escala
+	citada  bool         // la cita una escala de tiempo
 }
 
 // planDePivotes son las dinámicas de cada hoja que se pueden exportar, con su `cacheId`
@@ -262,7 +293,30 @@ func planDePivotes(m *sheetModel) []pivotePlaneado {
 			if !ok {
 				continue
 			}
-			out = append(out, pivotePlaneado{hoja: i, p: p.dentro(len(names)), srcName: srcName, names: names, cols: cols, cacheID: len(out) + 1})
+			vistos := map[string]bool{}
+			for f, n := range names { // Excel no admite dos campos con el mismo nombre
+				names[f] = unico(n, vistos, "")
+			}
+			p = p.dentro(len(names)).conTramos(cols).conElementosDeExcel(cols).conLosQue(func(v pivotValueSpec) bool {
+				return v.Formula == "" || analisis.CalculoVale(v.Formula, names)
+			})
+			pv := pivotePlaneado{hoja: i, srcName: srcName, names: names, cols: cols, cacheID: len(out) + 1, fechas: map[int]bool{}}
+			pv.p, pv.campos = camposDeCache(p, names, cols)
+			pv.p, pv.campos = conCalculados(pv.p, pv.campos, names)
+			for _, c := range pv.campos {
+				if nivelXlsx(c.nivel) >= 0 {
+					pv.fechas[c.base] = true
+				}
+			}
+			for _, t := range pv.p.DateFilters {
+				pv.fechas[t.Field] = true
+			}
+			for _, f := range slices.Concat(pv.p.Rows, pv.p.Cols) {
+				if f.When != nil {
+					pv.fechas[pv.campos[f.Field].base] = true
+				}
+			}
+			out = append(out, pv)
 		}
 	}
 	return out
@@ -279,8 +333,8 @@ func addXlsxPivots(files map[string]string, plan []pivotePlaneado, segmentados m
 		n := strconv.Itoa(pv.cacheID)
 		defPart := "xl/pivotCache/pivotCacheDefinition" + n + ".xml"
 		tabPart := "xl/pivotTables/pivotTable" + n + ".xml"
-		files[defPart] = xlsxPivotCache(pv.p, pv.srcName, pv.names, pv.cols, segmentados[pv.cacheID], pv.cacheID)
-		files[tabPart] = xlsxPivotTable(pv.p, n, pv.names, pv.cols, segmentados[pv.cacheID])
+		files[defPart] = xlsxPivotCache(pv, segmentados[pv.cacheID])
+		files[tabPart] = xlsxPivotTable(pv, segmentados[pv.cacheID])
 		files["xl/pivotTables/_rels/pivotTable"+n+".xml.rels"] = xmlHeader +
 			`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
 			`<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotCacheDefinition" Target="../pivotCache/pivotCacheDefinition` + n + `.xml"/>` +
@@ -326,7 +380,8 @@ func pivotAxisFields(p pivotSpec) map[int]bool {
 
 // xlsxPivotCache es la definición de la caché: el origen y, por campo, sus elementos.
 // Sin registros y con `refreshOnLoad`: Excel la rellena al abrir.
-func xlsxPivotCache(p pivotSpec, srcSheet string, names []string, cols [][]pivotItem, segmentados map[int]bool, cacheID int) string {
+func xlsxPivotCache(pv pivotePlaneado, segmentados map[int]bool) string {
+	p, names, cols := pv.p, pv.names, pv.cols
 	axis := pivotAxisFields(p)
 	for _, f := range p.HiddenFilters { // sus ocultos se dicen por elemento, como los de un eje
 		axis[f.Field] = true
@@ -334,48 +389,90 @@ func xlsxPivotCache(p pivotSpec, srcSheet string, names []string, cols [][]pivot
 	for f := range segmentados { // un segmentador cita los elementos de su campo
 		axis[f] = true
 	}
+	for f := range pv.fechas {
+		axis[f] = true
+	}
 	var b strings.Builder
 	b.WriteString(xmlHeader + `<pivotCacheDefinition xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ` +
 		`xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" refreshOnLoad="1" saveData="0" ` +
 		`createdVersion="6" refreshedVersion="6" minRefreshableVersion="3" recordCount="` + strconv.Itoa(len(cols[0])) + `">` +
-		`<cacheSource type="worksheet"><worksheetSource ref="` + xmlEscape(strings.ToUpper(p.Source)) + `" sheet="` + xmlEscape(srcSheet) + `"/></cacheSource>` +
-		`<cacheFields count="` + strconv.Itoa(len(names)) + `">`)
+		`<cacheSource type="worksheet"><worksheetSource ref="` + xmlEscape(strings.ToUpper(p.Source)) + `" sheet="` + xmlEscape(pv.srcName) + `"/></cacheSource>` +
+		`<cacheFields count="` + strconv.Itoa(len(pv.campos)) + `">`)
 	for f, name := range names {
-		b.WriteString(`<cacheField name="` + xmlEscape(name) + `" numFmtId="0">`)
-		b.WriteString(xlsxSharedItems(cols[f], axis[f]))
-		b.WriteString(`</cacheField>`)
+		formato := "0"
+		if pv.fechas[f] {
+			formato = "14" // la fecha corta
+		}
+		b.WriteString(`<cacheField name="` + xmlEscape(name) + `" numFmtId="` + formato + `">`)
+		b.WriteString(xlsxSharedItems(cols[f], pv.campos[f].calculados, axis[f] || pv.campos[f].par > 0, pv.fechas[f]))
+		b.WriteString(pv.campos[f].grupoXlsx(pv.fechas[f]) + `</cacheField>`)
 	}
-	b.WriteString(`</cacheFields>`)
-	if len(segmentados) > 0 {
-		// El `pivotCacheId` que cita `tabular@pivotCacheId` del segmentador ([MS-XLSX]).
+	for _, c := range pv.campos[len(names):] {
+		b.WriteString(`<cacheField name="` + xmlEscape(c.nombre) + `" numFmtId="0"`)
+		if c.formula != "" {
+			b.WriteString(` formula="` + xmlEscape(c.formula) + `" databaseField="0"/>`)
+			continue
+		}
+		b.WriteString(` databaseField="0">` + c.grupoXlsx(pv.fechas[c.base]) + `</cacheField>`)
+	}
+	b.WriteString(`</cacheFields>` + elementosCalculadosXlsx(pv.campos))
+	if len(segmentados) > 0 || pv.citada {
+		// El `pivotCacheId` que cita el segmentador o la escala de tiempo ([MS-XLSX]).
 		b.WriteString(`<extLst><ext uri="` + uriPivotCacheX14 + `" xmlns:x14="` + nsX14 + `"><x14:pivotCacheDefinition pivotCacheId="` +
-			strconv.Itoa(cacheID) + `"/></ext></extLst>`)
+			strconv.Itoa(pv.cacheID) + `"/></ext></extLst>`)
 	}
 	b.WriteString(`</pivotCacheDefinition>`)
 	return b.String()
 }
 
-// xlsxSharedItems describe los valores de un campo: con sus elementos si va en un eje.
-func xlsxSharedItems(col []pivotItem, withItems bool) string {
-	attrs := xlsxSharedAttrs(col)
+// xlsxSharedItems describe los valores de un campo: con sus elementos si va en un eje, los
+// calculados detrás, y como fechas si se filtra por ellas.
+func xlsxSharedItems(col []pivotItem, calculados []elementoXlsx, withItems, fechas bool) string {
+	todos := slices.Clone(col)
+	for _, c := range calculados {
+		todos = append(todos, pivotItem{text: c.nombre})
+	}
+	attrs := xlsxSharedAttrs(todos)
+	if fechas {
+		attrs = xlsxAtributosFecha(col)
+	}
 	if !withItems {
 		return `<sharedItems` + attrs + `/>`
 	}
 	items, _ := distinctItems(col)
 	var b strings.Builder
-	b.WriteString(`<sharedItems` + attrs + ` count="` + strconv.Itoa(len(items)) + `">`)
+	b.WriteString(`<sharedItems` + attrs + ` count="` + strconv.Itoa(len(items)+len(calculados)) + `">`)
 	for _, it := range items {
-		switch {
-		case it.isNum:
-			b.WriteString(`<n v="` + strconv.FormatFloat(it.num, 'g', -1, 64) + `"/>`)
-		case it.text == "":
-			b.WriteString(`<m/>`)
-		default:
-			b.WriteString(`<s v="` + xmlEscape(it.text) + `"/>`)
-		}
+		b.WriteString(it.xlsx(fechas))
+	}
+	for _, c := range calculados {
+		b.WriteString(`<s v="` + xmlEscape(c.nombre) + `" f="1"/>`)
 	}
 	b.WriteString(`</sharedItems>`)
 	return b.String()
+}
+
+// xlsx es un elemento de la caché.
+func (it pivotItem) xlsx(fechas bool) string {
+	switch {
+	case it.isNum && fechas:
+		return `<d v="` + fechaXlsx(it.num) + `"/>`
+	case it.isNum:
+		return `<n v="` + strconv.FormatFloat(it.num, 'g', -1, 64) + `"/>`
+	case it.text == "":
+		return `<m/>`
+	}
+	return `<s v="` + xmlEscape(it.text) + `"/>`
+}
+
+// xlsxAtributosFecha son los de un campo de fechas.
+func xlsxAtributosFecha(col []pivotItem) string {
+	desde, hasta, _ := limitesDeFechas(col)
+	attrs := ` containsSemiMixedTypes="0" containsNonDate="0" containsDate="1" containsString="0"`
+	if slices.ContainsFunc(col, func(it pivotItem) bool { return !it.isNum }) {
+		attrs = ` containsNonDate="0" containsDate="1" containsString="0" containsBlank="1"`
+	}
+	return attrs + ` minDate="` + fechaXlsx(desde) + `" maxDate="` + fechaXlsx(hasta) + `"`
 }
 
 // xlsxSharedAttrs son los atributos de <sharedItems>: qué tipos lleva y su rango.
@@ -420,14 +517,15 @@ func isIntegral(x float64) bool { return x == float64(int64(x)) }
 // xlsxPivotTable es la definición de la tabla: dónde está, qué campo va en cada eje,
 // los elementos ocultos, los campos de valores y, en su extensión, la definición de
 // Sytue entera.
-func xlsxPivotTable(p pivotSpec, cacheID string, names []string, cols [][]pivotItem, segmentados map[int]bool) string {
+func xlsxPivotTable(pv pivotePlaneado, segmentados map[int]bool) string {
+	p, names := pv.p, pv.names
 	loc, pageRows := xlsxPivotLocation(p)
 	var b strings.Builder
 	b.WriteString(xmlHeader + `<pivotTableDefinition xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" name="` +
-		xmlEscape(p.Name) + `" cacheId="` + cacheID + `" dataCaption="Valores" applyNumberFormats="0" applyBorderFormats="0" ` +
+		xmlEscape(p.Name) + `" cacheId="` + strconv.Itoa(pv.cacheID) + `" dataCaption="Valores" applyNumberFormats="0" applyBorderFormats="0" ` +
 		`applyFontFormats="0" applyPatternFormats="0" applyAlignmentFormats="0" applyWidthHeightFormats="1" ` +
 		`updatedVersion="6" minRefreshableVersion="3" createdVersion="6" useAutoFormatting="1" itemPrintTitles="1" ` +
-		`indent="0" compact="0" compactData="0" outline="1" outlineData="1" multipleFieldFilters="0"`)
+		`indent="0"` + p.formaXlsx() + ` outline="1" outlineData="1" multipleFieldFilters="` + map[bool]string{true: "1", false: "0"}[p.variosFiltros()] + `"`)
 	if p.GrandRows != nil && !*p.GrandRows {
 		b.WriteString(` rowGrandTotals="0"`)
 	}
@@ -435,12 +533,12 @@ func xlsxPivotTable(p pivotSpec, cacheID string, names []string, cols [][]pivotI
 		b.WriteString(` colGrandTotals="0"`)
 	}
 	b.WriteString(`><location ref="` + xmlEscape(loc) + `" firstHeaderRow="1" firstDataRow="` +
-		strconv.Itoa(len(p.Cols)+1) + `" firstDataCol="` + strconv.Itoa(max(len(p.Rows), 1)) + `"`)
+		strconv.Itoa(len(p.Cols)+1) + `" firstDataCol="` + strconv.Itoa(p.columnasDeRotulos()) + `"`)
 	if pageRows > 0 {
 		b.WriteString(` rowPageCount="` + strconv.Itoa(len(p.Filters)) + `" colPageCount="1"`)
 	}
 	b.WriteString(`/>`)
-	xlsxPivotFields(&b, p, names, cols, segmentados)
+	xlsxPivotFields(&b, p, pv.campos, segmentados)
 	xlsxAxisFields(&b, "rowFields", p.Rows, false)
 	xlsxAxisFields(&b, "colFields", p.Cols, len(p.Values) > 1)
 	if len(p.Filters) > 0 {
@@ -450,10 +548,9 @@ func xlsxPivotTable(p pivotSpec, cacheID string, names []string, cols [][]pivotI
 		}
 		b.WriteString(`</pageFields>`)
 	}
-	xlsxDataFields(&b, p, names)
+	xlsxDataFields(&b, p, pv.campos)
 	def, _ := json.Marshal(p)
-	b.WriteString(`<pivotTableStyleInfo name="PivotStyleLight16" showRowHeaders="1" showColHeaders="1" ` +
-		`showRowStripes="0" showColStripes="0" showLastColumn="1"/>` +
+	b.WriteString(p.estiloXlsx() + filtrosXlsx(p, names, pv.campos) +
 		`<extLst><ext uri="` + pivotExtURI + `" xmlns:sy="` + pivotExtNS + `"><sy:pivot>` + xmlEscape(string(def)) +
 		`</sy:pivot></ext></extLst></pivotTableDefinition>`)
 	return b.String()
@@ -476,10 +573,10 @@ func xlsxPivotLocation(p pivotSpec) (string, int) {
 	return loc, pageRows
 }
 
-// xlsxPivotFields son los <pivotField>: uno por campo del origen, con su eje, sus
+// xlsxPivotFields son los <pivotField>: uno por campo de la caché, con su eje, sus
 // elementos (y los ocultos) si va en uno, y si es un campo de valores.
-func xlsxPivotFields(b *strings.Builder, p pivotSpec, names []string, cols [][]pivotItem, segmentados map[int]bool) {
-	axisOf, hidden := map[int]string{}, map[int][]string{}
+func xlsxPivotFields(b *strings.Builder, p pivotSpec, campos []campoXlsx, segmentados map[int]bool) {
+	axisOf, usos := map[int]string{}, map[int]pivotFieldSpec{}
 	for f := range segmentados { // fuera de los ejes, con sus elementos, como un filtro oculto
 		axisOf[f] = ""
 	}
@@ -488,7 +585,7 @@ func xlsxPivotFields(b *strings.Builder, p pivotSpec, names []string, cols [][]p
 		l  []pivotFieldSpec
 	}{{"axisRow", p.Rows}, {"axisCol", p.Cols}, {"axisPage", p.Filters}, {"", p.HiddenFilters}} {
 		for _, f := range eje.l {
-			axisOf[f.Field], hidden[f.Field] = eje.ax, f.Hidden
+			axisOf[f.Field], usos[f.Field] = eje.ax, f
 		}
 	}
 	isData := map[int]bool{}
@@ -496,11 +593,14 @@ func xlsxPivotFields(b *strings.Builder, p pivotSpec, names []string, cols [][]p
 		isData[v.Field] = true
 	}
 	subtotals := p.Subtotals == nil || *p.Subtotals
-	b.WriteString(`<pivotFields count="` + strconv.Itoa(len(names)) + `">`)
-	for f := range names {
-		b.WriteString(`<pivotField compact="0" outline="0" showAll="0"`)
+	b.WriteString(`<pivotFields count="` + strconv.Itoa(len(campos)) + `">`)
+	for f, c := range campos {
+		b.WriteString(`<pivotField` + p.campoXlsx(axisOf[f] == "axisRow") + ` showAll="0"`)
 		if isData[f] {
 			b.WriteString(` dataField="1"`)
+		}
+		if c.formula != "" { // un campo calculado solo vale en los valores
+			b.WriteString(` dragToRow="0" dragToCol="0" dragToPage="0" defaultSubtotal="0"`)
 		}
 		ax, onAxis := axisOf[f]
 		if !onAxis {
@@ -511,28 +611,48 @@ func xlsxPivotFields(b *strings.Builder, p pivotSpec, names []string, cols [][]p
 			b.WriteString(` defaultSubtotal="0"`)
 		}
 		if ax != "" { // un filtro oculto no va en ningún eje, pero lleva sus elementos
-			b.WriteString(` axis="` + ax + `"`)
+			// Sin decir el orden, Excel los deja como los encuentra.
+			orden := "ascending"
+			if usos[f].Order == "desc" {
+				orden = "descending"
+			}
+			b.WriteString(` axis="` + ax + `" sortType="` + orden + `"`)
+		}
+		if usos[f].Where != nil {
+			b.WriteString(` measureFilter="1"`)
 		}
 		b.WriteString(`>`)
-		_, keys := distinctItems(cols[f])
-		n := len(keys)
-		if subtotals {
-			n++
+		c.itemsXlsx(b, usos[f].Hidden, subtotals)
+		b.WriteString(usos[f].ordenXlsx())
+		if ax == "axisRow" && p.Repeat && p.Layout != disenoCompacto {
+			b.WriteString(repetirXlsx)
 		}
-		b.WriteString(`<items count="` + strconv.Itoa(n) + `">`)
-		for x, k := range keys {
-			h := ""
-			if containsStr(hidden[f], k) {
-				h = ` h="1"`
-			}
-			b.WriteString(`<item x="` + strconv.Itoa(x) + `"` + h + `/>`)
-		}
-		if subtotals {
-			b.WriteString(`<item t="default"/>`)
-		}
-		b.WriteString(`</items></pivotField>`)
+		b.WriteString(`</pivotField>`)
 	}
 	b.WriteString(`</pivotFields>`)
+}
+
+// itemsXlsx son los elementos de un campo de la tabla, con los ocultos y el subtotal.
+func (c campoXlsx) itemsXlsx(b *strings.Builder, ocultos []string, subtotal bool) {
+	n := len(c.claves)
+	if subtotal {
+		n++
+	}
+	b.WriteString(`<items count="` + strconv.Itoa(n) + `">`)
+	for x, k := range c.claves {
+		h := ""
+		if containsStr(ocultos, k) && (k != "" || !c.porTramos()) {
+			h = ` h="1"`
+		}
+		if x >= len(c.claves)-len(c.calculados) {
+			h += ` f="1"`
+		}
+		b.WriteString(`<item x="` + strconv.Itoa(x) + `"` + h + `/>`)
+	}
+	if subtotal {
+		b.WriteString(`<item t="default"/>`)
+	}
+	b.WriteString(`</items>`)
 }
 
 // xlsxAxisFields son los campos de un eje; `values` añade el pseudocampo «Valores» (-2),
@@ -556,26 +676,37 @@ func xlsxAxisFields(b *strings.Builder, tag string, l []pivotFieldSpec, values b
 }
 
 // xlsxDataFields son los campos de valores con su función y su «mostrar como».
-func xlsxDataFields(b *strings.Builder, p pivotSpec, names []string) {
+func xlsxDataFields(b *strings.Builder, p pivotSpec, campos []campoXlsx) {
 	if len(p.Values) == 0 {
 		return
 	}
 	b.WriteString(`<dataFields count="` + strconv.Itoa(len(p.Values)) + `">`)
+	vistos := map[string]bool{}
+	for _, c := range campos {
+		vistos[strings.ToUpper(c.nombre)] = true
+	}
 	for _, v := range p.Values {
 		name := v.Name
-		if name == "" && v.Field < len(names) {
-			// Excel no admite que un valor se llame como un campo del origen: el espacio
-			// del final es su propia salida para eso.
-			name = names[v.Field] + " "
+		if name == "" {
+			name = campos[v.Field].nombre
 		}
+		// Excel no admite que un valor se llame como un campo ni como otro valor: el espacio del
+		// final es su propia salida para eso.
+		for vistos[strings.ToUpper(name)] {
+			name += " "
+		}
+		vistos[strings.ToUpper(name)] = true
 		b.WriteString(`<dataField name="` + xmlEscape(name) + `" fld="` + strconv.Itoa(v.Field) + `"`)
 		if fn := pivotFnXlsx[v.Fn]; fn != "" && fn != "sum" {
 			b.WriteString(` subtotal="` + fn + `"`)
 		}
-		if s := pivotShowXlsx[v.Show]; s != "" {
-			b.WriteString(` showDataAs="` + s + `"`)
+		attrs, ext := v.mostrarXlsx(campos)
+		b.WriteString(attrs)
+		if ext == "" {
+			b.WriteString(`/>`)
+		} else {
+			b.WriteString(`>` + ext + `</dataField>`)
 		}
-		b.WriteString(` baseField="0" baseItem="0"/>`)
 	}
 	b.WriteString(`</dataFields>`)
 }
@@ -606,8 +737,7 @@ func odsPivots(m *sheetModel) string {
 			if !ok {
 				continue
 			}
-			p = p.dentro(len(names))
-			b.WriteString(odsPivot(p, sheetName(m, i), srcName, names, cols))
+			b.WriteString(odsPivot(p.dentro(len(names)), sheetName(m, i), srcName, names, cols))
 		}
 	}
 	if b.Len() == 0 {
@@ -650,56 +780,55 @@ func odsPivot(p pivotSpec, sheet, srcSheet string, names []string, cols [][]pivo
 		target = p.Anchor
 	}
 	def, _ := json.Marshal(p)
+	p = p.conLosQue(func(v pivotValueSpec) bool { return v.Formula == "" }).rotulosOcultos(cols).sinElementosCalculados()
+	p, campos := camposDeCache(p, names, cols)
 	var b strings.Builder
 	b.WriteString(`<table:data-pilot-table table:name="` + xmlEscape(p.Name) + `" table:target-range-address="` +
 		xmlEscape(odsAddress(sheet, target)) + `" xmlns:sy="` + pivotExtNS + `" sy:pivot="` + xmlEscape(string(def)) + `"`)
 	if g := odsGrandTotal(p); g != "" {
 		b.WriteString(` table:grand-total="` + g + `"`)
 	}
-	b.WriteString(`><table:source-cell-range table:cell-range-address="` + xmlEscape(odsAddress(srcSheet, p.Source)) + `"/>`)
-	subtotals := p.Subtotals == nil || *p.Subtotals
+	b.WriteString(`><table:source-cell-range table:cell-range-address="` + xmlEscape(odsAddress(srcSheet, p.Source)) + `">` + p.filtroOds() + `</table:source-cell-range>`)
 	for _, grupo := range []struct {
 		l  []pivotFieldSpec
 		or string
 	}{{p.Filters, "page"}, {p.Rows, "row"}, {p.Cols, "column"}, {p.HiddenFilters, "hidden"}} {
 		for _, f := range grupo.l {
-			odsFieldXML(&b, f, grupo.or, names, cols, subtotals)
+			odsFieldXML(&b, p, f, grupo.or, names, campos)
 		}
 	}
 	for _, v := range p.Values {
-		if v.Field >= len(names) {
-			continue
-		}
 		fn := pivotFnOds[v.Fn]
 		if fn == "" {
 			fn = "sum"
 		}
 		b.WriteString(`<table:data-pilot-field table:source-field-name="` + xmlEscape(names[v.Field]) +
-			`" table:orientation="data" table:function="` + fn + `"/>`)
+			`" table:orientation="data" table:function="` + fn + `">` + v.refOds(campos) + `</table:data-pilot-field>`)
 	}
 	b.WriteString(`</table:data-pilot-table>`)
 	return b.String()
 }
 
 // odsFieldXML es un campo de filas, columnas o filtros, con sus miembros ocultos.
-func odsFieldXML(b *strings.Builder, f pivotFieldSpec, orientation string, names []string, cols [][]pivotItem, subtotals bool) {
-	if f.Field >= len(names) {
-		return
-	}
-	b.WriteString(`<table:data-pilot-field table:source-field-name="` + xmlEscape(names[f.Field]) +
+func odsFieldXML(b *strings.Builder, p pivotSpec, f pivotFieldSpec, orientation string, names []string, campos []campoXlsx) {
+	c := campos[f.Field]
+	b.WriteString(`<table:data-pilot-field table:source-field-name="` + xmlEscape(c.nombre) +
 		`" table:orientation="` + orientation + `">`)
-	b.WriteString(`<table:data-pilot-level table:show-empty="false">`)
-	if !subtotals {
+	b.WriteString(`<table:data-pilot-level table:show-empty="false"` + p.repetirOds(orientation) + `>`)
+	if p.Subtotals != nil && !*p.Subtotals {
 		b.WriteString(`<table:data-pilot-subtotals/>`)
 	}
 	if len(f.Hidden) > 0 {
 		b.WriteString(`<table:data-pilot-members>`)
-		items, keys := distinctItems(cols[f.Field])
-		for x, k := range keys {
-			b.WriteString(`<table:data-pilot-member table:name="` + xmlEscape(pivotKey(items[x])) + `" table:display="` +
+		for x, k := range c.claves {
+			nombre := k
+			if c.nivel != "" {
+				nombre = c.rotulos[x]
+			}
+			b.WriteString(`<table:data-pilot-member table:name="` + xmlEscape(nombre) + `" table:display="` +
 				strconv.FormatBool(!containsStr(f.Hidden, k)) + `"/>`)
 		}
 		b.WriteString(`</table:data-pilot-members>`)
 	}
-	b.WriteString(`</table:data-pilot-level></table:data-pilot-field>`)
+	b.WriteString(f.nivelOds(p.Values, names) + p.disenoOds(orientation) + `</table:data-pilot-level>` + c.gruposOds(names, f.Field < len(names)) + `</table:data-pilot-field>`)
 }

@@ -29,6 +29,7 @@ import (
 // no se borra nada, ni con la supresión, y no por eso se para la baja: queda en el
 // log y en la auditoría de esa organización.
 func TestLoMuertoDeUnaBajaPropia(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	ctx := l.ctx
 	notes := pgtest.New(t, notesdb.Migrations, notesdb.MigrationsDir)

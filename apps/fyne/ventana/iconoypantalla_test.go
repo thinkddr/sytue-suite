@@ -105,8 +105,14 @@ func TestSinIconoQuePintarNoSeInsiste(t *testing.T) {
 //
 // VISTO EN ROJO con `?action=new` en Notepads.
 func TestLasAccionesRapidasLasEntiendeSuApp(t *testing.T) {
+	// Cada app registra los suyos en su `init`, y aquí no hay ninguna.
+	suyo := map[string]func() fs.FS{
+		"mail": catalogos.Mail, "notes": catalogos.Notes, "calendar": catalogos.Calendar, "contacts": catalogos.Contacts,
+		"docs": catalogos.Docs, "sheets": catalogos.Docs, "slides": catalogos.Docs, "photos": catalogos.Photos,
+		"drive": catalogos.Drive, "rooms": catalogos.Rooms, "one": catalogos.Portal,
+	}
 	textos := func(producto string) *i18n.Translator {
-		tr, err := i18n.New("es", append([]fs.FS{i18n.Common()}, catalogos.DeProducto(producto)...)...)
+		tr, err := i18n.New("es", i18n.Common(), suyo[producto]())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -154,4 +160,23 @@ func TestElTamanoDeTextoDelSistema(t *testing.T) {
 			t.Errorf("%s: poner=%v %q; quería %v %q", nombre, poner, valor, c.poner, c.valor)
 		}
 	}
+}
+
+func TestIconoEnPausaNoDespiertaPorIntervalos(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var enviados []float64
+		p := progresos{enviar: func(f float64) error { enviados = append(enviados, f); return nil }}
+		p.poner("archivo", 0.5)
+		time.Sleep(2 * ritmoProgreso)
+		synctest.Wait()
+		if p.pintando {
+			t.Error("el pintor sigue vivo sin cambios")
+		}
+		p.poner("archivo", 0.5)
+		p.poner("archivo", -1)
+		synctest.Wait()
+		if !slices.Equal(enviados, []float64{0.5, -1}) {
+			t.Fatalf("se enviaron %v", enviados)
+		}
+	})
 }

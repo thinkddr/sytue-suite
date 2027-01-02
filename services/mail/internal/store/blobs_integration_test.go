@@ -27,6 +27,7 @@ import (
 // sola organización (blobs.Clave), pero los de antes, con esta clave, siguen
 // compartidos entre varias.
 func TestBlobCompartidoEntreOrganizaciones(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	admin := h.PoolSinRLS(t)
@@ -109,6 +110,7 @@ func TestBlobCompartidoEntreOrganizaciones(t *testing.T) {
 // Una clave PROPIA del tenant (anterior a la deduplicación) compartida por una
 // copia entre buzones: solo sale cuando la última fila que la usa se purga.
 func TestBlobPropioConCopia(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

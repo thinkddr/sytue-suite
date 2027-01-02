@@ -55,7 +55,7 @@ func pantallaDeBanco(b testing.TB, n int) *Pantalla {
 	// Las miniaturas ya pedidas: que no se pidan en cada repintado.
 	for _, el := range e.Elementos {
 		if ConMiniatura(el) {
-			e.Miniaturas[el.ID] = nil
+			e.Miniaturas.Poner(el.ID, nil)
 		}
 	}
 	p.Repintar()

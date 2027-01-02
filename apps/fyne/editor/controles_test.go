@@ -9,11 +9,13 @@ import (
 	"testing"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 )
 
 // cajaDe devuelve el rectángulo de píxeles de dispositivo donde aparece un color.
@@ -104,6 +106,99 @@ func TestLaPaletaEsLaRejillaDeLaWeb(t *testing.T) {
 	if elegido != PaletaContenido[8] || m.Color != PaletaContenido[8] || len(w.Canvas().Overlays().List()) != 0 {
 		t.Errorf("al elegir el azul: elegido %q, actual %q, %d capas abiertas", elegido, m.Color,
 			len(w.Canvas().Overlays().List()))
+	}
+}
+
+// TestElColorLibreSeEscribe: bajo la paleta se escribe cualquier color, con o sin
+// `#`; uno que no lo es se marca y no se elige, y corregirlo quita la marca.
+func TestElColorLibreSeEscribe(t *testing.T) {
+	var elegidos []string
+	m := NuevaMuestraCinta(&Contexto{}, iconos.EdNinguno, "Relleno", "#DC2626", nil, func(c string) { elegidos = append(elegidos, c) })
+	w := test.NewTempWindow(t, container.NewWithoutLayout(m))
+	w.Resize(fyne.NewSize(400, 300))
+	m.Resize(MedidaBotonCinta())
+	campo := func() *ui.Entrada {
+		t.Helper()
+		var hallado *ui.Entrada
+		var andar func(o fyne.CanvasObject)
+		andar = func(o fyne.CanvasObject) {
+			switch x := o.(type) {
+			case *ui.Entrada:
+				hallado = x
+			case *fyne.Container:
+				for _, h := range x.Objects {
+					andar(h)
+				}
+			case fyne.Widget:
+				for _, h := range test.WidgetRenderer(x).Objects() {
+					andar(h)
+				}
+			}
+		}
+		test.Tap(m)
+		andar(w.Canvas().Overlays().Top())
+		if hallado == nil {
+			t.Fatal("no hay dónde escribir el color")
+		}
+		return hallado
+	}
+	e := campo()
+	if e.Texto() != "#DC2626" {
+		t.Errorf("el campo empieza en %q y no en el color actual", e.Texto())
+	}
+	intro := func() { e.TypedKey(&fyne.KeyEvent{Name: fyne.KeyReturn}) }
+	e.PonerTexto("azul")
+	intro()
+	if len(elegidos) != 0 || !e.Invalida {
+		t.Errorf("«azul» no es un color: elegidos %v, marcado %v", elegidos, e.Invalida)
+	}
+	test.Type(e, "x") // sigue sin serlo
+	e.PonerTexto("")
+	test.Type(e, " 0EA5e9")
+	if e.Invalida {
+		t.Error("con un color bien escrito sigue la marca")
+	}
+	intro()
+	if len(elegidos) != 1 || elegidos[0] != "#0EA5E9" || m.Color != "#0EA5E9" || w.Canvas().Overlays().Top() != nil {
+		t.Errorf("elegidos %v, actual %q", elegidos, m.Color)
+	}
+}
+
+// TestElBotonPequenoPuedeLlamarseDeOtraForma: dos «Tinta del tema» seguidos se distinguen por
+// su nombre accesible, que sin poner nada es el texto.
+func TestElBotonPequenoPuedeLlamarseDeOtraForma(t *testing.T) {
+	b := NuevoBotonPequeno("Tinta del tema", nil)
+	if b.AccessibilityLabel() != "Tinta del tema" {
+		t.Errorf("sin nombre propio se llama %q", b.AccessibilityLabel())
+	}
+	if b.Nombre = "Relleno: Tinta del tema"; b.AccessibilityLabel() != b.Nombre {
+		t.Errorf("con nombre propio se llama %q", b.AccessibilityLabel())
+	}
+}
+
+// TestEnvueltaBajaDeLinea: `flex flex-wrap`: baja al no caber, el alto cuenta todas las
+// líneas, y con Centrada cada pieza va a media altura de la suya.
+func TestEnvueltaBajaDeLinea(t *testing.T) {
+	pieza := func(w, h float32) fyne.CanvasObject {
+		r := canvas.NewRectangle(color.Black)
+		r.SetMinSize(fyne.NewSize(w, h))
+		return r
+	}
+	objs := []fyne.CanvasObject{pieza(40, 10), pieza(50, 20), pieza(30, 10), pieza(100, 6)}
+	e := Envuelta{Hueco: 5, Ancho: 100, Centrada: true}
+	if m := e.MinSize(objs); m != fyne.NewSize(100, 20+5+10+5+6) {
+		t.Errorf("mide %v", m)
+	}
+	e.Layout(objs, fyne.NewSize(100, 46))
+	for i, q := range []fyne.Position{{X: 0, Y: 5}, {X: 45, Y: 0}, {X: 0, Y: 25}, {X: 0, Y: 40}} {
+		if objs[i].Position() != q {
+			t.Errorf("la pieza %d está en %v y va en %v", i, objs[i].Position(), q)
+		}
+	}
+	e.Centrada = false
+	e.Layout(objs, fyne.NewSize(100, 46))
+	if objs[0].Position() != (fyne.Position{}) {
+		t.Errorf("sin centrar, la primera está en %v", objs[0].Position())
 	}
 }
 

@@ -6,7 +6,7 @@ package diapos
 import (
 	"math"
 
-	"git.sytue.eu/sytue/one/apps/fyne/editor/figuras"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/figuras"
 )
 
 // El diagrama SmartArt: la geometría y el SVG están en `editor/figuras`, compartidos

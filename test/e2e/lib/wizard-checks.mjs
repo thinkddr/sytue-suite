@@ -2,7 +2,7 @@
 import { expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {
-  COLOR_KEY, FORMA_KEY, STORAGE_KEY,
+  COLOR_KEY, STORAGE_KEY,
 } from '../../../apps/frontend/packages/ui/src/theme/init.ts';
 
 /** Preferencias reales de la suite antes de cargar cualquier isla del fixture. */
@@ -13,9 +13,8 @@ export async function prepareFixtureTheme(context, mode) {
       if (!['http:', 'https:'].includes(location.protocol)) return;
       localStorage.setItem(keys.mode, mode);
       localStorage.setItem(keys.color, 'app');
-      localStorage.setItem(keys.forma, 'marco');
     },
-    { mode, keys: { mode: STORAGE_KEY, color: COLOR_KEY, forma: FORMA_KEY } },
+    { mode, keys: { mode: STORAGE_KEY, color: COLOR_KEY } },
   );
 }
 
@@ -24,31 +23,43 @@ export async function assertFixtureTheme(page, mode) {
   const html = page.locator('html');
   await expect(html).toHaveAttribute('data-theme', mode);
   await expect(html).toHaveAttribute('data-color', 'app');
-  // Marco se representa sin atributo, según applyThemeForma del design system.
-  await expect.poll(() => html.getAttribute('data-forma')).toBeNull();
 }
 
 /** Astro dev may replace an optimized dependency during the first hydration. */
 export async function openWizardFixture(page, url, readySelector = 'main') {
   let outdatedDependency = false;
+  let reloadedDuringHydration = false;
+  let waiting = false;
   const observe = (response) => {
     if (response.status() === 504 && response.statusText() === 'Outdated Optimize Dep')
       outdatedDependency = true;
   };
+  const observeNavigation = (frame) => {
+    if (!waiting) return;
+    if (typeof page.mainFrame !== 'function' || frame === page.mainFrame())
+      reloadedDuringHydration = true;
+  };
   page.on('response', observe);
+  page.on('framenavigated', observeNavigation);
   try {
     for (let attempt = 0; ; attempt++) {
       outdatedDependency = false;
+      reloadedDuringHydration = false;
+      waiting = false;
       await page.goto(url, { timeout: 180000 });
+      waiting = true;
       try {
         await page.locator(readySelector).waitFor({ state: 'visible', timeout: 60000 });
         return;
       } catch (failure) {
-        if (!outdatedDependency || attempt >= 2) throw failure;
+        if ((!outdatedDependency && !reloadedDuringHydration) || attempt >= 2) throw failure;
+      } finally {
+        waiting = false;
       }
     }
   } finally {
     page.off('response', observe);
+    page.off('framenavigated', observeNavigation);
   }
 }
 
@@ -113,4 +124,22 @@ export async function assertWizardAccessibility({ page }, selector = '[role="dia
  */
 export function errorDelDialogo(dialog) {
   return dialog.getByRole('alert').and(dialog.locator(':not([aria-live])'));
+}
+
+// Teams aparece tanto en chats como en reuniones. Localiza el servicio
+// dentro de su sección y deja al escenario comprobar si se puede abrir.
+export async function connectedApp(page, group, service) {
+  const title = { name: 'Connected apps', exact: true };
+  const entry = page.getByRole('button', title);
+  await entry.waitFor({ timeout: 60000 });
+  await entry.click();
+  const dialog = page.getByRole('dialog', title);
+  const section = dialog.locator('section').filter({
+    has: page.getByRole('heading', { name: group, exact: true }),
+  });
+  const button = section.getByRole('button').filter({
+    has: page.getByText(service, { exact: true }),
+  });
+  await expect(button).toBeVisible();
+  return { dialog, button };
 }

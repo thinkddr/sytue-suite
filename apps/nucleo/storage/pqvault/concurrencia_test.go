@@ -16,6 +16,7 @@ import (
 // detector de carreras, nada de lo que guarda la bóveda en memoria puede tocarse sin su
 // cerrojo: en una app, eso es `fatal error: concurrent map writes`, que no se recupera.
 func TestLaBovedaAguantaLecturasYEscriturasALaVez(t *testing.T) {
+	t.Parallel()
 	_, cfg := newFake(t, testScope)
 	vault, err := Open(t.Context(), withKey(cfg, unlockKey(1)))
 	if err != nil {

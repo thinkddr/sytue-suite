@@ -85,6 +85,7 @@ func leida(t *testing.T, g *Galeria) Indice {
 // Tirar una foto la quita de la galería y de su álbum en el acto, en este dispositivo y
 // en otro; restaurarla desde Drive la devuelve con su fecha, su favorita y su álbum.
 func TestTirarYRestaurarDesdeDrive(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, g, fotos, album := galeriaConDosFotos(t)
 	if _, err := g.Actualizar(ctx, fotos[0], func(e *Entrada) { e.Favorita = true }); err != nil {
@@ -124,6 +125,7 @@ func TestTirarYRestaurarDesdeDrive(t *testing.T) {
 }
 
 func TestRenombrarYBorrarUnAlbum(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, g, fotos, album := galeriaConDosFotos(t)
 	nuevo, err := g.RenombrarAlbum(ctx, album.ID, "  Playa ")
@@ -187,6 +189,7 @@ func (a lento) CreateFolder(ctx context.Context, padre, nombre string) (api.Fold
 // estrenar crea sus carpetas una vez, y se leen todas. VISTO EN ROJO sin `buscando`: cada
 // escritura creaba la suya y de cuatro favoritas se leía una.
 func TestVariasALaVezEstrenanUnaSolaGaleria(t *testing.T) {
+	t.Parallel()
 	a := lento{nuevoAlmacen()}
 	g := Nueva(a, nil)
 	var espera sync.WaitGroup

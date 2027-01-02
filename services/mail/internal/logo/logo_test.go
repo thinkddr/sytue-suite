@@ -255,3 +255,132 @@ func TestCacheUnaBusquedaPorDominio(t *testing.T) {
 		}
 	})
 }
+
+func TestBuscarUsaWwwYManifestYMetadatos(t *testing.T) {
+	// 1) Apex falla (p. ej. solo responde www.) y la portada declara un Web App Manifest
+	// con iconos PNG de 192 px mientras el favicon en HTML es SVG.
+	traer := func(_ context.Context, u string, _ int64) (Respuesta, error) {
+		switch u {
+		case "https://www.banco.es/":
+			return Respuesta{
+				Cuerpo: []byte(`<head>
+					<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+					<link rel="manifest" href="/site.webmanifest">
+				</head>`),
+				Tipo: "text/html",
+				URL:  u,
+			}, nil
+		case "https://www.banco.es/site.webmanifest":
+			return Respuesta{
+				Cuerpo: []byte(`{"icons":[
+					{"src":"/mono.png","sizes":"192x192","purpose":"monochrome"},
+					{"src":"/icon-512.png","sizes":"512x512","type":"image/png"},
+					{"src":"/icon-192.png","sizes":"192x192","type":"image/png"}
+				]}`),
+				Tipo: "application/manifest+json",
+				URL:  u,
+			}, nil
+		case "https://www.banco.es/icon-192.png":
+			return Respuesta{Cuerpo: pngDe(t, 192), Tipo: "image/png", URL: u}, nil
+		}
+		return Respuesta{}, errors.New("404")
+	}
+	out, err := Buscar(context.Background(), "banco.es", traer)
+	if err != nil {
+		t.Fatalf("Buscar con www + manifest falló: %v", err)
+	}
+	if l := lado(t, out); l != LadoMaximo {
+		t.Fatalf("lado %d, quiero %d", l, LadoMaximo)
+	}
+
+	// 2) `<link rel="fluid-icon">` y `<meta name="msapplication-TileImage">` se reconocen.
+	got := Declarados(`<head>
+		<meta name="msapplication-TileImage" content="/tile-144.png">
+		<link rel="fluid-icon" href="/fluid.png">
+	</head>`, "https://empresa.es/")
+	want := []string{"https://empresa.es/tile-144.png", "https://empresa.es/fluid.png"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("Declarados fluid/tile = %q, quiero %q", got, want)
+	}
+
+	// 3) Direcciones entre ángulos siguen extrayendo el dominio de la empresa.
+	if d := DeCorreo(" <facturas@mail.mercadona.es> "); d != "mercadona.es" {
+		t.Fatalf("DeCorreo con ángulos = %q, quiero mercadona.es", d)
+	}
+}
+
+func icoConDIB(t *testing.T, dib []byte) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	b.Write([]byte{0, 0, 1, 0, 1, 0})
+	e := make([]byte, 16)
+	binary.LittleEndian.PutUint32(e[8:], uint32(len(dib)))
+	binary.LittleEndian.PutUint32(e[12:], 6+16)
+	b.Write(e)
+	b.Write(dib)
+	return b.Bytes()
+}
+
+func TestNormalizarDecodificaIco24Y8BitsConMascara(t *testing.T) {
+	// ICO de 32×32 a 24 bits (BGR) con esquina superior izquierda transparente en máscara AND.
+	const w, h = 32, 32
+	xorStride := ((w*24 + 31) / 32) * 4
+	andStride := ((w + 31) / 32) * 4
+	dib24 := make([]byte, 40+xorStride*h+andStride*h)
+	binary.LittleEndian.PutUint32(dib24[0:], 40)
+	binary.LittleEndian.PutUint32(dib24[4:], w)
+	binary.LittleEndian.PutUint32(dib24[8:], 2*h)
+	binary.LittleEndian.PutUint16(dib24[12:], 1)
+	binary.LittleEndian.PutUint16(dib24[14:], 24)
+	for y := range h {
+		fila := dib24[40+y*xorStride:]
+		for x := range w {
+			copy(fila[x*3:], []byte{0x11, 0x22, 0x33}) // BGR
+		}
+	}
+	// Fila superior (y=0 en imagen → fila h-1 en bottom-up): bit 0 transparente.
+	dib24[40+xorStride*h+(h-1)*andStride] = 0x80
+	out, err := Normalizar(icoConDIB(t, dib24))
+	if err != nil {
+		t.Fatalf("ICO 24 bits falló: %v", err)
+	}
+	img, err := png.Decode(bytes.NewReader(out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := color.NRGBAModel.Convert(img.At(0, 0)).(color.NRGBA); c.A != 0 {
+		t.Fatalf("píxel enmascarado 24 bits debía ser transparente: %+v", c)
+	}
+	if c := color.NRGBAModel.Convert(img.At(1, 0)).(color.NRGBA); c != (color.NRGBA{R: 0x33, G: 0x22, B: 0x11, A: 0xff}) {
+		t.Fatalf("color 24 bits inesperado: %+v", c)
+	}
+
+	// ICO de 32×32 a 8 bits con paleta de 2 colores.
+	xor8Stride := ((w*8 + 31) / 32) * 4
+	dib8 := make([]byte, 40+2*4+xor8Stride*h+andStride*h)
+	binary.LittleEndian.PutUint32(dib8[0:], 40)
+	binary.LittleEndian.PutUint32(dib8[4:], w)
+	binary.LittleEndian.PutUint32(dib8[8:], 2*h)
+	binary.LittleEndian.PutUint16(dib8[12:], 1)
+	binary.LittleEndian.PutUint16(dib8[14:], 8)
+	binary.LittleEndian.PutUint32(dib8[32:], 2) // 2 colores en paleta
+	copy(dib8[40:], []byte{0x44, 0x55, 0x66, 0})
+	copy(dib8[44:], []byte{0xaa, 0xbb, 0xcc, 0})
+	for y := range h {
+		fila := dib8[48+y*xor8Stride:]
+		for x := range w {
+			fila[x] = 1
+		}
+	}
+	out8, err := Normalizar(icoConDIB(t, dib8))
+	if err != nil {
+		t.Fatalf("ICO 8 bits falló: %v", err)
+	}
+	img8, err := png.Decode(bytes.NewReader(out8))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := color.NRGBAModel.Convert(img8.At(5, 5)).(color.NRGBA); c != (color.NRGBA{R: 0xcc, G: 0xbb, B: 0xaa, A: 0xff}) {
+		t.Fatalf("color 8 bits inesperado: %+v", c)
+	}
+}

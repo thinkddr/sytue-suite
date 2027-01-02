@@ -16,6 +16,12 @@ import type { FuentePdf } from './fuente';
 
 type Rect = [number, number, number, number];
 
+/** Un paso del trazado de una forma, en puntos de la página (`SegmentoDeTrazado` del motor). */
+export interface SegmentoDeTrazado {
+  op: 'm' | 'l' | 'c' | 'h';
+  puntos?: [number, number][];
+}
+
 /** Una imagen o una forma de una página (`ObjetoDePagina` del motor). */
 export interface ObjetoDePagina extends DePagina {
   /** Un trazado que se rellena o se traza, o un degradado; una imagen no lo lleva. */
@@ -31,6 +37,8 @@ export interface ObjetoDePagina extends DePagina {
   repetida?: boolean;
   /** No se puede sacar de donde está: ni moverlo ni ponerlo delante o detrás. */
   fija?: boolean;
+  /** Fija por estar recortada con letras: admite estrechar el recorte y cambiar la opacidad. */
+  recortada_con_texto?: boolean;
   /** `#rrggbb`, o `motivo` si se pinta con un dibujo o un degradado. Sin él, no lleva. */
   relleno?: string;
   trazo?: string;
@@ -40,6 +48,8 @@ export interface ObjetoDePagina extends DePagina {
   opacidad?: number;
   /** La caja que tendría sin los recortes que le tapan una parte; sin ella, se ve entero. */
   entera?: Rect;
+  /** Los pasos del trazado de una forma editable (hasta 200), en puntos de la página. */
+  trazado?: SegmentoDeTrazado[];
 }
 
 /** Lo que se les hace a los elegidos (`CambioDeObjeto` del motor). */
@@ -63,6 +73,8 @@ export interface CambioDeObjeto {
   recorte?: Rect;
   /** Sin los recortes que les tapan una parte. */
   sin_recorte?: boolean;
+  /** Trazado sustituido de una forma editable, en puntos de la página. */
+  trazado?: SegmentoDeTrazado[];
 }
 
 export interface Objetos {
@@ -308,7 +320,7 @@ export function useObjetos(p: {
             pagina: elegidos.pagina,
             ids: elegidos.ids,
             ...cambio,
-            ...(enTodas ? { en_todas: true } : {}),
+            ...(enTodas && !cambio.trazado ? { en_todas: true } : {}),
           },
         },
         t(

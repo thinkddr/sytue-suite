@@ -31,6 +31,7 @@ const (
 	CmdQuitarEstil   editor.Comando = "clearstyle" // el formato visual fuera
 	CmdCombinar      editor.Comando = "merge"      // "center" (o vacío), "merge", "unmerge" o "content"
 	CmdFijar         editor.Comando = "freeze"     // "cols,filas"; "0,0" descongela
+	CmdDividir       editor.Comando = "split"      // sin valor conmuta; JSON {x|y: px} mueve un corte
 	CmdCopiar        editor.Comando = "copy"       // "cut" corta
 	CmdPegar         editor.Comando = "paste"      // "values" pega solo valores
 	CmdOrdenar       editor.Comando = "sort"       // "asc" o "desc"
@@ -100,10 +101,10 @@ func (c *Lienzo) Mandar(cmd editor.Comando, valor string) {
 func (c *Lienzo) mandarFormato(cmd editor.Comando, valor string, c1, f1, c2, f2 int) bool {
 	r, l := c.Rejilla, c.Libro
 	switch cmd {
-	case editor.Negrita:
-		l.NegritaOCursiva(true, r.sel.C, r.sel.F, c1, f1, c2, f2)
-	case editor.Cursiva:
-		l.NegritaOCursiva(false, r.sel.C, r.sel.F, c1, f1, c2, f2)
+	case editor.Negrita, editor.Cursiva:
+		if !r.mandarTrozo(cmd == editor.Negrita, cmd == editor.Cursiva, nil) {
+			l.NegritaOCursiva(cmd == editor.Negrita, r.sel.C, r.sel.F, c1, f1, c2, f2)
+		}
 	case CmdAlinear:
 		l.Alinear(valor, c1, f1, c2, f2)
 	case editor.AlinearIzq, editor.AlinearCen, editor.AlinearDer:
@@ -121,18 +122,14 @@ func (c *Lienzo) mandarFormato(cmd editor.Comando, valor string, c1, f1, c2, f2 
 		if !ok {
 			return false
 		}
-		l.CambiarEstilo(p, c1, f1, c2, f2)
+		if !r.mandarTrozo(false, false, p) {
+			l.CambiarEstilo(p, c1, f1, c2, f2)
+		}
 		if strings.Contains(valor, `"rot"`) || strings.Contains(valor, `"wrap"`) || strings.Contains(valor, `"size"`) {
 			l.crecerPorTexto(c1, f1, c2, f2)
 		}
-	case editor.Subrayado, editor.Tachado:
-		// Los de la cinta genérica: conmutan según la celda ancla, como los de InicioSheets.
-		e := l.Estilo(r.sel.C, r.sel.F)
-		if cmd == editor.Subrayado {
-			l.CambiarEstilo(conSubraya(!e.Subraya), c1, f1, c2, f2)
-		} else {
-			l.CambiarEstilo(conTacha(!e.Tacha), c1, f1, c2, f2)
-		}
+	case editor.Subrayado, editor.Tachado, editor.Superindice, editor.Subindice:
+		c.conmutarFormatoCinta(cmd, c1, f1, c2, f2)
 	case CmdBordes:
 		l.PonerBordes(valor, c1, f1, c2, f2)
 	case CmdQuitarEstil, editor.SinFormato:
@@ -142,10 +139,28 @@ func (c *Lienzo) mandarFormato(cmd editor.Comando, valor string, c1, f1, c2, f2 
 	case CmdFijar:
 		cols, filas, _ := strings.Cut(valor, ",")
 		l.Fijar(enteroJS(cols), enteroJS(filas))
+	case CmdDividir:
+		return c.dividir(valor)
 	default:
 		return false // un comando que este lienzo no conoce: el contrato es ignorarlo
 	}
 	return true
+}
+
+// conmutarFormatoCinta conmuta subrayado, tachado, superíndice o subíndice según la celda ancla.
+func (c *Lienzo) conmutarFormatoCinta(cmd editor.Comando, c1, f1, c2, f2 int) {
+	e := c.Libro.Estilo(c.Rejilla.sel.C, c.Rejilla.sel.F)
+	switch cmd {
+	case editor.Subrayado:
+		c.Libro.CambiarEstilo(conSubraya(!e.Subraya), c1, f1, c2, f2)
+	case editor.Tachado:
+		c.Libro.CambiarEstilo(conTacha(!e.Tacha), c1, f1, c2, f2)
+	case editor.Superindice:
+		c.Libro.CambiarEstilo(conSuperindice(!e.Superindice), c1, f1, c2, f2)
+	case editor.Subindice:
+		c.Libro.CambiarEstilo(conSubindice(!e.Subindice), c1, f1, c2, f2)
+	default:
+	}
 }
 
 // combinar es `merge`: `center` (el botón, y lo que reciben sin valor los scripts y las
@@ -161,7 +176,7 @@ func (c *Lienzo) combinar(valor string, c1, f1, c2, f2 int) bool {
 		if !l.CombinarContenido(c1, f1, c2, f2) {
 			return false
 		}
-		r.sel, r.ext = Celda{C: c1, F: f1}, nil
+		r.sel, r.ext, r.rangoSel = Celda{C: c1, F: f1}, nil, nil
 		return true
 	}
 	centrar := valor != "merge"
@@ -261,7 +276,7 @@ func (c *Lienzo) mandarDatos(cmd editor.Comando, valor string, c1, f1, c2, f2 in
 		if n == 0 {
 			return true
 		}
-		r.sel, r.ext = Celda{C: c1, F: f1}, &Celda{C: c2, F: f2 - n}
+		r.sel, r.ext, r.rangoSel = Celda{C: c1, F: f1}, &Celda{C: c2, F: f2 - n}, nil
 		if c.AlAviso != nil {
 			c.AlAviso(ui.AvisoInfo, c.t("sheet.msg.dupesRemoved", nil), c.t("sheet.msg.dupesRemoved.detail", i18n.Vars{"count": n}))
 		}
@@ -270,7 +285,7 @@ func (c *Lienzo) mandarDatos(cmd editor.Comando, valor string, c1, f1, c2, f2 in
 	case CmdInsFila, CmdInsCol, CmdBorrarFilas, CmdBorrarCols:
 		c2, f2 = r.hastaElFin(c1, f1, c2, f2)
 		l.Estructura(string(cmd), valor, c1, f1, c2, f2)
-		r.ext = nil
+		r.ext, r.rangoSel = nil, nil
 	case CmdAutofiltro:
 		return l.AlternarAutofiltro(c1, f1, c2, f2)
 	case CmdFiltrar:
@@ -375,6 +390,27 @@ func (c *Lienzo) trasCambio() {
 	c.avisar()
 }
 
+// campoDeEstilo copia, por su nombre en la web, un campo de un estilo crudo a otro.
+var campoDeEstilo = map[string]func(c, p *estiloCrudo){
+	"font":   func(c, p *estiloCrudo) { c.Fuente = p.Fuente },
+	"size":   func(c, p *estiloCrudo) { c.Tam = p.Tam },
+	"color":  func(c, p *estiloCrudo) { c.Tinta = p.Tinta },
+	"fill":   func(c, p *estiloCrudo) { c.Relleno = p.Relleno },
+	"u":      func(c, p *estiloCrudo) { c.Subraya = p.Subraya },
+	"ul":     func(c, p *estiloCrudo) { c.Raya = p.Raya },
+	"s":      func(c, p *estiloCrudo) { c.Tacha = p.Tacha },
+	"sup":    func(c, p *estiloCrudo) { c.Superindice = p.Superindice },
+	"sub":    func(c, p *estiloCrudo) { c.Subindice = p.Subindice },
+	"valign": func(c, p *estiloCrudo) { c.Vertical = p.Vertical },
+	"wrap":   func(c, p *estiloCrudo) { c.Ajustar = p.Ajustar },
+	"rot":    func(c, p *estiloCrudo) { c.Giro = p.Giro },
+	"indent": func(c, p *estiloCrudo) { c.Sangria = p.Sangria },
+	"shrink": func(c, p *estiloCrudo) { c.Reducir = p.Reducir },
+	"border": func(c, p *estiloCrudo) { c.Bordes = p.Bordes },
+	"locked": func(c, p *estiloCrudo) { c.Bloq = p.Bloq },
+	"hidden": func(c, p *estiloCrudo) { c.Oculta = p.Oculta },
+}
+
 // parcheJSON lee el valor del comando `style`: cada clave presente sustituye a la del
 // estilo, y `null` la quita (`mergeCellStyle`).
 func parcheJSON(valor string) (Parche, bool) {
@@ -388,35 +424,8 @@ func parcheJSON(valor string) (Parche, bool) {
 	}
 	return func(c *estiloCrudo) {
 		for k := range m {
-			switch k {
-			case "font":
-				c.Fuente = p.Fuente
-			case "size":
-				c.Tam = p.Tam
-			case "color":
-				c.Tinta = p.Tinta
-			case "fill":
-				c.Relleno = p.Relleno
-			case "u":
-				c.Subraya = p.Subraya
-			case "s":
-				c.Tacha = p.Tacha
-			case "valign":
-				c.Vertical = p.Vertical
-			case "wrap":
-				c.Ajustar = p.Ajustar
-			case "rot":
-				c.Giro = p.Giro
-			case "indent":
-				c.Sangria = p.Sangria
-			case "shrink":
-				c.Reducir = p.Reducir
-			case "border":
-				c.Bordes = p.Bordes
-			case "locked":
-				c.Bloq = p.Bloq
-			case "hidden":
-				c.Oculta = p.Oculta
+			if copiar := campoDeEstilo[k]; copiar != nil {
+				copiar(c, &p)
 			}
 		}
 	}, true
@@ -479,6 +488,10 @@ func (c *Lienzo) Formato() editor.Formato {
 		Fuente: e.Fuente, Tamano: tam, ColorTexto: e.Tinta, ColorFondo: e.Relleno,
 		AlineacionVertical: e.Vertical, AjustarTexto: e.Ajustar,
 		PuedeDeshacer: c.Libro.PuedeDeshacer(), PuedeRehacer: c.Libro.PuedeRehacer(),
+	}
+	if t := c.Rejilla.trozoVivo(); t != nil { // lo que se va a cambiar es el trozo elegido
+		x := c.Libro.letraDelTrozo(t)
+		f.Negrita, f.Cursiva, f.Subrayado, f.Tachado = x.Negrita, x.Cursiva, x.Subraya, x.Tacha
 	}
 	switch a {
 	case "center":

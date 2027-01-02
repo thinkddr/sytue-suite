@@ -29,6 +29,7 @@ import (
 // nada de nadie. Una retención de toda la organización alcanza a las dos. La del
 // destino no cuenta: allí no se purga nada.
 func TestLaFusionNoBorraLoMuertoRetenido(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, notesdb.Migrations, notesdb.MigrationsDir)
 	ctx := t.Context()
 	admin := h.PoolSinRLS(t)

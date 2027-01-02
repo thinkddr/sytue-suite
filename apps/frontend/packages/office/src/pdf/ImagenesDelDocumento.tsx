@@ -11,7 +11,8 @@ import { Button, Icon, Modal } from '@sytue/ui';
 import { zipAlmacenado } from '@sytue/ui/browser/zip';
 import type { DocsT } from '../i18n';
 import type { FuentePdf } from './fuente';
-import { descargarBlob, nombreDePagina } from './imagenes';
+import { descargarBlob } from '../lib/blob';
+import { nombreDePagina } from './imagenes';
 import { imagenesDelSvg, type ImagenDePagina } from './visor';
 
 /** Las páginas que se miran y las imágenes que se enseñan: todas a la vez en memoria. */

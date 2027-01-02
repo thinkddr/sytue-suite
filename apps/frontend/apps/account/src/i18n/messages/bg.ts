@@ -331,7 +331,7 @@ export const bg: AppCatalog<typeof en> = {
   'activity.kind.signin_locked': 'Влизането е блокирано след неуспешни опити',
   'activity.kind.password_changed': 'Паролата е сменена',
   'activity.kind.mfa_enabled': 'Двустъпковата проверка е включена',
-  'activity.kind.mfa_disabled': 'Двустъпковата проверка е изключена',
+  'activity.kind.mfa_disabled': 'Приложението за удостоверяване е премахнато',
   'activity.kind.recovery_codes': 'Нови кодове за възстановяване',
   'activity.kind.passkey_added': 'Добавен ключ за достъп',
   'activity.kind.passkey_removed': 'Премахнат ключ за достъп',

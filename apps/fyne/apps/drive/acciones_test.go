@@ -235,8 +235,10 @@ func TestTirarALaPapeleraSeDeshace(t *testing.T) {
 	}
 }
 
-// TestLaDescargaNoDiceSubiendo: la franja de una descarga lleva el nombre, no «Subiendo
-// 1/1», y la descarga no cuenta como subida.
+// TestLaDescargaNoDiceSubiendo: la franja de una descarga dice «Descargando {nombre}», no
+// «Subiendo 1/1», y la descarga no cuenta como subida.
+//
+// VISTO EN ROJO (2026-12-28): con el nombre a secas, que es lo que enseñaba.
 func TestLaDescargaNoDiceSubiendo(t *testing.T) {
 	tr := traductor(t)
 	e := NuevoExplorador(tr)
@@ -246,7 +248,7 @@ func TestLaDescargaNoDiceSubiendo(t *testing.T) {
 	e.Subida.Empezar(0, "informe.pdf")
 	obj := e.Objeto(tema.Claro)
 	obj.Resize(fyne.NewSize(1020, 744))
-	if !contieneTexto(obj, "informe.pdf") {
+	if !contieneTexto(obj, "Descargando informe.pdf") {
 		t.Error("la franja de la descarga no dice qué se baja")
 	}
 	if e.Subiendo() {
@@ -346,40 +348,29 @@ func TestCopiarEnlaceDejaElEnlaceDeSiempre(t *testing.T) {
 	}
 }
 
-// TestElMenuDeRecientesTraeCopiarEnlace: el «⋯» de «Recientes» y «Destacados» es el
-// `ActionsMenu` de la web con descargar y compartir, y como allí trae «Copiar enlace»
-// —también sin red, y no para un fichero sin id—.
+// TestElMenuDeRecientesEsElDeMiUnidad: el «⋯» de «Recientes» y «Favoritos» es el entero, con
+// «Mostrar en su carpeta» detrás de descargar. Tenía cuatro entradas: renombrar, mover o
+// tirar lo que se acababa de encontrar obligaba a ir a buscarlo a su carpeta.
 //
-// VISTO EN ROJO (2026-11-06): con `menuPlano` como estaba (solo descargar y compartir),
-// los tres primeros casos salen sin «Copiar enlace».
-func TestElMenuDeRecientesTraeCopiarEnlace(t *testing.T) {
+// VISTO EN ROJO (27-12-2026) sin `conUbicacion` en `AccionesDe`: falta «Mostrar en su carpeta».
+func TestElMenuDeRecientesEsElDeMiUnidad(t *testing.T) {
 	p := NuevaPantalla(traductor(t), nil, nil, nil)
-	k := func(claves ...string) []string {
-		out := make([]string, 0, len(claves))
-		for _, c := range claves {
-			out = append(out, p.tr.T(c, nil))
-		}
-		return out
-	}
-	casos := []struct {
-		que    string
-		el     Elemento
-		sinRed bool
-		quiero []string
-	}{
-		// «Mostrar en su carpeta» detrás de descargar, como en la web (DRIVE-01).
-		{"un fichero", Elemento{ID: "f1", Nombre: "acta.odt"}, false, k("action.download", "action.showInFolder", "action.shareLink", "action.copyLink")},
-		{"una carpeta", Elemento{ID: "c1", Nombre: "C", Carpeta: true}, false, k("action.showInFolder", "action.shareLink", "action.copyLink")},
-		{"una carpeta sin red", Elemento{ID: "c1", Nombre: "C", Carpeta: true}, true, k("action.copyLink")},
-		{"un fichero sin id", Elemento{Nombre: "suelto.txt"}, false, k("action.download", "action.shareLink")},
-	}
-	for _, c := range casos {
-		got := []string{}
-		for _, a := range p.accionesPlano(c.el, c.sinRed) {
-			got = append(got, a.texto)
-		}
-		if !slices.Equal(got, c.quiero) {
-			t.Errorf("%s: el menú es %q y en la web %q", c.que, got, c.quiero)
+	mostrar := p.tr.T("action.showInFolder", nil)
+	for _, el := range []Elemento{
+		{ID: "f1", Nombre: "acta.odt"}, {ID: "c1", Nombre: "C", Carpeta: true}, {Nombre: "suelto.txt"},
+	} {
+		for _, sinRed := range []bool{false, true} {
+			p.entrarEn(MiUnidad)
+			quiero := textos(p.AccionesDe(el, sinRed, false))
+			if p.ubicable(el, sinRed) {
+				quiero = slices.Insert(quiero, 1, mostrar)
+			}
+			for _, s := range []Seccion{Recientes, Favoritos} {
+				p.entrarEn(s)
+				if got := textos(p.AccionesDe(el, sinRed, false)); !slices.Equal(got, quiero) {
+					t.Errorf("%s en la sección %d (sin red: %v):\n got %q\nwant %q", el.Nombre, s, sinRed, got, quiero)
+				}
+			}
 		}
 	}
 }

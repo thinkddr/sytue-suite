@@ -34,6 +34,7 @@ func (l *liveServer) mkUnverified(t *testing.T, email string) domain.User {
 }
 
 func TestEmailVerification_SendVerifyFlow(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	mc := &captureMailer{}
 	l.srv.mailer = mc
@@ -86,6 +87,7 @@ func TestEmailVerification_SendVerifyFlow(t *testing.T) {
 }
 
 func TestEmailVerification_AlreadyVerifiedNoOp(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	mc := &captureMailer{}
 	l.srv.mailer = mc
@@ -102,6 +104,7 @@ func TestEmailVerification_AlreadyVerifiedNoOp(t *testing.T) {
 }
 
 func TestEmailVerification_ExpiredRejected(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	u := l.mkUnverified(t, "late@id.test")
 	// Token FIRMADO válido (clave del servidor) pero fila caducada.
@@ -123,6 +126,7 @@ func TestEmailVerification_ExpiredRejected(t *testing.T) {
 }
 
 func TestEmailVerification_ResendRateLimited(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	l.srv.mailer = &captureMailer{}
 	u := l.mkUnverified(t, "spam@id.test")

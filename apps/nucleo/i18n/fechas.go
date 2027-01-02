@@ -5,7 +5,6 @@ package i18n
 
 import (
 	_ "embed"
-	"encoding/json"
 	"math"
 	"slices"
 	"strconv"
@@ -42,6 +41,14 @@ type patronRango struct {
 	Meses  []string     `json:"meses"`
 }
 
+// formatoPropio es un patrón con los meses y los días de la semana, de lunes a domingo, tal
+// y como salen EN él; vacíos si no los lleva.
+type formatoPropio struct {
+	Partes []parteFecha `json:"partes"`
+	Meses  []string     `json:"meses"`
+	Dias   [7]string    `json:"dias"`
+}
+
 type formatoFecha struct {
 	Fecha []parteFecha `json:"fecha"`
 	Hora  []parteFecha `json:"hora"`
@@ -70,6 +77,9 @@ type formatoFecha struct {
 	DiaMes      []parteFecha `json:"dia_mes"`
 	MesesDiaMes []string     `json:"meses_dia_mes"`
 	DiasLargos  [7]string    `json:"dias_largos"`
+	// Propios son los formatos con su patrón, sus meses y sus días en un solo sitio (ver
+	// PROPIOS en gen-i18n.ts): los de Sytue Mail.
+	Propios map[string]formatoPropio `json:"propios"`
 	// FechaDia2 es el patrón de `{ day: '2-digit', month: 'short', year: 'numeric' }`
 	// y MesesDia2 sus meses. Tiene vector propio y no se deriva de Fecha rellenando el
 	// día porque en alemán y en letón el patrón entero es otro (medido, ver
@@ -116,28 +126,22 @@ type formatoRelativo struct {
 	Auto   map[string]string `json:"auto"`
 }
 
-var fechas = func() map[Locale]formatoFecha {
-	var m map[Locale]formatoFecha
-	if err := json.Unmarshal(fechasJSON, &m); err != nil {
-		panic("i18n: fechas.json: " + err.Error())
-	}
-	return m
-}()
+var fechas = porIdioma[formatoFecha]{fichero: "fechas.json", crudo: fechasJSON}
 
 // FormatDate es `toLocaleDateString(tag, { dateStyle: 'medium' })`: «20 sept 2026»,
 // «20.09.2026», «2026. szept. 20.». La zona horaria es la de `t`: la pone quien llama.
-func FormatDate(l Locale, t time.Time) string { return componer(fechas[l].Fecha, fechas[l], t) }
+func FormatDate(l Locale, t time.Time) string { return componer(fechas.de(l).Fecha, fechas.de(l), t) }
 
 // FormatTime es `toLocaleTimeString(tag, { timeStyle: 'short' })`. Casi todos los
 // idiomas de la suite van a 24 horas y cambian el separador y el cero de la hora; el
 // griego va a 12, con «πμ» y «μμ». Lo dice el patrón de cada uno, no una lista aquí.
-func FormatTime(l Locale, t time.Time) string { return componer(fechas[l].Hora, fechas[l], t) }
+func FormatTime(l Locale, t time.Time) string { return componer(fechas.de(l).Hora, fechas.de(l), t) }
 
 // FormatTimeDigits es `{ hour: '2-digit', minute: '2-digit' }`: «09:07», «09:07 πμ». Es
 // `timeLabel` de Sytue Calendar —las horas de la rejilla, de la agenda y de la vista
 // rápida—, que NO es la hora corta: en español `timeStyle: 'short'` da «9:07».
 func FormatTimeDigits(l Locale, t time.Time) string {
-	return componer(fechas[l].HoraDos, fechas[l], t)
+	return componer(fechas.de(l).HoraDos, fechas.de(l), t)
 }
 
 // FormatDateTime es fecha y hora juntas, como `formatDateTime` de format.ts.
@@ -147,7 +151,7 @@ func FormatDateTime(l Locale, t time.Time) string { return FormatDate(l, t) + ",
 // «septiembre de 2026», «September 2026», «2026. szeptember». Es el título de un mes; la
 // mayúscula inicial que le pone la web la pone quien lo pinta.
 func FormatMonthYear(l Locale, t time.Time) string {
-	f := fechas[l]
+	f := fechas.de(l)
 	f.Meses = f.MesesLargos
 	return componer(f.MesAno, f, t)
 }
@@ -156,7 +160,7 @@ func FormatMonthYear(l Locale, t time.Time) string {
 // «sept 2026», «Sep 2026», «2026. szept.». Es el mes agrupado de un informe de Sytue AI
 // (`valor` de SytueIA.tsx).
 func FormatMonthShortYear(l Locale, t time.Time) string {
-	f := fechas[l]
+	f := fechas.de(l)
 	f.Meses = f.MesesCortoAno
 	return componer(f.MesCortoAno, f, t)
 }
@@ -176,7 +180,7 @@ func FormatMonthShortYear(l Locale, t time.Time) string {
 // «11.09» de Intl. Corregirlo pide una segunda tabla por idioma, que es justo lo que
 // fechas.json existe para no tener; un punto en el renglón gris de una fila no lo paga.
 func FormatDayMonth(l Locale, t time.Time) string {
-	f := fechas[l]
+	f := fechas.de(l)
 	return strings.TrimSpace(componer(sinAno(f.Fecha), f, t))
 }
 
@@ -197,8 +201,19 @@ func sinAno(patron []parteFecha) []parteFecha {
 	return slices.Delete(slices.Clone(patron), desde, hasta)
 }
 
+// StartOfDay es cuando empieza ese día en `zona`: las 00:00 o, donde la hora cambia a
+// medianoche (Chile, Cuba, Egipto, Líbano), la 01:00. `time.Date` ahí puede dar las 23:00 del
+// día ANTERIOR, y con ellas la fecha de la víspera.
+func StartOfDay(ano int, mes time.Month, dia int, zona *time.Location) time.Time {
+	t := time.Date(ano, mes, dia, 0, 0, 0, 0, zona)
+	if t.Day() != time.Date(ano, mes, dia, 0, 0, 0, 0, time.UTC).Day() {
+		t = t.Add(time.Hour)
+	}
+	return t
+}
+
 // WeekdaysShort son las cabeceras de una semana, de LUNES a domingo como en la web.
-func WeekdaysShort(l Locale) [7]string { return fechas[l].Dias }
+func WeekdaysShort(l Locale) [7]string { return fechas.de(l).Dias }
 
 // FormatWeekdayDayMonth es `toLocaleDateString(tag, { weekday: 'long', day: 'numeric',
 // month: 'long' })`: «lunes, 21 de septiembre», «Monday 21 September», «21. September».
@@ -206,7 +221,7 @@ func WeekdaysShort(l Locale) [7]string { return fechas[l].Dias }
 // la fecha de hoy no necesita decir el año. Las mayúsculas las pone quien lo pinta
 // (`text-transform: uppercase` de `.sytue-overline`), que aquí no hay CSS.
 func FormatWeekdayDayMonth(l Locale, t time.Time) string {
-	f := fechas[l]
+	f := fechas.de(l)
 	f.Meses, f.Dias = f.MesesDiaMes, f.DiasLargos
 	return componer(f.DiaMes, f, t)
 }
@@ -220,16 +235,41 @@ func FormatWeekdayDayMonth(l Locale, t time.Time) string {
 // los 26 idiomas el 2026-09-22, en alemán el mes pasa de «09» a «Sept.» y en letón el
 // literal del año cambia («2026. gada» contra «2026. g.»). En los otros 24 coincide.
 func FormatDateShortMonth(l Locale, t time.Time) string {
-	f := fechas[l]
+	f := fechas.de(l)
 	f.Meses = f.MesesDia2
 	return componer(f.FechaDia2, f, t)
 }
+
+// propio compone uno de los formatos de Propios.
+func propio(l Locale, nombre string, t time.Time) string {
+	f := fechas.de(l)
+	p := f.Propios[nombre]
+	f.Meses, f.Dias = p.Meses, p.Dias
+	return componer(p.Partes, f, t)
+}
+
+// FormatDayMonthTwoDigit es `{ day: '2-digit', month: 'short' }`: «09 sept», «09 Sept». Es
+// la fecha de una fila de la bandeja de Sytue Mail (`shortDate`) dentro del año en curso;
+// con año es FormatDateShortMonth.
+func FormatDayMonthTwoDigit(l Locale, t time.Time) string { return propio(l, "dia2_mes", t) }
+
+// FormatWeekdayTime es `{ weekday: 'short', hour: 'numeric', minute: '2-digit' }`: «mar,
+// 8:00». Es la fecha de cada opción de «Posponer» en Sytue Mail.
+func FormatWeekdayTime(l Locale, t time.Time) string { return propio(l, "dia_hora", t) }
+
+// FormatWeekdayDayMonthTime es la misma con el día y el mes: «mar, 8 sept, 8:00», los
+// atajos de «Programar envío».
+func FormatWeekdayDayMonthTime(l Locale, t time.Time) string { return propio(l, "dia_mes_hora", t) }
+
+// FormatFullDateTime es `{ dateStyle: 'full', timeStyle: 'short' }`: «martes, 8 de
+// septiembre de 2026, 8:00», cuándo es una invitación. Sin hora es FormatFullDate.
+func FormatFullDateTime(l Locale, t time.Time) string { return propio(l, "completa_hora", t) }
 
 // FormatDateLong es `toLocaleDateString(tag, { day: 'numeric', month: 'long', year:
 // 'numeric' })`: «4 de mayo de 1990», «4 May 1990», «1990. május 4.». Es el cumpleaños
 // de la ficha de Sytue Contacts (`formatBirthday` de ContactDetail.tsx).
 func FormatDateLong(l Locale, t time.Time) string {
-	f := fechas[l]
+	f := fechas.de(l)
 	f.Meses = f.MesesFechaLarga
 	return componer(f.FechaLarga, f, t)
 }
@@ -240,7 +280,7 @@ func FormatDateLong(l Locale, t time.Time) string {
 // cumpleaños de Sytue Contacts (BirthdaysModal.tsx), con el mes ENTERO donde
 // FormatDayMonth lo abrevia.
 func FormatDayMonthLong(l Locale, t time.Time) string {
-	f := fechas[l]
+	f := fechas.de(l)
 	f.Meses = f.MesesDiaMesLargo
 	return componer(f.DiaMesLargo, f, t)
 }
@@ -249,7 +289,7 @@ func FormatDayMonthLong(l Locale, t time.Time) string {
 // }`: «martes, 22 de septiembre de 2026». Es el título de la vista de DÍA de Sytue
 // Calendar; la mayúscula inicial la pone quien lo pinta, como en la web.
 func FormatFullDate(l Locale, t time.Time) string {
-	f := fechas[l]
+	f := fechas.de(l)
 	f.Meses, f.Dias = f.MesesFechaCompleta, f.DiasFechaCompleta
 	return componer(f.FechaCompleta, f, t)
 }
@@ -258,7 +298,7 @@ func FormatFullDate(l Locale, t time.Time) string {
 // «lun, 21 sept», «Mon 21 Sept». Es el día de cada grupo de huecos de «buscar hueco» en
 // Sytue Calendar (FindTimePanel.tsx).
 func FormatWeekdayDayMonthShort(l Locale, t time.Time) string {
-	f := fechas[l]
+	f := fechas.de(l)
 	f.Meses, f.Dias = f.MesesDiaCorto, f.DiasDiaCorto
 	return componer(f.DiaCorto, f, t)
 }
@@ -267,7 +307,7 @@ func FormatWeekdayDayMonthShort(l Locale, t time.Time) string {
 // `monthShortLabel` de la columna de fecha de la agenda. No sale de la fecha media: en
 // alemán ahí el mes es «09».
 func FormatMonthShort(l Locale, t time.Time) string {
-	m := fechas[l].MesesCortos
+	m := fechas.de(l).MesesCortos
 	if len(m) != 12 {
 		return ""
 	}
@@ -284,7 +324,7 @@ func FormatMonthShort(l Locale, t time.Time) string {
 // 2026-11-07 era una tabla aparte, `meses_sueltos`, sacada del formato sin año, y el
 // título del teléfono en griego decía «Νοεμβρίου» junto al «Νοέμβριος 2026» del mini-mes.
 func FormatMonth(l Locale, t time.Time) string {
-	m := fechas[l].MesesLargos
+	m := fechas.de(l).MesesLargos
 	if len(m) != 12 {
 		return ""
 	}
@@ -296,7 +336,7 @@ func FormatMonth(l Locale, t time.Time) string {
 // de la vista de SEMANA de Sytue Calendar. Lo que los dos extremos comparten se escribe
 // una vez, y cada lengua decide qué es eso: por eso hay tres patrones y no uno.
 func FormatDateRange(l Locale, a, b time.Time) string {
-	f := fechas[l]
+	f := fechas.de(l)
 	patron := f.RangoSemana.Distinto
 	switch {
 	case a.Year() == b.Year() && a.Month() == b.Month():
@@ -336,7 +376,7 @@ const (
 // nada. Un n positivo cae en la forma del pasado, que diría «hace»: si algún día hace
 // falta «dentro de 3 h», se añade `futuro` al lado de `pasado` en gen-i18n.ts.
 func FormatRelativeTime(l Locale, n int, u Unidad) string {
-	r, ok := fechas[l].Relativo[string(u)]
+	r, ok := fechas.de(l).Relativo[string(u)]
 	if !ok {
 		return ""
 	}
@@ -378,16 +418,16 @@ func FormatTimeAgo(l Locale, cuando, ahora time.Time) string {
 	} else if dias := redondear(float64(horas) / 24); dias < 7 {
 		return FormatRelativeTime(l, -dias, Dia)
 	}
-	return FormatDayMonth(l, cuando)
+	return FormatDayMonth(l, cuando.In(ahora.Location())) // el día de quien mira, no el de UTC
 }
 
 // WeekdaysNarrow son las INICIALES de esos siete días (`weekdayNarrowLabels`): lo que
 // cabe en las siete columnas del mini-calendario del menú.
-func WeekdaysNarrow(l Locale) [7]string { return fechas[l].DiasEstrechos }
+func WeekdaysNarrow(l Locale) [7]string { return fechas.de(l).DiasEstrechos }
 
 // WeekdaysLong son los mismos siete días con su nombre entero (`weekdayLongLabels`): lo
 // que oye un lector de pantalla cuando en pantalla solo cabe la inicial.
-func WeekdaysLong(l Locale) [7]string { return fechas[l].DiasLargos }
+func WeekdaysLong(l Locale) [7]string { return fechas.de(l).DiasLargos }
 
 func componer(patron []parteFecha, f formatoFecha, t time.Time) string {
 	doceHoras := false
@@ -437,7 +477,7 @@ func componer(patron []parteFecha, f formatoFecha, t time.Time) string {
 // la ficha del visor de Sytue Fotos (`formatDateTime` con esas opciones). El conector
 // entre fecha y hora es del idioma, y por eso tiene patrón propio.
 func FormatDateTimeLong(l Locale, t time.Time) string {
-	f := fechas[l]
+	f := fechas.de(l)
 	f.Meses = f.MesesFechaLargaHora
 	return componer(f.FechaLargaHora, f, t)
 }

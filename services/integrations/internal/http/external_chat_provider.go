@@ -24,16 +24,17 @@ type externalChannelPage struct {
 	NextCursor string            `json:"next_cursor,omitempty"`
 }
 type externalMessage struct {
-	ID         string    `json:"id"`
-	RemoteID   string    `json:"remote_id"`
-	AuthorID   string    `json:"author_id"`
-	AuthorName string    `json:"author_name,omitempty"`
-	Text       string    `json:"text"`
-	CreatedAt  time.Time `json:"created_at"`
-	ThreadID   string    `json:"thread_id,omitempty"`
-	ReplyCount int       `json:"reply_count,omitempty"`
-	Edited     bool      `json:"edited,omitempty"`
-	Owned      bool      `json:"owned"`
+	ID         string         `json:"id"`
+	RemoteID   string         `json:"remote_id"`
+	AuthorID   string         `json:"author_id"`
+	AuthorName string         `json:"author_name,omitempty"`
+	Text       string         `json:"text"`
+	CreatedAt  time.Time      `json:"created_at"`
+	ThreadID   string         `json:"thread_id,omitempty"`
+	ReplyCount int            `json:"reply_count,omitempty"`
+	Edited     bool           `json:"edited,omitempty"`
+	Files      []externalFile `json:"files,omitempty"`
+	Owned      bool           `json:"owned"`
 }
 type externalMessagePage struct {
 	Items        []externalMessage `json:"items"`
@@ -69,20 +70,53 @@ func externalValidText(text string) bool {
 	return strings.TrimSpace(text) != "" && utf8.ValidString(text) && utf8.RuneCountInString(text) <= 40000
 }
 
+func conversationCapabilities(conn connector.Instance, remote string) map[string]bool {
+	caps := externalCapabilities(externalChatProvider(conn.TemplateKey), remote)
+	if conn.TemplateKey == tmplGoogleConversations && conn.Config[googleReadKey] == "yes" {
+		caps["read"] = true
+	}
+	if conn.TemplateKey == tmplTeamsChat && !strings.HasPrefix(remote, "chat/") && !teamsServiceEnabled(conn.Config, teamsChannelService) {
+		caps["read"] = false
+		caps["threads"] = false
+	}
+	switch conn.TemplateKey {
+	case tmplZoomRooms:
+		caps["attachments"] = zoomChatGranted(conn.Config)
+	case tmplSlackChat:
+		caps["attachments"] = conn.Config["_slack_upload"] == "yes"
+	case tmplGoogleConversations:
+		caps["attachments"] = true
+	case tmplTeamsChat:
+		caps["attachments"] = teamsServiceEnabled(conn.Config, teamsFilesService)
+	}
+	return caps
+}
+
 func externalListChannels(ctx context.Context, conn connector.Instance, rt connector.Runtime, cursor string) (externalChannelPage, error) {
 	if !externalValidCursor(cursor) {
 		return externalChannelPage{}, httpx.ErrBadRequest
 	}
+	var page externalChannelPage
+	var err error
 	switch conn.TemplateKey {
+	case tmplZoomRooms:
+		page, err = zoomChannels(ctx, rt, cursor)
 	case tmplSlackChat:
-		return externalSlackChannels(ctx, rt, cursor)
+		page, err = externalSlackChannels(ctx, rt, cursor)
+		if err == nil && conn.Config["_slack_directory"] == "yes" {
+			labelSlackDirects(ctx, rt, page.Items)
+		}
 	case tmplTeamsChat:
-		return externalTeamsChannels(ctx, rt, cursor)
+		page, err = externalTeamsChannels(ctx, rt, conn.Config["_external_user_id"], cursor)
 	case tmplGoogleConversations:
-		return externalGoogleChannels(ctx, rt, cursor)
+		page, err = externalGoogleChannels(ctx, rt, cursor)
 	default:
 		return externalChannelPage{}, httpx.ErrNotFound
 	}
+	for i := range page.Items {
+		page.Items[i].Capabilities = conversationCapabilities(conn, page.Items[i].ID)
+	}
+	return page, err
 }
 
 func externalListMessages(ctx context.Context, conn connector.Instance, rt connector.Runtime, remote, cursor, thread string) (externalMessagePage, error) {
@@ -92,21 +126,18 @@ func externalListMessages(ctx context.Context, conn connector.Instance, rt conne
 	var page externalMessagePage
 	var err error
 	switch conn.TemplateKey {
+	case tmplZoomRooms:
+		page, err = zoomMessages(ctx, conn, rt, remote, cursor, thread)
 	case tmplSlackChat:
 		page, err = externalSlackMessages(ctx, conn, rt, remote, cursor, thread)
 	case tmplTeamsChat:
 		page, err = externalTeamsMessages(ctx, conn, rt, remote, cursor, thread)
 	case tmplGoogleConversations:
-		// Sin permiso de lectura (ver externalCapabilities) la página va vacía, pero la
-		// entrada se valida igual: un hilo de otro espacio sigue siendo un 400.
-		if !roomsSpaceName.MatchString(remote) || thread != "" && (!externalGoogleThread.MatchString(thread) || !strings.HasPrefix(thread, remote+"/threads/")) {
-			err = httpx.ErrBadRequest
-		}
-		page.Items = []externalMessage{}
+		page, err = externalGoogleMessages(ctx, conn, rt, remote, cursor, thread)
 	default:
 		err = httpx.ErrNotFound
 	}
-	page.Capabilities = externalCapabilities(externalChatProvider(conn.TemplateKey), remote)
+	page.Capabilities = conversationCapabilities(conn, remote)
 	return page, err
 }
 
@@ -115,6 +146,9 @@ func externalSend(ctx context.Context, conn connector.Instance, rt connector.Run
 		return externalMessage{}, httpx.ErrBadRequest.WithMessage("Write a message between 1 and 40000 characters.")
 	}
 	switch conn.TemplateKey {
+	case tmplZoomRooms:
+		m, err := zoomSend(ctx, conn, rt, in, nil)
+		return m, roomsProviderError(err)
 	case tmplSlackChat:
 		return externalSlackSend(ctx, conn, rt, in)
 	case tmplTeamsChat:

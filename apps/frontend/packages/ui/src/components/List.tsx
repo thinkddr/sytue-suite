@@ -215,14 +215,8 @@ export function ListItem({
         onFocus?.(e);
       }}
       class={cx(
-        // Forma: en «Marco» la fila es más alta y, elegida o bajo el cursor, un bloque
-        // redondeado que se separa de los bordes (el texto no se mueve: lo que entra de
-        // margen sale de relleno). En «Carril» los tokens valen lo de siempre; el radio lo
-        // pone `sytue-row` solo en «Marco» (appearance.css): declarado aquí, en «Carril»
-        // le quitaría al aro de foco su esquina de 4 px.
-        'sytue-row mx-[var(--sytue-row-inset)] flex items-center gap-3 border-l-[length:var(--sytue-row-bar)] text-base',
-        'px-[calc(0.75rem-var(--sytue-row-inset))] py-[calc(0.5rem+var(--sytue-row-grow))]',
-        'marco:max-md:mx-0 marco:max-md:rounded-xl marco:max-md:px-4 marco:max-md:py-3',
+        // Sin radio propio: le quitaría al aro de foco su esquina de 4 px.
+        'flex items-center gap-3 border-l-[length:var(--sytue-row-bar)] px-3 py-2 text-base',
         conGesto
           ? // La fila se mueve con el dedo (sin transición: iría por detrás) y, si
             // no actúa, vuelve a su sitio animada. `pan-y` deja el desplazamiento

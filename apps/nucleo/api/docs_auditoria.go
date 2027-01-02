@@ -6,6 +6,7 @@ package api
 import (
 	"context"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -26,19 +27,41 @@ type DocActividad struct {
 	Paths []string `json:"paths"`
 }
 
+// PaginaActividad es una página de la auditoría (`office/model.PaginaAuditoria`).
+type PaginaActividad struct {
+	Entradas []DocActividad `json:"entries"`
+	// Siguiente es el `before_seq` de la página de detrás; 0, no hay más.
+	Siguiente int64 `json:"next_before_seq"` //nolint:tagliatelle // el cable del servicio
+	// Nombres son los de los autores que el directorio conoce, por su `sub`: el servicio
+	// guarda el `sub`, que no se puede leer. Los pone [Directorio.Nombres], como el BFF
+	// `api/audit.ts` de la web.
+	Nombres map[string]string `json:"-"`
+}
+
+// OpsPorPaginaActividad son las operaciones que resume cada página: las de la web
+// (`PAGINA` de ActividadPanel.tsx).
+const OpsPorPaginaActividad = 100
+
 // Actividad es GET …/audit: quién cambió qué y cuándo, SOLO para el propietario (403 al
-// resto). `limite` son las operaciones más recientes que resume (0 = las 200 de la web).
-func (d *Docs) Actividad(ctx context.Context, id string, limite int) ([]DocActividad, error) {
-	if limite <= 0 {
-		limite = 200
+// resto). Trae las operaciones más recientes, o las anteriores a `antesDe` si no es 0.
+func (d *Docs) Actividad(ctx context.Context, id string, antesDe int64) (PaginaActividad, error) {
+	q := url.Values{"limit": {strconv.Itoa(OpsPorPaginaActividad)}}
+	if antesDe > 0 {
+		q.Set("before_seq", strconv.FormatInt(antesDe, 10))
 	}
-	out, err := JSON[struct {
-		Entries []DocActividad `json:"entries"`
-	}](ctx, d.c, Request{
-		Path:  "/documents/" + url.PathEscape(id) + "/audit",
-		Query: url.Values{"limit": {strconv.Itoa(limite)}},
-	})
-	return out.Entries, err
+	return JSON[PaginaActividad](ctx, d.c, Request{Path: "/documents/" + url.PathEscape(id) + "/audit", Query: q})
+}
+
+// Autores son las personas distintas de esas entradas, por orden de aparición
+// (`personasDeActividad` de la web).
+func Autores(es []DocActividad) []string {
+	var out []string
+	for _, e := range es {
+		if !slices.Contains(out, e.AuthorSub) {
+			out = append(out, e.AuthorSub)
+		}
+	}
+	return out
 }
 
 // maxRutasActividad: cuántas rutas se nombran en la línea; el resto, «…».
@@ -94,11 +117,11 @@ func (a DocActividad) QueToco() string {
 	return out
 }
 
-// Descripcion es la línea de la web: «quien — qué ×n» (la fecha la pone quien la pinta).
-func (a DocActividad) Descripcion() string {
-	quien := a.AuthorSub
-	if len(quien) > 8 {
-		quien = quien[:8]
+// AutorActividad es el nombre de quien hizo el cambio o, sin él, un resumen de su `sub`
+// (`autorDeActividad` de la web).
+func AutorActividad(sub string, nombres map[string]string) string {
+	if n := nombres[sub]; n != "" {
+		return n
 	}
-	return quien + " — " + a.QueToco() + " ×" + strconv.Itoa(a.Count)
+	return sub[:min(len(sub), 8)]
 }

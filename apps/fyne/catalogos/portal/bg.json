@@ -352,11 +352,7 @@
     "other": "Персонализиране · {count} скрити"
   },
   "launcher.disabled": "Деактивирано",
-  "launcher.greeting.afternoon": "Добър ден",
-  "launcher.greeting.evening": "Добър вечер",
-  "launcher.greeting.morning": "Добро утро",
   "launcher.heading": "Вашите приложения",
-  "launcher.more": "Още",
   "launcher.noActivity": "Няма скорошна активност",
   "launcher.orgOnlyHelp": "Научете повече",
   "launcher.orgOnlyHelpAria": "Научете повече за {name}",

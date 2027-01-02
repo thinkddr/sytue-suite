@@ -334,10 +334,12 @@ func permitidoAntesDeLaEscena(metodo string) bool {
 	switch metodo {
 	case
 		// la app, la ventana y su lienzo
-		"NewWindow", "SetContent", "Resize", "SetPadded", "SetMainMenu", "SetOnClosed",
+		"NewWindow", "SetContent", "Resize", "SetPadded", "SetMainMenu", "SetOnClosed", "SetCloseIntercept",
 		"SetOnDropped", "SetOnTypedRune", "Settings", "SetTheme", "ThemeVariant", "Canvas",
 		"Metadata", "Driver", "Device", "IsMobile", "Orientation",
 		"SetTitle",
+		// sincronización en memoria (sync.Mutex)
+		"Lock", "Unlock",
 		// el bucle de la app: lo que espera a la escena ya está apuntado. Bucle es el
 		// propio de una sección suelta (Montada.Bucle), que se recorre aparte
 		"ShowAndRun", "Run", "Quit", "Bucle",

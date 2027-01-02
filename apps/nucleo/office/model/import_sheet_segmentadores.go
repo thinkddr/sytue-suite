@@ -5,6 +5,7 @@ package model
 
 import (
 	"encoding/xml"
+	"math"
 	"path"
 	"strconv"
 	"strings"
@@ -112,7 +113,7 @@ func attachXlsxSlicers(files map[string][]byte, libro string, model *sheetModel,
 
 func existeSegmentador(lista []sheetSlicer, n sheetSlicer) bool {
 	for _, s := range lista {
-		if s.Col == n.Col && s.Pivot == n.Pivot {
+		if s.Col == n.Col && s.Pivot == n.Pivot && (s.Dates == "") == (n.Dates == "") {
 			return true
 		}
 	}
@@ -158,7 +159,7 @@ func segmentadoresDeHoja(files map[string][]byte, part string, caches map[string
 	tablas := tablasDeHoja(files, part)
 	pos := map[string][2]float64{}
 	if ws.Drawing.ID != "" {
-		pos = posicionesDeSegmentadores(files, destinoRel(part, rels[ws.Drawing.ID]))
+		pos, _ = posicionesDeSegmentadores(files, destinoRel(part, rels[ws.Drawing.ID]), geometriaDe(*sd))
 	}
 	var out []sheetSlicer
 	for _, l := range ws.Listas {
@@ -220,8 +221,11 @@ func segmentadorDeCache(files map[string][]byte, c cacheSegmentador, sd *sheetDa
 			cache = cd
 		}
 		for k, f := range cache.Fields {
-			if f.Name == c.SourceName && c.SourceName != "" {
-				return sheetSlicer{Col: k, Pivot: p.Name}, true
+			if f.Name != c.SourceName || c.SourceName == "" {
+				continue
+			}
+			if x, ok := cache.campoDe(k, nil); ok {
+				return sheetSlicer{Col: x.Field, Pivot: p.Name}, true
 			}
 		}
 	}
@@ -295,18 +299,16 @@ func tablasDeHoja(files map[string][]byte, part string) map[int]tablaDeSegmentad
 }
 
 // posicionesDeSegmentadores es la posición en px de cada tarjeta del dibujo, por el
-// `name` de su `sle:slicer` (ECMA-376 §20.5.2.x para las anclas; el marco va dentro de un
+// `name` de su `sle:slicer`, y la de cada escala de tiempo, por el de su `tsle:timeslicer` (ECMA-376 §20.5.2.x para las anclas; el marco va dentro de un
 // mc:AlternateContent que solo entiende Excel 2010+).
-func posicionesDeSegmentadores(files map[string][]byte, dibujo string) map[string][2]float64 {
+func posicionesDeSegmentadores(files map[string][]byte, dibujo string, rejilla *geometriaHoja) (listas, escalas map[string][2]float64) {
+	type tarjeta struct {
+		Name string `xml:"name,attr"`
+	}
 	type ancla struct {
-		From anclaXlsx `xml:"from"`
-		Pos  *struct {
-			X int64 `xml:"x,attr"`
-			Y int64 `xml:"y,attr"`
-		} `xml:"pos"`
-		Segs []struct {
-			Name string `xml:"name,attr"`
-		} `xml:"graphicFrame>graphic>graphicData>slicer"`
+		anclaDibujo
+		Segs    []tarjeta `xml:"graphicFrame>graphic>graphicData>slicer"`
+		Escalas []tarjeta `xml:"graphicFrame>graphic>graphicData>timeslicer"`
 	}
 	// Excel envuelve el ancla entera en mc:AlternateContent/mc:Choice; otros la dejan suelta.
 	var d struct {
@@ -317,31 +319,33 @@ func posicionesDeSegmentadores(files map[string][]byte, dibujo string) map[strin
 		AltDos  []ancla `xml:"AlternateContent>Choice>twoCellAnchor"`
 		AltAbso []ancla `xml:"AlternateContent>Choice>absoluteAnchor"`
 	}
-	out := map[string][2]float64{}
+	listas, escalas = map[string][2]float64{}, map[string][2]float64{}
 	raw := parteAcotada(files, dibujo)
 	if len(raw) == 0 || xml.Unmarshal(raw, &d) != nil {
-		return out
+		return listas, escalas
 	}
-	for tipo, lista := range [][]ancla{d.Uno, d.Dos, d.Abso, d.AltUno, d.AltDos, d.AltAbso} {
+	for _, lista := range [][]ancla{d.Uno, d.Dos, d.Abso, d.AltUno, d.AltDos, d.AltAbso} {
 		for _, a := range lista {
-			x, y := a.From.px()
-			if tipo%3 == 2 && a.Pos != nil {
-				x, y = emuAPx(a.Pos.X), emuAPx(a.Pos.Y)
-			}
+			x, y := a.sitio(rejilla)
+			sitio := [2]float64{math.Round(x), math.Round(y)}
 			for _, s := range a.Segs {
-				out[s.Name] = [2]float64{float64(int(x)), float64(int(y))}
+				listas[s.Name] = sitio
+			}
+			for _, e := range a.Escalas {
+				escalas[e.Name] = sitio
 			}
 		}
 	}
-	return out
+	return listas, escalas
 }
 
-// sinNombresDeSegmentador quita de los nombres definidos los `Slicer_*` con `#N/A` que
+// sinNombresDeSegmentador quita de los nombres definidos los `Slicer_*` y `NativeTimeline_*` con `#N/A` que
 // Excel escribe por cada caché: no son rangos del usuario.
 func sinNombresDeSegmentador(defs []xlsxDefinedName) []xlsxDefinedName {
 	out := defs[:0:0]
 	for _, d := range defs {
-		if strings.HasPrefix(d.Name, "Slicer_") && strings.HasPrefix(strings.TrimSpace(d.Ref), "#N/A") {
+		propio := strings.HasPrefix(d.Name, "Slicer_") || strings.HasPrefix(d.Name, "NativeTimeline_") || strings.HasPrefix(d.Name, "Timeline_")
+		if propio && strings.HasPrefix(strings.TrimSpace(d.Ref), "#N/A") {
 			continue
 		}
 		out = append(out, d)

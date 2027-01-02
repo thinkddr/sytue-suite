@@ -19,6 +19,7 @@ import { attachmentUrl, saveAttachmentToDrive } from '../client/chatApi.js';
 import type { T } from '../i18n/index.js';
 import { roomsMatrix } from '../client/matrix/client.js';
 import type { Guardado } from '../client/driveCifrado.js';
+import { urlDeDesbloqueo } from '@sytue/shell/drive-boveda';
 import { acotarArrastre, zoomSiguiente } from '../lib/visor.js';
 import { DownloadGlyph, FileGlyph } from './glyphs.js';
 
@@ -27,6 +28,8 @@ import { DownloadGlyph, FileGlyph } from './glyphs.js';
 export const GuardarCifradoEnDrive = createContext<
   ((datos: Blob, nombre: string, tipo: string) => Promise<Guardado>) | null
 >(null);
+/** Va abriendo ese Drive mientras la persona se acerca al botón; sin él, se abre al pulsar. */
+export const CalentarDriveCifrado = createContext<(() => void) | null>(null);
 
 function isImage(a: Attachment): boolean {
   return a.contentType.startsWith('image/') && (!a.matrixFile || a.contentType !== 'image/svg+xml');
@@ -371,6 +374,7 @@ export function Attachments({
   const openerRef = useRef<HTMLElement | null>(null);
   const toast = useToastConSesion();
   const guardarCifrado = useContext(GuardarCifradoEnDrive);
+  const calentarDrive = useContext(CalentarDriveCifrado);
   /** fileId que se está guardando ahora: deshabilita su botón y frena el doble clic. */
   const [guardando, setGuardando] = useState<string | null>(null);
 
@@ -388,7 +392,19 @@ export function Attachments({
         const datos = await (await fetch(a.objectUrl)).blob();
         const r = await guardarCifrado(datos, a.name, a.contentType);
         if (r.motivo) {
-          toast.notify({ tone: 'warning', title: t(r.motivo) });
+          toast.notify({
+            tone: 'warning',
+            title: t(r.motivo),
+            // Lo que falta es la clave: el aviso lleva el botón para ir a por ella.
+            ...(r.motivo === 'drive.vaultSignIn'
+              ? {
+                  action: {
+                    label: t('matrix.signIn'),
+                    onClick: () => window.location.assign(urlDeDesbloqueo()),
+                  },
+                }
+              : {}),
+          });
           return;
         }
         nombre = r.nombre;
@@ -432,6 +448,9 @@ export function Attachments({
         size="sm"
         label={t('attachment.saveToDrive', { name: a.name })}
         disabled={guardando === a.fileId}
+        {...(a.matrixFile && calentarDrive
+          ? { onPointerEnter: calentarDrive, onFocus: calentarDrive }
+          : {})}
         onClick={() => void guardarEnDrive(a)}
       >
         <Icon name="cloud" size={16} />

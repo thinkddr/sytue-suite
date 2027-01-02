@@ -29,6 +29,7 @@ func (e *entorno) invitar(sub string, rol domain.Rol, tabla string) domain.Permi
 // Compartir con otra organización: la base se queda en la anfitriona, la persona de
 // fuera entra con el rol de SU entrada y no ve nada más de esa organización.
 func TestCompartirConOtraOrganizacion(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	r := e.registro(ana, e.tabl.ID, dato(e.txt.ID, `"Ana"`))
 	otra, err := e.s.CrearBase(e.ctx, ana, "Nóminas", "")
@@ -150,6 +151,7 @@ func TestCompartirConOtraOrganizacion(t *testing.T) {
 // La política `base_permissions_externo` es la única lectura entre organizaciones: deja
 // ver las entradas `external` de UNA persona y nada más, y no deja escribir.
 func TestLaLecturaEntreOrganizacionesSoloVeLoDeEsaPersona(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	e.invitar("gus", domain.RolLector, "")
 	e.invitar("hal", domain.RolLector, "")

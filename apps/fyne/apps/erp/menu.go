@@ -77,8 +77,8 @@ const (
 // `py-1.5`, con el mínimo del cajón, que es el que manda: 44.
 var AltoEntrada = max(tema.TextoBase.Linea+2*EntradaPY, AltoMinimoCajon)
 
-// anchoIndicador es la barra de «estás aquí» de la forma en vigor: 2 en las dos desde el
-// ADR 0092 (`--sytue-nav-indicator` vale 3 y este menú la capa en 2). En Marco fue 0.
+// anchoIndicador es la barra de «estás aquí»: 2 (`--sytue-nav-indicator` vale 3 y este
+// menú la capa).
 func anchoIndicador() float32 { return min(AnchoIndicador, tema.Forma("nav-indicator")) }
 
 // AltoCabeceraArea es lo que ocupa el nombre de un área: la caja de `.sytue-overline`
@@ -151,15 +151,12 @@ func (e *Entrada) CreateRenderer() fyne.WidgetRenderer {
 		e: e,
 		// El aro del menú es el BLANCO (`chrome-focus`) y no el azul: sobre la tinta del
 		// carril el azul no llega a 3:1 contra el ítem activo (ver `ui.NuevoAroCon`).
-		// `rounded-nav`: el radio del ítem es de la forma.
-		aro:      ui.NuevoAroCon("sidebar-focus", tema.Forma("radius-nav"), ui.SinHueco, v).Abierto(),
-		caja:     ui.NuevaCaja(color.NRGBA{}, color.NRGBA{}, tema.Forma("radius-nav")),
-		barra:    ui.NuevaCaja(tema.Color("sidebar-indicator", v), color.NRGBA{}, AnchoIndicador/2),
-		texto:    ui.Texto(e.Rotulo, tema.TextoBase, e.peso(), tema.Color("sidebar-fg", v)),
-		contorno: canvas.NewRectangle(color.NRGBA{}),
+		aro:   ui.NuevoAroCon("sidebar-focus", tema.Forma("radius-nav"), ui.SinHueco, v).Abierto(),
+		caja:  ui.NuevaCaja(color.NRGBA{}, color.NRGBA{}, tema.Forma("radius-nav")),
+		barra: ui.NuevaCaja(tema.Color("sidebar-indicator", v), color.NRGBA{}, AnchoIndicador/2),
+		texto: ui.Texto(e.Rotulo, tema.TextoBase, e.peso(), tema.Color("sidebar-fg", v)),
 	}
 	r.objetos = append(r.aro.Objetos(), r.caja.Objetos()...)
-	r.objetos = append(r.objetos, r.contorno)
 	r.objetos = append(r.objetos, r.barra.Objetos()...)
 	r.objetos = append(r.objetos, r.texto)
 	if t := e.insignia(); t != "" {
@@ -178,7 +175,6 @@ type entradaRenderer struct {
 	caja, barra *ui.Caja
 	texto       *canvas.Text
 	marca       *ui.Insignia
-	contorno    *canvas.Rectangle
 	objetos     []fyne.CanvasObject
 }
 
@@ -189,8 +185,6 @@ func (r *entradaRenderer) Destroy()                     {}
 func (r *entradaRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
 	r.caja.Redimensionar(t)
-	ui.PintarContornoLateral(r.contorno, t, tema.Forma("radius-nav"), r.e.Activa && !r.e.Enfocado(), false,
-		tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
 	ui.MoverCaja(r.barra, fyne.NewPos(0, MargenIndicador),
 		fyne.NewSize(anchoIndicador(), max(t.Height-2*MargenIndicador, 0)))
 
@@ -215,13 +209,9 @@ func (r *entradaRenderer) Refresh() {
 	case r.e.Encima():
 		fondo = tema.Color("sidebar-hover-bg", v)
 	}
-	radio := tema.Forma("radius-nav") // la forma se cambia en caliente
-	r.aro.CambiarRadio(radio)
 	r.aro.Ver(r.e.Enfocado())
 	r.aro.Pintar(v)
-	r.caja.CambiarRadio(radio)
 	r.caja.Pintar(fondo, color.NRGBA{})
-	ui.PintarContornoLateral(r.contorno, r.e.Size(), radio, r.e.Activa && !r.e.Enfocado(), false, v)
 	// La barra de «estás aquí» solo existe en la entrada activa: es el `before:` del
 	// ramo activo y no una decoración permanente.
 	r.barra.Pintar(barraActiva(r.e.Activa, v), color.NRGBA{})
@@ -233,10 +223,8 @@ func (r *entradaRenderer) Refresh() {
 	}
 }
 
-// Sin ancho tampoco tiene color: en Marco mide 0, y el pintor de GL le dejaba a un
-// rectángulo de ancho 0 una raya de dos píxeles (visto en ventana real, 2026-10-05).
 func barraActiva(activa bool, v tema.Variante) color.NRGBA {
-	if !activa || anchoIndicador() == 0 {
+	if !activa {
 		return color.NRGBA{}
 	}
 	return tema.Color("sidebar-indicator", v)
@@ -408,7 +396,7 @@ func (m *Menu) abierta(a Modulo) bool {
 
 // Objeto arma el carril con todas sus filas.
 func (m *Menu) Objeto(v tema.Variante) fyne.CanvasObject {
-	l := &carril{fondo: canvas.NewRectangle(ui.ColorFondoLateral(v)), divisor: filete(v)}
+	l := &carril{fondo: canvas.NewRectangle(tema.Color("sidebar-bg", v)), divisor: filete(v)}
 	hijos := make([]fyne.CanvasObject, 0, 2+len(m.Fijas)+len(m.Tableros)+4*len(m.Areas))
 	hijos = append(hijos, l.fondo, l.divisor)
 
@@ -516,9 +504,6 @@ func filete(v tema.Variante) *canvas.Rectangle {
 }
 
 func colorFileteMenu(v tema.Variante) color.NRGBA {
-	if tema.EsMarco() { // el armazón ya dibuja el borde del cajón integrado
-		return color.NRGBA{}
-	}
 	return ui.BordeSobre("border-subtle", "sidebar-bg", v)
 }
 
@@ -569,7 +554,7 @@ func (c *carril) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 		return
 	}
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	c.fondo.FillColor, c.divisor.FillColor = ui.ColorFondoLateral(v), colorFileteMenu(v)
+	c.fondo.FillColor, c.divisor.FillColor = tema.Color("sidebar-bg", v), colorFileteMenu(v)
 	c.fondo.Refresh()
 	c.divisor.Refresh()
 	objs[0].Move(fyne.NewPos(0, 0))

@@ -48,6 +48,14 @@ var nucleos = []struct {
 		"git.sytue.eu/sytue/one/apps/nucleo/webport",
 		"maunium.net/go/mautrix",
 	}},
+	// `photos`, el motor del editor: 11.604.268 bytes el 2026-12-28, con las letras de la suite.
+	{"../photos-wasm", 16 << 20, []string{
+		"git.sytue.eu/sytue/one/apps/nucleo/api",
+		"git.sytue.eu/sytue/one/apps/nucleo/pdf",
+		"git.sytue.eu/sytue/one/apps/nucleo/webport",
+		"maunium.net/go/mautrix",
+		"net/http",
+	}},
 }
 
 func wasmEnv() []string {

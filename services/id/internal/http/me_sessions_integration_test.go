@@ -51,6 +51,7 @@ func (l *liveServer) viva(t *testing.T, tokenEnClaro string) bool {
 }
 
 func TestMeSessionRevokeOthers_ConCookieConservaLaActual(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, _ := l.seedOrgAdmin(t, "acme-rev1")
 	ada := l.addMember(t, org, "ada@acme-rev1.test", domain.RoleMember)
@@ -76,6 +77,7 @@ func TestMeSessionRevokeOthers_ConCookieConservaLaActual(t *testing.T) {
 }
 
 func TestMeSessionRevokeOthers_SinCookieCierraTodas(t *testing.T) {
+	t.Parallel()
 	// La decisión: un bearer no lleva `sid`, así que sin la cookie el servicio no puede
 	// saber cuál es la sesión de quien llama. Cerrarlas TODAS es la opción segura —quien
 	// pulsa quiere que no quede ninguna que no controle— y lo peor que pasa es que hay
@@ -101,6 +103,7 @@ func TestMeSessionRevokeOthers_SinCookieCierraTodas(t *testing.T) {
 }
 
 func TestMeSessionRevokeOthers_CookieAjenaNoSalvaNada(t *testing.T) {
+	t.Parallel()
 	// Mandar la cookie de otra persona no puede conservar una sesión propia (no hay
 	// ninguna que conservar) ni tocar las de esa otra persona.
 	l := newLiveServer(t)

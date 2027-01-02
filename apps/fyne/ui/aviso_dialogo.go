@@ -16,7 +16,7 @@ var margenXAvisosDialogo = tema.Espacio(5) // px-5 de Toast.tsx dentro de Modal
 
 // dialogoEncima es el último diálogo abierto, también bajo un menú suyo.
 func (p *PilaAvisos) dialogoEncima() *Dialogo {
-	c := lienzoDe(p)
+	c := p.lienzo()
 	if c == nil {
 		return nil
 	}
@@ -35,7 +35,7 @@ func (d *Dialogo) pilaAvisos() *PilaAvisos {
 	if d.capa == nil {
 		return nil
 	}
-	c := lienzoDe(d.capa)
+	c := lienzoDeCapa(d.capa)
 	if c == nil {
 		return nil
 	}

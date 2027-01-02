@@ -171,7 +171,10 @@ func (l *Libro) ponerEstiloDeCelda(rc formula.Rect, nombre string, filaOculta fu
 		}
 		b.estilos[k] = conEstiloDeCelda(h.estilos[k], nombre)
 		if html := h.celdas[k]; html != "" {
-			p := leerCelda(html)
+			p := leerCelda(sinLetraPropia(html, func(x *formula.LetraTramo) { *x = formula.LetraTramo{} }))
+			if strings.Contains(p.dentro, "<") {
+				p.dentro = escaparHTML(textoPlano(html))
+			}
 			p.b, p.i = definicionEstilo[nombre].negrita, false
 			b.celdas[k] = p.html()
 		}
@@ -463,6 +466,22 @@ func (l *Libro) moverFilas(rc formula.Rect, orden, destinos []int) *borrador {
 		for c := rc.C1; c <= rc.C2; c++ {
 			x, y := Celda{C: c, F: de}, Celda{C: c, F: destinos[i]}
 			b.celdas[y] = formula.MoverConSuFila(h.celdas[x], destinos[i]-de, h.nombre)
+			b.formatos[y], b.estilos[y] = h.formatoDe(x), h.estilos[x]
+		}
+	}
+	return b
+}
+
+// moverColumnas es lo mismo con las columnas: ordenar de izquierda a derecha.
+func (l *Libro) moverColumnas(rc formula.Rect, orden, destinos []int) *borrador {
+	b, h := nuevoBorrador(), l.h()
+	for i, de := range orden {
+		if de == destinos[i] {
+			continue
+		}
+		for f := rc.R1; f <= rc.R2; f++ {
+			x, y := Celda{C: de, F: f}, Celda{C: destinos[i], F: f}
+			b.celdas[y] = formula.MoverCelda(h.celdas[x], destinos[i]-de, 0, h.nombre)
 			b.formatos[y], b.estilos[y] = h.formatoDe(x), h.estilos[x]
 		}
 	}

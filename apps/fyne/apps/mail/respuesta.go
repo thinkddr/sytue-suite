@@ -4,11 +4,11 @@
 package mail
 
 import (
-	"regexp"
 	"slices"
 	"strings"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/eml"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -57,10 +57,11 @@ type Borrador struct {
 }
 
 // ConContenido dice si hay algo que perder: sin nada escrito, cerrar no guarda ni
-// pregunta (`hasContent`).
+// pregunta (`hasContent`). Un cuerpo vaciado deja su `<br/>`: de su HTML solo cuenta una
+// imagen, que no tiene texto.
 func (b Borrador) ConContenido() bool {
 	propia := mismaDireccion(b.CopiaPropia)
-	return strings.TrimSpace(b.Asunto+b.Cuerpo+b.HTML) != "" || len(b.Adjuntos) > 0 || len(b.Drive) > 0 ||
+	return strings.TrimSpace(b.Asunto+b.Cuerpo) != "" || strings.Contains(b.HTML, "<img") || len(b.Adjuntos) > 0 || len(b.Drive) > 0 ||
 		slices.ContainsFunc(slices.Concat(fichasDe(b.Para), fichasDe(b.Cc), fichasDe(b.Cco)),
 			func(f string) bool { return propia == "" || correoDe(f) != propia })
 }
@@ -68,17 +69,12 @@ func (b Borrador) ConContenido() bool {
 // Los prefijos NO se traducen: son los que entienden todos los clientes de correo, y
 // con los que agrupan el hilo.
 var (
-	prefijoRe  = regexp.MustCompile(`(?i)^\s*re:`)
-	prefijoFwd = regexp.MustCompile(`(?i)^\s*(fwd?|rv):`)
+	prefijoRe  = expresion.Perezosa(`(?i)^\s*re:`)
+	prefijoFwd = expresion.Perezosa(`(?i)^\s*(fwd?|rv):`)
 )
 
 // direccionDeCampo es `addressToField`: «Nombre <a@b>» o «a@b».
-func direccionDeCampo(d Direccion) string {
-	if n := espaciosFuera(d.Nombre); n != "" {
-		return n + " <" + d.Correo + ">"
-	}
-	return d.Correo
-}
+func direccionDeCampo(d Direccion) string { return conNombre(espaciosFuera(d.Nombre), d.Correo) }
 
 // cita es `quotedBody`: la cabecera de atribución —UNA cadena del catálogo, porque el
 // orden «fecha / quién / escribió» cambia entre lenguas— y el cuerpo con «> » por
@@ -197,7 +193,7 @@ var RaicesAdjunto = []string{
 // patronAdjunto es el de `client/adjuntos.ts`. El borde de palabra no es `\b`, que en
 // RE2 solo entiende ASCII («συνημμένο» no lo tendría): antes y después, cualquier cosa
 // que no sea una letra ni un dígito de ningún alfabeto, o el principio o el final.
-var patronAdjunto = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}])(?:` + strings.Join(RaicesAdjunto, "|") + `)(?:$|[^\p{L}\p{N}])`)
+var patronAdjunto = expresion.Perezosa(`(?i)(?:^|[^\p{L}\p{N}])(?:` + strings.Join(RaicesAdjunto, "|") + `)(?:$|[^\p{L}\p{N}])`)
 
 // MencionaAdjunto es `mencionaAdjunto(sinCitas(…))`: el texto dice que lleva algo
 // adjunto. Las líneas citadas («> …») no cuentan: el «te adjunto» de quien escribió

@@ -58,7 +58,7 @@ export function barrasDe(
     const v = r.data[reparto.id];
     const suyos = Array.isArray(v) ? v : typeof v === 'string' && v ? [v] : [];
     if (suyos.length === 0) sin.push(r);
-    for (const o of suyos) {
+    for (const o of new Set(suyos)) {
       const g = grupos.get(o);
       if (g) g.push(r);
       else grupos.set(o, [r]);
@@ -81,13 +81,21 @@ export async function todosLosRegistros(
 ): Promise<{ registros: BasesRecord[]; parcial: boolean }> {
   const registros: BasesRecord[] = [];
   let cursor = '';
+  const vistos = new Set<string>();
   do {
+    if (vistos.has(cursor)) throw new Error('repeated record cursor');
+    vistos.add(cursor);
     if (parado()) return { registros, parcial: true };
     const pag = await cli.listRecords(tabla, {
       ...lectura,
       limit: PAGINA_ENTERA,
       ...(cursor ? { cursor } : {}),
     });
+    if (registros.length + pag.records.length > tope)
+      return {
+        registros: registros.concat(pag.records.slice(0, tope - registros.length)),
+        parcial: true,
+      };
     registros.push(...pag.records);
     cursor = pag.next_cursor ?? '';
   } while (cursor && registros.length < tope);

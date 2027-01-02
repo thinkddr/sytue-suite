@@ -62,6 +62,14 @@ func storageRequestScope(w http.ResponseWriter, r *http.Request, product string)
 	return true
 }
 
+// CipherStageHeader marca una subida cifrada como pendiente de cita en la bóveda
+// (valor "pending"). Sin cabecera, el trozo se guarda citado de inmediato para
+// mantener la compatibilidad con los clientes ya publicados.
+const (
+	CipherStageHeader  = "X-Sytue-Cipher-Stage"
+	CipherStagePending = "pending"
+)
+
 func (h *Handlers) PutCipherBlob(w http.ResponseWriter, r *http.Request) {
 	if h.cipher == nil {
 		httpx.Fail(w, r, httpx.ErrUnavailable)
@@ -74,7 +82,16 @@ func (h *Handlers) PutCipherBlob(w http.ResponseWriter, r *http.Request) {
 	if !cipherRequestScope(w, r) {
 		return
 	}
-	blob, err := h.cipher.PutCipherBlob(r.Context(), chi.URLParam(r, "product"), chi.URLParam(r, "id"), r.ContentLength, r.Body)
+	ctx := r.Context()
+	switch r.Header.Get(CipherStageHeader) {
+	case "":
+	case CipherStagePending:
+		ctx = store.WithCipherUncited(ctx)
+	default:
+		httpx.Fail(w, r, httpx.ErrBadRequest)
+		return
+	}
+	blob, err := h.cipher.PutCipherBlob(ctx, chi.URLParam(r, "product"), chi.URLParam(r, "id"), r.ContentLength, r.Body)
 	if err != nil {
 		httpx.Fail(w, r, finalizeError(err))
 		return

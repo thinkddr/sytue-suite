@@ -21,10 +21,36 @@ func TestSeDiceLoQueElFicheroTraia(t *testing.T) {
 			t.Fatal("no se entiende")
 		}
 	}
-	if len(avisos) != 1 || !strings.Contains(avisos[0], "las macros y los ajustes de impresión") {
+	if len(avisos) != 1 || !strings.Contains(avisos[0], "las macros y los saltos de página puestos a mano") {
 		t.Errorf("%q", avisos)
 	}
 	if s := c.Serializar(); !strings.Contains(s, `"lost":["macros","print"]`) {
+		t.Error(s)
+	}
+}
+
+// TestLasMacrosDeSuFichero: se dice que no se ejecutan, y lo que las ata a sus hojas va y vuelve; una
+// hoja duplicada no lleva el código de la suya.
+func TestLasMacrosDeSuFichero(t *testing.T) {
+	c := lienzoTraducido(t)
+	var avisos []string
+	c.AlAviso = func(tono ui.TonoAviso, titulo, detalle string) {
+		if tono == ui.AvisoInfo {
+			avisos = append(avisos, titulo+". "+detalle)
+		}
+	}
+	const libro = `{"active":0,"macros":true,"codeName":"EsteLibro","sheets":[{"name":"H","codeName":"Hoja1","cells":{"A1":"1"}}]}`
+	for range 2 {
+		if !c.Cargar(libro) {
+			t.Fatal("no se entiende")
+		}
+	}
+	if len(avisos) != 1 || avisos[0] != c.t("sheet.macros.title", nil)+". "+c.t("sheet.macros.detail", nil) {
+		t.Errorf("%q", avisos)
+	}
+	c.DuplicarHoja()
+	s := c.Serializar()
+	if !strings.Contains(s, `"macros":true,"codeName":"EsteLibro"`) || strings.Count(s, `"codeName":"Hoja1"`) != 1 || c.Libro.f.hojas[1].codigo != "" {
 		t.Error(s)
 	}
 }

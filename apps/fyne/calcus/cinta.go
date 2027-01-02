@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
@@ -31,7 +32,6 @@ func Registro(lz *Lienzo) *editor.Registro {
 // Los anchos de los selectores de InicioSheets, en px como los escribe la web.
 const (
 	anchoSelectorFuente  float32 = 128
-	anchoSelectorTamano  float32 = 56
 	anchoSelectorFormato float32 = 104
 )
 
@@ -64,6 +64,10 @@ func (lz *Lienzo) cuerpoInicio(c *editor.Contexto) fyne.CanvasObject {
 	st := lz.Estado()
 	f := lz.Formato()
 	e := st.Estilo
+	if t := lz.Rejilla.trozoVivo(); t != nil { // los botones son del trozo elegido
+		x := lz.Libro.letraDelTrozo(t)
+		e.Subraya, e.Tacha, e.Superindice, e.Subindice = x.Subraya, x.Tacha, x.Sup, x.Sub
+	}
 	ro := c.SoloLectura
 	boton := func(i iconos.Ed, clave string, activo bool, cmd editor.Comando, valor string) *editor.BotonCinta {
 		b := editor.NuevoBotonCinta(i, c.Traducir(clave), func() { c.Mandar(cmd, valor) })
@@ -84,15 +88,12 @@ func (lz *Lienzo) cuerpoInicio(c *editor.Contexto) fyne.CanvasObject {
 	if tamano == 0 {
 		tamano = 11
 	}
-	tamanos := make([]editor.Opcion, len(TamanosFuente))
-	for i, n := range TamanosFuente {
-		tamanos[i] = editor.Opcion{Valor: strconv.Itoa(n), Rotulo: strconv.Itoa(n)}
-	}
 	selFuente := editor.NuevoSelectorCinta(c.Traducir("group.font"), anchoSelectorFuente, fuentes, fuente,
 		func(v string) { estilo(fmt.Sprintf(`{"font":%q}`, v)) })
-	selTamano := editor.NuevoSelectorCinta(c.Traducir("font.size"), anchoSelectorTamano, tamanos, strconv.Itoa(tamano),
-		func(v string) { estilo(`{"size":` + v + `}`) })
-	selFuente.Inerte, selTamano.Inerte = ro, ro
+	selTamano := editor.NuevoCampoTalla(c.Traducir("font.size"), float64(tamano), c.Loc,
+		func(pt float64) { estilo(fmt.Sprintf(`{"size":%d}`, int(pt))) }).Inerte(ro)
+	selTamano.Tope, selTamano.Enteros = topeTamano, true
+	selFuente.Inerte = ro
 
 	tinta := e.Tinta
 	if tinta == "" {
@@ -141,7 +142,10 @@ func (lz *Lienzo) cuerpoInicio(c *editor.Contexto) fyne.CanvasObject {
 			boton(iconos.EdNegrita, "format.bold", f.Negrita, editor.Negrita, ""),
 			boton(iconos.EdCursiva, "format.italic", f.Cursiva, editor.Cursiva, ""),
 			boton(iconos.EdSubrayado, "format.underline", e.Subraya, CmdEstilo, fmt.Sprintf(`{"u":%t}`, !e.Subraya)),
+			botonMas(c, "format.underlineStyle", opcionesSubrayado, func(v string) { estilo(`{"u":true,"ul":"` + v + `"}`) }),
 			boton(iconos.EdTachado, "format.strike", e.Tacha, CmdEstilo, fmt.Sprintf(`{"s":%t}`, !e.Tacha)),
+			boton(iconos.EdSuperindice, "format.superscript", e.Superindice, CmdEstilo, fmt.Sprintf(`{"sup":%t,"sub":null}`, !e.Superindice)),
+			boton(iconos.EdSubindice, "format.subscript", e.Subindice, CmdEstilo, fmt.Sprintf(`{"sub":%t,"sup":null}`, !e.Subindice)),
 			muestraTinta, muestraRelleno,
 			boton(iconos.EdSinFormato, "format.clear", false, CmdQuitarEstil, ""),
 		),
@@ -165,7 +169,7 @@ func (lz *Lienzo) cuerpoInicio(c *editor.Contexto) fyne.CanvasObject {
 		editor.NuevoGrupo(c.Traducir("group.styles"), lz.botonEstilosCelda(c), lz.botonCondicional(c)),
 		editor.SeparadorGrupos(),
 		editor.NuevoGrupo(c.Traducir("group.merge"),
-			boton(iconos.EdCombinar, "sheet.merge.center", false, CmdCombinar, "center"), lz.botonMasCombinar(c)),
+			boton(iconos.EdCombinar, "sheet.merge.center", false, CmdCombinar, "center"), botonMas(c, "sheet.merge.more", opcionesCombinar, func(v string) { c.Mandar(CmdCombinar, v) })),
 		editor.SeparadorGrupos(),
 		// Las medidas: el teclado llega aquí; el ratón, también al asa de las cabeceras.
 		editor.NuevoGrupo(c.Traducir("group.cells"), lz.botonMedida(c, CmdAnchoCol), lz.botonMedida(c, CmdAltoFila)),
@@ -186,22 +190,33 @@ func (lz *Lienzo) grupoBloques(c *editor.Contexto) fyne.CanvasObject {
 	return editor.Grupos(c.Bloques.Grupo(c), editor.SeparadorGrupos())
 }
 
-// opcionesCombinar son MERGE_OPCIONES: lo que despliega el «▾» de «Combinar y centrar».
-var opcionesCombinar = []struct {
+// opcionDeMenu es una de las que despliega el «▾» de un botón.
+type opcionDeMenu struct {
 	valor, clave string
 	icono        iconos.Ed
-}{
-	{"center", "sheet.merge.center", iconos.EdCombinar},
-	{"merge", "sheet.merge", iconos.EdCombinar},
-	{"content", "sheet.merge.content", iconos.EdCombinar},
-	{"unmerge", "sheet.unmerge", iconos.EdDividirCeldas},
 }
 
-// botonMasCombinar es `MergeMenu`: el «▾» junto al botón, con las cuatro maneras de
-// combinar (y separar) en un menú denso.
-func (lz *Lienzo) botonMasCombinar(c *editor.Contexto) *editor.BotonCinta {
-	b := editor.NuevoBotonCinta(iconos.EdChevronAbajo, c.Traducir("sheet.merge.more"), nil)
-	b.Inerte = c.SoloLectura
+// opcionesCombinar y opcionesSubrayado son MERGE_OPCIONES y SUBRAYADO_OPCIONES.
+var (
+	opcionesCombinar = []opcionDeMenu{
+		{"center", "sheet.merge.center", iconos.EdCombinar},
+		{"merge", "sheet.merge", iconos.EdCombinar},
+		{"content", "sheet.merge.content", iconos.EdCombinar},
+		{"unmerge", "sheet.unmerge", iconos.EdDividirCeldas},
+	}
+	opcionesSubrayado = []opcionDeMenu{
+		{"single", "format.underline", iconos.EdSubrayado},
+		{"double", "format.underline.double", iconos.EdSubrayado},
+		{"singleAccounting", "format.underline.accounting", iconos.EdSubrayado},
+		{"doubleAccounting", "format.underline.doubleAccounting", iconos.EdSubrayado},
+	}
+)
+
+// botonMas es `MasOpciones`: el «▾» junto a un botón, con las otras maneras de hacer lo suyo en un
+// menú denso.
+func botonMas(c *editor.Contexto, clave string, opciones []opcionDeMenu, elegir func(valor string)) *editor.BotonCinta {
+	b := editor.NuevoBotonCinta(iconos.EdChevronAbajo, c.Traducir(clave), nil)
+	b.Flecha, b.Inerte = true, c.SoloLectura
 	var menu *ui.Menu
 	b.AlPulsar = func() {
 		if menu != nil && menu.Abierto() {
@@ -209,15 +224,15 @@ func (lz *Lienzo) botonMasCombinar(c *editor.Contexto) *editor.BotonCinta {
 			return
 		}
 		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-		elems := make([]fyne.CanvasObject, 0, len(opcionesCombinar))
-		for _, o := range opcionesCombinar {
-			e := ui.NuevoElementoMenu(c.Traducir(o.clave), iconos.Ninguno, func() { c.Mandar(CmdCombinar, o.valor) })
+		elems := make([]fyne.CanvasObject, 0, len(opciones))
+		for _, o := range opciones {
+			e := ui.NuevoElementoMenu(c.Traducir(o.clave), iconos.Ninguno, func() { elegir(o.valor) })
 			e.Denso, e.Glifo, e.TamIcono = true, iconos.TrazoEd(o.icono, editor.IconoBotonCinta, "text", v), editor.IconoBotonCinta
 			elems = append(elems, e)
 		}
 		menu = ui.NuevoMenu(elems...)
 		// `left-0 w-56`: alineado al borde izquierdo del «▾», con el ancho del panel.
-		menu.Rotulo, menu.AlInicio, menu.Ancho = c.Traducir("group.merge"), true, anchoPanelCelda
+		menu.Rotulo, menu.AlInicio, menu.Ancho = c.Traducir(clave), true, anchoPanelCelda
 		menu.Mostrar(b)
 	}
 	return b
@@ -372,7 +387,7 @@ func (lz *Lienzo) abrirMascara(c *editor.Contexto, disparador *editor.BotonCinta
 	filasPrevia := make([]fyne.CanvasObject, len(muestrasMascara))
 	for i, m := range muestrasMascara {
 		previa[i] = nuevaVistaPrevia(c.Traducir(m.clave), m.v)
-		filasPrevia[i] = previa[i]
+		filasPrevia[i] = previa[i].fila
 	}
 	repintar := func(texto string) {
 		t := strings.TrimSpace(texto)
@@ -403,43 +418,40 @@ func (lz *Lienzo) abrirMascara(c *editor.Contexto, disparador *editor.BotonCinta
 // vistaPrevia es una fila de la vista previa: el rótulo (`sytue-meta-dense`) y la
 // muestra con la máscara, en su color si la máscara lo pone.
 type vistaPrevia struct {
-	*fyne.Container
+	fila    *fyne.Container
 	v       float64
-	muestra *ui.Parrafo
+	muestra *canvas.Text
 }
 
 func nuevaVistaPrevia(rotulo string, v float64) *vistaPrevia {
 	tema0 := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	p := &vistaPrevia{v: v, muestra: ui.NuevoParrafo("—", tema.TextoXS, ui.Normal, "text", tema0)}
-	p.Container = container.New(fila{hueco: tema.Espacio(2), elastico: 0}, ui.NuevoParrafo(rotulo, tema.Texto2XS, ui.Normal, "text-subtle", tema0), p.muestra)
+	p := &vistaPrevia{v: v, muestra: ui.Texto("—", tema.TextoXS, ui.Normal, tema.Color("text", tema0))}
+	p.fila = container.New(fila{hueco: tema.Espacio(2), elastico: 0}, ui.NuevoRotulo(rotulo, tema.Texto2XS, ui.Normal, "text-subtle"), p.muestra)
 	return p
 }
 
 func (p *vistaPrevia) poner(mascara string) {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	p.muestra.Texto, p.muestra.Tinta = "—", tema.Color("text", v)
+	p.muestra.Text, p.muestra.Color = "—", tema.Color("text", v)
 	if mascara != "" {
 		texto, col := conMascara(mascara, p.v)
 		if texto != "" {
-			p.muestra.Texto = texto
+			p.muestra.Text = texto
 		}
 		if c, ok := editor.Hex(col); ok {
-			p.muestra.Tinta = c
+			p.muestra.Color = c
 		}
 	}
-	p.muestra.Refresh()
+	p.fila.Refresh() // recoloca: la muestra va a la derecha y cambia de ancho
 }
 
 // ---- Datos ----
 
 // cuerpoDatos es `DatosTab`, grupo a grupo y en su orden.
 //
-// Lo que este lienzo todavía no sabe hacer va APAGADO y no escondido: la cinta mide y se
-// ve como la de la web, y un botón que se pulsa y no hace nada es como se concluye que
-// la aplicación está rota.
-//
-// ponytail: los datos externos llegan con su parte del modelo (hoy, un libro que los
-// lleva se abre en solo lectura).
+// Lo que no se puede hacer ahora va APAGADO y no escondido: la cinta mide y se ve como la de
+// la web, y un botón que se pulsa y no hace nada es como se concluye que la aplicación está
+// rota.
 func (lz *Lienzo) cuerpoDatos(c *editor.Contexto) fyne.CanvasObject {
 	ro := c.SoloLectura
 	boton := func(i iconos.Ed, clave string, cmd editor.Comando, valor string) *editor.BotonCinta {
@@ -447,16 +459,13 @@ func (lz *Lienzo) cuerpoDatos(c *editor.Contexto) fyne.CanvasObject {
 		b.Inerte = ro
 		return b
 	}
-	apagado := func(i iconos.Ed, clave string) *editor.BotonCinta {
-		b := editor.NuevoBotonCinta(i, c.Traducir(clave), nil)
-		b.Inerte = true
-		return b
-	}
 	var textoCols *editor.BotonCinta
 	textoCols = editor.NuevoBotonCinta(iconos.EdColDer, c.Traducir("data.textToColumns"), func() { lz.abrirTextoCols(c, textoCols) })
 	textoCols.Inerte = ro
 	fijar := editor.NuevoBotonCinta(iconos.EdInmovilizar, c.Traducir("data.freezePanes"), lz.alternarFijar(c))
 	fijar.Activo, fijar.Inerte = lz.Libro.Fijas() != (Fijas{}), ro
+	dividir := boton(iconos.EdDividirVentana, "data.splitWindow", CmdDividir, "")
+	dividir.Activo = lz.Libro.Division() != nil
 	// LockCellButton: bloqueada salvo `locked: false`, y el rótulo dice lo que hará.
 	bloqueada := lz.Estado().Estilo.Bloqueada == nil || *lz.Estado().Estilo.Bloqueada
 	claveCandado := "data.cell.lock"
@@ -471,14 +480,16 @@ func (lz *Lienzo) cuerpoDatos(c *editor.Contexto) fyne.CanvasObject {
 	autofiltro.Activo = lz.Estado().Autofiltro
 
 	herramientas := []fyne.CanvasObject{
+		botonMandar(c, iconos.EdAnalisisRapido, "sheet.quick", CmdAnalisisRapido),
 		boton(iconos.EdPapelera, "data.removeDuplicates", CmdDuplicados, ""),
-		botonMandar(c, iconos.EdSerie, "sheet.series", CmdSerie), botonMandar(c, iconos.EdCasilla, "sheet.checkbox", CmdCasilla),
+		botonMandar(c, iconos.EdSerie, "sheet.series", CmdSerie), botonMandar(c, iconos.EdRellenoRapido, "sheet.flashFill", CmdRellenoRapido),
+		botonMandar(c, iconos.EdConsolidar, "sheet.consolidate", CmdConsolidar), botonMandar(c, iconos.EdCasilla, "sheet.checkbox", CmdCasilla),
 		lz.botonMirar(c, iconos.EdEstadisticas, "sheet.colStats", CmdEstadisticas), textoCols, lz.botonLimpiarTexto(c), lz.botonValidacion(c),
 	}
 
 	return editor.Grupos(
 		editor.NuevoGrupo(c.Traducir("group.externalData"),
-			apagado(iconos.EdBaseDatos, "data.getExternal"), apagado(iconos.EdFiltro, "data.transform"),
+			lz.botonTraer(c), lz.botonTransformar(c),
 			act[0], act[1],
 		),
 		editor.SeparadorGrupos(),
@@ -486,12 +497,13 @@ func (lz *Lienzo) cuerpoDatos(c *editor.Contexto) fyne.CanvasObject {
 			boton(iconos.EdOrdenAsc, "data.sortAsc", CmdOrdenar, "asc"),
 			boton(iconos.EdOrdenDesc, "data.sortDesc", CmdOrdenar, "desc"),
 			botonMandar(c, iconos.EdOrdenVarias, "sheet.sortMulti", CmdOrdenVarias),
-			autofiltro, lz.botonSegmentacion(c),
+			autofiltro, botonMandar(c, iconos.EdFiltroAvanzado, "sheet.advFilter", CmdFiltroAvanzado), lz.botonSegmentacion(c),
 		),
 		editor.SeparadorGrupos(),
 		editor.NuevoGrupo(c.Traducir("settings.table"), lz.botonTabla(c)),
 		editor.SeparadorGrupos(),
-		editor.NuevoGrupo(c.Traducir("names.group"), lz.botonNombres(c)),
+		editor.NuevoGrupo(c.Traducir("names.group"), lz.botonNombres(c),
+			botonMandar(c, iconos.EdNombresDeSeleccion, "names.fromSel", CmdNombresDeSeleccion)),
 		editor.SeparadorGrupos(),
 		editor.NuevoGrupo(c.Traducir("group.tools"), herramientas...),
 		editor.SeparadorGrupos(),
@@ -507,6 +519,8 @@ func (lz *Lienzo) cuerpoDatos(c *editor.Contexto) fyne.CanvasObject {
 		editor.SeparadorGrupos(),
 		editor.NuevoGrupo(c.Traducir("slides.box.chart"), lz.botonGrafico(c)),
 		editor.SeparadorGrupos(),
+		lz.grupoFormas(c),
+		editor.SeparadorGrupos(),
 		lz.grupoBloques(c),
 		editor.NuevoGrupo(c.Traducir("extdata.step.review"),
 			lz.botonMinigrafico(c), lz.botonDinamica(c),
@@ -514,7 +528,7 @@ func (lz *Lienzo) cuerpoDatos(c *editor.Contexto) fyne.CanvasObject {
 		editor.SeparadorGrupos(),
 		editor.NuevoGrupo(c.Traducir("rail.outline.title"), lz.grupoEsquema(c)...),
 		editor.SeparadorGrupos(),
-		editor.NuevoGrupo(c.Traducir("group.window"), fijar),
+		editor.NuevoGrupo(c.Traducir("group.window"), fijar, dividir),
 		editor.SeparadorGrupos(),
 		editor.NuevoGrupo(c.Traducir("group.protect"),
 			candado, lz.botonProtegerHoja(c), lz.botonProtegerLibro(c),

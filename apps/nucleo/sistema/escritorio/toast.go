@@ -21,7 +21,13 @@ import (
 // ni `launch` ni el tipo de activación: por eso este va aparte.
 //
 // Los botones vuelven igual, cada uno con su enlace ([EnlaceDeAccion]).
-func guionToast(appID, enlace, titulo, cuerpo string, acciones ...Accion) string {
+//
+// Con `clave` va etiquetado, para poder quitarlo ([guionRetirarToast]) o sustituirlo.
+func guionToast(appID, clave, enlace, titulo, cuerpo string, acciones ...Accion) string {
+	etiqueta := ""
+	if clave = etiquetaSegura(clave); clave != "" {
+		etiqueta = "$t.Tag = '" + clave + "'\n$t.Group = '" + grupoToast + "'\n"
+	}
 	toast := `<toast activationType="protocol" launch="` + textoXML(enlace) + `">` +
 		`<visual><binding template="ToastGeneric"><text>` + textoXML(titulo) + `</text><text>` +
 		textoXML(cuerpo) + `</text></binding></visual>` + botonesXML(enlace, acciones) + `</toast>`
@@ -29,8 +35,23 @@ func guionToast(appID, enlace, titulo, cuerpo string, acciones ...Accion) string
 		"[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] > $null\n" +
 		"$xml = New-Object Windows.Data.Xml.Dom.XmlDocument\n" +
 		"$xml.LoadXml('" + toast + "')\n" +
-		"[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('" + comillasLiteralPS.Replace(appID) + "')" +
-		".Show([Windows.UI.Notifications.ToastNotification]::new($xml))\n"
+		"$t = [Windows.UI.Notifications.ToastNotification]::new($xml)\n" + etiqueta +
+		"[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('" + comillasLiteralPS.Replace(appID) + "').Show($t)\n"
+}
+
+// grupoToast acompaña a la etiqueta: el historial de Windows solo sabe quitar por las dos.
+const grupoToast = "sytue"
+
+// guionRetirarToast quita del centro de actividades los avisos ya enseñados de esas claves,
+// que vienen de [clavesLimpias].
+func guionRetirarToast(appID string, claves []string) string {
+	var b strings.Builder
+	b.WriteString("[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null\n" +
+		"$h = [Windows.UI.Notifications.ToastNotificationManager]::History\n")
+	for _, c := range claves {
+		b.WriteString("$h.Remove('" + etiquetaSegura(c) + "', '" + grupoToast + "', '" + comillasLiteralPS.Replace(appID) + "')\n")
+	}
+	return b.String()
 }
 
 // botonesXML son los botones del toast; vacío si no hay ninguno.

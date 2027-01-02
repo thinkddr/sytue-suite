@@ -6,11 +6,15 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const da: AppCatalog<typeof en> = {
+  // --- Cromo del sitio ---------------------------------------------------
   'skip.content': 'Gå til indhold',
+  'nav.office': 'Office',
+  'nav.breadcrumb': 'Brødkrummer',
   'nav.products': 'Produkter',
   'nav.sovereignty': 'Suverænitet',
   'nav.standards': 'Åbne standarder',
   'nav.pricing': 'Priser',
+  'footer.office': 'Europæisk office',
   'footer.pricing': 'Priser',
   'home.pricing.title': 'Tre abonnementer, hele pakken',
   'home.pricing.body':
@@ -53,6 +57,8 @@ export const da: AppCatalog<typeof en> = {
   'cta.start': 'Start gratis',
   'cta.signIn': 'Log ind',
   'cta.seeSuite': 'Se pakken',
+
+  // --- Portada -----------------------------------------------------------
   'meta.home.title': 'Sytue One — Den suveræne europæiske produktivitetspakke',
   'meta.home.description':
     'Sytue One: den suveræne europæiske produktivitetspakke. Identitet, mail, filer, dokumenter, kalender og chat, 100 % i EU og bygget på åbne standarder.',
@@ -96,7 +102,7 @@ export const da: AppCatalog<typeof en> = {
     'Al infrastruktur i EU: Scaleway (fr-par / nl-ams) plus en egen zone i Madrid. Ingen amerikanske udbydere til persondata.',
   'home.sovereignty.gdpr.title': 'Overholdelse af GDPR',
   'home.sovereignty.gdpr.body':
-    'Databehandleraftale, fortegnelse over behandlingsaktiviteter, procedure for anmodninger fra registrerede og opbevaringsperioder. Krypteret under overførsel (TLS 1.3) og i hvile.',
+    'Databehandleraftale, fortegnelse over behandlingsaktiviteter, procedure for anmodninger fra registrerede og opbevaringsperioder. Krypteret under overførsel (TLS 1.3), i hvile og med en valgfri end-to-end-krypteret postkvanteboks.',
   'home.sovereignty.lockin.title': 'Ingen fastlåsning',
   'home.sovereignty.lockin.body':
     'Bygget på åbne standarder: OIDC, JMAP, CalDAV, CardDAV og WebDAV. Dine data forbliver flytbare.',
@@ -109,21 +115,22 @@ export const da: AppCatalog<typeof en> = {
     'Kom i gang med din organisation i dag. Hjælp til migrering fra Google Workspace eller Microsoft 365.',
   'home.cta.primary': 'Opret min organisation',
   'home.cta.secondary': 'Kontakt salg',
+
+  // --- Rejilla de productos ----------------------------------------------
   'grid.discover': 'Se mere',
   'product.mail.blurb': 'Privat, europæisk mail over JMAP — uden sporing og uden reklamer.',
   'product.drive.blurb': 'Filer og samarbejde under dit eget brand.',
-  'product.docs.blurb': 'Dokumenter, regneark og slides med samtidig redigering i realtid.',
+  'product.docs.blurb': 'Fælles dokumenter med typografier, tegninger, referencer og PDF-eksport.',
   'product.calendar.blurb': 'En CalDAV-kalender, der hænger sammen med resten af pakken.',
   'product.contacts.blurb': 'CardDAV-kontakter, delt i hele din organisation.',
   'product.notes.blurb':
-    'Notesbøger, der kan rumme alt: tekst, filer, begivenheder, hele dokumenter.',
-  'product.photos.blurb':
-    'Fotogalleri og -editor: originalerne i Drive, redigeringerne som en opskrift.',
-  'product.rooms.blurb': 'Kanaler, beskeder og videoopkald for teamet samlet ét sted.',
+    'Notesbøger, dagbog, opgaver og tegning med stylus — krypteret og klar offline.',
+  'product.photos.blurb': 'Fotogalleri og ikke-destruktiv billededitor med lag og vektorer.',
+  'product.rooms.blurb': 'Krypterede kanaler, beskeder og videoopkald for teamet samlet ét sted.',
   'product.cast.blurb': 'Video på forespørgsel og livestreaming: upload, send og del, i EU.',
   'product.pages.blurb':
     'Websteder og webshops til din virksomhed, designet efter dine ønsker og udgivet i EU.',
-  'product.bases.blurb': 'Delte relationstabeller til kunder, ordrer eller lager, i EU.',
+  'product.bases.blurb': 'Interaktive rapporter, eksterne data og fælles tabeller, i EU.',
   'product.cloud.blurb': 'En platform til udrulning og administrerede data, i EU.',
   'product.id.blurb': 'Én identitet (SSO + MFA) med Sytue ID.',
   'product.one.blurb':
@@ -136,6 +143,8 @@ export const da: AppCatalog<typeof en> = {
     'Administration af organisationen: personer, adgang, compliance og revision.',
   'product.erp.blurb':
     'Fireogtyve moduler og et dobbelt bogholderi, som databasen ikke lader komme ud af balance.',
+
+  // --- Fichas de producto -------------------------------------------------
   'productPage.back': 'Hele pakken',
   'productPage.features': 'Alt, hvad {name} kan',
   'productPage.featuresPlanned': 'Hvad {name} kommer til at kunne',
@@ -150,48 +159,56 @@ export const da: AppCatalog<typeof en> = {
     'Inkluderet i Sytue One: én identitet (Sytue ID) og én tilmelding giver adgang til alle produkter. Data 100 % i EU (Scaleway) og flytbare via åbne standarder.',
   'product.mail.tagline': 'Privat, europæisk mail uden sporing og uden reklamer.',
   'product.mail.standard': 'JMAP (åben standard)',
-  'product.mail.p1': 'En hurtig indbakke med tråde, etiketter, filtre og søgning.',
-  'product.mail.p2': 'Vedhæft filer direkte fra Sytue Drive.',
-  'product.mail.p3': 'Gør en mail til en begivenhed i Calendar.',
+  'product.mail.p1':
+    'En hurtig indbakke med tråde, etiketter, filtre, udsættelse og gemte søgninger.',
+  'product.mail.p2': 'Forbind eksterne konti (Gmail, Outlook, Yahoo, iCloud, IMAP og POP3).',
+  'product.mail.p3':
+    'Valgfri postkvantekrypteret boks, vedhæftninger fra Drive og links til Calendar.',
   'product.mail.p4':
     'Krypteret under overførsel (TLS 1.3). Sytues infrastruktur er i EU. Eksterne tjenesters placering afhænger af deres udbyder.',
   'product.drive.tagline': 'Dine filer og dit samarbejde under din organisations brand.',
   'product.drive.standard': 'WebDAV (åben standard)',
   'product.drive.p1': 'Upload, organiser og del med kontrollerede links (tilladelser og udløb).',
-  'product.drive.p2': 'Forhåndsvisning af dokumenter og billeder direkte på siden.',
-  'product.drive.p3': 'Vedhæft i Mail uden at kopiere filen.',
-  'product.drive.p4': 'Lager baseret på S3 i europæiske regioner.',
-  'product.docs.tagline': 'Dokumenter, regneark og slides med samtidig redigering i realtid.',
-  'product.docs.standard': 'Samtidig redigering i realtid',
-  'product.docs.p1': 'Skriv sammen, med tilstedeværelse og ændringer i realtid.',
-  'product.docs.p2': 'Regneark med formler og betinget formatering.',
-  'product.docs.p3': 'Præsentationer med dit brand.',
-  'product.docs.p4': 'Alt gemt i dit europæiske Drive.',
+  'product.drive.p2': 'Klientbaseret postkvantekrypteret boks, der låses op med dit Sytue ID.',
+  'product.drive.p3': 'Forbind eksternt lager: Google Drive, OneDrive, S3, WebDAV eller din NAS.',
+  'product.drive.p4': 'S3-lager i europæiske regioner, med indbyggede fremvisere og PDF-værktøjer.',
+  'product.docs.tagline':
+    'Dokumenter med samtidig redigering i realtid, fulde layoutværktøjer og åbne formater.',
+  'product.docs.standard': 'ODF/OOXML-formater og samtidig redigering i realtid',
+  'product.docs.p1': 'Skriv sammen med tilstedeværelse, kommentartråde og registrerede ændringer.',
+  'product.docs.p2': 'Egne typografier, sidesektioner, ligninger, tegninger og referencer.',
+  'product.docs.p3': 'Organisationsskabeloner, brandtemaer og tilgængelig PDF/UA-1-eksport.',
+  'product.docs.p4': 'Åbn Word- og OpenDocument-filer; alt gemmes i dit europæiske Drive.',
   'product.calendar.tagline': 'Din kalender, forbundet med resten af pakken.',
   'product.calendar.standard': 'CalDAV (åben standard)',
-  'product.calendar.p1': 'Dags-, uge- og månedsvisning.',
-  'product.calendar.p2': 'Gentagne begivenheder og påmindelser.',
-  'product.calendar.p3': 'Opret begivenheder direkte fra en mail i Mail.',
+  'product.calendar.p1':
+    'Dags-, flerdages-, uge-, måneds- og agendavisning med en ekstra tidszone.',
+  'product.calendar.p2':
+    'Gentagne begivenheder, konfliktadvarsler, delt tilgængelighed og native påmindelser.',
+  'product.calendar.p3': 'Opret begivenheder direkte fra en mail i Mail eller fra en note.',
   'product.calendar.p4': 'Virker med alle CalDAV-klienter.',
   'product.contacts.tagline': 'Din organisations kontakter, delte og flytbare.',
   'product.contacts.standard': 'CardDAV (åben standard)',
-  'product.contacts.p1': 'En fælles adressebog for hele organisationen.',
-  'product.contacts.p2': 'Import og eksport i vCard.',
-  'product.contacts.p3': 'Flet dubletter uden at miste data.',
+  'product.contacts.p1':
+    'En fælles adressebog for hele din organisation, med seneste interaktioner.',
+  'product.contacts.p2': 'Import og eksport i vCard og CSV.',
+  'product.contacts.p3': 'Flet dubletter uden at miste data, og find ufuldstændige kort.',
   'product.contacts.p4': 'Virker med alle CardDAV-klienter.',
   'product.notes.tagline': 'Alt, hvad du vil gemme, samlet ét sted og i dine hænder.',
   'product.notes.standard': 'Egen model på åbne standarder (eget REST API)',
-  'product.notes.p1': 'Indlejrede notesbøger på et frit lærred, i kolonner eller som liste.',
+  'product.notes.p1':
+    'Indlejrede notesbøger, dagbog, samlede opgaver samt frit lærred, kolonner eller liste.',
   'product.notes.p2':
-    'Noter af enhver art: tekst, opgaver, links, filer, begivenheder fra Calendar, dokumenter fra Docs.',
-  'product.notes.p3': 'End-to-end-kryptering: adgangssætningen forlader aldrig din browser.',
-  'product.notes.p4': 'Du bestemmer, hvad der kommer med i søgningen — og hvad der aldrig gør.',
+    'Blokeditor, tegning med stylus og links til Drive, Docus, Calendar, Rooms og andre noter.',
+  'product.notes.p3': 'End-to-end-kryptering: din nøgle forlader aldrig din enhed.',
+  'product.notes.p4': 'Fang noter offline, og styr selv, hvad der kommer med i pakkens søgning.',
   'product.rooms.tagline': 'Kanaler, beskeder og videoopkald for teamet, samlet.',
-  'product.rooms.standard': 'Beskeder og opkald i realtid',
-  'product.rooms.p1': 'Kanaler pr. team eller projekt.',
-  'product.rooms.p2': 'Et videoopkald indbygget i hver kanal.',
-  'product.rooms.p3': 'Omtaler og notifikationer samlet på tværs af pakken.',
-  'product.rooms.p4': 'Søgbar historik fra hvor som helst i Sytue One.',
+  'product.rooms.standard': 'End-to-end-krypterede beskeder (Matrix) og WebRTC-opkald (LiveKit)',
+  'product.rooms.p1':
+    'End-to-end-krypterede kanaler, direkte beskeder og chats på tværs af organisationer.',
+  'product.rooms.p2': 'Videoopkald og talebeskeder indbygget i hver kanal.',
+  'product.rooms.p3': 'Omtaler, påmindelser, gemte svar og samlede notifikationer i pakken.',
+  'product.rooms.p4': 'Søgbar historik, læsning offline og Drive-integration i hele Sytue One.',
   'product.cloud.p4': 'Egne domæner med automatisk TLS.',
   'product.cloud.p3': 'Administreret S3-lager og funktioner.',
   'product.cloud.p2': 'Postgres-database med automatisk REST API.',
@@ -200,253 +217,437 @@ export const da: AppCatalog<typeof en> = {
   'product.cloud.tagline': 'Din kode udrullet og dine data administreret, i Den Europæiske Union.',
   'product.id.tagline': 'Én identitet til hele pakken. SSO + MFA.',
   'product.id.standard': 'OpenID Connect / OAuth 2.0 (åben standard)',
-  'product.id.p1': 'Single sign-on på tværs af alle produkter.',
-  'product.id.p2': 'MFA og adgangsnøgler (WebAuthn).',
-  'product.id.p3': 'Automatisk klargøring (SCIM) fra dit katalog.',
-  'product.id.p4': 'Profil og sikkerhed samlet ét sted.',
+  'product.id.p1': 'Single sign-on på tværs af alle produkter — låser også den krypterede boks op.',
+  'product.id.p2': 'Adgangsnøgler (WebAuthn), TOTP-MFA og login med bekræftet mobil.',
+  'product.id.p3': 'Automatisk klargøring (SCIM) og SAML-føderation fra dit katalog.',
+  'product.id.p4': 'Profil, sessioner, selvbetjent dataeksport og kontostyring samlet ét sted.',
   'product.one.tagline': 'Hele Sytue One ét klik væk, gennem den samme dør.',
   'product.one.standard': 'Ét login (Sytue ID) til hele pakken',
-  'product.one.p1': 'En appstarter med alle dine apps og dem, din organisation forbinder.',
-  'product.one.p2': 'Søgning i hele pakken (⌘K) fra enhver skærm.',
+  'product.one.p1': 'Tilpasselig appstarter med dine apps, ulæste tællere og forbundne værktøjer.',
+  'product.one.p2': 'Søgning og kommandopalet i hele pakken (⌘K) med filtre og lommeregner.',
   'product.one.p3':
-    'Dagens program og ulæst mail på forsiden, ved siden af det seneste i pakken og dine notifikationer.',
-  'product.one.p4': 'Forbind dine enheder, og download de native apps.',
+    'Dagens møder med deltagelseslinks, ulæst mail, verdensure, lagermåler og seneste arbejde.',
+  'product.one.p4': 'Native apps til computer og mobil, der også virker offline uden konto.',
   'product.sheets.tagline': 'Tal, der giver mening, i et regneark, der arbejder med dig.',
   'product.sheets.standard': 'ODF/OOXML-formater og samtidig redigering i realtid',
-  'product.sheets.p1': 'Formler, betinget formatering og datavalidering.',
-  'product.sheets.p2': 'Hent eksterne data ind, og forespørg dem uden at forlade arket.',
-  'product.sheets.p3': 'Diagrammer, minidiagrammer, udsnitsværktøjer og datatabeller.',
-  'product.sheets.p4': 'Eksport til ODS og XLSX; åbn Excel-filer.',
+  'product.sheets.p1': 'Over 850 formler, Navnestyring, Hurtig analyse og formelkontrol.',
+  'product.sheets.p2': 'Hent og omdan eksterne data fra SQL-databaser, API’er og Sytue Dashboards.',
+  'product.sheets.p3':
+    'Avancerede pivottabeller, tidslinjer, udsnitsværktøjer og over 15 diagramtyper.',
+  'product.sheets.p4': 'Eksport til ODS, XLSX og PDF; åbn Excel-filer.',
   'product.slides.tagline': 'Fortæl historien; sliden følger med.',
   'product.slides.standard': 'ODF/OOXML-formater og samtidig redigering i realtid',
-  'product.slides.p1': 'Præsentationstemaer med din organisations identitet.',
-  'product.slides.p2': 'Præsentationsvisning med noter og næste slide.',
-  'product.slides.p3': 'Billeder, figurer, diagrammer og SmartArt.',
+  'product.slides.p1': 'Egne temaer, layout og slidemastere med din organisations brand.',
+  'product.slides.p2':
+    'Præsentationsvisning med noter, laserpeger, livepen og udsendelse via Cast.',
+  'product.slides.p3':
+    '62 figurer, sammenfletning af vektorformer, effekter, diagrammer, SmartArt og ligninger.',
   'product.slides.p4': 'Eksport til ODP, PPTX og PDF; åbn PowerPoint-filer.',
-  'product.pdf.tagline': 'PDF fra start til slut, i din browser.',
-  'product.pdf.standard': 'PDF (ISO 32000) med standardkommentarer og -formularer',
-  'product.pdf.p1': 'Fremhæv, understreg, kommenter og tegn i dokumentet.',
-  'product.pdf.p2': 'Formularer: udfyld felter eller opret dine egne.',
-  'product.pdf.p3': 'Flet, udtræk, roter, nummerer og tilføj vandmærke.',
-  'product.pdf.p4': 'Signaturpanel, permanent sløring og adgangskodebeskyttede dokumenter.',
+  'product.pdf.tagline': 'PDF fra start til slut, i din browser og i de native apps.',
+  'product.pdf.standard':
+    'PDF (ISO 32000) med standardkommentarer, formularer og eIDAS-underskrifter',
+  'product.pdf.p1': 'Læs behageligt, fremhæv, kommenter, tegn, mål og sammenlign dokumenter.',
+  'product.pdf.p2':
+    'Underskriv med dit certifikat, anmod om eksterne underskrifter, og tjek tilbagekaldelse.',
+  'product.pdf.p3':
+    'Visuel sideorganisering: flet, opdel, flet skiftevis, hæfte, beskær og vandmærke.',
+  'product.pdf.p4':
+    'Formularer, permanent sløring, OCR, adgangskoder og fuld lokal boksunderstøttelse.',
   'product.console.tagline': 'Styr pakken uden at forlade én skærm.',
   'product.console.standard': 'SCIM, SAML og OpenID Connect (åbne standarder)',
-  'product.console.p1': 'Brugere, grupper (også dynamiske) og roller.',
-  'product.console.p2': 'SSO med din udbyder og klargøring via SCIM.',
+  'product.console.p1':
+    'Brugere, statiske og dynamiske grupper, roller og ERP-tilladelser pr. modul.',
+  'product.console.p2': 'SSO med din udbyder, SCIM-klargøring og politikker for ekstern adgang.',
   'product.console.p3':
-    'Regler for betinget adgang, enheder og privilegeret adgang med godkendelse.',
+    'Regler for betinget adgang, betroede enheder og privilegeret adgang med godkendelse.',
   'product.console.p4':
-    'Revisionslog, du kan eksportere til dit SIEM, og retlige tilbageholdelser.',
+    'GDPR-fortegnelser, retlige tilbageholdelser og revisionslog, der kan eksporteres til dit SIEM.',
   'product.erp.tagline': 'Hele ERP-systemet, med modelkataloget som en datafil.',
   'product.erp.standard': 'Dobbelt bogholderi, et JSON-modelkatalog og ét REST API',
   'product.erp.p1':
     'Fireogtyve moduler og seksogtredive modeller: kontakter, salg, indkøb, lager, produktion, fakturering, regnskab, projekter og HR.',
   'product.erp.p2':
-    'At tilføje et modul betyder at skrive en JSON-fil: ingen migrering, ingen ny rute og intet arbejde på brugerfladen.',
+    'VERI*FACTU-kædning, Facturae- og UBL-e-fakturaer, Norma 43-bankimport og indbygget kassesystem (POS).',
   'product.erp.p3':
     'Beløb gemmes i hele cent, aldrig som flydende tal, og databasen håndhæver balancen.',
   'product.erp.p4':
     'Bogførte posteringer er urørlige: de rettes med en ny postering, og det er det, der adskiller en hovedbog fra et regneark.',
   'product.one.f1':
-    'En appstarter med pakkens apps og de tredjepartsapps, din organisation forbinder.',
+    'En tilpasselig appstarter med alle pakkens apps (omarranger, skjul, ulæste mærker) og tredjepartsværktøjer, din organisation forbinder.',
   'product.one.f2':
-    'Hurtige handlinger: skriv en mail, nyt dokument, upload til Drive, opret en begivenhed.',
+    'Hurtige handlinger: skriv en mail, nyt dokument, upload til Drive, opret en begivenhed, kontakt, note eller kanal.',
   'product.one.f3':
-    'Seneste i pakken: det, du sidst har arbejdet med i Drive, Docus, Mail eller Rooms.',
-  'product.one.f4': 'Global søgning med ⌘K eller Ctrl K, med resultater fra alle apps.',
-  'product.one.f5': 'Notifikationscenter og tilstedeværelse delt på tværs af pakken.',
+    'Forside med møder at deltage i, nedtælling, i morgen og denne uge, ulæst mail, verdensure og lagerforbrug.',
+  'product.one.f4':
+    'Global søgning og kommandopalet (⌘K / Ctrl+K) med app- og datofiltre, seneste søgninger, portalkommandoer og indbygget lommeregner.',
+  'product.one.f5':
+    'Seneste aktivitet i hele pakken med fastgør og fjern, plus søgning og filtrering i Aktivitet.',
   'product.one.f6':
+    'Notifikationscenter delt på tværs af alle dine organisationer, med søgning, gruppering af dubletter, masseafmærkning som læst og egen status med udløb.',
+  'product.one.f7':
+    'Selvbetjeningsguiden “Tag dine data med” til at importere mail, filer, kalender og kontakter fra Google Workspace eller Microsoft 365.',
+  'product.one.f8':
+    'Ét login låser den postkvantekrypterede boks op i Drive, Mail, Photos, Notepads og Rooms.',
+  'product.one.f9':
     'Forbind dine enheder: en profil til iPhone og Mac, Android og computer, i to trin.',
-  'product.one.f7': 'Download af de native apps til computer og mobil.',
-  'product.one.f8': 'En velkomstguide, der gør organisationen klar uden manualer.',
-  'product.mail.f1': 'Samtaletråde med læsning, svar og videresendelse med ét klik.',
+  'product.one.f10':
+    'Native apps til computer og mobil med interaktive systemwidgets, automatiske opdateringer og fuld offlinebrug uden konto.',
+  'product.one.f11': 'En velkomstguide, der gør organisationen klar uden manualer.',
+  'product.mail.f1':
+    'Samtaletråde med læsning, svar, videresendelse som vedhæftning, søgning i tråden og udskrivning af hele tråden.',
   'product.mail.f2':
-    'Mapper, farvede etiketter og søgning med operatorer (from:, has:attachment, is:unread…).',
+    'Mapper, farvede etiketter, vigtige afsendere, gemte og seneste søgninger samt operatorer (from:, has:attachment, is:unread…).',
   'product.mail.f3':
-    'Automatiske regler, der arkiverer, mærker eller flytter mail, når den ankommer.',
-  'product.mail.f4': 'Planlagt afsendelse og “Fortryd afsendelse”.',
-  'product.mail.f5': 'Signaturer, afsenderaliasser og automatisk fraværssvar.',
+    'Automatiske regler ved modtagelse eller på eksisterende mail, udsættelse, lydløse tråde, fastgjorte samtaler og opfølgningspåmindelser.',
+  'product.mail.f4':
+    'Planlagt afsendelse (inkl. send nu), “Fortryd afsendelse”, send og arkivér samt offline skrivekø.',
+  'product.mail.f5':
+    'Flere signaturer, gemte svarskabeloner, afsenderaliasser og automatisk fraværssvar.',
   'product.mail.f6': 'Delte og delegerede postkasser med rettigheder til at læse og sende.',
-  'product.mail.f7': 'Editor med formateret tekst og vedhæftede filer fra Sytue Drive uden kopier.',
+  'product.mail.f7':
+    'Editor med formateret tekst, vedhæftede filer fra Drive uden kopier, skalering af fotos, træk og slip samt advarsel ved eksterne modtagere.',
   'product.mail.f8':
-    'Fjernindhold blokeret som standard: ingen får at vide, hvornår du åbner en mail.',
-  'product.mail.f9': 'Signeret mail (PGP og S/MIME) genkendes og markeres; TLS under overførsel.',
+    'Fjernindhold blokeret som standard, sporingstæller, advarsel mod vildledende links og afmelding fra nyhedslister med ét klik.',
+  'product.mail.f9':
+    'Afsendergodkendelse (SPF, DKIM, DMARC) og signeret mail (PGP og S/MIME) verificeret og markeret; visning af rå headere og original .eml.',
   'product.mail.f10':
-    'Adgang også fra Thunderbird, Outlook, Apple Mail eller din telefon, med app-adgangskoder.',
+    'Valgfri postkasse i den postkvantekrypterede boks med fulde søgeoperatorer, regler og Drive-integration.',
   'product.mail.f11':
-    'Modtagere som chips med adressebogen i Contacts ét klik væk og en advarsel, hvis du skriver “vedhæftet” uden at vedhæfte noget.',
+    'Eksterne konti i Mail: forbind Gmail, Outlook, Yahoo, iCloud, IMAP og POP3 ved siden af din Sytue-postkasse.',
   'product.mail.f12':
-    'Regler direkte fra en åben mail, tøm papirkurven på én gang, og tastaturgenveje med “?”.',
-  'product.drive.f1': 'Mit drev, teamdrev, delt med mig, seneste, favoritter og papirkurv.',
-  'product.drive.f2': 'Træk for at uploade; mapper, flyt, kopiér, omdøb og vælg flere.',
-  'product.drive.f3': 'Delingslinks med to niveauer (se eller redigere), adgangskode og udløb.',
-  'product.drive.f4': 'Versionshistorik med gendannelse.',
-  'product.drive.f5': 'Forhåndsvis dokumenter, billeder og PDF’er uden at downloade.',
+    'Adgang også fra Thunderbird, Outlook, Apple Mail eller din telefon, med app-adgangskoder.',
+  'product.mail.f13':
+    'Forhåndsvisning af vedhæftede filer uden download, download alle vedhæftede filer som ZIP, og kopiér bekræftelseskoder med ét klik.',
+  'product.mail.f14':
+    'Modtagere som chips med Contacts ét klik væk, automatisk BCC ved mange modtagere og advarsel, hvis du skriver “vedhæftet” uden at vedhæfte noget.',
+  'product.mail.f15':
+    'Orden i indbakken: ryd op i al mail fra en afsender, se hvad der fylder mest, og flyt eller download i bundter.',
+  'product.mail.f16':
+    'Regler direkte fra en åben mail, tøm papirkurven på én gang, kompakt listevisning og tastaturgenveje med “?”.',
+  'product.drive.f1':
+    'Mit drev, teamdrev, delt med mig, fastgjorte mapper, seneste, favoritter og søgbar papirkurv med massegendannelse.',
+  'product.drive.f2':
+    'Træk eller indsæt for at uploade, konfliktspørgsmål, annuller uploads, fortryd flytning/omdøbning og massehandlinger til omdøbning, stjerner eller mapper.',
+  'product.drive.f3':
+    'Delingslinks med to niveauer (se eller redigere), adgangskode og udløb, plus følsomhedsetiketter, der blokerer offentlige links, hvor de ikke hører hjemme.',
+  'product.drive.f4':
+    'Versionshistorik med gendannelse og sammenligning af versioner side om side.',
+  'product.drive.f5':
+    'Indbyggede fremvisere uden download: billeder med zoom, rotation og diasshow, formateret Markdown, CSV-tabeller, PDF’er og forhåndsvisning/udpakning af ZIP.',
   'product.drive.f6':
-    'Åbn og rediger kontordokumenter i Docus, Calcus og Diapos; PDF’er i CertiPDF.',
+    'Opret og rediger rene tekstfiler på stedet, eller åbn kontordokumenter i Docus, Calcus, Diapos og CertiPDF.',
   'product.drive.f7':
-    'Følsomhedsetiketter, der blokerer offentlige links, hvor de ikke hører hjemme.',
-  'product.drive.f8': 'Del til en kanal i Rooms, eller vedhæft i Mail uden at kopiere filen.',
+    'Organiser PDF-sider direkte fra Drive: vælg, omarranger, slet, roter, nummerer, vandmærke, sidehoveder og sidefødder.',
+  'product.drive.f8':
+    'Klientbaseret postkvantekrypteret boks (age-MLKEM768-X25519), låst op én gang med Sytue ID og delt på tværs af pakken.',
   'product.drive.f9':
-    'WebDAV-adgang og en skrivebordsklient, så du kan se dine filer på computeren.',
-  'product.drive.f10': 'S3-lager i europæiske regioner, med din kvote altid synlig.',
+    'Forbind dit eget lager: Google Drive, Microsoft OneDrive, S3-buckets, WebDAV eller en lokal NAS over en Sytue-tunnel.',
+  'product.drive.f10':
+    'Lagerværktøjer: filtrér efter filtype, mappestørrelser, dubletfinder, hvad der fylder mest, og CSV-eksport af mappeoversigter.',
+  'product.drive.f11':
+    'Del til en kanal i Rooms, vedhæft i Mail uden at kopiere filen, eller kopiér en video direkte til Sytue Cast.',
+  'product.drive.f12':
+    'WebDAV-adgang og en native skrivebordsklient integreret med operativsystemets filhåndtering.',
+  'product.drive.f13': 'S3-lager i europæiske regioner, med din kvote altid synlig.',
+  'product.drive.f14': 'Offlinekø i den native app og søgning på tværs af hele pakken.',
   'product.docs.f1':
-    'Samtidig redigering i realtid, med tilstedeværelse og uden at komme i vejen for hinanden.',
-  'product.docs.f2': 'Et båndmenu med faner: Hjem, Indsæt, Referencer, Forsendelser og Korrektur.',
-  'product.docs.f3': 'Tabeller, billeder, figurer, SmartArt, diagrammer, symboler og vandmærker.',
-  'product.docs.f4': 'Referencer: indholdsfortegnelse, fodnoter, citater og litteraturliste.',
-  'product.docs.f5': 'Forsendelser: brevfletning til breve og etiketter.',
-  'product.docs.f6': 'Kommentartråde, gennemgang af ændringer og versioner.',
+    'Samtidig redigering i realtid med tilstedeværelse, Aktivitetspanel og direkte tale- eller videoopkald fra dokumentet.',
+  'product.docs.f2':
+    'En båndmenu med faner: Hjem, Indsæt, Layout, Referencer, Forsendelser og Korrektur.',
+  'product.docs.f3':
+    'Egne afsnits- og tegntypografier, kapitæler, tegnafstand, rammer og skygge, understregningsstile, dobbelt gennemstregning og teksteffekter.',
+  'product.docs.f4':
+    'Fuldt sidelayout: sektioner med egne sidestørrelser og margener, sidehoved/-fod for første og lige sider, forsider, initialer, linjenumre, automatisk orddeling og formateringstegn (¶).',
+  'product.docs.f5':
+    'Vektortegningseditor, 62 Office-figurer (28 med gule justeringshåndtag og farveforløb), SmartArt, diagrammer, tekstfelter med tekstombrydning og lysstyrke/kontrast/omfarvning på billeder.',
+  'product.docs.f6':
+    'Tabeller med galleri på 24 stile, sortering, konvertering mellem tekst og tabel samt indlejrede Power BI-rapporter.',
   'product.docs.f7':
-    'Valgfri AI-assistent til at omskrive, oversætte eller opsummere, kun hvis din organisation slår den til.',
-  'product.docs.f8': 'Eksport til ODT, DOCX og PDF; åbn Word-filer fra Drive.',
-  'product.docs.f9': 'Sidehoveder, sidefødder, sidenummerering og genbrugelige blokke.',
-  'product.docs.f10': 'Automatisk lagring i dit europæiske Drive, med historik.',
+    'Ligningseditor, bogmærker, interne links, sammenklappelig disposition, indholds-, figur- og tabelfortegnelser, fodnoter og citater i MLA, Chicago, ISO 690 og IEEE.',
+  'product.docs.f8': 'Forsendelser: brevfletning til breve, kuverter og etiketter.',
+  'product.docs.f9':
+    'Kommentartråde, registrerede ændringer, sammenligning af to versioner side om side og sektioner beskyttet pr. person.',
+  'product.docs.f10':
+    'Skrive- og tilgængelighedsværktøjer: søg og erstat med regex, autokorrektur, ordmål, læsbarhedstal, fokustilstand, oplæsning og tilgængelighedstjek.',
   'product.docs.f11':
-    'Download fra forsiden som PDF, HTML, Markdown, OpenDocument eller Microsoft Office.',
-  'product.sheets.f1': 'Formler med kontekstuel hjælp og øjeblikkelig genberegning.',
-  'product.sheets.f2': 'Betinget formatering, datavalidering og talformater efter landestandard.',
-  'product.sheets.f3': 'Diagrammer af flere typer, minidiagrammer og udsnitsværktøjer.',
-  'product.sheets.f4': 'Datatabeller med totaler og sortering; pivottabel.',
-  'product.sheets.f5': 'Eksterne data: forbind en kilde, og forespørg den fra arket.',
-  'product.sheets.f6': 'Problemløser til at finde den værdi, der opfylder et mål.',
-  'product.sheets.f7': 'Makroer til at automatisere gentagne opgaver.',
-  'product.sheets.f8': 'Samarbejde i realtid med tilstedeværelse og kommentarer.',
-  'product.sheets.f9': 'Filtre, udsnitsværktøjer og søgning i arket.',
-  'product.sheets.f10': 'Eksport til ODS, XLSX og PDF; åbn Excel-filer fra Drive.',
-  'product.slides.f1': 'Temaer og paletter i tråd med din organisations brand.',
+    'Organisationsskabeloner med versionering, genbrugelige blokke, brandtemaer med opdatering med ét klik og offentlige links med adgangskode og udløb.',
+  'product.docs.f12':
+    'Valgfri AI-assistent til at omskrive, oversætte eller opsummere, kun hvis din organisation slår den til.',
+  'product.docs.f13':
+    'Eksport til ODT, DOCX, tilgængelig PDF/UA-1, HTML og Markdown; åbn Word- og OpenDocument-filer fra Drive.',
+  'product.docs.f14':
+    'Sidehoveder, sidefødder, brugerdefineret sidenummerering, symboler og vandmærker.',
+  'product.docs.f15': 'Automatisk lagring i dit europæiske Drive, med fuld versionshistorik.',
+  'product.sheets.f1':
+    'Over 850 formler med kontekstuel hjælp, øjeblikkelig genberegning og Navnestyring (projektmappe- eller arkomfang).',
+  'product.sheets.f2':
+    'Formelkontrol: vis formler, spor overordnede og afhængige, trinvis evaluering, Overvågningsvindue, opdelte ruder og Gå til speciel.',
+  'product.sheets.f3':
+    'Formatering: cellestile, betinget formatering (gennemsnit, datoer, ikoner, søjler), dobbelt og regnskabsunderstregning, tekstdrejning, tilpas størrelse og lokale talformater.',
+  'product.sheets.f4':
+    'Dataværktøjer: Hurtig analyse (Ctrl+Q), Hurtig udfyldning efter eksempel, serier, Prognoseark, Konsolidér, kolonnestatistik, afkrydsningsfelter og datavalidering.',
+  'product.sheets.f5':
+    'Personlige navngivne filtervisninger, avanceret kriteriefilter, flerkolonnesortering og sortering eller filtrering efter farve eller ikon.',
+  'product.sheets.f6':
+    'Diagrammer og visualiseringer: vandfald, histogram, Pareto, tragt, boksplot, trækort, solstråle, boble, aktie, pivotdiagrammer, minidiagrammer, tendenslinjer, fejllinjer og sekundære akser.',
+  'product.sheets.f7':
+    'Pivottabeller med beregnede felter og elementer, gruppering, forskelle, ranglister, tidslinjer, udsnitsværktøjer og detaljevisning.',
+  'product.sheets.f8':
+    'Eksterne data: hent, omdan trin for trin og opdater data fra PostgreSQL, MySQL, MariaDB, SQL Server, REST API’er og Sytue Dashboards.',
+  'product.sheets.f9':
+    'Problemløser til at finde den værdi, der opfylder et mål, plus brugerscripts og makroer.',
+  'product.sheets.f10':
+    'Figurer og billeder på arket: 62 Office-figurer med gule håndtag, farveforløb, refleksion, glød, skråkant og billedjusteringer.',
+  'product.sheets.f11':
+    'Beskyttede ark med redigerbare områder pr. bruger, celleforankrede kommentarer og samarbejde i realtid med tilstedeværelse.',
+  'product.sheets.f12':
+    'Udskriftsopsætning: udskriftsområde, gentagne titelrækker/-kolonner, margener, papirstørrelse og skalering til sider.',
+  'product.sheets.f13':
+    'Søgning i hele projektmappen, fremhævning af aktiv række/kolonne og skjul/vis ark.',
+  'product.sheets.f14': 'Eksport til ODS, XLSX og PDF; åbn Excel- og Calc-filer fra Drive.',
+  'product.slides.f1':
+    'Egne temaer og paletter med din organisations brand, tilpassede slidelayout, redigering af slidemaster og kontrastadvarsler.',
   'product.slides.f2':
-    'Et lærred med figurer, billeder, diagrammer, SmartArt og forbindelseslinjer.',
-  'product.slides.f3': 'Præsenter i fuld skærm med præsentationsvisning og noter.',
-  'product.slides.f4': 'Samarbejde i realtid med tilstedeværelse og kommentarer.',
-  'product.slides.f5': 'Slides med baggrunde, plakater og layout.',
-  'product.slides.f6': 'Eksport til ODP, PPTX og PDF.',
-  'product.slides.f7': 'Åbn PowerPoint-filer fra Drive.',
-  'product.slides.f8': 'Automatisk lagring med versioner.',
+    '62 Office-figurer med gule håndtag, sammenfletning af figurer og frihåndstegning, farveforløb, SmartArt, diagrammer, forbindelseslinjer og ligninger.',
+  'product.slides.f3':
+    'Visuelle effekter på figurer, billeder og tekst: ydre og indre skygge, glød, bløde kanter, refleksion, skråkant, teksteffekter, beskær/erstat billede og lysstyrke/kontrast/omfarvning.',
+  'product.slides.f4':
+    'Tabelgalleri med 24 stile, navngivne sektioner i filmstrimlen, dispositionsvisning og genbrug af slides med sektioner og kommentarer fra andre præsentationer.',
+  'product.slides.f5':
+    'Indlejret video og lyd med indbygget trimning, flersprogede WebVTT-undertekster og indtalt kommentar pr. slide.',
+  'product.slides.f6':
+    'Præsenter i fuld skærm med præsentationsvisning, timerpause, laserpeger (L), livepen og viskelæder (D/E) samt slidegitter (G).',
+  'product.slides.f7':
+    'Tilpassede præsentationer, øv tidsindstillinger, animationer og overgange (tør, dæk, afdæk, del, boks) med varighed og forsinkelse.',
+  'product.slides.f8':
+    'Præsenter live over Sytue Cast, med planlagt udsendelse og synkronisering af den aktive slide.',
+  'product.slides.f9':
+    'Samarbejde i realtid med tilstedeværelse, kommentarer forankret til sliden, fortryd/gentag for hele præsentationen og opkald direkte fra præsentationen.',
+  'product.slides.f10':
+    'Beskyt slides, objekter eller slidemasteren mod redigering, med eller uden adgangskode.',
+  'product.slides.f11':
+    'Tilgængelighedstjek af slides og master, søg og erstat i talernoter samt udskrivning af uddelingskopier eller notesider.',
+  'product.slides.f12': 'Eksport til ODP, PPTX og PDF; åbn PowerPoint- og Impress-filer fra Drive.',
+  'product.slides.f13': 'Automatisk lagring med fuld versionshistorik.',
   'product.pdf.f1':
-    'En hurtig fremviser med disposition, miniaturer, søgning og zoom til side eller bredde.',
+    'Hurtig fremviser med disposition, miniaturer, fremhævet søgning, spring tilbage, fortsæt hvor du slap, mørkt og sepiapapir, autorulning og præsentationstilstand.',
   'product.pdf.f2':
-    'Kommentarer: fremhæv, understreg, gennemstreg, kommenter, tegn, figurer, pile og stempler.',
-  'product.pdf.f3': 'Tekstfelter, målinger og snapshots af områder.',
-  'product.pdf.f4': 'Formularer: udfyld eksisterende felter, eller tilføj dine egne.',
-  'product.pdf.f5': 'Panel til underskrift af dokumenter.',
+    'Kommentarer: fremhæv, understreg, gennemstreg, kommentartråde, frihåndstegning, figurer, pile, egne stempler og kontrol af streg, fyld og gennemsigtighed.',
+  'product.pdf.f3':
+    'Tekstfelter, afstands- og arealmålinger, områdeklip og udtrækning af billeder.',
+  'product.pdf.f4': 'Formularer: udfyld eksisterende felter, eller opret og rediger dine egne.',
+  'product.pdf.f5':
+    'Digitale underskrifter: underskriv med dit systemcertifikat (inkl. kvalificerede segl), og anmod om underskrifter fra personer i eller uden for din organisation.',
   'product.pdf.f6':
-    'Permanent sløring: det, du markerer, forsvinder fra filen, ikke kun fra visningen.',
+    'Signaturbekræftelsespanel med valgfri OCSP/CRL-tilbagekaldelseskontrol og understøttelse af EU’s tillidsliste.',
   'product.pdf.f7':
-    'Sider: flet, udtræk, slet, roter, nummerer (også Bates), sidehoveder og sidefødder.',
-  'product.pdf.f8': 'Vandmærke, baggrund og redigerbare metadata.',
-  'product.pdf.f9': 'Adgangskodebeskyttede dokumenter og tilladelser.',
-  'product.pdf.f10': 'Oplæsning og kommentartråde.',
-  'product.calendar.f1': 'Måneds-, uge-, dags- og agendavisning, med minikalender og “I dag”.',
-  'product.calendar.f2':
-    'Daglig, ugentlig eller månedlig gentagelse med slutdato; rediger kun denne, denne og følgende eller alle.',
-  'product.calendar.f3': 'Påmindelser pr. begivenhed og notifikationer i pakken.',
-  'product.calendar.f4': 'Invitationer med svar (deltager, måske, nej) og opfølgning.',
-  'product.calendar.f5': '“Find et tidspunkt”, der er ledigt for alle deltagere.',
-  'product.calendar.f6': 'Lokaler og ressourcer, der kan bookes, med tilgængelighed.',
-  'product.calendar.f7': 'Delte kalendere med tilladelser og dem, andre deler med dig.',
-  'product.calendar.f8': 'Abonner på eksterne kalendere (ICS), og hav flere farvekodede kalendere.',
-  'product.calendar.f9': 'Opret en begivenhed fra en besked i Mail eller fra en note.',
-  'product.calendar.f10': 'Virker med alle CalDAV-klienter: Apple Calendar, Thunderbird og flere.',
+    'Permanent sløring: det, du markerer, forsvinder fra selve filen, ikke kun fra visningen.',
+  'product.pdf.f8':
+    'Visuel sideorganisering: flet, opdel i filer, udtræk, slet, omarranger, roter, flet skiftevis, opdel dobbeltsider, flere pr. ark og hæftelayout.',
+  'product.pdf.f9':
+    'Visuel beskæring eller automatisk fjernelse af hvide margener, sidenummerering (også Bates), sidehoveder, sidefødder, vandmærker, baggrunde og redigerbare metadata.',
+  'product.pdf.f10':
+    'Sammenligning af to PDF’er side om side og selektiv udskrivning af valgte sider.',
+  'product.pdf.f11':
+    'OCR-tekstlag, der gør scannede PDF’er søgbare (når din organisation slår Sytue AI til).',
+  'product.pdf.f12': 'Adgangskodebeskyttede dokumenter og finkornede tilladelser.',
+  'product.pdf.f13': 'Oplæsning med stemmestyring og fortryd for seneste redigeringer.',
+  'product.pdf.f14':
+    'Fuld lokal understøttelse af PDF’er i din krypterede Drive-boks: beskyt, slør, underskriv, sammenlign og certificer uden at forlade din enhed.',
+  'product.calendar.f1':
+    'Måneds-, uge-, valgfri 2-til-6-dages-, dags- og agendavisning med prikker i minikalenderen, “I dag”, 12/24-timers format, valgfri første ugedag og automatisk liveopdatering.',
+  'product.calendar.f2': 'Ekstra tidszone vist side om side med din primære kalender.',
+  'product.calendar.f3':
+    'Fleksibel gentagelse (dagligt, ugentligt, månedligt hver N eller efter placering i måneden); rediger kun denne, denne og følgende eller alle.',
+  'product.calendar.f4':
+    'Påmindelser pr. begivenhed med udsættelse, direkte knap “Deltag i møde” og native systemvarsler, der lyder, selv når appen er lukket (også for delte kalendere).',
+  'product.calendar.f5':
+    'Invitationer med svar (deltager, måske, nej), indsæt flere deltagere med autofuldførelse fra Contacts, og skjul afviste begivenheder.',
+  'product.calendar.f6':
+    '“Find et tidspunkt”, der er ledigt for deltagerne, ledig/optaget-status, konfliktadvarsler og delbar tilgængelighed.',
+  'product.calendar.f7': 'Lokaler og ressourcer, der kan bookes, med tilgængelighed i realtid.',
+  'product.calendar.f8':
+    'Delte kalendere med tilladelser, kalendersæt, standardkalender og kalendere, som andre deler med dig.',
+  'product.calendar.f9':
+    'Abonner på eksterne kalendere (ICS), importér .ics-filer, hav flere farvekodede kalendere, og farv enkelte begivenheder.',
+  'product.calendar.f10':
+    'Begivenhedsskabeloner, hurtig oprettelse, hurtige varighedsvalg, klikbare links og oprettelse af begivenheder direkte fra Mail eller Notepads.',
   'product.calendar.f11':
-    'Dupliker en begivenhed eller kopiér den til din kalender, og download den som .ics til alle uden for Sytue.',
-  'product.contacts.f1': 'Adressebøger, inklusive din organisations fælles adressebog.',
+    'Dupliker en begivenhed, eller kopiér den til en anden dag eller kalender, og eksportér den som .ics eller til systemets kalender.',
+  'product.calendar.f12': 'Udskriv din kalender, eller gem den som PDF.',
+  'product.calendar.f13': 'Virker med alle CalDAV-klienter: Apple Calendar, Thunderbird og flere.',
+  'product.calendar.f14': 'Offlinekø og native kalenderwidgets på computer og mobil.',
+  'product.contacts.f1':
+    'Adressebøger, inklusive din organisations fælles katalog og gruppering efter organisation.',
   'product.contacts.f2':
-    'Et komplet kort: telefoner, mails, adresser, organisation, fødselsdag, noter og foto.',
-  'product.contacts.f3': 'Etiketter og favoritter til at gruppere og finde.',
-  'product.contacts.f4': 'Registrering og fletning af dubletter uden at miste data.',
-  'product.contacts.f5': 'Import og eksport af vCard og CSV; eksport af en enkelt kontakt.',
-  'product.contacts.f6': 'Massehandlinger og en papirkurv med gendannelse.',
-  'product.contacts.f7': 'Øjeblikkelig søgning og autofuldførelse, mens du skriver i Mail.',
-  'product.contacts.f8': 'Virker med alle CardDAV-klienter.',
-  'product.contacts.f9': 'Kommende fødselsdage fra din adressebog, med denne måneds markeret.',
+    'Et komplet kort: telefoner, mails, adresser, organisation, fødselsdag, mærkedage, daterede hurtignoter, relationer og foto.',
+  'product.contacts.f3':
+    'Panel med seneste interaktioner, der viser dine nyeste mails og Calendar-begivenheder med personen, plus kolleger i samme organisation.',
+  'product.contacts.f4':
+    'Etiketter (oprettes direkte, mens du tagger), favoritter og nyligt viste kontakter.',
+  'product.contacts.f5':
+    'Registrering og fletning af dubletter uden datatab, advarsel ved oprettelse hvis personen allerede findes, samt filter til ufuldstændige kort.',
+  'product.contacts.f6':
+    'Import og eksport af vCard og CSV; dupliker, kopiér kort eller link, del via mail eller eksportér en enkelt kontakt.',
+  'product.contacts.f7':
+    'Massehandlinger: kopiér mailadresser, vis telefonnumre eller planlæg et møde for et udvalg, plus papirkurv med fuld gendannelse.',
+  'product.contacts.f8':
+    'Øjeblikkelig søgning med operatorer, sortering efter efternavn og autofuldførelse, mens du skriver i Mail og Calendar.',
+  'product.contacts.f9': 'Virker med alle CardDAV-klienter.',
   'product.contacts.f10':
-    'Opret et møde med en kontakt, eller kopiér kontaktens mail uden at forlade kortet.',
+    'Kommende fødselsdage og mærkedage fra din adressebog, med tilføjelse til Calendar med ét klik.',
+  'product.contacts.f11':
+    'Start et møde, send en SMS, eller kopiér en mailadresse uden at forlade kortet.',
+  'product.contacts.f12': 'Klikbare relationer, der åbner den tilknyttede kontakt direkte.',
+  'product.contacts.f13':
+    'Tilgængelig offline på computer og mobil, med valgfri synkronisering til Sytue.',
   'product.notes.f1':
-    'Indlejrede notesbøger med ikon og farve; tre layout: frit, kolonner og liste.',
+    'Indlejrede notesbøger med ikon, farve, favoritter og arkiv; fire visninger: frit lærred, kolonner, liste og etikettavle.',
   'product.notes.f2':
-    'Tolv typer noter: tekst, opgaver, links, farve, billede og henvisninger til Drive, Docus, Calendar, Rooms og andre noter.',
-  'product.notes.f3': 'En editor med formatering (fed, lister, links), der gemmer, når du går.',
+    'Dagbog med dags-, uge- og månedsvisning, “På denne dag” fra tidligere år, indlejret Calendar-agenda og hurtig indtastningssyntaks.',
+  'product.notes.f3':
+    'Samlet Opgaver-visning på tværs af alle notesbøger (afventende, fuldførte, annullerede, udsæt, før videre med delopgaver) og gentagne påmindelser, der virker, selv når appen er lukket.',
   'product.notes.f4':
-    'Tags, fastgør, dupliker, flyt mellem notesbøger, gruppér og træk rundt på lærredet.',
+    'Blokeditor med “/”- og “+”-menuer: infobokse, sammenklappelige sektioner, statusmærker, beslutninger, datoer, kolonner, kode med syntaksfremhævning, billeder og filer.',
   'product.notes.f5':
-    'Synlighed pr. notesbog: privat, personlig, organisation eller offentligt link.',
-  'product.notes.f6': 'Kryptering i din browser til følsomme notesbøger: Sytue kan ikke læse dem.',
-  'product.notes.f7': 'Du bestemmer, hvilke notesbøger der kommer med i pakkens søgning.',
-  'product.notes.f8': 'Tilbagelinks: se, hvilke noter der peger på denne.',
-  'product.notes.f9': 'Eksportér en hel notesbog til HTML, PDF, Markdown og mere; importér kopier.',
-  'product.notes.f10': 'Del en note til en kanal i Rooms; slip eller indsæt for at oprette noter.',
+    'Frihåndstegning i enhver note med Apple Pencil, S Pen og andre penne (tryk, viskelæder og dobbelttryk), gemt rent som PNG med redigerbare streger.',
+  'product.notes.f6':
+    'Tolv typer noter: tekst, opgaver, links, farve, billede og levende henvisninger til Drive, Docus, Calendar, Rooms og andre noter.',
+  'product.notes.f7':
+    'Wiki-notelinks med “[[”, “@”-omtaler, tilbagelinks, inline Markdown, hurtig beregning med “=”, emojivælger (“:”) og trækhåndtag til at flytte eller omdanne blokke.',
+  'product.notes.f8':
+    'Sortérbare tabeller med overskriftsrækker, totaler, flettede celler og CSV kopiér/indsæt, plus afkrydsningsfelter, der kan krydses af uden at åbne editoren.',
+  'product.notes.f9':
+    'Skrivefokus: læsebredde, fokustilstand, ordmål, indholdsfortegnelse, læsetid, søg og erstat i en note eller notesbog samt egne skabeloner.',
+  'product.notes.f10':
+    'Noteværktøjer: flet noter, opdel ved overskrifter, omdan afkrydsningsfelter til opgaver, sammenlign versioner, beskyt noter og kopiér som Markdown.',
   'product.notes.f11':
-    'Tabeller i editoren og Markdown-genveje, mens du skriver: “- ”, “# ”, “> ” og “```”.',
+    'Synlighed pr. notesbog: privat, personlig, organisation eller offentligt link.',
   'product.notes.f12':
-    'Flyt en note til en anden notesbog, eksportér en enkelt note, og sortér notesbogen, som du vil.',
-  'product.photos.tagline': 'Dine fotos, i orden og efter din smag, uden at forlade Europa.',
-  'product.photos.standard': 'Originaler i Sytue Drive; redigeringsmotor i din browser',
-  'product.photos.p1': 'En tidslinje pr. måned med søgning efter navn.',
-  'product.photos.p2': 'Albummer med forsidebillede; fremviser i fuld skærm.',
-  'product.photos.p3': 'En editor til lys, farve, rotation, spejling og beskæring, i realtid.',
-  'product.photos.p4': 'Hver redigering er en opskrift: originalen røres aldrig.',
+    'End-to-end-kryptering til følsomme notesbøger, der låses problemfrit op med Sytue ID, plus inaktivitetslås: Sytue kan ikke læse dem.',
+  'product.notes.f13':
+    'Du bestemmer, hvilke notesbøger der kommer med i pakkens søgning, med filtre og seneste søgninger.',
+  'product.notes.f14':
+    'Eksportér en hel notesbog eller en enkelt note til HTML, PDF, Markdown og mere; importér sikkerhedskopier.',
+  'product.notes.f15':
+    'Del en note til en kanal i Rooms, slip eller indsæt for at oprette noter, og flyt eller dupliker notesbøger.',
+  'product.notes.f16': 'Fuld offlinekø til hurtige noter og læsning af åbnede notesbøger.',
+  'product.photos.tagline':
+    'Dine fotos og en komplet ikke-destruktiv billededitor, uden at forlade Europa.',
+  'product.photos.standard':
+    'Originaler i Sytue Drive; ensartet redigeringsmotor i browser og native apps',
+  'product.photos.p1':
+    'Tidslinje efter dag, måned eller år, albummer, sammenligning side om side og end-to-end-krypteret galleri.',
+  'product.photos.p2':
+    'Ikke-destruktive lag, grupper, masker, blandingstilstande, lageffekter, justeringer og livefiltre.',
+  'product.photos.p3':
+    'Komplet retouchering, Gør flydende, maling med egne og ABR-pensler, netforvrængning, 360°-projektion og vektorpen.',
+  'product.photos.p4':
+    'Hver redigering er en opskrift: originalen i Drive røres aldrig, med forgrenet historik og snapshots.',
   'product.photos.f1':
-    'En tidslinje grupperet efter måned, med søgning efter navn og skarpe miniaturer.',
+    'Tidslinje grupperet efter dag, måned eller år med spring til dato, justeret layout, flervalg, minder, dubletfinder og sammenligning side om side af 2 til 10 fotos.',
   'product.photos.f2':
-    'Albummer: opret, omdøb, vælg forsidebillede, tilføj fra fremviseren og fjern.',
-  'product.photos.f3': 'Fremviser i fuld skærm med navigation via tastaturet.',
+    'Albummer (opret, omdøb, fastgør, søg, sortér, forside), fuldskærmsfremviser med indstilleligt diasshow, valgfri AI-alt-tekst og albumforslag samt papirkurv med gendannelse.',
+  'product.photos.f3':
+    'Originalerne ligger i dit Sytue Drive, EXIF-data læses lokalt, end-to-end-krypterede fotos og albummer virker problemfrit, og eksport kører i fuld opløsning.',
   'product.photos.f4':
-    'En editor med fire skydere (eksponering, kontrast, mætning, temperatur), rotation og spejling.',
+    'Ikke-destruktiv opskriftsmotor kompileret én gang i Go for identiske pixels i browseren, native computer-/mobilapps og servereksport i fuld opløsning.',
   'product.photos.f5':
-    'Træk for at beskære og tastaturgenveje; forhåndsvisning på GPU med CPU som reserve.',
+    'Komplet lagstak: indlejrede grupper, klippemasker, gennemsigtighed, alle blandingstilstande, toneintervaller, lås, kæd, farvetags, søg, isolér, lagtilstande og 10 lageffekter.',
   'product.photos.f6':
-    'Hver redigering er en opskrift, der gemmes for sig: originalen i Drive ændres aldrig.',
+    'Indsæt et andet gallerifoto som lag med egen redigering: flyt, skalér, skævvrid, rotér, spejlvend, gentag som mønster, klip som fyld eller brug som forskydningskort.',
   'product.photos.f7':
-    'Eksport i fuld opløsning, beregnet på serveren med de samme formler, du så.',
-  'product.photos.f8': 'Papirkurv med gendannelse.',
+    'Komplette markeringer: rammer, frihånds-/polygon-/magnetlasso, tryllestav, markeringspensel, lokal motiv- og objektmarkering, efter farve, lys, kanal eller lag, forfiningspensel, gem og eksportér.',
+  'product.photos.f8':
+    'Ikke-destruktive masker: pensel, flertrinsforløb, luminans, farve, kanal, frekvensbånd, lagform og sammensatte masker — flytbare, drejelige og forfinbare.',
   'product.photos.f9':
-    'Originalerne ligger i dit Sytue Drive; afledte versioner er en cache, der kan genskabes.',
-  'product.photos.f10': 'EXIF-data læst fra selve filen; alt i Den Europæiske Union.',
+    'Lys- og farvejusteringer: eksponering, niveauer, kurver, HSL pr. farve, omfarvning, kanalmixer, selektiv farve, forløbskort, opdelt toning, gråpunkt, objektivkorrektion, normalkort, forudindstillinger og 3D-LUT’er (.cube, .3dl, .csp, .look).',
+  'product.photos.f10':
+    'Livefiltre: Gaussisk, median, bilateral, punkt- og dybdeskarpheds-sløring, skarphed, detalje og støj, støv og ridser, spektral mønsterfjernelse, belysning, relief, raster, forvræng, Voronoi, forskyd og egne formler.',
   'product.photos.f11':
-    'Vælg flere efter måned: til et nyt album, til papirkurven eller download på én gang.',
+    'Komplet retouchering: lokalt indholdsbaseret fyld, pletfjernelse, lap, klon og heling (med skala, rotation, spejling eller kilde fra andet foto), udtvær, lysne/mørkne på tone, røde øjne, retoucheringslag og frekvensseparation.',
   'product.photos.f12':
-    'Diasshow, fuld størrelse, rotation fra fremviseren og beskæring med fast forhold.',
-  'product.rooms.f1': 'Offentlige og private kanaler i kategorier; direkte beskeder og grupper.',
-  'product.rooms.f2': 'Tråde, reaktioner, omtaler, fastgjorte og gemte beskeder og kladder.',
+    'Netbaseret Gør flydende: skub, oppust, knib, hvirvel, turbulens, klon, genskab og frys områder med valgfri styrke og penselprofil.',
+  'product.photos.f13':
+    'Malelag med 32 indbyggede pensler, pixelpensel, lys- eller pigmentblandingspensel, farveerstatning, udfyldning, baggrunds- og farveviskelæder, fortrydpensel, symmetri, stabilisator og to farver.',
+  'product.photos.f14':
+    'Egen penseleditor og kategorier: byg pensler fra bunden, et billede eller en markering, importér/eksportér .abr-pakker, og tegn med tryk, viskelæder og dobbelttryk på Apple Pencil, S Pen og andre penne.',
+  'product.photos.f15':
+    'Billedstørrelse (7 omsamplingsalgoritmer, inkl. pixel-art xBR og EPX, med DPI) og lærredsstørrelse; beskær til præcis størrelse, forhold, markering eller uden for rammen med hjælpelinjer, vis beskåret og ret op langs linje.',
+  'product.photos.f16':
+    'Ikke-destruktive geometrilag: Bézier-netforvrængning, ét- og toplansperspektiv, ankerpunkter og liveprojektion til at redigere skrå flader eller 360°-fotos lige forfra.',
+  'product.photos.f17':
+    '25 parametriske vektorformer med redigerbare mål, levende QR-koder, ensfarvede og forløbsfyld og -streger, stiplede linjer, ender, pilespidser, trykprofiler og tekstblokke.',
+  'product.photos.f18':
+    'Penværktøj og redigering af Bézier-knudepunkter (skarpe, bløde og automatiske), plus ikke-destruktive sammensatte former og booleske operationer (læg til, træk fra, snit, udelad, opdel og flet).',
+  'product.photos.f19':
+    'Linealer (med reel skala), hjælpelinjer, kolonner, margener, standard- og isometriske gitre, universel fastgørelse, afstands-/vinkel-/arealmåling, markørinfo, farveprøver og livescopes (histogram, bølgeform, parade, vektorscope, spektral tæthed).',
+  'product.photos.f20':
+    'Glidende zoom, panorering og rotation af lærredet med lup, navigator, gemte visninger, ekstra visning, pixelgitter og før/efter-gardin, plus forgrenet historiktræ (kan gemmes med fotoet) og snapshots.',
+  'product.rooms.f1':
+    'Offentlige og private kanaler i kategorier, direkte beskeder, grupper og samtaler på tværs af organisationer via globalt @brugernavn.',
+  'product.rooms.f2':
+    'End-to-end-krypterede beskeder på enheder via Matrix, låst automatisk op med Sytue ID, med automatisk nøglegendannelse og læsning offline under genforbindelse.',
   'product.rooms.f3':
-    'Formatering med en “Aa”-bjælke og genveje: fed, kursiv, kode, citater, lister og links.',
-  'product.rooms.f4': 'Vedhæftede filer, billeder, GIF’er og egne emoji; filer fra Drive.',
-  'product.rooms.f5': 'Planlagt afsendelse, prioritet, læsekvittering og “set af”.',
-  'product.rooms.f6': 'Skråstregskommandoer og kort: afstemninger og opgaver, der kan tildeles.',
-  'product.rooms.f7': 'Videoopkald i kanalen: kamera, skærm, rækken hånden op, chat og optagelse.',
-  'product.rooms.f8': 'Planlagte møder og invitationslinks.',
-  'product.rooms.f9': 'Bots, webhooks og integrationer med andre værktøjer.',
-  'product.rooms.f10':
-    'Tilstedeværelse og brugerdefineret status; notifikationsindstillinger pr. kanal.',
-  'product.rooms.f11': 'Søg i historikken, også fra hele pakken.',
-  'product.rooms.f12': 'Realtid over WebSocket, med genforbindelse og uden tabte beskeder.',
-  'product.rooms.f13': 'Hurtigt kanalskift med Ctrl+G, markér alt som læst, og genveje med “?”.',
+    'Tråde, reaktioner, citater, omtaler, fastgjorte, gemte beskeder, gemte svar, kladder, påmindelser, flervalg og fortryd sletning.',
+  'product.rooms.f4':
+    'Formatering med en “Aa”-bjælke og genveje: fed, kursiv, kode, citater, lister, #kanallinks og URL’er.',
+  'product.rooms.f5':
+    'Vedhæftede filer, billeder med zoomfremviser, GIF’er og egne emoji; del filer fra Drive, eller gem krypterede vedhæftninger direkte i Drive.',
+  'product.rooms.f6':
+    'Talebeskeder, planlagt afsendelse, prioritet, læsekvittering, “set af” og sammenklappelige lange beskeder.',
+  'product.rooms.f7': 'Skråstregskommandoer og kort: afstemninger og opgaver, der kan tildeles.',
+  'product.rooms.f8':
+    'Videoopkald i kanalen: kamera, skærm, ræk hånden op, chat, optagelse, tryk-for-at-tale, advarsel ved lydløs mikrofon, genveje og opkaldsvarighed.',
+  'product.rooms.f9':
+    'Planlagte møder, invitationslinks og eksterne forbindelser (inklusive Google Meet-links).',
+  'product.rooms.f10': 'Bots, webhooks og integrationer med andre værktøjer.',
+  'product.rooms.f11':
+    'Personkort (status, mail, lokal tid, besked, opkald), tilstedeværelse, brugerdefineret status, notifikationer pr. kanal, skjulte forhåndsvisninger og lydindstillinger pr. enhed.',
+  'product.rooms.f12':
+    'Filter til kun ulæste kanaler, særskilt visning for Omtaler og direkte spring til en dato.',
+  'product.rooms.f13': 'Søg i historikken og på tværs af hele pakken.',
+  'product.rooms.f14': 'Realtid over WebSocket, med hurtig genforbindelse uden tabte beskeder.',
+  'product.rooms.f15':
+    'Hurtigt kanalskift med Ctrl+G, markér alt som læst, og tastaturgenveje med “?”.',
+  'product.rooms.f16': 'Komplette native apps til computer og mobil med systemnotifikationer.',
   'product.cast.tagline':
     'Dine videoer og dine livestreams, på forespørgsel og i realtid, uden at forlade Europa.',
   'product.cast.standard':
     'HLS-afspilning i browseren; RTMP-indgang fra ethvert udsendelsesprogram',
-  'product.cast.p1': 'Upload en video, og den omkodes i flere kvaliteter til enhver skærm.',
-  'product.cast.p2': 'Gå live fra et udsendelsesprogram, fra browseren eller fra appen.',
+  'product.cast.p1': 'Upload en video, vælg omkodningskvaliteter, og konverter til 8 formater.',
+  'product.cast.p2':
+    'Gå live fra udsendelsessoftware, browser eller app — eller optag og trim offline.',
   'product.cast.p3':
     'Fire synlighedsniveauer: offentlig, ikke listet, organisation eller bestemte personer.',
-  'product.cast.p4': 'Livechat og kommentarer, med grundlæggende moderation af den, der udgiver.',
-  'product.cast.f1': 'Upload videoer på op til 8 GiB; originalen bevares.',
-  'product.cast.f2': 'Adaptiv afspilning i tre kvaliteter; browseren vælger den bedste.',
+  'product.cast.p4':
+    'Kapitler, undertekster, tidsstemplede noter, livechat og modererede kommentarer.',
+  'product.cast.f1':
+    'Upload videoer på op til 8 GiB med kø og fremgang, vælg omkodningskvaliteter og lagerestimat, mens originalen bevares.',
+  'product.cast.f2':
+    'Download originalen, eller konverter videoer til MP4, WebM, MOV, MKV, GIF, MP3, M4A eller Opus.',
   'product.cast.f3':
-    'Livestreaming fra et udsendelsesprogram via RTMP, med en streamnøgle pr. person.',
+    'Adaptiv afspilning, der husker kvalitet, lydstyrke og hastighed (0,5× til 2×), billede-i-billede, biograftilstand, sleep-timer og egne undertekster.',
   'product.cast.f4':
-    'Live fra browseren eller appen: kamera og mikrofon. Skærmdeling i understøttede browsere, computersystemer og Android; ikke tilgængelig i iOS/iPadOS-appen.',
-  'product.cast.f5': 'Optagelser af livestreams bliver automatisk til videoer på forespørgsel.',
-  'product.cast.f6': 'En offentlig forside og en kanal pr. organisation, indekserbare.',
+    'Kapitler på tidslinjen, klikbare tidsstempler, billede-for-billede, gentag segment, gem eller kopiér et billede, og del fra et tidspunkt.',
+  'product.cast.f5':
+    'Livestreaming fra udsendelsessoftware via RTMP, med en personlig streamnøgle, der kan fornyes når som helst.',
+  'product.cast.f6':
+    'Gå live fra browser eller app med kamera-/mikrofonvælger og niveaumåler, eller optag uden at sende live og trim før udgivelse.',
   'product.cast.f7':
+    'Skærmdeling i understøttede browsere, computersystemer og Android; optagelser af livestreams bliver automatisk til videoer på forespørgsel.',
+  'product.cast.f8': 'En offentlig forside og en indekserbar kanal pr. organisation.',
+  'product.cast.f9':
     'Ikke-listede links, videoer kun for organisationen eller adgang for bestemte personer via @brugernavn.',
-  'product.cast.f8':
-    'Livechat og trådede kommentarer, modereret af den, der udgiver, og organisationens administratorer.',
-  'product.cast.f9': 'Indlejrbar afspiller og oEmbed til offentlige og ikke-listede videoer.',
   'product.cast.f10':
-    'Lagerplads tæller med i din kvote i Sytue Drive; alt i Den Europæiske Union.',
+    'Livechat og trådede tidsstemplede kommentarer (søgbare og sortérbare), modereret af ejeren og organisationens administratorer.',
   'product.cast.f11':
+    'Personligt bibliotek: fortsæt med at se, køen “Se senere”, private tidsstemplede noter, kapiteleditor og massehåndtering af videoer.',
+  'product.cast.f12':
+    'Tilpasselig indlejrbar afspiller og oEmbed til offentlige og ikke-listede videoer.',
+  'product.cast.f13':
+    'Lagerplads tæller med i din kvote i Sytue Drive; alt i Den Europæiske Union.',
+  'product.cast.f14':
     '“Upload til Cast” fra Sytue Drive: en kopi af videoen går til Cast, og filen bliver i Drive.',
   'product.pages.tagline':
     'Din virksomheds websted og webshop, designet i en visuel editor og udgivet uden at forlade Europa.',
@@ -455,7 +656,7 @@ export const da: AppCatalog<typeof en> = {
   'product.pages.p1':
     'En visuel editor med rammer, der selv tilpasser sig computer, tablet og mobil.',
   'product.pages.p2':
-    'Ti skabeloner efter branche, med rigtige tekster og fotos i det offentlige rum.',
+    'Over 140 skabeloner efter branche, med rigtige tekster og fotos i det offentlige rum.',
   'product.pages.p3': 'En webshop med katalog, kurv og betaling til din virksomheds konto.',
   'product.pages.p4':
     'Dit eget domæne med automatisk certifikat eller en adresse på sites.sytue.eu.',
@@ -478,24 +679,44 @@ export const da: AppCatalog<typeof en> = {
     'Navngivne versioner, en forhåndsvisning bag et hemmeligt link og tilbagerulning til enhver tidligere udgivelse.',
   'product.pages.f10':
     'Eksport af koden til Astro, React, Next.js og native apps og af kataloget til Shopify, WooCommerce og andre platforme.',
+  'product.pages.f11':
+    'Indlejr levende skrivebeskyttede tabeller direkte fra Sytue Dashboards med tilbagekaldelige forbindelsestokens.',
   'product.bases.tagline':
-    'Sammenkædede tabeller til kunder, ordrer eller lager, med rettigheder og log over hver ændring.',
-  'product.bases.standard': 'Åbne CSV og JSON; skema og relationer sikres af selve databasen',
+    'Eksterne data, sammenkædede tabeller og interaktive rapporter, med rettigheder og fuld ændringslog.',
+  'product.bases.standard':
+    'Åbne SQL-, CSV- og JSON-forbindelser; skema og relationer sikres af selve databasen',
   'product.bases.p1':
-    'Kunder, ordrer eller lager i sammenkædede tabeller, uden at kunne noget om databaser.',
-  'product.bases.p2': 'Del med din organisation med den rolle, du vælger.',
-  'product.bases.p3': 'Hver ændring logges: hvem der gjorde det, og hvad der stod før.',
-  'product.bases.p4': 'Dine data bliver i EU, og du eksporterer dem, når du vil.',
+    'Interaktive rapporter på et 16:9-lærred: diagrammer, kort, tabeller, matricer, udsnitsværktøjer og krydsfiltrering.',
+  'product.bases.p2':
+    'Fød tabeller fra PostgreSQL, MySQL, MariaDB, SQL Server eller REST API’er, med manuel eller planlagt opdatering.',
+  'product.bases.p3':
+    'Kunder, ordrer eller lager i sammenkædede tabeller med beregnede felter, visninger, formularer og brugerscripts.',
+  'product.bases.p4':
+    'Rollebaserede rettigheder, fuldt ændringsspor og åben eksport — dine data bliver i EU.',
   'product.bases.f1':
-    'Tabeller med felter til tekst, tal, dato, afkrydsning, enkelt valg og flere valg.',
+    'Tabeller med typede felter (tekst, tal, dato, afkrydsning, enkelt-/flervalg, vedhæftning, vurdering) og beregnede formelfelter.',
   'product.bases.f2':
     'Relationer mellem tabeller: kobl en ordre til sin kunde, og databasen lader ikke koblingen brydes.',
   'product.bases.f3':
-    'Redigerbart gitter med tastaturet, læsbart for skærmlæsere og brugbart på mobilen.',
+    'Flersidede interaktive rapporter med træk-og-slip på 16:9-lærred: søjle-, liggende søjle-, linje-, område-, lagkage-, krans- og punktdiagrammer, KPI-kort, tabeller, matricer, udsnitsværktøjer og tekst.',
   'product.bases.f4':
+    'Serverbaserede aggregeringer over hele tabellen med krydsfiltrering: klik på en søjle eller et segment for at filtrere resten af rapporten.',
+  'product.bases.f5':
+    'Eksterne datakilder: fød skrivebeskyttede tabeller fra PostgreSQL, MySQL, MariaDB, SQL Server eller REST API’er, med forhåndsvisning og manuel eller planlagt opdatering.',
+  'product.bases.f6':
+    'Gemte visninger i gitter-, tavle-, galleri- og diagramlayout, med flerkolonnesortering, relative datofiltre, sammenklappelige grupper, rækkefarver og kolonnetotaler.',
+  'product.bases.f7':
+    'Offentlige formularer med obligatoriske felter til at indsamle poster, og isolerede brugerscripts til at automatisere arbejdet i dine tabeller.',
+  'product.bases.f8':
+    'Tastaturstyret redigerbart gitter med massehandlinger over flere rækker, kopiér/udfyld celleområder, fortryd og gentag samt kommentarer med svar pr. post.',
+  'product.bases.f9':
+    'Skrivebeskyttede forbindelser med tilbagekaldelige tokens til at forespørge tabeller og visninger direkte fra Sytue Calcus og Sytue Webs.',
+  'product.bases.f10':
     'Rettigheder pr. database og pr. tabel: ejer, redaktør, kommentator og læser.',
-  'product.bases.f5': 'Importér en CSV-fil som ny tabel og eksportér til CSV eller JSON.',
-  'product.bases.f6': 'Log over hver ændring: hvem, hvilken post og hvilket felt, før og efter.',
+  'product.bases.f11':
+    'Databaseskabeloner, duplikering af tabeller, CSV-import eller tilføjelse med kolonnematchning og eksport til CSV eller JSON.',
+  'product.bases.f12':
+    'Revisionsspor for hver ændring: hvem, hvilken post og hvilket felt, før og efter.',
   'product.cloud.f12': 'Forbrug, omkostninger og europæisk fakturering i samme konsol.',
   'product.cloud.f11': 'Medlemmer, API-tokens og en revisionslog, der kan eksporteres.',
   'product.cloud.f10': 'Privatlivsvenlig webanalyse uden cookies.',
@@ -523,62 +744,84 @@ export const da: AppCatalog<typeof en> = {
   'product.console.f7':
     'Integrationer: OIDC-klienter, SAML og forbindelser til tredjeparter; udskiftning af produkter.',
   'product.console.f8': 'Flyt indhold: migrering fra andre udbydere.',
-  'product.console.f9': 'Dokumenteditor og kanaler i Rooms, du kan administrere.',
+  'product.console.f9':
+    'Dokumenteditor, kanaler i Rooms, regler for Rooms på tværs af organisationer og politikker for eksterne underskriftsanmodninger.',
   'product.console.f10':
-    'Styring: retlige tilbageholdelser, følsomhedsetiketter og adgangskodepolitik.',
-  'product.console.f11':
+    'Styring: retlige tilbageholdelser, følsomhedsetiketter, GDPR- og DSR-fortegnelser, indholdsmoderation og adgangskodepolitik.',
+  'product.console.f11': 'Adgangsstyring pr. modul i Sytue ERP for hele din organisation.',
+  'product.console.f12':
     'Revisionslog med CSV-eksport og videresendelse til dit SIEM; tjenestelogs.',
-  'product.console.f12': 'Dit eget domæne og brand: organisationens logo og maildomæne.',
+  'product.console.f13':
+    'Dit eget domæne og brand: organisationens logo, accentfarve og maildomæne.',
+  'product.console.f14':
+    'Gennemgang af effektiv adgang, offboarding-arbejdsgange og masseværktøjer til konti.',
   'product.id.f1': 'Single sign-on (OpenID Connect og OAuth 2.0 med PKCE) til pakken og dine apps.',
-  'product.id.f2': 'Adgangsnøgler (WebAuthn) og TOTP-MFA med gendannelseskoder.',
-  'product.id.f3': 'App-adgangskoder til IMAP og klienter, der ikke understøtter OIDC.',
-  'product.id.f4': 'Sessioner og enheder: tilbagekald én eller alle de andre.',
-  'product.id.f5': 'SAML-føderation med din IdP og Sytue som SAML-IdP for andre apps.',
-  'product.id.f6': 'Klargøring via SCIM fra dit katalog.',
-  'product.id.f7': 'Invitationer, bekræftelse af mail og gendannelse af adgangskode.',
-  'product.id.f8': 'En profil til iPhone og Mac (.mobileconfig) med ét tryk.',
-  'product.id.f9': 'Adgangskodepolitikker og adgangsregler fastsat af organisationen.',
-  'product.id.f10': 'Dynamisk klientregistrering (DCR) og standardiseret discovery.',
+  'product.id.f2':
+    'Login låser den postkvantekrypterede boks op i Drive, Mail, Photos, Notepads og Rooms — din nøgle forlader aldrig din enhed i klartekst.',
+  'product.id.f3': 'Adgangsnøgler (WebAuthn) og TOTP-MFA med gendannelseskoder.',
+  'product.id.f4':
+    'Log ind med mail, globalt @brugernavn eller bekræftet mobilnummer, og skift din personlige adresse, mens den gamle forbliver reserveret som alias.',
+  'product.id.f5': 'App-adgangskoder til IMAP og klienter, der ikke understøtter OIDC.',
+  'product.id.f6': 'Sessioner og enheder: tilbagekald én eller alle de andre.',
+  'product.id.f7': 'SAML-føderation med din IdP og Sytue som SAML-IdP for andre apps.',
+  'product.id.f8': 'Klargøring via SCIM fra dit katalog.',
+  'product.id.f9': 'Invitationer, mail- og SMS-bekræftelse samt gendannelse af adgangskode.',
+  'product.id.f10': 'En profil til iPhone og Mac (.mobileconfig) med ét tryk.',
+  'product.id.f11': 'Adgangskodepolitikker og adgangsregler fastsat af organisationen.',
+  'product.id.f12':
+    'Selvbetjent GDPR-dataeksport, selvbetjent kontosletning med 30 dages fortrydelsesfrist, dynamisk klientregistrering (DCR) og standardiseret discovery.',
   'product.erp.f1': 'Fireogtyve moduler og seksogtredive modeller i én tjeneste og én database.',
   'product.erp.f2':
     'Modelkataloget er data: hvert modul angiver sine felter, sine tilstande og sine listekolonner.',
   'product.erp.f3':
     'Et nyt modul er én JSON-fil — ingen DDL, ingen migrering og ingen tabellåsning.',
   'product.erp.f4':
-    'Ét API til alle seksogtredive modeller og én brugerflade genereret fra kataloget.',
+    'Ét API til alle seksogtredive modeller og én brugerflade med gemte visninger, Kanban-tavler, kalendervisning og brugerdefinerede kolonner.',
   'product.erp.f5': 'Dobbelt bogholderi med beløb i hele cent; ikke ét eneste flydende tal.',
   'product.erp.f6':
     'Databasen kontrollerer balancen, når transaktionen bekræftes, ikke applikationskoden.',
   'product.erp.f7':
-    'Afsluttede posteringer er uforanderlige: de kan ikke redigeres, slettes eller få nye linjer.',
+    'Afsluttede posteringer er uforanderlige: de kan ikke redigeres, slettes eller få nye linjer, med regnskabsperiodeafslutning.',
   'product.erp.f8':
     'Ét bilag, én postering: et nyt forsøg eller to åbne faner kan ikke fordoble omsætningen.',
   'product.erp.f9':
-    'Fælles betegnelser findes på alle 26 sprog, og et uoversat felt forhindrer tjenesten i at starte.',
+    'Spansk og europæisk fakturering: manipulationssikker VERI*FACTU-kædning, Facturae- og UBL-e-fakturaer, kreditnotaer, PDF-generering og udsendelse pr. mail.',
   'product.erp.f10':
+    'Tilgodehavender, kreditorer og rapporter: aldersfordeling, massebetalingspåmindelser, likviditetsprognose, Norma 43-bankimport, hovedbog, råbalance, resultatopgørelse og balance.',
+  'product.erp.f11':
+    'Indbygget kassesystem (POS): katalog, kurv, stregkodescanning, kontant- og kortbetaling, parkerede salg og kasseoptælling ved lukning.',
+  'product.erp.f12':
+    'Tilladelser pr. modul og handling, godkendelsesflows, eksterne forbindelser (Odoo, Holded, Stripe, Salesforce, Business Central), Sytue Dashboards og valgfri Sytue AI med bekræftelse.',
+  'product.erp.f13':
+    'Fælles betegnelser findes på alle 26 sprog, og et uoversat felt forhindrer tjenesten i at starte.',
+  'product.erp.f14':
     'Indeksbaserede lister: den første side af tyve tusind rækker leveres på under et millisekund.',
+
+  // --- Descargas ----------------------------------------------------------
   'meta.downloads.title': 'Downloads — Sytue One til computer og mobil',
   'meta.downloads.description':
     'Native Sytue One-apps til macOS, Windows, Linux, iOS og Android. Hele pakken på din enhed, med hvert systems egne integrationer.',
   'downloads.overline': 'Apps',
   'downloads.h1': 'Sytue One på din enhed',
   'downloads.intro':
-    'Rigtige apps til computer og mobil: de installeres, bor i Dock eller i menuen Start, giver besked via systemets notifikationer og åbner filer fra din enhed.',
+    'Rigtige apps til computer og mobil: de installeres, virker 100 % offline uden konto (forbindelse til Sytue er valgfri, med guidet upload af lokale data), giver besked via systemet og åbner filer direkte fra din maskine.',
   'downloads.desktop.title': 'Computer',
   'downloads.desktop.body':
-    'Én indbygget app pr. produkt, der tegner sin egen brugerflade med grafikkortet: ingen browser indeni, så den starter hurtigt og bruger ressourcer som en systemapp.',
+    'Native applikationer tegnet direkte på dit grafikkort — ingen indlejret browser, hurtig opstart, signerede automatiske opdateringer, interaktive systemwidgets og fuld offlinebrug.',
   'downloads.apps.title': 'Kun det, du har brug for',
   'downloads.apps.body':
     'Sytue One rummer hele arbejdsdagen. Hvis du kun vil have drevet, kan Sytue Drive installeres for sig.',
   'downloads.includes': 'Indeholder:',
   'downloads.mobile.title': 'Mobil',
   'downloads.mobile.body':
-    'Native apps til iOS og Android med systemnotifikationer, deling og adgang til filer og kamera.',
+    'Native iOS- og Android-apps med offlinetilstand, interaktive startskærmswidgets, systemnotifikationer, understøttelse af Apple Pencil og S Pen samt fleksible layout til tablets og foldbare enheder.',
   'downloads.selfhost.title': 'Har din organisation sit eget domæne?',
   'downloads.selfhost.body':
     'De indbyggede apps forbinder til sytue.eu. Hvis din organisation har sin egen installation, så log ind med browseren på dens domæne: pakken fungerer på samme måde på nettet.',
   'downloads.yourSystem': 'Dit system',
   'downloads.signInToGet': 'Log ind for at downloade',
+  'downloads.direct': 'Download {format}',
+  'downloads.checksums': 'Bekræft SHA-256-kontrolsummer',
   'downloads.store': 'Se i {format}',
   'downloads.soon': 'Kommer snart i {format}',
   'downloads.browser.text':
@@ -586,9 +829,12 @@ export const da: AppCatalog<typeof en> = {
   'downloads.browser.link': 'åbn Sytue One',
   'platform.macos.req': 'macOS 11 eller nyere · Apple Silicon og Intel',
   'platform.windows.req': 'Windows 10 eller nyere · 64-bit',
+  'platform.ubuntu.req': 'Ubuntu 22.04+ / Debian 12+ · 64-bit (.deb)',
   'platform.linux.req': 'OpenGL 2.1 · 64-bit',
   'platform.ios.req': 'iOS 14 eller nyere',
   'platform.android.req': 'Android 6.0 eller nyere',
+
+  // --- Pie ----------------------------------------------------------------
   'footer.tagline':
     'Hver app i pakken er vores egen tjeneste, bygget på åbne, offentliggjorte protokoller.',
   'footer.products': 'Produkter',
@@ -606,11 +852,15 @@ export const da: AppCatalog<typeof en> = {
     '© {year} Sytue · Data hostet i EU (Scaleway fr-par / nl-ams · egen zone i Madrid).',
   'footer.privacyNotice':
     'Vi sælger ikke dine data og deler dem ikke med tredjeparter. Vi bruger dem ikke til profilering, reklamer eller til at træne eller forbedre vores eller andres tjenester. De er krypteret under overførsel og i hvile og forlader kun vores europæiske infrastruktur, når det er strengt nødvendigt for at fakturere dig, for at give dig besked, mens appen er lukket (push-tjenesten ser kun din enhed og tidspunktet, aldrig indholdet), og i de integrationer, du selv aktiverer, hvor tredjeparten beder om dit samtykke til de data, der bruges.',
+
+  // --- 404 ----------------------------------------------------------------
   'meta.notFound.title': 'Siden blev ikke fundet — Sytue One',
   'notFound.overline': 'Fejl 404',
   'notFound.title': 'Vi kunne ikke finde denne side',
   'notFound.body': 'Linket kan være ændret. Gå tilbage til forsiden, eller udforsk pakken.',
   'notFound.home': 'Tilbage til forsiden',
+
+  // --- Legal: privacidad ---------------------------------------------------
   'meta.legal.title': 'Juridisk meddelelse — Sytue One',
   'meta.legal.description':
     'Identifikationsoplysninger om ejeren af www.sytue.eu og af tjenesten Sytue One: Sytue Projects, S.L.',
@@ -742,6 +992,8 @@ export const da: AppCatalog<typeof en> = {
   'privacy.changes.title': 'Ændringer i denne politik',
   'privacy.changes.body':
     'Hvis vi opdaterer denne politik, ændrer vi datoen for “senest opdateret”, og hvis ændringerne er væsentlige, giver vi dig besked via tjenestens kanaler, før de træder i kraft.',
+
+  // --- Legal: términos -----------------------------------------------------
   'meta.terms.title': 'Servicevilkår — Sytue One',
   'meta.terms.description':
     'Servicevilkår for Sytue One: udbyder, omfang, konti og organisationer, acceptabel brug, tilgængelighed, dine data, immaterielle rettigheder og gældende ret.',
@@ -781,11 +1033,17 @@ export const da: AppCatalog<typeof en> = {
   'terms.law.title': 'Gældende ret',
   'terms.law.body':
     'Tjenesten er underlagt EU-retten og retten i udbyderens land. Det konkrete værneting for bilæggelse af uoverensstemmelser fastsættes i den endelige tekst. Uanset dette bevarer du din ret til at klage til din tilsynsmyndighed for databeskyttelse.',
+
+  // --- Datos estructurados (JSON-LD) --------------------------------------
   'seo.org.description':
     'Sytue One: den suveræne europæiske produktivitetspakke. Identitet, mail, filer, dokumenter, kalender, chat, videoopkald og en PaaS, 100 % i EU.',
   'seo.org.slogan': 'Din produktivitet, suveræn og europæisk.',
+  'seo.website.alternateName': 'Sytue One — Europæisk office',
+  'seo.office.appName': 'Sytue One — Europæisk office',
   'seo.software.description':
     'Suveræn europæisk produktivitetspakke: mail (JMAP), filer (WebDAV), fælles dokumenter, kalender (CalDAV), kontakter (CardDAV), chat, videoopkald og en PaaS. SSO med Sytue ID.',
+  'seo.software.keywords':
+    'europæisk office, europæisk kontorpakke, tekstbehandling, regneark, præsentationer, PDF-editor, GDPR, ODF, OOXML, DOCX, XLSX, PPTX',
   'seo.software.f1': 'Single sign-on (SSO) + MFA/WebAuthn',
   'seo.software.f2': 'Mail, filer, dokumenter, kalender, kontakter, chat og videoopkald',
   'seo.software.f3': 'Platform til udrulning og administrerede data',
@@ -793,19 +1051,21 @@ export const da: AppCatalog<typeof en> = {
   'seo.offer.description': 'Gratis prøveperiode, intet kort påkrævet.',
   'seo.downloads.description':
     'Native apps til Sytue One-pakken til computer (macOS, Windows, Linux) og mobil (iOS, Android).',
+
+  // --- Precios: cuenta personal ---
   'home.pricing.personal.title': 'Gratis',
   'home.pricing.personal.freeStorage': '5 GB, til én person',
   'home.pricing.personal.freeBody':
     'Mail, filer, fotos, dokumenter, kalender, kontakter, noter og rum. Intet kort og ingen tidsbegrænsning.',
   'home.pricing.personal.note':
-    'Din organisation er din mail: ingen administration af organisationen og intet ERP, og alt det andet, inklusive Sytue Admin til dine integrationer og migreringer.',
+    'Din organisation er din mail: ingen administration af organisationen, ERP eller Dashboards, og alt det andet, inklusive Sytue Admin til dine integrationer og migreringer.',
   'home.pricing.personal.cta': 'Opret en gratis konto',
   'grid.orgOnly': 'Kun organisationer',
   'grid.enDesarrollo': 'Under udvikling',
   'home.pricing.pro.title': 'Pro',
   'home.pricing.pro.storage': '200 GB pr. bruger',
   'home.pricing.paidBody':
-    'Til organisationer og også til en enkelt person. Hele pakken, med Sytue ERP og Sytue Admin til at drive din organisation.',
+    'Til organisationer og også til en enkelt person. Hele pakken, med Sytue ERP, Sytue Dashboards og Sytue Admin til at drive din organisation.',
   'home.pricing.thirdParty':
     'Alle abonnementer lader dig forbinde dit eget lager: Google Drive, Microsoft OneDrive, en S3-bucket (Scaleway, OVH, Hetzner, Wasabi, MinIO), en WebDAV-server som Nextcloud eller Internxt eller din NAS i egne lokaler —uden åbne porte, via en Sytue-tunnel—. Backup og gendannelse af data i forbundne lagre er kundens (dit) ansvar, og Sytue® fritages for ethvert ansvar for datatab i lagre, der er forbundet med Sytue®.',
   'home.pricing.soon': 'Kommer snart',
@@ -813,4 +1073,89 @@ export const da: AppCatalog<typeof en> = {
   'home.pricing.enterprise.storage': '1 TB pr. bruger',
   'home.pricing.enterprise.support': 'Med Premium-support.',
   'home.pricing.education': 'Uddannelsesinstitutioner: 50 % rabat på Pro.',
+
+  // --- Ofimática europea (portada, fichas y página pilar `/office`) -------
+  'home.office.overline': 'Europæisk office',
+  'home.office.title': 'Det europæiske kontorpakke-alternativ, bygget fra bunden',
+  'home.office.body':
+    'Docus, Calcus, Diapos og CertiPDF kører på Sytues egen kontormotor — uden tredjepartsmotorer — med indbygget understøttelse af DOCX, XLSX, PPTX, ODF og PDF i browseren og i native desktop-apps.',
+  'home.office.cta': 'Udforsk Sytues europæiske office',
+  'productPage.officeSuite.title': 'En del af Sytues europæiske office',
+  'productPage.officeSuite.body':
+    'Dokumenter, regneark, præsentationer og PDF deler samme europæiske motor, Drive-lager og samarbejde i realtid.',
+  'productPage.officeSuite.link': 'Se hele det europæiske office',
+  'meta.office.title': 'Europæisk office — Sytue One: kontorpakke 100 % i EU',
+  'meta.office.description':
+    'Sytue One er den suveræne europæiske kontorpakke i EU: dokumenter, regneark, præsentationer, PDF, mail og Drive. Kompatibel med Word, Excel, PowerPoint og ODF.',
+  'office.overline': 'Europæisk office',
+  'office.h1': 'Den europæiske kontorpakke bygget fra bunden i EU',
+  'office.intro':
+    'Dokumenter, regneark, præsentationer og PDF i én suveræn europæisk kontorpakke, integreret med mail, cloudfiler, kalender og videoopkald. Åbn og gem Word-, Excel-, PowerPoint- og OpenDocument-filer i browseren eller i native desktop- og mobilapps.',
+  'office.note':
+    'Gratis personlig plan (5 GB, intet kort). Egen kontormotor. 100 % EU-infrastruktur.',
+  'office.apps.title': 'Fire kontoreditorer og hele arbejdspladsen',
+  'office.apps.subtitle':
+    'Hver editor er skrevet fra bunden af Sytue og gemmer automatisk i dit europæiske Drive med versionshistorik og redigering i realtid.',
+  'office.apps.docs.summary':
+    'Tekstbehandling med typografier, tabeller, referencer, brevfletning, sporing af ændringer og eksport til DOCX, ODT og PDF.',
+  'office.apps.sheets.summary':
+    'Regneark med formler, pivottabeller, diagrammer, Problemløser, makroer og fuld kompatibilitet med XLSX, ODS og PDF.',
+  'office.apps.slides.summary':
+    'Præsentationer med organisationstemaer, SmartArt, præsentationsvisning og eksport til PPTX, ODP og PDF.',
+  'office.apps.pdf.summary':
+    'Indbygget PDF-fremviser og -editor: noter, formularer, signaturer, permanent overstregning og sidehåndtering.',
+  'office.connected.title': 'Resten af kontoret, integreret fra start',
+  'office.compat.title': 'Åbne formater og ægte kontorkompatibilitet',
+  'office.compat.subtitle':
+    'Arbejd gnidningsfrit med Microsoft Office- og OpenDocument-filer uden at opgive europæisk datasuverænitet eller åbne standarder.',
+  'office.compat.colApp': 'Program',
+  'office.compat.colRole': 'Kontorfunktion',
+  'office.compat.colFormats': 'Kompatible formater og standarder',
+  'office.compat.docsRole': 'Tekstdokumenter',
+  'office.compat.docsFormats': 'DOCX (Word), ODT (OpenDocument), PDF, HTML, Markdown',
+  'office.compat.sheetsRole': 'Regneark',
+  'office.compat.sheetsFormats': 'XLSX (Excel), ODS (OpenDocument), CSV, PDF',
+  'office.compat.slidesRole': 'Præsentationer',
+  'office.compat.slidesFormats': 'PPTX (PowerPoint), ODP (OpenDocument), PDF',
+  'office.compat.pdfRole': 'PDF-dokumenter',
+  'office.compat.pdfFormats': 'PDF (ISO 32000), formularer, noter, signaturer, sløring',
+  'office.compat.suiteRole': 'Mail, filer, kalender og kontakter',
+  'office.compat.suiteFormats':
+    'JMAP, IMAP/SMTP, WebDAV, CalDAV, CardDAV, OIDC — migrering fra Microsoft 365 og Google Workspace',
+  'office.pillars.title': 'Derfor vælger flere Sytue som europæisk office',
+  'office.pillars.engine.title': 'Egen europæisk kontormotor',
+  'office.pillars.engine.body':
+    'Docus, Calcus, Diapos og CertiPDF er original software skrevet fra bunden i EU af Sytue Projects, S.L. — ikke en omdøbt fork af tredjepartsmotorer.',
+  'office.pillars.eu.title': '100 % hostet i Den Europæiske Union',
+  'office.pillars.eu.body':
+    'Alle data bliver i Scaleways europæiske regioner (Paris og Amsterdam) og vores on-premise-zone i Madrid efter GDPR, uden underdatabehandlere uden for EØS og uden reklameprofiler.',
+  'office.pillars.native.title': 'Web og rigtige native apps',
+  'office.pillars.native.body':
+    'Arbejd i enhver browser eller installer de native desktop-apps til Windows, macOS, Ubuntu og Linux samt mobilapps til iOS og Android — hurtig opstart uden indlejret browser.',
+  'office.pillars.migration.title': 'Hjælpet migrering og eget lager',
+  'office.pillars.migration.body':
+    'Flyt mail, filer, kalendere og kontakter fra Microsoft 365 eller Google Workspace, eller tilslut Google Drive, Microsoft OneDrive, Nextcloud, en S3-bucket eller din lokale NAS.',
+  'office.faq.title': 'Ofte stillede spørgsmål om Sytues europæiske office',
+  'office.faq.q1': 'Hvad indeholder Sytue Ones europæiske kontorpakke?',
+  'office.faq.a1':
+    'Sytue One samler fire egenudviklede kontoreditorer — Sytue Docus (dokumenter), Sytue Calcus (regneark), Sytue Diapos (præsentationer) og Sytue CertiPDF (PDF) — sammen med Sytue Mail, Sytue Drive, Sytue Calendar, Sytue Contacts, Sytue Notepads, Sytue Rooms og Sytue ID med ét login.',
+  'office.faq.q2':
+    'Er den kompatibel med Microsoft Office (Word, Excel, PowerPoint) og OpenDocument?',
+  'office.faq.a2':
+    'Ja. Docus, Calcus og Diapos åbner, redigerer og eksporterer både Microsoft Office-formater (DOCX, XLSX, PPTX) og OpenDocument-formater (ODT, ODS, ODP) samt PDF. CertiPDF håndterer PDF ISO 32000 direkte.',
+  'office.faq.q3': 'Er dette europæiske office gratis, eller hvad koster det?',
+  'office.faq.a3':
+    'Der findes en varig gratisplan til én person med 5 GB lager uden kort og uden tidsbegrænsning. For organisationer koster Pro 5 € pr. bruger pr. måned (200 GB, 50 % rabat til uddannelse) og Enterprise 25 € pr. bruger pr. måned (1 TB), ekskl. moms.',
+  'office.faq.q4': 'Hvordan adskiller Sytues kontormotor sig fra andre europæiske pakker?',
+  'office.faq.a4':
+    'Sytue ompakker eller forker ikke tredjepartsmotorer. Hver editor — Docus, Calcus, Diapos og CertiPDF — og hver tjeneste i pakken er europæisk originalsoftware på åbne protokoller og formater.',
+  'office.faq.q5': 'Hvor gemmes dokumenterne, og hvordan overholdes GDPR?',
+  'office.faq.a5':
+    'Al administreret infrastruktur og lagring kører udelukkende i EU: Scaleway-regioner i Paris (fr-par) og Amsterdam (nl-ams) samt en on-premise-zone i Madrid (Spanien). Data krypteres under overførsel (TLS 1.3) og i hvile, sælges aldrig og bruges aldrig til reklame eller AI-træning.',
+  'office.faq.q6': 'Virker det i browseren og som desktop-app på Windows, macOS og Linux?',
+  'office.faq.a6':
+    'Ja. Hele kontorpakken virker i enhver moderne browser med samarbejde i realtid og tilbyder desuden native installationsfiler til Windows, macOS, Ubuntu/Debian og Linux samt mobilapps til iOS og Android.',
+  'office.faq.q7': 'Hvordan kan en organisation migrere fra Microsoft 365 eller Google Workspace?',
+  'office.faq.a7':
+    'Sytue Admin indeholder migreringsværktøjer til mail, filer, kalendere og kontakter fra Microsoft 365 eller Google Workspace, og alle planer gør det også muligt at tilslutte Google Drive, Microsoft OneDrive, Nextcloud/WebDAV, S3 eller en lokal NAS.',
 };

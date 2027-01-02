@@ -7,6 +7,7 @@ import (
 )
 
 func TestFutureFieldsSurviveClientEditAndSnapshot(t *testing.T) {
+	t.Parallel()
 	raw := []byte(`{"seq":9007199254740993,"lamport":9,"future":{"counter":18446744073709551615},"elements":[{"dot":{"a":"a","c":1},"after":{"a":"","c":0},"value":"a","deleted":false,"lamport":1,"future_element":[9007199254740993]}],"registers":{"doc:html":{"value":"<p>a</p>","dot":{"a":"a","c":2},"lamport":2,"future_register":{"mode":"new"}}}}`)
 	state, err := StateFromJSON(raw)
 	if err != nil {

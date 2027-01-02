@@ -25,8 +25,8 @@ import (
 // comprobaría a sí misma. Van a ±1 porque el alfa del token cabe en un byte solo
 // aproximado (0,14 es 35,7/255).
 
-// TestElPeloDeLaFilaDeDriveSeComponeSobreLaHoja: `border-b border-border/60` sobre
-// `--sytue-sheet-bg`. En papel la hoja es el lienzo.
+// TestElPeloDeLaFilaDeDriveSeComponeSobreLaHoja: `border-b border-border/60` sobre el
+// lienzo (`bg-bg`).
 //
 //	claro:  rgba(15, 29, 32, .084) sobre #f5f7f8  →  225,7 / 228,7 / 229,9
 //	oscuro: rgba(229, 235, 236, .084) sobre #161b1d →  39,4 /  44,5 /  46,4
@@ -34,9 +34,8 @@ import (
 // VISTO EN ROJO (2026-12-06) con lo que había, `ConAlfa(tema.Color("border"), 0.6)`: el
 // píxel salía (231, 233, 234) en claro y (43, 48, 50) en oscuro.
 func TestElPeloDeLaFilaDeDriveSeComponeSobreLaHoja(t *testing.T) {
-	tema.ElegirForma("marco")
 	tema.ElegirCromo(tema.CromoPapel)
-	t.Cleanup(func() { tema.Elegir(""); tema.ElegirCromo(""); tema.FormaDeLosGuardianes() })
+	t.Cleanup(func() { tema.Elegir(""); tema.ElegirCromo("") })
 	for _, c := range []struct {
 		modo string
 		v    tema.Variante
@@ -48,7 +47,7 @@ func TestElPeloDeLaFilaDeDriveSeComponeSobreLaHoja(t *testing.T) {
 		tema.Elegir(c.modo)
 		// La prueba solo mira algo si la hoja NO es `surface`: sobre `surface` el aplanado
 		// de siempre acierta y el defecto no existe.
-		if tema.Color(FondoHoja(), c.v) == tema.Color("surface", c.v) {
+		if tema.Color(FondoHoja, c.v) == tema.Color("surface", c.v) {
 			t.Fatalf("%s: la hoja y `surface` son del mismo color: la prueba no mira nada", c.modo)
 		}
 		fila := NuevaFilaDrive("memoria-2026.pdf", "pdf")

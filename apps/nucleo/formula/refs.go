@@ -5,10 +5,11 @@ package formula
 
 import (
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // A qué rango APUNTA un nodo: una referencia escrita, un nombre que es una, los operadores
@@ -310,7 +311,7 @@ func refDeOffset(_ *FnCtx, args []*Arg) (*RefRange, Error) {
 	return &RefRange{base.Sheet, int(c1), int(r1), int(c1 + math.Abs(w) - 1), int(r1 + math.Abs(h) - 1)}, ""
 }
 
-var reR1C1 = regexp.MustCompile(`(?i)^(?:(.*)!)?R(\d{1,7}|\[-?\d{1,7}\])?C(\d{1,7}|\[-?\d{1,7}\])?(:R(\d{1,7}|\[-?\d{1,7}\])?C(\d{1,7}|\[-?\d{1,7}\])?)?$`)
+var reR1C1 = expresion.Perezosa(`(?i)^(?:(.*)!)?R(\d{1,7}|\[-?\d{1,7}\])?C(\d{1,7}|\[-?\d{1,7}\])?(:R(\d{1,7}|\[-?\d{1,7}\])?C(\d{1,7}|\[-?\d{1,7}\])?)?$`)
 
 // refR1C1 es «R2C3», «R[-1]C» o «Hoja!R1C1:R3C1», respecto a la celda que lo evalúa.
 func refR1C1(c *FnCtx, texto string) *RefRange {

@@ -347,6 +347,16 @@ func (s *Store) AnyosDeLaLinea(ctx context.Context, duenyo string, soloFavoritas
 // es lo único que separa a dos personas. Todo lo que lea o toque un activo por
 // id tiene que llevarlo.
 func (s *Store) Activo(ctx context.Context, id uuid.UUID, duenyo string) (domain.Activo, error) {
+	return s.activo(ctx, id, duenyo, false)
+}
+
+// ActivoConservado es Activo contando la papelera. Es para las fotos que llevan puestas otras:
+// mientras la suya siga guardada, tirarla no le quita la capa a nadie.
+func (s *Store) ActivoConservado(ctx context.Context, id uuid.UUID, duenyo string) (domain.Activo, error) {
+	return s.activo(ctx, id, duenyo, true)
+}
+
+func (s *Store) activo(ctx context.Context, id uuid.UUID, duenyo string, tambienTiradas bool) (domain.Activo, error) {
 	var a domain.Activo
 	err := s.pool.InTenantTx(ctx, func(tx pgx.Tx) error {
 		tenant, err := tenantDe(ctx)
@@ -355,8 +365,8 @@ func (s *Store) Activo(ctx context.Context, id uuid.UUID, duenyo string) (domain
 		}
 		row := tx.QueryRow(ctx, `
 			SELECT `+cols+` FROM assets a
-			WHERE a.tenant = $1 AND a.id = $2 AND a.owner_sub = $3 AND a.deleted_at IS NULL`,
-			tenant, id, duenyo)
+			WHERE a.tenant = $1 AND a.id = $2 AND a.owner_sub = $3 AND ($4 OR a.deleted_at IS NULL)`,
+			tenant, id, duenyo, tambienTiradas)
 		a, err = scanActivo(row, tenant)
 		return err
 	})
@@ -389,9 +399,9 @@ func (s *Store) ALaPapelera(ctx context.Context, id uuid.UUID, duenyo string) er
 
 // GuardarReceta fija la edición vigente de una foto para una persona.
 //
-// UNA POR ACTIVO Y PERSONA, no un historial: el historial ya lo da la propia
-// receta —deshacer es quitar un paso— y guardar cada estado intermedio
-// multiplicaría las filas por cada arrastre de un deslizador.
+// UNA POR ACTIVO Y PERSONA: si se quiere guardar también lo que se fue haciendo, va
+// dentro de la propia receta, que lo acota; una fila por cada arrastre de un
+// deslizador, no.
 //
 // Devuelve la huella, que es con lo que se nombran las derivadas.
 func (s *Store) GuardarReceta(ctx context.Context, activo uuid.UUID, duenyo string, r domain.Receta) (string, error) {

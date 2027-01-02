@@ -23,6 +23,7 @@ import "testing"
 // contador más alto va primero. Gemelo de «los hermanos van de mayor a menor
 // punto, como en el servidor».
 func TestOrdenHermanosCoincideConElCliente(t *testing.T) {
+	t.Parallel()
 	s := NewState()
 	for _, op := range []Op{
 		{Kind: OpInsert, Dot: Dot{Actor: "ana", Counter: 1}, Value: []byte(`"A"`), Lamport: 1},
@@ -41,6 +42,7 @@ func TestOrdenHermanosCoincideConElCliente(t *testing.T) {
 // Empate de contador: desempata el actor, y el mayor va primero por el orden
 // descendente. Gemelo de «empate de contador: gana el actor mayor».
 func TestOrdenEmpateDeContadorCoincideConElCliente(t *testing.T) {
+	t.Parallel()
 	s := NewState()
 	for _, op := range []Op{
 		{Kind: OpInsert, Dot: Dot{Actor: "ana", Counter: 1}, Value: []byte(`"A"`), Lamport: 1},
@@ -58,6 +60,7 @@ func TestOrdenEmpateDeContadorCoincideConElCliente(t *testing.T) {
 // Una cadena encadenada normal (escribir de izquierda a derecha) sale en orden.
 // Gemelo de «escribir letra a letra da el texto escrito».
 func TestOrdenCadenaEncadenadaCoincideConElCliente(t *testing.T) {
+	t.Parallel()
 	s := NewState()
 	letras := []string{"h", "o", "l", "a"}
 	var anterior Dot

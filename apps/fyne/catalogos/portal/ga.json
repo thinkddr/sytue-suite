@@ -373,11 +373,7 @@
     "other": "Saincheap · {count} i bhfolach"
   },
   "launcher.disabled": "Díchumasaithe",
-  "launcher.greeting.afternoon": "Tráthnóna maith",
-  "launcher.greeting.evening": "Oíche mhaith",
-  "launcher.greeting.morning": "Maidin mhaith",
   "launcher.heading": "Do chuid aipeanna",
-  "launcher.more": "Tuilleadh",
   "launcher.noActivity": "Gan ghníomhaíocht le déanaí",
   "launcher.orgOnlyHelp": "Tuilleadh eolais",
   "launcher.orgOnlyHelpAria": "Tuilleadh eolais: {name}",

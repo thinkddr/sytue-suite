@@ -25,6 +25,7 @@ import (
 //	                  el HTML saneado de un documento o el JSON del modelo de la hoja o de
 //	                  la presentación
 //	comentarios.json  los comentarios, con su ancla, autor, fechas y respuestas
+//	medios/<huella>   cada audio de la narración de una presentación (slides_narracion.go)
 //
 // No es una conversión: es el modelo. Por eso escribirlo y volverlo a leer devuelve el
 // mismo contenido byte a byte (TestNativoIdaYVueltaSinPerdida), y guardar en él nunca
@@ -52,8 +53,10 @@ type Nativo struct {
 	// Contenido es el valor del registro de contenido del tipo ([ContentKey]).
 	Contenido   string
 	Comentarios []Comment
-	Creado      time.Time
-	Modificado  time.Time
+	// Medios son los que cita el contenido.
+	Medios     []Medio
+	Creado     time.Time
+	Modificado time.Time
 }
 
 // metaNativo es `meta.json`.
@@ -72,6 +75,7 @@ const (
 	entradaMeta        = "meta.json"
 	entradaContenido   = "contenido"
 	entradaComentarios = "comentarios.json"
+	carpetaMedios      = "medios/"
 )
 
 // MimeNativo es el tipo MIME del fichero nativo de ese tipo de documento.
@@ -154,16 +158,21 @@ func EscribirNativo(n Nativo) ([]byte, error) {
 	if fecha.IsZero() || fecha.Year() < 1980 {
 		fecha = time.Date(1980, 1, 1, 0, 0, 0, 0, time.UTC)
 	}
-	for _, e := range []struct {
+	type entrada struct {
 		nombre string
 		metodo uint16
 		datos  []byte
-	}{
+	}
+	entradas := []entrada{
 		{entradaMime, zip.Store, []byte(MimeNativo(n.Kind))},
 		{entradaMeta, zip.Deflate, meta},
 		{entradaContenido, zip.Deflate, []byte(n.Contenido)},
 		{entradaComentarios, zip.Deflate, com},
-	} {
+	}
+	for _, m := range n.Medios {
+		entradas = append(entradas, entrada{carpetaMedios + m.ID, zip.Store, m.Data}) // un audio ya va comprimido
+	}
+	for _, e := range entradas {
 		w, err := zw.CreateHeader(&zip.FileHeader{Name: e.nombre, Method: e.metodo, Modified: fecha})
 		if err != nil {
 			return nil, err
@@ -185,29 +194,9 @@ func LeerNativo(datos []byte) (Nativo, error) {
 	if err != nil {
 		return Nativo{}, fmt.Errorf("%w: %w", ErrNativo, err)
 	}
-	entradas := map[string][]byte{}
-	for _, f := range zr.File {
-		switch f.Name {
-		case entradaMime, entradaMeta, entradaContenido, entradaComentarios:
-		default:
-			continue // lo que una versión futura añada sin cambiar el formato
-		}
-		if _, repetida := entradas[f.Name]; repetida {
-			return Nativo{}, fmt.Errorf("%w: %s repetida", ErrNativo, f.Name)
-		}
-		rc, err := f.Open()
-		if err != nil {
-			return Nativo{}, fmt.Errorf("%w: %w", ErrNativo, err)
-		}
-		b, err := io.ReadAll(io.LimitReader(rc, MaxNativo+1))
-		_ = rc.Close()
-		if err != nil {
-			return Nativo{}, fmt.Errorf("%w: %w", ErrNativo, err)
-		}
-		if len(b) > MaxNativo {
-			return Nativo{}, fmt.Errorf("%w: %s demasiado grande", ErrNativo, f.Name)
-		}
-		entradas[f.Name] = b
+	entradas, medios, err := entradasNativas(zr)
+	if err != nil {
+		return Nativo{}, err
 	}
 	var meta metaNativo
 	raw, ok := entradas[entradaMeta]
@@ -227,11 +216,63 @@ func LeerNativo(datos []byte) (Nativo, error) {
 	if !ok {
 		return Nativo{}, fmt.Errorf("%w: sin %s", ErrNativo, entradaContenido)
 	}
-	n := Nativo{Kind: meta.Tipo, Titulo: meta.Titulo, Contenido: string(contenido), Creado: meta.Creado, Modificado: meta.Modificado}
+	n := Nativo{Kind: meta.Tipo, Titulo: meta.Titulo, Contenido: string(contenido), Medios: medios, Creado: meta.Creado, Modificado: meta.Modificado}
 	if raw, ok := entradas[entradaComentarios]; ok && len(bytes.TrimSpace(raw)) > 0 {
 		if err := json.Unmarshal(raw, &n.Comentarios); err != nil {
 			return Nativo{}, fmt.Errorf("%w: comentarios.json: %w", ErrNativo, err)
 		}
 	}
 	return n, nil
+}
+
+// entradasNativas lee las entradas que se conocen de un fichero nativo y, aparte, sus medios.
+func entradasNativas(zr *zip.Reader) (map[string][]byte, []Medio, error) {
+	entradas := map[string][]byte{}
+	var medios []Medio
+	enMedios := 0
+	for _, f := range zr.File {
+		id, esMedio := strings.CutPrefix(f.Name, carpetaMedios)
+		tope := MaxNativo
+		switch f.Name {
+		case entradaMime, entradaMeta, entradaContenido, entradaComentarios:
+		default:
+			if !esMedio || !IDDeMedio(id) {
+				continue // lo que una versión futura añada sin cambiar el formato
+			}
+			tope = MaxMediosDocumento - enMedios
+		}
+		if _, repetida := entradas[f.Name]; repetida {
+			return nil, nil, fmt.Errorf("%w: %s repetida", ErrNativo, f.Name)
+		}
+		b, err := leerEntradaNativa(f, tope)
+		if err != nil {
+			return nil, nil, err
+		}
+		entradas[f.Name] = b
+		if esMedio {
+			enMedios += len(b)
+			// Uno que no es lo que dice su nombre no se guarda: el contenido citaría otro.
+			if m, err := NuevoMedio(b); err == nil && m.ID == id {
+				medios = append(medios, m)
+			}
+		}
+	}
+	return entradas, medios, nil
+}
+
+// leerEntradaNativa descomprime una entrada que no pase de `tope`.
+func leerEntradaNativa(f *zip.File, tope int) ([]byte, error) {
+	rc, err := f.Open()
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrNativo, err)
+	}
+	b, err := io.ReadAll(io.LimitReader(rc, int64(tope)+1))
+	_ = rc.Close()
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrNativo, err)
+	}
+	if len(b) > tope {
+		return nil, fmt.Errorf("%w: %s demasiado grande", ErrNativo, f.Name)
+	}
+	return b, nil
 }

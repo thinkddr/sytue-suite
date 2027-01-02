@@ -290,7 +290,7 @@
   "error.code.fourEyes": "Não pode aprovar um documento que criou ou cuja aprovação pediu.",
   "error.code.importNotSimulable": "Este ficheiro não pode ser pré-visualizado: só as importações CSV podem ser simuladas.",
   "error.code.invalidAction": "Essa ação não pode ser aplicada a vários registos de uma vez.",
-  "error.code.invalidBasesConnection": "Essa ligação ao Sytue Bases não é válida para o ERP: pode ter sido revogada, ter expirado ou pertencer a outro produto ou a outra organização.",
+  "error.code.invalidBasesConnection": "Essa ligação ao Sytue Dashboards não é válida para o ERP: pode ter sido revogada, ter expirado ou pertencer a outro produto ou a outra organização.",
   "error.code.invalidCsv": "Não foi possível ler o ficheiro como CSV.",
   "error.code.invalidIds": "Selecione até 500 registos para exportar.",
   "error.code.invalidReport": "Esse relatório não é válido.",

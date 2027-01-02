@@ -14,19 +14,22 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 )
 
-// itemsCarril son las cinco filas del carril, en el orden medido en producción
-// (y = 211, 242,5, 274, 305,5, 337).
+// itemsCarril son las filas del carril, en el orden de `PANELS` de LeftRail.tsx.
 var itemsCarril = []carrilItem{
-	{PanelBuscar, iconos.EdBuscar, "rail.search"},
-	{PanelEsquema, iconos.EdEsquema, "rail.outline"},
-	{PanelAccesibilidad, iconos.EdAccesibilidad, "accessibility.title"},
-	{PanelComentarios, iconos.EdComentarios, "rail.comments"},
-	{PanelRevision, iconos.EdRevision, "rail.review"},
-	{PanelIA, iconos.EdIA, "rail.ai"},
+	{PanelBuscar, iconos.EdBuscar, "rail.search", "rail.search.title"},
+	{PanelEsquema, iconos.EdEsquema, "rail.outline", "rail.outline.title"},
+	{PanelAccesibilidad, iconos.EdAccesibilidad, "accessibility.title", "accessibility.title"},
+	{PanelComentarios, iconos.EdComentarios, "rail.comments", "rail.comments.title"},
+	{PanelRevision, iconos.EdRevision, "rail.review", "rail.review.title"},
+	{PanelActividad, iconos.EdHistorial, "rail.activity", "rail.activity.title"},
+	{PanelIA, iconos.EdIA, "rail.ai", "rail.ai.title"},
 }
 
-// enElCarril dice si ese panel se ofrece con ese documento.
-func enElCarril(p Panel, t Tipo) bool { return p != PanelAccesibilidad || t == Documento }
+// enElCarril dice si ese panel se ofrece con ese documento: la accesibilidad, en Docus y en Diapos, y
+// la actividad, de quien es propietario (la API contesta 403 al resto).
+func enElCarril(p Panel, c *Contexto) bool {
+	return (p != PanelAccesibilidad || c.Tipo != Hoja) && (p != PanelActividad || c.Actividad != nil)
+}
 
 // Carril es la franja izquierda de 40 px con los cinco botones de panel.
 //
@@ -49,7 +52,7 @@ func NuevoCarril(ctx *Contexto) *Carril {
 	c := &Carril{ctx: ctx}
 	c.ExtendBaseWidget(c)
 	for _, it := range itemsCarril {
-		if !enElCarril(it.p, ctx.Tipo) {
+		if !enElCarril(it.p, ctx) {
 			continue
 		}
 		b := NuevoBotonCinta(it.icono, ctx.Traducir(it.rotulo), func() { ctx.AbrirPanel(it.p) })

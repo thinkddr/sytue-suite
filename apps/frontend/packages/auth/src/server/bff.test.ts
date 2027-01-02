@@ -598,7 +598,7 @@ test('la página de error escapa lo que devuelve el IdP', async () => {
 // no ve la sesión —va sellada y es HttpOnly—, así que el BFF lo deja al lado, en
 // una cookie que sí se lee. Tiene que seguir a la sesión en CADA escritura: si el
 // administrador vuelve al color de la casa, la cookie se borra, no se queda.
-async function refrescarCon(orgColor: string | undefined, orgForma?: string) {
+async function refrescarCon(orgColor: string | undefined) {
   const puestas: Array<{ name: string; value: string; options?: Record<string, unknown> }> = [];
   const borradas: string[] = [];
   const sesion = await seal(
@@ -607,7 +607,6 @@ async function refrescarCon(orgColor: string | undefined, orgForma?: string) {
         id: 'u-1',
         tenant: 'acme',
         ...(orgColor ? { orgColor } : {}),
-        ...(orgForma ? { orgForma } : {}),
       },
       tokens: { accessToken: 'a', refreshToken: 'r', expiresAt: Date.now() + 300_000 },
       clientId: 'sytue-docs',
@@ -661,18 +660,7 @@ test('la sesión deja a su lado el color de la organización, legible y host-onl
   expect(color?.value).toBe('cobalto');
   expect(color?.options).toMatchObject({ path: '/', secure: true, httpOnly: false });
   expect(color?.options?.domain).toBeUndefined();
-  expect(borradas).toEqual(['sytue-forma-org']);
-});
-
-test('y la forma de la organización, por el mismo camino', async () => {
-  const { puestas, borradas } = await refrescarCon(undefined, 'carril');
-  expect(puestas.map((c) => c.name)).toEqual([
-    expect.stringMatching(/^__Host-sytue_session_sytue-docs_slot_[a-f0-9]{64}$/),
-    'sytue-forma-org',
-  ]);
-  expect(puestas[1]?.value).toBe('carril');
-  expect(puestas[1]?.options).toMatchObject({ path: '/', secure: true, httpOnly: false });
-  expect(borradas).toEqual(['sytue-color-org']);
+  expect(borradas).toEqual([]);
 });
 
 test('una organización con el color de la casa no deja cookie de color', async () => {
@@ -680,5 +668,5 @@ test('una organización con el color de la casa no deja cookie de color', async 
   expect(puestas.map((c) => c.name)).toEqual([
     expect.stringMatching(/^__Host-sytue_session_sytue-docs_slot_[a-f0-9]{64}$/),
   ]);
-  expect(borradas).toEqual(['sytue-color-org', 'sytue-forma-org']);
+  expect(borradas).toEqual(['sytue-color-org']);
 });

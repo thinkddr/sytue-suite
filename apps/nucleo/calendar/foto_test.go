@@ -34,7 +34,7 @@ func almacenDeCalendario(t *testing.T) *almacen.Recursos {
 	return rec
 }
 
-// abrirCalendarioCon abre Calendar como `cmd-local/calendar` (sus tres opciones) con
+// abrirCalendarioCon abre Calendar como `local/apps/calendar` (sus tres opciones) con
 // cfg: el almacén de otro, otro Crypto sobre el mismo puerto u otro diario.
 func abrirCalendarioCon(t *testing.T, cfg calendar.Config) *calendar.Repository {
 	t.Helper()
@@ -226,9 +226,16 @@ func TestLaInstantaneaGuardadaEsLaMismaQueReleerla(t *testing.T) {
 	// La ventana empieza un mes antes de hoy: el recordatorio de hoy entra en
 	// Reminders, que solo da los de las últimas 24 horas.
 	desde := time.Now().UTC().Truncate(time.Hour).AddDate(0, -1, 0)
+	var salta time.Time // cuándo salta el recordatorio
 	comprobar := func(paso string) {
 		t.Helper()
-		if got, want := leerCalendario(t, repo, desde), leerCalendario(t, otroCalendario(t, rec), desde); !reflect.DeepEqual(got, want) {
+		antes := time.Now()
+		got, want := leerCalendario(t, repo, desde), leerCalendario(t, otroCalendario(t, rec), desde)
+		// Si ha saltado entre las dos lecturas, una lo da y la otra no: se leen otra vez.
+		if antes.Before(salta) && !time.Now().Before(salta) {
+			got, want = leerCalendario(t, repo, desde), leerCalendario(t, otroCalendario(t, rec), desde)
+		}
+		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("%s: la instantánea guardada no es la releída\nguardada: %+v\nreleída:  %+v", paso, got, want)
 		}
 	}
@@ -254,7 +261,7 @@ func TestLaInstantaneaGuardadaEsLaMismaQueReleerla(t *testing.T) {
 	}
 	// Un recordatorio se crea si aún no ha saltado y Reminders lo da cuando ya ha
 	// saltado: este salta dentro de un par de segundos, y se espera a que salte.
-	salta := time.Now().Add(2 * time.Second).Truncate(time.Second)
+	salta = time.Now().Add(2 * time.Second).Truncate(time.Second)
 	pronto := eventoDe("Llamada con la gestoría", salta.Add(10*time.Minute))
 	pronto.Reminders = &[]int{10}
 	llamada, err := repo.CreateEvent(ctx, trabajo.ID, pronto)

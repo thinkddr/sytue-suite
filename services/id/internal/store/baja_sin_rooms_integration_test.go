@@ -111,6 +111,7 @@ func enOrgConSupresion(ctx context.Context, t *testing.T, st *store.Store, user 
 // exactamente la revocación que vio Rooms, con su misma versión y sin ninguna
 // activación detrás.
 func TestLaBajaPropiaNoEsperaARooms(t *testing.T) {
+	t.Parallel()
 	st, _, ctx, vistas := conOutboxYRoomsCaido(t)
 	user := seedUser(ctx, t, st, "se-va-sin-rooms@acme.example")
 
@@ -142,6 +143,7 @@ func TestLaBajaPropiaNoEsperaARooms(t *testing.T) {
 // fila se va con la transacción. En las dos la cuenta sigue activa y queda la
 // activación de versión mayor que compensa lo que Rooms pudo aplicar.
 func TestLasBajasQueNoSeConfirmanNoDejanRevocacion(t *testing.T) {
+	t.Parallel()
 	otroFallo := errors.New("otro paso de la baja falló")
 	for _, caso := range []struct {
 		nombre    string
@@ -194,6 +196,7 @@ func TestLasBajasQueNoSeConfirmanNoDejanRevocacion(t *testing.T) {
 // services/rooms/internal/store/matrix_lifecycle.go). Esa no cuenta como
 // revocación pendiente.
 func TestLaSupresionRGPDNoEsperaARoomsYLaPurgaSi(t *testing.T) {
+	t.Parallel()
 	st, _, ctx, vistas := conOutboxYRoomsCaido(t)
 	user := seedUser(ctx, t, st, "suprimir-sin-rooms@acme.example")
 	org, sol := enOrgConSupresion(ctx, t, st, user, "supresion-sin-rooms")
@@ -238,6 +241,7 @@ func TestLaSupresionRGPDNoEsperaARoomsYLaPurgaSi(t *testing.T) {
 // fila del outbox: medido desde closed_at, una caída de Rooms de minutos parecía
 // de meses y el barrido escribía un error que mandaba a buscar un 409.
 func TestLaEsperaARoomsSeMideDesdeElOutbox(t *testing.T) {
+	t.Parallel()
 	st, _, ctx, _ := conOutboxYRoomsCaido(t)
 	user := seedUser(ctx, t, st, "cerrada-hace-meses@acme.example")
 	org, sol := enOrgConSupresion(ctx, t, st, user, "supresion-de-cerrada")
@@ -268,6 +272,7 @@ func TestLaEsperaARoomsSeMideDesdeElOutbox(t *testing.T) {
 // outbox en la base, la purga espera la revocación que quedó pendiente y, al
 // anonimizar, encola el «deleted», que sale cuando el guardián vuelve.
 func TestQuitarElGuardianNoSaltaLaEsperaDeLaPurga(t *testing.T) {
+	t.Parallel()
 	st, _, ctx, _ := conOutboxYRoomsCaido(t)
 	user := seedUser(ctx, t, st, "sin-guardian@acme.example")
 	org, sol := enOrgConSupresion(ctx, t, st, user, "supresion-sin-guardian")

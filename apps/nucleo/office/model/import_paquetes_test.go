@@ -14,6 +14,7 @@ import (
 // se abría: «falta xl/workbook.xml». Las cadenas y los estilos van donde dicen las relaciones
 // del libro.
 func TestLibroConLaParteEnOtroSitio(t *testing.T) {
+	t.Parallel()
 	rel := func(id, tipo, destino string) string {
 		return `<Relationship Id="` + id + `" Type="` + tipoR + tipo + `" Target="` + destino + `"/>`
 	}

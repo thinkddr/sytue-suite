@@ -16,6 +16,7 @@ import (
 // A partial history can survive an interrupted capture. A conflicting row in
 // that history must not be overwritten or promoted to a completion marker.
 func TestFinalizationReceiptRejectsConflictingPartialHistory(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	plan, sdk := batchStageFixture(t)
 	if plan.Count() < 2 {

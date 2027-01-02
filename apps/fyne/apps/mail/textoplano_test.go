@@ -39,11 +39,11 @@ const alternativa = "Subject: Encuesta\r\nFrom: ana@ejemplo.eu\r\nMIME-Version: 
 // tarjetaAbierta es la única tarjeta del hilo abierto y su renderer.
 func tarjetaAbierta(t *testing.T, b *Buzon) (*TarjetaMensaje, *tarjetaRenderer) {
 	t.Helper()
-	pila := test.WidgetRenderer(b.P.Lector).(*lectorRenderer).pila.Objects
-	if len(pila) != 1 {
-		t.Fatalf("el hilo tiene %d tarjetas", len(pila))
+	todas := test.WidgetRenderer(b.P.Lector).(*lectorRenderer).tarjetas()
+	if len(todas) != 1 {
+		t.Fatalf("el hilo tiene %d tarjetas", len(todas))
 	}
-	tj := pila[0].(*TarjetaMensaje)
+	tj := todas[0]
 	return tj, test.WidgetRenderer(tj).(*tarjetaRenderer)
 }
 
@@ -71,7 +71,7 @@ func TestVerComoTextoSinFormato(t *testing.T) {
 	if r.botonPlano.Position().Y >= f.prosa.Position().Y {
 		t.Error("el conmutador no va encima del cuerpo")
 	}
-	guardarCaptura(t, w.Canvas().Capture(), "mail-escritorio-ver-con-formato")
+	capturarCanvas(t, w, "mail-escritorio-ver-con-formato")
 
 	test.Tap(r.botonPlano)
 
@@ -91,7 +91,7 @@ func TestVerComoTextoSinFormato(t *testing.T) {
 	if MedidaTarjeta(tj, tj.Size().Width) != tj.MinSize().Height {
 		t.Error("la tarjeta no se ha vuelto a medir")
 	}
-	guardarCaptura(t, w.Canvas().Capture(), "mail-escritorio-ver-sin-formato")
+	capturarCanvas(t, w, "mail-escritorio-ver-sin-formato")
 
 	test.Tap(r.botonPlano)
 	if f := tj.conFormato(); f == nil || f.prosa == nil {

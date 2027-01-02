@@ -12,6 +12,7 @@ import (
 )
 
 func TestFinalizingCaptureRetainsExactReceiptBeforeAnyCleanup(t *testing.T) {
+	t.Parallel()
 	plan, sdk := batchStageFixture(t)
 	published, err := PublishInputBatch(t.Context(), plan, sdk, nil)
 	if err != nil {
@@ -59,6 +60,7 @@ func TestFinalizingCaptureRetainsExactReceiptBeforeAnyCleanup(t *testing.T) {
 }
 
 func TestFinalizingCaptureRefusesMissingHistoryAndChangedSDK(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"no lease", "missing member", "changed member", "retired SDK"} {
 		t.Run(scenario, func(t *testing.T) {
 			plan, sdk := batchStageFixture(t)
@@ -113,6 +115,7 @@ func TestFinalizingCaptureRefusesMissingHistoryAndChangedSDK(t *testing.T) {
 }
 
 func TestFinalizingCaptureHonorsCancelledLease(t *testing.T) {
+	t.Parallel()
 	plan, sdk := batchStageFixture(t)
 	if _, err := PublishInputBatch(t.Context(), plan, sdk, nil); err != nil {
 		t.Fatal(err)
@@ -128,6 +131,7 @@ func TestFinalizingCaptureHonorsCancelledLease(t *testing.T) {
 }
 
 func TestFinalizingCaptureNeverMarksAnUnverifiedBatchComplete(t *testing.T) {
+	t.Parallel()
 	plan, sdk := batchStageFixture(t)
 	if _, err := PublishInputBatch(t.Context(), plan, sdk, nil); err != nil {
 		t.Fatal(err)
@@ -147,6 +151,7 @@ func TestFinalizingCaptureNeverMarksAnUnverifiedBatchComplete(t *testing.T) {
 }
 
 func TestFinalizingCaptureRechecksOwnedSourceBeforeMarker(t *testing.T) {
+	t.Parallel()
 	plan, sdk := batchStageFixture(t)
 	if _, err := PublishInputBatch(t.Context(), plan, sdk, nil); err != nil {
 		t.Fatal(err)
@@ -174,6 +179,7 @@ func TestFinalizingCaptureRechecksOwnedSourceBeforeMarker(t *testing.T) {
 }
 
 func TestFinalizingCaptureResumesPartialHistoryBeforeMarker(t *testing.T) {
+	t.Parallel()
 	plan, sdk := batchStageFixture(t)
 	if _, err := PublishInputBatch(t.Context(), plan, sdk, nil); err != nil {
 		t.Fatal(err)

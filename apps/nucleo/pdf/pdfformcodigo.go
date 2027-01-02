@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/codigos"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // CAMPOS DE CÓDIGO DE BARRAS.
@@ -65,9 +66,9 @@ const (
 )
 
 var (
-	reGuionCodigo = regexp.MustCompile(`(?s)^\s*` + regexp.QuoteMeta(guionCodigoAntes) + `(.*)` + regexp.QuoteMeta(guionCodigoDespues) +
+	reGuionCodigo = expresion.Perezosa(`(?s)^\s*` + regexp.QuoteMeta(guionCodigoAntes) + `(.*)` + regexp.QuoteMeta(guionCodigoDespues) +
 		`(` + regexp.QuoteMeta(guionCodigoNombres) + `)?` + regexp.QuoteMeta(guionCodigoValores) + `\s*$`)
-	reSeparadorCodigo = regexp.MustCompile(`[\t\r\n]+`)
+	reSeparadorCodigo = expresion.Perezosa(`[\t\r\n]+`)
 )
 
 func (q CodigoDeCampo) guion() string {

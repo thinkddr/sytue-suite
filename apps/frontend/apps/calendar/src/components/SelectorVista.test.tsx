@@ -17,7 +17,13 @@ import { SelectorVista } from './SelectorVista.js';
 
 const registrado = typeof document === 'undefined';
 if (registrado) GlobalRegistrator.register();
-afterEach(() => render(null, document.body));
+const hosts: HTMLElement[] = [];
+afterEach(() => {
+  for (const h of hosts.splice(0)) {
+    render(null, h);
+    h.remove();
+  }
+});
 afterAll(async () => {
   if (registrado) await GlobalRegistrator.unregister();
 });
@@ -29,6 +35,7 @@ function montar(rejilla = false): { host: HTMLElement; vistas: ViewMode[] } {
   const vistas: ViewMode[] = [];
   const host = document.createElement('div');
   document.body.appendChild(host);
+  hosts.push(host);
   const pintar = (m: ViewMode) =>
     render(
       <SelectorVista
@@ -79,7 +86,8 @@ test('las flechas cambian de vista; en el cajón ↓ baja de fila', () => {
     );
   });
   expect(fila.vistas).toEqual(['days']);
-  render(null, document.body);
+  render(null, fila.host);
+  fila.host.remove();
 
   const cajon = montar(true);
   expect(cajon.host.querySelector('[role="radiogroup"]')!.className).toContain('w-full');

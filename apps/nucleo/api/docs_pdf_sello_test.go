@@ -144,10 +144,18 @@ func TestLaFirmaEnLaBovedaLlevaElSelloDelDespliegue(t *testing.T) {
 	if err != nil || r.Cabecera.Get("X-Sytue-Sello") != "si" {
 		t.Fatalf("firma con fichero y sello del despliegue: %v, %v", r.Cabecera, err)
 	}
+	if v := r.Cabecera.Get("X-Sytue-Sello-Fallido"); v != "" || pdf.SelloDelServicio().Autoridad(t.Context()) != "tsa.sytue.test" {
+		t.Fatalf("con el sello puesto se dice que ha fallado (%q), o no se sabe quién sella", v)
+	}
 
 	// Un sello de otra huella no se mete: la autoridad cuenta como caída y se puede
 	// seguir sin sello con la misma firma.
 	servicio.poner(true, true)
+	// Con el fichero la firma sale igual, sin él, y se dice: antes salía callada.
+	r, err = pdf.Motor(t.Context(), "/pdf/sign", map[string]string{"op": "certificado", "firma": `{"Pagina":0}`}, partes, doc)
+	if err != nil || r.Cabecera.Get("X-Sytue-Sello") != "no" || r.Cabecera.Get("X-Sytue-Sello-Fallido") != "true" {
+		t.Fatalf("firma con fichero y sello que no vale: %v, %v", r.Cabecera, err)
+	}
 	prep, err = pdf.PrepararFirma(t.Context(), doc, "", PDFFirmaOpciones{}, [][]byte{cert.Raw})
 	if err != nil {
 		t.Fatal(err)

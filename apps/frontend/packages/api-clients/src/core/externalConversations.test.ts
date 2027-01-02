@@ -195,3 +195,88 @@ test('an ambiguous protected meeting create is never replayed', async () => {
   );
   expect(writes).toBe(1);
 });
+
+test('contacts and direct messages stay scoped to the selected account', async () => {
+  const calls: { url: URL; init: RequestInit | undefined }[] = [];
+  const client = new ExternalConversationsClient(
+    new HttpClient({
+      baseUrl: 'https://rooms.test/api',
+      fetchImpl: async (url, init) => {
+        calls.push({ url: new URL(String(url)), init });
+        return Response.json({ items: [] });
+      },
+    }),
+  );
+  await client.contacts('account', 'external:p+');
+  await client.direct('account', 'a@example.org');
+  expect(calls.map((c) => c.url.pathname)).toEqual([
+    '/api/external-conversations/account/contacts',
+    '/api/external-conversations/account/direct',
+  ]);
+  expect(calls[0]!.url.searchParams.get('cursor')).toBe('external:p+');
+  expect(JSON.parse(String(calls[1]!.init?.body))).toEqual({ contact_id: 'a@example.org' });
+});
+
+test('Zoom returns only a participant link from the chosen account', async () => {
+  for (const url of [
+    'https://zoom.us/s/1',
+    'https://zoom.us/j/1?zak=x',
+    'https://zoom.us.example.org/j/1',
+  ]) {
+    const client = new ExternalConversationsClient(
+      new HttpClient({
+        baseUrl: 'https://rooms.test/api',
+        fetchImpl: async () => Response.json({ url }),
+      }),
+    );
+    await expect(client.meeting('account', 'zoom')).rejects.toThrow('invalid_meeting_url');
+  }
+});
+
+test('un envío con adjuntos va a una única conversación y conserva el hilo', async () => {
+  let calls = 0;
+  const client = new ExternalConversationsClient(
+    new HttpClient({
+      baseUrl: 'https://rooms.test/api',
+      fetchImpl: async (url, init) => {
+        calls++;
+        expect(new URL(String(url)).pathname).toBe('/api/external-conversations/instance/files');
+        expect(init?.method).toBe('POST');
+        const body = init?.body;
+        if (!(body instanceof FormData)) throw new Error('expected multipart');
+        expect(body.getAll('remote_id')).toEqual(['D123']);
+        expect(body.get('thread_id')).toBe('123.456');
+        expect(body.get('text')).toBe('hello');
+        expect(body.getAll('file')).toHaveLength(2);
+        return Response.json({ id: '123.999', owned: true });
+      },
+    }),
+  );
+  const files = ['uno', 'dos'].map((name) => new File([name], name + '.txt'));
+  await client.upload('instance', 'D123', 'hello', files, '123.456');
+  const url = new URL(client.downloadURL('instance', 'D123', '123.999', 'F012', '123.456'));
+  expect(url.searchParams.get('file_id')).toBe('F012');
+  expect(url.searchParams.get('thread_id')).toBe('123.456');
+  expect(calls).toBe(1);
+});
+
+test('Zoom chat extends the selected account. A meeting alone does not request chat.', async () => {
+  const requests: unknown[] = [];
+  const client = new ExternalConversationsClient(
+    new HttpClient({
+      baseUrl: 'https://rooms.test/api',
+      fetchImpl: async (_url, init) => {
+        requests.push(JSON.parse(String(init?.body)));
+        return Response.json({
+          authorize_url: 'https://zoom.us/oauth/authorize?state=s',
+          instance_id: 'own',
+          scopes: [],
+        });
+      },
+    }),
+  );
+  await client.connectMeeting('zoom', 'own');
+  await client.connect('zoom', 'own', 'rooms', 'chat');
+  const base = { provider: 'zoom', instance_id: 'own', return_to: 'rooms' };
+  expect(requests).toEqual([base, { ...base, purpose: 'chat' }]);
+});

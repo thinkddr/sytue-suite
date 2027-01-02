@@ -14,6 +14,7 @@ func streamRow(id string) StreamSourceRow {
 }
 
 func TestStreamSourcePreservesLargeDescriptorsAndChecksSnapshotCursor(t *testing.T) {
+	t.Parallel()
 	scope := catalogScope
 	epoch := "12345678-1234-1234-1234-123456789abc"
 	page := StreamSourcePage{Scope: scope, Epoch: epoch, Rows: []StreamSourceRow{streamRow("b"), streamRow("c")}, Next: &LegacySourceCursor{Kind: "note", ID: "c"}}

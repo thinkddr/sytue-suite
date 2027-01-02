@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -98,7 +99,7 @@ func bandejaConPanel(t *testing.T, consulta string) (*Bandeja, *bandejaRenderer,
 	w := test.NewWindow(b)
 	t.Cleanup(w.Close)
 	w.SetPadded(false)
-	w.Resize(fyne.NewSize(ui.AnchoPanelBase, 744))
+	w.Resize(fyne.NewSize(ui.AnchoPanel, 744))
 	r := test.WidgetRenderer(b).(*bandejaRenderer)
 	if consulta != "" {
 		r.busqueda.PonerTexto(consulta)
@@ -121,7 +122,7 @@ func TestElPanelDeBusquedaComponeYLanzaLaConsulta(t *testing.T) {
 	}
 	// Con «Limpiar» a la vista, todo cabe en la franja: el campo encoge.
 	fin := r.limpiar.Position().X + r.limpiar.Size().Width
-	if dentro := ui.AnchoPanelBase - tema.Borde; fin > dentro-MargenBusqueda+0.5 {
+	if dentro := ui.AnchoPanel - tema.Borde; fin > dentro-MargenBusqueda+0.5 {
 		t.Errorf("la franja se sale: «Limpiar» acaba en %v y el panel en %v", fin, dentro-MargenBusqueda)
 	}
 	if r.opciones.Position().X <= r.busqueda.Position().X+r.busqueda.Size().Width {
@@ -203,5 +204,28 @@ func TestBuscarCorreosDeEstaPersona(t *testing.T) {
 	if b.P.Bandeja.Consulta != quiero || !b.P.Bandeja.Buscando || s.pidio("Search") != antes+1 {
 		t.Errorf("consulta %q (quiero %q), buscando=%v, búsquedas %d→%d",
 			b.P.Bandeja.Consulta, quiero, b.P.Bandeja.Buscando, antes, s.pidio("Search"))
+	}
+}
+
+// TestElPanelDeBusquedaEnsenaLosOperadores: quien los teclea los encuentra ahí, enteros y
+// dentro del panel, también en el teléfono, donde no hay ratón que parar encima.
+func TestElPanelDeBusquedaEnsenaLosOperadores(t *testing.T) {
+	for _, ventana := range []float32{320, 1280} {
+		_, r, w, _ := bandejaConPanel(t, "")
+		w.Resize(fyne.NewSize(ventana, 744))
+		p := r.b.abrirOpcionesBusqueda(r.opciones)
+		w.Canvas().Capture()
+		if !strings.Contains(p.operadores.Texto, "is:starred") {
+			t.Fatalf("no dice los operadores: %q", p.operadores.Texto)
+		}
+		d := fyne.CurrentApp().Driver()
+		arriba, abajo := d.AbsolutePositionForObject(p.operadores), d.AbsolutePositionForObject(p.buscar)
+		tam := p.operadores.Size()
+		if tam.Height < p.operadores.AltoPara(tam.Width) || arriba.X < 0 || arriba.X+tam.Width > ventana || arriba.Y+tam.Height > abajo.Y {
+			t.Errorf("a %v, los operadores van de %v a %v y «Buscar» está en %v", ventana, arriba, arriba.Add(tam), abajo)
+		}
+		if tam.Width > AnchoOpcionesBusqueda+0.5 {
+			t.Errorf("a %v, ensanchan el panel a %v", ventana, tam.Width)
+		}
 	}
 }

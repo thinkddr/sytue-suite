@@ -1056,7 +1056,7 @@ export function crearTablaDeBases(datos: TablaDeBases, idioma: Idioma = 'es'): N
     id: nuevoId(),
     type: 'table',
     // 60 es el tope del nombre de una capa: con más, el borrador no se guarda.
-    name: `Sytue Bases · ${p.base_name} › ${p.table_name} › ${p.view_name} · v${p.version}`.slice(
+    name: `Sytue Dashboards · ${p.base_name} › ${p.table_name} › ${p.view_name} · v${p.version}`.slice(
       0,
       60,
     ),

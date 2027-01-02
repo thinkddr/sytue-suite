@@ -26,8 +26,8 @@ type serviceGetter interface {
 }
 
 // Orders cumple lo que alguien pidió y no queda escrito en ninguna tabla: copiar o
-// restaurar una base, ejecutar una tarea, retirar el certificado de un dominio
-// (service.OrderEvents).
+// restaurar una base, ejecutar una tarea, retirar el certificado de un dominio o
+// reiniciar en rodaje una app (service.OrderEvents).
 //
 // Van por el outbox y no por el NOTIFY que despierta al reconciliador: ese se pierde si el
 // controlador se está reiniciando, y aquí no hay barrido que lo recupere. La copia que
@@ -46,9 +46,10 @@ const orderMaxAge = 15 * time.Minute
 func (o Orders) Handle(ctx context.Context, ev events.Event) error {
 	l := log.From(ctx).With("type", ev.Type, "tenant", ev.Tenant, "event_id", ev.ID)
 	var in struct {
-		Hostname  string    `json:"hostname"`
-		ServiceID uuid.UUID `json:"service_id"`
-		Backup    string    `json:"backup"`
+		Hostname     string    `json:"hostname"`
+		ServiceID    uuid.UUID `json:"service_id"`
+		Backup       string    `json:"backup"`
+		DeploymentID uuid.UUID `json:"deployment_id"`
 	}
 	if err := json.Unmarshal(ev.Payload, &in); err != nil {
 		l.Error("orden ilegible", "error", err)
@@ -61,8 +62,20 @@ func (o Orders) Handle(ctx context.Context, ev events.Event) error {
 		return o.Platform.RemoveDomainTLS(ctx, ev.Tenant, in.Hostname)
 	}
 	if age := time.Since(ev.CreatedAt); age > orderMaxAge {
-		l.Error("orden caducada: no se ejecuta", "age", age.String(), "service_id", in.ServiceID)
+		l.Error("orden caducada: no se ejecuta", "age", age.String(), "service_id", in.ServiceID, "deployment_id", in.DeploymentID)
 		return nil
+	}
+	if ev.Type == service.EventAppRestart {
+		if in.DeploymentID == uuid.Nil {
+			l.Warn("orden de reinicio sin deployment_id")
+			return nil
+		}
+		t, err := tenancy.New(ev.Tenant)
+		if err != nil {
+			l.Error("orden con tenant inválido", "error", err)
+			return nil
+		}
+		return o.Platform.RestartApp(ctx, t.Namespace(), in.DeploymentID.String())
 	}
 	err := o.run(ctx, ev, in.ServiceID, in.Backup)
 	// Repetir estas dos no las arregla, y una restauración que esperara a que acabase la

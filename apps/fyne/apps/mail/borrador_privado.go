@@ -26,9 +26,9 @@ type privateDraftEditor struct {
 	pending                               *privateDraftRevision
 	closeAfter, discardEdits, notifySaved bool
 	// remade: lo escrito ya se ha vuelto a preparar una vez (resultadoBorradorPrivado).
-	remade   bool
-	next     *Borrador
-	outgoing *privateOutgoingEditor
+	remade        bool
+	outgoing      *privateOutgoingEditor
+	avisoAlCerrar func()
 }
 
 type privateDraftRevision struct {
@@ -66,22 +66,41 @@ func (b *Buzon) restaurarBorradorPrivado(state *privateDraftEditor) {
 		state.port = current.port
 	}
 	b.redaccion.privado = state
+	b.fijarEstadoEnvioPrivado(b.redaccion)
+}
+
+func (b *Buzon) guardarConEnvioPrivado(rd *redaccion, silencioso, yCerrar bool) bool {
+	state := rd.privado
+	if state == nil || state.outgoing == nil {
+		return false
+	}
+	if !silencioso || yCerrar || state.closeAfter {
+		switch {
+		case state.outgoing.sinConfirmar:
+			b.avisarSinConfirmar(rd, state.outgoing.programado)
+		case state.outgoing.dudoso:
+			b.cancelarDudosoAntesDeGuardar(rd, silencioso, yCerrar, state.closeAfter)
+		}
+	}
+	return true
 }
 
 // guardarBorradorPrivado keeps one composed MIME and Message-ID until its exact
 // revision is acknowledged. Edits made while waiting are a later revision.
 func (b *Buzon) guardarBorradorPrivado(rd *redaccion, silencioso, yCerrar bool) {
-	state := rd.privado
-	if state != nil && state.outgoing != nil {
-		b.reintentarEnvioPrivado(rd)
+	if b.guardarConEnvioPrivado(rd, silencioso, yCerrar) {
 		return
 	}
+	state := rd.privado
 	if state == nil || !b.redaccionVigente(rd) || rd.enviando {
 		return
 	}
 	state.closeAfter = state.closeAfter || yCerrar
 	state.notifySaved = state.notifySaved || yCerrar
 	if rd.guardando {
+		// Ya no es solo el automático: quien espera a que se cierre ve girar el botón.
+		rd.auto = rd.auto && !state.closeAfter
+		b.pintarBotonesRedactor(rd)
 		return
 	}
 	if state.port == nil {
@@ -93,6 +112,7 @@ func (b *Buzon) guardarBorradorPrivado(rd *redaccion, silencioso, yCerrar bool) 
 			b.terminarBorradorPrivado(rd)
 			return
 		}
+		rd.r.soltarOriginal()
 		de, _, raw, err := b.componer(rd.r.B, true)
 		if err != nil {
 			if !silencioso || state.closeAfter {
@@ -160,9 +180,20 @@ func (b *Buzon) resultadoBorradorPrivado(rd *redaccion, pending *privateDraftRev
 		}
 		// Con esta revisión pendiente no se puede enviar: se dice, y no se insiste sola.
 		esperaba := rd.alAcabar != nil
+		cerraba := state.closeAfter
 		rd.alAcabar = nil
+		state.avisoAlCerrar = nil
 		b.pintarBotonesRedactor(rd)
-		if !silencioso || state.closeAfter || esperaba {
+		if esFusionEnCurso(err) {
+			state.closeAfter = false
+			b.guardarCopia(rd)
+			if !silencioso || cerraba || esperaba {
+				b.restaurarRedactor(rd)
+				b.avisarFusion()
+			}
+			return
+		}
+		if !silencioso || cerraba || esperaba {
 			b.borradorNoGuardado(rd)
 		}
 		return
@@ -184,17 +215,16 @@ func (b *Buzon) terminarBorradorPrivado(rd *redaccion) {
 	if state == nil || !state.closeAfter {
 		return
 	}
-	if state.notifySaved {
+	if aviso := state.avisoAlCerrar; aviso != nil {
+		state.avisoAlCerrar = nil
+		aviso()
+	} else if state.notifySaved {
 		b.avisar(ui.AvisoExito, "compose.draftSaved", nil)
 	}
-	next := state.next
 	if state.discardEdits {
 		b.borrarBorrador(rd.r.B.ID) // descartar es no querer lo escrito, tampoco lo ya guardado
 	}
 	b.cerrar(rd)
-	if next != nil {
-		b.abrirRedactor(*next)
-	}
 }
 
 // cerrarBorradorPrivado waits for the retained attempt. An explicit footer
@@ -202,10 +232,13 @@ func (b *Buzon) terminarBorradorPrivado(rd *redaccion) {
 func (b *Buzon) cerrarBorradorPrivado(rd *redaccion, discard bool) {
 	state := rd.privado
 	if state != nil && state.outgoing != nil {
-		if discard {
+		switch {
+		case discard:
 			b.descartarEnvioPrivado(rd)
-		} else {
-			b.reintentarEnvioPrivado(rd)
+		case state.outgoing.sinConfirmar:
+			b.avisarSinConfirmar(rd, state.outgoing.programado)
+		case state.outgoing.dudoso:
+			b.cancelarDudosoAntesDeGuardar(rd, false, false, true)
 		}
 		return
 	}

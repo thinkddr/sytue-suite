@@ -298,7 +298,7 @@ export const fi: AppCatalog<typeof en> = {
   'files.doc.created': 'Asiakirja luotiin.',
   'files.doc.createdWhere': 'Löydät sen sivupalkin kohdasta ”Asiakirjat”.',
   'files.doc.failed': 'Asiakirjaa ei voitu luoda.',
-  'files.new.bases': 'Sytue Bases -näkymä',
+  'files.new.bases': 'Sytue Dashboards -näkymä',
   'files.bases.prompt':
     'Liitä Sytue Drivelle myönnetyn vain luku -yhteyden tunnus. Näkymä tallennetaan tähän kansioon CSV-tiedostona.',
   'files.bases.confirm': 'Vie tänne',
@@ -558,6 +558,8 @@ export const fi: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'Sen kansiossa on jo kohde nimeltä ”{name}”.',
   'trash.restoreFailed': 'Palauttaminen ei onnistunut.',
   'trash.purged': '”{name}” poistettiin pysyvästi.',
+  'trash.purgeSourceRetained':
+    'Palvelin säilyttää yhä osan vanhasta kopiosta (esimerkiksi jos se on jaettu tai muuttui salaamisen jälkeen).',
   'trash.purgeDenied': 'Kohdetta ”{name}” ei voi poistaa',
   'trash.purgeFailed': 'Poistaminen ei onnistunut.',
   'trash.emptyAll': 'Tyhjennä roskakori',

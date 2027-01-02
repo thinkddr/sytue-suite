@@ -77,27 +77,40 @@ function desdeB64(s: string): Uint8Array {
   return out;
 }
 
+/** La clave con la que se trabaja: `extractable: false`, no vuelve a JavaScript. */
+export function importarClave(bytes: Uint8Array<ArrayBuffer>): Promise<CryptoKey> {
+  return crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['encrypt', 'decrypt']);
+}
+
+/**
+ * Una clave recién derivada, con sus bytes para el llavero (client/llaves.ts). Quien la
+ * recibe los borra en cuanto la ha guardado; la que se queda la pantalla es `key`.
+ */
+export interface ClaveConBytes {
+  key: CryptoKey;
+  bytes: Uint8Array<ArrayBuffer>;
+}
+
 async function derivar(
   passphrase: string,
   salt: Uint8Array,
   iterations: number,
-): Promise<CryptoKey> {
+): Promise<ClaveConBytes> {
   const base = await crypto.subtle.importKey(
     'raw',
     new TextEncoder().encode(passphrase),
     'PBKDF2',
     false,
-    ['deriveKey'],
+    ['deriveBits'],
   );
-  return crypto.subtle.deriveKey(
-    { name: 'PBKDF2', salt: salt as BufferSource, iterations, hash: 'SHA-256' },
-    base,
-    { name: 'AES-GCM', length: 256 },
-    // `extractable: false`: la clave vive en el motor del navegador y no puede
-    // volver a JavaScript, así que ningún script de la página puede leerla.
-    false,
-    ['encrypt', 'decrypt'],
+  const bytes = new Uint8Array(
+    await crypto.subtle.deriveBits(
+      { name: 'PBKDF2', salt: salt as BufferSource, iterations, hash: 'SHA-256' },
+      base,
+      256,
+    ),
   );
+  return { key: await importarClave(bytes), bytes };
 }
 
 /** Cifra un texto con la clave dada. Devuelve "encv1:<base64>". */
@@ -129,11 +142,12 @@ export async function descifrarTexto(key: CryptoKey, criptograma: string): Promi
  */
 export async function nuevosParametros(
   passphrase: string,
-): Promise<{ params: NotesCrypto; key: CryptoKey }> {
+): Promise<ClaveConBytes & { params: NotesCrypto }> {
   const salt = crypto.getRandomValues(new Uint8Array(16));
-  const key = await derivar(passphrase, salt, ITERACIONES);
+  const { key, bytes } = await derivar(passphrase, salt, ITERACIONES);
   return {
     key,
+    bytes,
     params: {
       v: 1,
       kdf: 'PBKDF2-SHA256',
@@ -149,12 +163,29 @@ export async function nuevosParametros(
  * no es la correcta — así el mensaje «esa contraseña no es» sale sin haber
  * intentado descifrar ninguna nota y sin filtrar nada de su contenido.
  */
+export async function abrirConBytes(
+  params: NotesCrypto,
+  passphrase: string,
+): Promise<ClaveConBytes | null> {
+  const clave = await derivar(passphrase, desdeB64(params.salt), params.iterations);
+  if (await claveSirve(params, clave.key)) return clave;
+  clave.bytes.fill(0);
+  return null;
+}
+
+/** `abrirConBytes` para quien solo va a usar la clave. */
 export async function abrir(params: NotesCrypto, passphrase: string): Promise<CryptoKey | null> {
-  const key = await derivar(passphrase, desdeB64(params.salt), params.iterations);
+  const clave = await abrirConBytes(params, passphrase);
+  clave?.bytes.fill(0);
+  return clave?.key ?? null;
+}
+
+/** ¿Es esta la clave del cuaderno? Se mira contra el testigo, sin abrir ninguna nota. */
+export async function claveSirve(params: NotesCrypto, key: CryptoKey): Promise<boolean> {
   try {
-    return (await descifrarTexto(key, params.check)) === TESTIGO ? key : null;
+    return (await descifrarTexto(key, params.check)) === TESTIGO;
   } catch {
-    return null;
+    return false;
   }
 }
 

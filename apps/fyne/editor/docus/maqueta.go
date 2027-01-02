@@ -4,6 +4,7 @@
 package docus
 
 import (
+	"cmp"
 	"encoding/base64"
 	"fmt"
 	"image"
@@ -26,6 +27,9 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/editor/docus/rico"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/nucleo/externo"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/escena"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/papeleria"
+	"git.sytue.eu/sytue/one/apps/nucleo/silabas"
 )
 
 // La MAQUETA del folio: los bloques del modelo repartidos en líneas y piezas con su
@@ -72,8 +76,13 @@ type pieza struct {
 	// atomo es una pieza que no se parte ni se junta con las de al lado: el número de
 	// página (su texto es de la vista, y ocupa una runa) y el hueco de una región.
 	atomo bool
+	// numero dice que es un número de página.
+	numero bool
 	// campo es el campo de formulario que es la pieza (`formularios.go`): una ficha atómica.
 	campo *rico.CampoFormulario
+	// eq es la ecuación que es la pieza (`ecuaciones.go`), con lo que sube y baja de la línea base.
+	eq         *rico.Ecuacion
+	sube, baja float32
 }
 
 // linea es una línea de un bloque.
@@ -95,10 +104,11 @@ type flotaMaq struct {
 	x, y, w, h float32
 }
 
-// flotante es una imagen que flota, en las coordenadas de su `apilar`: su caja de margen,
-// que es lo que aparta a las líneas.
+// flotante es una imagen o un cuadro de texto (img nil) que flota, en las coordenadas de su `apilar`:
+// su caja de margen, que es lo que aparta a las líneas.
 type flotante struct {
 	img            *rico.Imagen
+	derecha        bool
 	x0, x1, y0, y1 float32
 }
 
@@ -106,16 +116,21 @@ type flotante struct {
 // también las líneas de los de debajo, como en CSS.
 type flotantes struct{ lista []flotante }
 
-// franja es lo que queda libre en [izq, der) a la altura y.
-func (fl *flotantes) franja(y, izq, der float32) (float32, float32) {
+// toca dice si algo de ese alto que empieza en y se encuentra con el flotante.
+func (f *flotante) toca(y, alto float32) bool {
+	return y < f.y1 && (y >= f.y0 || y+alto > f.y0+0.5)
+}
+
+// franja es lo que queda libre en [izq, der) para algo de ese alto que empieza en y.
+func (fl *flotantes) franja(y, alto, izq, der float32) (float32, float32) {
 	if fl == nil {
 		return izq, der
 	}
 	for _, f := range fl.lista {
-		if y < f.y0 || y >= f.y1 {
+		if !f.toca(y, alto) {
 			continue
 		}
-		if f.img.Alinear == "right" {
+		if f.derecha {
 			der = min(der, f.x0)
 		} else {
 			izq = max(izq, f.x1)
@@ -130,8 +145,8 @@ func (fl *flotantes) poner(im *rico.Imagen, w, h, izq, der, arriba float32) (flo
 	if fl == nil {
 		return izq, der
 	}
-	f := flotante{img: im, x0: izq, x1: izq + w, y0: arriba, y1: arriba + h}
-	if im.Alinear == "right" {
+	f := flotante{img: im, derecha: im.Alinear == "right", x0: izq, x1: izq + w, y0: arriba, y1: arriba + h}
+	if f.derecha {
 		f.x0, f.x1 = der-w, der
 		der = f.x0
 	} else {
@@ -152,13 +167,13 @@ func (fl *flotantes) fondo() float32 {
 	return y
 }
 
-// siguienteFondo es dónde acaba el primero de los que flotan a la altura y: a partir de
+// siguienteFondo es dónde acaba el primero de los que toca algo de ese alto: a partir de
 // ahí hay más sitio.
-func (fl *flotantes) siguienteFondo(y float32) float32 {
+func (fl *flotantes) siguienteFondo(y, alto float32) float32 {
 	abajo := y
 	if fl != nil {
 		for _, f := range fl.lista {
-			if y >= f.y0 && y < f.y1 && (abajo == y || f.y1 < abajo) {
+			if f.toca(y, alto) && (abajo == y || f.y1 < abajo) {
 				abajo = f.y1
 			}
 		}
@@ -221,13 +236,22 @@ type caja struct {
 	reglaY      float32   // la raya de un <hr>, desde arriba de la caja
 	tabla       *tablaMaq // la de su celda, si está en una
 	recuadro    *recuadroMaq
+	// aparte dice que no está en la corriente del texto: un encabezado, un pie o una nota al pie de su
+	// página. raya es el bloque de un encabezado o un pie que lleva la suya.
+	aparte, raya bool
 	// colIzq y colDer son lo que abarca en x la columna del bloque, para saber en cuál cae
 	// un clic; los dos a cero fuera de columnas.
 	colIzq, colDer float32
 }
 
-// recuadroMaq es el borde discontinuo del índice, ya colocado: su caja entera.
-type recuadroMaq struct{ y, alto, ancho float32 }
+// recuadroMaq es el borde discontinuo del índice, o un cuadro de texto, ya colocado: su caja entera.
+type recuadroMaq struct {
+	x, y, alto, ancho float32
+	cuadro            *rico.Marco // nil, el índice
+}
+
+// flota dice si es un cuadro que el texto rodea.
+func (r *recuadroMaq) flota() bool { return r != nil && r.cuadro != nil && r.cuadro.Flota }
 
 // Medidas de `.sytue-page nav[data-toc]`: `border: 1px dashed` y `padding: 8px 12px`; su
 // `margin: 0 0 0.5em` es el de una tabla (`margenTabla`).
@@ -238,13 +262,18 @@ const (
 
 // tablaMaq es una tabla ya maquetada: su caja y la de cada celda, con sus bordes.
 type tablaMaq struct {
-	y, alto, ancho float32
-	celdas         []celdaMaq
+	x, y, alto, ancho float32
+	celdas            []celdaMaq
+	// filas es dónde empieza cada una, y dónde acaba la última.
+	filas []float32
 	// raya es el color de la rejilla: la línea del folio o, en una caja con su propia hoja, su
-	// tinta al 35 %. sinBordes la quita, y propios pinta solo los de cada celda (ver
-	// maquetarTabla).
-	raya               color.NRGBA
-	sinBordes, propios bool
+	// tinta al 35 %. sinBordes la quita, y propios son los que se pintan en su lugar cuando la tabla
+	// o alguna de sus celdas dice los suyos (ver [bordesDeTabla]).
+	raya      color.NRGBA
+	sinBordes bool
+	propios   []bordeMaq
+	// guias dibuja por dónde se corta la pieza: un sobre o una hoja de etiquetas.
+	guias bool
 }
 
 // celdaMaq es la caja de una celda, bordes incluidos: la raya de 1 px de la izquierda y la
@@ -252,6 +281,39 @@ type tablaMaq struct {
 type celdaMaq struct {
 	x, y, w, h float32
 	c          *rico.Celda
+	// desde y hasta son sus bloques, desde el primero de la tabla.
+	desde, hasta int
+}
+
+// bordeMaq es el borde de un lado (arriba, derecha, abajo e izquierda) de una celda de tablaMaq.
+type bordeMaq struct {
+	rico.Borde
+	celda, lado int
+}
+
+// bordesDeTabla son los de una tabla en la que alguna celda dice los suyos, en el orden de pintarlos:
+// de dos que caen en la misma raya gana el más grueso y, si son iguales, el de la celda de antes, como
+// en `border-collapse`. En una tabla que ya trae los suyos no se pinta el de serie. Nil, ninguna dice.
+func bordesDeTabla(t *rico.Tabla, raya color.NRGBA, suyos bool) []bordeMaq {
+	deSerie := rico.Borde{Grosor: 1, Color: raya}
+	if suyos {
+		deSerie = rico.Borde{}
+	}
+	out, dicen := []bordeMaq{}, suyos
+	for k, c := range slices.Backward(t.Celdas) {
+		bs, dice := c.SusBordes(deSerie)
+		dicen = dicen || dice
+		for lado, b := range bs {
+			if b.Grosor > 0 && b.Color.A > 0 {
+				out = append(out, bordeMaq{b, k, lado})
+			}
+		}
+	}
+	if !dicen {
+		return nil
+	}
+	slices.SortStableFunc(out, func(a, b bordeMaq) int { return cmp.Compare(a.Grosor, b.Grosor) })
+	return out
 }
 
 // medidas guarda lo ya medido: el conformador de texto es lo caro de maquetar, y un
@@ -345,11 +407,11 @@ func aRGBA(im image.Image) image.Image {
 // (`clip-path: inset(…)` sobre la imagen estirada a su caja, que es recortar el fichero en
 // las mismas fracciones). Se guarda como las enteras.
 func imagenRecortada(im *rico.Imagen) image.Image {
-	img := imagenDe(im.Src)
+	img := imagenConTono(im)
 	if img == nil || !im.ConRecorte() || im.Ancho <= 0 || im.Alto <= 0 {
 		return img
 	}
-	clave := im.Src + "#" + strings.Trim(strings.ReplaceAll(fmt.Sprint(im.Recorte), " ", ","), "[]")
+	clave := im.Src + "#" + im.Tono + "#" + strings.Trim(strings.ReplaceAll(fmt.Sprint(im.Recorte), " ", ","), "[]")
 	imagenes.mu.Lock()
 	hecha, ok := imagenes.m[clave]
 	imagenes.mu.Unlock()
@@ -370,6 +432,26 @@ func imagenRecortada(im *rico.Imagen) image.Image {
 	imagenes.mu.Lock()
 	imagenes.m[clave] = hecha
 	imagenes.mu.Unlock()
+	return hecha
+}
+
+// imagenConTono es la imagen con sus correcciones; se guarda como las enteras.
+func imagenConTono(im *rico.Imagen) image.Image {
+	img := imagenDe(im.Src)
+	c, ok := escena.LeerCorreccion(im.Tono)
+	if img == nil || !ok {
+		return img
+	}
+	clave := im.Src + "#" + im.Tono
+	imagenes.mu.Lock()
+	hecha, ok := imagenes.m[clave]
+	imagenes.mu.Unlock()
+	if !ok {
+		hecha = aRGBA(c.Corregir(img))
+		imagenes.mu.Lock()
+		imagenes.m[clave] = hecha
+		imagenes.mu.Unlock()
+	}
 	return hecha
 }
 
@@ -441,6 +523,9 @@ const versalita = 0.7
 // ponytail: runa a runa, que es lo que esperan el cursor y la selección; «ß» se queda, donde un
 // navegador pone «SS».
 func comoSeVe(r rune, e rico.Estilo) (rune, rico.Estilo) {
+	if r == '\u2010' || r == '\u2011' { // el guion y el que no parte: la letra no los trae
+		r = '-'
+	}
 	if !e.Mayusculas && !e.Versalitas {
 		return r, e
 	}
@@ -498,11 +583,12 @@ type ficha struct {
 	ancho        float32
 	espacio      bool
 	salto        bool
-	objeto       bool // una imagen: no se parte
-	bloque       bool // una imagen en su propio renglón
-	flota        bool // una imagen con el texto alrededor: sale de la línea
-	hueco        bool // el `gap` de una región: ancho sin runas
-	tab          bool // un tabulador conservado (`white-space: pre-wrap`): su ancho, hasta la parada
+	objeto       bool  // una imagen: no se parte
+	bloque       bool  // una imagen en su propio renglón
+	flota        bool  // una imagen con el texto alrededor: sale de la línea
+	hueco        bool  // el `gap` de una región: ancho sin runas
+	tab          bool  // un tabulador conservado (`white-space: pre-wrap`): su ancho, hasta la parada
+	fijos        []int // dónde lleva un guion que no parte, que se ve como los demás
 }
 
 // huecoRegion es el `gap: 8px` del encabezado y del pie.
@@ -545,10 +631,13 @@ func fichas(b rico.Bloque, ancho float32) []ficha {
 		}
 	}
 	añadir := func(r rune, e rico.Estilo) {
-		r, e = comoSeVe(r, e)
 		if cur == nil {
 			cur = &ficha{desde: pos}
 		}
+		if r == guionQueNoParte {
+			cur.fijos = append(cur.fijos, pos)
+		}
+		r, e = comoSeVe(r, e)
 		n := len(cur.trozos)
 		if n > 0 && cur.trozos[n-1].est == e {
 			cur.trozos[n-1].texto += string(r)
@@ -632,10 +721,16 @@ func fichaObjeto(t rico.Tramo, pos int, ancho float32) ficha {
 		f.trozos, f.ancho = []pieza{p}, p.ancho
 		return f
 	}
+	if t.Ecuacion != nil {
+		p.texto, p.atomo, p.eq = "", true, t.Ecuacion
+		p.ancho, p.sube, p.baja = medidaEcuacion(t.Ecuacion, t.Estilo, ancho)
+		f.trozos, f.ancho = []pieza{p}, p.ancho
+		return f
+	}
 	if t.CampoPagina || t.Rotulo != "" {
 		// Un objeto con texto (el número de página, `white-space: nowrap`, o el enlace de
 		// vuelta de una nota): el texto entero, sin partir, como una palabra.
-		p.texto, p.atomo = t.Rotulo, true
+		p.texto, p.atomo, p.numero = t.Rotulo, true, t.CampoPagina
 		if t.Estilo.Mayusculas {
 			p.texto = strings.ToUpper(p.texto)
 		}
@@ -698,6 +793,70 @@ func partirPalabra(f ficha, cabe float32) []ficha {
 	return out
 }
 
+// cortarPalabra corta por donde se puede una palabra que no cabe en lo que queda de línea: tras un guion
+// escrito, en uno opcional o, si el documento divide las palabras, entre dos sílabas (silabas.Cortes), con el
+// guion que haga falta enseñar.
+func cortarPalabra(f ficha, cabe float32) ([]ficha, bool) {
+	if f.objeto || f.hueco || len(f.trozos) == 0 {
+		return nil, false
+	}
+	var palabra []rune
+	for _, tr := range f.trozos {
+		palabra = append(palabra, []rune(tr.texto)...)
+	}
+	for _, i := range f.fijos {
+		palabra[i-f.desde] = guionQueNoParte
+	}
+	for _, c := range slices.Backward(silabas.Cortes(palabra, f.trozos[0].est.Guiones)) {
+		if antes, resto := f.cortadaEn(c); antes.ancho <= cabe {
+			return []ficha{antes, resto}, true
+		}
+	}
+	return nil, false
+}
+
+// partesDe son los trozos de una palabra que no cabe en lo que queda de línea: por donde se pueda o, si es la
+// primera de la línea, por donde sea. Ninguno es que pasa entera a la siguiente.
+func partesDe(f ficha, cabe float32, hayPalabra bool) []ficha {
+	partes, ok := cortarPalabra(f, cabe)
+	if !ok && !hayPalabra {
+		partes = partirPalabra(f, cabe)
+	}
+	return partes
+}
+
+// cortadaEn son las dos partes de una palabra, la primera con su guion: una pieza sin runas, que no está escrita.
+func (f ficha) cortadaEn(c silabas.Corte) (antes, resto ficha) {
+	en := f.desde + c.En
+	corte, _ := slices.BinarySearch(f.fijos, en)
+	antes = ficha{desde: f.desde, hasta: en, fijos: f.fijos[:corte]}
+	resto = ficha{desde: en, hasta: f.hasta, fijos: f.fijos[corte:]}
+	parte := func(tr pieza, desde, hasta int) pieza {
+		tr.texto = string([]rune(tr.texto)[desde-tr.desde : hasta-tr.desde])
+		tr.desde, tr.hasta, tr.ancho = desde, hasta, medidor.ancho(tr.texto, tr.est)
+		return tr
+	}
+	for _, tr := range f.trozos {
+		if tr.desde < en {
+			antes.trozos = append(antes.trozos, parte(tr, tr.desde, min(tr.hasta, en)))
+		}
+		if tr.hasta > en {
+			resto.trozos = append(resto.trozos, parte(tr, max(tr.desde, en), tr.hasta))
+		}
+	}
+	if c.Guion {
+		guion := pieza{desde: en, hasta: en, texto: "-", est: antes.trozos[len(antes.trozos)-1].est, atomo: true}
+		guion.ancho = medidor.ancho(guion.texto, guion.est)
+		antes.trozos = append(antes.trozos, guion)
+	}
+	for _, p := range []*ficha{&antes, &resto} {
+		for _, tr := range p.trozos {
+			p.ancho += tr.ancho
+		}
+	}
+	return antes, resto
+}
+
 // tomar llena UNA línea a partir de la ficha i, en lo que dejan libre los flotantes
 // [izq, der) de su altura (coordenadas de `apilar`): una palabra que no cabe sola se parte
 // y el resto vuelve a la lista; una imagen que flota se coloca al principio de la línea si
@@ -746,10 +905,11 @@ func tomar(fs *[]ficha, i int, x, izq, der float32, fl *flotantes, arriba float3
 			cur = append(cur, f)
 			x += f.ancho
 			hayAlgo = true
-		case x+f.ancho > cabe && hayPalabra:
-			return cur, i, izq, der
-		case f.ancho > cabe-x && !hayPalabra && len(f.trozos) > 0 && !f.objeto:
-			partes := partirPalabra(f, cabe-x)
+		case x+f.ancho > cabe && (hayPalabra || len(f.trozos) > 0 && !f.objeto):
+			partes := partesDe(f, cabe-x, hayPalabra)
+			if len(partes) == 0 {
+				return cur, i, izq, der
+			}
 			*fs = slices.Replace(*fs, i, i+1, partes...)
 			cur = append(cur, partes[0])
 			x += partes[0].ancho
@@ -837,9 +997,10 @@ func maquetarTexto(b rico.Bloque, ancho float32, fl *flotantes, orgX, orgY float
 	}
 	y := float32(0)
 	pos := 0
+	sube, baja := alturas(base, interl) // lo que mide un renglón, al menos
 	for i, n := 0, 0; ; n++ {
 		var izq, der float32
-		y, izq, der = fl.libre(fs, i, orgX, orgY, y, ancho)
+		y, izq, der = fl.libre(fs, i, orgX, orgY, y, ancho, sube+baja)
 		x := float32(0)
 		if n == 0 {
 			x = base.Sangria1
@@ -871,15 +1032,15 @@ func maquetarTexto(b rico.Bloque, ancho float32, fl *flotantes, orgX, orgY float
 // libre es dónde va la línea que empieza con la ficha i y lo que tiene libre: debajo de
 // lo que flota si es una imagen «arriba y abajo» (`clear: both`), y más abajo si al lado
 // de lo que flota no cabe nada.
-func (fl *flotantes) libre(fs []ficha, i int, orgX, orgY, y, ancho float32) (float32, float32, float32) {
+func (fl *flotantes) libre(fs []ficha, i int, orgX, orgY, y, ancho, alto float32) (float32, float32, float32) {
 	if i < len(fs) && fs[i].bloque && fs[i].trozos[0].img != nil && fs[i].trozos[0].img.Ajuste == "topBottom" {
 		y = max(y, fl.fondo()-orgY)
 	}
-	izq, der := fl.franja(orgY+y, orgX, orgX+ancho)
+	izq, der := fl.franja(orgY+y, alto, orgX, orgX+ancho)
 	if der-izq < minLinea && der-izq < ancho {
-		if abajo := fl.siguienteFondo(orgY + y); abajo > orgY+y {
+		if abajo := fl.siguienteFondo(orgY+y, alto); abajo > orgY+y {
 			y = abajo - orgY
-			izq, der = fl.franja(orgY+y, orgX, orgX+ancho)
+			izq, der = fl.franja(orgY+y, alto, orgX, orgX+ancho)
 		}
 	}
 	return y, izq, der
@@ -917,7 +1078,16 @@ type medidaLinea struct {
 // puntal de la letra del bloque, lo más alto de lo que lleva y lo que pide una imagen
 // apoyada abajo. Una línea con solo un flotante no ocupa.
 func medirLinea(fl0 []ficha, base rico.Estilo, interl, x, y float32, pos int) (linea, medidaLinea) {
+	n := 0
+	for _, f := range fl0 {
+		if !f.salto {
+			n += len(f.trozos)
+		}
+	}
 	l := linea{y: y, desde: pos, hasta: pos}
+	if n > 0 {
+		l.piezas = make([]pieza, 0, n) // una pieza pesa cientos de bytes: que no crezca a trompicones
+	}
 	m := medidaLinea{finTexto: x, renglon: -1}
 	// El puntal: la línea mide al menos lo que pide la letra del bloque, aunque esté
 	// vacía o lleve solo un superíndice.
@@ -971,7 +1141,7 @@ func alturaPieza(p pieza, interl, sube, baja, alPie float32) (float32, float32, 
 	switch im := p.img; {
 	case im == nil:
 		s, bj := alturas(p.est, interl)
-		return max(sube, s), max(baja, bj), alPie
+		return max(sube, s, p.sube), max(baja, bj, p.baja), alPie
 	case im.Absoluta():
 	case im.Gestionada:
 		alPie = max(alPie, p.alto)
@@ -1081,15 +1251,15 @@ const margenTabla = 8
 const margenTablaCaja = 0.3 * 14
 
 func apilar(bloques []rico.Bloque, ancho float32, tablas bool) ([]caja, float32) {
-	return apilarEn(bloques, ancho, tablas, true)
+	return apilarEn(bloques, ancho, 0, tablas, true)
 }
 
-// apilarEn es apilar; `columnas` dice si un tramo en columnas se reparte en ellas (dentro
+// apilarEn es apilar desde esa altura, y devuelve hasta cuál llega; `columnas` dice si un tramo en columnas se reparte en ellas (dentro
 // de una columna, no: ya se está repartiendo).
-func apilarEn(bloques []rico.Bloque, ancho float32, tablas, columnas bool) ([]caja, float32) {
+func apilarEn(bloques []rico.Bloque, ancho, y float32, tablas, columnas bool) ([]caja, float32) {
 	cajas := make([]caja, len(bloques))
 	fl := &flotantes{}
-	var y, abajo float32
+	var abajo float32
 	for i := 0; i < len(bloques); {
 		b := bloques[i]
 		if columnas && tablas && b.Columnas != nil {
@@ -1102,25 +1272,32 @@ func apilarEn(bloques []rico.Bloque, ancho float32, tablas, columnas bool) ([]ca
 			arriba = 0
 		}
 		antes, previo := y, abajo
+		if tablas && b.Marco != nil {
+			i, y, abajo = tramoCuadro(bloques, cajas, i, ancho, y, abajo, fl)
+			continue
+		}
 		if i == 0 {
 			y += arriba
 		} else {
 			y += max(abajo, arriba)
 		}
 		if tablas && (b.Celda != nil || b.Recuadro != nil) {
+			if b.Celda != nil {
+				y = max(y, fl.fondo()) // una tabla no cabe al lado de lo que flota
+			}
 			j, alto := tramoAgrupado(bloques, cajas, i, ancho, y)
 			y += alto
-			abajo = margenTabla // el del índice (`margin: 0 0 0.5em`) es el mismo
-			if b.Base.DeHoja() {
-				abajo = margenTablaCaja
-			}
+			abajo = margenDetras(b)
 			i = j
 			continue
 		}
 		if tablas && b.Region != "" {
 			// Fuera de la corriente: no ocupa sitio ni colapsa márgenes. Su sitio lo pone
 			// el folio (colocarRegiones), que es quien sabe lo que mide el papel.
-			cajas[i] = maquetarRegion(b, ancho)
+			banda, _ := maquetarRegion(bloques[i:i+1], ancho)
+			if cajas[i] = banda[0]; b.Region == rico.Encabezado {
+				cajas[i].y = -asomaRegion // el del pie lo pone el folio
+			}
 			y = antes
 			i++
 			continue
@@ -1139,6 +1316,20 @@ func apilarEn(bloques []rico.Bloque, ancho float32, tablas, columnas bool) ([]ca
 	return cajas, max(y+abajo, fl.fondo())
 }
 
+// margenDetras es el de abajo de una tabla o del índice (`margin: 0 0 0.5em`, el mismo). Un sobre o
+// una hoja de etiquetas no lleva: ocupa su papel justo.
+func margenDetras(b rico.Bloque) float32 {
+	if b.Celda != nil {
+		if _, ok := b.Celda.Tabla.Pieza(); ok {
+			return 0
+		}
+	}
+	if b.Base.DeHoja() {
+		return margenTablaCaja
+	}
+	return margenTabla
+}
+
 // tramoAgrupado maqueta la tabla o el índice que empieza en el bloque i: dice dónde sigue y
 // lo que mide.
 func tramoAgrupado(bloques []rico.Bloque, cajas []caja, i int, ancho, y float32) (j int, alto float32) {
@@ -1154,6 +1345,97 @@ func tramoAgrupado(bloques []rico.Bloque, cajas []caja, i int, ancho, y float32)
 		j++
 	}
 	return j, maquetarRecuadro(bloques[i:j], cajas[i:j], ancho, y).alto
+}
+
+// tramoCuadro maqueta el cuadro de texto que empieza en i y dice dónde sigue el texto: el que flota no
+// ocupa, solo lo aparta.
+func tramoCuadro(bloques []rico.Bloque, cajas []caja, i int, ancho, y, abajo float32, fl *flotantes) (j int, y2, abajo2 float32) {
+	m := bloques[i].Marco
+	j = i + 1
+	for j < len(bloques) && bloques[j].Marco == m {
+		j++
+	}
+	if !m.Flota {
+		arriba := y
+		if i > 0 {
+			arriba += max(abajo, m.Margen[0])
+		}
+		q := maquetarCuadro(bloques[i:j], cajas[i:j], min(anchoDeCuadro(bloques[i:j], ancho), ancho), max(arriba, fl.fondo()))
+		x := m.Margen[3]
+		if m.Lado == rico.CuadroCentro {
+			x = max(ancho-q.ancho, 0) / 2
+		}
+		desplazar(cajas[i:j], x, 0)
+		return j, q.y + q.alto, m.Margen[2]
+	}
+	arriba := y
+	if i > 0 {
+		arriba += abajo
+	}
+	w := min(anchoDeCuadro(bloques[i:j], ancho), ancho)
+	fuera := w + m.Margen[1] + m.Margen[3]
+	izq, der := fl.franja(arriba, 0, 0, ancho)
+	for der-izq < fuera {
+		sigue := fl.siguienteFondo(arriba, 0)
+		if sigue <= arriba {
+			break
+		}
+		arriba = sigue
+		izq, der = fl.franja(arriba, 0, 0, ancho)
+	}
+	q := maquetarCuadro(bloques[i:j], cajas[i:j], w, arriba+m.Margen[0])
+	// El margen de encima que pasa del aire solo lo baja: los renglones de antes van de lado a lado.
+	f := flotante{x0: izq, x1: izq + fuera, y0: arriba + max(m.Margen[0]-rico.AireCuadro, 0), y1: q.y + q.alto + m.Margen[2]}
+	if m.Lado == rico.CuadroDerecha {
+		f.derecha, f.x0, f.x1 = true, der-fuera, der
+	}
+	fl.lista = append(fl.lista, f)
+	desplazar(cajas[i:j], f.x0+m.Margen[3], 0)
+	return j, y, abajo
+}
+
+// anchoDeCuadro es el de fuera: el suyo; sin él, todo el que hay o, si flota, el de su línea más larga.
+func anchoDeCuadro(bls []rico.Bloque, ancho float32) float32 {
+	m := bls[0].Marco
+	lados := m.Caja.Hueco(1) + m.Caja.Hueco(3)
+	switch {
+	case m.Ancho > 0:
+		return m.Ancho
+	case !m.Flota:
+		return ancho - m.Margen[1] - m.Margen[3]
+	}
+	cajas := make([]caja, len(bls))
+	maquetarCuadro(bls, cajas, ancho, 0)
+	var w float32
+	for _, c := range cajas {
+		for _, l := range c.lineas {
+			if n := len(l.piezas); n > 0 {
+				w = max(w, c.izq+l.piezas[n-1].x+l.piezas[n-1].ancho)
+			}
+		}
+	}
+	return min(w+1+lados, ancho)
+}
+
+// maquetarCuadro maqueta los bloques de un cuadro en su caja, con la esquina en (0, y).
+func maquetarCuadro(bls []rico.Bloque, out []caja, w, y float32) *recuadroMaq {
+	m := bls[0].Marco
+	q := &recuadroMaq{ancho: w, cuadro: m}
+	dentro := slices.Clone(bls)
+	for i := range dentro {
+		dentro[i].Marco = nil // ya se está en él
+	}
+	cajas, alto := apilarEn(dentro, max(w-m.Caja.Hueco(1)-m.Caja.Hueco(3), 1), 0, true, false)
+	if ult := bls[len(bls)-1]; ult.Celda != nil {
+		alto -= margenTabla // `[data-marco] > :last-child { margin-bottom: 0 }`
+	}
+	for i := range cajas {
+		cajas[i].b, cajas[i].recuadro = bls[i], q
+	}
+	desplazar(cajas, m.Caja.Hueco(3), y+m.Caja.Hueco(0))
+	copy(out, cajas)
+	q.x, q.y, q.alto = 0, y, alto+m.Caja.Hueco(0)+m.Caja.Hueco(2)
+	return q
 }
 
 // tramoColumnas maqueta el tramo en columnas que empieza en i y devuelve dónde sigue y la
@@ -1179,7 +1461,7 @@ const huecoColumnas = 32
 // línea a línea, y con párrafos largos sus columnas salen más parejas.
 func maquetarColumnas(bls []rico.Bloque, out []caja, n int, ancho, y0 float32) float32 {
 	w := (ancho - huecoColumnas*float32(n-1)) / float32(n)
-	cajas, total := apilarEn(bls, max(w, 1), true, false)
+	cajas, total := apilarEn(bls, max(w, 1), 0, true, false)
 	objetivo := total / float32(n)
 	col, desde := 0, float32(0)
 	var alto float32
@@ -1216,20 +1498,35 @@ const (
 	asomaRegion   = 30
 )
 
-// maquetarRegion maqueta el encabezado o el pie: su línea, en su caja de `min-height`,
-// abajo en el encabezado (`align-items: flex-end`) y arriba en el pie (`flex-start`). El
-// encabezado va encima del contenido; el pie lo coloca el folio, al pie del papel.
-func maquetarRegion(b rico.Bloque, ancho float32) caja {
-	c := maquetarBloque(b, ancho, nil, 0)
-	texto := c.alto
-	alto := max(minRegion, texto)
-	c.alto = alto + rellenoRegion + 1
-	if b.Region == rico.Encabezado {
-		c.y, c.arribaTexto = -asomaRegion, alto-texto
-	} else {
-		c.arribaTexto = 1 + rellenoRegion
+// maquetarRegion maqueta el encabezado o el pie en su caja de `min-height`, desde 0: abajo en el
+// encabezado (`align-items: flex-end`) y arriba en el pie (`flex-start`). Devuelve también lo que mide.
+// Es una línea; uno importado puede traer más, y entonces se lee pero no se escribe.
+func maquetarRegion(bs []rico.Bloque, ancho float32) ([]caja, float32) {
+	cajas := make([]caja, len(bs))
+	var texto float32
+	for i := range bs {
+		cajas[i] = maquetarBloque(bs[i], ancho, nil, texto)
+		cajas[i].aparte = true
+		texto += cajas[i].alto
 	}
-	return c
+	if len(bs) == 0 {
+		return nil, 0
+	}
+	alto := max(minRegion, texto)
+	// La primera y la última cogen el aire y la raya.
+	aire, ultima := alto-texto, len(bs)-1
+	cajas[ultima].alto += rellenoRegion + 1
+	if bs[0].Region == rico.Pie {
+		cajas[ultima].alto += aire - rellenoRegion - 1
+		aire = rellenoRegion + 1
+	}
+	for i := 1; i < len(bs); i++ {
+		cajas[i].y += aire
+	}
+	cajas[0].arribaTexto += aire
+	cajas[0].alto += aire
+	cajas[0].raya, cajas[ultima].raya = bs[0].Region == rico.Pie || ultima == 0, bs[0].Region == rico.Encabezado || ultima == 0
+	return cajas, alto + rellenoRegion + 1
 }
 
 // maquetarBloque maqueta UN bloque a su ancho, arriba en y: lista, cita, regla, tabla o
@@ -1283,9 +1580,77 @@ func maquetarBloque(b rico.Bloque, ancho float32, fl *flotantes, y float32) caja
 	return c
 }
 
-// maquetarTabla reparte el ancho a partes iguales (`table-layout: fixed; width: 100%`),
-// maqueta cada celda como un documento pequeño y deja sus cajas en `out`, ya en su sitio.
-// Las filas miden lo que su celda más alta; una celda que abarca varias filas, si no cabe
+// repartoTabla son las medidas con las que se maqueta una tabla: las columnas a partes iguales
+// (`table-layout: fixed; width: 100%`) y el relleno de siempre o, en una pieza, los suyos.
+type repartoTabla struct {
+	col     float32
+	borde   float32
+	propios bool // el relleno que diga cada celda, si lo dice: una caja de Diapos
+	pieza   papeleria.Pieza
+	esPieza bool
+	escala  float32 // de la pieza que no cabe a lo ancho: en el teléfono
+}
+
+func (r *repartoTabla) px(mm float64) float32 { return float32(papeleria.PX(mm)) * r.escala }
+
+// ponerPieza hace que las medidas sean las de la pieza, si la tabla es de una.
+func (r *repartoTabla) ponerPieza(t *rico.Tabla, ancho float32) {
+	if r.pieza, r.esPieza = t.Pieza(); !r.esPieza {
+		return
+	}
+	r.borde, r.escala = 0, 1
+	if total := r.hasta(t.Cols); total > ancho+1 {
+		r.escala = ancho / total
+	}
+}
+
+// hasta es dónde empieza la columna c.
+func (r *repartoTabla) hasta(c int) float32 {
+	if !r.esPieza {
+		return r.col * float32(c)
+	}
+	x := float32(0)
+	for _, mm := range r.pieza.Anchos()[:c] {
+		x += r.px(mm)
+	}
+	return x
+}
+
+func (r *repartoTabla) ancho(cel *rico.Celda) float32 {
+	if !r.esPieza {
+		return r.col * float32(cel.Cols)
+	}
+	return r.hasta(cel.Col+cel.Cols) - r.hasta(cel.Col)
+}
+
+// relleno es el de la celda: arriba, derecha, abajo e izquierda.
+func (r *repartoTabla) relleno(cel *rico.Celda) (out [4]float32) {
+	if r.esPieza {
+		for i, mm := range r.pieza.Relleno(cel.Fila, cel.Col) {
+			out[i] = r.px(mm)
+		}
+		return out
+	}
+	px, py := float32(celdaX), float32(celdaY)
+	if r.propios {
+		if propia, rellena := cel.Propia(); rellena {
+			px, py = propia.Relleno[3], propia.Relleno[0]
+		}
+	}
+	return [4]float32{py, px, py, px}
+}
+
+// alto es lo que mide como poco la fila de la celda.
+func (r *repartoTabla) alto(cel *rico.Celda) float32 {
+	if !r.esPieza {
+		return 0
+	}
+	altos := r.pieza.Altos()
+	return r.px(altos[cel.Fila%len(altos)])
+}
+
+// maquetarTabla maqueta cada celda como un documento pequeño y deja sus cajas en `out`, ya en su
+// sitio. Las filas miden lo que su celda más alta; una celda que abarca varias filas, si no cabe
 // en ellas, alarga la última.
 // ponytail: el navegador reparte ese sobrante entre las filas que abarca; aquí va entero a
 // la última. Solo se nota con un rowspan que es la celda más alta de todas.
@@ -1294,23 +1659,28 @@ func maquetarTabla(bls []rico.Bloque, out []caja, t *rico.Tabla, ancho, y0 float
 	if t.Cols == 0 {
 		return tm
 	}
-	borde := float32(1)
+	r := repartoTabla{col: ancho / float32(t.Cols), borde: 1}
+	r.ponerPieza(t, ancho)
 	tm.raya = rico.TintaLinea
 	deHoja := len(bls) > 0 && bls[0].Base.DeHoja()
 	if deHoja { // una caja de Diapos: `color-mix(in srgb, currentColor 35%, transparent)`
 		tm.raya = bls[0].Base.Color
 		tm.raya.A = uint8(float32(tm.raya.A) * 0.35)
-		tm.propios = t.ConSusBordes()
+		r.propios = true
 	}
-	if !t.Bordes() { // «Bordes» apagado en «Ajustes»: `border: none` en cada celda, con su relleno
-		borde, tm.sinBordes = 0, true
+	if !r.esPieza {
+		tm.propios = bordesDeTabla(t, tm.raya, deHoja && t.ConSusBordes())
 	}
-	col := ancho / float32(t.Cols)
+	if r.esPieza {
+		tm.guias, tm.ancho = true, r.hasta(t.Cols)
+	} else if !t.Bordes() { // «Bordes» apagado en «Ajustes»: `border: none` en cada celda, con su relleno
+		r.borde, tm.sinBordes = 0, true
+	}
 	type hecha struct {
-		cajas  []caja
-		desde  int
-		alto   float32
-		px, py float32
+		cajas   []caja
+		desde   int
+		alto    float32
+		relleno [4]float32
 	}
 	hechas := make([]hecha, len(t.Celdas))
 	for k, cel := range t.Celdas {
@@ -1322,31 +1692,31 @@ func maquetarTabla(bls []rico.Bloque, out []caja, t *rico.Tabla, ancho, y0 float
 		for hasta < len(bls) && bls[hasta].Celda == cel {
 			hasta++
 		}
-		px, py := float32(celdaX), float32(celdaY)
-		if deHoja {
-			if propia, rellena := cel.Propia(); rellena {
-				px, py = propia.Relleno[3], propia.Relleno[0]
-			}
-		}
-		cajas, alto := apilar(bls[desde:hasta], max(col*float32(cel.Cols)-2*px-borde, 1), false)
-		hechas[k] = hecha{cajas, desde, alto + 2*py + borde, px, py}
+		p := r.relleno(cel)
+		cajas, alto := apilar(bls[desde:hasta], max(r.ancho(cel)-p[1]-p[3]-r.borde, 1), false)
+		hechas[k] = hecha{cajas, desde, alto + p[0] + p[2] + r.borde, p}
 	}
-	ys := bordesDeFila(t, func(k int) float32 { return hechas[k].alto })
-	tm.alto = ys[t.Filas] + borde
+	ys := bordesDeFila(t, func(k int) float32 { return max(hechas[k].alto, r.alto(t.Celdas[k])) })
+	tm.alto = ys[t.Filas] + r.borde
+	tm.filas = make([]float32, len(ys))
+	for f, y := range ys {
+		tm.filas[f] = y0 + y
+	}
 	for k, cel := range t.Celdas {
 		cm := celdaMaq{
-			x: col * float32(cel.Col), y: y0 + ys[cel.Fila],
-			w: col * float32(cel.Cols), h: ys[cel.Fila+cel.Filas] - ys[cel.Fila], c: cel,
+			x: r.hasta(cel.Col), y: y0 + ys[cel.Fila],
+			w: r.ancho(cel), h: ys[cel.Fila+cel.Filas] - ys[cel.Fila], c: cel,
+			desde: hechas[k].desde, hasta: hechas[k].desde + len(hechas[k].cajas),
 		}
 		tm.celdas = append(tm.celdas, cm)
-		dy := cm.y + borde + hechas[k].py
+		dy := cm.y + r.borde + hechas[k].relleno[0]
 		switch sobra := cm.h - hechas[k].alto; cel.Vertical {
 		case "middle":
 			dy += sobra / 2
 		case "bottom":
 			dy += sobra
 		}
-		dx := cm.x + borde + hechas[k].px
+		dx := cm.x + r.borde + hechas[k].relleno[3]
 		for i, c := range hechas[k].cajas {
 			c.y += dy
 			c.x += dx

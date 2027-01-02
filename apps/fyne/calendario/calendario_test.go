@@ -31,7 +31,7 @@ import (
 // Corren SIN CGO y SIN servidor gráfico, con el pintor de software.
 func TestMain(m *testing.M) {
 	test.NewApp().Settings().SetTheme(tema.Sytue{})
-	tema.FormaDeLosGuardianes()
+	tema.SistemaDeLosGuardianes()
 	ui.PuedeCompartir = func() bool { return false } // lo mismo en todos los sistemas
 	os.Exit(m.Run())
 }
@@ -397,6 +397,14 @@ func guardar(t *testing.T, img image.Image, nombre string) {
 		t.Fatal(err)
 	}
 	t.Logf("captura en %s/%s.png", dir, nombre)
+}
+
+func capturarCanvas(t *testing.T, w fyne.Window, nombre string) {
+	t.Helper()
+	if os.Getenv("SYTUE_CAPTURAS") == "" {
+		return
+	}
+	guardar(t, w.Canvas().Capture(), nombre)
 }
 
 // TestLosIconosDeLaCabeceraSiguenAlModo: la campana y el botón de invitaciones crean su

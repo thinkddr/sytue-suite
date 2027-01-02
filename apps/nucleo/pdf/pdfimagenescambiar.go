@@ -55,6 +55,8 @@ type CambioDeObjeto struct {
 	SinRecorte bool        `json:"sin_recorte,omitempty"`
 	// EnTodas lo hace también en las páginas donde sale igual, en el mismo sitio.
 	EnTodas bool `json:"en_todas,omitempty"`
+	// Trazado sustituye los puntos del trazado de una sola forma editable, en puntos de la página.
+	Trazado []SegmentoDeTrazado `json:"trazado,omitempty"`
 	// Fichero es la imagen que la sustituye, derecha y sin deformar dentro de su caja.
 	Fichero []byte `json:"-"`
 }
@@ -91,10 +93,11 @@ type editorDeContenido struct {
 	// membrete de cien páginas se cambia una vez.
 	copias map[string]int
 	// letras son las fuentes que se añaden al cambiar un texto, nums, sus objetos, y fuentes,
-	// las que nombra el contenido de la página.
-	letras  *editorFuentes
-	nums    numerosFuentes
-	fuentes map[pdfName]destinoFuente
+	// las que nombra el contenido de la página (o fuentesPorPagina cuando cambian varias).
+	letras           *editorFuentes
+	nums             numerosFuentes
+	fuentes          map[pdfName]destinoFuente
+	fuentesPorPagina map[int]map[pdfName]destinoFuente
 	// sinFuentes son las que dejan de nombrar las páginas que cambian.
 	sinFuentes map[pdfName]bool
 	// motivos son los que se mueven con lo que rellenan, por su origen y a dónde, y repetido,
@@ -163,13 +166,17 @@ func (c CambioDeObjeto) sitioValido() bool {
 	if c.recorta() && (c.mueve() || len(c.Fichero) > 0 || c.SinRecorte == (c.Recorte != nil) || c.Recorte != nil && (len(c.IDs) != 1 || !cajaValida(*c.Recorte))) {
 		return false // un recorte se dice de donde está, y solo
 	}
-	if math.IsNaN(c.Giro) || math.IsInf(c.Giro, 0) {
+	if !c.trazadoValido() || math.IsNaN(c.Giro) || math.IsInf(c.Giro, 0) {
 		return false
 	}
 	if len(c.Cajas) > 0 && (len(c.Cajas) != len(c.IDs) || !c.soloCajas()) {
 		return false
 	}
 	return (c.Rect == nil || cajaValida(*c.Rect)) && !slices.ContainsFunc(c.Cajas, func(r [4]float64) bool { return !cajaValida(r) })
+}
+
+func (c CambioDeObjeto) trazadoValido() bool {
+	return len(c.Trazado) == 0 || !c.Quitar && !c.mueve() && !c.recorta() && len(c.Fichero) == 0 && len(c.IDs) == 1
 }
 
 func cajaValida(r [4]float64) bool {
@@ -186,6 +193,10 @@ func (c CambioDeObjeto) soloCajas() bool {
 	return c.Rect == nil && c.Giro == 0 && c.Voltear == "" && !c.Quitar && len(c.Fichero) == 0
 }
 
+func (c CambioDeObjeto) tieneCambio() bool {
+	return c.Quitar || c.mueve() || c.recorta() || c.Opacidad != nil || len(c.Fichero) > 0 || len(c.Trazado) > 0 || c.aspecto() != (aspectoDeForma{})
+}
+
 func (c CambioDeObjeto) validar(doc *PDFDoc) error {
 	switch {
 	case c.Pagina < 0 || c.Pagina >= doc.NumPaginas():
@@ -200,8 +211,13 @@ func (c CambioDeObjeto) validar(doc *PDFDoc) error {
 		return inputError(`It can be sent to "frente" or "fondo".`)
 	case c.Opacidad != nil && !(*c.Opacidad > 0 && *c.Opacidad <= 1):
 		return inputError("The opacity goes from 0 to 1.")
-	case !c.Quitar && !c.mueve() && !c.recorta() && c.Opacidad == nil && len(c.Fichero) == 0 && c.aspecto() == (aspectoDeForma{}):
+	case !c.tieneCambio():
 		return inputError("Say how to change it.")
+	}
+	if len(c.Trazado) > 0 {
+		if err := validarTrazado(c.Trazado); err != nil {
+			return err
+		}
 	}
 	return c.aspecto().validar()
 }
@@ -218,17 +234,33 @@ func (c CambioDeObjeto) aspecto() aspectoDeForma {
 	return aspectoDeForma{relleno: c.Relleno, trazo: c.Trazo, grosor: c.Grosor}
 }
 
+func (c CambioDeObjeto) admiteObjeto(im ObjetoDePagina) error {
+	if !c.Quitar && im.Fija && (c.mueve() || c.SinRecorte || len(c.Trazado) > 0) {
+		return inputError("That object cannot be moved: it is cut out with the shape of some letters, or its page is damaged.")
+	}
+	if len(c.Trazado) > 0 && im.Tipo != tipoForma {
+		return inputError("Only a shape's path can be edited.")
+	}
+	if len(c.Fichero) > 0 && im.Tipo != "" {
+		return inputError("Only an image can be replaced with another one.")
+	}
+	return nil
+}
+
 // cambioDeOperador es lo que se hace con un Do, una imagen en línea o lo que pinta una forma.
 type cambioDeOperador struct {
 	quitar  bool
+	mascara bool   // es una máscara de imagen (/ImageMask true)
 	mover   matriz // en la página
 	orden   string
-	aspecto aspectoDeForma // de una forma
+	aspecto aspectoDeForma // de una forma o máscara de imagen
 	// opacidad la pone, si no es cero, y recorte, la caja de la página por la que se ve.
 	// destapar es sin los recortes de su sitio.
 	opacidad float64
 	recorte  *[4]float64
 	destapar bool
+	// trazado sustituye los operadores del trazado de una forma, en puntos de la página.
+	trazado []SegmentoDeTrazado
 	// nueva es la imagen que se dibuja en su lugar, si no es cero, y colocar dónde, en la
 	// página y antes de mover.
 	nueva   int
@@ -263,11 +295,8 @@ func (ed *editorDeContenido) repartir(c CambioDeObjeto) (map[int]cambiosDeNivel,
 			return nil, errObjetoPerdido
 		}
 		im := ims[k]
-		if !c.Quitar && im.Fija && (c.mueve() || c.SinRecorte) {
-			return nil, inputError("That object cannot be moved: it is cut out with the shape of some letters, or its page is damaged.")
-		}
-		if len(c.Fichero) > 0 && im.Tipo != "" {
-			return nil, inputError("Only an image can be replaced with another one.")
+		if err := c.admiteObjeto(im); err != nil {
+			return nil, err
 		}
 		elegidas = append(elegidas, im)
 		junta.Rect = [4]float64{
@@ -277,7 +306,7 @@ func (ed *editorDeContenido) repartir(c CambioDeObjeto) (map[int]cambiosDeNivel,
 	}
 	// En el orden en que se pintan: la nueva ocupa el sitio de la primera.
 	slices.SortStableFunc(elegidas, func(a, b ObjetoDePagina) int { return compararCaminos(a.ID, b.ID) })
-	modelo := cambioDeOperador{quitar: c.Quitar, orden: c.Orden, aspecto: c.aspecto(), destapar: c.SinRecorte}
+	modelo := cambioDeOperador{quitar: c.Quitar, orden: c.Orden, aspecto: c.aspecto(), destapar: c.SinRecorte, trazado: c.Trazado}
 	if c.Opacidad != nil {
 		modelo.opacidad = *c.Opacidad
 	}
@@ -355,7 +384,7 @@ func (ed *editorDeContenido) apuntar(out map[int]cambiosDeNivel, i int, elegidas
 	caminos := make([]string, 0, len(elegidas))
 	for n, im := range elegidas {
 		k := slices.IndexFunc(suyas, func(x ObjetoDePagina) bool { return x.igualQue(im) && !slices.Contains(caminos, x.ID) })
-		if k < 0 || suyas[k].Fija && (mover[n] != identidad || modelo.orden != "" || modelo.destapar) {
+		if k < 0 || suyas[k].Fija && (mover[n] != identidad || modelo.orden != "" || modelo.destapar || len(modelo.trazado) > 0) {
 			return false
 		}
 		caminos = append(caminos, suyas[k].ID)
@@ -364,6 +393,7 @@ func (ed *editorDeContenido) apuntar(out map[int]cambiosDeNivel, i int, elegidas
 	for n, camino := range caminos {
 		c := modelo
 		c.mover = mover[n]
+		c.mascara = elegidas[n].EsMascara
 		c.destapar = c.destapar && elegidas[n].Entera != nil
 		if n > 0 && modelo.nueva != 0 {
 			c = cambioDeOperador{quitar: true} // la nueva ocupa el sitio de todas
@@ -570,9 +600,17 @@ type nivelCambiado struct {
 	marcas                   map[int]string // los BDC que cambian
 	// fuentes son las nuevas que nombra, y pendientes, los textos que salen de su sitio, por
 	// el ET detrás del que van.
-	fuentes    map[pdfName]destinoFuente
-	pendientes map[int][]dibujoNuevo
-	sinFuentes map[pdfName]bool
+	fuentes         map[pdfName]destinoFuente
+	pendientes      map[int][]dibujoNuevo
+	sinFuentes      map[pdfName]bool
+	recortesDeFuera []recorteConCTM
+}
+
+// recorteConCTM es un recorte (W/W* o el /BBox de un formulario) junto con la
+// CTM de página en la que se describieron sus coordenadas.
+type recorteConCTM struct {
+	ctm matriz
+	ops string
 }
 
 // corteDeNivel es lo que cierra lo abierto en un operador y lo que lo vuelve a abrir.
@@ -592,11 +630,16 @@ func (ed *editorDeContenido) pagina(i int, cambios cambiosDeNivel) error {
 		return err
 	}
 	l := &lienzo{d: ed.doc, ocgApagados: ed.doc.ocgApagados()}
-	n, err := ed.cambiar(l.nivelDePagina(p, contenido), cambios)
+	n, err := ed.cambiar(l.nivelDePagina(p, contenido), cambios, nil)
 	if err != nil {
 		return err
 	}
-	n.fuentes, n.sinFuentes = ed.fuentes, ed.sinFuentes
+	if fs := ed.fuentesPorPagina[i]; len(fs) > 0 {
+		n.fuentes = fs
+	} else {
+		n.fuentes = ed.fuentes
+	}
+	n.sinFuentes = ed.sinFuentes
 	nuevo := n.enUno()
 	if err := ed.e.anadirPagina(ed.doc, i, 0, opcionesPagina{contenido: nuevo, recursos: ed.recursos(n, nuevo)}); err != nil {
 		return err
@@ -619,10 +662,10 @@ func (cs cambiosDeNivel) dejanVer() bool {
 }
 
 // cambiar prepara el nivel con sus cambios: qué se dibuja en lugar de cada operador.
-func (ed *editorDeContenido) cambiar(nivel *nivelDeContenido, cambios cambiosDeNivel) (*nivelCambiado, error) {
+func (ed *editorDeContenido) cambiar(nivel *nivelDeContenido, cambios cambiosDeNivel, recortesDeFuera []recorteConCTM) (*nivelCambiado, error) {
 	n := &nivelCambiado{
 		nivelDeContenido: nivel, piezas: map[int][]dibujoNuevo{}, cortes: map[int]corteDeNivel{}, nuevos: pdfDict{}, motivos: pdfDict{}, estados: pdfDict{},
-		marcas: map[int]string{}, pendientes: map[int][]dibujoNuevo{},
+		marcas: map[int]string{}, pendientes: map[int][]dibujoNuevo{}, recortesDeFuera: recortesDeFuera,
 		pag: &paginaConCapas{contenido: nivel.contenido, ops: nivel.ops, quitados: make([]bool, len(nivel.ops))},
 	}
 	var fallo error
@@ -635,7 +678,7 @@ func (ed *editorDeContenido) cambiar(nivel *nivelDeContenido, cambios cambiosDeN
 				n.cortes[k] = r.corte()
 			}
 		default:
-			fallo = n.textoCambiado(k, r, c)
+			fallo = ed.textoCambiado(n, k, r, c)
 		}
 	}
 	r := n.recorrerTodo(texto, func(k int, r *lecturaDeNivel) {
@@ -649,7 +692,7 @@ func (ed *editorDeContenido) cambiar(nivel *nivelDeContenido, cambios cambiosDeN
 		case c.dentro != nil:
 			ps, fallo = ed.formulario(n, k, r, c)
 		default:
-			ps = ed.imagenCambiada(n, k, r, c)
+			ps, fallo = ed.imagenCambiada(n, k, r, c)
 		}
 		if n.piezas[k] = ps; n.salen(k) {
 			n.cortes[k] = r.corte()
@@ -692,7 +735,7 @@ func (n *nivelCambiado) salen(k int) bool {
 }
 
 // imagenCambiada es lo que se dibuja en lugar de la imagen del operador k.
-func (ed *editorDeContenido) imagenCambiada(n *nivelCambiado, k int, r *lecturaDeNivel, c *cambioDeOperador) []dibujoNuevo {
+func (ed *editorDeContenido) imagenCambiada(n *nivelCambiado, k int, r *lecturaDeNivel, c *cambioDeOperador) ([]dibujoNuevo, error) {
 	s, o := r.estado(), n.ops[k]
 	dibujo := string(n.contenido[o.ini:o.fin])
 	esquinas := esquinasDe(s.ctm)
@@ -711,6 +754,18 @@ func (ed *editorDeContenido) imagenCambiada(n *nivelCambiado, k int, r *lecturaD
 		propia = propia.por(s.ctm).por(c.mover).por(aqui)
 	}
 	estado := ed.velo(n, s, c)
+	if c.mascara && c.nueva == 0 {
+		switch {
+		case c.aspecto.relleno == sinColor:
+			return nil, inputError("An image mask needs a colour. Remove it instead.")
+		case c.aspecto.relleno != "":
+			if col, ok := colorDeHex(c.aspecto.relleno); ok {
+				estado += operadorDeColor(col, "rg") + " "
+			}
+		case c.mover != identidad && (!p.aparte || n.st == nil):
+			estado = ed.motivosMovidos(n, r, c) + estado
+		}
+	}
 	if propia != identidad {
 		estado += matrizCM(propia) + " "
 	}
@@ -719,7 +774,7 @@ func (ed *editorDeContenido) imagenCambiada(n *nivelCambiado, k int, r *lecturaD
 	}
 	p.dibujo = dibujo
 	p.destapar(r, c, cajaDePuntos(esquinas[:]))
-	return []dibujoNuevo{p}
+	return []dibujoNuevo{p}, nil
 }
 
 // velo son los operadores que le ponen la opacidad y el recorte a lo que se dibuja detrás.
@@ -767,11 +822,15 @@ func (ed *editorDeContenido) formulario(n *nivelCambiado, k int, r *lecturaDeNiv
 	if f == nil {
 		return nil, errObjetoPerdido
 	}
-	dentro, err := ed.cambiar(f, c.dentro)
+	clipsDeFuera := append(slices.Clone(n.recortesDeFuera), r.recortesPropios()...)
+	dentro, err := ed.cambiar(f, c.dentro, clipsDeFuera)
 	if err != nil {
 		return nil, err
 	}
 	dentro.fuentes, dentro.sinFuentes = c.fuentes, c.sinFuentes
+	if ps, ok := ed.formularioSinPartir(n, dentro, r, clipsDeFuera); ok {
+		return ps, nil
+	}
 	var ps []dibujoNuevo
 	for _, t := range dentro.enTrozos() {
 		nombre := n.nombrar("SytueFm", pdfRef{Num: ed.copia(dentro, t.contenido, t.libre)})
@@ -782,6 +841,118 @@ func (ed *editorDeContenido) formulario(n *nivelCambiado, k int, r *lecturaDeNiv
 		ps = append(ps, t.dibujoNuevo)
 	}
 	return ps, nil
+}
+
+// formularioSinPartir deja el formulario en un solo XObject cuando lo único que
+// sale de su recorte se está destapando: así un grupo de transparencia no se parte
+// en varios (que cambiarían el tono de lo que se solapa o lleva opacidad).
+func (ed *editorDeContenido) formularioSinPartir(n, dentro *nivelCambiado, r *lecturaDeNivel, clipsDeFuera []recorteConCTM) ([]dibujoNuevo, bool) {
+	soloLibre, ok := dentro.soloDestapado()
+	if !ok {
+		return nil, false
+	}
+	var recorteBBox string
+	var cajaCopia *[4]float64
+	if bbox, hay := dentro.d.cajaDe(dentro.st.Dict["BBox"]); hay {
+		cajaOrig := recorteDeRect(dentro.base, bbox)
+		if !cajaOrig.deja(puntasDeCaja(soloLibre)) {
+			recorteBBox = fmt.Sprintf("%s %s %s %s re W n\n",
+				numPDF(bbox[0]), numPDF(bbox[1]), numPDF(bbox[2]-bbox[0]), numPDF(bbox[3]-bbox[1]))
+			total := cajaQueJunta(cajaOrig.caja, soloLibre)
+			cajaCopia = &total
+		}
+	}
+	cortaPadre := !r.estado().recorte.deja(puntasDeCaja(soloLibre))
+	var recortePadre string
+	if cortaPadre {
+		recortePadre, ok = recortesEn(clipsDeFuera, dentro.base)
+		if !ok {
+			return nil, false
+		}
+	}
+	contenido := dentro.enUnoConRecorte(recortePadre + recorteBBox)
+	nombre := n.nombrar("SytueFm", pdfRef{Num: ed.copia(dentro, contenido, cajaCopia)})
+	p := dibujoNuevo{dibujo: "/" + string(nombre) + " Do", mover: identidad}
+	if cortaPadre {
+		p.aparte, p.libre, p.estado = true, &soloLibre, r.corteLibre()
+	}
+	return []dibujoNuevo{p}, true
+}
+
+// soloDestapado devuelve la caja en página de todas las piezas aparte del nivel
+// si las hay, todas son destapados sin mover ni reordenar, y el nivel cierra bien.
+func (n *nivelCambiado) soloDestapado() ([4]float64, bool) {
+	if len(n.cortes) <= 1 || !n.cierra() {
+		return [4]float64{}, false
+	}
+	caja := [4]float64{math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)}
+	hay := false
+	for _, ps := range n.piezas {
+		for _, p := range ps {
+			if !p.aparte {
+				continue
+			}
+			if p.libre == nil || p.orden != "" || p.mover != identidad {
+				return [4]float64{}, false
+			}
+			caja = cajaQueJunta(caja, *p.libre)
+			hay = true
+		}
+	}
+	return caja, hay
+}
+
+// recortesPropios devuelve los recortes vigentes en este nivel: su /BBox si es
+// un formulario, y cada recorte W/W* activo en su pila.
+func (r *lecturaDeNivel) recortesPropios() []recorteConCTM {
+	var out []recorteConCTM
+	if r.n.st != nil {
+		if bbox, hay := r.n.d.cajaDe(r.n.st.Dict["BBox"]); hay {
+			out = append(out, recorteConCTM{
+				ctm: r.n.base,
+				ops: fmt.Sprintf("%s %s %s %s re W n", numPDF(bbox[0]), numPDF(bbox[1]), numPDF(bbox[2]-bbox[0]), numPDF(bbox[3]-bbox[1])),
+			})
+		}
+	}
+	for _, s := range r.pila {
+		for _, t := range s.repetir {
+			if !t.recorta || t == (trozoRepetible{}) {
+				continue
+			}
+			out = append(out, recorteConCTM{
+				ctm: t.ctm,
+				ops: t.texto + string(r.n.contenido[t.ini:t.fin]) + " n",
+			})
+		}
+	}
+	return out
+}
+
+// recortesEn reescribe esos recortes para aplicarlos cuando la CTM vigente es `destino`.
+func recortesEn(clips []recorteConCTM, destino matriz) (string, bool) {
+	if len(clips) == 0 {
+		return "", true
+	}
+	invDestino, ok := destino.inversa()
+	if !ok {
+		return "", false
+	}
+	var b strings.Builder
+	for _, cl := range clips {
+		aDestino := cl.ctm.por(invDestino)
+		deVuelta, ok := aDestino.inversa()
+		if !ok {
+			return "", false
+		}
+		if aDestino != identidad {
+			b.WriteString(matrizCM(aDestino) + "\n")
+		}
+		b.WriteString(cl.ops + "\n")
+		if aDestino != identidad {
+			b.WriteString(matrizCM(deVuelta) + "\n")
+		}
+	}
+	return b.String(), true
 }
 
 // nombrar da a un objeto nuevo un nombre que el nivel no usa.
@@ -807,6 +978,20 @@ func nombrarEn(cat, nuevos pdfDict, nombre pdfName, ref pdfRef) pdfName {
 
 // sePuedeRepetir dice si se puede volver al estado de aquí desde otro sitio.
 func (r *lecturaDeNivel) sePuedeRepetir() bool { return !r.enTexto && r.repetible() }
+
+// recortadaConTexto dice si el objeto es fijo específicamente por un recorte con letras
+// (Tr 4..7) y sigue admitiendo estrechar el recorte o cambiar la opacidad en su sitio.
+func (r *lecturaDeNivel) recortadaConTexto() bool {
+	if r.enTexto || !r.n.cierra() {
+		return false
+	}
+	for i := range r.pila {
+		if r.pila[i].porLetras {
+			return true
+		}
+	}
+	return false
+}
 
 // repetible es lo mismo sin mirar si hay un texto abierto.
 func (r *lecturaDeNivel) repetible() bool {
@@ -947,7 +1132,11 @@ var pinta = map[string]bool{
 
 // enUno es el contenido de la página, con las imágenes que salen de su sitio dibujadas entre
 // lo de antes y lo de después.
-func (n *nivelCambiado) enUno() []byte {
+func (n *nivelCambiado) enUno() []byte { return n.enUnoConRecorte("") }
+
+// enUnoConRecorte es como enUno aplicando `prefijo` (recortes heredados o /BBox
+// original de un formulario) a todo salvo a las piezas que se dibujan aparte.
+func (n *nivelCambiado) enUnoConRecorte(prefijo string) []byte {
 	var cuerpo, encima, debajo bytes.Buffer
 	n.escribir(&cuerpo, func(k int, p dibujoNuevo) {
 		c := n.cortes[k]
@@ -967,7 +1156,7 @@ func (n *nivelCambiado) enUno() []byte {
 		default:
 			cuerpo.WriteString(strings.Repeat("Q\n", c.niveles+1))
 			movida(&cuerpo, nil)
-			cuerpo.WriteString("q\n")
+			cuerpo.WriteString("q\n" + prefijo)
 			cuerpo.Write(c.estado)
 		}
 	})
@@ -975,7 +1164,7 @@ func (n *nivelCambiado) enUno() []byte {
 		return cuerpo.Bytes()
 	}
 	fin := n.cortes[len(n.ops)]
-	return slices.Concat(debajo.Bytes(), []byte("q\n"), cuerpo.Bytes(),
+	return slices.Concat(debajo.Bytes(), []byte("q\n"+prefijo), cuerpo.Bytes(),
 		[]byte("\n"+strings.Repeat("Q\n", fin.niveles+1)), encima.Bytes())
 }
 
@@ -1116,7 +1305,13 @@ func (ed *editorDeContenido) recursos(n *nivelCambiado, contenido []byte) pdfDic
 		}
 	}
 	if len(n.fuentes) > 0 {
-		out["Font"] = ed.e.catalogoCon(ed.doc, n.recursos["Font"], ed.letras.referencias(n.fuentes, ed.nums))
+		refs := ed.letras.referencias(n.fuentes, ed.nums)
+		for nombre, dest := range n.fuentes {
+			if dest.origen != nil {
+				refs[nombre] = ed.e.copiarValor(ed.doc, dest.origen)
+			}
+		}
+		out["Font"] = ed.e.catalogoCon(ed.doc, n.recursos["Font"], refs)
 	}
 	return out
 }

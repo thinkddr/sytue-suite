@@ -67,7 +67,7 @@ func TestLosConectoresSeEligenComoEnLaWeb(t *testing.T) {
 	if c := e.m.conector(0, "libre"); c.PuntaFin != nil {
 		t.Error("apagar la punta la quita del JSON, como `patchConnector`")
 	}
-	guarda(t, "conector.png", w.Canvas().Capture())
+	guardaLienzo(t, "conector.png", w.Canvas())
 
 	e.capa.TypedKey(&fyne.KeyEvent{Name: fyne.KeyDelete})
 	if e.m.conector(0, "libre") != nil || e.ConectorElegido() != "" {

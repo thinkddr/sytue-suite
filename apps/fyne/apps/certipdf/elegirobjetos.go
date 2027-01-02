@@ -290,6 +290,11 @@ func (p *Pantalla) pasarPorObjetos(h *Hoja, q [2]float64, dentro bool) {
 	if h.objetos == nil {
 		return
 	}
+	if p.objetos.editandoPuntos {
+		h.objetos.coge = dentro && !p.Trabajando && h.objetos.tiradorEn(q) >= 0
+		h.objetos.apuntar(-1)
+		return
+	}
 	k := -1
 	if dentro && !p.Trabajando {
 		k = h.objetos.en(q)
@@ -363,13 +368,19 @@ func (p *Pantalla) empezarSobreObjetos(h *Hoja, q [2]float64, sumar bool) arrast
 		m.guardar(true) // lo movido con las flechas, antes que nada
 		return x
 	}
+	if p.objetos.editandoPuntos {
+		if t := c.tiradorEn(q); t >= 0 {
+			x.hace, x.tirador = llevarlos, t
+		}
+		return x
+	}
 	x.hace, x.tirador = llevarlos, c.tiradorEn(q)
 	k := c.en(q)
 	switch {
 	case x.tirador >= 0 || (!sumar || p.elegirVarios) && c.sobreLoElegido(q):
 	// Con el dedo solo se arrastra lo que ya está elegido: sin querer se movería cualquier cosa.
 	case !sumar && k >= 0 && !ui.EsTactil() && !esFondo(h.pagina, c.cajas[k]):
-		p.elegirObjetos(&p.objetos, elegidos{h.pagina.Numero - 1, []string{c.suyos[k].ID}})
+		p.elegirObjetos(&p.objetos, elegidos{pagina: h.pagina.Numero - 1, ids: []string{c.suyos[k].ID}})
 	default:
 		x.hace = enRecuadro
 	}

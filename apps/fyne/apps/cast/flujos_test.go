@@ -352,7 +352,7 @@ func TestEmitirDesdeAquiEntraEnLaSala(t *testing.T) {
 	if a.previaCam != nil || previas.abiertas() != 0 {
 		t.Error("la cámara de la vista previa sigue abierta con la sala emitiendo")
 	}
-	guardar(t, "emitir-en-directo-claro", w.Canvas().Capture())
+	capturarCanvas(t, "emitir-en-directo-claro", w)
 	a.alternarMicro()
 	if sala.en().micro || a.emi.ahora.micro {
 		t.Error("el micro no se cerró")
@@ -431,7 +431,7 @@ func TestCompartirCopiaElEnlaceYLaInsercion(t *testing.T) {
 	if a.ver.copiado == "" {
 		t.Error("el diálogo no dice «Copiado»")
 	}
-	guardar(t, "compartir-claro", w.Canvas().Capture())
+	capturarCanvas(t, "compartir-claro", w)
 	if got := fyne.CurrentApp().Clipboard().Content(); got != "https://cast.sytue.eu/cast/watch/v01" {
 		t.Errorf("el enlace es %q", got)
 	}
@@ -502,16 +502,21 @@ func TestFormatos(t *testing.T) {
 // servicio falso, para que la página de un vídeo no enseñe «No se ha podido reproducir
 // el vídeo».
 func TestRecorridoConSesion(t *testing.T) {
-	play := os.Getenv("SYTUE_CAPTURAS_PLAY") != ""
-	for _, r := range []Ruta{RutaInicio, RutaExplorar, RutaSubir, RutaEmitir, RutaGestionar, RutaVer} {
+	dir := os.Getenv("SYTUE_CAPTURAS_PLAY")
+	play := dir != ""
+	rutas := []Ruta{RutaInicio, RutaExplorar, RutaSubir, RutaEmitir, RutaGestionar, RutaVer}
+	if play {
+		rutas = []Ruta{RutaInicio, RutaExplorar, RutaVer}
+	}
+	for _, r := range rutas {
 		s := servicioCompleto()
 		a, w := appDePrueba(t, s, true)
 		a.Elegir = func() ([]string, error) { return nil, nil }
 		if play {
 			a.AbrirMedia = nil
-			// Los pósters llegan en segundo plano; como en cmd/cast, al llegar se repinta.
-			a.v.Teca.AlLlegar = func(string) { fyne.Do(a.Repintar) }
 		}
+		// Los pósters llegan en segundo plano; como en la app, al llegar se repinta.
+		a.v.Teca.AlLlegar = func(string) { fyne.Do(a.Repintar) }
 		a.Arrancar()
 		switch r {
 		case RutaGestionar:
@@ -525,7 +530,9 @@ func TestRecorridoConSesion(t *testing.T) {
 		if r == RutaVer {
 			prep = []func(){func() { prepararPosters(w, a) }}
 		}
-		montaje.ComprobarRotacion(t, w, fmt.Sprintf("cast/ruta-%d", r), iconos.Cast, r == RutaVer, prep...)
+		if !play {
+			montaje.ComprobarRotacion(t, w, fmt.Sprintf("cast/ruta-%d", r), iconos.Cast, r == RutaVer, prep...)
+		}
 		// Sin el carril: si no, lo primero que se pulsa es la navegación y todas las
 		// rutas acaban recorriendo lo mismo. La página entera a la vista. Para Play no:
 		// sin el armazón la app no se entera de que la ventana es de teléfono
@@ -535,9 +542,21 @@ func TestRecorridoConSesion(t *testing.T) {
 			w.Resize(fyne.NewSize(ventanaAncho, 2400))
 		} else {
 			recorrido.AMedida(w)
-			prepararPosters(w, a)
 		}
-		recorrido.Comprobar(t, w, 120)
+		prepararPosters(w, a)
+		if play {
+			switch r {
+			case RutaInicio:
+				recorrido.GuardarEscena(t, w, dir, "901-inicio")
+			case RutaExplorar:
+				recorrido.GuardarEscena(t, w, dir, "902-explorar")
+			case RutaVer:
+				recorrido.GuardarEscena(t, w, dir, "903-ver")
+			default:
+			}
+		} else {
+			recorrido.Comprobar(t, w, 120)
+		}
 		a.Cerrar()
 	}
 }
@@ -556,7 +575,9 @@ func TestRecorridoSinSesion(t *testing.T) {
 	entrar := 0
 	a.AlEntrar = func() { entrar++ }
 	a.Arrancar()
+	a.v.Teca.AlLlegar = func(string) { fyne.Do(a.Repintar) }
 	montaje.ComprobarRotacion(t, w, "cast/sin-sesion", iconos.Cast, false)
+	prepararPosters(w, a)
 	recorrido.Comprobar(t, w, 120)
 	a.Ir(RutaSubir)
 	test.Tap(buscarBoton(t, w, "Iniciar sesión"))
@@ -721,7 +742,7 @@ func TestVerReproduceElWebM(t *testing.T) {
 	}
 	vaciar("el primer fotograma", fotograma)
 	if os.Getenv("SYTUE_CAPTURA") != "" {
-		guardar(t, "cast-vod-fixture", w.Canvas().Capture())
+		capturarCanvas(t, "cast-vod-fixture", w)
 	}
 	if !a.reproductor.Pausado() || a.visor.Mando == nil {
 		t.Fatal("el vídeo tiene que abrir en pausa y con sus mandos")
@@ -772,7 +793,7 @@ func TestSubirDesdeDrive(t *testing.T) {
 	if a.dri.fichero == nil || a.tituloDrive.Texto() != "Demo de producto" {
 		t.Fatalf("no se leyó el fichero: %+v, título %q", a.dri, a.tituloDrive.Texto())
 	}
-	guardar(t, "subir-drive-claro", w.Canvas().Capture())
+	capturarCanvas(t, "subir-drive-claro", w)
 	a.cambiarVisDrive(api.CastUnlisted)
 	a.subirDesdeDrive()
 	if !contiene(s.vistas(), `POST /api/v1/videos:from-drive? {"file_id":"0b6f7a2e-3c1d-4e5f-8a9b-0c1d2e3f4a5b","title":"Demo de producto","visibility":"unlisted"}`) {
@@ -787,10 +808,10 @@ func TestSubirDesdeDrive(t *testing.T) {
 	if a.dri.id != "" || len(s.vistas()) != antes {
 		t.Error("un enlace sin identificador pidió algo al servicio")
 	}
-	guardar(t, "subir-drive-vacio-claro", w.Canvas().Capture())
+	capturarCanvas(t, "subir-drive-vacio-claro", w)
 	a.AbrirDesdeDrive(idDriveNoVideo)
 	if a.dri.fichero != nil || motivoDrive(a.dri.fallo) != DriveNoVideo {
 		t.Errorf("un fichero que no es vídeo da %v", a.dri.fallo)
 	}
-	guardar(t, "subir-drive-error-claro", w.Canvas().Capture())
+	capturarCanvas(t, "subir-drive-error-claro", w)
 }

@@ -298,6 +298,16 @@ func (s *DeviceSession) Create(op string, files []FicheroSuelto) (DeviceEdit, er
 	return edit, nil
 }
 
+// CreateTemplate construye un PDF nuevo desde una plantilla (`op=plantilla` en `/pdf/tools`),
+// sin necesitar ningún fichero de entrada.
+func (s *DeviceSession) CreateTemplate(fields map[string]string) (DeviceEdit, error) {
+	data, err := PlantillaDesdeCampos(onlyFields(fields, "plantilla", "tamano", "horizontal", "paginas", "titulo", "etiquetas"))
+	if err != nil {
+		return DeviceEdit{}, err
+	}
+	return DeviceEdit{Data: data, ContentType: "application/pdf"}, nil
+}
+
 // Pages aplica `ApplyPageOperation` (`combinar`, `extraer` —que, con otro orden, es
 // reordenar—, `borrar`, `rotar`) con los campos `op`, `paginas`, `grados`, `marcadores`
 // (`ApplyPageCombination`) e `invalidar_firmas`, e `insertar`, `reemplazar` e `indice` (`ApplyPageInsertion`, con los de

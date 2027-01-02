@@ -22,13 +22,15 @@ static void *sytue_ia_lib = NULL;
 // El framework va en <App>.app/Frameworks (empaquetar.sh lo mete solo en Sytue Office).
 // Si no está, NULL y Go dice que esta compilación no lleva el puente.
 static void *sytue_ia_cargar(void) {
-	if (sytue_ia_lib) return sytue_ia_lib;
-	@autoreleasepool {
-		NSString *dir = [[NSBundle mainBundle] privateFrameworksPath];
-		if (!dir) return NULL;
-		NSString *ruta = [dir stringByAppendingPathComponent:@"SytueIA.framework/SytueIA"];
-		sytue_ia_lib = dlopen([ruta fileSystemRepresentation], RTLD_NOW | RTLD_LOCAL);
-	}
+	static dispatch_once_t una;
+	dispatch_once(&una, ^{
+		@autoreleasepool {
+			NSString *dir = [[NSBundle mainBundle] privateFrameworksPath];
+			if (!dir) return;
+			NSString *ruta = [dir stringByAppendingPathComponent:@"SytueIA.framework/SytueIA"];
+			sytue_ia_lib = dlopen([ruta fileSystemRepresentation], RTLD_NOW | RTLD_LOCAL);
+		}
+	});
 	return sytue_ia_lib;
 }
 

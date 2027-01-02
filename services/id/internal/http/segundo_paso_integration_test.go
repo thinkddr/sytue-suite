@@ -60,6 +60,7 @@ func (l *liveServer) mfaDe(t *testing.T, userID string) bool {
 }
 
 func TestDesactivarElTOTPConPasskeysDejaElSegundoPaso(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	u := l.mkUser(t, "totp-y-llave@id.test", "una-contraseña-123")
 	l.darPasskey(t, u.ID, "portátil")
@@ -85,6 +86,7 @@ func TestDesactivarElTOTPConPasskeysDejaElSegundoPaso(t *testing.T) {
 }
 
 func TestDesactivarElTOTPSinPasskeysApagaElSegundoPaso(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	u := l.mkUser(t, "solo-totp@id.test", "una-contraseña-123")
 	if err := l.st.UpsertTOTPSecret(l.ctx, nil, u.ID, []byte("0123456789abcdef01234567"), true); err != nil {
@@ -100,6 +102,7 @@ func TestDesactivarElTOTPSinPasskeysApagaElSegundoPaso(t *testing.T) {
 }
 
 func TestQuitarLaUltimaPasskeyConContrasenaApagaElSegundoPaso(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	u := l.mkUser(t, "solo-llave@id.test", "una-contraseña-123")
 	id := l.darPasskey(t, u.ID, "llave")
@@ -117,6 +120,7 @@ func TestQuitarLaUltimaPasskeyConContrasenaApagaElSegundoPaso(t *testing.T) {
 }
 
 func TestLaUltimaPasskeySinContrasenaNoSeQuita(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	u := l.mkUser(t, "sin-contraseña@id.test", "")
 	primera := l.darPasskey(t, u.ID, "móvil")
@@ -167,6 +171,7 @@ func (l *liveServer) orgQueExigeElSegundoPaso(t *testing.T, slug string, u domai
 // antes de entrar no se puede dar de alta: ni la última passkey ni el TOTP sin passkeys
 // se quitan (mfa_required_by_org). Lo que no lo apaga, sí: el TOTP con una passkey.
 func TestLaOrganizacionQueExigeElSegundoPasoNoDejaApagarlo(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	llave := l.mkUser(t, "exigida-llave@id.test", "una-contraseña-123")
 	id := l.darPasskey(t, llave.ID, "llave")
@@ -212,6 +217,7 @@ func TestLaOrganizacionQueExigeElSegundoPasoNoDejaApagarlo(t *testing.T) {
 // Quien entra por el SSO de su organización tiene con qué entrar sin contraseña: su
 // última passkey se quita, y el segundo paso se apaga si no tiene TOTP.
 func TestConSSOLaUltimaPasskeySeQuita(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	u := l.mkUser(t, "federada@id.test", "")
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "con-sso", Name: "Con SSO"})

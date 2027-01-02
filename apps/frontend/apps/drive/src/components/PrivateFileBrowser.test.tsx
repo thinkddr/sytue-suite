@@ -1633,6 +1633,46 @@ test('la búsqueda se afina por tamaño y a la carpeta abierta', async () => {
   await hasta(() => filas(host).length === 2, 'otra vez las dos');
 });
 
+// VISTO EN ROJO (2026-12-28): «PDF» en una carpeta con los suyos en la segunda página decía
+// «Nada de este tipo en esta carpeta». Y si la página falla, no se pide en bucle.
+test('el filtro por tipo mira las páginas que faltan', async () => {
+  const { host } = await montar({
+    carpetas: ['/A'],
+    ficheros: { '/A/nota.txt': 'hola', '/A/plano.pdf': '%PDF-1.4' },
+    url: '/drive',
+  });
+  await hasta(() => filas(host).length === 1, 'la raíz');
+  const tipo = navegador.PrivateDriveBrowser.prototype; // la vista abre el suyo
+  const listar = tipo.list;
+  let sinRed = true;
+  let pedidas = 0;
+  tipo.list = async function (this: PrivateDriveBrowser, ruta, cursor, signal) {
+    if (ruta !== '/A') return listar.call(this, ruta, cursor, signal);
+    const { items } = await listar.call(this, ruta, undefined, signal);
+    const pdf = items.filter((x) => x.name.endsWith('.pdf'));
+    if (!cursor) return { items: items.filter((x) => !pdf.includes(x)), nextCursor: '2' };
+    pedidas += 1;
+    if (sinRed) throw new Error('sin red');
+    return { items: pdf };
+  };
+  try {
+    host.querySelector<HTMLElement>('[data-drive-fila][aria-label*="A"]')!.click();
+    boton(host, 'Abrir la carpeta A')?.click();
+    await hasta(() => filas(host).join() === 'nota.txt', 'la primera página');
+    expect(pedidas).toBe(0);
+    boton(host, 'PDF')!.click();
+    await hasta(() => boton(host, 'Cargar más'), 'el fallo, con su reintento');
+    expect(host.textContent).not.toContain('Nada de este tipo');
+    await new Promise((r) => setTimeout(r, 60));
+    expect(pedidas).toBe(1);
+    sinRed = false;
+    boton(host, 'Cargar más')!.click();
+    await hasta(() => filas(host).join() === 'plano.pdf', 'el PDF de la segunda página');
+  } finally {
+    tipo.list = listar;
+  }
+});
+
 test('«Qué ocupa más» y los duplicados: uno siempre se queda y se pregunta antes', async () => {
   const { host, pre } = await montar({
     carpetas: ['/A'],
@@ -1966,6 +2006,58 @@ test('si eliminar se niega por retención legal o por una fusión, se dice cuál
   expect((await pre.trash()).map((x) => x.name)).toEqual(['uno.txt']);
 });
 
+test('si el servidor conserva parte de la copia anterior al eliminar o vaciar, se avisa en ámbar', async () => {
+  const { host, pre } = await montar({
+    section: 'trash',
+    ficheros: { '/uno.txt': '1', '/dos.txt': '2' },
+    antes: async (p) => {
+      await p.api.remove('/uno.txt');
+      await p.api.remove('/dos.txt');
+    },
+  });
+  await hasta(() => casilla('uno.txt') && casilla('dos.txt'), 'los borrados');
+  const repo = pre.session.repository;
+  const real = repo.purge.bind(repo);
+  (repo as { purge: unknown }).purge = async (...a: Parameters<typeof real>) => ({
+    ...(await real(...a)),
+    sourceRetained: 2,
+  });
+  const dialogo = () => document.querySelector<HTMLElement>('[role="dialog"]');
+  const fila = casilla('uno.txt')!.closest<HTMLElement>('li')!;
+  boton(fila, 'Eliminar definitivamente')!.click();
+  await hasta(() => dialogo()?.textContent?.includes('«uno.txt»'), 'confirmar uno');
+  const avisoUno = await avisosDe(
+    () => boton(dialogo()!, 'Eliminar definitivamente')!.click(),
+    () => true,
+    'el aviso de copia retenida',
+  );
+  expect(avisoUno).toEqual([
+    {
+      tono: 'warning',
+      texto: expect.stringMatching(
+        /Se eliminó «uno\.txt» definitivamente\..*El servidor todavía conserva parte de la copia anterior/u,
+      ),
+    },
+  ]);
+
+  await hasta(() => !dialogo() && casilla('dos.txt') && !casilla('uno.txt'), 'queda dos');
+  boton(host, 'Vaciar papelera')!.click();
+  await hasta(() => dialogo(), 'confirmar vaciar');
+  const avisoVaciar = await avisosDe(
+    () => boton(dialogo()!, 'Vaciar papelera')!.click(),
+    () => true,
+    'el aviso de vaciar con copia retenida',
+  );
+  expect(avisoVaciar).toEqual([
+    {
+      tono: 'warning',
+      texto: expect.stringMatching(
+        /Se vació la papelera\..*El servidor todavía conserva parte de la copia anterior/u,
+      ),
+    },
+  ]);
+});
+
 test('dos versiones de un texto se comparan línea a línea', async () => {
   const { host } = await montar({
     ficheros: { '/n.txt': 'a\nb\nc' },
@@ -2250,12 +2342,14 @@ test('avisa de lo que quedó en «Mi unidad» y, una sola vez, de lo que no se p
   const { host, pre, seccion } = await montar({
     ficheros: { '/a.txt': 'x' },
     antes: async (pre) => {
-      pre.session.repository.setAside = () => Promise.resolve(2);
+      pre.session.repository.setAside = () =>
+        Promise.resolve(['', 'acta.txt', 'b.txt', 'c.txt', 'd.txt']);
     },
   });
   const ilegible = 'Algo de tu Drive no se puede leer y no aparece aquí. Lo demás está bien.';
   await hasta(() => avisos().length === 1 && filas(host).length === 1, 'el aviso y la lista');
   expect(avisos()[0]!.textContent).toContain(ilegible);
+  expect(avisos()[0]!.textContent).toContain('acta.txt, b.txt, c.txt…');
   const movido = await avisosDe(
     () => pre.session.events.dispatchEvent(new Event('displaced')),
     () => true,
@@ -2272,4 +2366,47 @@ test('avisa de lo que quedó en «Mi unidad» y, una sola vez, de lo que no se p
   seccion('recent');
   await tick(400);
   expect(avisos()).toHaveLength(0);
+});
+
+/**
+ * ADR 0098: «Resumir con IA» también con un fichero de la bóveda. El servidor no puede
+ * abrirlo, así que va su texto, descifrado aquí, y solo cuando la persona lo pide después
+ * de leer que sale del cifrado. Ni su nombre ni su ruta viajan.
+ */
+test('resumir un texto de la bóveda avisa antes y manda solo su texto', async () => {
+  const pedidas: { url: string; cuerpo: string }[] = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (!url.endsWith('/api/ai')) return original(input, init);
+    pedidas.push({ url, cuerpo: String(init?.body) });
+    return Response.json({ text: 'La cena es el **martes**.' });
+  }) as typeof fetch;
+  try {
+    const { host } = await montar({
+      ficheros: { '/plan secreto.txt': 'Cenamos el martes.', '/foto.png': 'x' },
+    });
+    await hasta(() => filas(host).length === 2, 'las filas');
+    const menu = (nombre: string) =>
+      [...host.querySelectorAll<HTMLElement>('[data-index], [data-drive-item]')]
+        .find((f) => f.textContent?.includes(nombre))!
+        .querySelector<HTMLElement>('[aria-haspopup="menu"]')!;
+    menu('foto.png').click();
+    await hasta(() => boton(document, 'Descargar'), 'el menú de la foto');
+    expect(boton(document, 'Resumir con IA')).toBeUndefined();
+    menu('foto.png').click();
+    menu('plan secreto.txt').click();
+    await hasta(() => boton(document, 'Resumir con IA'), 'la acción');
+    boton(document, 'Resumir con IA')!.click();
+    await hasta(() => document.querySelector('[role=dialog] [data-ia-cifrada]'), 'el aviso');
+    await tick();
+    expect(pedidas).toEqual([]);
+    boton(document.querySelector('[role=dialog]')!, 'Resumir con IA')!.click();
+    await hasta(() => document.body.textContent?.includes('La cena es el'), 'el resumen');
+    expect(pedidas.map((p) => JSON.parse(p.cuerpo))).toEqual([
+      { texto: 'Cenamos el martes.', accion: 'resumir' },
+    ]);
+  } finally {
+    globalThis.fetch = original;
+  }
 });

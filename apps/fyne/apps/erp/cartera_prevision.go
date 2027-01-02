@@ -24,10 +24,14 @@ import (
 // que ninguno. La previsión reparte por el vencimiento y no adivina nada más —ni nóminas, ni
 // impuestos, ni quién paga tarde—, y también se dice.
 
-// verTramo enseña las facturas de cliente de un tramo de la antigüedad, las más antiguas
-// primero; pulsar una la abre.
+// verTramo enseña las facturas de un tramo de la antigüedad —las de cliente, o las de
+// proveedor si se miran los pagos—, las más antiguas primero; pulsar una la abre.
 func (p *Pantalla) verTramo(tramo string) {
-	m, hay := p.modeloVisible(api.ERPFacturaVenta)
+	modelo, quien := api.ERPFacturaVenta, "cliente"
+	if p.inicio.saldo() == SaldoPagos {
+		modelo, quien = api.ERPFacturaCompra, "proveedor"
+	}
+	m, hay := p.modeloVisible(modelo)
 	if p.svc == nil || p.lienzo == nil || !hay {
 		return
 	}
@@ -42,7 +46,7 @@ func (p *Pantalla) verTramo(tramo string) {
 			b := ui.NuevosBloquesEsqueleto()
 			return b.Con(b.BloqueFraccion(1, 8*tema.Rem))
 		}
-		return p.facturasDeTramo(v, *datos, tramo, ancho, func(r Registro) {
+		return p.facturasDeTramo(v, *datos, tramo, quien, ancho, func(r Registro) {
 			d.Cerrar()
 			p.abrirRegistro(m.Clave, r.ID)
 		})
@@ -63,7 +67,7 @@ func (p *Pantalla) verTramo(tramo string) {
 	})
 }
 
-func (p *Pantalla) facturasDeTramo(v tema.Variante, datos Todas, tramo string, ancho float32, abrir func(Registro)) fyne.CanvasObject {
+func (p *Pantalla) facturasDeTramo(v tema.Variante, datos Todas, tramo, quien string, ancho float32, abrir func(Registro)) fyne.CanvasObject {
 	hoy, l := HoyISO(ahora()), p.tr.Locale()
 	dia := func(r Registro) string { return DiaDePago(abiertaDe(r), hoy) }
 	suyas := slices.DeleteFunc(slices.Clone(datos.Registros), func(r Registro) bool { return TramoDe(abiertaDe(r), hoy) != tramo })
@@ -81,13 +85,13 @@ func (p *Pantalla) facturasDeTramo(v tema.Variante, datos Todas, tramo string, a
 	var total int64
 	for i, r := range suyas {
 		total += abiertaDe(r).Total
-		cliente, _ := r.Data["cliente"].(string)
+		contraparte, _ := r.Data[quien].(string)
 		cuando := diaLegible(l, dia(r))
 		if n := diasEntre(dia(r), hoy); n > 0 {
 			cuando = p.t("due.overdue", i18n.Vars{"n": n})
 		}
 		ref, importe := cmp.Or(r.Ref, NombreDe(r)), i18n.FormatCurrency(l, abiertaDe(r).Total)
-		nombre := datos.Etiquetas[cliente]
+		nombre := datos.Etiquetas[contraparte]
 		f := ui.NuevaFilaPulsable(ref+" "+nombre+" "+cuando+" "+importe, extremos(ancho, func(libre float32) fyne.CanvasObject {
 			return columna(0, parrafoEn(ref, tema.TextoXS, ui.Mono, "text", v, libre),
 				parrafoEn(cmp.Or(nombre, SinValor), tema.TextoSM, ui.Normal, "text", v, libre),

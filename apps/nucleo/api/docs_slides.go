@@ -286,19 +286,19 @@ func (s *Slides) Save(ctx context.Context, id string, base SlidesContent, actor 
 		Value   string    `json:"value"` // la cadena dentro de la cadena, como JSON.stringify
 		Lamport uint64    `json:"lamport"`
 	}
-	type lote struct {
-		Ops     []operacion `json:"ops"`
-		BaseSeq int64       `json:"base_seq,omitempty"`
-	}
 	// Sin el escapado de HTML de json.Marshal: cada «<» del texto de una caja serían seis
 	// bytes, y el cuerpo que acepta el servicio tiene tope (la web corta en 900 000).
 	var cuerpo bytes.Buffer
 	enc := json.NewEncoder(&cuerpo)
 	enc.SetEscapeHTML(false)
-	if err := enc.Encode(lote{
-		Ops:     []operacion{{Kind: "set", Dot: dot, Key: SlidesContentKey, Value: entero, Lamport: lamport}},
-		BaseSeq: base.Seq,
-	}); err != nil {
+	lote := map[string]any{
+		"ops": []operacion{{Kind: "set", Dot: dot, Key: SlidesContentKey, Value: entero, Lamport: lamport}},
+	}
+	if base.Seq > 0 {
+		lote["base_seq"] = base.Seq
+	}
+	ponerProteccion(ctx, lote)
+	if err := enc.Encode(lote); err != nil {
 		return SlidesContent{}, err
 	}
 	if cuerpo.Len() > slidesMaxCuerpo {

@@ -7,6 +7,7 @@ import (
 )
 
 func TestPrivateJournalRegistryUsesProductCatalogAndPreservesMailStages(t *testing.T) {
+	t.Parallel()
 	all := AllPrivateJournalNamespaces()
 	seen := map[string]bool{}
 	for _, namespace := range all {

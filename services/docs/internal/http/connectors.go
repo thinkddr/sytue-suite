@@ -35,10 +35,10 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"git.sytue.eu/sytue/one/platform/pkg/connectors"
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
 	"git.sytue.eu/sytue/one/platform/pkg/ssrfhttp"
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
-	"git.sytue.eu/sytue/one/services/docs/internal/connectors"
 	"git.sytue.eu/sytue/one/services/docs/internal/domain"
 )
 

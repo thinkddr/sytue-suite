@@ -79,6 +79,22 @@ func (a *App) Cerrar() {
 	a.cancelarVida()
 	a.epocaUI.Add(1)
 	a.PararImportador()
+	if a.P != nil {
+		if a.P.mes != nil {
+			a.P.mes.pararTransicion()
+		}
+		a.P.transCompacta.parar()
+		a.P.transDia.parar()
+		a.P.transHorario.parar()
+		a.P.transAgenda.parar()
+		a.P.transMini.parar()
+		a.P.mesCompactoActivo = nil
+		a.P.marcoDiaActivo = nil
+		a.P.cabHorarioAct = nil
+		a.P.cuerpoHorarioAc = nil
+		a.P.marcoAgendaActivo = nil
+		a.P.miniMesActivo = nil
+	}
 	for _, e := range a.P.peticiones {
 		e.Soltar()
 	}

@@ -27,6 +27,7 @@ import (
 // TestDefaultChannelsSeedAndAutoJoin: crear un team siembra «General» y «Aleatorio», y
 // cada miembro nuevo del team cae dentro de ambos —en la misma transacción del alta—.
 func TestDefaultChannelsSeedAndAutoJoin(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -76,6 +77,7 @@ func TestDefaultChannelsSeedAndAutoJoin(t *testing.T) {
 // primer acceso de un usuario a un tenant nuevo) también deja canales, y el segundo
 // usuario del tenant entra directo a ellos.
 func TestEnsureDefaultTeamMembershipSeedsChannels(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -107,6 +109,7 @@ func TestEnsureDefaultTeamMembershipSeedsChannels(t *testing.T) {
 // quien no está en el team no se puede añadir, el rol de admin de canal es alcanzable
 // y expulsar corta el acceso.
 func TestChannelMemberLifecyclePrivateChannel(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -215,6 +218,7 @@ func TestChannelMemberLifecyclePrivateChannel(t *testing.T) {
 // cualquiera puede salirse solo, y los DM no tienen roster gestionable (un admin del
 // team no puede colarse en una conversación ajena).
 func TestChannelMemberAuthzGates(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -270,6 +274,7 @@ func TestChannelMemberAuthzGates(t *testing.T) {
 // TestChannelMembersTenantIsolation: el roster de otro tenant no existe (RLS ⇒ 404),
 // ni siquiera conociendo el channelID.
 func TestChannelMembersTenantIsolation(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	acme, globex := tenantCtx("acme"), tenantCtx("globex")

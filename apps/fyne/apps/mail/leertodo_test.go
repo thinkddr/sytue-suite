@@ -147,7 +147,7 @@ func TestElBotonLeerTodoVaEnLaCabeceraYLaHaceCrecer(t *testing.T) {
 	if fin, busca := r.cabecera.Position().Y+r.cabecera.Size().Height, r.busqueda.Position().Y; busca < fin {
 		t.Errorf("el buscador empieza en %v y la cabecera acaba en %v: se pisan", busca, fin)
 	}
-	guardarCaptura(t, w.Canvas().Capture(), "mail-escritorio-marcar-todo-leido")
+	capturarCanvas(t, w, "mail-escritorio-marcar-todo-leido")
 
 	b.consulta = "factura"
 	b.ponerAcciones()
@@ -181,5 +181,5 @@ func TestVaciarCarpetaSePintaAlEntrarEnLaPapelera(t *testing.T) {
 	if !sePinta(r, r.vaciar) {
 		t.Error("«Vaciar carpeta» está en la cabecera pero no se pinta")
 	}
-	guardarCaptura(t, w.Canvas().Capture(), "mail-escritorio-papelera-vaciar")
+	capturarCanvas(t, w, "mail-escritorio-papelera-vaciar")
 }

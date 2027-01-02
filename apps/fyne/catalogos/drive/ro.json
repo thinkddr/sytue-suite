@@ -240,7 +240,7 @@
     "other": "Mutarea nu a putut fi finalizată; {count} de elemente fuseseră deja mutate."
   },
   "files.new": "Nou",
-  "files.new.bases": "Vizualizare Sytue Bases",
+  "files.new.bases": "Vizualizare Sytue Dashboards",
   "files.new.document": "Document",
   "files.new.folder": "Dosar",
   "files.new.presentation": "Prezentare",
@@ -859,6 +859,7 @@
   "trash.purgeBodyFolder": "Conținutul „{name}” și al tuturor elementelor din interior va fi eliminat de pe serverele Sytue, împreună cu istoricul versiunilor. Nu va mai putea fi recuperat, nici de aici, nici prin asistență. În schimb, eliberați spațiul pe care îl ocupa.",
   "trash.purgeDenied": "„{name}” nu poate fi șters",
   "trash.purgeFailed": "Ștergerea nu a reușit.",
+  "trash.purgeSourceRetained": "Serverul păstrează încă o parte din vechea copie (de exemplu, dacă este partajată sau s-a modificat după criptare).",
   "trash.purgeTitle": "Ștergeți definitiv?",
   "trash.purged": "„{name}” a fost șters definitiv.",
   "trash.restore": "Restaurați",

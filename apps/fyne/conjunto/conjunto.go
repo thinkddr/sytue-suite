@@ -30,6 +30,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
+	"git.sytue.eu/sytue/one/apps/fyne/sincuenta"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
@@ -61,6 +62,9 @@ type Seccion struct {
 	// el widget) y no carga nada: lo que cargue va en [Montada.Arrancar]. Con error, quien
 	// la ejecuta enseña el fallo del almacenamiento cifrado (`matrix.failed`) en su lugar.
 	Montar func(*Contexto) (*Montada, error)
+	// SinCuenta es la app entera para quien no usa cuenta de Sytue (`local/apps/<app>`,
+	// ADR 0116): crea su ventana y corre su bucle. No comparte nada con Montar.
+	SinCuenta func(fyne.App) error
 }
 
 // Contexto es lo que una sección recibe de quien la ejecuta. Lo construye [Solo] o el
@@ -236,4 +240,9 @@ type Config struct {
 	// barra superior (`BarraSuite`), sin carril a la izquierda ni barra de pestañas abajo,
 	// para dejar todo el área de la ventana al contenido (Sytue Mail con Contacts).
 	SelectorSuperior bool
+}
+
+// sinCuenta es la sección para quien no usa cuenta.
+func (s Seccion) sinCuenta() sincuenta.App {
+	return sincuenta.App{Producto: s.Producto, Marca: s.Marca, Ejecutar: s.SinCuenta}
 }

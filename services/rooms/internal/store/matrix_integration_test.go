@@ -57,6 +57,7 @@ func bindMatrix(ctx context.Context, t *testing.T, st *store.Store, ch uuid.UUID
 }
 
 func TestMatrixReferenceStoresNoPlaintextAndRetriesOnce(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -95,6 +96,7 @@ func TestMatrixReferenceStoresNoPlaintextAndRetriesOnce(t *testing.T) {
 }
 
 func TestMatrixRemoteRevocationFailureRollsBackMembership(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -129,6 +131,7 @@ func TestMatrixRemoteRevocationFailureRollsBackMembership(t *testing.T) {
 }
 
 func TestMatrixLifecycleRejectsStaleActivationAndRetainsDenial(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	st.SetMatrixGate(&matrixGate{})
@@ -176,6 +179,7 @@ func TestMatrixLifecycleRejectsStaleActivationAndRetainsDenial(t *testing.T) {
 }
 
 func TestMatrixMergeIntoSameTenantPreservesRevocationsAndSignins(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := tenantCtx("acme")
 	err := h.Pool.InTenantTx(ctx, func(tx pgx.Tx) error {
@@ -207,6 +211,7 @@ func TestMatrixMergeIntoSameTenantPreservesRevocationsAndSignins(t *testing.T) {
 }
 
 func TestDeleteChannelClosesBoundMatrixAndRollsBackRemoteFailure(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []domain.ChannelKind{domain.ChannelPublic, domain.ChannelPrivate} {
 		t.Run(string(kind), func(t *testing.T) {
 			h := pgtest.New(t, db.Migrations, db.MigrationsDir)

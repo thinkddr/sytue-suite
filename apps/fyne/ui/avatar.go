@@ -10,12 +10,12 @@ import (
 	"image/color"
 	"math"
 	"strings"
-	"unicode/utf8"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
+	"github.com/go-text/typesetting/segmenter"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
@@ -97,13 +97,7 @@ type Avatar struct {
 	// Cuadrado pinta el avatar como un cuadrado redondeado (squircle, radio 26 %, estilos
 	// modernized) con una sola inicial centrada cuando no hay Foto.
 	Cuadrado bool
-	// Redondo conserva el círculo incluso en Marco (p. ej. el avatar de cuenta en la barra).
-	Redondo bool
 }
-
-// formaCuadrada dice si la caja del avatar se pinta en squircle: siempre con Cuadrado, y
-// por defecto en Marco (estilos modernized) salvo que Redondo pida círculo explícito.
-func (a *Avatar) formaCuadrada() bool { return a.Cuadrado || (tema.EsMarco() && !a.Redondo) }
 
 // Proporciones del modo Logo y Cuadrado (paridad con Avatar.tsx).
 const (
@@ -139,15 +133,25 @@ func Iniciales(nombre string) string {
 	case 0:
 		return "?"
 	case 1:
-		r := []rune(partes[0])
-		if len(r) > 2 {
-			r = r[:2]
-		}
-		return strings.ToUpper(string(r))
+		return inicialesDe(partes[0], 2)
 	}
-	primera, _ := utf8.DecodeRuneInString(partes[0])
-	ultima, _ := utf8.DecodeRuneInString(partes[len(partes)-1])
-	return strings.ToUpper(string(primera) + string(ultima))
+	return inicialesDe(partes[0], 1) + inicialesDe(partes[len(partes)-1], 1)
+}
+
+// Las iniciales son grafemas. Una tilde combinante o un emoji compuesto
+// no consumen el espacio de la letra siguiente.
+func inicialesDe(texto string, n int) string {
+	var seg segmenter.Segmenter
+	seg.Init([]rune(texto))
+	it := seg.GraphemeIterator()
+	var iniciales strings.Builder
+	for range n {
+		if !it.Next() {
+			break
+		}
+		iniciales.WriteString(string(it.Grapheme().Text))
+	}
+	return strings.ToUpper(iniciales.String())
 }
 
 // InicialSola es el `singleInitial()` de Avatar.tsx: la primera letra o dígito en
@@ -157,13 +161,12 @@ func InicialSola(nombre string) string {
 	if limpio == "" {
 		return "?"
 	}
-	for _, r := range limpio {
+	for i, r := range limpio {
 		if (r >= '0' && r <= '9') || (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z') || r > 127 {
-			return strings.ToUpper(string(r))
+			return inicialesDe(limpio[i:], 1)
 		}
 	}
-	r, _ := utf8.DecodeRuneInString(limpio)
-	return strings.ToUpper(string(r))
+	return inicialesDe(limpio, 1)
 }
 
 // ColorAvatar es el `bgFor()` de Avatar.tsx: el mismo hash que los cursores y las marcas
@@ -383,7 +386,7 @@ func FormaPresencia(p Presencia, s float32) (pos fyne.Position, tam fyne.Size, r
 }
 
 func (r *avatarRenderer) Layout(t fyne.Size) {
-	cuadrado := r.a.formaCuadrada()
+	cuadrado := r.a.Cuadrado
 	p := pxAvatar[r.a.Talla]
 	if r.a.Cuadrado && t.Width > 0 && t.Height > 0 {
 		p = min(t.Width, t.Height)
@@ -412,33 +415,42 @@ func (r *avatarRenderer) Layout(t fyne.Size) {
 		r.foto.Move(fyne.NewPos(0, 0))
 		r.foto.Resize(fyne.NewSize(p, p))
 	}
-	escalaIni := float32(0.4)
-	if r.a.Cuadrado {
-		escalaIni = 0.44
+	if r.a.Foto == nil {
+		escalaIni := float32(0.4)
+		if r.a.Cuadrado {
+			escalaIni = 0.44
+		}
+		r.escalon = tema.Escalon{Tam: redondear(p * escalaIni), Linea: redondear(p * escalaIni)}
+		ancho := Medir(r.iniciales.Text, r.escalon, SemiNegrita).Width
+		if limite := p * 0.84; limite > 0 && ancho > limite {
+			r.escalon.Tam *= limite / ancho
+			r.escalon.Linea = r.escalon.Tam
+			ancho = Medir(r.iniciales.Text, r.escalon, SemiNegrita).Width
+		}
+		r.iniciales.TextSize = r.escalon.Tam
+		ColocarTexto(r.iniciales, r.escalon, (p-ancho)/2, (p-r.escalon.Linea)/2)
 	}
-	r.escalon = tema.Escalon{Tam: redondear(p * escalaIni), Linea: redondear(p * escalaIni)}
-	r.iniciales.TextSize = r.escalon.Tam
-	ancho := Medir(r.iniciales.Text, r.escalon, SemiNegrita).Width
-	ColocarTexto(r.iniciales, r.escalon, (p-ancho)/2, (p-r.escalon.Linea)/2)
-	// `dot = Math.max(10, Math.round(px * 0.34))`, anclado a `-right-0.5 -bottom-0.5`,
-	// que son 1,75 px FUERA de la caja por cada lado. El `border-2` va DENTRO de esos
-	// `dot` (el `box-sizing: border-box` de la base de Tailwind): el aro mide `dot` y el
-	// disco de color, `dot − 4`. Aquí se pintaba el disco a `dot` y el aro 4 más ancho.
-	d := max(10, redondear(p*0.34))
-	const fuera = 0.5 * 0.25 * tema.Rem
-	x, y := p-d+fuera, p-d+fuera
-	const borde = 2
-	r.aro.Resize(fyne.NewSize(d, d))
-	r.aro.CornerRadius = d / 2
-	r.aro.Move(fyne.NewPos(x, y))
-	s := d - 2*borde
-	r.punto.Resize(fyne.NewSize(s, s))
-	r.punto.CornerRadius = s / 2
-	r.punto.Move(fyne.NewPos(x+borde, y+borde))
-	if pos, tam, radio, ok := FormaPresencia(r.a.Presencia, s); ok {
-		r.forma.Move(fyne.NewPos(x+borde+pos.X, y+borde+pos.Y))
-		r.forma.Resize(tam)
-		r.forma.CornerRadius = radio
+	if r.a.Presencia != SinPresencia {
+		// `dot = Math.max(10, Math.round(px * 0.34))`, anclado a `-right-0.5 -bottom-0.5`,
+		// que son 1,75 px FUERA de la caja por cada lado. El `border-2` va DENTRO de esos
+		// `dot` (el `box-sizing: border-box` de la base de Tailwind): el aro mide `dot` y el
+		// disco de color, `dot − 4`. Aquí se pintaba el disco a `dot` y el aro 4 más ancho.
+		d := max(10, redondear(p*0.34))
+		const fuera = 0.5 * 0.25 * tema.Rem
+		x, y := p-d+fuera, p-d+fuera
+		const borde = 2
+		r.aro.Resize(fyne.NewSize(d, d))
+		r.aro.CornerRadius = d / 2
+		r.aro.Move(fyne.NewPos(x, y))
+		s := d - 2*borde
+		r.punto.Resize(fyne.NewSize(s, s))
+		r.punto.CornerRadius = s / 2
+		r.punto.Move(fyne.NewPos(x+borde, y+borde))
+		if pos, tam, radio, ok := FormaPresencia(r.a.Presencia, s); ok {
+			r.forma.Move(fyne.NewPos(x+borde+pos.X, y+borde+pos.Y))
+			r.forma.Resize(tam)
+			r.forma.CornerRadius = radio
+		}
 	}
 }
 
@@ -456,17 +468,21 @@ func (r *avatarRenderer) Layout(t fyne.Size) {
 // desaparecer es `Show`/`Hide`, no rehacer el renderer.
 func (r *avatarRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	cuadrado := r.a.formaCuadrada()
+	cuadrado := r.a.Cuadrado
 	r.circulo.FillColor = ColorAvatar(r.a.Nombre, v)
-	if r.a.Cuadrado {
-		r.iniciales.Text = InicialSola(r.a.Nombre)
-	} else {
-		r.iniciales.Text = Iniciales(r.a.Nombre)
+	if r.a.Foto == nil {
+		if r.a.Cuadrado {
+			r.iniciales.Text = InicialSola(r.a.Nombre)
+		} else {
+			r.iniciales.Text = Iniciales(r.a.Nombre)
+		}
+		r.iniciales.Color = tema.Color("neutral-0", v)
 	}
-	r.iniciales.Color = tema.Color("neutral-0", v)
-	r.punto.FillColor = colorPresencia(r.a.Presencia, v)
-	r.aro.FillColor = tema.Color("surface", v)
-	r.forma.FillColor = tema.Color("surface", v)
+	if r.a.Presencia != SinPresencia {
+		r.punto.FillColor = colorPresencia(r.a.Presencia, v)
+		r.aro.FillColor = tema.Color("surface", v)
+		r.forma.FillColor = tema.Color("surface", v)
+	}
 	r.verPunto(r.a.Presencia)
 	r.losa.StrokeColor = tema.Color("border", v)
 	if r.a.Foto != r.fuente || r.a.Logo != r.logo || cuadrado != r.cuadrado {
@@ -491,10 +507,13 @@ func (r *avatarRenderer) Refresh() {
 	ver(r.losa, conLogo)
 	ver(r.circulo, !conLogo)
 	ver(r.iniciales, r.a.Foto == nil)
-	for _, o := range r.objetos {
-		o.Refresh()
-	}
 	r.Layout(r.a.Size())
+	for _, o := range r.objetos {
+		if o.Visible() {
+			o.Refresh()
+		}
+	}
+	canvas.Refresh(r.a)
 }
 
 // LogoEnLosa es el logo de una entidad suelto, a la medida que le den: la losa blanca

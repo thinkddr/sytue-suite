@@ -174,10 +174,10 @@ func TestLosDialogosSePintan(t *testing.T) {
 			p.tr.T("note.info", nil), "Presupuesto", p.tr.T("noteInfo.words", nil),
 			p.tr.T("noteInfo.reading", nil), p.tr.T("noteInfo.notebook", nil), "Mudanza",
 		}},
-		{"clave-abrir", func() { p.dialogoClave(false, nil, func(string) error { return nil }) }, []string{
+		{"clave-abrir", func() { p.dialogoClave(false, claveBuena) }, []string{
 			p.tr.T("crypto.unlock", nil), p.tr.T("crypto.unlockHint", nil), p.tr.T("crypto.passphrase", nil),
 		}},
-		{"clave-crear", func() { p.dialogoClave(true, nil, func(string) error { return nil }) }, []string{
+		{"clave-crear", func() { p.dialogoClave(true, claveBuena) }, []string{
 			p.tr.T("crypto.title", nil), p.tr.T("crypto.passphraseRepeat", nil), p.tr.T("crypto.enable", nil),
 		}},
 		{"importar", func() {
@@ -375,6 +375,9 @@ func TestNotaNoTextoResuelveEntidadesSinPintarMarcadoCrudo(t *testing.T) {
 		}
 	}
 }
+
+// claveBuena da por buena cualquier contraseña.
+func claveBuena(string) (func(bool), error) { return func(bool) {}, nil }
 
 func recorrerInterno(o fyne.CanvasObject, f func(fyne.CanvasObject)) {
 	if o == nil {

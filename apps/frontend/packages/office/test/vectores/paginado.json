@@ -1,0 +1,1125 @@
+{
+  "hueco": 20,
+  "hoja": {
+    "alto": 120,
+    "arriba": 10,
+    "abajo": 10
+  },
+  "casos": [
+    {
+      "nombre": "lo que cabe no se corta",
+      "tramos": [
+        {
+          "y": 10,
+          "n": 10
+        }
+      ],
+      "cortes": [],
+      "paginas": [
+        {
+          "y": 0,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 1,
+          "arriba": 10,
+          "abajo": 10,
+          "primera": true
+        }
+      ]
+    },
+    {
+      "nombre": "un párrafo se parte por donde deja de caber",
+      "tramos": [
+        {
+          "y": 10,
+          "n": 14
+        }
+      ],
+      "cortes": [["0", 10, 40, 1]],
+      "paginas": [
+        {
+          "y": 0,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 1,
+          "arriba": 10,
+          "abajo": 10,
+          "primera": true
+        },
+        {
+          "y": 140,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 2,
+          "arriba": 10,
+          "abajo": 10
+        }
+      ]
+    },
+    {
+      "nombre": "sin un renglón suelto en cabeza",
+      "tramos": [
+        {
+          "y": 10,
+          "n": 11
+        }
+      ],
+      "cortes": [["0", 9, 50, 1]],
+      "paginas": [
+        {
+          "y": 0,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 1,
+          "arriba": 10,
+          "abajo": 10,
+          "primera": true
+        },
+        {
+          "y": 140,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 2,
+          "arriba": 10,
+          "abajo": 10
+        }
+      ]
+    },
+    {
+      "nombre": "sin un renglón suelto al pie",
+      "tramos": [
+        {
+          "y": 10,
+          "n": 9
+        },
+        {
+          "y": 100,
+          "n": 4
+        }
+      ],
+      "cortes": [["1", 0, 50, 1]],
+      "paginas": [
+        {
+          "y": 0,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 1,
+          "arriba": 10,
+          "abajo": 10,
+          "primera": true
+        },
+        {
+          "y": 140,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 2,
+          "arriba": 10,
+          "abajo": 10
+        }
+      ]
+    },
+    {
+      "nombre": "un párrafo de tres páginas",
+      "tramos": [
+        {
+          "y": 10,
+          "n": 25
+        }
+      ],
+      "cortes": [
+        ["0", 10, 40, 1],
+        ["0", 20, 40, 2]
+      ],
+      "paginas": [
+        {
+          "y": 0,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 1,
+          "arriba": 10,
+          "abajo": 10,
+          "primera": true
+        },
+        {
+          "y": 140,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 2,
+          "arriba": 10,
+          "abajo": 10
+        },
+        {
+          "y": 280,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 3,
+          "arriba": 10,
+          "abajo": 10
+        }
+      ]
+    },
+    {
+      "nombre": "un título va con lo que titula",
+      "tramos": [
+        {
+          "y": 10,
+          "n": 8
+        },
+        {
+          "y": 90,
+          "n": 1,
+          "unido": true
+        },
+        {
+          "y": 100,
+          "n": 3
+        }
+      ],
+      "cortes": [["1", 0, 60, 1]],
+      "paginas": [
+        {
+          "y": 0,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 1,
+          "arriba": 10,
+          "abajo": 10,
+          "primera": true
+        },
+        {
+          "y": 140,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 2,
+          "arriba": 10,
+          "abajo": 10
+        }
+      ]
+    },
+    {
+      "nombre": "dos títulos seguidos van juntos",
+      "tramos": [
+        {
+          "y": 10,
+          "n": 8
+        },
+        {
+          "y": 90,
+          "n": 1,
+          "unido": true
+        },
+        {
+          "y": 100,
+          "n": 1,
+          "unido": true
+        },
+        {
+          "y": 110,
+          "n": 3
+        }
+      ],
+      "cortes": [["1", 0, 60, 1]],
+      "paginas": [
+        {
+          "y": 0,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 1,
+          "arriba": 10,
+          "abajo": 10,
+          "primera": true
+        },
+        {
+          "y": 140,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 2,
+          "arriba": 10,
+          "abajo": 10
+        }
+      ]
+    },
+    {
+      "nombre": "un salto empieza página",
+      "tramos": [
+        {
+          "y": 10,
+          "n": 1
+        },
+        {
+          "y": 20,
+          "n": 1,
+          "salto": "pagina"
+        }
+      ],
+      "cortes": [["1", 0, 130, 1]],
+      "paginas": [
+        {
+          "y": 0,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 1,
+          "arriba": 10,
+          "abajo": 10,
+          "primera": true
+        },
+        {
+          "y": 140,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 2,
+          "arriba": 10,
+          "abajo": 10
+        }
+      ]
+    },
+    {
+      "nombre": "un salto a la impar se salta la par, que queda en blanco",
+      "tramos": [
+        {
+          "y": 10,
+          "n": 1
+        },
+        {
+          "y": 20,
+          "n": 1,
+          "salto": "impar"
+        }
+      ],
+      "cortes": [["1", 0, 270, 2]],
+      "paginas": [
+        {
+          "y": 0,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 1,
+          "arriba": 10,
+          "abajo": 10,
+          "primera": true
+        },
+        {
+          "y": 140,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 2,
+          "arriba": 10,
+          "abajo": 10,
+          "blanca": true
+        },
+        {
+          "y": 280,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 3,
+          "arriba": 10,
+          "abajo": 10
+        }
+      ]
+    },
+    {
+      "nombre": "un salto a la par, desde una impar, no se salta ninguna",
+      "tramos": [
+        {
+          "y": 10,
+          "n": 1
+        },
+        {
+          "y": 20,
+          "n": 1,
+          "salto": "par"
+        }
+      ],
+      "cortes": [["1", 0, 130, 1]],
+      "paginas": [
+        {
+          "y": 0,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 1,
+          "arriba": 10,
+          "abajo": 10,
+          "primera": true
+        },
+        {
+          "y": 140,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 2,
+          "arriba": 10,
+          "abajo": 10
+        }
+      ]
+    },
+    {
+      "nombre": "un salto al principio no deja una página vacía",
+      "tramos": [
+        {
+          "y": 10,
+          "n": 1,
+          "salto": "pagina"
+        },
+        {
+          "y": 20,
+          "n": 1
+        }
+      ],
+      "cortes": [],
+      "paginas": [
+        {
+          "y": 0,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 1,
+          "arriba": 10,
+          "abajo": 10,
+          "primera": true
+        }
+      ]
+    },
+    {
+      "nombre": "las notas al pie van en la página de su llamada y le quitan sitio",
+      "notas": [13],
+      "tramos": [
+        {
+          "y": 10,
+          "n": 7,
+          "notas": [0]
+        },
+        {
+          "y": 80,
+          "n": 3
+        }
+      ],
+      "cortes": [["1", 0, 70, 1]],
+      "paginas": [
+        {
+          "y": 0,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 1,
+          "arriba": 10,
+          "abajo": 10,
+          "primera": true,
+          "notas": [0],
+          "yNotas": 97
+        },
+        {
+          "y": 140,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 2,
+          "arriba": 10,
+          "abajo": 10
+        }
+      ]
+    },
+    {
+      "nombre": "la nota de un renglón que cambia de página se va con él",
+      "notas": [20],
+      "tramos": [
+        {
+          "y": 10,
+          "n": 14,
+          "notasDe": {
+            "11": [0]
+          },
+          "notas": [0]
+        }
+      ],
+      "cortes": [["0", 10, 40, 1]],
+      "paginas": [
+        {
+          "y": 0,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 1,
+          "arriba": 10,
+          "abajo": 10,
+          "primera": true
+        },
+        {
+          "y": 140,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 2,
+          "arriba": 10,
+          "abajo": 10,
+          "notas": [0],
+          "yNotas": 230
+        }
+      ]
+    },
+    {
+      "nombre": "una fila cambia de página entera",
+      "tramos": [
+        {
+          "y": 10,
+          "n": 6
+        },
+        {
+          "y": 70,
+          "y2": 130,
+          "celdas": [
+            [
+              {
+                "y": 70,
+                "n": 6
+              }
+            ],
+            [
+              {
+                "y": 70,
+                "n": 1
+              }
+            ]
+          ]
+        }
+      ],
+      "cortes": [["1", 0, 80, 1]],
+      "paginas": [
+        {
+          "y": 0,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 1,
+          "arriba": 10,
+          "abajo": 10,
+          "primera": true
+        },
+        {
+          "y": 140,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 2,
+          "arriba": 10,
+          "abajo": 10
+        }
+      ]
+    },
+    {
+      "nombre": "una fila que no cabe en ninguna se parte por celdas",
+      "tramos": [
+        {
+          "y": 10,
+          "y2": 160,
+          "celdas": [
+            [
+              {
+                "y": 10,
+                "n": 15
+              }
+            ],
+            [
+              {
+                "y": 10,
+                "n": 1
+              }
+            ]
+          ]
+        },
+        {
+          "y": 160,
+          "n": 2
+        }
+      ],
+      "cortes": [["0.0.0", 10, 40, 1]],
+      "paginas": [
+        {
+          "y": 0,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 1,
+          "arriba": 10,
+          "abajo": 10,
+          "primera": true
+        },
+        {
+          "y": 140,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 2,
+          "arriba": 10,
+          "abajo": 10
+        }
+      ],
+      "filas": [["0", 40]]
+    },
+    {
+      "nombre": "la fila que empieza página deja sitio a la de título repetida",
+      "tramos": [
+        {
+          "y": 10,
+          "n": 9
+        },
+        {
+          "y": 100,
+          "y2": 130,
+          "cabecera": 15,
+          "celdas": [
+            [
+              {
+                "y": 100,
+                "n": 3
+              }
+            ]
+          ]
+        }
+      ],
+      "cortes": [["1", 0, 65, 1]],
+      "paginas": [
+        {
+          "y": 0,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 1,
+          "arriba": 10,
+          "abajo": 10,
+          "primera": true
+        },
+        {
+          "y": 140,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 2,
+          "arriba": 10,
+          "abajo": 10
+        }
+      ]
+    },
+    {
+      "nombre": "lo que no se parte ni cabe alarga su hoja",
+      "tramos": [
+        {
+          "y": 10,
+          "y2": 210
+        },
+        {
+          "y": 210,
+          "n": 1
+        }
+      ],
+      "cortes": [["1", 0, 40, 1]],
+      "paginas": [
+        {
+          "y": 0,
+          "alto": 220,
+          "hoja": 0,
+          "numero": 1,
+          "arriba": 10,
+          "abajo": 10,
+          "primera": true
+        },
+        {
+          "y": 240,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 2,
+          "arriba": 10,
+          "abajo": 10
+        }
+      ]
+    },
+    {
+      "nombre": "cada sección con su papel",
+      "hojas": [
+        {
+          "alto": 120,
+          "arriba": 10,
+          "abajo": 10
+        },
+        {
+          "alto": 80,
+          "arriba": 10,
+          "abajo": 10
+        },
+        {
+          "alto": 120,
+          "arriba": 10,
+          "abajo": 10
+        }
+      ],
+      "tramos": [
+        {
+          "y": 10,
+          "n": 3
+        },
+        {
+          "y": 40,
+          "n": 8,
+          "salto": "pagina",
+          "hoja": 1
+        },
+        {
+          "y": 120,
+          "n": 1,
+          "salto": "pagina",
+          "hoja": 2
+        }
+      ],
+      "cortes": [
+        ["1", 0, 110, 1],
+        ["1", 6, 40, 2],
+        ["2", 0, 80, 3]
+      ],
+      "paginas": [
+        {
+          "y": 0,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 1,
+          "arriba": 10,
+          "abajo": 10,
+          "primera": true
+        },
+        {
+          "y": 140,
+          "alto": 80,
+          "hoja": 1,
+          "numero": 2,
+          "arriba": 10,
+          "abajo": 10,
+          "primera": true
+        },
+        {
+          "y": 240,
+          "alto": 80,
+          "hoja": 1,
+          "numero": 3,
+          "arriba": 10,
+          "abajo": 10
+        },
+        {
+          "y": 340,
+          "alto": 120,
+          "hoja": 2,
+          "numero": 4,
+          "arriba": 10,
+          "abajo": 10,
+          "primera": true
+        }
+      ]
+    },
+    {
+      "nombre": "la numeración vuelve a empezar donde diga la sección",
+      "hojas": [
+        {
+          "alto": 120,
+          "arriba": 10,
+          "abajo": 10
+        },
+        {
+          "alto": 120,
+          "arriba": 10,
+          "abajo": 10,
+          "desde": 1
+        }
+      ],
+      "tramos": [
+        {
+          "y": 10,
+          "n": 12
+        },
+        {
+          "y": 130,
+          "n": 1,
+          "salto": "pagina",
+          "hoja": 1
+        }
+      ],
+      "cortes": [
+        ["0", 10, 40, 1],
+        ["1", 0, 120, 2]
+      ],
+      "paginas": [
+        {
+          "y": 0,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 1,
+          "arriba": 10,
+          "abajo": 10,
+          "primera": true
+        },
+        {
+          "y": 140,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 2,
+          "arriba": 10,
+          "abajo": 10
+        },
+        {
+          "y": 280,
+          "alto": 120,
+          "hoja": 1,
+          "numero": 1,
+          "arriba": 10,
+          "abajo": 10,
+          "primera": true
+        }
+      ]
+    },
+    {
+      "nombre": "una sección impar que vuelve a contar mira la cara de la hoja",
+      "hojas": [
+        {
+          "alto": 120,
+          "arriba": 10,
+          "abajo": 10
+        },
+        {
+          "alto": 120,
+          "arriba": 10,
+          "abajo": 10,
+          "desde": 1
+        }
+      ],
+      "tramos": [
+        {
+          "y": 10,
+          "n": 1
+        },
+        {
+          "y": 20,
+          "n": 1,
+          "salto": "impar",
+          "hoja": 1
+        }
+      ],
+      "cortes": [["1", 0, 270, 2]],
+      "paginas": [
+        {
+          "y": 0,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 1,
+          "arriba": 10,
+          "abajo": 10,
+          "primera": true
+        },
+        {
+          "y": 140,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 2,
+          "arriba": 10,
+          "abajo": 10,
+          "blanca": true
+        },
+        {
+          "y": 280,
+          "alto": 120,
+          "hoja": 1,
+          "numero": 1,
+          "arriba": 10,
+          "abajo": 10,
+          "primera": true
+        }
+      ]
+    },
+    {
+      "nombre": "la página en blanco es de la sección que acaba",
+      "hojas": [
+        {
+          "alto": 120,
+          "arriba": 10,
+          "abajo": 10
+        },
+        {
+          "alto": 80,
+          "arriba": 10,
+          "abajo": 10
+        }
+      ],
+      "tramos": [
+        {
+          "y": 10,
+          "n": 1
+        },
+        {
+          "y": 20,
+          "n": 1,
+          "salto": "impar",
+          "hoja": 1
+        }
+      ],
+      "cortes": [["1", 0, 270, 2]],
+      "paginas": [
+        {
+          "y": 0,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 1,
+          "arriba": 10,
+          "abajo": 10,
+          "primera": true
+        },
+        {
+          "y": 140,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 2,
+          "arriba": 10,
+          "abajo": 10,
+          "blanca": true
+        },
+        {
+          "y": 280,
+          "alto": 80,
+          "hoja": 1,
+          "numero": 3,
+          "arriba": 10,
+          "abajo": 10,
+          "primera": true
+        }
+      ]
+    },
+    {
+      "nombre": "un documento que empieza en una sección par",
+      "hojas": [
+        {
+          "alto": 120,
+          "arriba": 10,
+          "abajo": 10
+        },
+        {
+          "alto": 80,
+          "arriba": 10,
+          "abajo": 10,
+          "primera": {
+            "arriba": 20,
+            "abajo": 10
+          }
+        }
+      ],
+      "tramos": [
+        {
+          "y": 10,
+          "n": 1,
+          "salto": "par",
+          "hoja": 1
+        }
+      ],
+      "cortes": [["0", 0, 110, 1]],
+      "paginas": [
+        {
+          "y": 0,
+          "alto": 80,
+          "hoja": 1,
+          "numero": 1,
+          "arriba": 20,
+          "abajo": 10,
+          "primera": true,
+          "blanca": true
+        },
+        {
+          "y": 100,
+          "alto": 80,
+          "hoja": 1,
+          "numero": 2,
+          "arriba": 20,
+          "abajo": 10,
+          "primera": true
+        }
+      ]
+    },
+    {
+      "nombre": "la primera página y las pares con sus márgenes",
+      "hojas": [
+        {
+          "alto": 120,
+          "arriba": 10,
+          "abajo": 10,
+          "primera": {
+            "arriba": 40,
+            "abajo": 10
+          },
+          "par": {
+            "arriba": 20,
+            "abajo": 20
+          }
+        }
+      ],
+      "tramos": [
+        {
+          "y": 40,
+          "n": 25
+        }
+      ],
+      "cortes": [
+        ["0", 7, 50, 1],
+        ["0", 15, 50, 2]
+      ],
+      "paginas": [
+        {
+          "y": 0,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 1,
+          "arriba": 40,
+          "abajo": 10,
+          "primera": true
+        },
+        {
+          "y": 140,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 2,
+          "arriba": 20,
+          "abajo": 20
+        },
+        {
+          "y": 280,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 3,
+          "arriba": 10,
+          "abajo": 10
+        }
+      ]
+    },
+    {
+      "nombre": "una sección cuyo número empieza en par usa los márgenes de las pares",
+      "hojas": [
+        {
+          "alto": 120,
+          "arriba": 10,
+          "abajo": 10,
+          "desde": 2,
+          "par": {
+            "arriba": 30,
+            "abajo": 10
+          }
+        }
+      ],
+      "tramos": [
+        {
+          "y": 30,
+          "n": 12
+        }
+      ],
+      "cortes": [["0", 8, 40, 1]],
+      "paginas": [
+        {
+          "y": 0,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 2,
+          "arriba": 30,
+          "abajo": 10,
+          "primera": true
+        },
+        {
+          "y": 140,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 3,
+          "arriba": 10,
+          "abajo": 10
+        }
+      ]
+    },
+    {
+      "nombre": "un párrafo que no se separa del siguiente se va con él",
+      "tramos": [
+        {
+          "y": 10,
+          "n": 7
+        },
+        {
+          "y": 80,
+          "n": 2,
+          "unido": true
+        },
+        {
+          "y": 100,
+          "n": 3
+        }
+      ],
+      "cortes": [["1", 0, 70, 1]],
+      "paginas": [
+        {
+          "y": 0,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 1,
+          "arriba": 10,
+          "abajo": 10,
+          "primera": true
+        },
+        {
+          "y": 140,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 2,
+          "arriba": 10,
+          "abajo": 10
+        }
+      ]
+    },
+    {
+      "nombre": "con las líneas sueltas, un renglón solo en cabeza",
+      "tramos": [
+        {
+          "y": 10,
+          "n": 11,
+          "sueltas": true
+        }
+      ],
+      "cortes": [["0", 10, 40, 1]],
+      "paginas": [
+        {
+          "y": 0,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 1,
+          "arriba": 10,
+          "abajo": 10,
+          "primera": true
+        },
+        {
+          "y": 140,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 2,
+          "arriba": 10,
+          "abajo": 10
+        }
+      ]
+    },
+    {
+      "nombre": "con las líneas sueltas, un renglón solo al pie",
+      "tramos": [
+        {
+          "y": 10,
+          "n": 9
+        },
+        {
+          "y": 100,
+          "n": 4,
+          "sueltas": true
+        }
+      ],
+      "cortes": [["1", 1, 40, 1]],
+      "paginas": [
+        {
+          "y": 0,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 1,
+          "arriba": 10,
+          "abajo": 10,
+          "primera": true
+        },
+        {
+          "y": 140,
+          "alto": 120,
+          "hoja": 0,
+          "numero": 2,
+          "arriba": 10,
+          "abajo": 10
+        }
+      ]
+    }
+  ]
+}

@@ -318,13 +318,17 @@ export class DocsClient {
    * Materializa el documento al formato pedido y registra el blob en S3 (paso 1
    * del export). Formatos que el backend serializa: 'pdf' | 'html' | 'markdown' |
    * 'odf' | 'ooxml'. El PDF sale accesible (etiquetado, PDF/UA-1) salvo con
-   * `accessible = false`, que pide el PDF simple de siempre.
+   * `accessible = false`, que pide el PDF simple de siempre. `utcOffset` son los minutos que
+   * quien lo pide va por delante de UTC: la hora del encabezado de una hoja es la suya. `parte`
+   * pide solo un rango de una hoja, reparte las diapositivas en las páginas o saca también las ocultas; solo en PDF.
    */
   async createExport(
     id: string,
     format: string,
     template = false,
     accessible = true,
+    utcOffset?: number,
+    parte: { selection?: { sheet: number; range: string }; layout?: string; hidden?: boolean } = {},
   ): Promise<ExportBlob> {
     const r = await this.http.postJson<{ export: RawBlob }>(
       `/documents/${encodeURIComponent(id)}/exports`,
@@ -332,7 +336,9 @@ export class DocsClient {
         format,
         ...(template ? { template: true } : {}),
         ...(accessible ? {} : { accessible: false }),
+        ...parte,
       },
+      utcOffset === undefined ? {} : { query: { utc_offset: utcOffset } },
     );
     return toBlob(r.export);
   }

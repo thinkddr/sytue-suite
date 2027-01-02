@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { docsT } from '../i18n';
 import type { Contenido, Pagina } from './api';
 import { rectEnPDF, type Caja } from './comentarios';
-import { useDePagina, type DePagina, type Elegidos } from './dePagina';
+import { useDePagina, type DePagina, type Elegidos, type RefEnPagina } from './dePagina';
 import type { FuentePdf } from './fuente';
 
 export type Alinear = 'izquierda' | 'centro' | 'derecha' | 'justificado';
@@ -68,9 +68,10 @@ export interface TextoDePagina extends DePagina, Letra {
   lista?: string;
   /**
    * Los enlazados son un solo texto, que sigue de uno en otro: `cadena` es el `id` del
-   * primero, y `lugar`, cuál es este, desde 1.
+   * primero, `pagina_cadena` su página si está en otra, y `lugar`, cuál es este, desde 1.
    */
   cadena?: string;
+  pagina_cadena?: number;
   lugar?: number;
 }
 
@@ -132,15 +133,63 @@ export interface Borrador {
   punto?: { x: number; y: number } | undefined;
 }
 
+/** Referencias elegidas en orden, sea en una sola página o en varias. */
+export function refsDe(e: Elegidos | null): readonly RefEnPagina[] {
+  if (!e) return [];
+  if (e.enPaginas) return e.enPaginas;
+  return e.ids.map((id) => ({ pagina: e.pagina, id }));
+}
+
+/** Los `id` elegidos en una página concreta. */
+export function idsEnPagina(e: Elegidos | null, pagina: number): readonly string[] {
+  if (!e) return [];
+  if (e.enPaginas) return e.enPaginas.filter((r) => r.pagina === pagina).map((r) => r.id);
+  return e.pagina === pagina ? e.ids : [];
+}
+
+/** Si la selección actual abarca bloques de más de una página. */
+export function enVariasPaginas(e: Elegidos | null): boolean {
+  if (!e?.enPaginas || e.enPaginas.length < 2) return false;
+  const primera = e.enPaginas[0]!.pagina;
+  return e.enPaginas.some((r) => r.pagina !== primera);
+}
+
+/** Construye `Elegidos` desde una lista ordenada de referencias (sin `enPaginas` si van en una). */
+export function elegidosDe(refs: readonly RefEnPagina[]): Elegidos | null {
+  const vistas = new Set<string>();
+  const unicas: RefEnPagina[] = [];
+  for (const r of refs) {
+    const k = `${r.pagina}:${r.id}`;
+    if (vistas.has(k)) continue;
+    vistas.add(k);
+    unicas.push(r);
+  }
+  if (unicas.length === 0) return null;
+  const primera = unicas[0]!.pagina;
+  if (unicas.every((r) => r.pagina === primera)) {
+    return { pagina: primera, ids: unicas.map((r) => r.id) };
+  }
+  const ultima = unicas.at(-1)!.pagina;
+  return {
+    pagina: ultima,
+    ids: unicas.filter((r) => r.pagina === ultima).map((r) => r.id),
+    enPaginas: unicas,
+  };
+}
+
 export interface Textos {
   /** Los de una página; sin definir, aún no se saben. */
   de: (pagina: number) => readonly TextoDePagina[] | undefined;
+  /** Todos los textos cargados de todas las páginas. */
+  todos?: () => readonly TextoDePagina[];
   /** Los que se ven son los del documento de antes de guardar: no se tocan todavía. */
   viejos: boolean;
   elegidos: Elegidos | null;
   elegir: (e: Elegidos | null) => void;
   /** Cambia los elegidos o, escribiendo, el que está abierto; con `parte`, solo esos caracteres. */
   cambiar: (cambio: CambioDeTexto, parte?: readonly [number, number]) => Promise<boolean>;
+  /** Mueve cada bloque elegido en la página a su destino (alinear / repartir). */
+  acomodar?: (movimientos: readonly { id: string; mover: [number, number] }[]) => Promise<boolean>;
   /** Deja de escribir y parte ese texto por ahí. */
   partir: (en: number) => Promise<boolean>;
   borrador: Borrador | null;
@@ -403,7 +452,7 @@ export function useTextos(p: {
     [fuente, clave],
   );
   const onNoLeido = useCallback(() => onError(t('pdf.edit.failed')), [onError, t]);
-  const { de, alDia, viejos, elegidos, elegir, guardar } = useDePagina<TextoDePagina>({
+  const { de, todas, alDia, viejos, elegidos, elegir, guardar } = useDePagina<TextoDePagina>({
     activa,
     contenido,
     paginaActual,
@@ -573,10 +622,55 @@ export function useTextos(p: {
     };
 
     const cambiarEstos = async (estos: Elegidos, cambio: CambioDeTexto): Promise<boolean> => {
+      if (enVariasPaginas(estos)) {
+        const refs = refsDe(estos);
+        if (cambio.hacer === 'enlazar') {
+          const antes = alDia(estos.pagina);
+          if (!antes) return false;
+          const primero = refs[0]!;
+          const bien = await vivo.current.guardar(
+            {
+              op: 'editar-bloque',
+              datos: {
+                pagina: primero.pagina,
+                paginas: refs.map((r) => r.pagina),
+                ids: refs.map((r) => r.id),
+                ...cambio,
+              },
+            },
+            t('pdf.saved.annotated'),
+            estos.pagina,
+            (ahora) => reencontrar(antes, estos.ids, ahora),
+          );
+          return bien !== null;
+        }
+        // Resto de cambios (soltar, quitar, trazar, estilo): página a página en el orden elegido.
+        const porPagina = new Map<number, string[]>();
+        for (const r of refs) {
+          const lista = porPagina.get(r.pagina) ?? [];
+          lista.push(r.id);
+          porPagina.set(r.pagina, lista);
+        }
+        for (const [pagina, ids] of porPagina) {
+          const antes = alDia(pagina);
+          if (!antes) return false;
+          const bien = await vivo.current.guardar(
+            { op: 'editar-bloque', datos: { pagina, ids, ...cambio } },
+            t('pdf.saved.annotated'),
+            pagina,
+            (ahora) => {
+              if (cambio.quitar || cambio.hacer === 'trazar') return [];
+              return reencontrar(antes, ids, ahora, cambio.mover);
+            },
+          );
+          if (bien === null) return false;
+        }
+        return true;
+      }
       const antes = alDia(estos.pagina);
       if (!antes) return false;
       const bien = await vivo.current.guardar(
-        { op: 'editar-bloque', datos: { ...estos, ...cambio } },
+        { op: 'editar-bloque', datos: { pagina: estos.pagina, ids: estos.ids, ...cambio } },
         t('pdf.saved.annotated'),
         estos.pagina,
         (ahora) => {
@@ -587,6 +681,68 @@ export function useTextos(p: {
       );
       return bien !== null;
     };
+
+    const acomodar = (movimientos: readonly { id: string; mover: [number, number] }[]) =>
+      enCola(async () => {
+        const { elegidos: estos } = vivo.current;
+        if (!estos || enVariasPaginas(estos)) return false;
+        const utiles = movimientos.filter(
+          ({ mover: [dx, dy] }) => Math.abs(dx) > 1e-6 || Math.abs(dy) > 1e-6,
+        );
+        if (utiles.length === 0) return true;
+        // Si todos los bloques elegidos se corren exactamente lo mismo, basta un solo guardado.
+        const [primero] = utiles;
+        const mismoSalto =
+          utiles.length === estos.ids.length &&
+          utiles.every(
+            ({ mover: [dx, dy] }) =>
+              Math.abs(dx - primero!.mover[0]) < 1e-6 && Math.abs(dy - primero!.mover[1]) < 1e-6,
+          );
+        if (mismoSalto) return cambiarEstos(estos, { mover: primero!.mover });
+        // Cada bloque con desplazamiento propio: uno a uno, reencontrando el resto tras cada paso.
+        const pagina = estos.pagina;
+        const deltas = new Map(utiles.map((m) => [m.id, m.mover]));
+        let actuales = [...estos.ids];
+        let pendientes = utiles.map((m) => m.id);
+        while (pendientes.length > 0) {
+          const antes = alDia(pagina);
+          if (!antes) return false;
+          const id = pendientes[0]!;
+          const mover = deltas.get(id)!;
+          let mapaIds = new Map<string, string>();
+          const bien = await vivo.current.guardar(
+            { op: 'editar-bloque', datos: { pagina, ids: [id], mover } },
+            t('pdf.saved.annotated'),
+            pagina,
+            (ahora) => {
+              mapaIds = new Map();
+              const quedan: TextoDePagina[] = [];
+              for (const k of actuales) {
+                const paso = k === id ? mover : ([0, 0] as const);
+                const hallado = reencontrar(antes, [k], ahora, paso)[0];
+                if (hallado) {
+                  mapaIds.set(k, hallado.id);
+                  quedan.push(hallado);
+                }
+              }
+              return quedan;
+            },
+          );
+          if (bien === null) return false;
+          const siguienteDeltas = new Map<string, [number, number]>();
+          for (const restoId of pendientes.slice(1)) {
+            const nuevoId = mapaIds.get(restoId);
+            if (nuevoId) siguienteDeltas.set(nuevoId, deltas.get(restoId)!);
+          }
+          deltas.clear();
+          for (const [k, v] of siguienteDeltas) deltas.set(k, v);
+          actuales = actuales
+            .map((k) => mapaIds.get(k))
+            .filter((k): k is string => k !== undefined);
+          pendientes = [...siguienteDeltas.keys()];
+        }
+        return true;
+      });
 
     const partir = (en: number) =>
       enCola(async () => {
@@ -613,6 +769,7 @@ export function useTextos(p: {
 
     return {
       cambiar,
+      acomodar,
       partir,
       cerrar,
       hayCambios,
@@ -660,5 +817,5 @@ export function useTextos(p: {
       void acciones.cerrar(null).then((bien) => bien || volver.current());
   }, [activa, acciones]);
 
-  return { de, viejos, elegidos, elegir, borrador, ...acciones };
+  return { de, todos: todas, viejos, elegidos, elegir, borrador, ...acciones };
 }

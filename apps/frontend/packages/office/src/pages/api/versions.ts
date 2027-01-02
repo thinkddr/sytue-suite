@@ -6,6 +6,7 @@
  *
  *   GET  /api/versions?id=&limit=              →  GET  /documents/{id}/versions?limit=
  *   POST /api/versions?id=                     →  POST /documents/{id}/versions
+ *   POST /api/versions?id=&compare=1           →  POST /documents/{id}/compare
  *   POST /api/versions?id=&restore=<versionId> →  POST /documents/{id}/versions/{versionId}/restore
  */
 import type { APIRoute } from 'astro';
@@ -28,7 +29,15 @@ export const GET: APIRoute = async (ctx) => {
 export const POST: APIRoute = async (ctx) => {
   const id = requireId(ctx);
   if (!id) return json({ error: 'missing_id' }, 400);
-  const restore = new URL(ctx.request.url).searchParams.get('restore');
+  const params = new URL(ctx.request.url).searchParams;
+  const restore = params.get('restore');
+  if (params.has('compare')) {
+    return proxyDocs(ctx, `/documents/${encodeURIComponent(id)}/compare`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: await ctx.request.text(),
+    });
+  }
   if (restore) {
     if (!esUuid(restore)) return json({ error: 'bad_request' }, 400);
     // El cuerpo lleva, si hace falta, la contraseña de protección de la hoja (`proteccion`).

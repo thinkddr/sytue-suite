@@ -263,7 +263,7 @@ export const ro: AppCatalog<typeof en> = {
   'error.code.invalidAction': 'Această acțiune nu se poate aplica mai multor înregistrări deodată.',
   'error.code.noIds': 'Selectați cel puțin o înregistrare.',
   'error.code.invalidBasesConnection':
-    'Această conexiune Sytue Bases nu este valabilă pentru ERP: poate a fost revocată, a expirat sau aparține altui produs ori altei organizații.',
+    'Această conexiune Sytue Dashboards nu este valabilă pentru ERP: poate a fost revocată, a expirat sau aparține altui produs ori altei organizații.',
   'error.code.attachmentType':
     'Încărcați un PDF, o imagine (JPEG, PNG sau WebP) sau XML-ul unei facturi electronice.',
   'error.code.attachmentTooLarge': 'Fișierul depășește 10 MB.',

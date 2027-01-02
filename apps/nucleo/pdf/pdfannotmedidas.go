@@ -6,6 +6,7 @@ package pdf
 import (
 	"math"
 	"strconv"
+	"strings"
 )
 
 /*
@@ -53,50 +54,65 @@ const mmPorPunto = 25.4 / 72
 // centímetro del papel es un metro.
 func (a Anotacion) loQueMide() string {
 	mm := mmPorPunto * a.Escala
+	dec := a.Decimal
 	switch a.Tipo {
 	case AnotAngulo:
-		return strconv.FormatFloat(anguloDe(a.Puntos), 'f', 1, 64) + "°"
+		return formatearMedida(anguloDe(a.Puntos), 1, dec) + "°"
 	case AnotDiametro:
 		// El signo de diámetro (⌀) no está en la letra con que se escribe.
-		return "Ø " + enLongitud(largoDe(a.Puntos)*mm)
+		return "Ø " + enLongitudCon(largoDe(a.Puntos)*mm, dec)
 	case AnotRadio:
-		return "R " + enLongitud(largoDe(a.Puntos)*mm)
+		return "R " + enLongitudCon(largoDe(a.Puntos)*mm, dec)
 	case AnotArco:
 		_, r, _ := circuloPor(a.Puntos)
-		return "R " + enLongitud(r*mm)
+		return "R " + enLongitudCon(r*mm, dec)
 	case AnotCirculo:
 		r := largoDe(a.Puntos) * mm
-		return enArea(math.Pi * r * r)
+		return enAreaCon(math.Pi*r*r, dec)
 	case AnotArea:
-		return enArea(areaDe(a.Puntos) * mm * mm)
+		return enAreaCon(areaDe(a.Puntos)*mm*mm, dec)
 	case AnotVolumen:
-		return enVolumen(areaDe(a.Puntos) * mm * mm * a.Altura * 1000)
+		return enVolumenCon(areaDe(a.Puntos)*mm*mm*a.Altura*1000, dec)
 	default:
-		return enLongitud(largoDe(a.Puntos) * mm)
+		return enLongitudCon(largoDe(a.Puntos)*mm, dec)
 	}
+}
+
+func formatearMedida(v float64, prec int, decimal string) string {
+	s := strconv.FormatFloat(v, 'f', prec, 64)
+	if decimal == "," {
+		return strings.Replace(s, ".", ",", 1)
+	}
+	return s
 }
 
 // enLongitud la dice en milímetros o, si pasa del metro, en metros.
-func enLongitud(mm float64) string {
+func enLongitud(mm float64) string { return enLongitudCon(mm, ".") }
+
+func enLongitudCon(mm float64, decimal string) string {
 	if mm < 1000 {
-		return strconv.FormatFloat(mm, 'f', 1, 64) + " mm"
+		return formatearMedida(mm, 1, decimal) + " mm"
 	}
-	return strconv.FormatFloat(mm/1000, 'f', 2, 64) + " m"
+	return formatearMedida(mm/1000, 2, decimal) + " m"
 }
 
-func enArea(mm2 float64) string {
+func enArea(mm2 float64) string { return enAreaCon(mm2, ".") }
+
+func enAreaCon(mm2 float64, decimal string) string {
 	if mm2 < 1e6 {
-		return strconv.FormatFloat(mm2/100, 'f', 1, 64) + " cm²"
+		return formatearMedida(mm2/100, 1, decimal) + " cm²"
 	}
-	return strconv.FormatFloat(mm2/1e6, 'f', 2, 64) + " m²"
+	return formatearMedida(mm2/1e6, 2, decimal) + " m²"
 }
 
 // enVolumen lo dice en centímetros cúbicos hasta el litro, y desde él en metros.
-func enVolumen(mm3 float64) string {
+func enVolumen(mm3 float64) string { return enVolumenCon(mm3, ".") }
+
+func enVolumenCon(mm3 float64, decimal string) string {
 	if mm3 < 1e6 {
-		return strconv.FormatFloat(mm3/1000, 'f', 1, 64) + " cm³"
+		return formatearMedida(mm3/1000, 1, decimal) + " cm³"
 	}
-	return strconv.FormatFloat(mm3/1e9, 'f', 3, 64) + " m³"
+	return formatearMedida(mm3/1e9, 3, decimal) + " m³"
 }
 
 // largoDe es lo que mide el camino que pasa por esos puntos.
@@ -158,23 +174,11 @@ func circuloPor(p [][2]float64) (centro [2]float64, radio float64, ok bool) {
 	return [2]float64{p[0][0] + x, p[0][1] + y}, math.Hypot(x, y), true
 }
 
-// medidaPDF es el /Measure (§12.9): con él, otro lector que cambia la medición la vuelve a
-// calcular en las mismas unidades y con la misma escala.
-func medidaPDF(escala float64) pdfDict {
-	formato := func(unidad string, factor float64, precision int64) pdfArray {
-		return pdfArray{pdfDict{"Type": pdfName("NumberFormat"), "U": cadenaDeTexto(unidad), "C": factor, "D": precision, "RT": pdfString("")}}
-	}
-	m := pdfDict{"Type": pdfName("Measure"), "Subtype": pdfName("RL"), "R": cadenaDeTexto("1:" + strconv.FormatFloat(escala, 'f', -1, 64)), "T": formato("°", 1, 10)}
-	if escala == 1 {
-		m["X"], m["D"], m["A"] = formato("mm", mmPorPunto, 10), formato("mm", 1, 10), formato("cm²", 0.01, 10)
-		return m
-	}
-	m["X"], m["D"], m["A"] = formato("m", mmPorPunto*escala/1000, 100), formato("m", 1, 100), formato("m²", 1, 100)
-	return m
-}
-
 // comprobarMedida dice si con esos puntos hay algo que medir.
 func (a Anotacion) comprobarMedida() error {
+	if a.Decimal != "" && a.Decimal != "." && a.Decimal != "," {
+		return inputError(`The decimal separator must be "." or ",".`)
+	}
 	mal := false
 	switch a.Tipo {
 	case AnotAngulo:

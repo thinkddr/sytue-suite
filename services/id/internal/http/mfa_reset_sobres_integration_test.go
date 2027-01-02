@@ -26,6 +26,7 @@ import (
 //
 // Sin ver en rojo aquí: necesita Postgres, que en este entorno no hay.
 func TestRestablecerElSegundoFactorDejaLaHuellaDeLaClave(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})
 	if err != nil {

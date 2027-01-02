@@ -22,17 +22,34 @@ import FoundationModels
 private final class Tareas: @unchecked Sendable {
     private let cerrojo = NSLock()
     private var vivas: [Int64: Task<Void, Never>] = [:]
+    private var canceladas: Set<Int64> = []
 
     func poner(_ id: Int64, _ t: Task<Void, Never>) {
-        cerrojo.lock(); vivas[id] = t; cerrojo.unlock()
+        cerrojo.lock()
+        let yaCancelada = canceladas.remove(id) != nil
+        if !yaCancelada {
+            vivas[id] = t
+        }
+        cerrojo.unlock()
+        if yaCancelada {
+            t.cancel()
+        }
     }
 
     func quitar(_ id: Int64) {
-        cerrojo.lock(); vivas[id] = nil; cerrojo.unlock()
+        cerrojo.lock()
+        vivas[id] = nil
+        canceladas.remove(id)
+        cerrojo.unlock()
     }
 
     func cancelar(_ id: Int64) {
-        cerrojo.lock(); let t = vivas[id]; cerrojo.unlock()
+        cerrojo.lock()
+        let t = vivas[id]
+        if t == nil {
+            canceladas.insert(id)
+        }
+        cerrojo.unlock()
         t?.cancel()
     }
 }

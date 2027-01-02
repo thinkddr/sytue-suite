@@ -57,6 +57,15 @@ func pulsadoEnMiniatura(b []BotonMiniatura, numero int) (id string, ok bool) {
 
 // tituloMiniatura cabe en los 260 caracteres UTF-16 (con su cero) del botón.
 func tituloMiniatura(u []uint16) (t [260]uint16) {
-	copy(t[:len(t)-1], u)
+	if len(u) >= len(t) {
+		u = u[:len(t)-1]
+	}
+	// Si el último carácter no cabe entero, no dejar medio par UTF-16.
+	if len(u) > 0 {
+		if ultimo := u[len(u)-1]; ultimo >= 0xd800 && ultimo <= 0xdbff {
+			u = u[:len(u)-1]
+		}
+	}
+	copy(t[:], u)
 	return t
 }

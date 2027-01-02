@@ -6,6 +6,10 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const hu: AppCatalog<typeof en> = {
+  'notebook.review': 'Jegyzetfüzet áttekintése',
+  'notebook.titles': 'Ismétlődő címek',
+  'notebook.bodies': 'Ismétlődő szöveg',
+  'notebook.untagged': 'Címke nélkül',
   'tasks.title': 'Feladatok',
   'tasks.cancelled': 'Visszavont',
   'tasks.empty.open': 'Nincs függő feladat',
@@ -141,7 +145,7 @@ export const hu: AppCatalog<typeof en> = {
   'notebook.title': 'Név',
   'layout.label': 'Elrendezés',
   'layout.tree': 'Fa',
-  'layout.tree.hint': 'Jegyzetek fa nézetben balra, a jegyzet jobbra. Ez az alapértelmezett.',
+  'layout.tree.hint': 'Jegyzetek fa nézetben balra, a jegyzet jobbra.',
   'tree.rename': 'Átnevezés',
   'tree.newInside': 'Új jegyzet belül',
   'tree.unnest': 'Kivétel a szülőjéből',

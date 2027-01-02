@@ -105,6 +105,9 @@ type Platform interface {
 	// AppServing dice si un deployment tiene en el clúster todas sus réplicas en
 	// marcha (o está en pausa, que no espera ninguna).
 	AppServing(ctx context.Context, namespace, deploymentID string) (bool, error)
+	// RestartApp reinicia en rodaje el Deployment de un deployment tocando la
+	// anotación del pod template (misma imagen, mismo commit). Idempotente.
+	RestartApp(ctx context.Context, namespace, deploymentID string) error
 	// RetireApp elimina los objetos de un deployment (preview cerrado, rollback).
 	RetireApp(ctx context.Context, namespace, deploymentID string) error
 	// VerifyDomain comprueba el registro TXT de propiedad (lo que decide

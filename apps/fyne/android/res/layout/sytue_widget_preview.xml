@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- La muestra del selector de widgets (Android 12 o posterior): el nombre y qué enseña la app.
+     Sin ella salía el widget vacío. La de Calendar es sytue_widget_preview_calendar.xml, que
+     tools/android-widgets pone en el sitio de esta. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background" android:layout_width="match_parent"
+    android:layout_height="match_parent" android:orientation="vertical"
+    android:padding="12dp" android:background="@drawable/sytue_widget_background"
+    android:clipToOutline="true">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="@string/sytue_widget_name" android:textSize="14sp"
+        android:fontFamily="sans-serif-medium" android:textColor="@color/sytue_widget_text"
+        android:maxLines="1" android:ellipsize="end" />
+    <TextView android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:gravity="center_vertical"
+        android:text="@string/sytue_widget_description" android:textSize="15sp"
+        android:textColor="@color/sytue_widget_muted" android:maxLines="3"
+        android:ellipsize="end" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:minHeight="32dp" android:gravity="center_vertical"
+        android:text="@string/sytue_widget_open" android:textSize="12sp"
+        android:textColor="@color/sytue_widget_action" android:fontFamily="sans-serif-medium"
+        android:maxLines="1" android:ellipsize="end" />
+</LinearLayout>

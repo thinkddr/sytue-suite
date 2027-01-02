@@ -371,7 +371,7 @@ func (p *PanelLateral) Objeto() fyne.CanvasObject {
 	}
 	// El panel se superpone al PDF en estrecho: sus opciones conservan un papel
 	// opaco también en traslúcido. El borde va por dentro del ancho del panel.
-	return container.New(bordeDerecho{}, ui.NuevoLiso(fondoPanel), filetePanel(), p.raiz)
+	return container.New(bordeDerecho{}, ui.NuevoFondoAlPie(fondoPanel), filetePanel(), p.raiz)
 }
 
 // tira es la del documento, con «Repaso», «Imprenta» y «Acciones y guiones» solo si se han pedido:

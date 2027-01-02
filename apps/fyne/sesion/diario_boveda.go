@@ -76,6 +76,21 @@ func directorioDiarioBovedaConjunto(host, app string) (string, error) {
 	return filepath.Join(base, "private-work", host, "pq-vault-"+app), nil
 }
 
+// DirectorioEspejoBoveda es la carpeta donde las apps guardan, entre aperturas, lo ya
+// descifrado de las bóvedas (pqvault.Config.Espejo, ADR 0098): una para todas las del
+// dispositivo, porque lo de dentro lo sella una clave de cada bóveda y no la de una app.
+// Vacía si el sistema no deja: la bóveda abre igual, sin recordar nada.
+//
+// No es un diario: no guarda trabajo de nadie, no cuenta como pendiente y la salida lo
+// borra entero (vaciarAlmacenCon).
+func DirectorioEspejoBoveda() string {
+	base, err := ajustes.Carpeta()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(base, "pq-vault-mirror")
+}
+
 // anfitrionesConjunto son los productos cuyos binarios alojan secciones de otros
 // productos (Sytue One y Sytue Mail).
 var anfitrionesConjunto = []string{"hub", "mail"}

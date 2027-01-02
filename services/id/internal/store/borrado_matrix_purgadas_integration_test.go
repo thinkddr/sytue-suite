@@ -55,6 +55,7 @@ func borradosDe(ctx context.Context, t *testing.T, st *store.Store, userID strin
 // purgadas después, que ya la tienen, no reciben otra; las que no están purgadas,
 // ninguna. Repetirlo no encola nada.
 func TestElBorradoEnRoomsDeLasPurgadasAntesDeD1(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	if err := events.Migrate(h.DSN); err != nil {
 		t.Fatal(err)
@@ -143,6 +144,7 @@ func TestElBorradoEnRoomsDeLasPurgadasAntesDeD1(t *testing.T) {
 // que borrar allí, y lo dice en vez de fallar al escribir en una tabla que no
 // existe.
 func TestSinOutboxNoHayBorradoQuePedirARooms(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st, ctx := store.New(h.Pool), context.Background()
 	u := purgadaComoAntesDeD1(ctx, t, st, "sin-rooms@acme.example")

@@ -34,6 +34,8 @@ import (
 //   - Ctrl/Cmd+S lo escribe de vuelta en su sitio ([Biblioteca.GuardarEnFichero]): un
 //     fichero nativo, tal cual; uno ajeno, convertido, pero solo tras preguntar la
 //     primera vez y guardando antes una copia del original, `nombre (original).ext`;
+//   - un `.xlsm` recupera sus macros al escribirlo, sin que aquí se ejecuten
+//     ([model.ConMacrosDe]); si no se le pueden devolver, no se escribe;
 //   - si el fichero cambió por fuera desde que se leyó (otra huella), no se pisa: se
 //     devuelve [ErrCambioFuera] y la pantalla pregunta;
 //   - lo que vino recortado, sin algo del original o de una plantilla no se escribe de
@@ -45,8 +47,8 @@ import (
 const (
 	// BloqueoRecortado: el fichero no cabía entero y se importó recortado.
 	BloqueoRecortado = "recortado"
-	// BloqueoPerdidas: el fichero trae cosas que el documento no guarda (macros, imágenes,
-	// ajustes de impresión): escribir encima las borraría.
+	// BloqueoPerdidas: el fichero trae cosas que el documento no guarda (macros, imágenes
+	// del encabezado, dibujos que no se leen): escribir encima las borraría.
 	BloqueoPerdidas = "perdidas"
 	// BloqueoPlantilla: era una plantilla (.dotx, .ott…): se abre como documento nuevo.
 	BloqueoPlantilla = "plantilla"
@@ -149,7 +151,7 @@ func formatoDe(nombre string, kind api.DocKind) (model.BlobFormat, bool, error) 
 	}
 	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(nombre), "."))
 	switch {
-	case ext == "docx" && kind == api.DocText, ext == "xlsx" && kind == api.DocSheet, ext == "pptx" && kind == api.DocSlides:
+	case ext == "docx" && kind == api.DocText, (ext == "xlsx" || ext == "xlsm") && kind == api.DocSheet, ext == "pptx" && kind == api.DocSlides:
 		return model.FormatOOXML, false, nil
 	case ext == "odt" && kind == api.DocText, ext == "ods" && kind == api.DocSheet, ext == "odp" && kind == api.DocSlides:
 		return model.FormatODF, false, nil
@@ -161,14 +163,19 @@ func formatoDe(nombre string, kind api.DocKind) (model.BlobFormat, bool, error) 
 	return "", false, ErrFormatoSinVuelta
 }
 
-// leerFichero lee un fichero de la persona con el tope de importación.
+// leerFichero lee un fichero de la persona con el tope de importación. Un `.diapos` lleva
+// además su narración, y tiene que volver a abrirse el que se acaba de guardar.
 func leerFichero(ruta string) ([]byte, error) {
 	st, err := os.Stat(ruta)
 	if err != nil {
 		return nil, err
 	}
-	if st.Size() > api.MaxImportar {
-		return nil, fmt.Errorf("biblioteca: %q supera los %d MiB que se importan", filepath.Base(ruta), api.MaxImportar>>20)
+	tope := int64(api.MaxImportar)
+	if k, ok := model.KindNativo(ruta); ok && k == model.KindPresentation {
+		tope += model.MaxMediosDocumento
+	}
+	if st.Size() > tope {
+		return nil, fmt.Errorf("biblioteca: %q supera los %d MiB que se importan", filepath.Base(ruta), tope>>20)
 	}
 	return os.ReadFile(ruta) //nolint:gosec // G304: es el fichero que la persona ha abierto
 }
@@ -181,6 +188,7 @@ type contenidoDeFichero struct {
 	bloqueo     string
 	comentarios []api.DocComment          // los del nativo, enteros
 	importados  []api.ImportadoComentario // los del ajeno, para ImportComments
+	medios      []model.Medio             // la narración (medios.go)
 	imp         api.Importado
 }
 
@@ -194,7 +202,7 @@ func (b *Biblioteca) leerContenido(ruta string, datos []byte, comentarios bool) 
 		if api.DocKind(n.Kind) != b.tipo {
 			return contenidoDeFichero{}, ErrOtroTipo
 		}
-		c := contenidoDeFichero{titulo: n.Titulo, contenido: n.Contenido, nativo: true}
+		c := contenidoDeFichero{titulo: n.Titulo, contenido: n.Contenido, medios: n.Medios, nativo: true}
 		if c.titulo == "" {
 			c.titulo = strings.TrimSuffix(nombre, filepath.Ext(nombre))
 		}
@@ -220,7 +228,8 @@ func (b *Biblioteca) leerContenido(ruta string, datos []byte, comentarios bool) 
 	if imp.Kind != b.tipo {
 		return contenidoDeFichero{}, ErrOtroTipo
 	}
-	c := contenidoDeFichero{titulo: imp.Title, contenido: imp.Content, importados: imp.Comments, imp: imp}
+	imp = imp.Anclado()
+	c := contenidoDeFichero{titulo: imp.Title, contenido: imp.Content, importados: imp.Comments, medios: imp.Media, imp: imp}
 	switch _, _, errF := formatoDe(nombre, b.tipo); {
 	case imp.Template:
 		c.bloqueo = BloqueoPlantilla
@@ -278,6 +287,9 @@ func (b *Biblioteca) AbrirFichero(ctx context.Context, ruta string, comentarios 
 	doc, err := b.nuevoCon(b.tipo, c.titulo, fuente, nil)
 	if err == nil {
 		b.docs[doc.ID].Comentarios = c.comentarios
+		if err = b.guardarMedios(doc.ID, c.medios); err != nil {
+			_ = b.purgar(doc.ID)
+		}
 	}
 	b.mu.Unlock()
 	if err != nil {
@@ -347,7 +359,10 @@ func (b *Biblioteca) reabrir(ctx context.Context, id, abs string, datos []byte, 
 	if err != nil {
 		return Abierto{}, err
 	}
-	st, err := r.cargarEstado()
+	if err := b.guardarMedios(id, c.medios); err != nil {
+		return Abierto{}, err
+	}
+	st, err := b.estadoDe(r)
 	if err != nil {
 		return Abierto{}, err
 	}
@@ -417,15 +432,15 @@ func (b *Biblioteca) GuardarEnFichero(ctx context.Context, id string, forzar boo
 	if errLeer == nil && huella(actual) != f.Huella && !forzar {
 		return f, ErrCambioFuera
 	}
+	datos, seq, err := b.bytesParaFichero(ctx, id, &f, formato, nativo, actual)
+	if err != nil {
+		return f, err
+	}
 	copia := ""
 	if !nativo && !f.Copiado && errLeer == nil {
 		if copia, err = guardarOriginal(f.Ruta, actual); err != nil {
 			return f, err
 		}
-	}
-	datos, seq, err := b.bytesDe(ctx, id, formato, nativo)
-	if err != nil {
-		return f, err
 	}
 	if err := escribirComo(f.Ruta, datos, f.Ruta); err != nil {
 		return f, err
@@ -445,6 +460,21 @@ func (b *Biblioteca) GuardarEnFichero(ctx context.Context, id string, forzar boo
 		out = *r.Fichero
 	})
 	return out, err
+}
+
+// bytesParaFichero son los bytes del documento para ese fichero, que ahora tiene `actual`. A un
+// .xlsm se le devuelven sus macros, que el documento no guarda: si no se pueden conservar, el
+// fichero se queda como está y se dice.
+func (b *Biblioteca) bytesParaFichero(ctx context.Context, id string, f *Fichero, formato model.BlobFormat, nativo bool, actual []byte) ([]byte, int64, error) {
+	datos, seq, err := b.bytesDe(ctx, id, formato, nativo)
+	if err != nil || !model.EsXlsm(f.Ruta) {
+		return datos, seq, err
+	}
+	if datos, err = model.ConMacrosDe(actual, datos); err != nil {
+		f.Bloqueo = BloqueoPerdidas
+		return nil, 0, fmt.Errorf("%w: %w", ErrGuardadoBloqueado, err)
+	}
+	return datos, seq, nil
 }
 
 // guardarOriginal: la primera vez que se convierte encima de un fichero ajeno, su
@@ -470,6 +500,9 @@ func (b *Biblioteca) GuardarComo(ctx context.Context, id, ruta string) (Fichero,
 		return Fichero{}, err
 	}
 	formato, nativo, err := formatoDe(abs, b.tipo)
+	if err == nil && model.EsXlsm(abs) {
+		err = ErrFormatoSinVuelta // un .xlsm nuevo no tendría de dónde coger las macros
+	}
 	if err != nil {
 		return Fichero{}, err
 	}
@@ -527,13 +560,19 @@ func (b *Biblioteca) bytesDe(ctx context.Context, id string, formato model.BlobF
 		b.mu.Unlock()
 		return nil, 0, err
 	}
-	st, err := r.cargarEstado()
+	st, err := b.estadoDe(r)
+	if err != nil {
+		b.mu.Unlock()
+		return nil, 0, err
+	}
+	medios, err := b.mediosCitados(id, st)
 	if err != nil {
 		b.mu.Unlock()
 		return nil, 0, err
 	}
 	n := model.Nativo{
-		Kind: model.Kind(r.Documento.Kind), Titulo: r.Documento.Title, Contenido: st.Contenido(model.Kind(r.Documento.Kind)),
+		Medios: medios,
+		Kind:   model.Kind(r.Documento.Kind), Titulo: r.Documento.Title, Contenido: st.Contenido(model.Kind(r.Documento.Kind)),
 		Creado: r.Documento.CreatedAt, Modificado: r.Documento.UpdatedAt,
 	}
 	for _, c := range r.Comentarios {

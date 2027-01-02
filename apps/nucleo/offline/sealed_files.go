@@ -29,10 +29,7 @@ const (
 	cacheMagic   = "sytue-cache-v1\x00"
 )
 
-var (
-	ErrCacheCiphertext = errors.New("offline: cache record is unauthenticated")
-	errMissingCacheKey = errors.New("offline: cache key absent")
-)
+var errMissingCacheKey = errors.New("offline: cache key absent")
 
 // CacheSecrets uses the same OS keychain as the suite session. This key is never
 // sent to Sytue or an external storage provider, or derived from an OIDC token.
@@ -68,6 +65,12 @@ func sealCache(ctx context.Context, root *os.Root, secrets CacheSecrets) (ficher
 	if secrets == nil {
 		return ficheros{}, ErrCacheKey
 	}
+	// A derived-key store (e.g. the device vault mirror) never touches the OS keychain
+	// or migrates plaintext records: once `.encrypted-cache-v1` exists, derive its key
+	// directly without taking App Group file locks.
+	if f, ok, err := sealDerivedCache(root, secrets); ok || err != nil {
+		return f, err
+	}
 	lock, err := ajustes.AbrirCreandoEnRaiz(root, cacheKeyLock, os.O_RDWR, 0o600)
 	if err != nil {
 		return ficheros{}, err
@@ -96,23 +99,8 @@ func sealCache(ctx context.Context, root *os.Root, secrets CacheSecrets) (ficher
 	}
 	key, err := loadCacheKey(readSecrets, name, newCache)
 	if errors.Is(err, errMissingCacheKey) && !newCache {
-		// Un marcador `.encrypted-cache-v1` huérfano en una caché SIN registros
-		// (sin .json ni temporales pendientes) no protege ningún dato en disco:
-		// se vuelve a sellar con una identidad y clave nuevas en vez de quedar
-		// bloqueado para siempre. Si hay un solo registro, falla cerrado.
-		empty, emptyErr := cacheEmpty(root)
-		if emptyErr != nil {
-			return ficheros{}, emptyErr
-		}
-		if empty {
-			slog.Warn("offline: empty sealed cache had missing key; resealing")
-			cacheID = rand.Text()
-			newCache = true
-			name = "offline-cache-" + cacheID
-			key, err = loadCacheKey(secrets, name, true)
-		} else {
-			err = ErrCacheKey
-		}
+		cacheID, name, key, err = resealEmptyCache(root, secrets)
+		newCache = err == nil
 	}
 	if err != nil {
 		return ficheros{}, err
@@ -138,6 +126,51 @@ func sealCache(ctx context.Context, root *os.Root, secrets CacheSecrets) (ficher
 		}
 	}
 	return f, nil
+}
+
+func sealDerivedCache(root *os.Root, secrets CacheSecrets) (ficheros, bool, error) {
+	if _, derived := secrets.(derivedSecrets); !derived {
+		return ficheros{}, false, nil
+	}
+	marker, err := root.ReadFile(cacheMarker)
+	if errors.Is(err, fs.ErrNotExist) {
+		return ficheros{}, false, nil
+	}
+	if err != nil {
+		return ficheros{}, false, err
+	}
+	id := strings.TrimPrefix(string(marker), cacheMagic)
+	if !bytes.HasPrefix(marker, []byte(cacheMagic)) || !validCacheIdentity(id) {
+		return ficheros{}, false, ErrCacheKey
+	}
+	key, err := loadCacheKey(secrets, "offline-cache-"+id, false)
+	if err != nil {
+		return ficheros{}, false, err
+	}
+	defer clear(key.Key)
+	aead, err := cacheCipher(key.Key)
+	if err != nil {
+		return ficheros{}, false, err
+	}
+	return ficheros{raiz: root, sealed: aead, cacheID: id}, true, nil
+}
+
+// resealEmptyCache vuelve a sellar un marcador `.encrypted-cache-v1` huérfano en una
+// caché SIN registros (sin .json ni temporales pendientes) con una identidad y clave
+// nuevas en vez de quedar bloqueado para siempre. Si hay un solo registro, falla cerrado.
+func resealEmptyCache(root *os.Root, secrets CacheSecrets) (string, string, cacheKey, error) {
+	empty, err := cacheEmpty(root)
+	if err != nil {
+		return "", "", cacheKey{}, err
+	}
+	if !empty {
+		return "", "", cacheKey{}, ErrCacheKey
+	}
+	slog.Warn("offline: empty sealed cache had missing key; resealing")
+	cacheID := rand.Text()
+	name := "offline-cache-" + cacheID
+	key, err := loadCacheKey(secrets, name, true)
+	return cacheID, name, key, err
 }
 
 // cacheIdentity survives an OS moving the app container during an update.

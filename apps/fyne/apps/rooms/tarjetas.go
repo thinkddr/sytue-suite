@@ -607,20 +607,7 @@ func (sa *Sala) EnviarTarjeta(texto string, card *api.RoomsCard) {
 	if canal == "" || texto == "" {
 		return
 	}
-	pedir(sa, func(ctx context.Context) (api.RoomsMessage, error) {
-		return sa.S.PostWith(ctx, canal, texto, api.RoomsSend{Card: card})
-	}, func(m api.RoomsMessage, err error) {
-		if err != nil {
-			sa.P.Avisar(ui.AvisoPeligro, sa.P.T.T("message.sendFailed", nil))
-			return
-		}
-		if canal == sa.abierto && !slices.ContainsFunc(sa.mensajes, func(x api.RoomsMessage) bool { return x.ID == m.ID }) {
-			sa.mensajes = append(sa.mensajes, m)
-			sa.recortarAbajo()
-			sa.pintarMensajes()
-			sa.P.Canal.Historial.Refresh()
-		}
-	})
+	sa.mandar(canal, "", texto, nil, api.RoomsSend{Card: card})
 }
 
 // alPrincipio deja al hijo a su tamaño y a la izquierda, como un `<div>` con un botón.

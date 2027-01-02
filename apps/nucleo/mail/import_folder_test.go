@@ -52,6 +52,7 @@ func (f *fixture) mailboxNamed(t *testing.T, name string) []api.Mailbox {
 // VISTO EN ROJO (2026-12-06), tratando todo sobre como no importado en
 // placeImport: «carpetas «Proyectos»: []».
 func TestImportadoVaASuCarpeta(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	clientes, err := f.repo.CreateMailbox(t.Context(), "Clientes")
@@ -105,6 +106,7 @@ func TestImportadoVaASuCarpeta(t *testing.T) {
 // adoptando solo el diario: «reentrega: mail: concurrent private revisions require
 // resolution».
 func TestImportadoReanudaEnLaCarpetaQueYaEligio(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	target := model.ImportTarget{MailboxName: "Proyectos"}

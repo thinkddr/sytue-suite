@@ -25,7 +25,7 @@ import (
 // raíz de 16 px de theme.css, a 1280×800.
 func TestMain(m *testing.M) {
 	test.NewApp().Settings().SetTheme(tema.Sytue{})
-	tema.FormaDeLosGuardianes()
+	tema.SistemaDeLosGuardianes()
 	os.Exit(m.Run())
 }
 
@@ -34,8 +34,8 @@ const (
 	ventana    = 1280
 	altoUtil   = 744
 	anchoMenu  = 260 // el carril
-	anchoPanel = 320 // `md:w-80`; el `<section>` de dentro mide 319
-	anchoFicha = 700 // lo que sobra: 1280 - 260 - 320
+	anchoPanel = 281 // los 280 de ResizablePanel.tsx y su separador de 1 px
+	anchoFicha = 739 // lo que sobra: 1280 - 260 - 281
 	altoFila   = 56  // text-base/text-sm (22 + 18) y py-2 (8 + 8)
 )
 
@@ -73,15 +73,15 @@ func TestElBloqueDelBuscadorMideLoDeLaWeb(t *testing.T) {
 }
 
 // TestElArmazonRepiteLosTresAnchosDeContacts: AppShell.tsx fija el rail de 260 px
-// y md:w-80 (320 px con raíz de 16): 260 + 320 + 700 = 1280.
+// y ResizablePanel.tsx el panel de 280, más su separador: 260 + 281 + 739 = 1280.
 func TestElArmazonRepiteLosTresAnchosDeContacts(t *testing.T) {
 	if got := ui.AnchoMenu(false); got != anchoMenu {
 		t.Errorf("el menú mide %v y producción dice %v", got, anchoMenu)
 	}
-	if got := ui.AnchoPanel(ventana); got != anchoPanel {
+	if got := ui.AnchoPanel; got != anchoPanel {
 		t.Errorf("el panel mide %v y producción dice %v", got, anchoPanel)
 	}
-	if got := float32(ventana) - ui.AnchoMenu(false) - ui.AnchoPanel(ventana); got != anchoFicha {
+	if got := float32(ventana) - ui.AnchoMenu(false) - ui.AnchoPanel; got != anchoFicha {
 		t.Errorf("a la ficha le quedan %v y producción dice %v", got, anchoFicha)
 	}
 }

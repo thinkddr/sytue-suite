@@ -12,18 +12,19 @@ import (
 	_ "golang.org/x/image/webp" // las que el navegador sabe abrir con `accept="image/*"`
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
+	"git.sytue.eu/sytue/one/apps/fyne/editor/dibujo"
 	"git.sytue.eu/sytue/one/apps/fyne/editor/docus"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
-	"git.sytue.eu/sytue/one/apps/nucleo/photos/render"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/escena"
 )
 
 // # La pestaña «Insertar» de una presentación
 //
 // Es `InsertarTab` con `ctx.kind === 'presentation'`, grupo a grupo y en su orden:
 // Tabla · Imagen · Formas · Conectores · Gráfico · SmartArt · Multimedia · Enlace ·
-// Elementos · Comentario. Gráfico es el mismo `NuevoGrafico` de la mini-barra (en Docus
-// vive en Insertar y aquí se busca ahí). Multimedia abre su panel (`medios.go`) y
-// Comentario el de comentarios del cromo.
+// Elementos · Bloques · Comentario. Gráfico es el mismo `NuevoGrafico` de la mini-barra (en
+// Docus vive en Insertar y aquí se busca ahí). Multimedia abre su panel (`medios.go`) y
+// Comentario pregunta el texto, como en «Revisar».
 //
 // La tabla, el enlace, la línea, el salto y el símbolo se escriben en el CURSOR de la
 // caja de texto que se está escribiendo (el `exec` de la web): los hace su folio, con los
@@ -44,10 +45,12 @@ func (e *Editor) cuerpoInsertar(c *editor.Contexto) fyne.CanvasObject {
 		b.Inerte = ro
 		return b
 	}
-	formas := make([]fyne.CanvasObject, len(formasUI))
-	for k, f := range formasUI {
+	formas := make([]fyne.CanvasObject, len(editor.FormasUI), len(editor.FormasUI)+1)
+	for k, f := range editor.FormasUI {
 		formas[k] = boton(f.Icono, c.Traducir(f.Clave), false, func() { e.NuevaForma(f.ID) })
 	}
+	formas = append(formas, editor.NuevoBotonGaleria(c, iconos.EdChevronAbajo, "slides.shape.more",
+		editor.GaleriaFormas{Rotulo: "slides.insert.shape", Hueco: "name", Inerte: ro, AlElegir: e.NuevaForma}))
 	conectores := make([]fyne.CanvasObject, len(conectoresUI))
 	for k, cn := range conectoresUI {
 		conectores[k] = boton(cn.Icono, c.Traducir(cn.Clave), false, func() { e.NuevoConector(cn.ID) })
@@ -76,6 +79,8 @@ func (e *Editor) cuerpoInsertar(c *editor.Contexto) fyne.CanvasObject {
 		// Con el cursor dentro de una tabla, sus herramientas (`fmt.inTable`).
 		grupos = append(grupos, docus.GrupoTabla(c, f, true), editor.SeparadorGrupos())
 	}
+	comentario := editor.NuevoBotonCinta(iconos.EdComentarioNuevo, c.Traducir("insert.comment"), c.NuevoComentario)
+	comentario.Inerte = c.NuevoComentario == nil || c.SinRed // comentar no es escribir
 	grupos = append(grupos,
 		editor.NuevoGrupo(c.Traducir("slides.box.image"),
 			boton(iconos.EdImagen, c.Traducir("insert.image"), e.ElegirImagen == nil, e.pedirImagen)),
@@ -105,6 +110,7 @@ func (e *Editor) cuerpoInsertar(c *editor.Contexto) fyne.CanvasObject {
 		editor.NuevoGrupo(c.Traducir("group.elements"),
 			boton(iconos.EdSeparador, c.Traducir("insert.horizontalRule"), false, mandar(editor.InsertarRegla)),
 			boton(iconos.EdSaltoPagina, c.Traducir("insert.pageBreak"), false, mandar(editor.SaltoPagina)),
+			boton(iconos.EdEcuacion, c.Traducir("insert.equation"), false, e.Ecuacion),
 			emergente(iconos.EdSimbolo, "insert.symbol", func(cerrar func()) fyne.CanvasObject {
 				return editor.NuevoPanelSimbolos(c, func(s string) {
 					cerrar()
@@ -112,14 +118,12 @@ func (e *Editor) cuerpoInsertar(c *editor.Contexto) fyne.CanvasObject {
 				})
 			})),
 		editor.SeparadorGrupos(),
-		editor.NuevoGrupo(c.Traducir("group.comment"),
-			editor.NuevoBotonCinta(iconos.EdComentario, c.Traducir("insert.comment"), func() { c.AbrirPanel(editor.PanelComentarios) })),
 	)
-	// Los bloques reutilizables de Sytue y de la organización, al final como en la web.
+	// Los bloques reutilizables de Sytue y de la organización.
 	if c.Bloques != nil {
-		grupos = append(grupos, editor.SeparadorGrupos(), c.Bloques.Grupo(c))
+		grupos = append(grupos, c.Bloques.Grupo(c), editor.SeparadorGrupos())
 	}
-	return editor.Grupos(grupos...)
+	return editor.Grupos(append(grupos, editor.NuevoGrupo(c.Traducir("group.comment"), comentario))...)
 }
 
 // conectoresUI son CONNECTOR_KINDS_UI.
@@ -146,9 +150,18 @@ func (e *Editor) empujarCaja(c Caja) {
 // NuevaForma es `addShapeBox`: centrada, las lineales finas y el resto de 30 × 36.
 func (e *Editor) NuevaForma(forma string) {
 	lineal := forma == "line" || forma == "arrow"
-	c := Caja{ID: uuid(), Tipo: "shape", Forma: forma, X: 35, Y: 32, W: 30, H: 36, Relleno: rellenoForma, Trazo: trazoForma}
+	c := Caja{ID: uuid(), Tipo: "shape", Forma: forma, X: 35, Y: 32, W: 30, H: 36, Relleno: dibujo.RellenoForma, Trazo: dibujo.TrazoForma}
 	if lineal {
 		c.Y, c.H = 47, 6
+	}
+	if escena.DeCatalogo(forma) {
+		ancho, alto := float64(AnchoEscenario)/100, float64(e.m.AltoEscenario())/100
+		w, h := escena.CajaDeForma(forma, c.W*ancho, c.H*alto)
+		c.W, c.H = w/ancho, h/alto
+		c.X, c.Y = 50-c.W/2, 50-c.H/2
+	}
+	if escena.SoloLineas(forma) {
+		c.Relleno = "transparent"
 	}
 	e.empujarCaja(c)
 }
@@ -156,6 +169,9 @@ func (e *Editor) NuevaForma(forma string) {
 // NuevoDiagrama es `addSmartArtBox`, con los elementos de arranque de su disposición en
 // el idioma de la sesión, y abre su panel.
 func (e *Editor) NuevoDiagrama(disp string) {
+	if e.soloTextoEnDiseno() {
+		return
+	}
 	e.abajo = abajoSmart
 	e.empujarCaja(Caja{ID: uuid(), Tipo: "smartart", X: 14, Y: 12, W: 72, H: 72, Diagrama: &Diagrama{
 		Disposicion: disp, Elementos: e.elementosDeArranque(disp),
@@ -192,7 +208,7 @@ func (e *Editor) elementosDeArranque(disp string) []Elemento {
 // hay, suelto en el centro, siempre con punta al final. En el patrón no hace nada: los
 // conectores son de las diapositivas.
 func (e *Editor) NuevoConector(tipo string) {
-	if e.patron {
+	if e.soloTextoEnDiseno() || e.patron {
 		return
 	}
 	elegidas := e.explicita()
@@ -219,7 +235,7 @@ func (e *Editor) pedirImagen() { e.elegirImagen(e.NuevaImagen) }
 // NuevaImagen es `addImageBox`: con el 40 % de ancho (y 70 % de alto como mucho),
 // centrada y con su aspecto, si el modelo entero sigue cabiendo en un guardado.
 func (e *Editor) NuevaImagen(src string) {
-	img, ok := imagenDe(src)
+	img, ok := dibujo.Imagen(src)
 	if !ok {
 		return
 	}
@@ -242,20 +258,6 @@ func RectImagen(nw, nh int, sh float64) (x, y, w, h float64) {
 	}
 	w, h = math.Max(4, w), math.Max(4, h)
 	return (100 - w) / 2, (100 - h) / 2, w, h
-}
-
-// Topes de `encodeSlideImage`: el dataURL por debajo de 700 KiB y 1600 px de lado.
-const (
-	maxCaracteresImagen = 700 * 1024
-	maxLadoImagen       = 1600
-)
-
-// ErrImagenGrande: ni al mínimo cabe la imagen en el tope.
-var ErrImagenGrande = render.ErrNoCabe
-
-// CodificarImagen es `encodeSlideImage`: la imagen reducida a esos topes, como dataURL.
-func CodificarImagen(datos []byte) (string, error) {
-	return render.DataURL(datos, maxLadoImagen, maxCaracteresImagen)
 }
 
 // cabeCaja dice si el modelo, con `c` añadida a lo que se edita, sigue cabiendo en un

@@ -33,16 +33,19 @@ import (
 
 	"github.com/gen2brain/malgo"
 
-	"git.sytue.eu/sytue/one/apps/fyne/llamada"
+	"git.sytue.eu/sytue/one/apps/fyne/llamada/comun"
 )
 
 // Sistema es la tarjeta del sistema. Micro y Altavoz son los dispositivos elegidos
 // (Dispositivos); vacíos, los de por omisión.
 type Sistema struct {
 	Micro, Altavoz string
+	// Aviso es que lo que suena es un aviso y no algo que se ha puesto a oír: en un
+	// teléfono obedece al interruptor de silencio y no corta la música de otra app.
+	Aviso bool
 }
 
-var _ llamada.Dispositivo = Sistema{}
+var _ comun.Dispositivo = Sistema{}
 
 // Abrir abre el micrófono y el altavoz por omisión en un solo dispositivo dúplex, a 48
 // kHz mono en tramos de 20 ms. Un micrófono sin permiso hace fallar esto, y la llamada
@@ -112,7 +115,7 @@ func abrirMiniaudio(capturado, reproducir func([]int16), s Sistema, tipo malgo.D
 	}
 
 	var mu sync.Mutex
-	entrada, salida := make([]int16, 0, llamada.Tramo), make([]int16, llamada.Tramo)
+	entrada, salida := make([]int16, 0, comun.Tramo), make([]int16, comun.Tramo)
 	dev, err := malgo.InitDevice(ctx.Context, cfg, malgo.DeviceCallbacks{
 		Data: func(out, in []byte, marcos uint32) {
 			mu.Lock()
@@ -150,18 +153,22 @@ func abrirMiniaudio(capturado, reproducir func([]int16), s Sistema, tipo malgo.D
 }
 
 // configMiniaudio es la configuración del contexto y del dispositivo: la de una llamada
-// (voz, grabar y reproducir) o, solo con altavoz, la de reproducir un vídeo.
+// (voz, grabar y reproducir) o, solo con altavoz, la de reproducir un vídeo o un aviso.
 func configMiniaudio(s Sistema, tipo malgo.DeviceType) (malgo.ContextConfig, malgo.DeviceConfig) {
 	sesion := malgo.IOSSessionCategoryPlayAndRecord
 	cfg := malgo.DefaultDeviceConfig(tipo)
 	cfg.Capture.DeviceID, cfg.Playback.DeviceID = idDe(s.Micro), idDe(s.Altavoz)
-	cfg.SampleRate = llamada.Muestreo
-	cfg.PeriodSizeInFrames = llamada.Tramo
+	cfg.SampleRate = comun.Muestreo
+	cfg.PeriodSizeInFrames = comun.Tramo
 	cfg.Capture.Format, cfg.Capture.Channels = malgo.FormatS16, 1
 	cfg.Playback.Format, cfg.Playback.Channels = malgo.FormatS16, 1
 	if tipo == malgo.Playback {
 		sesion = malgo.IOSSessionCategoryPlayback
 		cfg.AAudio.Usage, cfg.AAudio.ContentType = malgo.AAudioUsageMedia, malgo.AAudioContentTypeMovie
+		if s.Aviso {
+			sesion = malgo.IOSSessionCategoryAmbient
+			cfg.AAudio.Usage, cfg.AAudio.ContentType = malgo.AAudioUsageNotification, malgo.AAudioContentTypeSonification
+		}
 	} else {
 		cfg.AAudio.InputPreset = malgo.AAudioInputPresetVoiceCommunication
 		cfg.AAudio.Usage = malgo.AAudioUsageVoiceCommunication

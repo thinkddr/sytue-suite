@@ -14,11 +14,18 @@ import (
 // porPaginaCorreo es la página de la Entrada que se lee: la misma que la bandeja.
 const porPaginaCorreo = 50
 
+// Buzones es de dónde lee Mail: el servicio (api.Mail) o, sin cuenta, el buzón de este equipo
+// (local/correo), que contesta con lo que ya tiene bajado, sin red.
+type Buzones interface {
+	Mailboxes(ctx context.Context) ([]api.Mailbox, error)
+	Messages(ctx context.Context, carpeta, cursor string, limite int) ([]api.MailMessage, string, error)
+}
+
 // Mail lee SIEMPRE Recibidos: el contador autoritativo del servicio y las cabeceras de
 // sus últimas conversaciones (remitente, asunto y hora; nunca el cuerpo ni el
 // extracto), aunque la app esté en otra carpeta, buscando o en un buzón compartido.
 // Peticiones: 2.
-func Mail(c Comunes, m *api.Mail) widgets.Fuente {
+func Mail(_ Comunes, m Buzones) widgets.Fuente {
 	return func(ctx context.Context) (widgets.Detail, error) {
 		buzones, err := m.Mailboxes(ctx)
 		if err != nil {
@@ -39,14 +46,14 @@ func Mail(c Comunes, m *api.Mail) widgets.Fuente {
 		if err != nil {
 			return widgets.Detail{}, err
 		}
-		d.Items = cabecerasDeEntrada(c, mensajes)
+		d.Items = cabecerasDeEntrada(mensajes)
 		return d, nil
 	}
 }
 
 // cabecerasDeEntrada agrupa por hilo (el primero que llega es el más nuevo) y deja una
 // fila por conversación, sin leer si alguno de sus mensajes no se ha leído.
-func cabecerasDeEntrada(c Comunes, mensajes []api.MailMessage) []widgets.Item {
+func cabecerasDeEntrada(mensajes []api.MailMessage) []widgets.Item {
 	type hilo struct {
 		ultimo  api.MailMessage
 		sinLeer bool
@@ -78,12 +85,10 @@ func cabecerasDeEntrada(c Comunes, mensajes []api.MailMessage) []widgets.Item {
 		if titulo == "" {
 			continue
 		}
-		var insignia string
-		if cuando := unix(h.ultimo.ReceivedAt); cuando > 0 {
-			insignia = h.ultimo.ReceivedAt.In(c.zona()).Format("15:04")
-		}
+		// Cuándo llegó lo pinta el widget desde StartAt: la hora si es de hoy y, si no, el día.
+		// Aquí iba «15:04» fijo, también en un correo de la semana pasada.
 		items = append(items, widgets.Item{
-			Title: titulo, Subtitle: subtitulo, Badge: insignia,
+			Title: titulo, Subtitle: subtitulo,
 			StartAt: unix(h.ultimo.ReceivedAt), Unread: h.sinLeer,
 			// Su conversación, como el aviso de un correo nuevo (api.LeerHilo).
 			Route: RutaHilo(h.ultimo.ThreadID),

@@ -118,6 +118,30 @@ test('si una fusión no deja abrirlo, lo dice como la puerta y sin alerta', asyn
   expect(botones(h)).toContain('Reintentar');
 });
 
+// ADR 0105: a la galería le faltaba lo que ya hacían Drive y Mail. Sin la clave enseñaba la
+// tarjeta con el botón, y la persona tenía que pulsarlo en cada equipo nuevo.
+test('si falta la clave va sola a por ella; con cualquier otro fallo, no', async () => {
+  const { PqVaultError } = await import('@sytue/offline/vault');
+  for (const [motivo, idas] of [
+    ['signin', 1],
+    ['missing', 0],
+    ['wrong', 0],
+  ] as const) {
+    let veces = 0;
+    const h = await montar({
+      enBoveda: async () => true,
+      abrir: () => Promise.reject(new PqVaultError(motivo)),
+      entrarSolo: () => {
+        veces++;
+        return true;
+      },
+    });
+    expect([motivo, veces]).toEqual([motivo, idas]);
+    // El aviso queda puesto: quien vuelve atrás tiene con qué seguir.
+    expect(h.querySelector('[role="alert"]')).not.toBeNull();
+  }
+});
+
 /** Hasta que se cumpla, dejando correr a Preact y a las promesas entre medias. */
 async function hasta(condicion: () => boolean, que: string): Promise<void> {
   for (let i = 0; i < 50 && !condicion(); i++) await act(async () => {});

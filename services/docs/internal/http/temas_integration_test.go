@@ -27,6 +27,7 @@ import (
 // existe SIN tocar su texto, con un punto de restauración antes, y la marca de una
 // organización no existe para otra.
 func TestMarcaYTemasDeOrganizacion(t *testing.T) {
+	t.Parallel()
 	pg := pgtest.New(t, docsdb.Migrations, docsdb.MigrationsDir)
 	st := store.New(pg.Pool)
 	hd := &Handler{

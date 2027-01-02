@@ -38,6 +38,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"regexp"
@@ -46,6 +47,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	privateDrive "git.sytue.eu/sytue/one/apps/nucleo/drive"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/model"
 )
 
 const (
@@ -116,7 +118,7 @@ func SePuedeAnclarEnBoveda(antes string) bool {
 // (la tabla de `save-to-drive.ts`). Solo los formatos con ida y vuelta: un .pdf o un
 // .txt no se reescriben, porque sería cambiarle el formato a espaldas de su dueño.
 var FormatoPorExtension = map[string]string{
-	"docx": "ooxml", "xlsx": "ooxml", "pptx": "ooxml",
+	"docx": "ooxml", "xlsx": "ooxml", "xlsm": "ooxml", "pptx": "ooxml",
 	"odt": "odf", "ods": "odf", "odp": "odf",
 	"md": "markdown", "markdown": "markdown",
 	"html": "html", "htm": "html",
@@ -127,6 +129,7 @@ var FormatoPorExtension = map[string]string{
 var tipoPorExtension = map[string]string{
 	"docx":     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 	"xlsx":     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+	"xlsm":     "application/vnd.ms-excel.sheet.macroEnabled.12",
 	"pptx":     "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 	"odt":      "application/vnd.oasis.opendocument.text",
 	"ods":      "application/vnd.oasis.opendocument.spreadsheet",
@@ -180,6 +183,7 @@ type Repositorio interface {
 	CreateFolder(ctx context.Context, padre, nombre string) (api.Folder, error)
 	Upload(ctx context.Context, carpeta, nombre, tipo string, cuerpo io.Reader, tamano int64) (api.File, error)
 	File(ctx context.Context, id string) (api.File, error)
+	Download(ctx context.Context, id string) (io.ReadCloser, error)
 	ReplaceFile(ctx context.Context, original api.File, tipo string, cuerpo io.Reader, tamano int64) (api.File, error)
 }
 
@@ -220,11 +224,37 @@ func enFichero(ctx context.Context, repo Repositorio, f api.File, exportar Expor
 	if err != nil {
 		return api.File{}, err
 	}
+	if model.EsXlsm(f.Name) {
+		if datos, err = conSusMacros(ctx, repo, f, datos); err != nil {
+			return api.File{}, err
+		}
+	}
 	tipo := f.ContentType
 	if tipo == "" {
 		tipo = tipoPorExtension[extension(f.Name)]
 	}
 	return repo.ReplaceFile(ctx, f, tipo, bytes.NewReader(datos), int64(len(datos)))
+}
+
+// conSusMacros devuelve al libro las macros de su .xlsm, que siguen en el fichero: el documento no
+// las guarda. Si ya no se pueden conservar (se ha borrado una hoja que tenía código), no se escribe.
+func conSusMacros(ctx context.Context, repo Repositorio, f api.File, datos []byte) ([]byte, error) {
+	cuerpo, err := repo.Download(ctx, f.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = cuerpo.Close() }()
+	original, err := io.ReadAll(io.LimitReader(cuerpo, api.MaxImportar+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(original) > api.MaxImportar {
+		return nil, ErrFormatoSinVuelta
+	}
+	if datos, err = model.ConMacrosDe(original, datos); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrFormatoSinVuelta, err)
+	}
+	return datos, nil
 }
 
 // EnElServidor guarda en el fichero «drive:» del Drive del servidor (el BFF

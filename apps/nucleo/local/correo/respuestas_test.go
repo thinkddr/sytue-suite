@@ -69,7 +69,7 @@ func TestLasRespuestasDeLosInvitadosVanACalendar(t *testing.T) {
 	si.entregar(t, "INBOX", replyDe("bueno", "Luis <luis@ejemplo.eu>", "luis@ejemplo.eu", usuario, "ACCEPTED"))
 	si.entregar(t, "INBOX", replyDe("suplantado", "Intruso <intruso@ejemplo.eu>", "marta@ejemplo.eu", usuario, "ACCEPTED"))
 	si.entregar(t, "INBOX", replyDe("ajeno", "Luis <luis@ejemplo.eu>", "luis@ejemplo.eu", "pedro@otro.eu", "ACCEPTED"))
-	si.entregar(t, "INBOX", invitacion)
+	si.entregar(t, "INBOX", correoInvitacion)
 	if err := b.Sincronizar(ctx); err != nil {
 		t.Fatal(err)
 	}

@@ -4,6 +4,7 @@
 package sesion
 
 import (
+	"bytes"
 	"errors"
 	"path/filepath"
 	"testing"
@@ -117,6 +118,34 @@ func TestVaultJournalBlocksLogoutAndIsWipedByDiscard(t *testing.T) {
 		if count, err := offline.CountDirectory(dir, "volatil-v1"); err != nil || count != 0 {
 			t.Fatal("la salida no limpió lo efímero del diario de la bóveda", app, count, err)
 		}
+	}
+}
+
+// Lo recordado de las bóvedas (ADR 0098) no es trabajo de nadie: ni se cuenta ni retiene
+// la salida, y se va entero con ella, el de todas las cuentas y sin ninguna clave.
+func TestSalirBorraLoRecordadoDeLasBovedas(t *testing.T) {
+	suite, _, _ := privateSuiteFixture(t)
+	dir := DirectorioEspejoBoveda()
+	if dir == "" {
+		t.Fatal("no hay carpeta para lo recordado")
+	}
+	espejo, err := offline.OpenDerivedContext(t.Context(), dir, func(string) ([]byte, error) { return bytes.Repeat([]byte{3}, 32), nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, subject := range []string{"ana", "bea"} {
+		if err := espejo.Write("acme\x00"+subject+"\x00drive", "pq-vault-mirror-v1", "head", "x"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if count, err := suite.PendientesSalida(); err != nil || count != 0 {
+		t.Fatal("lo recordado se contó como trabajo pendiente", count, err)
+	}
+	if err := suite.SalirConError(); err != nil {
+		t.Fatal(err)
+	}
+	if count, err := offline.CountDirectory(dir, "pq-vault-mirror-v1"); err != nil || count != 0 {
+		t.Fatal("la salida dejó lo recordado de las bóvedas", count, err)
 	}
 }
 
@@ -312,5 +341,49 @@ func TestUnaConsumidoraNoAbreElDiarioDeLaBovedaDeOtroProducto(t *testing.T) {
 		if product == "drive" && err != nil {
 			t.Fatal("photos ya no abre el Drive de la bóveda", err)
 		}
+	}
+}
+
+// El primer aviso de la vuelta OIDC ya debe poder abrir y registrar el diario.
+// El driver de prueba despacha en el acto, sin depender de cuánto tarde Fyne.
+func comprobarPrimeraEntradaBoveda(t *testing.T, s *Suite, producto string) {
+	t.Helper()
+	ctx := t.Context()
+	var comprobado bool
+	s.AlCambiar(func(e Estado) {
+		if !e.Dentro() || comprobado {
+			return
+		}
+		comprobado = true
+		scope := storage.Scope{Tenant: "acme", Subject: "ada", Product: producto}
+		testigo, err := s.TestigoTrabajo(ctx, scope)
+		if err != nil {
+			t.Errorf("%s: testigo del primer inicio: %v", producto, err)
+			return
+		}
+		diario, err := s.DiarioBoveda(ctx, producto, testigo)
+		if err != nil {
+			t.Errorf("%s: diario del primer inicio: %v", producto, err)
+			return
+		}
+		trabajo := &sessionPrivateWorkFixture{scope: scope, journal: diario}
+		quitar, err := s.RegistrarTrabajoPrivado(trabajo, testigo)
+		if err != nil {
+			t.Errorf("%s: registro del primer inicio: %v", producto, err)
+			return
+		}
+		defer quitar()
+		soltar, err := s.ArrendamientoTrabajoPrivado(testigo, scope)(ctx)
+		if err != nil {
+			t.Errorf("%s: primer acceso privado: %v", producto, err)
+			return
+		}
+		soltar()
+	})
+	if err := s.Entrar(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !comprobado {
+		t.Fatalf("%s no recibió la primera sesión", producto)
 	}
 }

@@ -3,6 +3,10 @@ package certipdf
 
 import (
 	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
 	"sync/atomic"
 
 	"fyne.io/fyne/v2"
@@ -11,12 +15,14 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/apps/certipdf"
 	"git.sytue.eu/sytue/one/apps/fyne/cifrado"
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
+	"git.sytue.eu/sytue/one/apps/fyne/subida"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/certificados"
 	privateDrive "git.sytue.eu/sytue/one/apps/nucleo/drive"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
-	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/subir"
 )
 
 // pdfVista es un presentador y su control montados sobre el repositorio privado de
@@ -38,27 +44,27 @@ type pdfStorage struct {
 
 	// paleta es la de la barra mientras la sección está al frente; nil, si no.
 	paleta func() *ui.PaletaDeLaSuite
+	// alFrente dice si la sección es la que se ve.
+	alFrente func() bool
 
-	drive   *cifrado.AplicacionDrive
-	errores error
-	vista   atomic.Pointer[pdfVista]
+	drive     *cifrado.AplicacionDrive
+	errores   error
+	vista     atomic.Pointer[pdfVista]
+	montadaMu sync.Mutex
+	montadaCh chan struct{}
+	cerradaCh chan struct{}
 }
 
 func newPDFStorage(suite *sesion.Suite, application fyne.App, window fyne.Window, translate *i18n.Translator) (*pdfStorage, error) {
-	host := &pdfStorage{suite: suite, aplicacion: application, ventana: window, traductor: translate}
+	host := &pdfStorage{
+		suite: suite, aplicacion: application, ventana: window, traductor: translate,
+		montadaCh: make(chan struct{}), cerradaCh: make(chan struct{}),
+	}
 	texto := func(key string) string { return translate.T(key, nil) }
-	// El repositorio de Drive va sobre la bóveda directa cuando la web ya llevó
-	// ahí el Drive de esa persona, y si no, sobre Matrix como hasta ahora (ADR 0086).
+	// El repositorio de Drive va siempre sobre la bóveda directa (ADR 0086).
 	host.drive, host.errores = cifrado.NuevaAplicacionDrive(cifrado.AplicacionDriveConfig{
-		Matrix: cifrado.PrivateApplicationConfig[*privateDrive.Repository]{
-			Suite: suite, Application: application, Window: window, Product: "drive", Translate: texto,
-			Build: func(ctx context.Context, resources *cifrado.Resources[*mx.Client]) (cifrado.ApplicationPlan[*privateDrive.Repository], error) {
-				return cifrado.NewDriveApplicationPlan(ctx, resources, suite.URL("drive"), suite.URL("rooms"))
-			},
-			Mount: func(_ context.Context, resources *cifrado.Resources[*mx.Client], repository *privateDrive.Repository) (cifrado.ApplicationView, error) {
-				return host.montar(resources, repository) //nolint:contextcheck // The presenter retains its own mounted lifetime, not this short mount request.
-			},
-		},
+		Suite:     suite,
+		Translate: texto,
 		MontarBoveda: func(_ context.Context, cuenta cifrado.Cuenta, repository *privateDrive.Repository) (cifrado.ApplicationView, error) {
 			return host.montar(cuenta, repository) //nolint:contextcheck // The presenter retains its own mounted lifetime, not this short mount request.
 		},
@@ -71,13 +77,18 @@ func newPDFStorage(suite *sesion.Suite, application fyne.App, window fyne.Window
 
 // montar es el arranque real de la app: la pantalla de CertiPDF sobre la fachada
 // privada de Drive. Lo que sube va al repositorio cifrado y lo que transforma corre
-// en el dispositivo; el servicio de IA sólo recibe lo que la persona le escriba,
-// nunca el documento.
+// en el dispositivo; el servicio de IA recibe el texto —o las páginas de un escaneo— solo
+// cuando la persona le pregunta, sin el nombre ni el identificador del fichero (ADR 0098).
 func (h *pdfStorage) montar(resources cifrado.Cuenta, repository *privateDrive.Repository) (cifrado.ApplicationView, error) {
 	pdf, err := api.NewPDF(h.suite.URL("docs"), h.suite.URL("drive"), resources.HTTP(), nil).WithPrivateDrive(repository)
 	if err != nil {
 		return cifrado.ApplicationView{}, err
 	}
+	drive, err := api.NewDrive(h.suite.URL("drive"), resources.HTTP(), nil).WithPrivateData(repository)
+	if err != nil {
+		return cifrado.ApplicationView{}, err
+	}
+	drive = drive.ConAviso(h.suite.AvisarEscritura)
 	// Las firmas hechas aquí se sellan con la autoridad del despliegue, a la que solo
 	// llega el servicio de Docs: le va el resumen de la firma, nunca el documento. Y un
 	// escaneo se reconoce en el equipo (tesseract o el OCR de Windows) o no se reconoce:
@@ -131,7 +142,14 @@ func (h *pdfStorage) montar(resources cifrado.Cuenta, repository *privateDrive.R
 	// documento, en el grupo «Archivo» de la cinta.
 	p.AlCrear = func() { go c.crear() }
 	p.AlElegir = c.elegir
-	p.AlAbrirLocal = func(ruta string) { go c.abrirElegido(ruta) }
+	p.AlAbrirLocal = func(ruta string) {
+		go func() {
+			c.abrirElegido(ruta)
+			if dir := filepath.Dir(ruta); strings.HasPrefix(filepath.Base(dir), "sytue-firma-") {
+				_ = os.RemoveAll(dir)
+			}
+		}()
+	}
 	p.AlEscanear = c.escanear
 	p.AlPegar = c.pegar
 	p.Atajos(h.ventana.Canvas())
@@ -142,14 +160,38 @@ func (h *pdfStorage) montar(resources cifrado.Cuenta, repository *privateDrive.R
 	c.conocerAutor(h.suite.Estado())
 	vista := &pdfVista{pantalla: p, control: c}
 	h.vista.Store(vista)
+	h.montadaMu.Lock()
+	select {
+	case <-h.montadaCh:
+	default:
+		close(h.montadaCh)
+	}
+	h.montadaMu.Unlock()
 	h.usarPaleta()
+	// Lo que se guardó en este equipo sin cuenta, para quien quiera tenerlo también en ella.
+	subida.Ofrecer(subida.Oferta{
+		App: h.aplicacion, Ventana: h.ventana, Idioma: h.traductor.Locale(), Producto: "pdf", Vida: resources.Context(), Alcance: resources.PrivateStorageScope(),
+		Memoria:  "drive",
+		AlFrente: h.alFrente,
+		Abrir: func(ctx context.Context, e *espacio.Espacio) (*subir.Lote, error) {
+			return subir.Ficheros(ctx, filepath.Join(e.Rutas.Datos, "Drive"), api.PDFCarpeta, drive)
+		},
+		AlCopiar: func() {
+			if r := p.Portada.Refresco; r.Puede() {
+				r.Actualizar()
+			}
+		},
+	})
 	return cifrado.ApplicationView{
 		Object: p.Objeto(),
 		Detach: func() {
-			p.Callar()
+			p.Cerrar()
 			p.SoltarPaleta()
 			if h.vista.Load() == vista {
 				h.vista.Store(nil)
+				h.montadaMu.Lock()
+				h.montadaCh = make(chan struct{})
+				h.montadaMu.Unlock()
 			}
 		},
 	}, nil
@@ -173,13 +215,28 @@ func (h *pdfStorage) soltarPaleta() {
 // uno de la máquina: sin repositorio montado no hay nada legible que abrir, y el
 // fallo es explícito, nunca una portada vacía.
 func (h *pdfStorage) abrirFichero(ctx context.Context, ap api.Apertura) error {
-	if vista := h.vista.Load(); vista != nil {
+	vista := h.vista.Load()
+	if vista == nil && h.suite != nil && h.suite.Estado().Dentro() {
+		h.montadaMu.Lock()
+		ch, cerrada := h.montadaCh, h.cerradaCh
+		h.montadaMu.Unlock()
+		if vista = h.vista.Load(); vista == nil {
+			select {
+			case <-ch:
+				vista = h.vista.Load()
+			case <-cerrada:
+				return context.Canceled
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+	}
+	if vista != nil {
 		if ap.Local != "" {
 			return vista.control.abrirLocal(ctx, ap.Local)
 		}
 		return vista.control.abrirRuta(ctx, ap.Ref.Ruta, ap.Volver)
 	}
-	h.drive.Show()
 	return api.ErrPrivatePDFOperation
 }
 
@@ -197,8 +254,15 @@ func (h *pdfStorage) Start() {
 }
 
 func (h *pdfStorage) Close() {
+	h.montadaMu.Lock()
+	select {
+	case <-h.cerradaCh:
+	default:
+		close(h.cerradaCh)
+	}
+	h.montadaMu.Unlock()
 	if vista := h.vista.Load(); vista != nil {
-		vista.pantalla.Callar()
+		vista.pantalla.Cerrar()
 	}
 	if h.drive != nil {
 		h.drive.Close()

@@ -72,6 +72,7 @@ func (l *liveServer) pimReq(t *testing.T, metodo, ruta, sub string, amr []string
 }
 
 func TestPlatformPIM_LaAllowlistYaNoAutorizaSola(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	sub := pimActor(t, l, "global-pim@id.test")
 	conMFA := []string{"pwd", "mfa"}
@@ -132,6 +133,7 @@ func TestPlatformPIM_LaAllowlistYaNoAutorizaSola(t *testing.T) {
 }
 
 func TestPlatformPIM_LaElevacionCaducaSola(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	sub := pimActor(t, l, "caduca@id.test")
 	now := time.Now()
@@ -156,6 +158,7 @@ func TestPlatformPIM_LaElevacionCaducaSola(t *testing.T) {
 }
 
 func TestPlatformPIM_NoSePuedeElevarSinAllowlistNiSinMFA(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 
 	// Un usuario cualquiera, con MFA, NO puede elevarse: la elegibilidad sigue
@@ -200,6 +203,7 @@ func TestPlatformPIM_NoSePuedeElevarSinAllowlistNiSinMFA(t *testing.T) {
 }
 
 func TestPlatformPIM_ElevarseDosVecesNoDejaDosVivas(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	sub := pimActor(t, l, "doble@id.test")
 	now := time.Now()
@@ -235,6 +239,7 @@ func TestPlatformPIM_ElevarseDosVecesNoDejaDosVivas(t *testing.T) {
 // El bootstrap deja al primer admin en la allowlist; que pueda elevarse es lo que
 // impide que un despliegue nuevo se quede sin nadie capaz de entrar.
 func TestPlatformPIM_ElPrimerAdminPuedeElevarse(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	u := l.mkUser(t, "bootstrap@id.test", "")
 	if err := l.st.UpsertPlatformAdmin(l.ctx, nil, u.ID, "", "bootstrap del despliegue"); err != nil {

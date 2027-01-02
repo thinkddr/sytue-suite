@@ -42,6 +42,7 @@ func xminCuenta(ctx context.Context, t *testing.T, h *pgtest.Harness, id uuid.UU
 }
 
 func TestEnsureAccountNoEscribeCuandoNadaCambia(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

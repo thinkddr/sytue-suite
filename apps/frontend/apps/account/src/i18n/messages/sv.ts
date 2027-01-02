@@ -331,7 +331,7 @@ export const sv: AppCatalog<typeof en> = {
   'activity.kind.signin_locked': 'Inloggning spärrad efter misslyckade försök',
   'activity.kind.password_changed': 'Lösenord ändrat',
   'activity.kind.mfa_enabled': 'Tvåstegsverifiering aktiverad',
-  'activity.kind.mfa_disabled': 'Tvåstegsverifiering inaktiverad',
+  'activity.kind.mfa_disabled': 'Autentiseringsapp borttagen',
   'activity.kind.recovery_codes': 'Nya återställningskoder',
   'activity.kind.passkey_added': 'Nyckel tillagd',
   'activity.kind.passkey_removed': 'Nyckel borttagen',

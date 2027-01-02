@@ -26,6 +26,8 @@ const EXCEPCIONES: Record<string, string> = {
     'el pie del redactor es una barra (formato, adjuntar, programar, descartar) y el envío: ocupa la fila entera y se reparte por dentro, con «Enviar» creciendo en el teléfono',
   'packages/office/src/editor/dev/SuperposicionesDemo.tsx':
     'página de desarrollo que prueba a propósito un pie propio que no desborda (test/e2e/superposiciones.mjs)',
+  'apps/bases/src/components/DialogoDatos.tsx':
+    'el pie aloja el contenedor de destino con ref para los botones del Wizard de datos externos',
   'apps/mail/src/components/ExternalMail.tsx':
     'el pie aloja el contenedor de destino con ref para los botones del Wizard de cuentas de correo externas',
   'apps/account/src/components/NoHeSidoYo.tsx':
@@ -69,9 +71,10 @@ test('los pies de los diálogos dejan sus acciones sueltas', async () => {
   const glob = new Bun.Glob('{apps,packages}/*/src/**/*.tsx');
   for await (const rel of glob.scan({ cwd: RAIZ })) {
     if (rel.includes('.test.')) continue;
-    // Sin comentarios: la documentación también escribe pies de ejemplo.
+    // Sin comentarios: la documentación también escribe pies de ejemplo. El `/*` de «image/*» no
+    // abre ninguno.
     const codigo = (await Bun.file(RAIZ + rel).text()).replace(
-      /\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm,
+      /(?<!\w)\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm,
       '',
     );
     if (piesEnvueltos(codigo) > 0)

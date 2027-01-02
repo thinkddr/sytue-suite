@@ -93,6 +93,11 @@ type MailMessage struct {
 	// ordena las listas por ella (lo devuelto sube arriba, como en Gmail) y la fila la
 	// enseña en lugar de la llegada. Nil si no se pospuso o se trajo a mano.
 	UnsnoozedAt *time.Time `json:"unsnoozed_at,omitempty"`
+	// AuthSPF, AuthDKIM y AuthDMARC son lo que el MX comprobó del remitente al recibir
+	// («pass», «fail», «softfail»…); vacío, no se comprobó.
+	AuthSPF   string `json:"auth_spf,omitempty"`
+	AuthDKIM  string `json:"auth_dkim,omitempty"`
+	AuthDMARC string `json:"auth_dmarc,omitempty"`
 }
 
 // FechaDeOrden es por lo que el servicio ordena las listas: la vuelta de
@@ -901,10 +906,30 @@ func (m *Mail) Scheduled(ctx context.Context) ([]MailScheduled, error) {
 		}
 		return nil, ErrPrivateMailOperation
 	}
-	r, err := JSON[struct {
-		Scheduled []MailScheduled `json:"scheduled"`
-	}](ctx, m.c, Request{Path: "/scheduled"})
-	return r.Scheduled, err
+	var out []MailScheduled
+	// Van de 50 en 50. El tope es por si un servidor repite el cursor.
+	for cursor, n := "", 0; n < 100; n++ {
+		r, err := JSON[struct {
+			Scheduled  []MailScheduled `json:"scheduled"`
+			NextCursor string          `json:"next_cursor"`
+		}](ctx, m.c, Request{Path: "/scheduled", Query: consultaCursor(cursor)})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r.Scheduled...)
+		if r.NextCursor == "" || r.NextCursor == cursor {
+			break
+		}
+		cursor = r.NextCursor
+	}
+	return out, nil
+}
+
+func consultaCursor(cursor string) url.Values {
+	if cursor == "" {
+		return nil
+	}
+	return url.Values{"cursor": {cursor}}
 }
 
 // Reschedule cambia la hora de un programado. El instante tiene que estar en el futuro:

@@ -20,6 +20,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/certificados"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	motor "git.sytue.eu/sytue/one/apps/nucleo/pdf"
 )
 
 /*
@@ -105,9 +106,9 @@ type Pantalla struct {
 	// AlEntrar abre el inicio de sesión de Sytue ID (sin sesión). Nil: no se ofrece.
 	AlEntrar func()
 	// AlCrear crea un PDF en blanco y AlElegir abre uno del disco: la portada y el grupo
-	// «Archivo» de la cinta. AlEscanear convierte fotos en un PDF, y AlPegar, lo copiado: solo
-	// en la portada. Nil: no se ofrecen.
-	AlCrear, AlElegir, AlEscanear, AlPegar func()
+	// «Archivo» de la cinta. AlPlantilla crea uno desde una plantilla, AlEscanear convierte
+	// fotos en un PDF, y AlPegar, lo copiado: solo en la portada. Nil: no se ofrecen.
+	AlCrear, AlPlantilla, AlElegir, AlEscanear, AlPegar func()
 	// AlAbrirLocal abre un PDF de la máquina como «Abrir un archivo»: por aquí vuelve el
 	// firmado de la aplicación de firma. Nil: no vuelve solo.
 	AlAbrirLocal func(ruta string)
@@ -164,10 +165,6 @@ type Pantalla struct {
 	Autor string
 	// Idioma es el de la interfaz, con el que se lee en voz alta.
 	Idioma string
-	// callar para la lectura en voz alta en curso; lectura cuenta las lecturas, para
-	// que el final de una callada no dé por acabada la siguiente.
-	callar  func()
-	lectura int
 
 	doc        *Documento
 	claveUsada string
@@ -228,10 +225,14 @@ type Pantalla struct {
 	cajonPanelRef  *PanelLateral
 	imagenes       map[int]image.Image
 	viejas         map[int]image.Image // las de antes del último cambio, que se ven mientras llegan
+	chicas         map[int]image.Image // las de lejos que no caben: dibujoslejanos.go
+	encogiendo     bool
 	fallidas       map[int]bool
 	pidiendo       map[int]bool
 	escala         float64 // la escala a la que están pedidas las imágenes: escalaDe dice la de cada una
 	tanda          int     // cambia cuando se tiran y se piden otras
+	ctxTanda       context.Context
+	pararTanda     context.CancelFunc // nil si en esta tanda no se ha pedido nada
 	visor          *fyne.Container
 	raiz           *fyne.Container
 	// dudosas son las palabras que hay que repasar en la copia que se acaba de reconocer, y
@@ -240,8 +241,10 @@ type Pantalla struct {
 	repasarEn string
 	// enVarios es lo último buscado en varios documentos (buscarenvarios.go), y buscarEn, el
 	// hallazgo suyo que se va a ver en el que se está abriendo.
-	enVarios *tandaBuscada
-	buscarEn *porBuscar
+	enVarios    *tandaBuscada
+	buscarEn    *porBuscar
+	indiceTexto *motor.IndiceDeTexto
+	usarIndice  *bool
 	// mismoDibujo es el documento al que se le ha cambiado algo que no se dibuja: lo dibujado vale.
 	mismoDibujo *Documento
 	leidos      destinosLeidos
@@ -265,6 +268,8 @@ type Pantalla struct {
 	// altura es la del próximo volumen, como se escribe en campoAltura.
 	altura      string
 	campoAltura *ui.Entrada
+	// medir guarda la escala por página (/VP y editadas) y la calibración en curso (medir.go).
+	medir medicion
 	// trasRed lo llama la pantalla al terminar de atender una respuesta del motor, ya en
 	// el hilo de la interfaz. Es para las pruebas: esperar a él ordena la memoria.
 	trasRed func()
@@ -283,13 +288,18 @@ func NuevaPantalla(tv TraductorVars) *Pantalla {
 		}
 		p.Recomponer()
 	}
+	p.barra.AlCambiarEscala = p.ponerEscalaEscrita
+	p.barra.AlConfirmarEscala = p.Recomponer
 	p.barra.AlIrA, p.barra.AlNoEncontrar = p.irAEscrita, p.paginaDesconocida
 	p.barra.AlZoom = p.CambiarZoom
 	p.barra.AlAjuste, p.barra.AlPonerZoom = p.PonerAjuste, p.PonerZoom
 	p.barra.AlDosPaginas = func(v bool) { p.DosPaginas = v; p.encuadrar() }
 	p.barra.AlLeer = p.leer
 	p.barra.AlVolver = func() {
-		if p.AlVolver != nil {
+		if p.AlVolver == nil {
+			return
+		}
+		if !p.PreguntarSiHayRespuestas(p.AlVolver) {
 			p.AlVolver()
 		}
 	}
@@ -306,6 +316,12 @@ func NuevaPantalla(tv TraductorVars) *Pantalla {
 
 // Barra es la cinta, para que quien monta la ventana pueda cablear sus diálogos.
 func (p *Pantalla) Barra() *Barra { return p.barra }
+
+// Cerrar detiene la voz, las tareas del documento abierto y cualquier renderizado en curso.
+func (p *Pantalla) Cerrar() {
+	p.Callar()
+	p.dejarDocumento()
+}
 
 // Objeto es lo que se mete en la ventana.
 func (p *Pantalla) Objeto() fyne.CanvasObject {
@@ -340,6 +356,7 @@ func (p *Pantalla) recomponer() {
 	b.SinImpresion = sinImpresion()
 	p.alRecomponer()
 	p.lecturaAlDia()
+	p.alCambiarPaginaEscala()
 	b.Pagina, b.Zoom, b.Ajuste, b.DosPaginas = p.PaginaActual, p.Zoom, p.Ajuste, p.DosPaginas
 	b.EnColumna = p.enColumna() != nil
 	if b.EnColumna {
@@ -511,7 +528,7 @@ func (p *Pantalla) documento() fyne.CanvasObject {
 		p.montarVisor()
 	}
 	partes := []fyne.CanvasObject{}
-	for _, f := range append([]fyne.CanvasObject{p.franjaAviso(), p.franjaPeticion(), p.franjaRespuestas(), p.franjaCampos(), p.franjaTextos(), p.franjaImagenes(), p.franjaMedios(), p.franjaObjetos(), p.franjaCensura(), p.franjaDibujo()}, p.franjasDeVista()...) {
+	for _, f := range append([]fyne.CanvasObject{p.franjaAviso(), p.franjaPeticion(), p.franjaRespuestas(), p.franjaCampos(), p.franjaTextos(), p.franjaImagenes(), p.franjaMedios(), p.franjaObjetos(), p.franjaCensura(), p.franjaMedir(), p.franjaDibujo()}, p.franjasDeVista()...) {
 		if f != nil {
 			partes = append(partes, f)
 		}
@@ -599,12 +616,18 @@ func (p *Pantalla) montarHojas() {
 	p.desplazar.OnScrolled = func(fyne.Position) { p.con(v, p.alDesplazar) }
 }
 
-// imagenDe es el dibujo de la página `n`: el de ahora o, mientras no llega, el de antes.
+// imagenDe es el dibujo de la página `n`: el de ahora o, mientras no llega, el de antes o el pequeño.
 func (p *Pantalla) imagenDe(n int) image.Image {
 	if img := p.imagenes[n]; img != nil {
 		return img
 	}
-	return p.viejas[n]
+	if img := p.viejas[n]; img != nil {
+		return img
+	}
+	if img := p.chicas[n]; img != nil {
+		return img
+	}
+	return nil
 }
 
 // ponerDibujos lleva los que haya a las hojas y las miniaturas que se acaban de montar.
@@ -652,6 +675,7 @@ func (p *Pantalla) PonerContenido(c *Contenido) {
 			p.PaginaActual = 1
 		}
 	})
+	p.sincronizarEscalasDeContenido(c)
 	// El texto de las páginas puede haber cambiado con el documento.
 	p.olvidarTramos()
 	p.olvidarLoPuesto()
@@ -660,7 +684,7 @@ func (p *Pantalla) PonerContenido(c *Contenido) {
 		p.olvidarDibujos()
 	}
 	if !seParece {
-		p.viejas = nil
+		p.viejas, p.chicas = nil, nil
 		if v := p.tintas(); v != nil {
 			v.hojas = map[int]*hojaSeparada{}
 		}
@@ -701,6 +725,7 @@ func (p *Pantalla) ponerImagen(n int, img image.Image) {
 		p.imagenes[n] = img
 	}
 	delete(p.viejas, n)
+	delete(p.chicas, n)
 	p.enCada(func() {
 		for _, h := range p.hojas {
 			switch {
@@ -818,7 +843,7 @@ func (m *marcoPantalla) alto() float32 {
 
 // hayFranja dice si bajo la cinta hay alguna franja.
 func (p *Pantalla) hayFranja() bool {
-	return p.Error != "" || p.Aviso != "" || p.conFranjaDeCensura() || p.conFranjaDeCampos() || p.conFranjaDeImagenes() || p.conFranjaDeMedios() || p.conFranjaDeObjetos() || p.conFranjaDeTextos() || p.hayEnElFormulario() || p.conMandos()
+	return p.Error != "" || p.Aviso != "" || p.conFranjaDeCensura() || p.conFranjaDeCampos() || p.conFranjaDeImagenes() || p.conFranjaDeMedios() || p.conFranjaDeObjetos() || p.conFranjaDeTextos() || p.conFranjaDeMedir() || p.hayEnElFormulario() || p.conMandos()
 }
 
 func (m *marcoPantalla) Layout(objs []fyne.CanvasObject, t fyne.Size) {

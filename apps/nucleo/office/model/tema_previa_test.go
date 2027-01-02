@@ -11,6 +11,7 @@ import (
 // no toca el contenido, volver a previsualizar no encuentra nada (idempotente) y la marca
 // v1 puede reaplicarse (el servicio guarda además el punto de restauración).
 func TestMigrarMarcaEntreVersiones(t *testing.T) {
+	t.Parallel()
 	v1 := marcaDePrueba()
 	v1.Version = 1
 	v2 := v1

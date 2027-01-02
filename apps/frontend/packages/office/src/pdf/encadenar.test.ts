@@ -260,3 +260,76 @@ test('exportarlo lleva el nombre de cada documento, y dice qué ha salido', asyn
   expect(convertidoDe('exportar', png, 'application/zip')?.extension).toBe('zip');
   expect(convertidoDe('exportar', png, 'image/png')?.extension).toBe('png');
 });
+
+test('exportar-formulario salta PDF sin campos y deduce extensión y MIME para XFDF, FDF, JSON y CSV', async () => {
+  const sinCampos = motor(() => 'pdf_no_fields');
+  const saltado = await encadenar({
+    datos: 'a',
+    ruta: '/Casos/sin-form.pdf',
+    pasos: [op('exportar-formulario', { formato: 'xfdf' })],
+    clave: '',
+    aplicar: sinCampos.aplicar,
+  });
+  expect(saltado.hechos).toBe(0);
+
+  const csvMotor = motor(() => ({ tipo: 'text/csv; charset=utf-8' }));
+  const r = await encadenar({
+    datos: 'a',
+    ruta: '/Casos/alta.pdf',
+    pasos: [op('exportar-formulario', { formato: 'csv' })],
+    clave: '',
+    aplicar: csvMotor.aplicar,
+  });
+  expect(r.convertido).toEqual({ extension: 'csv', tipo: 'text/csv; charset=utf-8' });
+
+  expect(convertidoDe('exportar-formulario', undefined, 'application/vnd.adobe.xfdf')).toEqual({
+    extension: 'xfdf',
+    tipo: 'application/vnd.adobe.xfdf',
+  });
+  expect(convertidoDe('exportar-formulario', undefined, 'application/vnd.fdf')).toEqual({
+    extension: 'fdf',
+    tipo: 'application/vnd.fdf',
+  });
+  expect(convertidoDe('exportar-formulario', undefined, 'application/json')).toEqual({
+    extension: 'json',
+    tipo: 'application/json',
+  });
+  expect(convertidoDe('exportar-formulario', undefined, '', { formato: 'csv' })).toEqual({
+    extension: 'csv',
+    tipo: 'text/csv; charset=utf-8',
+  });
+});
+
+test('proteger con certificado borra la contraseña arrastrada para los pasos siguientes', async () => {
+  const { aplicar, pedidos } = motor(() => undefined);
+  await encadenar({
+    datos: 'a',
+    ruta: '/a.pdf',
+    pasos: [
+      op('proteger', { usuario: 'u' }),
+      op('proteger-certificado', {
+        certificados: '-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----',
+      }),
+      op('grises'),
+    ],
+    clave: '',
+    aplicar,
+  });
+  expect(pedidos.map((p) => p.clave)).toEqual(['', 'u', '']);
+
+  const { aplicar: aplicar2, pedidos: pedidos2 } = motor(() => undefined);
+  await encadenar({
+    datos: 'a',
+    ruta: '/a.pdf',
+    pasos: [
+      op('proteger', { usuario: 'u' }),
+      op('proteger', {
+        certificados: '-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----',
+      }),
+      op('grises'),
+    ],
+    clave: '',
+    aplicar: aplicar2,
+  });
+  expect(pedidos2.map((p) => p.clave)).toEqual(['', 'u', '']);
+});

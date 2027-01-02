@@ -1,17 +1,20 @@
 Myndböndin þín og beinu útsendingarnar þínar, eftir pöntun og í rauntíma, án þess að yfirgefa Evrópu.
 
-• Hladdu upp myndbandi og það er umkóðað í nokkrum gæðum fyrir hvaða skjá sem er.
-• Farðu í beina útsendingu úr útsendingarforriti, úr vafranum eða úr forritinu.
+• Hladdu upp myndbandi, veldu kóðunargæði og umbreyttu í 8 snið.
+• Sendu út í beinni úr útsendingarforriti, vafra eða forriti — eða taktu upp og klipptu án útsendingar.
 • Fjögur sýnileikastig: opinbert, óskráð, fyrirtæki eða tilteknir einstaklingar.
-• Spjall í beinni og athugasemdir, með grunnstýringu þess sem birtir.
-• Hladdu upp myndböndum allt að 8 GiB; upprunalega skráin er geymd.
-• Bein útsending úr útsendingarforriti um RTMP, með straumlykli fyrir hvern einstakling.
-• Í beinni úr vafranum eða forritinu: myndavél og hljóðnemi. Skjádeiling í studdum vöfrum, tölvukerfum og Android; ekki í boði í iOS/iPadOS-forritinu.
-• Upptökur af beinum útsendingum verða sjálfkrafa að myndböndum eftir pöntun.
-• Opinber forsíða og rás fyrir hvert fyrirtæki, skráanlegar í leitarvélum.
-• Óskráðir tenglar, myndbönd aðeins fyrir fyrirtækið eða aðgangur fyrir tiltekna einstaklinga eftir @notandanafni.
-• Spjall í beinni og athugasemdir í þráðum, stýrt af þeim sem birtir og stjórnendum fyrirtækisins.
-• Geymslan telst með í kvóta þínum í Sytue Drive; allt innan Evrópusambandsins.
+• Kaflar, textar, tímamerktar glósur, beint spjall og ritstýrðar athugasemdir.
+• Hladdu upp myndböndum allt að 8 GiB með biðröð og framvindu, veldu kóðunargæði og sjáðu áætlað pláss meðan frumritið helst óbreytt.
+• Sæktu frumritið eða umbreyttu myndböndum í MP4, WebM, MOV, MKV, GIF, MP3, M4A eða Opus.
+• Kaflar á spilstiku, smellanleg tímamerki, skref ramma fyrir ramma, endurtekning kafla, vista eða afrita ramma og deila frá tímamerki.
+• Bein útsending úr útsendingarforritum yfir RTMP, með persónulegum útsendingarlykli sem má endurnýja hvenær sem er.
+• Sendu út úr vafra eða forriti með myndavélar- og hljóðnemavali og hljóðmæli, eða taktu upp án útsendingar og klipptu fyrir birtingu.
+• Skjádeiling í studdum vöfrum, borðtölvukerfum og Android; upptökur af beinum útsendingum verða sjálfkrafa myndbönd eftir pöntun.
+• Opinber forsíða og skráningarhæf rás fyrir hvert fyrirtæki.
+• Óskráðir tenglar, myndbönd eingöngu fyrir fyrirtækið eða aðgangur fyrir tiltekið fólk með @notandanafni.
+• Beint spjall og tímamerktir athugasemdaþræðir (leitanlegir og raðanlegir), undir umsjón eiganda og stjórnunar fyrirtækisins.
+• Einkasafn: halda áfram að horfa, „Horfa síðar“-biðröð, einkaglósur með tímamerkjum, kaflaritill og fjöldastjórnun myndbanda.
+• Geymslupláss telst af Sytue Drive-kvótanum þínum; allt innan Evrópusambandsins.
 • „Hlaða upp í Cast“ úr Sytue Drive: afrit af myndbandinu fer í Cast og skráin verður áfram í Drive.
 
 Dulkóðað í flutningi (TLS 1.3). Innviðir Sytue eru innan ESB. Staðsetning ytri þjónustu fer eftir þjónustuveitanda hennar.

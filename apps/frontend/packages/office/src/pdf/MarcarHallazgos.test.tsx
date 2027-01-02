@@ -161,9 +161,13 @@ test('no se ofrece marcar lo que ya lleva esa marca ni lo que no está en la pá
   nada.quitar();
 });
 
-test('mientras se guarda otra cosa no se puede marcar', () => {
+test('mientras se guarda otra cosa no se puede marcar y el botón conserva el foco', () => {
   const m = montar([hallazgo(0, 5)], [], true);
-  expect(m.boton()!.disabled).toBe(true);
+  const b = m.boton()!;
+  b.focus();
+  expect([b.getAttribute('aria-disabled'), document.activeElement === b]).toEqual(['true', true]);
+  b.click();
+  expect(m.puestas).toEqual([]);
   m.quitar();
 });
 

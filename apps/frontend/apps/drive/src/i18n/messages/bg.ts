@@ -300,7 +300,7 @@ export const bg: AppCatalog<typeof en> = {
   'files.doc.created': 'Документът е създаден.',
   'files.doc.createdWhere': 'Ще го намерите в „Документи“ в страничната лента.',
   'files.doc.failed': 'Документът не можа да бъде създаден.',
-  'files.new.bases': 'Изглед от Sytue Bases',
+  'files.new.bases': 'Изглед от Sytue Dashboards',
   'files.bases.prompt':
     'Поставете токена на връзка само за четене, предоставена за Sytue Drive. Изгледът ще бъде записан в тази папка като CSV.',
   'files.bases.confirm': 'Експортиране тук',
@@ -565,6 +565,8 @@ export const bg: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'В папката му вече има елемент с име „{name}“.',
   'trash.restoreFailed': 'Възстановяването не беше успешно.',
   'trash.purged': '„{name}“ е изтрит окончателно.',
+  'trash.purgeSourceRetained':
+    'Сървърът все още пази част от старото копие (например ако се споделя или е променено след шифроването).',
   'trash.purgeDenied': '„{name}“ не може да бъде изтрит',
   'trash.purgeFailed': 'Изтриването не беше успешно.',
   'trash.emptyAll': 'Изпразване на кошчето',

@@ -1,19 +1,23 @@
 Privát, európai levelezés JMAP-on keresztül — nyomkövetők és hirdetések nélkül.
 
-• Gyors beérkező levelek szálakkal, címkékkel, szűrőkkel és kereséssel.
-• Fájlok csatolása közvetlenül a Sytue Drive-ból.
-• E-mail átalakítása Calendar-eseménnyé.
+• Gyors beérkező mappa szálakkal, címkékkel, szűrőkkel, szundival és mentett keresésekkel.
+• Külső fiókok csatlakoztatása (Gmail, Outlook, Yahoo, iCloud, IMAP és POP3).
+• Opcionális posztkvantum széf, Drive-mellékletek és Calendar-hivatkozások.
 • Titkosítás átvitel közben (TLS 1.3). A Sytue infrastruktúrája az EU-ban található. A külső szolgáltatások helye a szolgáltatójuktól függ.
-• Beszélgetésszálak olvasással, válasszal és továbbítással egy kattintásra.
-• Mappák, színes címkék és keresés operátorokkal (from:, has:attachment, is:unread…).
-• Automatikus szabályok, amelyek érkezéskor archiválják, címkézik vagy áthelyezik a leveleket.
-• Ütemezett küldés és „Küldés visszavonása”.
-• Aláírások, feladói álnevek és automatikus szabadságüzenet.
+• Beszélgetésszálak olvasással, válasszal, mellékletként továbbítással, szálon belüli kereséssel és teljes szál nyomtatásával.
+• Mappák, színes címkék, kiemelt feladók, mentett és legutóbbi keresések, valamint operátorok (from:, has:attachment, is:unread…).
+• Automatikus szabályok beérkezéskor vagy meglévő leveleken, szundi, szálak némítása, beszélgetések kitűzése és válasz nélküli emlékeztetők.
+• Ütemezett küldés (azonnali küldéssel is), „Küldés visszavonása”, küldés és archiválás, valamint offline írási várólista.
+• Több aláírás, mentett válaszsablonok, feladói álnevek és automatikus szabadságüzenet.
 • Megosztott és delegált postafiókok olvasási és küldési jogosultsággal.
-• Formázott szöveges szerkesztő, mellékletek a Sytue Drive-ból fájlmásolatok nélkül.
-• A távoli tartalom alapértelmezésben tiltva: senki sem tudja meg, mikor nyit meg egy e-mailt.
-• Az aláírt levelek (PGP és S/MIME) felismerése és jelölése; TLS átvitel közben.
+• Formázott szerkesztő Drive-mellékletekkel fájlmásolás nélkül, fotók átméretezésével, húzással és külső címzettekre vonatkozó figyelmeztetéssel.
+• Távoli tartalom alapértelmezésben tiltva, nyomkövető-számláló, megtévesztő hivatkozások figyelmeztetése és egykattintásos leiratkozás listákról.
+• Feladó-hitelesítés (SPF, DKIM, DMARC) és aláírt levelek (PGP és S/MIME) ellenőrzése és jelölése; nyers fejlécek és eredeti .eml nézet.
+• Opcionális postafiók a posztkvantum titkosított széfben keresőoperátorokkal, szabályokkal és Drive-integrációval.
+• Külső fiókok a Mailen belül: csatlakoztasson Gmail-, Outlook-, Yahoo-, iCloud-, IMAP- és POP3-fiókokat a Sytue-postafiókja mellé.
 • Hozzáférés Thunderbirdből, Outlookból, Apple Mailből vagy telefonról is, alkalmazásjelszavakkal.
-• Címzettek címkeként, a Contacts címjegyzéke egy kattintásra, és figyelmeztetés, ha azt írja, „mellékelem”, de nem csatol semmit.
+• Mellékletek előnézete letöltés nélkül, összes melléklet letöltése ZIP-ben és hitelesítő kódok másolása egy kattintással.
+• Címzettcímkék egy kattintásra a Contactstól, automatikus titkos másolat sok címzettnél, és figyelmeztetés, ha melléklet nélkül említi a „csatolva” szót.
+• Postafiók rendbetétele: egy feladó összes levelének törlése, legnagyobb helyfoglalók megtekintése, valamint tömeges áthelyezés vagy letöltés.
 
 Titkosítás átvitel közben (TLS 1.3). A Sytue infrastruktúrája az EU-ban található. A külső szolgáltatások helye a szolgáltatójuktól függ.

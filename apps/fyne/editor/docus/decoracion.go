@@ -164,38 +164,61 @@ func (f *Folio) pintarDecoracion(objs []fyne.CanvasObject, papel fyne.Position, 
 }
 
 func (f *Folio) pintarDecoracionVentana(objs []fyne.CanvasObject, papel fyne.Position, z float32, usadas map[string]*canvas.Image, yMinPapel, yMaxPapel float32) []fyne.CanvasObject {
-	anchoPag, _ := f.pagina.medidas()
-	alto := f.altoPapel()
-	if m := f.doc.MarcaAguaDe(); m != nil {
-		if b := baldosaDe(*m); b != nil {
-			x := papel.X + (anchoPag-baldosaAncho)/2*z
-			claveBase := fmt.Sprintf("marca\x00%v\x00%s\x00%s\x00%s\x00%.3f\x00%d\x00%v",
-				m.Imagen, m.Texto, m.Src, m.Color, m.Opacidad, m.Tamano, m.Diagonal)
-			for y := float32(0); y < alto; y += baldosaAlto {
-				// La última baldosa se corta en el pie del papel, como un fondo.
-				visible := min(baldosaAlto, alto-y)
-				if y+visible < yMinPapel || y > yMaxPapel {
-					continue
-				}
-				altoPx := int(visible * escalaBaldosa)
-				clave := claveBase + "\x00" + strconv.Itoa(altoPx)
-				img := f.reutilizar(usadas, clave, func() image.Image {
-					if s, ok := b.(interface {
-						SubImage(image.Rectangle) image.Image
-					}); ok && visible < baldosaAlto {
-						return s.SubImage(image.Rect(0, 0, b.Bounds().Dx(), altoPx))
-					}
-					return b
-				})
-				img.Translucency = 1 - m.Opacidad
-				img.Move(fyne.NewPos(x, papel.Y+y*z))
-				img.Resize(fyne.NewSize(baldosaAncho*z, visible*z))
-				objs = append(objs, img)
+	marca, borde := f.doc.MarcaAguaDe(), f.doc.BordeDe()
+	var baldosa image.Image
+	if marca != nil {
+		baldosa = baldosaDe(*marca)
+	}
+	// poner añade una baldosa de ese ancho, cortada a esa parte de su alto.
+	poner := func(x, y, ancho, parte float32) {
+		altoPx := int(parte * baldosaAlto * escalaBaldosa)
+		clave := fmt.Sprintf("marca\x00%v\x00%s\x00%s\x00%s\x00%.3f\x00%d\x00%v\x00%d",
+			marca.Imagen, marca.Texto, marca.Src, marca.Color, marca.Opacidad, marca.Tamano, marca.Diagonal, altoPx)
+		img := f.reutilizar(usadas, clave, func() image.Image {
+			if s, ok := baldosa.(interface {
+				SubImage(image.Rectangle) image.Image
+			}); ok && parte < 1 {
+				return s.SubImage(image.Rect(0, 0, baldosa.Bounds().Dx(), altoPx))
+			}
+			return baldosa
+		})
+		img.Translucency = 1 - marca.Opacidad
+		img.Move(fyne.NewPos(papel.X+x*z, papel.Y+y*z))
+		img.Resize(fyne.NewSize(ancho*z, ancho*baldosaAlto/baldosaAncho*parte*z))
+		objs = append(objs, img)
+	}
+	if len(f.hojas) > 0 {
+		// Una en cada hoja, a su tamaño, y el borde de cada una a medio margen suyo.
+		desde, hasta := f.visibles(yMinPapel, yMaxPapel)
+		for i := desde; i < hasta; i++ {
+			h := &f.hojas[i]
+			p := &f.papeles[h.Hoja]
+			y := float32(h.Y)
+			if baldosa != nil {
+				ancho := baldosaAncho * min(p.ancho/baldosaAncho, p.alto/baldosaAlto)
+				poner(p.x+(p.ancho-ancho)/2, y+(p.alto-ancho*baldosaAlto/baldosaAncho)/2, ancho, 1)
+			}
+			if borde != nil {
+				en := fyne.NewPos(papel.X+p.x*z, papel.Y+y*z)
+				objs = append(objs, pintarBordeVentana(borde, en, p.ancho, float32(h.Alto), p.m[3], z, yMinPapel-y, yMaxPapel-y)...)
 			}
 		}
+		return objs
 	}
-	if b := f.doc.BordeDe(); b != nil {
-		objs = append(objs, pintarBordeVentana(b, papel, anchoPag, alto, f.pagina.margenes()[3], z, yMinPapel, yMaxPapel)...)
+	anchoPag, _ := f.pagina.medidas()
+	alto := f.altoPapel()
+	if baldosa != nil {
+		for y := float32(0); y < alto; y += baldosaAlto {
+			// La última baldosa se corta en el pie del papel, como un fondo.
+			visible := min(baldosaAlto, alto-y)
+			if y+visible < yMinPapel || y > yMaxPapel {
+				continue
+			}
+			poner((anchoPag-baldosaAncho)/2, y, baldosaAncho, visible/baldosaAlto)
+		}
+	}
+	if borde != nil {
+		objs = append(objs, pintarBordeVentana(borde, papel, anchoPag, alto, f.pagina.margenes()[3], z, yMinPapel, yMaxPapel)...)
 	}
 	return objs
 }

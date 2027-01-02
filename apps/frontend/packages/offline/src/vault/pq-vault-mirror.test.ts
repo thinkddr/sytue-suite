@@ -174,11 +174,45 @@ test('al volver a abrir la bóveda en el mismo equipo no se empieza de cero', as
   m.pedidas.length = 0;
   m.abiertos.length = 0;
   expect(await recorrer(dos)).toEqual(primero);
-  expect(m.pedidas).toHaveLength(1);
+  // GET /keys ya confirmó versión y cabeza: ningún GET /records cuando no cambió nada.
+  expect(m.pedidas).toHaveLength(0);
   expect(m.abiertos).toEqual([]);
   const record = await dos.storage().readRecord(refs[7]!, 'doc-7', 'content');
   expect(JSON.parse(Buffer.from(record.payload, 'base64').toString())).toEqual({ n: 7 });
-  expect(m.pedidas).toHaveLength(1);
+  expect(m.pedidas).toHaveLength(0);
+  await dos.closeAndDrain();
+});
+
+test('al volver a abrir tras cambios en otro equipo pide solo el delta con min_seq', async () => {
+  const m = montaje();
+  const uno = await m.abrir();
+  await publicar(uno, 120);
+  await recorrer(uno);
+  await uno.closeAndDrain();
+
+  const otro = await PqVault.open({
+    actor: 'user-1',
+    tenant: 'acme',
+    product: 'mail',
+    basePath: '/drive',
+    fetchImpl: m.fetchImpl,
+    bridge: m.h.bridge,
+    createCore: () => m.core,
+    offlinePort: encryptedStorageMemory().port,
+  });
+  await publicar(otro, 2, 120);
+  await otro.closeAndDrain();
+
+  m.pedidas.length = 0;
+  m.abiertos.length = 0;
+  const dos = await m.abrir();
+  const vistos = await recorrer(dos);
+  expect(vistos[0]).toBe('doc-120');
+  expect(vistos).toHaveLength(61);
+  expect(m.pedidas).toEqual([
+    expect.stringMatching(/^records\?vault_id=[^&]+&limit=100&min_seq=120$/u),
+  ]);
+  expect(m.abiertos).toHaveLength(2);
   await dos.closeAndDrain();
 });
 

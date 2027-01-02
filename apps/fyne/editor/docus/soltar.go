@@ -26,6 +26,7 @@ func (f *Folio) Soltar(texto string, pos fyne.Position) bool {
 		return false
 	}
 	f.enfocar()
+	f.acercarRegion(pos.Subtract(a))
 	f.mover(f.enPunto(pos.Subtract(a)), false)
 	f.escribir(texto)
 	return true

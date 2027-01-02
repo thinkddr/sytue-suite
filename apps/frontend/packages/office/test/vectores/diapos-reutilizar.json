@@ -1,0 +1,489 @@
+{
+  "comentario": "VECTORES COMPARTIDOS de «Reutilizar diapositivas»: los prueban la web (test/slides-reutilizar.test.ts, sobre slides/reutilizar.ts) y la app nativa (apps/fyne/diapos/reutilizar_test.go). 'casos': de 'origen' se llevan 'indices' detrás de la 'tras' de 'destino'; los ids nuevos se dan en orden, n1, n2…; 'slides' son las que entran y 'master' el patrón que queda (ausente = no cambia). 'serie' son las disposiciones de una presentación que no lleva las suyas. 'estilo' es cómo se escribe un estilo en el texto de una caja. 'secciones' es cómo quedan las marcas de sección (null = ninguna) al traer también las de 'origen', con «Resto» de nombre para las que no están en ninguna. 'comentarios' son los hilos que se llevan con sus diapositivas; 'nuevas' dice en cuál se ha convertido cada una y se citan «En <id>».",
+  "serie": [{ "id": "titulo", "name": "Título", "boxes": [] }],
+  "estilo": [
+    {
+      "html": "<p>uno</p><p>dos <b>tres</b></p>",
+      "sale": "<p><span style=\"color:#FF0000\">uno</span></p><p><span style=\"color:#FF0000\">dos <b>tres</b></span></p>"
+    },
+    {
+      "html": "<ul><li><p>a</p></li> <li>b<ul><li>c</li></ul></li></ul>",
+      "sale": "<ul><li><p><span style=\"color:#FF0000\">a</span></p></li> <li><span style=\"color:#FF0000\">b</span><ul><li><span style=\"color:#FF0000\">c</span></li></ul></li></ul>"
+    },
+    {
+      "html": "<p><br></p><p>suelto<br>y más</p>",
+      "sale": "<p><br></p><p><span style=\"color:#FF0000\">suelto<br>y más</span></p>"
+    },
+    { "html": "sin párrafo", "sale": "<span style=\"color:#FF0000\">sin párrafo</span>" }
+  ],
+  "casos": [
+    {
+      "nombre": "con el tema de aquí: ids nuevos, notas, animaciones, grupos y conectores; las secciones se quedan",
+      "destino": {
+        "slides": [
+          { "id": "a", "boxes": [] },
+          { "id": "b", "boxes": [] }
+        ],
+        "theme": "carbon"
+      },
+      "origen": {
+        "slides": [
+          { "id": "x", "boxes": [] },
+          {
+            "id": "y",
+            "section": "Suya",
+            "notes": "di esto",
+            "transition": "fade",
+            "layout": "titulo",
+            "boxes": [
+              {
+                "id": "1",
+                "x": 1,
+                "y": 2,
+                "w": 3,
+                "h": 4,
+                "html": "<p>hola</p>",
+                "groupId": "g",
+                "anims": [{ "type": "fade", "order": 1 }]
+              },
+              {
+                "id": "2",
+                "x": 5,
+                "y": 6,
+                "w": 7,
+                "h": 8,
+                "kind": "shape",
+                "shape": "rect",
+                "html": "",
+                "groupId": "g"
+              }
+            ],
+            "connectors": [
+              {
+                "id": "c",
+                "kind": "straight",
+                "from": { "boxId": "1", "anchor": "right" },
+                "to": { "x": 9, "y": 9 }
+              }
+            ]
+          }
+        ],
+        "theme": "arena"
+      },
+      "indices": [1],
+      "tras": 0,
+      "conservar": false,
+      "slides": [
+        {
+          "id": "n4",
+          "notes": "di esto",
+          "transition": "fade",
+          "layout": "titulo",
+          "boxes": [
+            {
+              "id": "n1",
+              "x": 1,
+              "y": 2,
+              "w": 3,
+              "h": 4,
+              "html": "<p>hola</p>",
+              "groupId": "n2",
+              "anims": [{ "type": "fade", "order": 1 }]
+            },
+            {
+              "id": "n3",
+              "x": 5,
+              "y": 6,
+              "w": 7,
+              "h": 8,
+              "kind": "shape",
+              "shape": "rect",
+              "html": "",
+              "groupId": "n2"
+            }
+          ],
+          "connectors": [
+            {
+              "id": "n5",
+              "kind": "straight",
+              "from": { "boxId": "n1", "anchor": "right" },
+              "to": { "x": 9, "y": 9 }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "nombre": "un enlace sigue a su diapositiva si también se trae",
+      "destino": {
+        "slides": [
+          { "id": "a", "boxes": [] },
+          { "id": "b", "boxes": [] }
+        ]
+      },
+      "origen": {
+        "slides": [
+          {
+            "id": "x",
+            "boxes": [
+              { "id": "1", "x": 0, "y": 0, "w": 1, "h": 1, "html": "", "action": 3 },
+              { "id": "2", "x": 0, "y": 0, "w": 1, "h": 1, "html": "", "action": 2 },
+              { "id": "3", "x": 0, "y": 0, "w": 1, "h": 1, "html": "", "action": "next" }
+            ]
+          },
+          { "id": "y", "boxes": [] },
+          { "id": "z", "boxes": [] }
+        ]
+      },
+      "indices": [2, 0, 9],
+      "tras": 1,
+      "conservar": false,
+      "slides": [
+        {
+          "id": "n4",
+          "boxes": [
+            { "id": "n1", "x": 0, "y": 0, "w": 1, "h": 1, "html": "", "action": 4 },
+            { "id": "n2", "x": 0, "y": 0, "w": 1, "h": 1, "html": "" },
+            { "id": "n3", "x": 0, "y": 0, "w": 1, "h": 1, "html": "", "action": "next" }
+          ]
+        },
+        { "id": "n5", "boxes": [] }
+      ]
+    },
+    {
+      "nombre": "conservar el tema: fondo propio y, en el texto, la tinta y la letra que daba",
+      "destino": { "slides": [{ "id": "a", "boxes": [] }], "theme": "menta" },
+      "origen": {
+        "slides": [
+          {
+            "id": "x",
+            "boxes": [
+              { "id": "1", "x": 0, "y": 0, "w": 1, "h": 1, "html": "<h1>Hola</h1>" },
+              {
+                "id": "2",
+                "x": 0,
+                "y": 0,
+                "w": 1,
+                "h": 1,
+                "kind": "shape",
+                "shape": "rect",
+                "fill": "#FFFFFF",
+                "html": "<p>Forma</p>"
+              }
+            ]
+          }
+        ],
+        "theme": "custom-1",
+        "themes": [
+          { "id": "custom-1", "name": "Mío", "bg": "#102030", "ink": "#FFEEDD", "font": "Georgia" }
+        ]
+      },
+      "indices": [0],
+      "tras": 0,
+      "conservar": true,
+      "slides": [
+        {
+          "id": "n3",
+          "bg": "#102030",
+          "boxes": [
+            {
+              "id": "n1",
+              "x": 0,
+              "y": 0,
+              "w": 1,
+              "h": 1,
+              "html": "<h1><span style=\"color:#FFEEDD;font-family:Georgia\">Hola</span></h1>"
+            },
+            {
+              "id": "n2",
+              "x": 0,
+              "y": 0,
+              "w": 1,
+              "h": 1,
+              "kind": "shape",
+              "shape": "rect",
+              "fill": "#FFFFFF",
+              "html": "<p><span style=\"font-family:Georgia\">Forma</span></p>"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "nombre": "conservar con el mismo tema en las dos no cambia nada",
+      "destino": { "slides": [{ "id": "a", "boxes": [] }] },
+      "origen": {
+        "slides": [
+          {
+            "id": "x",
+            "boxes": [{ "id": "1", "x": 0, "y": 0, "w": 1, "h": 1, "html": "<p>Hola</p>" }]
+          }
+        ]
+      },
+      "indices": [0],
+      "tras": 0,
+      "conservar": true,
+      "slides": [
+        {
+          "id": "n2",
+          "boxes": [{ "id": "n1", "x": 0, "y": 0, "w": 1, "h": 1, "html": "<p>Hola</p>" }]
+        }
+      ]
+    },
+    {
+      "nombre": "conservar trae el patrón y la disposición como una disposición más, una sola vez",
+      "destino": {
+        "slides": [{ "id": "a", "boxes": [] }],
+        "master": {
+          "boxes": [{ "id": "p", "x": 0, "y": 0, "w": 9, "h": 9, "html": "<p>logo</p>" }]
+        }
+      },
+      "origen": {
+        "slides": [
+          { "id": "x", "layout": "d", "boxes": [] },
+          { "id": "y", "layout": "d", "boxes": [] },
+          { "id": "z", "hideMaster": true, "layout": "d", "boxes": [] }
+        ],
+        "master": {
+          "boxes": [{ "id": "m", "x": 1, "y": 1, "w": 2, "h": 2, "html": "<p>{n}</p>" }],
+          "layouts": [
+            {
+              "id": "d",
+              "name": "Banda",
+              "boxes": [{ "id": "t", "x": 5, "y": 5, "w": 5, "h": 5, "html": "<h1>Título</h1>" }],
+              "decor": [
+                {
+                  "id": "m",
+                  "x": 3,
+                  "y": 3,
+                  "w": 4,
+                  "h": 4,
+                  "kind": "shape",
+                  "shape": "rect",
+                  "html": ""
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "indices": [0, 1, 2],
+      "tras": 0,
+      "conservar": true,
+      "slides": [
+        { "id": "n1", "boxes": [], "layout": "diseno-1" },
+        { "id": "n5", "boxes": [], "layout": "diseno-1" },
+        { "id": "n6", "boxes": [], "hideMaster": true }
+      ],
+      "master": {
+        "boxes": [{ "id": "p", "x": 0, "y": 0, "w": 9, "h": 9, "html": "<p>logo</p>" }],
+        "layouts": [
+          { "id": "titulo", "name": "Título", "boxes": [] },
+          {
+            "id": "diseno-1",
+            "name": "Banda",
+            "boxes": [{ "id": "n2", "x": 5, "y": 5, "w": 5, "h": 5, "html": "<h1>Título</h1>" }],
+            "decor": [
+              { "id": "n3", "x": 1, "y": 1, "w": 2, "h": 2, "html": "<p>{n}</p>" },
+              {
+                "id": "n4",
+                "x": 3,
+                "y": 3,
+                "w": 4,
+                "h": 4,
+                "kind": "shape",
+                "shape": "rect",
+                "html": ""
+              }
+            ],
+            "hideMaster": true
+          }
+        ]
+      }
+    },
+    {
+      "nombre": "sin nada detrás allí, tampoco lo de aquí",
+      "destino": {
+        "slides": [{ "id": "a", "boxes": [] }],
+        "master": {
+          "boxes": [{ "id": "p", "x": 0, "y": 0, "w": 9, "h": 9, "html": "<p>logo</p>" }]
+        }
+      },
+      "origen": { "slides": [{ "id": "x", "boxes": [] }] },
+      "indices": [0],
+      "tras": 0,
+      "conservar": true,
+      "slides": [{ "id": "n1", "boxes": [], "hideMaster": true }]
+    }
+  ],
+  "secciones": [
+    {
+      "nombre": "en medio de una sección: detrás de las traídas sigue la que había",
+      "destino": ["A", null, null, "B"],
+      "origen": ["X", null, "Y"],
+      "indices": [1, 2],
+      "tras": 1,
+      "sale": ["A", null, "X", "Y", "A", "B"]
+    },
+    {
+      "nombre": "donde no había secciones, las de alrededor toman la predeterminada",
+      "destino": [null, null],
+      "origen": ["X", null],
+      "indices": [0, 1],
+      "tras": 0,
+      "sale": ["Resto", "X", null, "Resto"]
+    },
+    {
+      "nombre": "sin secciones en la otra no cambia nada",
+      "destino": [null, null],
+      "origen": [null, null],
+      "indices": [0],
+      "tras": 0,
+      "sale": [null, null, null]
+    },
+    {
+      "nombre": "si se llaman igual siguen siendo la misma",
+      "destino": ["A", null],
+      "origen": ["A", null, "A"],
+      "indices": [1],
+      "tras": 0,
+      "sale": ["A", null, null]
+    },
+    {
+      "nombre": "dos seguidas del mismo nombre en la otra se unen y al final también",
+      "destino": ["A", "B"],
+      "origen": ["X", null, "B"],
+      "indices": [0, 1, 2],
+      "tras": 0,
+      "sale": ["A", "X", null, "B", null]
+    },
+    {
+      "nombre": "las que no estaban en ninguna, en la predeterminada; al final no hay nada que seguir",
+      "destino": ["A"],
+      "origen": [null, "X"],
+      "indices": [0, 1],
+      "tras": 0,
+      "sale": ["A", "Resto", "X"]
+    }
+  ],
+  "comentariosDeFichero": {
+    "entran": [
+      {
+        "id": "a1",
+        "text": "Eva, 2026-05-06: Cambia esto",
+        "body": "Cambia esto",
+        "quote": "Slide 2",
+        "anchored": false,
+        "slide": "s2"
+      },
+      { "id": "a2", "parent_id": "a1", "text": "Leo: Hecho", "body": "Hecho", "anchored": false },
+      {
+        "id": "a3",
+        "text": "Eva: Ya está",
+        "body": "Ya está",
+        "quote": "Slide 2",
+        "anchored": false,
+        "slide": "s2",
+        "resolved": true
+      },
+      {
+        "id": "a4",
+        "text": "Eva: En otra",
+        "body": "En otra",
+        "quote": "Slide 1",
+        "anchored": false,
+        "slide": "s1"
+      }
+    ],
+    "salen": [
+      {
+        "id": "1",
+        "text": "Eva, 2026-05-06: Cambia esto",
+        "quote": "En n1",
+        "anchored": false,
+        "slide": "n1"
+      },
+      { "id": "2", "parent_id": "1", "text": "Leo: Hecho", "anchored": false }
+    ]
+  },
+  "comentarios": {
+    "nuevas": { "x": "n1", "y": "n2" },
+    "entran": [
+      {
+        "id": "u2",
+        "anchor": null,
+        "body": "Hecho",
+        "resolved": false,
+        "created_at": "2026-12-29T10:00:00Z",
+        "author_name": "Ana",
+        "parent_id": "u1"
+      },
+      {
+        "id": "u1",
+        "anchor": { "slide": "x", "text": "Diapositiva 9" },
+        "body": "Más grande",
+        "resolved": false,
+        "created_at": "2026-12-29T10:00:00Z",
+        "author_name": "Ana"
+      },
+      {
+        "id": "u3",
+        "anchor": { "slide": "z", "text": "Diapositiva 9" },
+        "body": "De otra que no se trae",
+        "resolved": false,
+        "created_at": "2026-12-29T10:00:00Z",
+        "author_name": "Ana"
+      },
+      {
+        "id": "u4",
+        "anchor": { "slide": "x", "text": "Diapositiva 9" },
+        "body": "Ya está",
+        "resolved": true,
+        "created_at": "2026-12-29T10:00:00Z",
+        "author_name": "Ana"
+      },
+      {
+        "id": "u5",
+        "anchor": null,
+        "body": "De la presentación entera",
+        "resolved": false,
+        "created_at": "2026-12-29T10:00:00Z",
+        "author_name": "Ana"
+      },
+      {
+        "id": "u6",
+        "anchor": null,
+        "body": "Respuesta a uno resuelto",
+        "resolved": false,
+        "created_at": "2026-12-29T10:00:00Z",
+        "author_name": "Ana",
+        "parent_id": "u4"
+      },
+      {
+        "id": "u7",
+        "anchor": { "slide": "y", "text": "Diapositiva 9" },
+        "body": "Sin nombre",
+        "resolved": false,
+        "created_at": "2026-12-29T10:00:00Z",
+        "author_name": ""
+      }
+    ],
+    "salen": [
+      {
+        "id": "1",
+        "text": "Ana, 2026-12-29: Más grande",
+        "quote": "En n1",
+        "anchored": false,
+        "slide": "n1"
+      },
+      {
+        "id": "2",
+        "text": "2026-12-29: Sin nombre",
+        "quote": "En n2",
+        "anchored": false,
+        "slide": "n2"
+      },
+      { "id": "3", "parent_id": "1", "text": "Ana, 2026-12-29: Hecho", "anchored": false }
+    ]
+  }
+}

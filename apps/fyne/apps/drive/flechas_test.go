@@ -67,7 +67,6 @@ func TestLasFlechasRecorrenLasTarjetas(t *testing.T) {
 func TestLaListaAbreConIntroYSaltaConInicioYFin(t *testing.T) {
 	e := NuevoExplorador(traductor(t))
 	e.Fase, e.Ventana = Exito, 1280
-	// Sin carpetas: en la forma Marco irían a la franja y la lista tendría solo el fichero.
 	for i := range 30 {
 		e.Elementos = append(e.Elementos, Elemento{
 			ID: string(rune('a' + i)), Nombre: string(rune('a'+i)) + ".txt", Tamano: 10,

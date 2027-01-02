@@ -133,7 +133,7 @@ func TestLoBloqueadoNoSeArrastraNiSeEscribe(t *testing.T) {
 	fyne.DoAndWait(func() {
 		e, _, _ := montar(t, protegida)
 		e.Elegir(2)
-		e.capa.empezar("b3", false)
+		e.capa.empezar("b3", gestoMover)
 		if e.capa.arrastre != nil {
 			t.Error("el arrastre de la caja bloqueada ha empezado")
 		}

@@ -23,6 +23,7 @@ func TestOrganizationOptOutBlocksAllManagedConsentEntryPoints(t *testing.T) {
 		h.oauthClients = newOAuthClientResolver(h.store, map[string]config.OAuthClient{
 			"google-drive":    {ClientID: "suite-fixture", ClientSecret: "suite-fixture-secret"},
 			"onedrive":        {ClientID: "suite-fixture", ClientSecret: "suite-fixture-secret"},
+			"zoom":            {ClientID: "suite-fixture", ClientSecret: "suite-fixture-secret"},
 			"slack":           {ClientID: "suite-fixture", ClientSecret: "suite-fixture-secret"},
 			"dropbox-storage": {ClientID: "suite-fixture", ClientSecret: "suite-fixture-secret"},
 			"yahoo-mail":      {ClientID: "suite-fixture", ClientSecret: "suite-fixture-secret"},
@@ -43,6 +44,7 @@ func TestOrganizationOptOutBlocksAllManagedConsentEntryPoints(t *testing.T) {
 		{tmplSlackRooms, "slack", "/external-conversations/connect", "/rooms-destinations"},
 		{tmplTeamsRooms, "microsoft-teams", "/external-conversations/connect", "/rooms-destinations"},
 		{tmplGoogleChat, "google-chat", "/external-conversations/connect", "/rooms-destinations"},
+		{tmplZoomRooms, "zoom", "/external-conversations/connect", ""},
 		{tmplGoogleMeet, "google-meet", "/external-conversations/connect", "/rooms-destinations"},
 		{tmplSlackChat, "slack", "/external-conversations/connect", ""},
 		{tmplTeamsChat, "microsoft-teams", "/external-conversations/connect", ""},

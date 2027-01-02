@@ -6,6 +6,7 @@ package rooms
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"image"
 	"image/color"
 	"image/gif"
@@ -76,6 +77,35 @@ func (d *driveDelTenant) Download(_ context.Context, id string) (io.ReadCloser, 
 	var b bytes.Buffer
 	_ = gif.EncodeAll(&b, g)
 	return io.NopCloser(&b), nil
+}
+
+// driveDeGifs sirve GIF de un megabyte ya descodificado y cuenta los que se bajan.
+type driveDeGifs struct {
+	*driveDelTenant
+	bajados int
+}
+
+func (d *driveDeGifs) Download(context.Context, string) (io.ReadCloser, error) {
+	d.bajados++
+	var b bytes.Buffer
+	_ = gif.Encode(&b, image.NewPaletted(image.Rect(0, 0, 1024, 1024), color.Palette{color.Black, color.White}), nil)
+	return io.NopCloser(&b), nil
+}
+
+// Un catálogo enorme no se descodifica entero: al llegar al tope, los demás se quedan en su miniatura
+// y ni se bajan.
+//
+// VISTO EN ROJO sin mirar el tope: se bajan los doscientos.
+func TestUnCatalogoDeGifEnormeNoLlenaLaMemoria(t *testing.T) {
+	sa, _, _ := salaEn(t, servicioConDos(), 1280)
+	dr := &driveDeGifs{driveDelTenant: &driveDelTenant{ficherosFalso: &ficherosFalso{}}}
+	sa.Ficheros = dr
+	for i := range 200 {
+		sa.gifEmoji(fmt.Sprintf("f%d", i))
+	}
+	if topes := TopeGifs >> 20; dr.bajados != topes || len(sa.gifsEmoji) != topes {
+		t.Errorf("se bajan %d y se guardan %d; caben %d", dr.bajados, len(sa.gifsEmoji), topes)
+	}
 }
 
 // «GIF» del «+»: solo los GIF del catálogo, con su miniatura; buscar filtra; elegir

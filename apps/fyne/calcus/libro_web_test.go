@@ -36,7 +36,7 @@ func TestUnLibroGuardadoPorLaWebVaYVuelveEditable(t *testing.T) {
 		t.Fatalf("el libro de la web se abre con estado %v y solo lectura %v/%v",
 			ab.ctx.Estado, ab.ctx.SoloLectura, ab.lz.Rejilla.SoloLectura)
 	}
-	if ids := ab.lz.Libro.IDsHojas(); len(ids) != 3 || ids[0] != "6f1c2a9e-0b7d-4c3e-9a51-2d8e4f7b1c60" {
+	if ids := ab.lz.Libro.IDsHojas(); len(ids) != 4 || ids[0] != "6f1c2a9e-0b7d-4c3e-9a51-2d8e4f7b1c60" {
 		t.Errorf("ids de las hojas: %v", ids)
 	}
 	if !igual(t, string(web), ab.lz.Serializar()) {

@@ -14,19 +14,19 @@ export const editor = {
   'editor.conflict.cancel': 'Cealaigh',
   'editor.conflict.overwrite': 'Forscríobh',
   'editor.conflict.reload': 'Athlódáil an dréacht',
-  'editor.bases.insert': 'Tábla ó Sytue Bases',
+  'editor.bases.insert': 'Tábla ó Sytue Dashboards',
   'editor.bases.desc': 'Taifid amhairc, díreach mar atá siad anois',
-  'editor.bases.title': 'Tábla ó Sytue Bases',
+  'editor.bases.title': 'Tábla ó Sytue Dashboards',
   'editor.bases.prompt':
     'Greamaigh comhartha naisc inléite amháin a deonaíodh do Sytue Webs. Tiocfaidh sonraí an amhairc sin chun bheith ina n-ábhar ar an suíomh agus beidh siad poiblí nuair a fhoilseofar é.',
   'editor.bases.confirm': 'Tabhair an t-amharc anall',
   'editor.bases.invalid':
     'Níl an nasc sin bailí do Sytue Webs: seans gur cúlghaireadh é, go ndeachaigh sé in éag, nó gur deonaíodh é do tháirge nó d’eagraíocht eile.',
   'editor.bases.large':
-    'Ní oireann an t-amharc do thábla ar an suíomh (50 ró agus 8 gcolún ar a mhéad). Caolaigh in Sytue Bases é.',
+    'Ní oireann an t-amharc do thábla ar an suíomh (50 ró agus 8 gcolún ar a mhéad). Caolaigh in Sytue Dashboards é.',
   'editor.bases.forbidden':
-    'Ní féidir ach le riarachán na heagraíochta sonraí ó Sytue Bases a thabhairt isteach i suíomh.',
-  'editor.bases.generic': 'Níorbh fhéidir léamh ó Sytue Bases. Bain triail eile as.',
+    'Ní féidir ach le riarachán na heagraíochta sonraí ó Sytue Dashboards a thabhairt isteach i suíomh.',
+  'editor.bases.generic': 'Níorbh fhéidir léamh ó Sytue Dashboards. Bain triail eile as.',
   'editor.pages.title': 'Leathanaigh an tsuímh ({count})',
   'editor.pages.add': 'Cuir leis',
   'editor.pages.new_title': 'Teideal an leathanaigh nua',

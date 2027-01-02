@@ -268,3 +268,48 @@ func TestMascarasConElMismoGrupoYOtroFondo(t *testing.T) {
 		})
 	}
 }
+
+// Un JPEG 2000 con canal de opacidad propio (/SMaskInData 1) sustituye a la máscara
+// suave del estado gráfico (§11.6.5.3), igual que /SMask; sin /SMaskInData, la máscara
+// del estado sigue recortando la imagen.
+func TestJPXConAlfaSustituyeMascaraDelEstado(t *testing.T) {
+	jp2 := envolverJP2(fixtureJPX(t, "rgba.j2k"), cajaColr(16))
+	blanco := color.RGBA{255, 255, 255, 255}
+	g := "1 g 0 0 50 100 re f"
+	grupo := "<< /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Group << /S /Transparency /CS /DeviceGray >> /Length " +
+		strconv.Itoa(len(g)) + " >>\nstream\n" + g + "\nendstream"
+	for _, c := range []struct {
+		nombre, extra string
+		derVisible    bool
+	}{
+		{"con SMaskInData 1 sustituye la del estado", "/SMaskInData 1", true},
+		{"sin SMaskInData la del estado sigue recortando", "", false},
+	} {
+		t.Run(c.nombre, func(t *testing.T) {
+			im := "<< /Type /XObject /Subtype /Image /Width 21 /Height 15 " + c.extra +
+				" /Filter /JPXDecode /Length " + strconv.Itoa(len(jp2)) + " >>\nstream\n" + string(jp2) + "\nendstream"
+			d, err := LeerPDF(pdfConContenido(t, "/GS gs q 100 0 0 50 0 50 cm /Im Do Q 1 0 0 rg 0 0 100 40 re f",
+				`/Resources << /ExtGState << /GS << /SMask << /S /Luminosity /G 5 0 R >> >> >> /XObject << /Im 6 0 R >> >>`,
+				grupo, im))
+			if err != nil {
+				t.Fatal(err)
+			}
+			img, err := d.RenderizarPaginaRGBA(0, OpcionesRender{Escala: 1})
+			if err != nil {
+				t.Fatal(err)
+			}
+			// En la mitad derecha (x=75, y=25), la máscara del estado vale 0 (oculta).
+			p := img.RGBAAt(75, 25)
+			if c.derVisible && p == blanco {
+				t.Errorf("con %s la mitad derecha quedó oculta por la máscara del estado: %v", c.nombre, p)
+			}
+			if !c.derVisible && !cercaRGBA(p, blanco) {
+				t.Errorf("con %s la mitad derecha no se ocultó: %v", c.nombre, p)
+			}
+			// Lo que se pinta después vuelve a llevar la máscara del estado.
+			if a, b := img.RGBAAt(25, 80), img.RGBAAt(75, 80); !cercaRGBA(a, color.RGBA{255, 0, 0, 255}) || !cercaRGBA(b, blanco) {
+				t.Errorf("tras la imagen la máscara del estado falló: izq=%v der=%v", a, b)
+			}
+		})
+	}
+}

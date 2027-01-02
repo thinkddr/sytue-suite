@@ -40,6 +40,7 @@ import { useDocument } from './state/useDocument';
 import { exec, getFormatState, setTrackAuthor } from './canvas/exec';
 import { EditorLayout } from './layout/EditorLayout';
 import { EditorHeader } from './layout/EditorHeader';
+import { ImprimirDialog } from './layout/ImprimirDialog';
 import { StatusBar } from './layout/StatusBar';
 import { LeftRail } from './layout/LeftRail';
 import { MobileEditorChrome } from './mobile/MobileEditorChrome';
@@ -48,7 +49,13 @@ import { Ribbon } from './ribbon/Ribbon';
 import { useEditorDe } from './tipos';
 import { useAtajosDelEditor } from './atajos';
 import { gruposDeAtajos } from './atajosAyuda';
+import { LecturaDeDocus } from './LecturaDeDocus';
+import { CompararDialog } from './dialogs/CompararDialog';
+import { EcuacionDialog } from './dialogs/EcuacionDialog';
+import { PapeleriaDialog } from './dialogs/PapeleriaDialog';
+import { EstilosDialog } from './dialogs/EstilosDialog';
 import { fijarPersona } from './recuerdos';
+import { anclaDeLaActiva } from './slides/mando';
 
 /** Throttle del reflejo de formato bajo el cursor (§4.4: 100 ms). */
 const FMT_THROTTLE_MS = 100;
@@ -104,7 +111,7 @@ export function EditorApp({
   );
 }
 
-/** Igualdad campo a campo de FormatState (13 escalares): evita re-render por tick. */
+/** Igualdad campo a campo de FormatState (todo escalares): evita re-render por tick. */
 function sameFmt(a: FormatState, b: FormatState): boolean {
   return (
     a.bold === b.bold &&
@@ -116,9 +123,14 @@ function sameFmt(a: FormatState, b: FormatState): boolean {
     a.align === b.align &&
     a.bullet === b.bullet &&
     a.number === b.number &&
+    a.checklist === b.checklist &&
     a.heading === b.heading &&
+    a.styles === b.styles &&
+    a.textStyle === b.textStyle &&
     a.link === b.link &&
     a.inTable === b.inTable &&
+    a.section === b.section &&
+    a.textBox === b.textBox &&
     a.imageSelected === b.imageSelected &&
     a.canUndo === b.canUndo &&
     a.canRedo === b.canRedo
@@ -211,8 +223,12 @@ function EditorShell({
     };
   }, [refreshFmt]);
 
-  /* Ctrl/⌘ S, F y los del zoom, en window (atajos.ts). */
-  useAtajosDelEditor(data.saveNow, setUiState);
+  /* Ctrl/⌘ S, F, P y los del zoom, en window (atajos.ts). */
+  useAtajosDelEditor(
+    data.saveNow,
+    setUiState,
+    data.doc?.kind === 'presentation' && data.connection !== 'offline',
+  );
 
   /* Autoría de las marcas de control de cambios: nombre + id (sub) de la sesión.
    * Best-effort (si falla, exec usa una reserva); no bloquea el arranque. */
@@ -354,7 +370,12 @@ function EditorShell({
     peerCursors: data.peerCursors,
     sendCursor: data.sendCursor,
     comments: data.comments,
-    addComment: data.addComment,
+    addComment: (body, anchor) =>
+      data.addComment(
+        body,
+        anchor ?? (data.doc?.kind === 'presentation' ? anclaDeLaActiva(t) : null),
+      ),
+    importComments: data.importComments,
     resolveComment: data.resolveComment,
     removeComment: data.removeComment,
     saveNow: data.saveNow,
@@ -365,6 +386,7 @@ function EditorShell({
     applyTheme: data.applyTheme,
     previewTheme: data.previewTheme,
     exportAs: data.exportAs,
+    print: data.print,
     makeCopy: data.makeCopy,
     sourceRef: data.sourceRef,
     cursorDots: data.cursorDots,
@@ -372,6 +394,7 @@ function EditorShell({
     esPropietario: data.role === 'owner',
     savingToDrive: data.savingToDrive,
     saveToDrive: data.saveToDrive,
+    prepareDrive: data.prepareDrive,
     driveCifrado: data.driveCifrado,
     volverA,
   };
@@ -399,6 +422,7 @@ function EditorShell({
                 />
                 {/* Con permiso, una hoja protegida es un bloqueo propio: «Editar». */}
                 {!data.soloLectura && Franja ? <Franja locale={locale} /> : null}
+                {ui.leyendo && <LecturaDeDocus ctx={ctx} />}
               </>
             ) : undefined
           }
@@ -413,6 +437,10 @@ function EditorShell({
           }
           panelOpen={ui.panel !== null || ui.settingsOpen}
         />
+        {ui.comparar && <CompararDialog ctx={ctx} onClose={() => setUi({ comparar: false })} />}
+        {ui.estilos && <EstilosDialog ctx={ctx} onClose={() => setUi({ estilos: false })} />}
+        {ui.ecuacion && <EcuacionDialog ctx={ctx} onClose={() => setUi({ ecuacion: false })} />}
+        {ui.papeleria && <PapeleriaDialog ctx={ctx} onClose={() => setUi({ papeleria: false })} />}
         {/* La hoja de atajos (Ctrl+/ y Vista): sale del registro, así que se arma solo
          * al abrirla. Escape la cierra y el Modal devuelve el foco a quien lo tenía. */}
         <ShortcutsModal
@@ -421,6 +449,7 @@ function EditorShell({
           title={t('view.shortcuts')}
           groups={ui.atajos ? gruposDeAtajos(ctx.kind, t, editor.atajos(t)) : []}
         />
+        {ui.imprimir ? <ImprimirDialog ctx={ctx} /> : null}
       </EditorCtx.Provider>
     </EditorI18nCtx.Provider>
   );

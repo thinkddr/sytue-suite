@@ -1,0 +1,6 @@
+chat
+video
+meeting
+Kanalid
+sõnumid
+kõned

@@ -1,0 +1,24 @@
+Notesbøger, dagbog, opgaver og tegning med stylus — krypteret og klar offline.
+
+• Indlejrede notesbøger, dagbog, samlede opgaver samt frit lærred, kolonner eller liste.
+• Blokeditor, tegning med stylus og links til Drive, Docus, Calendar, Rooms og andre noter.
+• End-to-end-kryptering: din nøgle forlader aldrig din enhed.
+• Fang noter offline, og styr selv, hvad der kommer med i pakkens søgning.
+• Indlejrede notesbøger med ikon, farve, favoritter og arkiv; fire visninger: frit lærred, kolonner, liste og etikettavle.
+• Dagbog med dags-, uge- og månedsvisning, “På denne dag” fra tidligere år, indlejret Calendar-agenda og hurtig indtastningssyntaks.
+• Samlet Opgaver-visning på tværs af alle notesbøger (afventende, fuldførte, annullerede, udsæt, før videre med delopgaver) og gentagne påmindelser, der virker, selv når appen er lukket.
+• Blokeditor med “/”- og “+”-menuer: infobokse, sammenklappelige sektioner, statusmærker, beslutninger, datoer, kolonner, kode med syntaksfremhævning, billeder og filer.
+• Frihåndstegning i enhver note med Apple Pencil, S Pen og andre penne (tryk, viskelæder og dobbelttryk), gemt rent som PNG med redigerbare streger.
+• Tolv typer noter: tekst, opgaver, links, farve, billede og levende henvisninger til Drive, Docus, Calendar, Rooms og andre noter.
+• Wiki-notelinks med “[[”, “@”-omtaler, tilbagelinks, inline Markdown, hurtig beregning med “=”, emojivælger (“:”) og trækhåndtag til at flytte eller omdanne blokke.
+• Sortérbare tabeller med overskriftsrækker, totaler, flettede celler og CSV kopiér/indsæt, plus afkrydsningsfelter, der kan krydses af uden at åbne editoren.
+• Skrivefokus: læsebredde, fokustilstand, ordmål, indholdsfortegnelse, læsetid, søg og erstat i en note eller notesbog samt egne skabeloner.
+• Noteværktøjer: flet noter, opdel ved overskrifter, omdan afkrydsningsfelter til opgaver, sammenlign versioner, beskyt noter og kopiér som Markdown.
+• Synlighed pr. notesbog: privat, personlig, organisation eller offentligt link.
+• End-to-end-kryptering til følsomme notesbøger, der låses problemfrit op med Sytue ID, plus inaktivitetslås: Sytue kan ikke læse dem.
+• Du bestemmer, hvilke notesbøger der kommer med i pakkens søgning, med filtre og seneste søgninger.
+• Eksportér en hel notesbog eller en enkelt note til HTML, PDF, Markdown og mere; importér sikkerhedskopier.
+• Del en note til en kanal i Rooms, slip eller indsæt for at oprette noter, og flyt eller dupliker notesbøger.
+• Fuld offlinekø til hurtige noter og læsning af åbnede notesbøger.
+
+Krypteret under overførsel (TLS 1.3). Sytues infrastruktur er i EU. Eksterne tjenesters placering afhænger af deres udbyder.

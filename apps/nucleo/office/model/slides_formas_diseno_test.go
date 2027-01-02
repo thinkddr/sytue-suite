@@ -54,6 +54,7 @@ func pptxConDiseno(t *testing.T, atributos, diseno string, retocar ...func(strin
 // sus imágenes—, con sus líneas y con que el diseño oculta el patrón, y vuelven a .pptx y a
 // .odp en el diseño.
 func TestFormasDelDiseno(t *testing.T) {
+	t.Parallel()
 	franja := `<p:sp><p:nvSpPr><p:cNvPr id="5" name="Franja"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="12192000" cy="685800"/></a:xfrm>` +
 		`<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="1F3864"/></a:solidFill></p:spPr></p:sp>`
 	logo := `<p:pic><p:nvPicPr><p:cNvPr id="6" name="Logo"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rImg"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>` +
@@ -113,6 +114,7 @@ func TestFormasDelDiseno(t *testing.T) {
 // formas de su patrón debajo de las suyas y tapando el del modelo; si un diseño del primero
 // ya se llama igual, el nombre lleva el del patrón. Decisión del dueño (2026-10-16).
 func TestDisenosDeOtroPatron(t *testing.T) {
+	t.Parallel()
 	tipo := func(n string) string { return tipoR + n }
 	rels := func(r ...string) string {
 		return `<Relationships ` + nsRels + `>` + strings.Join(r, "") + `</Relationships>`
@@ -235,6 +237,7 @@ func emfRojo() []byte {
 // importar, un EMF vacío (bounds 0,0..-1,-1) se descarta, y al exportar a .pptx y .odp
 // una misma imagen repetida entre diseños y diapositivas se escribe una sola vez en el ZIP.
 func TestImagenesEMFyTIFFEnDisenoYSinDuplicarAlExportar(t *testing.T) {
+	t.Parallel()
 	pic := func(id, nombre, relID string) string {
 		return `<p:pic><p:nvPicPr><p:cNvPr id="` + id + `" name="` + nombre + `"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr>` +
 			`<p:blipFill><a:blip r:embed="` + relID + `"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>` +

@@ -179,7 +179,7 @@ func TestMailSourceBeginRequiresExplicitVerifiedIngressAndRetainsOriginal(t *tes
 }
 
 func TestMailLegacyContentGateDoesNotApplyToAnotherAccount(t *testing.T) {
-	for _, path := range []string{"/api/v1/messages/" + mailHTTPSourceEpoch + "/raw", "/api/v1/mailboxes", "/jmap", "/api/v1/export", "/api/v1/shared-mailboxes/other/mailboxes", "/api/v1/admin/audit-log", "/api/v1/quota", "/api/v1/private-storage/migration"} {
+	for _, path := range []string{"/api/v1/messages/" + mailHTTPSourceEpoch + "/raw", "/api/v1/mailboxes", "/jmap", "/api/v1/export", "/api/v1/shared-mailboxes/other/mailboxes", "/api/v1/admin/audit-log", "/api/v1/quota", "/api/v1/sender-logo", "/api/v1/private-storage/migration"} {
 		t.Run(path, func(t *testing.T) {
 			source := &privateSourceFixture{state: storage.LegacyMigrationState{Scope: mailHTTPSourceScope, Mode: "frozen"}}
 			api := &API{privateSource: source}
@@ -193,6 +193,25 @@ func TestMailLegacyContentGateDoesNotApplyToAnotherAccount(t *testing.T) {
 				}
 			} else if called || response.Code != http.StatusConflict {
 				t.Fatal("legacy personal content escaped private gate", response.Code)
+			}
+		})
+	}
+}
+
+func TestSenderLogoPassesPrivateStorageGate(t *testing.T) {
+	for _, mode := range []string{"frozen", "private"} {
+		t.Run(mode, func(t *testing.T) {
+			source := &privateSourceFixture{state: storage.LegacyMigrationState{Scope: mailHTTPSourceScope, Mode: mode}}
+			api := &API{privateSource: source}
+			called := false
+			handler := api.guardLegacyPrivateMail(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				called = true
+				w.WriteHeader(http.StatusOK)
+			}))
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, sourceRequest(t, http.MethodGet, "/api/v1/sender-logo?d=vodafone.es", ""))
+			if !called || response.Code != http.StatusOK {
+				t.Fatalf("guardLegacyPrivateMail bloqueó /api/v1/sender-logo en modo %q: called=%v code=%d", mode, called, response.Code)
 			}
 		})
 	}

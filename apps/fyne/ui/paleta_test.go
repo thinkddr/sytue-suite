@@ -430,8 +430,14 @@ func TestLaPaletaNoPasaDelSetentaPorCiento(t *testing.T) {
 	if alto := p.panel.Size().Height; alto > FraccionAltoPaleta*800+0.5 {
 		t.Errorf("el panel mide %v y pasa del 70 %% (%v)", alto, FraccionAltoPaleta*800)
 	}
+	if !p.Teclear(&fyne.KeyEvent{Name: fyne.KeyPageDown}) || p.Cursor() <= 1 || p.Cursor() >= 39 {
+		t.Fatal("no avanzó por páginas")
+	}
+	p.Teclear(&fyne.KeyEvent{Name: fyne.KeyPageUp})
+	if p.Cursor() != 0 {
+		t.Fatal("no volvió al principio")
+	}
 	p.Teclear(&fyne.KeyEvent{Name: fyne.KeyEnd})
-	p.panel.Refresh()
 	if p.disp.desplaza.Offset.Y == 0 {
 		t.Error("con el cursor en la última opción la lista no ha bajado")
 	}
@@ -534,6 +540,34 @@ func TestLaPaletaHaceCuentas(t *testing.T) {
 			if o.Copia != "" {
 				t.Errorf("%q sale como cuenta: %+v", q, o)
 			}
+		}
+	}
+}
+
+func TestPaletaCentraConsultaLargaEnElTelefono(t *testing.T) {
+	p := NuevaPaletaDeLaSuite(traductorPrueba(t))
+	w := test.NewTempWindow(t, canvas.NewRectangle(color.NRGBA{}))
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(340, 700))
+	p.EnLienzo(w.Canvas())
+	p.Abrir()
+	defer p.Cerrar()
+	p.Escribir(strings.Repeat("X", 100))
+	v := p.disp.vacio
+	if v == nil || v.Position().X < 0 || v.Position().X+v.Size().Width > 340 || v.Size().Height <= tema.TextoSM.Linea || v.Size().Height > 3*tema.TextoSM.Linea {
+		t.Fatal("el mensaje no se ajusta al ancho de la hoja")
+	}
+}
+
+func TestPaletaAnunciaLaPistaDeLosHomonimos(t *testing.T) {
+	for _, pista := range []string{"", "Drive", "Mail"} {
+		f := nuevaOpcionPaleta("Informe", pista, iconos.Ninguno, false, nil)
+		quiero := "Informe"
+		if pista != "" {
+			quiero += ", " + pista
+		}
+		if f.AccessibilityLabel() != quiero {
+			t.Fatalf("se oye %q", f.AccessibilityLabel())
 		}
 	}
 }

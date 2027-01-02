@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
@@ -1053,5 +1054,72 @@ func TestLoEscritoYSinGuardarConLaVista(t *testing.T) {
 	con := slices.ContainsFunc(doc.CamposDelFormulario(), func(x motor.CampoFormulario) bool { return x.Valor == "Berta Ruiz" })
 	if caja.guardados.Load() != 1 || doc.NumPaginas() != 1 || !con {
 		t.Errorf("guardado %d veces; en papel, %d páginas y lo escrito: %v", caja.guardados.Load(), doc.NumPaginas(), con)
+	}
+}
+
+// Los campos con fuente propia en /DA se pintan y se editan con esa cara (remate, negrita,
+// cursiva o ancho fijo).
+func TestFuentesDADeLosCampos(t *testing.T) {
+	p, _, _, _ := abrirElFormulario(t)
+	c := *p.Contenido
+	c.Campos = slices.Clone(c.Campos)
+	i := slices.IndexFunc(c.Campos, func(x Campo) bool { return x.Nombre == "nombre" })
+	c.Campos[i].Sitios = []SitioDeCampo{
+		{Pagina: 0, Rect: Rect{50, 700, 260, 730}, Tamano: 12, Fuente: "Times-Bold", Negrita: true, Remate: true},
+		{Pagina: 0, Rect: Rect{50, 650, 260, 680}, Tamano: 12, Fuente: "Courier", AnchoFijo: true},
+	}
+	p.PonerContenido(&c)
+	serifBold := zona(t, p, "nombre", 0)
+	mono := zona(t, p, "nombre", 1)
+	p.panel.respuestas().poner(serifBold.x, "Hola")
+
+	// Al dibujar sobre la hoja, cada sitio usa su propia FontSource (Times-Bold vs Courier).
+	fuenteDe := func(z *campoHoja) fyne.Resource {
+		var src fyne.Resource
+		todos(z.dibujar(), func(o fyne.CanvasObject) {
+			if tx, ok := o.(*canvas.Text); ok && tx.Text == "Hola" {
+				src = tx.FontSource
+			}
+		})
+		return src
+	}
+	f0, f1 := fuenteDe(serifBold), fuenteDe(mono)
+	if f0 == nil || f1 == nil || f0 == f1 {
+		t.Fatalf("fuentes dibujadas: serifBold=%v mono=%v", f0, f1)
+	}
+	// Al editar en su sitio, el editor aplica negrita / ancho fijo.
+	serifBold.pulsar()
+	if serifBold.de.Propia == nil || serifBold.de.Propia.Peso != ui.Negrita || serifBold.de.Propia.Mono {
+		t.Errorf("serifBold editor: Propia=%+v", serifBold.de.Propia)
+	}
+	mono.pulsar()
+	if mono.de.Propia == nil || mono.de.Propia.Peso != ui.Normal || !mono.de.Propia.Mono {
+		t.Errorf("mono editor: Propia=%+v", mono.de.Propia)
+	}
+}
+
+// En pantalla táctil las franjas y paneles de campos y texto usan el texto táctil en vez de
+// hablar de Mayús o doble clic.
+func TestFranjasTactilesCamposYTextos(t *testing.T) {
+	defer ui.TactilDePrueba(true)()
+	p, w, _, _ := abrirElFormulario(t)
+	elegir(p, CampoNuevo)
+	if !franjaDe(w, p.t("pdf.field.hint.touch")) {
+		t.Errorf("la franja de campos en táctil no enseña %q", p.t("pdf.field.hint.touch"))
+	}
+	elegir(p, EditarTexto)
+	if !franjaDe(w, p.t("pdf.block.hint.touch")) {
+		t.Errorf("la franja de textos en táctil no enseña %q", p.t("pdf.block.hint.touch"))
+	}
+	fyne.DoAndWait(func() { p.abrirPanel(PanelEditar) })
+	hasta(t, func() bool { return !p.panel.editarP.cargando }) // antes solo dice que está mirando la página
+	var diceTactil bool
+	todos(p.panel.Objeto(), func(o fyne.CanvasObject) {
+		if q, ok := o.(*ui.Parrafo); ok && q.Texto == p.t("pdf.block.hint.touch") {
+			diceTactil = true
+		}
+	})
+	if !diceTactil {
+		t.Errorf("el panel Editar en táctil no enseña %q", p.t("pdf.block.hint.touch"))
 	}
 }

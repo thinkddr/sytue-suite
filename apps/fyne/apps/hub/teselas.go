@@ -45,81 +45,7 @@ const (
 	LineasDescripcion = 2
 )
 
-// La tesela COMPACTA de la forma Marco (`marco:flex-row marco:items-center marco:px-3
-// marco:py-2.5` en `TeselaProducto.tsx`): la marca a la izquierda —el `ProductIcon` de 40 al
-// 105 %, 42— y, a su derecha, el nombre y la descripción, en UNA línea cada uno.
-const (
-	// TeselaCompactaPX es el `marco:px-3` y TeselaCompactaPY el `marco:py-2.5`.
-	TeselaCompactaPX float32 = 3 * 0.25 * tema.Rem
-	TeselaCompactaPY float32 = 2.5 * 0.25 * tema.Rem
-	// EscalaMarcaCompacta es el `marco:[&>span:first-child]:scale-105` de la marca.
-	EscalaMarcaCompacta float32 = 1.05
-	// AltoTeselaCompacta es el borde, el `py-2.5` y la caja de la marca, que es lo más
-	// alto de la fila: 62, medido en la web.
-	AltoTeselaCompacta float32 = 2*tema.Borde + 2*TeselaCompactaPY + iconos.MarcaLG
-)
-
-// # La descripción compacta en el teléfono
-//
-// En Marco la descripción va en UNA línea (`marco:line-clamp-1`), y a 390 las dos
-// columnas dejan unos 90 px al texto: «Archivos y col…», «Documentos de t…» (auditoría
-// estética del 2026-11-24). Por debajo de `sm` va en hasta DOS líneas, como en Carril
-// (`line-clamp-2`), y la fila crece a lo que pida su tesela más alta.
-
-// AltoTeselaCompactaCon es lo que mide la tesela compacta con la descripción en
-// `lineas` líneas: lo de siempre, o lo que pida el texto si pasa de la marca.
-func AltoTeselaCompactaCon(lineas int) float32 {
-	return max(AltoTeselaCompacta,
-		2*tema.Borde+2*TeselaCompactaPY+tema.TextoRaiz.Linea+float32(lineas)*EscalonDescripcion.Linea)
-}
-
-// anchoTextoCompacta es lo que deja al texto una tesela compacta de ese ancho.
-func anchoTextoCompacta(ancho float32) float32 {
-	return max(ancho-2*tema.Borde-2*TeselaCompactaPX-iconos.MarcaLG-HuecoTesela, 0)
-}
-
-// LineasCompacta es en cuántas líneas va la descripción de una tesela compacta de ese
-// ancho: una y, en el teléfono, hasta dos.
-func LineasCompacta(descripcion string, ancho float32, telefono bool) int {
-	if !telefono {
-		return 1
-	}
-	return max(min(len(ui.Repartir(descripcion, EscalonDescripcion, ui.Normal, anchoTextoCompacta(ancho))), LineasDescripcion), 1)
-}
-
-// colocarTextoCompacta pone el nombre y la descripción de una tesela compacta de `t`:
-// centrados en su alto y, si la tesela tiene alto para dos líneas, la descripción en
-// las que pida (hasta dos, con «…» en la segunda).
-func colocarTextoCompacta(nombre *canvas.Text, desc []*canvas.Text, n, d string, x, cabe, cabeNombre float32, t fyne.Size) {
-	lineas := ui.Repartir(d, EscalonDescripcion, ui.Normal, cabe)
-	cuantas := 1
-	if t.Height >= AltoTeselaCompactaCon(LineasDescripcion)-0.5 {
-		cuantas = max(min(len(lineas), LineasDescripcion), 1)
-	}
-	y := (t.Height - tema.TextoRaiz.Linea - float32(cuantas)*EscalonDescripcion.Linea) / 2
-	ui.Truncar(nombre, n, tema.TextoRaiz, ui.SemiNegrita, cabeNombre)
-	ui.ColocarTexto(nombre, tema.TextoRaiz, x, y)
-	y += tema.TextoRaiz.Linea
-	for i, o := range desc {
-		if i >= cuantas {
-			o.Hide()
-			continue
-		}
-		o.Show()
-		texto := d
-		if cuantas > 1 {
-			texto = lineas[i]
-			if i == cuantas-1 && len(lineas) > cuantas {
-				texto = juntar(lineas[i:])
-			}
-		}
-		ui.Truncar(o, texto, EscalonDescripcion, ui.Normal, cabe)
-		ui.ColocarTexto(o, EscalonDescripcion, x, y)
-		y += EscalonDescripcion.Linea
-	}
-}
-
-// radioTesela es el `rounded-card` de la tesela: un token de forma.
+// radioTesela es el `rounded-card` de la tesela.
 func radioTesela() float32 { return tema.Forma("radius-card") }
 
 // EscalonDescripcion es `text-sm leading-snug`: el tamaño de `text-sm` con el
@@ -159,11 +85,15 @@ type TeselaApp struct {
 }
 
 // AyudaSoloOrganizaciones es `ayudaSoloOrganizaciones` de `lib/teselas.ts`: lleva a la
-// ficha pública del producto en el sitio de la suite, en el idioma actual (`pages` → `web`).
+// ficha pública del producto en el sitio de la suite, en el idioma actual
+// (`pages` → `web`, `bases` → `dashboards`).
 func AyudaSoloOrganizaciones(clave string, locale i18n.Locale) string {
 	seg := clave
-	if seg == "pages" {
+	switch seg {
+	case "pages":
 		seg = "web"
+	case "bases":
+		seg = "dashboards"
 	}
 	idioma := ""
 	if locale != "" && locale != i18n.Default {
@@ -255,20 +185,14 @@ func LineasDe(descripcion string, ancho float32) int {
 	return min(len(ui.Repartir(descripcion, EscalonDescripcion, ui.Normal, cabe)), LineasDescripcion)
 }
 
-// AltoEn es lo que ocupa la tesela a un ancho de columna dado (en Marco o en Carril).
+// AltoEn es lo que ocupa la tesela a un ancho de columna dado.
 // Las deshabilitadas no truncan el motivo y reservan el enlace «Más información» (44 px
 // en táctil), como `TeselaProducto.tsx:150-169`.
-func (t *TeselaApp) AltoEn(ancho float32, telefono bool) float32 {
+func (t *TeselaApp) AltoEn(ancho float32) float32 {
 	if !t.Deshabilitada {
-		if tema.EsMarco() {
-			return AltoTeselaCompactaCon(LineasCompacta(t.Descripcion, ancho, telefono))
-		}
 		return AltoTesela(LineasDe(t.Descripcion, ancho))
 	}
 	cabe := max(ancho-2*tema.Borde-2*MargenTesela, 0)
-	if tema.EsMarco() {
-		cabe = anchoTextoCompacta(ancho)
-	}
 	hCabeza := tema.TextoRaiz.Linea
 	if t.RotuloDeshabilitada != "" {
 		hCabeza = max(hCabeza, medidaInsigniaDeshab(t.RotuloDeshabilitada).Height)
@@ -280,9 +204,6 @@ func (t *TeselaApp) AltoEn(ancho float32, telefono bool) float32 {
 	bloque := hCabeza + huecoDeshab + float32(nMotivo)*EscalonDescripcion.Linea
 	if t.RotuloAyuda != "" {
 		bloque += huecoDeshab + ui.SueloTactil(tema.TextoSM.Linea)
-	}
-	if tema.EsMarco() {
-		return max(AltoTeselaCompacta, 2*tema.Borde+2*TeselaCompactaPY+bloque)
 	}
 	return 2*tema.Borde + 2*MargenTesela + iconos.MarcaLG + HuecoTesela + bloque
 }
@@ -355,8 +276,8 @@ func (t *TeselaApp) tintaNombre(v tema.Variante) color.NRGBA {
 
 // Cada acceso es una tarjeta de recurso (`.hub-product-card`): la superficie blanca,
 // despegada del lienzo con `shadow-sm`, y el color de la marca solo en su icono —la
-// tesela del producto ya es un relleno sólido—. Fue la marca al 12 % sobre la superficie
-// hasta la forma Carril.
+// tesela del producto ya es un relleno sólido—. Antes fue la marca al 12 % sobre la
+// superficie.
 func (t *TeselaApp) fondo(v tema.Variante) color.NRGBA {
 	return tema.Color("surface", v)
 }
@@ -425,10 +346,7 @@ func (r *teselaRenderer) colocarSinLeer(x, y float32) {
 // de la fila (`h-full`), así que el mínimo solo manda cuando no hay rejilla.
 func (r *teselaRenderer) MinSize() fyne.Size {
 	if r.t.Deshabilitada {
-		return fyne.NewSize(0, r.t.AltoEn(r.t.Size().Width, false))
-	}
-	if tema.EsMarco() {
-		return fyne.NewSize(0, AltoTeselaCompacta)
+		return fyne.NewSize(0, r.t.AltoEn(r.t.Size().Width))
 	}
 	return fyne.NewSize(0, AltoTesela(LineasDescripcion))
 }
@@ -477,52 +395,13 @@ func (r *teselaRenderer) colocarBloqueDeshabilitada(x, y, cabe float32) {
 	}
 }
 
-func (r *teselaRenderer) altoBloqueDeshabilitada(cabe float32) float32 {
-	hCabeza := tema.TextoRaiz.Linea
-	if r.cajaInsignia != nil {
-		hCabeza = max(hCabeza, medidaInsigniaDeshab(r.t.RotuloDeshabilitada).Height)
-	}
-	hm := EscalonDescripcion.Linea
-	if r.motivo != nil && cabe > 0 {
-		hm = ui.AltoParrafo(r.motivo, cabe)
-	}
-	alto := hCabeza + huecoDeshab + hm
-	if r.ayuda != nil {
-		alto += huecoDeshab + ui.SueloTactil(tema.TextoSM.Linea)
-	}
-	return alto
-}
-
-// colocarCompacta es la tesela de Marco: la marca a la izquierda y, centrados en su
-// alto (`items-center`), el nombre y la descripción, en una línea o, en el teléfono, en
-// hasta dos (colocarTextoCompacta).
-func (r *teselaRenderer) colocarCompacta(t fyne.Size) {
-	x := tema.Borde + TeselaCompactaPX
-	// `scale-105`: la marca crece desde su centro y no mueve lo de al lado.
-	crece := iconos.MarcaLG * (EscalaMarcaCompacta - 1) / 2
-	r.marca.Colocar(x-crece, (t.Height-iconos.MarcaLG)/2-crece, iconos.MarcaLG*EscalaMarcaCompacta)
-	r.colocarSinLeer(x, (t.Height-iconos.MarcaLG)/2)
-	x += iconos.MarcaLG + HuecoTesela
-	cabe := max(t.Width-x-TeselaCompactaPX-tema.Borde, 0)
-	if r.t.Deshabilitada {
-		y := (t.Height - r.altoBloqueDeshabilitada(cabe)) / 2
-		r.colocarBloqueDeshabilitada(x, y, cabe)
-		return
-	}
-	colocarTextoCompacta(r.nombre, r.desc, r.t.Producto.NombreCorto(), r.t.Descripcion, x, cabe, cabe, t)
-}
-
 // Layout coloca marca, nombre, insignia y descripción, de arriba abajo
-// (`flex-col items-start`), o en fila en la forma Marco.
+// (`flex-col items-start`).
 func (r *teselaRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
 	r.sombra.Ajustar(fyne.NewPos(0, 0), t, r.v)
 	r.caja.Redimensionar(t)
 	if t.Width <= 0 {
-		return
-	}
-	if tema.EsMarco() {
-		r.colocarCompacta(t)
 		return
 	}
 	x := tema.Borde + MargenTesela
@@ -563,9 +442,6 @@ func (r *teselaRenderer) Layout(t fyne.Size) {
 func (r *teselaRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r.v = v
-	r.sombra.CambiarRadio(radioTesela()) // la forma se cambia en caliente
-	r.caja.CambiarRadio(radioTesela())
-	r.aro.CambiarRadio(radioTesela())
 	r.caja.Pintar(r.t.relleno(v), r.t.borde(v))
 	r.aro.Pintar(v)
 	r.aro.Ver(r.t.Enfocado())
@@ -613,9 +489,8 @@ func juntar(lineas []string) string {
 // ---- La tesela de una aplicación conectada ----
 
 // La tesela de una aplicación de terceros (`TeselaConectada` de `TeselaProducto.tsx`) es
-// la de producto: la misma caja, las mismas medidas, la forma compacta de Marco y su
-// sitio en las flechas. Iba con caja propia —`rounded-lg border-border`, un cuadro de 42
-// y sin forma compacta— y, al lado de las propias, se leía como de otro sitio.
+// la de producto: la misma caja, las mismas medidas y su sitio en las flechas. Iba con
+// caja propia —`rounded-lg border-border`, un cuadro de 42— y, al lado de las propias, se leía como de otro sitio.
 //
 // Su marca es un distintivo NEUTRO con la geometría de `ProductIcon size={40}` (de 4 a
 // 36, radio del 22,5 %): el logotipo lo pone un tercero y su forma es impredecible, así
@@ -752,9 +627,6 @@ type teselaConectadaRenderer struct {
 
 // MinSize es el de la tesela de producto: las dos rejillas miden lo mismo.
 func (r *teselaConectadaRenderer) MinSize() fyne.Size {
-	if tema.EsMarco() {
-		return fyne.NewSize(0, AltoTeselaCompacta)
-	}
 	return fyne.NewSize(0, AltoTesela(LineasDescripcion))
 }
 func (r *teselaConectadaRenderer) Objects() []fyne.CanvasObject { return r.objetos }
@@ -769,7 +641,7 @@ func (r *teselaConectadaRenderer) colocarMarca(x, y, lado float32) {
 	r.distintivo.Resize(fyne.NewSize(lado-2*m, lado-2*m))
 	cx, cy := x+lado/2, y+lado/2
 	if r.icono != nil {
-		// `xMidYMid`: el dibujo ya encajado, centrado, y con el `scale-105` de Marco.
+		// `xMidYMid`: el dibujo ya encajado, centrado.
 		tam := r.icono.Medida()
 		esc := lado / iconos.MarcaLG
 		tam = fyne.NewSize(tam.Width*esc, tam.Height*esc)
@@ -781,25 +653,10 @@ func (r *teselaConectadaRenderer) colocarMarca(x, y, lado float32) {
 	}
 }
 
-// colocarCompacta es la de `teselaRenderer`: marca a la izquierda, nombre y
-// descripción (colocarTextoCompacta).
-func (r *teselaConectadaRenderer) colocarCompacta(t fyne.Size) {
-	x := tema.Borde + TeselaCompactaPX
-	crece := iconos.MarcaLG * (EscalaMarcaCompacta - 1) / 2
-	r.colocarMarca(x-crece, (t.Height-iconos.MarcaLG)/2-crece, iconos.MarcaLG*EscalaMarcaCompacta)
-	x += iconos.MarcaLG + HuecoTesela
-	cabe := max(t.Width-x-TeselaCompactaPX-tema.Borde, 0)
-	colocarTextoCompacta(r.nombre, r.desc, r.t.App.Name, r.t.App.Description, x, cabe, cabe, t)
-}
-
 func (r *teselaConectadaRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
 	r.sombra.Ajustar(fyne.NewPos(0, 0), t, r.v)
 	r.caja.Redimensionar(t)
-	if tema.EsMarco() {
-		r.colocarCompacta(t)
-		return
-	}
 	x, y := tema.Borde+MargenTesela, tema.Borde+MargenTesela
 	cabe := t.Width - 2*x
 	r.colocarMarca(x, y, iconos.MarcaLG)
@@ -824,13 +681,10 @@ func (r *teselaConectadaRenderer) Layout(t fyne.Size) {
 	}
 }
 
-// Refresh repinta con el tema, la forma, el puntero y el foco, como la de producto.
+// Refresh repinta con el tema, el puntero y el foco, como la de producto.
 func (r *teselaConectadaRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r.v = v
-	r.sombra.CambiarRadio(radioTesela())
-	r.caja.CambiarRadio(radioTesela())
-	r.aro.CambiarRadio(radioTesela())
 	r.caja.Pintar(tema.Color("surface", v), r.t.borde(v))
 	r.aro.Pintar(v)
 	r.aro.Ver(r.t.Enfocado())

@@ -6,6 +6,7 @@
 package escritorio
 
 import (
+	"errors"
 	"strings"
 	"sync"
 
@@ -27,6 +28,8 @@ var (
 	// avisosPuestos es qué hacer con cada aviso vivo, por el número que le dio el servidor.
 	// Se borra al cerrarse, pulsado o no.
 	avisosPuestos = map[uint32]Aviso{}
+	// avisosNumero es el número de cada aviso con clave, para sustituirlo o cerrarlo.
+	avisosNumero = map[string]uint32{}
 	// escuchando son las conexiones que ya tienen su rutina de señales.
 	escuchando = map[*dbus.Conn]bool{}
 )
@@ -85,14 +88,57 @@ func avisarEn(conn *dbus.Conn, a Aviso) error {
 	defer avisosMu.Unlock()
 	var n uint32
 	err := llamar(conn.Object(avisosNombre, avisosRuta), avisosNombre+".Notify",
-		a.Nombre, uint32(0), "", a.Titulo, a.Cuerpo, accionesFreedesktop(a.Nombre, a.Acciones, botones, texto),
+		a.Nombre, avisosNumero[a.Clave], "", a.Titulo, a.Cuerpo, accionesFreedesktop(a.Nombre, a.Acciones, botones, texto),
 		pistas, int32(-1)).Store(&n)
 	if err != nil {
 		return err
 	}
 	avisosPuestos[n] = a
+	if a.Clave != "" {
+		avisosNumero[a.Clave] = n
+	}
 	return nil
 }
+
+// retirar los quita por el camino por el que salieron. Uno de freedesktop solo se puede
+// quitar desde el proceso que lo puso: su número no lo sabe nadie más.
+func retirar(id string, claves []string) error {
+	conn, err := dbus.SessionBus()
+	if err != nil {
+		return err
+	}
+	return retirarPor(conn, id, claves)
+}
+
+func retirarPor(conn *dbus.Conn, id string, claves []string) error {
+	gtk := hayGtk(conn)
+	portal := !gtk && portalConoceLaApp(conn, id)
+	var errs []error
+	for _, c := range claves {
+		avisosMu.Lock()
+		n, propio := avisosNumero[c]
+		delete(avisosNumero, c)
+		avisosMu.Unlock()
+		switch {
+		case propio:
+			errs = append(errs, llamar(conn.Object(avisosNombre, avisosRuta), avisosNombre+".CloseNotification", n).Err)
+		case gtk:
+			errs = append(errs, llamar(conn.Object(gtkNombre, gtkRuta), gtkNombre+".RemoveNotification", id, c).Err)
+		case portal:
+			errs = append(errs, llamar(conn.Object(portalNombre, portalRuta), portalAvisos+".RemoveNotification", c).Err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// Ningún escritorio de Linux guarda avisos para más tarde.
+func programar(Programado) error { return ErrNoDisponible }
+
+func desprogramar(string, []string) error { return ErrNoDisponible }
+
+func permisoDeAvisos() Permiso { return PermisoDesconocido }
+
+func abrirAjustesDeAvisos(string) error { return ErrNoDisponible }
 
 // escucharAvisos se suscribe UNA vez por conexión a las señales que importan.
 func escucharAvisos(conn *dbus.Conn) error {
@@ -138,6 +184,9 @@ func atenderAviso(conn *dbus.Conn, s *dbus.Signal) {
 	avisosMu.Lock()
 	a := avisosPuestos[n]
 	delete(avisosPuestos, n)
+	if avisosNumero[a.Clave] == n {
+		delete(avisosNumero, a.Clave)
+	}
 	avisosMu.Unlock()
 	switch suceso {
 	case "ActionInvoked":

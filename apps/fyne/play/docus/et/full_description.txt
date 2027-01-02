@@ -1,16 +1,22 @@
-Ühine redigeerimine reaalajas
+Dokumendid reaalajas ühisredigeerimise, täisküljenduse ja avatud vormingutega.
 
-• Kõik salvestatud teie Euroopa Drive’i.
-• Ühine redigeerimine reaalajas, kohalolekuga ja üksteist segamata.
-• Vahekaartidega lint: Avaleht, Lisa, Viited, Postitused ja Läbivaatus.
-• Tabelid, pildid, kujundid, SmartArt, diagrammid, sümbolid ja vesimärgid.
-• Viited: sisukord, allmärkused, tsitaadid ja bibliograafia.
-• Postitused: kirjakooste kirjade ja siltide jaoks.
-• Lõimitud kommentaarid, muudatuste läbivaatus ja versioonid.
-• Valikuline tehisintellekti abiline ümbersõnastamiseks, tõlkimiseks või kokkuvõtmiseks, ainult kui teie organisatsioon selle lubab.
-• Eksport ODT-, DOCX- ja PDF-vormingusse; Wordi failide avamine Drive’ist.
-• Päised, jalused, lehekülgede nummerdamine ja korduvkasutatavad plokid.
-• Automaatne salvestamine teie Euroopa Drive’i koos ajalooga.
-• Allalaadimine avalehelt PDF-, HTML-, Markdown-, OpenDocument- või Microsoft Office’i vormingus.
+• Kirjutage koos reaalajas kohaloleku, lõimitud kommentaaride ja muudatuste jälitusega.
+• Kohandatud stiilid, mitmejaotiselised lehed, võrrandid, joonised ja viited.
+• Organisatsiooni mallid, kaubamärgiteemad ja ligipääsetav PDF/UA-1 eksport.
+• Avage Wordi ja OpenDocumenti faile; kõik salvestub teie Euroopa Drive’i.
+• Reaalajas ühisredigeerimine kohaloleku, Tegevuse paneeli ja dokumendist otse algatatavate hääl- ja videokõnedega.
+• Vahekaartidega lint: Avaleht, Lisa, Paigutus, Viited, Postitused ja Läbivaatus.
+• Kohandatud lõigu- ja märgistiilid, kapiteelkiri, tähevahe, äärised ja varjustus, allajoonimisstiilid, topeltläbikriipsutus ja tekstiefektid.
+• Täielik küljendus: mitmejaotiselised lehed kohandatud suuruste ja veeristega, esimese/paarislehe päised ja jalused, tiitellehed, initsiaalid, reanumbrid, automaatne poolitus ja nähtamatud märgid (¶).
+• Vektorjoonistusredaktor, 62 Office’i kujundit (28 kollaste reguleerimispidemete ja värviüleminekutega), SmartArt, diagrammid, teksti mähkimisega tekstiväljad ning piltide heledus, kontrastsus ja ümbervärvimine.
+• Tabelid 24 stiiliga galeriiga, sortimine, teksti tabeliks ja tabeli tekstiks teisendamine ning manustatud Power BI aruanded.
+• Võrrandiredaktor, järjehoidjad, siselingid, ahendatav liigendusvaade, sisukorrad, jooniste ja tabelite loendid, allmärkused ning tsitaadid MLA, Chicago, ISO 690 ja IEEE stiilis.
+• Postitused: kirjakooste kirjade, ümbrike ja siltide jaoks.
+• Lõimitud kommentaarid, muudatuste jälitus, kõrvuti versioonivõrdlus ja isikupõhiselt kaitstud jaotised.
+• Versioonitud organisatsioonimallid, korduvkasutatavad plokid, ühe klõpsuga värskendatavad kaubamärgiteemad ning parooli ja aegumisega avalikud lingid.
+• Valikuline tehisintellekti abiline ümbersõnastamiseks, tõlkimiseks või kokkuvõtmiseks ainult siis, kui teie organisatsioon selle lubab.
+• Eksport ODT-, DOCX-, ligipääsetavasse PDF/UA-1-, HTML- ja Markdown-vormingusse; Wordi ja OpenDocumenti failide avamine Drive’ist.
+• Päised, jalused, kohandatud lehenummerdus, sümbolid ja vesimärgid.
+• Automaatne salvestamine teie Euroopa Drive’i koos täieliku versiooniajalooga.
 
 Krüpteeritud edastamisel (TLS 1.3). Sytue taristu asub ELis. Väliste teenuste asukoht sõltub nende pakkujast.

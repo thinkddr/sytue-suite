@@ -324,8 +324,9 @@ host.onmessage = (event): void => {
         wasm_sha256?: unknown;
         runtime_sha256?: unknown;
       } | null;
+      // La página puede precargar tanto la bóveda como Mail, cada uno con su huella.
       const digests =
-        bootstrap.module === 'core' &&
+        (bootstrap.module === vaultCoreModule || bootstrap.module === 'mail') &&
         pinned &&
         typeof pinned === 'object' &&
         typeof pinned.wasm_sha256 === 'string' &&

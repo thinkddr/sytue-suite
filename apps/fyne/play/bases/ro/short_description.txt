@@ -1,1 +1,1 @@
-Tabele relaționale colaborative pentru clienți, comenzi sau stocuri, în UE.
+Rapoarte interactive, date externe și tabele colaborative, în UE.

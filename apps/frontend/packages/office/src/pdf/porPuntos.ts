@@ -16,7 +16,7 @@ const DE_TRES: readonly Herramienta[] = ['angulo', 'arco'];
 const ABIERTAS: readonly Herramienta[] = ['polilinea', 'perimetro', ...DE_TRES];
 /** Las que se arrastran de un punto a otro, y de ellas, las que miden. */
 const CON_ARRASTRE: readonly Herramienta[] = ['medida', 'diametro', 'radio', 'circulo'];
-const LINEAS: readonly Herramienta[] = ['linea', 'flecha', 'llamada', ...CON_ARRASTRE];
+const LINEAS: readonly Herramienta[] = ['linea', 'flecha', 'llamada', 'calibrar', ...CON_ARRASTRE];
 
 export const vaPorPuntos = (h: Herramienta): boolean =>
   CERRADAS.includes(h) || ABIERTAS.includes(h);

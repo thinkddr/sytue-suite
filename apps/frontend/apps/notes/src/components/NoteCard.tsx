@@ -58,6 +58,7 @@ import { useVistaPreviaEnlaces, type VistaPrevia } from './VistaPreviaEnlace.js'
 import { alternarCasilla, alternarPlegado, liPlegable } from '../client/en-nota.js';
 import { MAX_CASILLAS, casillasATareas, nivelDeCorte } from '../client/partes.js';
 import {
+  CLAVE_OBJETIVO,
   CLAVE_PLANTILLA,
   CLAVE_PROTEGIDA,
   conMarca,
@@ -219,9 +220,6 @@ function texto(data: Note['data'], clave: string): string {
 
 /** Clave de `note.data` que estrecha la hoja del árbol al ancho de lectura. */
 export const CLAVE_ANCHO_LECTURA = 'reading_width';
-
-/** Clave de `note.data` con las palabras que se quieren escribir en la nota. */
-export const CLAVE_OBJETIVO = 'objetivo_palabras';
 
 export function NoteCard({
   t,

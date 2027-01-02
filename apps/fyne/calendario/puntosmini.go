@@ -59,21 +59,9 @@ func (a *App) cargarMini() {
 	a.lanzar(func(vida context.Context) {
 		ctx, parar := context.WithTimeout(vida, plazo)
 		defer parar()
-		type par struct {
-			id   string
-			inst []api.Instance
-			err  error
-		}
-		pares := make(chan par, len(faltan))
-		for _, id := range faltan {
-			go func() {
-				inst, err := a.Cal.Instances(ctx, id, desde, hasta)
-				pares <- par{id, inst, err}
-			}()
-		}
 		llegados := map[string][]api.Instance{}
-		for range faltan {
-			if r := <-pares; r.err == nil {
+		for _, r := range leerInstancias(ctx, a.Cal, faltan, desde, hasta) {
+			if r.err == nil {
 				llegados[r.id] = r.inst
 			}
 		}

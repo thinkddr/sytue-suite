@@ -7,10 +7,26 @@ import type { en } from './en.js';
 
 export const lv: AppCatalog<typeof en> = {
   'matrix.notYetEncrypted': 'Vēl nav pieejams pilnīgi šifrētās sarunās.',
-  'external.title': 'Ārējie kanāli',
+  'external.title': 'Savienotās lietotnes',
   'external.body':
-    'Lasiet un atbildiet Slack, Teams un Google Chat. Šos ziņojumus apstrādā pakalpojuma sniedzējs; tie neizmanto Rooms pilnīgo šifrēšanu.',
+    'Lasiet un atbildiet Slack, Zoom, Teams un Google Chat. Šos ziņojumus apstrādā pakalpojuma sniedzējs; tie neizmanto Rooms pilnīgo šifrēšanu.',
+  'external.linked': 'Konts piesaistīts',
+  'external.chatUnavailable':
+    'Neizdevās ielādēt sarunas. Pārbaudiet, vai kontam ir piekļuve pakalpojumam {provider}, vai pievienojiet citu kontu.',
   'external.addAccount': 'Pievienot kontu',
+  'external.readChannels': 'Atļaut lasīt kanālus',
+  'external.allChannels': 'Visi kanāli',
+  'external.zoom.assistance': 'Palīdzība un atbalsts',
+  'external.zoom.help': 'Zoom lietotnē Rooms',
+  'external.zoom.start':
+    'Nepieciešams Zoom konts. Savienotajās lietotnēs izvēlieties Zoom tiešajām ziņām vai videozvaniem. Pierakstieties un piešķiriet piekļuvi lietotnei Sytue One.',
+  'external.zoom.use':
+    'Atveriet kontaktpersonu vai kanālu, lai nosūtītu ziņu vai pievienotu failus. Rooms rāda pēdējo 28 dienu sarunas. Ziņas un failus apstrādā Zoom.',
+  'external.zoom.support':
+    'Norādiet, kurā darbībā radās problēma un kādu ierīci izmantojat. Neiekļaujiet paroles vai privātas ziņas.',
+  'external.zoom.body': 'Izveidojiet Zoom saiti ar savu Zoom kontu un kopīgojiet to, kur vēlaties.',
+  'external.zoom.unknown':
+    'Sapulce, iespējams, ir izveidota. Pirms veidojat citu, pārbaudiet Zoom.',
   'external.unavailable': 'Savienojums ar {provider} vēl nav iestatīts.',
   'external.open': 'Atvērt sarunu',
   'external.protection': '{provider} · bez Rooms pilnīgās šifrēšanas',

@@ -158,3 +158,35 @@ func TestLaAccionDelWidgetSoloLlegaALaRaizDeSuApp(t *testing.T) {
 		}
 	}
 }
+
+func TestLeerServicioRooms(t *testing.T) {
+	for link, want := range map[string]string{
+		"sytue-rooms:/rooms/acme/?connect-external=1&service=zoom":            "zoom",
+		"sytue-rooms:/rooms/?connect-external=1&service=google-chat":          "google-chat",
+		"sytue-rooms:/rooms/?connect-external=1&service=slack&channel=direct": "",
+		"sytue-rooms:/rooms/?connect-external=1&service=slack&service=zoom":   "",
+		"sytue-rooms:/rooms/?connect-external=1&service=zoom&instance=otro":   "",
+		"sytue-rooms:/otro/?connect-external=1&service=zoom":                  "",
+		"sytue-rooms:/rooms/acme/?connect-external=1&service=slack":           "slack",
+		"sytue-rooms:/rooms/?connect-external=1&service=microsoft-teams":      "microsoft-teams",
+		"sytue-rooms:/rooms/?connect-external=1&service=invalid":              "",
+		"sytue-docs:/rooms/?connect-external=1&service=slack":                 "",
+		"sytue-rooms:/rooms/channels/foo?connect-external=1&service=slack":    "",
+	} {
+		u, err := url.Parse(link)
+		if _, _, ok := LeerCanal(u); ok {
+			t.Fatalf("un aviso de servicio no puede dirigir una respuesta a un canal: %s", link)
+		}
+		destino := LeerDestinoServicioRooms(u)
+		wantOrg := ""
+		if want != "" && strings.Contains(link, "/rooms/acme/") {
+			wantOrg = "acme"
+		}
+		if destino.Servicio != want || destino.Organizacion != wantOrg {
+			t.Fatalf("organización de destino equivocada en %s", link)
+		}
+		if err != nil || LeerServicioRooms(u) != want {
+			t.Fatalf("link %q was not routed correctly", link)
+		}
+	}
+}

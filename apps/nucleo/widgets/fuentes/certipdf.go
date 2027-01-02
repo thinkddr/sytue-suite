@@ -22,8 +22,19 @@ const maxRecientesPDF = 48
 // abierto, con `archivos` (api.PDF.WithPrivateDrive). Cada lectura falla por su lado. La
 // monta la app con Privada: la registrada no lee el Drive congelado del servidor
 // (privada.go). Peticiones: 1 y las lecturas locales.
+//
+// Sin cuenta (DeEquipo) no hay servicio que pida firmas: `firmas` es nil, salen solo los PDF
+// y cada fila lleva la ruta de su fichero en el disco, esté en la carpeta «PDF» o no.
 func CertiPDF(_ Comunes, archivos, firmas *api.PDF) widgets.Fuente {
 	return func(ctx context.Context) (widgets.Detail, error) {
+		if firmas == nil {
+			lista, err := archivos.Lista(ctx)
+			if err != nil {
+				return widgets.Detail{}, err
+			}
+			items := itemsDePDF(lista, func(f api.File) string { return f.Path })
+			return widgets.Detail{Counters: totalDePDF(lista), Items: widgets.SanitizeItems(items)}, nil
+		}
 		var (
 			lecturas   sync.WaitGroup
 			peticiones api.PDFPeticionesFirma
@@ -43,10 +54,8 @@ func CertiPDF(_ Comunes, archivos, firmas *api.PDF) widgets.Fuente {
 			items = append(items, firmas...)
 		}
 		if errL == nil {
-			if len(lista) < maxRecientesPDF {
-				d.Counters = append(d.Counters, widgets.Counter{Kind: "files", Value: int64(len(lista))})
-			}
-			items = append(items, itemsDePDF(lista)...)
+			d.Counters = append(d.Counters, totalDePDF(lista)...)
+			items = append(items, itemsDePDF(lista, enCarpetaPDF)...)
 		}
 		d.Items = widgets.SanitizeItems(items)
 		return d, nil
@@ -81,11 +90,23 @@ func itemsDeFirmas(ps api.PDFPeticionesFirma) ([]widgets.Item, int64) {
 	return items, pendientes
 }
 
-func itemsDePDF(lista []api.File) []widgets.Item {
+// totalDePDF es cuántos hay, si la lista los trae todos.
+func totalDePDF(lista []api.File) []widgets.Counter {
+	if len(lista) >= maxRecientesPDF {
+		return nil
+	}
+	return []widgets.Counter{{Kind: "files", Value: int64(len(lista))}}
+}
+
+// enCarpetaPDF es la ruta de un PDF de la carpeta de CertiPDF en Drive.
+func enCarpetaPDF(f api.File) string { return pdfEnCarpeta(f.Name) }
+
+// itemsDePDF son los PDF, cada uno con la ruta por la que lo abre CertiPDF (rutaDe).
+func itemsDePDF(lista []api.File, rutaDe func(api.File) string) []widgets.Item {
 	items := make([]widgets.Item, 0, min(len(lista), widgets.MaxItems))
 	for _, f := range lista {
 		if nombre := strings.TrimSpace(f.Name); nombre != "" {
-			items = append(items, widgets.Item{Title: nombre, Badge: "PDF", StartAt: unix(f.UpdatedAt), Route: RutaPDF(pdfEnCarpeta(f.Name))})
+			items = append(items, widgets.Item{Title: nombre, StartAt: unix(f.UpdatedAt), Route: RutaPDF(rutaDe(f))})
 		}
 		if llenos(items) {
 			break

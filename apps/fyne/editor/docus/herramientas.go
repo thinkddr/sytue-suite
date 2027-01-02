@@ -21,25 +21,15 @@ import (
 // párrafos e insertar la fecha y la hora, como en la web (`canvas/exec.ts` e
 // `Insertar.tsx`), con los mismos vectores (`docus-herramientas.json`).
 
-// PasoDeTalla es `pasoDeTalla`: el peldaño de `fontSize` de al lado, sin pasar de 1 ni de
-// 7. Indeterminado («») cuenta como la talla normal, «3».
-func PasoDeTalla(actual string, dir int) string {
-	n := 3
-	if len(actual) == 1 && actual[0] >= '1' && actual[0] <= '7' {
-		n = int(actual[0] - '0')
-	}
-	return string(rune('0' + min(7, max(1, n+dir))))
-}
-
-// herramienta son las órdenes de esta tanda sobre la selección [a, b]: un peldaño de letra
+// herramienta son las órdenes de esta tanda sobre la selección [a, b]: la letra un tamaño
 // más o menos y ordenar párrafos. Devuelve false si no es una de ellas.
 func (f *Folio) herramienta(c editor.Comando, valor string, a, b punto) bool {
 	switch c {
 	case editor.AumentarLetra, editor.ReducirLetra:
 		actual := f.Formato().Tamano
 		dir := map[bool]int{true: 1, false: -1}[c == editor.AumentarLetra]
-		if paso := PasoDeTalla(actual, dir); paso != actual {
-			f.porTramos(func(e *rico.Edicion, d, h int) { e.PonerPropiedad(d, h, "font-size", tamanoCSS(paso)) })
+		if paso := editor.PasoDeTalla(actual, dir); paso != actual {
+			f.porTramos(func(e *rico.Edicion, d, h int) { e.PonerPropiedad(d, h, "font-size", f.tamanoCSS(paso)) })
 		}
 	case editor.OrdenarParrafos:
 		f.ordenarParrafos(a.b, b.b, valor == "desc")

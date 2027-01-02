@@ -43,6 +43,7 @@ func setupDirect(t *testing.T) (*importFixture, *directMailSource, Config) {
 }
 
 func TestDirectSourceImportsServerMailStraightIntoTheVault(t *testing.T) {
+	t.Parallel()
 	_, source, cfg := setupDirect(t)
 	state, err := CaptureDirectSource(t.Context(), cfg, source)
 	if err != nil {
@@ -85,6 +86,7 @@ func TestDirectSourceImportsServerMailStraightIntoTheVault(t *testing.T) {
 }
 
 func TestDirectSourceNeverMixesAnImportWithExistingData(t *testing.T) {
+	t.Parallel()
 	f := setupImport(t)
 	if err := f.repo.ImportRetainedSource(t.Context(), f.source); err != nil {
 		t.Fatal(err)
@@ -100,6 +102,7 @@ func TestDirectSourceNeverMixesAnImportWithExistingData(t *testing.T) {
 }
 
 func TestDirectSourceIsOnlyForTheIsolatedTarget(t *testing.T) {
+	t.Parallel()
 	f, source, cfg := setupDirect(t)
 	f.crypto.identity = storage.LegacyIdentity
 	if _, err := CaptureDirectSource(t.Context(), cfg, source); !errors.Is(err, ErrRecord) || len(source.begins) != 0 {
@@ -121,6 +124,7 @@ func TestDirectSourceIsOnlyForTheIsolatedTarget(t *testing.T) {
 }
 
 func TestDirectSourceKeepsAnAlreadyRetainedEpoch(t *testing.T) {
+	t.Parallel()
 	_, source, cfg := setupDirect(t)
 	source.state = source.retained
 	state, err := CaptureDirectSource(t.Context(), cfg, source)

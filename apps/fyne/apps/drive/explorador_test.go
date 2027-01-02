@@ -107,7 +107,16 @@ func TestLaListaPideLaPaginaSiguienteCercaDelFinal(t *testing.T) {
 	if pedidas != 1 {
 		t.Errorf("se ha pedido %d veces; tiene que ser una, y no otra hasta que llegue", pedidas)
 	}
-	e.CargandoMas, e.HayMas = false, false
+	// Si falla no se pide sola en cada repintado: queda «Cargar más» al pie.
+	e.CargandoMas, e.MasFallida = false, true
+	e.rellenarFila(29, f)
+	if pedidas != 1 {
+		t.Error("una página que falla se vuelve a pedir al repintar")
+	}
+	if botonCon(e.Objeto(tema.Claro), e.t("files.loadMore")) == nil {
+		t.Error("la página que falló no se puede volver a pedir")
+	}
+	e.MasFallida, e.HayMas = false, false
 	e.rellenarFila(29, f)
 	if pedidas != 1 {
 		t.Error("sin más páginas se sigue pidiendo")
@@ -299,16 +308,10 @@ func TestPorDebajoDe768LaCabeceraVaEnDosFilas(t *testing.T) {
 	casi(t, "el alto de la cabecera en ancho", cab.MinSize().Height, AltoCabeceraVista())
 }
 
-// Con margen de área segura en un teléfono compacto quedan 272–256 px útiles de hoja;
+// Con margen de área segura en un teléfono compacto quedan 272–256 px útiles;
 // la rejilla no puede consumir todo el campo con su icono y relleno.
 func TestLaRotacionDelBuscadorDeDriveConCarrilYAreaSeguraConservaLaConsulta(t *testing.T) {
 	defer ui.TactilDePrueba(true)()
-	forma := "carril"
-	if tema.EsMarco() {
-		forma = "marco"
-	}
-	t.Cleanup(func() { tema.ElegirForma(forma) })
-	tema.ElegirForma("marco")
 	e := NuevoExplorador(traductor(t))
 	e.Ventana = 320
 	vista := e.Objeto(tema.Claro).(*fyne.Container)

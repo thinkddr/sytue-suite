@@ -4,8 +4,9 @@
 package formula
 
 import (
-	"regexp"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // PartesCelda es `CellParts` de `sheets/format.ts`: lo que envuelve el HTML de una celda
@@ -18,12 +19,12 @@ type PartesCelda struct {
 }
 
 var (
-	reAlinear = regexp.MustCompile(`(?is)^<div style="text-align:\s*(center|right);?">(.*)</div>$`)
-	reNegrita = regexp.MustCompile(`(?is)^<b>(.*)</b>$`)
-	reCursiva = regexp.MustCompile(`(?is)^<i>(.*)</i>$`)
+	reAlinear = expresion.Perezosa(`(?is)^<div style="text-align:\s*(center|right);?">(.*)</div>$`)
+	reNegrita = expresion.Perezosa(`(?is)^<b>(.*)</b>$`)
+	reCursiva = expresion.Perezosa(`(?is)^<i>(.*)</i>$`)
 
-	reEtiqueta = regexp.MustCompile(`<[^>]*>`)
-	reSalto    = regexp.MustCompile(`(?i)<br\s*/?>`)
+	reEtiqueta = expresion.Perezosa(`<[^>]*>`)
+	reSalto    = expresion.Perezosa(`(?i)<br\s*/?>`)
 
 	escapador = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;")
 	// El orden es el de `stripHtml` y da igual que sea de una pasada: `&amp;` va el
@@ -100,13 +101,17 @@ func ReescribirCelda(html string, f func(formula string) string) string {
 // copiara allí, salvo lo de OTRA hoja, que se queda quieto: allí no se ha movido nada, y
 // moverlo le daría a la fila el dato de otra. La comparten el lienzo de Calcus y la
 // protección del servidor, que comprueba que lo bloqueado que cambia de sitio es esto.
-func MoverConSuFila(html string, dr int, hoja string) string {
+func MoverConSuFila(html string, dr int, hoja string) string { return MoverCelda(html, 0, dr, hoja) }
+
+// MoverCelda es lo mismo para una celda que además cambia de columna (ordenar de izquierda a
+// derecha).
+func MoverCelda(html string, dc, dr int, hoja string) string {
 	raw := TextoCelda(html)
-	if dr == 0 || !strings.HasPrefix(raw, "=") {
+	if dc == 0 && dr == 0 || !strings.HasPrefix(raw, "=") {
 		return html
 	}
 	p := LeerCelda(html)
-	p.Dentro = EscaparHTML(desplazarRefs(raw, 0, dr, func(r CellRef) bool {
+	p.Dentro = EscaparHTML(desplazarRefs(raw, dc, dr, func(r CellRef) bool {
 		return r.Sheet != "" && !strings.EqualFold(r.Sheet, hoja)
 	}))
 	return p.HTML()
@@ -122,11 +127,23 @@ func LeerCelda(html string) PartesCelda {
 		}
 		p.Dentro = strings.TrimSpace(m[2])
 	}
-	if m := reNegrita.FindStringSubmatch(p.Dentro); m != nil {
+	if m := reNegrita.FindStringSubmatch(p.Dentro); len(m) > 1 && envuelve(m[1], "b") {
 		p.Negrita, p.Dentro = true, strings.TrimSpace(m[1])
 	}
-	if m := reCursiva.FindStringSubmatch(p.Dentro); m != nil {
+	if m := reCursiva.FindStringSubmatch(p.Dentro); len(m) > 1 && envuelve(m[1], "i") {
 		p.Cursiva, p.Dentro = true, strings.TrimSpace(m[1])
 	}
 	return p
+}
+
+// envuelve dice si `<b>` y `</b>` abrazan todo lo de dentro, y no son la apertura del primer trozo y
+// el cierre del último («<b>uno</b> dos <b>tres</b>»).
+func envuelve(dentro, etiqueta string) bool {
+	if !strings.Contains(dentro, "<") {
+		return true
+	}
+	dentro = strings.ToLower(dentro)
+	cierra := strings.Index(dentro, "</"+etiqueta+">")
+	abre := strings.Index(dentro, "<"+etiqueta+">")
+	return cierra < 0 || abre >= 0 && abre < cierra
 }

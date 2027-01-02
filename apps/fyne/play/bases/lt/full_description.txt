@@ -1,11 +1,11 @@
-Susietos lentelės klientams, užsakymams ar atsargoms tvarkyti, su leidimais ir kiekvieno pakeitimo žurnalu.
+Išoriniai duomenys, susietos lentelės ir interaktyvios ataskaitos su leidimais ir visu pakeitimų žurnalu.
 
-• Klientai, užsakymai ar atsargos susietose lentelėse, nieko neišmanant apie duomenų bazes.
-• Bendrinkite su organizacija pasirinktu vaidmeniu.
-• Kiekvienas pakeitimas užfiksuojamas: kas jį atliko ir kas buvo anksčiau.
-• Jūsų duomenys lieka ES, o eksportuoti galite, kada norite.
-• Lentelės su teksto, skaičiaus, datos, žymimojo langelio, vieno ir kelių pasirinkimų laukais.
+• Leidimai pagal vaidmenį, visas pakeitimų pėdsakas ir atviras eksportas — jūsų duomenys lieka ES.
+• Lentelės su tipizuotais laukais (tekstas, skaičius, data, žymimasis langelis, vienas/keli pasirinkimai, priedas, įvertinimas) ir formulėmis skaičiuojamais laukais.
 • Ryšiai tarp lentelių: susiekite užsakymą su klientu, o duomenų bazė neleis nutraukti ryšio.
+• Išsaugoti rodiniai tinklelio, lentos, galerijos ir diagramos išdėstymuose su kelių stulpelių rikiavimu, santykiniais datos filtrais, sutraukiamomis grupėmis, eilučių spalvomis ir stulpelių suvestinėmis.
+• Tik skaitymui skirtos jungtys su atšaukiamais raktais užklausoms į lenteles ir rodinius tiesiai iš Sytue Calcus ir Sytue Webs.
 • Leidimai pagal duomenų bazę ir lentelę: savininkas, redaktorius, komentatorius ir skaitytojas.
+• Kiekvieno pakeitimo audito žurnalas: kas, kuris įrašas ir laukas, prieš ir po.
 
 Šifruojama perduodant (TLS 1.3). „Sytue“ infrastruktūra yra ES. Išorinių paslaugų vieta priklauso nuo jų teikėjo.

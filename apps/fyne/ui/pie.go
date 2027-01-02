@@ -5,8 +5,6 @@ package ui
 
 import (
 	"fyne.io/fyne/v2"
-
-	"git.sytue.eu/sytue/one/apps/fyne/tema"
 )
 
 // El pie de la pantalla: la barra de inicio del iPhone o la de gestos de Android. El
@@ -32,6 +30,15 @@ func areaDelLienzo(c fyne.Canvas) (segura fyne.Position, total fyne.Size) {
 	return segura, c.Size().AddWidthHeight(0, pieDePrueba)
 }
 
+// AreaUtil es el ancho en que caben los mandos y el alto de la ventana: con lo que se decide
+// si algo va de teléfono y cuánto mide un diálogo. Con el ancho de la pantalla entera, un
+// iPhone tumbado (874, de los que son útiles 750) mezclaba piezas de los dos lados del corte
+// de 768. El alto se queda entero porque lo útil encoge con el teclado de iOS.
+func AreaUtil(c fyne.Canvas) fyne.Size {
+	_, util := c.InteractiveArea()
+	return fyne.NewSize(util.Width, c.Size().Height)
+}
+
 // PieSeguro es lo que el sistema reserva bajo el contenido en un teléfono o una tableta.
 // Sin lienzo todavía —una pieza que se coloca antes de su primer pintado— vale el de la
 // ventana: en el teléfono no hay otra.
@@ -40,9 +47,12 @@ func PieSeguro(o fyne.CanvasObject) float32 {
 	if c == nil {
 		return 0
 	}
-	segura, total := areaDelLienzo(c)
-	_, util := c.InteractiveArea()
-	return max(total.Height-segura.Y-util.Height, 0)
+	return margenInferior(c) + pieDePrueba
+}
+
+func margenInferior(c fyne.Canvas) float32 {
+	pos, util := c.InteractiveArea()
+	return max(c.Size().Height-pos.Y-util.Height, 0)
 }
 
 func lienzoDelPie(o fyne.CanvasObject) fyne.Canvas {
@@ -63,21 +73,14 @@ func lienzoDelPie(o fyne.CanvasObject) fyne.Canvas {
 // pieDelCajon es el pie en estrecho, donde el menú es un cajón que llega abajo. En ancho,
 // el que va bajo el menú fijo lo pinta el montaje (colocarNavegacionSegura).
 func pieDelCajon(o fyne.CanvasObject) float32 {
-	if c := lienzoDelPie(o); c == nil || c.Size().Width >= Estrecho {
+	if c := lienzoDelPie(o); c == nil || AreaUtil(c).Width >= Estrecho {
 		return 0
 	}
 	return PieSeguro(o)
 }
 
 // FondoHastaElPie da a `fondo` la medida de su pieza y, si lo que hay en pantalla llega al
-// borde de abajo, también el pie. `o` es la pieza. En ancho, la hoja de Marco se separa de
-// ese borde y no hay nada que prolongar.
+// borde de abajo, también el pie. `o` es la pieza.
 func FondoHastaElPie(o, fondo fyne.CanvasObject, tam fyne.Size) {
-	if c := lienzoDelPie(o); c != nil {
-		b := barraSuiteDe(c)
-		if c.Size().Width < Estrecho || !tema.EsMarco() || (b != nil && b.hojaASangre) {
-			tam.Height += PieSeguro(o)
-		}
-	}
-	fondo.Resize(tam)
+	fondo.Resize(tam.AddWidthHeight(0, PieSeguro(o)))
 }

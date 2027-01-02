@@ -34,6 +34,7 @@ func (l *liveServer) loginSinMFA(t *testing.T, email string) *http.Cookie {
 }
 
 func TestRolAdministrativoNoObligaMFAEnProductosNiMiCuenta(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	for _, caso := range []struct {
 		nombre   string
@@ -97,6 +98,7 @@ func TestRolAdministrativoNoObligaMFAEnProductosNiMiCuenta(t *testing.T) {
 }
 
 func TestTokenContactsSinMFANoAbreAdministracion(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	const secret = "contacts-secret-prueba-1"
 	l.setClientSecret(t, "sytue-contacts", secret)
@@ -150,6 +152,7 @@ func TestTokenContactsSinMFANoAbreAdministracion(t *testing.T) {
 }
 
 func TestCuentaPersonalConservaIntegracionesSinMFA(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: domain.PersonalSlug("personal@producto.test"), Name: "Personal", Kind: domain.OrgKindPersonal})
 	if err != nil {
@@ -167,6 +170,7 @@ func TestCuentaPersonalConservaIntegracionesSinMFA(t *testing.T) {
 }
 
 func TestMFAOptativoSePuedeActivarYSeExigeEnSiguienteLogin(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "optativo", Name: "Optativo"})
 	if err != nil {
@@ -201,6 +205,7 @@ func TestMFAOptativoSePuedeActivarYSeExigeEnSiguienteLogin(t *testing.T) {
 }
 
 func TestRolesOmitidosNoEludenMFAConPermisosDelegados(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "roles-omitidos", Name: "Roles omitidos"})
 	if err != nil {

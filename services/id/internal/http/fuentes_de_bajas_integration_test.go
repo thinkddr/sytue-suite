@@ -130,6 +130,7 @@ func (l *liveServer) salioHace(t *testing.T, orgID, userID string, d time.Durati
 // (RemoveMembership) espera; quitada hace 40 días, o sin salida anotada con las
 // salidas anotándose desde hace 40 días, se suelta.
 func TestBarrerFuentesDeBajas(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	ctx := l.ctx
 	bases := l.conBasesDeFuentes(t)
@@ -265,6 +266,7 @@ func TestBarrerFuentesDeBajas(t *testing.T) {
 
 // Dos réplicas: mientras una tiene el cerrojo del barrido, la otra no hace nada.
 func TestBarrerFuentesDeBajasUnaSolaReplica(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	ctx := l.ctx
 	bases := l.conBasesDeFuentes(t)
@@ -313,6 +315,7 @@ func TestBarrerFuentesDeBajasUnaSolaReplica(t *testing.T) {
 // campana de una organización suya, con el aviso neutro (no la hizo nadie desde
 // la consola).
 func TestLaSueltaAutomaticaAvisaAlExMiembro(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	ctx := l.ctx
 	bases := l.conBasesDeFuentes(t)
@@ -357,6 +360,7 @@ func TestLaSueltaAutomaticaAvisaAlExMiembro(t *testing.T) {
 // esa cuenta esperan a que la suelta termine: lo decidido sigue siendo verdad
 // cuando se suelta. Un alta de la misma persona en OTRA organización no espera.
 func TestLaSueltaBloqueaReinvitacionYRestauracion(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	ctx := l.ctx
 	org, err := l.st.CreateOrg(ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})

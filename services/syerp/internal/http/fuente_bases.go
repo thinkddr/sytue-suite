@@ -34,7 +34,7 @@ import (
 const (
 	proveedorBases = "bases"
 	fuenteBases    = "bases"
-	appBases       = "Sytue Bases"
+	appBases       = "Sytue Dashboards"
 	// Topes de UNA lectura: lo que un informe puede cargar de una vista.
 	basesMaxBytes = 16 << 20
 	basesMaxFilas = 10_000
@@ -42,7 +42,7 @@ const (
 )
 
 var errConexionBases = httpx.NewError(http.StatusUnprocessableEntity, "conexion_bases_invalida",
-	"That Sytue Bases connection is not valid for SyERP: it may be revoked, expired, granted to another product or to another organisation.")
+	"That Sytue Dashboards connection is not valid for SyERP: it may be revoked, expired, granted to another product or to another organisation.")
 
 // esAdministracion dice si quien pide es owner o admin de la organización.
 func esAdministracion(ctx context.Context) bool {
@@ -98,7 +98,7 @@ func (h *Handlers) guardarConexionBases(w http.ResponseWriter, r *http.Request, 
 	}
 	l, err := h.leerBases(ctx, token)
 	if err != nil {
-		log.From(ctx).Warn("syerp: conexión de Sytue Bases rechazada", "error", err)
+		log.From(ctx).Warn("syerp: conexión de Sytue Dashboards rechazada", "error", err)
 		httpx.Fail(w, r, errConexionBases)
 		return
 	}
@@ -183,7 +183,7 @@ func (h *Handlers) filasDeBases(ctx context.Context, f ia.Fuente, tope int) ([]i
 	l, err := h.leerBases(ctx, c.Secreto)
 	if err != nil {
 		if !errors.Is(err, basesconn.ErrRevocada) {
-			log.From(ctx).Warn("syerp: Sytue Bases no contesta", "error", err)
+			log.From(ctx).Warn("syerp: Sytue Dashboards no contesta", "error", err)
 		}
 		return nil, false, ia.ErrorNoDisponible, nil
 	}

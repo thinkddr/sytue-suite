@@ -6,6 +6,7 @@ package mail
 import (
 	"context"
 	"net/http"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -13,8 +14,10 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
 
+	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
 func hilos(cs []Conversacion) []string {
@@ -238,5 +241,321 @@ func TestAbrirOtraSacaLaQueYaNoCumple(t *testing.T) {
 	b.Abrir(b.P.Bandeja.Conversaciones[1])
 	if got := hilos(b.P.Bandeja.Conversaciones); slices.Contains(got, convs[0].HiloID) {
 		t.Errorf("la que ya no es destacada sigue en la lista: %v", got)
+	}
+}
+
+// buzonDePaginas son cuatro páginas de 50: sin leer una de cada siete, ninguna destacada, un
+// adjunto en la tercera y uno de LinkedIn en la cuarta.
+func buzonDePaginas() *servicioFalso {
+	s := servicioDeEjemplo()
+	s.paginas, s.siguiente = map[string][]api.MailMessage{}, map[string]string{}
+	cursores := []string{"", "p1", "p2", "p3", ""}
+	for n := range 200 {
+		id := numero(n + 1)
+		m := sobre("m"+id, "h"+id, "in", "Asunto "+id, n%7 != 0, time.Duration(n)*time.Hour)
+		m.HasAttachment = n == 130
+		if n == 160 {
+			m.From = "aviso@linkedin.com"
+		}
+		c := cursores[n/50]
+		s.paginas[c] = append(s.paginas[c], m)
+		s.siguiente[c] = cursores[n/50+1]
+	}
+	return s
+}
+
+func centroDe(o fyne.CanvasObject) fyne.Position {
+	p, t := fyne.CurrentApp().Driver().AbsolutePositionForObject(o), o.Size()
+	return p.AddXY(t.Width/2, t.Height/2)
+}
+
+// TestElFiltroPuestoSeVeYNoSeMueve pulsa donde pulsa una persona, no el widget: el filtro
+// puesto se enciende y enseña su recuento, y otra pulsación en el MISMO sitio lo quita,
+// aunque no haya dejado ver nada.
+//
+// VISTO EN ROJO (2026-12-28): con la tira sin repintar a sus hijos, «No leídos» filtraba la
+// lista y se quedaba apagado y sin número; y sin la línea del recuento, el vacío de
+// «Destacados» subía la franja 38 px y la segunda pulsación caía fuera.
+func TestElFiltroPuestoSeVeYNoSeMueve(t *testing.T) {
+	b, w, _ := buzonConVentana(t, buzonDePaginas(), fyne.NewSize(1280, 744))
+	w.Canvas().Capture()
+	r := b.P.Bandeja.r
+	pintado := func(f *botonFiltro) (encendido bool, cuenta string) {
+		br := test.WidgetRenderer(f).(*botonFiltroRenderer)
+		_, _, _, a := br.fondo.FillColor.RGBA()
+		return a > 0, br.cuenta.Text
+	}
+	if _, n := pintado(r.filtros[0]); n == "" {
+		t.Error("«No leídos» no enseña su recuento")
+	}
+	for i, f := range filtrosDeLaFranja[:3] {
+		// En el panel de 280 la flecha de la franja tapa «Con adjuntos»: se trae a la vista
+		// como quien la pulsa.
+		r.tiraFiltros.Mostrar(r.filtros[i])
+		sitio := centroDe(r.filtros[i])
+		test.TapCanvas(w.Canvas(), sitio)
+		if b.P.Bandeja.Filtro != f {
+			t.Fatalf("pulsar el filtro %d deja puesto %d", f, b.P.Bandeja.Filtro)
+		}
+		if si, _ := pintado(r.filtros[i]); !si {
+			t.Errorf("el filtro %d está puesto y se ve apagado", f)
+		}
+		if d := centroDe(r.filtros[i]).Y - sitio.Y; d != 0 {
+			t.Errorf("al poner el filtro %d la franja se mueve %g px", f, d)
+		}
+		test.TapCanvas(w.Canvas(), sitio)
+		if b.P.Bandeja.Filtro != FiltroTodas {
+			t.Errorf("pulsar otra vez en el mismo sitio no quita el filtro %d", f)
+		}
+		if si, _ := pintado(r.filtros[i]); si {
+			t.Errorf("el filtro %d se ha quitado y sigue encendido", f)
+		}
+	}
+}
+
+// TestUnaCategoriaMiraLasPaginasQueFaltan: en el teléfono, «Social» busca más allá de la
+// primera página, y si se cansa ofrece seguir en vez de decir que no hay nada.
+//
+// VISTO EN ROJO (2026-12-28): solo pedían páginas los filtros rápidos, y «Social» decía «No
+// hay correos en Social» con uno de LinkedIn en la cuarta.
+func TestUnaCategoriaMiraLasPaginasQueFaltan(t *testing.T) {
+	s := buzonDePaginas()
+	b, w, _ := buzonConVentana(t, s, fyne.NewSize(390, 780))
+	w.Canvas().Capture()
+	r := b.P.Bandeja.r
+	test.TapCanvas(w.Canvas(), centroDe(r.chipsCat[1]))
+	if got := hilos(b.P.Bandeja.Conversaciones); !slices.Equal(got, []string{"h161"}) {
+		t.Errorf("«Social» deja ver %v", got)
+	}
+
+	// Una carpeta sin fin: con una sola a la vista el final de la lista está siempre delante,
+	// y para igual en el tope.
+	s.siguiente["p3"] = "p3"
+	antes := s.pidio("Messages")
+	b.cargarLista()
+	w.Canvas().Capture()
+	if n := s.pidio("Messages") - antes; n != 1+TopePaginasFiltro {
+		t.Errorf("con una a la vista se piden %d páginas", n)
+	}
+	// Y sin nada de esa categoría, lo dice.
+	b.ElegirCategoria(CategoriaBoletines)
+	boton, ok := r.vacio.Accion.(*ui.Boton)
+	if !b.P.Bandeja.FiltroTope || !ok || boton.Texto != "Cargar más" {
+		t.Errorf("tras el tope no se ofrece seguir: tope %v, %#v", b.P.Bandeja.FiltroTope, r.vacio.Accion)
+	}
+}
+
+// TestArchivarLaPrimeraPaginaTraeLaSegunda: sin filtro también. Con la lista vacía y páginas
+// por pedir, no se dice que ya no queda correo.
+//
+// VISTO EN ROJO (2026-12-28): archivar los cincuenta de golpe dejaba «Estás al día» con
+// ciento cincuenta correos más en Recibidos.
+func TestArchivarLaPrimeraPaginaTraeLaSegunda(t *testing.T) {
+	s := buzonDePaginas()
+	b, _ := buzonDePrueba(t, s) // sin ventana: ninguna fila pide la página siguiente
+	b.Arrancar(context.Background())
+	if len(b.P.Bandeja.Conversaciones) != 50 {
+		t.Fatalf("la primera página son %d", len(b.P.Bandeja.Conversaciones))
+	}
+	b.mensajes = nil
+	b.pintarLista()
+	if b.P.Bandeja.Estado != Listo || len(b.P.Bandeja.Conversaciones) != 50 {
+		t.Errorf("tras vaciar la primera página: estado %v con %d", b.P.Bandeja.Estado, len(b.P.Bandeja.Conversaciones))
+	}
+}
+
+// TestMientrasElFiltroBuscaNoDiceQueNoHayNada: con una página en camino se ve que carga.
+//
+// VISTO EN ROJO (2026-12-28): decía «Nada de aquí cumple este filtro» mientras la pedía.
+func TestMientrasElFiltroBuscaNoDiceQueNoHayNada(t *testing.T) {
+	b, w, _ := buzonConVentana(t, buzonDePaginas(), fyne.NewSize(1280, 744))
+	w.Canvas().Capture()
+	r := b.P.Bandeja.r
+	var pendientes []func()
+	b.Lanzar = func(f func()) { pendientes = append(pendientes, f) }
+	b.ElegirFiltro(FiltroDestacadas)
+	if !b.P.Bandeja.CargandoMas || !r.esqueleto.Visible() || r.vacio.Visible() {
+		t.Errorf("buscando: cargando %v, esqueleto %v, vacío %v", b.P.Bandeja.CargandoMas, r.esqueleto.Visible(), r.vacio.Visible())
+	}
+	b.Lanzar = func(f func()) { f() }
+	for _, f := range pendientes {
+		f()
+	}
+	if r.esqueleto.Visible() || !r.vacio.Visible() {
+		t.Errorf("sin coincidencias: esqueleto %v, vacío %v", r.esqueleto.Visible(), r.vacio.Visible())
+	}
+}
+
+// TestElRecuentoSeParteAntesDeBajarElBoton: con un filtro que no deja ver nada, «0
+// conversaciones» no cabe junto a «Marcar todo como leído» en el panel de 280, y en la web
+// (`flex items-center gap-2`) se parte en dos líneas sin crecer la cabecera.
+func TestElRecuentoSeParteAntesDeBajarElBoton(t *testing.T) {
+	b, w, _ := buzonConVentana(t, buzonDePaginas(), fyne.NewSize(1280, 744))
+	w.Canvas().Capture()
+	r := b.P.Bandeja.r
+	alto, boton := r.cabecera.Size().Height, r.leerTodo.Position().Y
+	b.ElegirFiltro(FiltroDestacadas)
+	if got := r.conteo.Size().Height; got != 2*r.conteo.Escalon.Linea {
+		t.Errorf("«%s» ocupa %v de alto y no dos líneas", r.conteo.Texto, got)
+	}
+	if got := r.cabecera.Size().Height; got != alto {
+		t.Errorf("la cabecera pasa de %v a %v", alto, got)
+	}
+	if got := r.leerTodo.Position().Y; got != boton {
+		t.Errorf("el botón pasa de y=%v a %v", boton, got)
+	}
+	capturarCanvas(t, w, "mail-escritorio-recuento-partido")
+}
+
+// Los renglones de la cabecera a 280, medidos en Chromium con la web: el recuento y lo que
+// cabe a su lado, y lo demás debajo, sin que ningún rótulo se salga del panel.
+//
+// VISTO EN ROJO: con los dos botones (papelera, spam) iban los tres en tres renglones.
+func TestLosBotonesDeLaCabeceraBajanSiNoCaben(t *testing.T) {
+	for _, c := range []struct {
+		idioma i18n.Locale
+		n      int
+		quiero [][]int
+	}{
+		{"es", 12, [][]int{{0, 1}, {2}}},
+		{"es", 0, [][]int{{0, 1}, {2}}},
+		{"en", 0, [][]int{{0, 1}, {2}}},
+		{"de", 12, [][]int{{0, 1}, {2}}},
+		{"de", 0, [][]int{{0}, {1}, {2}}},
+		{"el", 12, [][]int{{0}, {1}, {2}}},
+	} {
+		tr, err := Traductor(c.idioma)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b := NuevaBandeja(tr, c.idioma)
+		b.SinLeerCarpeta = &c.n
+
+		conteo := ui.NuevoParrafo(b.conteo(), tema.TextoXS, ui.Normal, "text-subtle", tema.Claro)
+		nada := func() {}
+		cab := nuevaCabeceraLista("inbox", conteo, nuevoBotonLeerTodo(tr.T("list.markAllRead", nil), nada), nuevoBotonVaciar(tr.T("purge.emptyFolder", nil), nada))
+		rep := cab.repartir(panelMedido)
+		if !reflect.DeepEqual(rep.lineasAcc, c.quiero) {
+			t.Errorf("%s, «%s»: %v y no %v", c.idioma, conteo.Texto, rep.lineasAcc, c.quiero)
+		}
+		if x := cabListaPX + conteo.MinSize().Width + cabListaGapAcc + rep.visibles[1].MinSize().Width - margenBotonCab; len(rep.lineasAcc) == 2 && x > panelMedido+tema.Borde {
+			t.Errorf("%s, «%s»: el rótulo acaba en %v", c.idioma, conteo.Texto, x)
+		}
+	}
+}
+
+// TestVacioTrasFalloDePaginaOfreceCargarMas vigila la paridad con `onMasFiltro` de
+// MailApp.tsx: si una página posterior falla dejando la vista vacía con `HayMas`, el vacío
+// ofrece «Cargar más» (AlFinal) y no miente diciendo «Estás al día» ni quita el reintento.
+func TestVacioTrasFalloDePaginaOfreceCargarMas(t *testing.T) {
+	tr := traductor(t)
+	for _, caso := range []struct {
+		nombre string
+		config func(*Bandeja)
+	}{
+		{"filtro", func(b *Bandeja) {
+			b.Filtro = FiltroNoLeidas
+			b.AlFiltrar = func(FiltroRapido) {}
+		}},
+		{"carpeta", func(b *Bandeja) {
+			b.Rol = "inbox"
+			b.AlRedactar = func() {}
+		}},
+		{"acotada", func(b *Bandeja) {
+			b.Buscando, b.SoloCarpeta = true, true
+			b.AlAcotar = func(bool) {}
+		}},
+	} {
+		t.Run(caso.nombre, func(t *testing.T) {
+			b := NuevaBandeja(tr, "es")
+			b.Titulo, b.Estado = "Recibidos", Vacio
+			b.HayMas, b.FalloMas = true, true
+			reintentos := 0
+			b.AlFinal = func() { reintentos++ }
+			caso.config(b)
+			r := test.WidgetRenderer(b).(*bandejaRenderer)
+			boton, ok := r.vacio.Accion.(*ui.Boton)
+			if !ok || boton.Texto != tr.T("common.loadMore", nil) {
+				t.Fatalf("esperaba botón «%s», tengo %#v", tr.T("common.loadMore", nil), r.vacio.Accion)
+			}
+			if caso.nombre == "carpeta" && r.vacio.Titulo == tr.T("list.inboxEmptyTitle", nil) {
+				t.Errorf("con páginas pendientes tras fallo dice %q", r.vacio.Titulo)
+			}
+			test.Tap(boton)
+			if reintentos != 1 {
+				t.Errorf("pulsar «Cargar más» llamó AlFinal %d veces", reintentos)
+			}
+		})
+	}
+}
+
+// TestCategoriasEnExternaUnificadoYTrasFiltroCruzado: en el teléfono, Principal, Social,
+// Promociones y Boletines filtran también en el buzón unificado y en una cuenta externa
+// (donde `rolVista()` era vacío y antes no filtraba nada), y al pulsar una categoría desde
+// «Destacados» se limpia el filtro cruzado en un solo paso.
+func TestCategoriasEnExternaUnificadoYTrasFiltroCruzado(t *testing.T) {
+	b, ext := buzonConGmail(t)
+	sytue := b.S.(*servicioFalso)
+	sytue.paginas = map[string][]api.MailMessage{"": {
+		{ID: "p1", ThreadID: "hp1", MailboxID: "in", From: "ana@ejemplo.eu", Subject: "Reunión mañana", ReceivedAt: hace},
+		{ID: "s1", ThreadID: "hs1", MailboxID: "in", From: "notifications@linkedin.com", Subject: "Nuevo contacto", ReceivedAt: hace.Add(-time.Minute), Keywords: []string{api.MailFlagFlagged}},
+	}}
+	sytue.siguiente = nil
+	ext.paginas["nueva/INBOX/"] = api.ExternalMailPage{Items: []api.ExternalMailMessage{
+		{ID: "g-prin", From: []api.ExternalMailAddress{{Email: "luis@cliente.eu"}}, Subject: "Presupuesto", Date: "2026-09-12T10:00:00Z"},
+		{ID: "g-soc", From: []api.ExternalMailAddress{{Email: "notify@twitter.com"}}, Subject: "Mención", Date: "2026-09-12T09:50:00Z"},
+		{ID: "g-pro", From: []api.ExternalMailAddress{{Email: "ofertas@tienda.eu"}}, Subject: "50% de descuento", Date: "2026-09-12T09:40:00Z", Flagged: true},
+		{ID: "g-bol", From: []api.ExternalMailAddress{{Email: "autor@substack.com"}}, Subject: "Resumen semanal", Date: "2026-09-12T09:30:00Z"},
+	}}
+	w := test.NewTempWindow(t, b.P.Objeto())
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(390, 780))
+	b.cargarCarpetas()
+	b.cargarExternas()
+	asuntos := func() []string {
+		out := make([]string, len(b.P.Bandeja.Conversaciones))
+		for i, c := range b.P.Bandeja.Conversaciones {
+			out[i] = c.Ultimo.Asunto
+		}
+		return out
+	}
+
+	// 0) Arranque inicial en móvil en Recibidos propio: filtra Principal desde el primer pintado.
+	if got := asuntos(); !slices.Equal(got, []string{"Reunión mañana"}) {
+		t.Fatalf("arranque móvil Sytue Principal: %v", got)
+	}
+
+	// 1) Buzón unificado («Todos los buzones de entrada»).
+	b.ElegirUnificado("inbox")
+	w.Canvas().Capture()
+	r := b.P.Bandeja.r
+	if got := asuntos(); !slices.Equal(got, []string{"Presupuesto", "Reunión mañana"}) {
+		t.Fatalf("unificado Principal: %v", got)
+	}
+	test.Tap(r.chipsCat[1]) // Social
+	if got := asuntos(); !slices.Equal(got, []string{"Mención", "Nuevo contacto"}) {
+		t.Fatalf("unificado Social: %v", got)
+	}
+	test.Tap(r.chipsCat[2]) // Promociones
+	if got := asuntos(); !slices.Equal(got, []string{"50% de descuento"}) {
+		t.Fatalf("unificado Promociones: %v", got)
+	}
+	test.Tap(r.chipsCat[3]) // Boletines
+	if got := asuntos(); !slices.Equal(got, []string{"Resumen semanal"}) {
+		t.Fatalf("unificado Boletines: %v", got)
+	}
+
+	// 2) Cuenta externa (Gmail INBOX) + salir de «Destacados» hacia «Social».
+	b.ElegirExterna("nueva", "INBOX")
+	if got := asuntos(); !slices.Equal(got, []string{"Presupuesto"}) {
+		t.Fatalf("externa Principal: %v", got)
+	}
+	test.Tap(r.chipsCat[4]) // Destacados (cruza categorías)
+	if got := asuntos(); !slices.Equal(got, []string{"50% de descuento"}) {
+		t.Fatalf("externa Destacados: %v", got)
+	}
+	test.Tap(r.chipsCat[1]) // Social limpia Destacados y filtra a Social
+	if b.P.Bandeja.Filtro != FiltroTodas || !slices.Equal(asuntos(), []string{"Mención"}) {
+		t.Fatalf("externa Social desde Destacados: filtro=%v asuntos=%v", b.P.Bandeja.Filtro, asuntos())
 	}
 }

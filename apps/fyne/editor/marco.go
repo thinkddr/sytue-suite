@@ -4,6 +4,9 @@
 package editor
 
 import (
+	"image/color"
+	"time"
+
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
@@ -19,7 +22,7 @@ import (
 )
 
 // Marco es la rejilla de zonas del editor (`EditorLayout.tsx`): cabecera · cinta ·
-// [franja de aviso] · [carril | panel | lienzo | ajustes] · barra de estado.
+// [franja de aviso] · [mandos de la voz] · [carril | panel | lienzo | ajustes] · barra de estado.
 //
 // Es la única pieza con estado propio: sabe qué zonas hay montadas y las recompone
 // cuando el contexto cambia. Todo lo demás lee del contexto y se pinta.
@@ -31,6 +34,7 @@ type Marco struct {
 	cabecera  *Cabecera
 	cinta     *Cinta
 	franja    *ui.FranjaSoloLectura
+	mandos    FranjaDeLienzo // los de la voz, mientras se lee
 	carril    *Carril
 	estado    *BarraEstado
 	dock      *DockMovil
@@ -55,6 +59,8 @@ type Marco struct {
 	// lienzoAtajo es el lienzo donde ya están puestos Ctrl/Cmd+P y el zoom: el de la
 	// ventana o, en un conjunto, el de su sección.
 	lienzoAtajo fyne.Canvas
+	// tecladoAlto es lo que el teclado en pantalla tapa desde abajo en móvil.
+	tecladoAlto float32
 	// buscarAbierto es si el panel «Buscar» estaba abierto en la última recomposición.
 	buscarAbierto bool
 	compacto      bool
@@ -135,7 +141,7 @@ func NuevoMarco(ctx *Contexto, r *Registro, alVolver func()) *Marco {
 		ctx.PonerModoLectura(false)
 	})
 	m.fabEditar.Hide()
-	ctx.RefrescarEstado = m.estado.Refresh
+	ctx.RefrescarEstado, ctx.RefrescarCabecera = m.estado.Refresh, m.RefrescarCabecera
 	m.recomponer()
 	return m
 }
@@ -145,6 +151,24 @@ func (m *Marco) DockMovil() *DockMovil { return m.dock }
 
 // AccessibilityRole lo anuncia como contenedor.
 func (m *Marco) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleContainer }
+
+// RefrescarCabecera repinta la cabecera y la barra de estado sin rehacer la cinta ni los
+// paneles: es para lo que pasa solo (se guardó, entró alguien, empezó una llamada). Con
+// Recomponer, cada autoguardado plegaba la cinta desplegada y cerraba la paleta que se
+// tuviera abierta en ella.
+func (m *Marco) RefrescarCabecera() {
+	m.cabecera.Sincronizar()
+	m.cabecera.Refresh()
+	m.estado.Refresh()
+}
+
+// PonerGuardado cambia lo que dice el chip de guardado.
+func (m *Marco) PonerGuardado(g Guardado) {
+	if m.ctx.Guardado != g {
+		m.ctx.Guardado = g
+		m.RefrescarCabecera()
+	}
+}
 
 // Recomponer rehace las zonas que dependen del contexto y repinta.
 //
@@ -189,12 +213,17 @@ func (m *Marco) recomponer() {
 		}
 	}
 
+	m.mandos = nil
+	if l, ok := c.Lienzo.(LienzoDeDocumento); ok {
+		m.mandos = l.Franja()
+	}
+
 	anteriorPanel, anteriorAjustes := m.panel, m.ajustes
 	m.panel = nil
 	if c.Panel != SinPanel {
 		for _, it := range itemsCarril {
 			if it.p == c.Panel {
-				m.panel = NuevoPanelLateral(c, c.Traducir(it.rotulo), cuerpoPanel(c, it.p), false)
+				m.panel = NuevoPanelLateral(c, c.Traducir(it.titulo), cuerpoPanel(c, it.p), false)
 				m.panel.conservarDesplazamiento(anteriorPanel)
 			}
 		}
@@ -260,12 +289,13 @@ func (m *Marco) MinSize() fyne.Size {
 // CreateRenderer compone el fondo y las zonas.
 func (m *Marco) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	return &marcoRenderer{m: m, fondo: canvas.NewRectangle(tema.Color("surface", v))}
+	return &marcoRenderer{m: m, fondo: canvas.NewRectangle(tema.Color("surface", v)), pie: canvas.NewRectangle(color.Transparent)}
 }
 
 type marcoRenderer struct {
-	m     *Marco
-	fondo *canvas.Rectangle
+	m            *Marco
+	fondo, pie   *canvas.Rectangle
+	pararTeclado chan struct{}
 }
 
 func (r *marcoRenderer) MinSize() fyne.Size { return r.m.MinSize() }
@@ -274,9 +304,12 @@ func (r *marcoRenderer) Objects() []fyne.CanvasObject {
 	if r.m.cubre != nil {
 		return []fyne.CanvasObject{r.fondo, r.m.cubre}
 	}
-	objs := []fyne.CanvasObject{r.fondo, r.m.cabecera, r.m.cinta}
+	objs := []fyne.CanvasObject{r.fondo, r.pie, r.m.cabecera, r.m.cinta}
 	if r.m.franja != nil {
 		objs = append(objs, r.m.franja)
+	}
+	if r.m.mandos != nil {
+		objs = append(objs, r.m.mandos)
 	}
 	objs = append(objs, r.m.carril)
 	if r.m.panel != nil {
@@ -291,7 +324,50 @@ func (r *marcoRenderer) Objects() []fyne.CanvasObject {
 	return append(objs, r.m.dock, r.m.fabEditar, r.m.estado)
 }
 
-func (r *marcoRenderer) Destroy() {}
+func (r *marcoRenderer) Destroy() {
+	if r.pararTeclado != nil {
+		close(r.pararTeclado)
+		r.pararTeclado = nil
+	}
+	r.m.quitarAtajos()
+}
+
+func (r *marcoRenderer) vigilarTeclado() {
+	if !ui.EsMovil() || r.pararTeclado != nil || ui.AltoTeclado == nil {
+		return
+	}
+	c := fyne.CurrentApp().Driver().CanvasForObject(r.m)
+	if c == nil {
+		return
+	}
+	parar := make(chan struct{})
+	r.pararTeclado = parar
+	medir := ui.AltoTeclado
+	go func() {
+		reloj := time.NewTicker(100 * time.Millisecond)
+		defer reloj.Stop()
+		ultimo := float32(-1)
+		for {
+			select {
+			case <-parar:
+				return
+			case <-reloj.C:
+			}
+			fyne.Do(func() {
+				if r.pararTeclado != parar {
+					return
+				}
+				alto := medir(c)
+				if alto == ultimo {
+					return
+				}
+				ultimo = alto
+				r.m.tecladoAlto = alto
+				r.m.Refresh()
+			})
+		}
+	}()
+}
 
 // atajoImprimir es Ctrl/Cmd+P (y el zoom) en la ventana del marco, para cuando el foco no lo tiene
 // el lienzo (la cinta, un panel): se pone al colocarlo, que es cuando ya tiene ventana.
@@ -304,10 +380,14 @@ func (m *Marco) atajoImprimir() {
 	if c == nil || c == m.lienzoAtajo {
 		return
 	}
+	m.quitarAtajos()
 	m.lienzoAtajo = c
 	// Y Ctrl/Cmd +, − y 0 sobre el zoom (`AtajoZoom`), que en la web escucha `window`.
 	for _, a := range AtajosDelEditor() {
 		c.AddShortcut(a, func(s fyne.Shortcut) {
+			if fyne.CurrentApp().Driver().CanvasForObject(m) == nil {
+				return
+			}
 			if cs, ok := s.(*desktop.CustomShortcut); ok {
 				m.ctx.AtajoDelEditor(cs)
 			}
@@ -315,14 +395,30 @@ func (m *Marco) atajoImprimir() {
 	}
 	// Ctrl/Cmd+S solo hace algo con un fichero que guardar (edición local, fichero.go).
 	c.AddShortcut(atajoGuardar, func(s fyne.Shortcut) {
+		if fyne.CurrentApp().Driver().CanvasForObject(m) == nil {
+			return
+		}
 		if cs, ok := s.(*desktop.CustomShortcut); ok {
 			m.ctx.AtajoGuardarFichero(cs)
 		}
 	})
 }
 
+func (m *Marco) quitarAtajos() {
+	c := m.lienzoAtajo
+	if c == nil {
+		return
+	}
+	m.lienzoAtajo = nil
+	for _, a := range AtajosDelEditor() {
+		c.RemoveShortcut(a)
+	}
+	c.RemoveShortcut(atajoGuardar)
+}
+
 func (r *marcoRenderer) Layout(t fyne.Size) {
 	r.m.atajoImprimir()
+	r.vigilarTeclado()
 	m := r.m
 	r.fondo.Move(fyne.NewPos(0, 0))
 	r.fondo.Resize(t)
@@ -367,10 +463,39 @@ func (r *marcoRenderer) Layout(t fyne.Size) {
 	if m.franja != nil {
 		y = banda(m.franja, y, m.franja.MinSize().Height)
 	}
+	if m.mandos != nil {
+		y = banda(m.mandos, y, m.mandos.AltoPara(t.Width))
+	}
 
-	altoCentro := max(t.Height-y-altoEstado, 0)
-	r.colocarPieYFab(t, enMovil, ocultarDockPorLectura, enLecturaMovil, panelAbierto, altoEstado)
+	teclado := float32(0)
+	if enMovil && ui.EsMovil() {
+		teclado = max(m.tecladoAlto, 0)
+	}
+	altoCentro := max(t.Height-y-altoEstado-teclado, 0)
+	r.colocarPieYFab(t, enMovil, ocultarDockPorLectura, enLecturaMovil, panelAbierto, altoEstado, teclado)
 	r.colocarCentro(t, y, altoCentro, estrecho)
+	r.colocarPie(t, altoEstado > 0 || teclado > 0)
+}
+
+// LienzoConPie es el que, cuando llega al borde de abajo, dice con qué color sigue bajo la
+// barra de inicio del teléfono.
+type LienzoConPie interface{ FondoPie() color.NRGBA }
+
+// colocarPie pinta lo que el sistema se queda abajo cuando no hay barra de estado ni dock
+// que lo haga: en un teléfono tumbado y en la lectura.
+func (r *marcoRenderer) colocarPie(t fyne.Size, hayBarra bool) {
+	alto := ui.PieSeguro(r.m)
+	if hayBarra || alto <= 0 {
+		r.pie.Hide()
+		return
+	}
+	r.pie.FillColor = tema.Color("surface", tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
+	if l, es := r.m.ctx.Lienzo.(LienzoConPie); es && r.m.centro != nil && r.m.centro.Visible() {
+		r.pie.FillColor = l.FondoPie()
+	}
+	r.pie.Move(fyne.NewPos(0, t.Height))
+	r.pie.Resize(fyne.NewSize(t.Width, alto))
+	r.pie.Show()
 }
 
 func (r *marcoRenderer) colocarCentro(t fyne.Size, y, altoCentro float32, ocultarCarril bool) {
@@ -404,8 +529,9 @@ func (r *marcoRenderer) colocarCentro(t fyne.Size, y, altoCentro float32, oculta
 	}
 }
 
-func (r *marcoRenderer) colocarPieYFab(t fyne.Size, enMovil, ocultarDockPorLectura, enLecturaMovil, panelAbierto bool, altoEstado float32) {
+func (r *marcoRenderer) colocarPieYFab(t fyne.Size, enMovil, ocultarDockPorLectura, enLecturaMovil, panelAbierto bool, altoEstado, teclado float32) {
 	m := r.m
+	base := max(t.Height-teclado, 0)
 	switch {
 	case m.compacto:
 		m.dock.Hide()
@@ -416,7 +542,7 @@ func (r *marcoRenderer) colocarPieYFab(t fyne.Size, enMovil, ocultarDockPorLectu
 			m.dock.Hide()
 		} else {
 			m.dock.Show()
-			m.dock.Move(fyne.NewPos(0, t.Height-altoEstado))
+			m.dock.Move(fyne.NewPos(0, max(base-altoEstado, 0)))
 			m.dock.Resize(fyne.NewSize(t.Width, altoEstado))
 		}
 	default:
@@ -430,7 +556,7 @@ func (r *marcoRenderer) colocarPieYFab(t fyne.Size, enMovil, ocultarDockPorLectu
 		lado := ui.LadoBotonFlotante
 		margen := ui.MargenBotonFlotante
 		m.fabEditar.Show()
-		m.fabEditar.Move(fyne.NewPos(max(t.Width-lado-margen, 0), max(t.Height-lado-margen, 0)))
+		m.fabEditar.Move(fyne.NewPos(max(t.Width-lado-margen, 0), max(base-lado-margen, 0)))
 		m.fabEditar.Resize(fyne.NewSize(lado, lado))
 	} else {
 		m.fabEditar.Hide()
@@ -524,6 +650,9 @@ func cuerpoPanel(c *Contexto, p Panel) fyne.CanvasObject {
 			return o
 		}
 	}
+	if p == PanelActividad && c.Actividad != nil {
+		return c.panelDeActividad()
+	}
 	var o fyne.CanvasObject
 	switch p {
 	case PanelBuscar:
@@ -532,7 +661,7 @@ func cuerpoPanel(c *Contexto, p Panel) fyne.CanvasObject {
 		o = ui.NuevoVacio(c.Traducir("rail.outline.title"), c.Traducir("outline.empty"))
 	case PanelComentarios:
 		o = ui.NuevoVacio(c.Traducir("rail.comments.title"), c.Traducir("comments.empty"))
-	case PanelRevision, PanelIA, PanelAccesibilidad, SinPanel:
+	case PanelRevision, PanelActividad, PanelIA, PanelAccesibilidad, SinPanel:
 		o = ui.NuevoVacio(c.Traducir("panel.soon.titulo"), c.Traducir("panel.soon.texto"))
 	}
 	// `p-3`: el panel ya no rellena por su cuenta, lo hace cada cuerpo.

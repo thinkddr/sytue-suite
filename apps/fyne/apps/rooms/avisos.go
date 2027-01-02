@@ -20,8 +20,13 @@ import (
 
 // En la web: apps/frontend/apps/rooms/src/components/NotifySettingsModal.tsx
 //
-// «Ajustes de notificación»: las palabras clave que avisan como una mención y la franja
-// de «No molestar». Se abre desde el menú del canal y desde el de «tu estado».
+// «Ajustes de notificación»: las palabras clave que avisan como una mención, la franja de
+// «No molestar» y el sonido de este dispositivo. Se abre desde el menú del canal y desde el
+// de «tu estado».
+//
+// Sin «Ocultar el contenido de los avisos»: en la web los escribe la pestaña con el mensaje
+// delante; aquí los escribe el Hub, y los de Rooms nunca dicen lo que pone
+// (`hubnotify.TextoAvisoRooms`), que con la conversación cifrada tampoco lo sabe.
 //
 // ponytail: sin el bloque de «Notificaciones push». En la web es Web Push, que solo
 // existe en un navegador; en nativo los avisos con la app cerrada son del sistema (APNs,
@@ -43,16 +48,20 @@ func HoraDeMinutos(m int) string { return fmt.Sprintf("%02d:%02d", (m/60)%24, m%
 type AjustesAviso struct {
 	T *i18n.Translator
 	// Palabras, NoMolestar y Desde/Hasta (minutos desde medianoche) son lo que se edita.
-	Palabras    []string
-	NoMolestar  bool
-	Desde       int
-	Hasta       int
-	Cargando    bool
-	Guardando   bool
-	Fallo       bool
-	AlGuardar   func(api.RoomsNotifyPrefs)
-	AlCancelar  func()
-	alRecolocar func()
+	Palabras   []string
+	NoMolestar bool
+	// Sonido es el de este dispositivo, y AlProbarSonido lo toca una vez al encenderlo; nil,
+	// el bloque no está.
+	Sonido         PreferenciasSonido
+	AlProbarSonido func()
+	Desde          int
+	Hasta          int
+	Cargando       bool
+	Guardando      bool
+	Fallo          bool
+	AlGuardar      func(api.RoomsNotifyPrefs)
+	AlCancelar     func()
+	alRecolocar    func()
 
 	caja        *ui.Entrada
 	desde, hast *ui.Entrada
@@ -206,11 +215,36 @@ func (a *AjustesAviso) pintar() {
 		nm = append(nm, container.New(ui.Margen{Arr: tema.Espacio(3)}, franja))
 	}
 	bloques = append(bloques, container.New(ui.Columna{}, nm...))
+	if a.AlProbarSonido != nil {
+		bloques = append(bloques, a.bloqueSonido(v))
+	}
 	a.cuerpo.Objects = bloques
 	a.cuerpo.Refresh()
 	if a.alRecolocar != nil {
 		a.alRecolocar()
 	}
+}
+
+// bloqueSonido es el `<fieldset>` de «Sonido». Al encender uno suena una vez de muestra; se
+// guarda con lo demás, al pulsar «Guardar».
+func (a *AjustesAviso) bloqueSonido(v tema.Variante) fyne.CanvasObject {
+	t := a.T
+	interruptor := func(clave string, valor *bool) fyne.CanvasObject {
+		c := ui.NuevoConmutador(t.T(clave, nil), func(si bool) {
+			*valor = si
+			if si {
+				a.AlProbarSonido()
+			}
+		})
+		c.Encendido = *valor
+		return c
+	}
+	return container.New(ui.Columna{Hueco: tema.Espacio(2)},
+		container.New(ui.Columna{Hueco: tema.Espacio(1)},
+			ui.NuevoRotulo(t.T("notify.sound", nil), tema.TextoSM, ui.SemiNegrita, "text"),
+			ui.NuevoParrafo(t.T("notify.soundHelp", nil), tema.TextoXS, ui.Normal, "text-muted", v)),
+		interruptor("notify.soundDirect", &a.Sonido.Directos),
+		interruptor("notify.soundOthers", &a.Sonido.Resto))
 }
 
 // envuelta es `flex flex-wrap items-center gap-*` como fyne.Layout, sobre
@@ -251,11 +285,15 @@ func (sa *Sala) AbrirAjustesAviso() {
 	}
 	t := sa.P.T
 	a := NuevoAjustesAviso(t)
+	a.Sonido, a.AlProbarSonido = sa.sonido(), sa.SonarAviso
 	d := ui.NuevoDialogo(t.T("notify.title", nil), a.Cuerpo()).Con(ui.DialogoSM, a.Pie())
 	d.RotuloCerrar, d.Foco = t.T("action.close", nil), a.caja
 	a.alRecolocar = d.Recolocar
 	a.AlCancelar = d.Cerrar
 	a.AlGuardar = func(p api.RoomsNotifyPrefs) {
+		if sa.SonarAviso != nil {
+			sa.guardarSonido(a.Sonido) // es de este dispositivo: vale aunque falle el servicio
+		}
 		pedir(sa, func(ctx context.Context) (api.RoomsNotifyPrefs, error) { return sa.S.PutNotifyPrefs(ctx, p) },
 			func(guardadas api.RoomsNotifyPrefs, err error) {
 				a.Guardando = false

@@ -5,6 +5,7 @@ package contactos
 
 import (
 	"encoding/json"
+	"os"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -182,7 +183,9 @@ func TestElPieDelFormularioEsElDeLaWeb(t *testing.T) {
 	if got := pos(f.borrar).X; got != 385 {
 		t.Errorf("«Eliminar» empieza en x = %v y en la web en 385", got)
 	}
-	guardar(t, a.lienzo().Capture(), "contactos-formulario")
+	if os.Getenv("SYTUE_CAPTURAS") != "" {
+		guardar(t, a.lienzo().Capture(), "contactos-formulario")
+	}
 }
 
 // TestLaVistaPreviaSigueALoQueSeEscribe: sin nombre dice «Nuevo contacto» y «Vista

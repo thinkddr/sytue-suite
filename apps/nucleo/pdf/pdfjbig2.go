@@ -36,6 +36,7 @@ package pdf
 import (
 	"errors"
 	"fmt"
+	"math/bits"
 )
 
 // ErrJBIG2NoSoportado marca los ficheros con segmentos que este decodificador no
@@ -166,55 +167,69 @@ func (d *decodificadorMQ) byteIn() {
 }
 
 // decodificar es DECODE: devuelve el siguiente bit para el contexto dado.
+// El camino rápido (MPS sin renormalización, ~90 % de los símbolos) cabe en
+// pocas instrucciones para poder incrustarse en los bucles de EBCOT y JBIG2.
 func (d *decodificadorMQ) decodificar(cx *contextoMQ) uint8 {
 	qe := tablaQe[cx.i].qe
 	d.a -= qe
-
-	var bit uint8
-	if (d.c>>16)&0xFFFF < qe {
-		// LPS o MPS según el intervalo, que es lo que decide la norma en MPSEXCHANGE
-		// y LPSEXCHANGE.
-		if d.a < qe {
-			bit = cx.mps
-			cx.i = tablaQe[cx.i].nmps
-		} else {
-			bit = 1 - cx.mps
-			if tablaQe[cx.i].cambio == 1 {
-				cx.mps = 1 - cx.mps
-			}
-			cx.i = tablaQe[cx.i].nlps
-		}
-		d.a = qe
-	} else {
+	if d.c>>16 >= qe {
 		d.c -= qe << 16
 		if d.a&0x8000 != 0 {
 			return cx.mps
 		}
-		if d.a < qe {
-			bit = 1 - cx.mps
-			if tablaQe[cx.i].cambio == 1 {
-				cx.mps = 1 - cx.mps
-			}
-			cx.i = tablaQe[cx.i].nlps
-		} else {
-			bit = cx.mps
-			cx.i = tablaQe[cx.i].nmps
-		}
+		return d.mpsLento(cx, qe)
 	}
+	return d.lpsLento(cx, qe)
+}
 
-	// RENORMD: se normaliza hasta que A vuelve a tener el bit alto.
-	for {
+func (d *decodificadorMQ) mpsLento(cx *contextoMQ, qe uint32) uint8 {
+	var bit uint8
+	if d.a < qe {
+		bit = 1 - cx.mps
+		if tablaQe[cx.i].cambio == 1 {
+			cx.mps = 1 - cx.mps
+		}
+		cx.i = tablaQe[cx.i].nlps
+	} else {
+		bit = cx.mps
+		cx.i = tablaQe[cx.i].nmps
+	}
+	d.renorm()
+	return bit
+}
+
+func (d *decodificadorMQ) lpsLento(cx *contextoMQ, qe uint32) uint8 {
+	var bit uint8
+	if d.a < qe {
+		bit = cx.mps
+		cx.i = tablaQe[cx.i].nmps
+	} else {
+		bit = 1 - cx.mps
+		if tablaQe[cx.i].cambio == 1 {
+			cx.mps = 1 - cx.mps
+		}
+		cx.i = tablaQe[cx.i].nlps
+	}
+	d.a = qe
+	d.renorm()
+	return bit
+}
+
+// renorm es RENORMD: desplaza varios bits de golpe cuando quedan suficientes en
+// el registro antes del siguiente byteIn.
+func (d *decodificadorMQ) renorm() {
+	for d.a&0x8000 == 0 {
 		if d.ct == 0 {
 			d.byteIn()
 		}
-		d.a <<= 1
-		d.c <<= 1
-		d.ct--
-		if d.a&0x8000 != 0 {
-			break
+		n := bits.LeadingZeros32(d.a) - 16
+		if n > d.ct {
+			n = d.ct
 		}
+		d.a <<= uint(n)
+		d.c <<= uint(n)
+		d.ct -= n
 	}
-	return bit
 }
 
 // --- Mapa de bits ------------------------------------------------------------
@@ -791,15 +806,15 @@ func decodificarRegionGenericaSegmento(cuerpo []byte) (*regionJBIG2, error) {
 // mapaMMR decodifica un mapa MMR, que es CCITT G4 dentro de JBIG2 (6.2.6) con
 // el 1 como negro, y dice cuántos bytes consumió.
 func mapaMMR(datos []byte, ancho, alto int) (*mapaBits, int, error) {
-	bits, n, err := descomprimirCCITTHasta(datos, parametrosCCITT{K: -1, Columnas: ancho, Filas: alto, NegroEs1: true})
+	crudos, n, err := descomprimirCCITTHasta(datos, parametrosCCITT{K: -1, Columnas: ancho, Filas: alto, NegroEs1: true})
 	if err != nil {
 		return nil, 0, ErrJBIG2NoSoportado
 	}
 	m := nuevoMapaBits(ancho, alto)
 	porFila := (ancho + 7) / 8
-	for y := 0; y < alto && (y+1)*porFila <= len(bits); y++ {
+	for y := 0; y < alto && (y+1)*porFila <= len(crudos); y++ {
 		for x := range ancho {
-			m.px[y*ancho+x] = bits[y*porFila+x/8] >> uint(7-x%8) & 1
+			m.px[y*ancho+x] = crudos[y*porFila+x/8] >> uint(7-x%8) & 1
 		}
 	}
 	return m, n, nil

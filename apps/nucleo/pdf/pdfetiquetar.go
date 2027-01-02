@@ -89,10 +89,12 @@ type escritorDeEtiquetas struct {
 	padres []pdfObj
 
 	// De la página que se está escribiendo.
-	lectura *lecturaDePagina
-	num     int
-	duenos  map[string]duenoDeOperador
-	marcas  map[*piezaDePagina][]marcaEscrita
+	lectura  *lecturaDePagina
+	num      int
+	duenos   map[string]duenoDeOperador
+	prefijos map[string]bool
+	marcas   map[*piezaDePagina][]marcaEscrita
+	conAlgo  map[*piezaDePagina]bool
 }
 
 type duenoDeOperador struct {
@@ -123,7 +125,9 @@ func (t *escritorDeEtiquetas) pagina(l *lecturaDePagina) (pdfArray, error) {
 	if err != nil {
 		return nil, err
 	}
-	t.lectura, t.num, t.duenos, t.marcas = l, l.pagina.num, map[string]duenoDeOperador{}, map[*piezaDePagina][]marcaEscrita{}
+	t.lectura, t.num = l, l.pagina.num
+	t.duenos, t.prefijos = map[string]duenoDeOperador{}, map[string]bool{}
+	t.marcas, t.conAlgo = map[*piezaDePagina][]marcaEscrita{}, map[*piezaDePagina]bool{}
 	for _, z := range l.piezas {
 		t.apuntarDuenos(z)
 	}
@@ -165,6 +169,11 @@ func (t *escritorDeEtiquetas) apuntarDuenos(z *piezaDePagina) {
 	for n, op := range z.ops {
 		if _, ya := t.duenos[op]; !ya {
 			t.duenos[op] = duenoDeOperador{pieza: z, n: n}
+			for i := 0; i < len(op); i++ {
+				if op[i] == '.' {
+					t.prefijos[op[:i+1]] = true
+				}
+			}
 		}
 	}
 }
@@ -278,8 +287,7 @@ func (n *nivelDeContenido) marcaVieja(k int) (string, bool) {
 // formulario marca lo de dentro del que dibuja el operador k, si algo de él es de una pieza,
 // en una copia: un formulario con marcas solo se puede dibujar una vez.
 func (t *escritorDeEtiquetas) formulario(n *nivelDeContenido, k int, r *lecturaDeNivel, camino []int, abiertos []*pdfStream, out *contenidoMarcado) (pdfName, bool) {
-	prefijo := textoDeCamino(camino) + "."
-	if !hayConPrefijo(t.duenos, prefijo) || len(abiertos) >= maxFormulariosDentro {
+	if !t.prefijos[textoDeCamino(camino)+"."] || len(abiertos) >= maxFormulariosDentro {
 		return "", false
 	}
 	f := n.nivelDeFormulario(k, r.estado())
@@ -306,15 +314,6 @@ func (t *escritorDeEtiquetas) formulario(n *nivelDeContenido, k int, r *lecturaD
 	t.e.cuerpos[num-1] = objetoSalida{valor: dict, flujo: comprimirFlate(dentro.contenido), esFlujo: true}
 	cat, _ := t.doc.resolver(n.recursos["XObject"]).(pdfDict)
 	return nombrarEn(cat, out.nuevos, "SytueEt", pdfRef{Num: num}), true
-}
-
-func hayConPrefijo(duenos map[string]duenoDeOperador, prefijo string) bool {
-	for camino := range duenos {
-		if strings.HasPrefix(camino, prefijo) {
-			return true
-		}
-	}
-	return false
 }
 
 // grupoAbierto es un BT, o una marca de las que ya estaban, sin cerrar aún.
@@ -610,7 +609,12 @@ func (t *escritorDeEtiquetas) queEnlaza(ad pdfDict, z *piezaDePagina) string {
 }
 
 func (t *escritorDeEtiquetas) tieneAlgo(z *piezaDePagina) bool {
-	return z.vacia || len(t.marcas[z])+len(z.annots) > 0 || slices.ContainsFunc(z.hijos, t.tieneAlgo)
+	if si, ya := t.conAlgo[z]; ya {
+		return si
+	}
+	si := z.vacia || len(t.marcas[z])+len(z.annots) > 0 || slices.ContainsFunc(z.hijos, t.tieneAlgo)
+	t.conAlgo[z] = si
+	return si
 }
 
 // apuntarPadre dice en el /ParentTree de quién es una marca.

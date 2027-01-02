@@ -8,4 +8,5 @@ public final class Environment {
     private Environment() {}
 
     public static final String DIRECTORY_PICTURES = "Pictures";
+    public static final String DIRECTORY_MOVIES = "Movies";
 }

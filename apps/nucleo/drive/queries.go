@@ -202,32 +202,41 @@ func (r *Repository) Trash(parent context.Context) (api.DriveTrash, error) {
 	return result, nil
 }
 
-// SetAside cuenta lo que está en Drive y no se puede enseñar en ningún sitio: lo que esta
+// SetAside es lo que está en Drive y no se puede enseñar en ningún sitio: lo que esta
 // versión no entiende (strangeHead) y lo que cuelga de una carpeta que no se entiende.
-func (r *Repository) SetAside(parent context.Context) (int, error) {
+// Son sus nombres, para decir cuál es; vacío el de lo que ni eso deja leer.
+func (r *Repository) SetAside(parent context.Context) ([]string, error) {
 	ctx, done, err := r.start(parent)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	defer done()
 	tree, err := r.resourceTree(ctx)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	aside, known := 0, map[string]bool{}
+	aside, known := []string{}, map[string]bool{}
 	for _, node := range tree.nodes {
 		known[node.index.ObjectID] = true
 		if node.index.Commit.State != "deleted" && !node.item.IsRoot && len(tree.folders[node.item.ParentID]) == 0 {
-			aside++
+			aside = append(aside, node.item.Name)
 		}
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for object, versions := range r.heads {
-		if !known[object] && slices.ContainsFunc(versions, strangeHead) {
-			aside++
+		if known[object] {
+			continue
+		}
+		if at := slices.IndexFunc(versions, strangeHead); at >= 0 {
+			var header struct {
+				Name string `json:"name"`
+			}
+			_ = json.Unmarshal(versions[at].Commit.Metadata, &header)
+			aside = append(aside, header.Name)
 		}
 	}
+	slices.Sort(aside)
 	return aside, nil
 }
 

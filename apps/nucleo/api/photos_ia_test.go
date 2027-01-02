@@ -96,3 +96,32 @@ func TestInstruccionDescribirNombraElIdioma(t *testing.T) {
 		t.Fatalf("desconocido: %s", s)
 	}
 }
+
+// TestPreguntarImagenNoTocaElServicioDeFotos: con una foto de la bóveda viaja la imagen que
+// da el dispositivo y nada que diga cuál es, y una pregunta que no vale no llega a leerla.
+func TestPreguntarImagenNoTocaElServicioDeFotos(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var c map[string]string
+		_ = json.NewDecoder(r.Body).Decode(&c)
+		if r.URL.Path != "/api/v1/assist" || c["imagen"] != base64.StdEncoding.EncodeToString([]byte("JPEG")) ||
+			c["action"] != "preguntar-foto" || c["context"] != "¿Qué se ve?" || c["instruction"] != instruccionPreguntar {
+			t.Errorf("petición: %s %v", r.URL.Path, c)
+		}
+		_, _ = io.WriteString(w, `{"text":" Un faro. "}`)
+	}))
+	defer srv.Close()
+	leidas := 0
+	leer := func() ([]byte, error) { leidas++; return []byte("JPEG"), nil }
+	ia := NewIA(srv.URL, nil, nil)
+	if r, err := PreguntarImagen(t.Context(), ia, leer, " ¿Qué se ve? ", "es"); err != nil || r != "Un faro." {
+		t.Fatalf("PreguntarImagen = %q, %v", r, err)
+	}
+	for _, mala := range []string{" ", strings.Repeat("a", TopePregunta+1)} {
+		if _, err := PreguntarImagen(t.Context(), ia, leer, mala, "es"); err == nil {
+			t.Errorf("se admite una pregunta de %d letras", len(mala))
+		}
+	}
+	if leidas != 1 {
+		t.Fatalf("la foto se leyó %d veces", leidas)
+	}
+}

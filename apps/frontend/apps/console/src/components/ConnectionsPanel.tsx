@@ -37,7 +37,9 @@ import {
   ToastProvider,
   useToast,
 } from '@sytue/ui';
+import { codigoDeError } from '@sytue/api-clients/codigo-de-error';
 import type { Locale } from '@sytue/i18n';
+import { useSesionCaida } from '@sytue/shell';
 import { useT, type T } from '../i18n/index.js';
 import { guiaDe } from '../lib/guias.js';
 
@@ -73,13 +75,19 @@ interface Props {
   publicUrl: string;
 }
 
-async function call(path: string, method: string, body?: unknown): Promise<Response> {
-  return fetch(`/api/platform-connections${path}`, {
-    method,
-    ...(body
-      ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
-      : {}),
-  });
+/**
+ * El BFF de conexiones traduce un 401 del operador de Sytue Integrations (token mal
+ * desplegado) y la falta de token a un 503 con su código: es una avería del despliegue,
+ * nunca una sesión caducada ni un «No se pudo guardar» genérico.
+ */
+async function esFalloDeOperador(res: Response): Promise<boolean> {
+  if (res.status !== 503) return false;
+  const cuerpo: unknown = await res
+    .clone()
+    .json()
+    .catch(() => null);
+  const code = codigoDeError(cuerpo);
+  return code === 'operator_token_invalid' || code === 'operator_token_missing';
 }
 
 /**
@@ -92,6 +100,7 @@ function redirectUri(publicUrl: string): string {
 }
 
 function Inner({
+  locale,
   clients,
   templates,
   problema,
@@ -100,15 +109,44 @@ function Inner({
   t,
 }: Props & { t: T }): JSX.Element {
   const toast = useToast();
+  const sesion = useSesionCaida({ locale, enOtraPestana: false });
   const [editando, setEditando] = useState<string | null>(null);
   const [nuevo, setNuevo] = useState(false);
   const [templateList, setTemplateList] = useState<ConnectorTemplate[]>(templates);
 
+  async function avisarFallo(res?: Response): Promise<void> {
+    if (res && (await esFalloDeOperador(res))) {
+      toast.notify({
+        title: t('conn.error.unavailable'),
+        description: t('conn.error.unavailableBody'),
+        tone: 'danger',
+      });
+      return;
+    }
+    toast.notify({ title: t('conn.toast.failed'), tone: 'danger' });
+  }
+
   async function toggleTemplateEnabled(key: string, next: boolean): Promise<void> {
     setTemplateList((prev) => prev.map((tp) => (tp.key === key ? { ...tp, enabled: next } : tp)));
     try {
-      const res = await call(`/templates/${key}/enabled`, 'PUT', { enabled: next });
-      if (!res.ok) throw new Error(String(res.status));
+      const res = await sesion.mandar(`/api/platform-connections/templates/${key}/enabled`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ enabled: next }),
+      });
+      if (!res) {
+        setTemplateList((prev) =>
+          prev.map((tp) => (tp.key === key ? { ...tp, enabled: !next } : tp)),
+        );
+        return;
+      }
+      if (!res.ok) {
+        setTemplateList((prev) =>
+          prev.map((tp) => (tp.key === key ? { ...tp, enabled: !next } : tp)),
+        );
+        await avisarFallo(res);
+        return;
+      }
       toast.notify({
         title: next ? 'Integración habilitada' : 'Integración deshabilitada',
         tone: 'success',
@@ -147,6 +185,7 @@ function Inner({
 
   return (
     <>
+      {sesion.aviso ? <div class="mb-4">{sesion.aviso}</div> : null}
       <Card>
         <CardHeader>
           <CardTitle>{t('conn.title')}</CardTitle>
@@ -287,6 +326,7 @@ function Inner({
 
       {(nuevo || editando) && (
         <EditorCredencial
+          locale={locale}
           t={t}
           templateKey={editando}
           disponibles={disponibles}
@@ -297,24 +337,32 @@ function Inner({
             setEditando(null);
           }}
           onSaved={() => window.location.reload()}
-          onError={() => toast.notify({ title: t('conn.toast.failed'), tone: 'danger' })}
+          onError={(res) => void avisarFallo(res)}
         />
       )}
     </>
   );
 
   async function borrar(key: string): Promise<void> {
-    const res = await call(`/oauth-clients/${key}`, 'DELETE');
-    if (res.ok) {
-      toast.notify({ title: t('conn.toast.removed'), tone: 'success' });
-      window.location.reload();
-    } else {
+    try {
+      const res = await sesion.mandar(`/api/platform-connections/oauth-clients/${key}`, {
+        method: 'DELETE',
+      });
+      if (!res) return;
+      if (res.ok) {
+        toast.notify({ title: t('conn.toast.removed'), tone: 'success' });
+        window.location.reload();
+      } else {
+        await avisarFallo(res);
+      }
+    } catch {
       toast.notify({ title: t('conn.toast.failed'), tone: 'danger' });
     }
   }
 }
 
 interface EditorProps {
+  locale: Locale;
   t: T;
   /** Clave a editar, o null si se está añadiendo una nueva. */
   templateKey: string | null;
@@ -325,7 +373,7 @@ interface EditorProps {
   publicUrl: string;
   onClose: () => void;
   onSaved: () => void;
-  onError: () => void;
+  onError: (res?: Response) => void;
 }
 
 /**
@@ -400,6 +448,7 @@ function Pasos({
 }
 
 function EditorCredencial({
+  locale,
   t,
   templateKey,
   disponibles,
@@ -415,26 +464,40 @@ function EditorCredencial({
   const [clientId, setClientId] = useState('');
   const [secret, setSecret] = useState('');
   const [guardando, setGuardando] = useState(false);
+  // En otra pestaña: si la sesión cayó mientras se pegaban el client_id y el secreto,
+  // mandar a entrar aquí los perdería (D25, useSesionCaida).
+  const sesion = useSesionCaida({ locale });
 
   async function guardar(): Promise<void> {
     if (!key.trim() || !clientId.trim()) return;
     setGuardando(true);
-    // keep_secret cuando se edita y no se escribe secret nuevo: conserva el
-    // guardado. Varios proveedores enseñan el secret UNA vez, así que corregir
-    // una errata del client_id no puede obligar a rotarlo.
-    const res = await call(`/oauth-clients/${key.trim()}`, 'PUT', {
-      client_id: clientId.trim(),
-      client_secret: secret,
-      keep_secret: editando && secret === '',
-    });
-    setGuardando(false);
-    if (res.ok) onSaved();
-    else onError();
+    try {
+      // keep_secret cuando se edita y no se escribe secret nuevo: conserva el
+      // guardado. Varios proveedores enseñan el secret UNA vez, así que corregir
+      // una errata del client_id no puede obligar a rotarlo.
+      const res = await sesion.mandar(`/api/platform-connections/oauth-clients/${key.trim()}`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          client_id: clientId.trim(),
+          client_secret: secret,
+          keep_secret: editando && secret === '',
+        }),
+      });
+      if (!res) return;
+      if (res.ok) onSaved();
+      else onError(res);
+    } catch {
+      onError();
+    } finally {
+      setGuardando(false);
+    }
   }
 
   return (
     <Modal open onClose={onClose} title={t(editando ? 'conn.editTitle' : 'conn.addTitle')}>
       <div class="flex flex-col gap-4">
+        {sesion.aviso}
         {editando ? (
           <p class="text-sm">
             <strong>{key}</strong>

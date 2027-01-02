@@ -71,6 +71,7 @@ func nombresDe[T any](valores []T, nombre func(T) string) []string {
 // VISTO EN ROJO (2026-12-24), con cualquiera de los nueve por separado: «mail: invalid private
 // mailbox record» al listar las carpetas, y ni un mensaje en pantalla.
 func TestLoQueNoSePuedeLeerSeApartaYElRestoAbre(t *testing.T) {
+	t.Parallel()
 	f, facturas := buzonConRotos(t)
 	ctx := t.Context()
 	carpetas, err := f.repo.Mailboxes(ctx)
@@ -136,6 +137,7 @@ func TestLoQueNoSePuedeLeerSeApartaYElRestoAbre(t *testing.T) {
 
 // Sin red no se aparta nada: un buzón a medias que dice estar entero es peor que uno que no abre.
 func TestNoPoderLeerAhoraNoApartaNada(t *testing.T) {
+	t.Parallel()
 	f, _ := buzonConRotos(t)
 	sinRed := errors.New("sin red")
 	f.crypto.alLeer = func(l lecturaFixture) error {
@@ -159,6 +161,7 @@ func TestNoPoderLeerAhoraNoApartaNada(t *testing.T) {
 // Si la que no se puede leer es la de enviados no se crea otra; si es cualquier otra, se
 // envía.
 func TestEnviarConUnaCarpetaIlegible(t *testing.T) {
+	t.Parallel()
 	f := setupDrafts(t, "sent", "scheduled")
 	asegurar := func() error {
 		return f.repo.run(t.Context(), true, func(ctx context.Context, s storage.AtomicCatalogSnapshot) error {

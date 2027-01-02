@@ -20,16 +20,16 @@
  * decide el servicio Go.
  */
 import type { APIRoute } from 'astro';
-import { respuestaSinSesion, serverEnv } from '@sytue/auth/server';
+import { respuestaSinSesion, roomsServiceBase, serverEnv } from '@sytue/auth/server';
 import { enlaceReunion } from '@sytue/config';
 import { getApiSession } from '../../lib/session.js';
 import { fallo, json, rest } from '../../lib/caldav.js';
 
 export const prerender = false;
 
-/** API interna de Rooms (server-to-server). */
+/** API interna de Rooms (server-to-server). Prefiere el Service del clúster. */
 function roomsApi(env: ImportMetaEnv): string {
-  return (serverEnv(env).SYTUE_ROOMS_API_URL ?? 'https://rooms.sytue.eu').replace(/\/$/, '');
+  return roomsServiceBase(serverEnv(env)).replace(/\/$/, '');
 }
 
 /** Host PÚBLICO de Rooms: el que se pone en el enlace que abre el invitado. */

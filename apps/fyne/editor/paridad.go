@@ -40,6 +40,8 @@ func RotulosDe(o fyne.CanvasObject) []string {
 		for _, h := range x.Controles {
 			out = append(out, RotulosDe(h)...)
 		}
+	case *CampoTalla:
+		out = append(out, x.campo.Rotulo)
 	case rotulado:
 		out = append(out, x.AccessibilityLabel())
 	}

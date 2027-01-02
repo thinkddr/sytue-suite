@@ -89,8 +89,8 @@ func TestDocusReflujoMovilNoAlteraPaginaNiHTML(t *testing.T) {
 	if ins == nil {
 		t.Fatal("Docus debe aportar panel de inserción móvil")
 	}
-	if n := len(piezasDe(ins)); n != 14 {
-		t.Fatalf("PanelInsertarMovil debe ofrecer los 8 elementos de la web y los 6 de los desplegables, y da %d", n)
+	if n := len(piezasDe(ins)); n != 20 {
+		t.Fatalf("PanelInsertarMovil debe ofrecer los 8 elementos de la web, los 6 de los desplegables, la ecuación, los sobres, el dibujo, el cuadro de texto, la portada y la letra capital, y da %d", n)
 	}
 
 	// Por defecto Docus nace con ModoMovil activado (paridad con EditorApp.tsx).

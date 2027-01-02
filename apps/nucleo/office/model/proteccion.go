@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -95,6 +96,35 @@ type Proteccion struct {
 	// Restaurando: la escritura es la restauración de una versión, que puede devolver las
 	// hojas gemelas que el libro tenía entonces. Lo pone el servicio (RestoreVersion).
 	Restaurando bool `json:"-"`
+}
+
+// Copia es el sobre de ahora, sin compartir las contraseñas nuevas: quien lo manda lo lee
+// fuera del hilo en que se siguen tecleando otras.
+func (p Proteccion) Copia() Proteccion {
+	return Proteccion{Clave: p.Clave, Nuevas: maps.Clone(p.Nuevas)}
+}
+
+// PresentarNueva es `presentarNueva` de la web: la contraseña nueva de un ámbito sale en el
+// próximo guardado.
+func (p *Proteccion) PresentarNueva(ambito, clave string) {
+	if p.Nuevas == nil {
+		p.Nuevas = map[string]string{}
+	}
+	p.Nuevas[ambito] = clave
+}
+
+// Olvidar es `olvidarProteccion`: el servidor ya tiene `enviado` (o lo rechazó) y no se
+// guarda ni un instante más. Lo tecleado DESPUÉS de mandarlo se queda para el guardado
+// siguiente.
+func (p *Proteccion) Olvidar(enviado Proteccion) {
+	if p.Clave == enviado.Clave {
+		p.Clave = ""
+	}
+	for k, v := range enviado.Nuevas {
+		if p.Nuevas[k] == v {
+			delete(p.Nuevas, k)
+		}
+	}
 }
 
 type ctxProteccion struct{}
@@ -527,7 +557,7 @@ var permisosEstructurales = []string{"insertRows", "deleteRows", "insertCols", "
 // camposPorPermiso: lo que gobierna cada permiso del cuadro «Proteger hoja».
 var camposPorPermiso = map[string][]string{
 	"autoFilter": {"autofilter"},
-	"objects":    {"condFormats", "validations", "charts", "sparklines", "slicers"},
+	"objects":    {"condFormats", "validations", "charts", "sparklines", "slicers", "figures"},
 	"scenarios":  {"scenarios"},
 }
 
@@ -634,10 +664,10 @@ func contenidoHoja(nombre string, p, n, pp, np map[string]json.RawMessage, quien
 	// eso se decide al final con todas (proteccion_ajenas.go). Igual las tablas
 	// dinámicas que siguen a la hoja de la que leen, y, con un permiso estructural, las
 	// fórmulas de esta misma hoja que siguen a sus celdas al insertar o borrar aquí
-	// (proteccion_propia.go). Las filas que cambian de sitio al ordenar se explican solas
+	// (proteccion_propia.go). Las filas o columnas que cambian de sitio al ordenar se explican solas
 	// (proteccion_orden.go).
 	necesita := !celdasPermitidas(pc, nc, bloqueada, relajado) &&
-		(!dice(pp, "sort", true) || !filasOrdenadas(nombre, pc, nc, bloqueada))
+		(!dice(pp, "sort", true) || !ordenada(nombre, pc, nc, bloqueada))
 	if necesita && ajenas == nil {
 		return ErrProtegido
 	}

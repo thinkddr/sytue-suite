@@ -6,7 +6,6 @@ package calendario
 import (
 	"bytes"
 	"context"
-	"regexp"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -14,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 
@@ -313,7 +313,7 @@ func (a *App) confirmarBorrarCalendario(c api.Calendar) {
 }
 
 // pareceURL es `looksLikeUrl`: http(s) con host. El servicio valida de verdad.
-var pareceURL = regexp.MustCompile(`(?i)^https?://[^\s/]+`)
+var pareceURL = expresion.Perezosa(`(?i)^https?://[^\s/]+`)
 
 // formularioSuscripcion es SubscribeModal: un feed ICS externo como calendario de solo
 // lectura, con Ciruela (el color de Calendar) por defecto. Bajo la frase, el
@@ -333,7 +333,7 @@ func (a *App) formularioSuscripcion() {
 	muestras := nuevasMuestras(p, color, false, func(hex string) { color = hex })
 	filas := []fyne.CanvasObject{
 		ui.NuevoParrafo(p.t("subscribe.intro", nil), tema.TextoSM, ui.Normal, "text-muted", v),
-		ui.FlujoDatos(p.T, "", []string{"events"}, nil, true, a.abrirPolitica, ui.AnchoCuerpoTalla(ui.DialogoSM, lienzo.Size())),
+		ui.FlujoDatos(p.T, "", []string{"events"}, nil, true, a.abrirPolitica, ui.AnchoCuerpoTalla(ui.DialogoSM, ui.AreaUtil(lienzo))),
 		gEnlace.c, ui.GrupoCampo(p.t("subscribe.name", nil), false, nombre, "", ""),
 		container.New(ui.Columna{Hueco: tema.Espacio(1.5)}, alto(rotuloFuerte(p.t("common.colour", nil)), tema.TextoSM.Linea), muestras),
 	}

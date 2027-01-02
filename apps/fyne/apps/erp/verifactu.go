@@ -90,7 +90,7 @@ func (t *TarjetaVF) Objeto(v tema.Variante, ancho float32) (fyne.CanvasObject, f
 		ps = append(ps, piezaDe(ui.NuevaInsignia(s, tono), ui.MedidaInsignia(s)))
 	}
 	if e.Activo && e.Desde != nil {
-		insignia(tr("vf.activeSince", i18n.Vars{"date": i18n.FormatDate(t.loc, *e.Desde)}), ui.InsigniaExito)
+		insignia(tr("vf.activeSince", i18n.Vars{"date": i18n.FormatDate(t.loc, e.Desde.Local())}), ui.InsigniaExito)
 	}
 	if e.Entorno == "pruebas" && (e.Activo || e.Motivo == "") {
 		insignia(tr("vf.testEnvironment"), ui.InsigniaAviso)

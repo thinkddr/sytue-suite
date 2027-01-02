@@ -180,6 +180,9 @@ type Fototeca struct {
 	// vaciado vacía el diario poco después de escribir (vaciado.go).
 	vaciado almacen.Vaciado
 
+	// soloLeer: abierta por AbrirLectura. Cerrarla tampoco escribe nada.
+	soloLeer bool
+
 	mu      sync.Mutex
 	cerrada bool
 }
@@ -238,6 +241,49 @@ func Abrir(ctx context.Context, dir, sujeto string, o Opciones) (*Fototeca, erro
 	return f, nil
 }
 
+// ErrSinFototeca: en esa carpeta no hay una fototeca que se pueda leer sin migrarla.
+var ErrSinFototeca = errors.New("fototeca: no hay fototeca que leer")
+
+// AbrirLectura abre en SOLO LECTURA la fototeca de la carpeta dir para otra app: no crea
+// nada, no escribe nada, tampoco al cerrarla, y lee lo último que Photos confirmó mientras
+// sigue escribiendo. ErrSinFototeca si no la hay (o aún tiene lo de antes sin migrar).
+func AbrirLectura(ctx context.Context, dir, sujeto string) (*Fototeca, error) {
+	scope := storage.Scope{Tenant: "local", Subject: sujeto, Product: Producto}
+	if !scope.Valid() {
+		return nil, fmt.Errorf("fototeca: alcance inválido")
+	}
+	db, err := basesqlite.Lectura(filepath.Join(dir, Fichero), 5*time.Second, 2)
+	if errors.Is(err, basesqlite.ErrSinBase) {
+		return nil, ErrSinFototeca
+	}
+	if err != nil {
+		return nil, err
+	}
+	hecha, err := meta(ctx, db, claveMigrada)
+	if err != nil || hecha == "" {
+		_ = db.Close()
+		return nil, errors.Join(ErrSinFototeca, err)
+	}
+	return &Fototeca{db: db, dir: dir, scope: scope, ahora: time.Now, soloLeer: true}, nil
+}
+
+// FicheroOriginal es el fichero donde está el original de una foto o un vídeo: el de la
+// fototeca o, si es enlazado, el suyo. Es para leerlo sin copiarlo.
+func (f *Fototeca) FicheroOriginal(ctx context.Context, id string) (string, error) {
+	x, err := f.unaFoto(ctx, f.db, id)
+	switch {
+	case err != nil:
+		return "", err
+	case x.fila.PurgedAt != nil:
+		return "", ErrNotFound
+	case x.ruta != "":
+		return x.ruta, nil
+	case x.retenido && photos.EsHuella(x.huella):
+		return f.ruta(x.huella), nil
+	}
+	return "", ErrNotFound
+}
+
 // AdmitirFormatos admite en la ingesta, además de JPEG, PNG y GIF, esos formatos de foto
 // (photos.Repository.AdmitirFormatos). Se llama antes de usar la fototeca.
 func (f *Fototeca) AdmitirFormatos(formatos ...string) {
@@ -260,6 +306,10 @@ func (f *Fototeca) Close() {
 	}
 	f.cerrada = true
 	f.mu.Unlock()
+	if f.soloLeer {
+		_ = f.db.Close()
+		return
+	}
 	f.vaciado.Parar()
 	ctx, fin := context.WithTimeout(context.Background(), 30*time.Second)
 	f.borrarPendientes(ctx)

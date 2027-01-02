@@ -17,6 +17,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
 
 // # La tarjeta de la casa en el ERP: `.sytue-card` y lo que le gana (2026-12-13)
@@ -528,7 +529,8 @@ func TestLasTarjetasDelResumenSonElCard(t *testing.T) {
 			}},
 			{"la facturación por mes", ancha, func() (fyne.CanvasObject, float32) { return b.tarjetaFacturacion(v, ancha) }},
 			{"la cartera", ancha, func() (fyne.CanvasObject, float32) {
-				return tarjetaLineas(v, "Antigüedad", []string{"Al día: 100,00 €"}, ancha, nil)
+				b.Antiguedad = &api.ERPAntiguedad{Total: 10000, Tramos: []api.ERPTramoAntiguedad{{Tramo: "al_dia", Centimos: 10000}}}
+				return b.tarjetaAntiguedad(v, ancha)
 			}},
 			{"el reciente", cifra, func() (fyne.CanvasObject, float32) {
 				c := b.reciente(v, b.Modulos[1].Modelos[0], cifra)

@@ -5,12 +5,10 @@ package mail
 
 import (
 	"context"
-	"image/color"
 	"slices"
 	"strings"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"github.com/google/uuid"
 
@@ -118,12 +116,7 @@ func (b *Buzon) menuFirmas(rd *redaccion) *ui.Menu {
 		elementos = append(elementos, entrada(t.T("compose.signatureDefault", nil), b.firma))
 	}
 	for _, f := range b.firmasExtra() {
-		e := entrada(f.Nombre, f.Texto)
-		// El menú no parte ni recorta: un nombre de 60 letras se salía del teléfono.
-		corto := canvas.NewText("", color.Transparent)
-		ui.Truncar(corto, f.Nombre, tema.TextoSM, ui.Normal, anchoNombreFirma)
-		e.Texto, e.Rotulo = corto.Text, f.Nombre
-		elementos = append(elementos, e)
+		elementos = append(elementos, entradaDeMenu(f.Nombre, anchoNombreFirma, func() { rd.r.PonerFirma(f.Texto, true) }))
 	}
 	m := ui.NuevoMenu(append(elementos, entrada(t.T("compose.signatureNone", nil), ""))...)
 	m.Rotulo, m.AlInicio, m.Arriba = t.T("signature.title", nil), true, true
@@ -195,7 +188,7 @@ func (b *Buzon) editarFirma() *dialogoFirmas {
 			g.guardar.Refresh()
 			cancelar.Refresh()
 			if err != nil {
-				b.avisar(ui.AvisoPeligro, "error.signature", nil)
+				b.avisarFallo(err, "error.signature", nil)
 				return
 			}
 			b.firma = valor
@@ -300,11 +293,7 @@ func (g *dialogoFirmas) editor(v tema.Variante) fyne.CanvasObject {
 	g.nombre = ui.NuevaEntrada("")
 	g.nombre.Ancho = ancho
 	g.nombre.PonerTexto(f.Nombre)
-	g.nombre.AlCambiar(func(s string) {
-		if corto, sobra := hastaRunas(s, maxNombreFirma); sobra {
-			g.nombre.PonerTexto(corto)
-			return
-		}
+	conTope(g.nombre, maxNombreFirma, func(s string) {
 		f.Nombre = s
 		vale()
 	})

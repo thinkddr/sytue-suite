@@ -281,7 +281,7 @@ func TestElBordeDelDesplegableSeComponeSobreSuFondo(t *testing.T) {
 		}
 		// El primer píxel del botón, a media altura: lejos de la flecha y del marco de la
 		// celda ancla, que va por dentro de la celda en sus cuatro filos.
-		got := px(pinta(t, 560, 300, c), pos.X+0.25, r.Position().Y+pos.Y+tam.Height/2)
+		got := px(pinta(t, 560, 300, c), pos.X+0.25, c.enLienzo(pos).Y+tam.Height/2)
 		if !cerca(got, caso.web) {
 			t.Errorf("%s (encima %v): el `border-l` del «▾» pinta %v y en la web %v", caso.modo, caso.encima, got, caso.web)
 		}

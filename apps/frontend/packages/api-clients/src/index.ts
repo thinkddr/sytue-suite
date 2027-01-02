@@ -331,6 +331,8 @@ export type {
   ExternalChatAccounts,
   ExternalMeetingAccount,
   ExternalMeetingResult,
+  ExternalChannelSelection,
+  ExternalContact,
   ExternalChatChannel,
   ExternalChatMessage,
   ExternalChatPage,

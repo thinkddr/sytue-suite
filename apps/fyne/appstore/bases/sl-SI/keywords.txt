@@ -1,1 +1,1 @@
-database,CSV,JSON,Skupne,relacijske,tabele
+database,SQL,CSV,JSON,Skupne,relacijske,tabele

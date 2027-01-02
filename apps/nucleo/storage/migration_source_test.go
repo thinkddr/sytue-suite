@@ -7,6 +7,7 @@ import (
 )
 
 func TestSameRetainedSourceRequiresTheCompleteValidatedSnapshot(t *testing.T) {
+	t.Parallel()
 	started := time.Date(2026, 11, 2, 12, 0, 0, 123456789, time.UTC)
 	original := LegacyMigrationState{Scope: Scope{Tenant: "tenant", Subject: "owner", Product: "drive"}, Mode: "frozen", Epoch: "12345678-1234-1234-1234-123456789abc", StartedAt: &started, Rows: 2, Blobs: 1}
 	otherZone := started.In(time.FixedZone("fixture", 3600))

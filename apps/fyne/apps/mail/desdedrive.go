@@ -53,12 +53,36 @@ func (b *Buzon) RedactarDesde(r api.Redactar) {
 		b.empezar(br)
 		return
 	}
+	ids := r.Drive[:min(len(r.Drive), topeDrive)]
+	if b.driveCifrado != nil {
+		dc := b.driveCifrado
+		pedir(b, func(ctx context.Context) ([]eml.Adjunto, error) {
+			out := make([]eml.Adjunto, len(ids))
+			var wg sync.WaitGroup
+			for i, id := range ids {
+				wg.Go(func() {
+					if a, err := dc.bajarPorID(ctx, id); err == nil {
+						out[i] = a
+					}
+				})
+			}
+			wg.Wait()
+			return slices.DeleteFunc(out, func(a eml.Adjunto) bool { return a.Nombre == "" }), nil
+		}, func(as []eml.Adjunto, _ error) {
+			if len(as) == 0 {
+				b.avisar(ui.AvisoPeligro, "compose.driveIntentFailed", nil)
+				return
+			}
+			br.Adjuntos = append(br.Adjuntos, as...)
+			b.empezar(br)
+		})
+		return
+	}
 	res, ok := b.Explorador.(Resolutor)
 	if !ok || b.URLDrive == "" {
 		b.avisar(ui.AvisoPeligro, "compose.driveIntentFailed", nil)
 		return
 	}
-	ids := r.Drive[:min(len(r.Drive), topeDrive)]
 	pedir(b, func(ctx context.Context) ([]EnlaceDrive, error) {
 		out := make([]EnlaceDrive, len(ids))
 		var wg sync.WaitGroup

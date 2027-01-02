@@ -42,7 +42,7 @@ import (
 //
 // Un vídeo entra igual, como original externo, con su duración y un FOTOGRAMA (el póster)
 // del que salen las derivadas: este paquete no sabe descodificar vídeo, así que el
-// fotograma lo da quien importa (`cmd-local/photos`, con `apps/fyne/video` o la miniatura
+// fotograma lo da quien importa (`local/apps/photos`, con `apps/fyne/video` o la miniatura
 // del sistema). Sin fotograma, un póster neutro.
 //
 // Lo que cambia y lo que no:

@@ -69,6 +69,8 @@ type Base struct {
 	// la celda que se edita y lo desplazado no se pierden al guardar.
 	rejilla *rejilla
 	lado    *ui.DesplazaLado
+	// pegada es la barra de lo marcado con la rejilla debajo; nil, sin nada marcado.
+	pegada *barraPegada
 
 	// Lo que este dispositivo recuerda de la base y de la tabla abierta (recuerdos.go).
 	baseRec  recuerdosBase
@@ -398,6 +400,9 @@ func (p *Pantalla) menuDeBase() []fyne.CanvasObject {
 	menu = append(menu, ui.NuevoElementoMenu(p.t("table.add"), iconos.Mas, p.nuevaTabla))
 	if p.Elegir != nil {
 		menu = append(menu, ui.NuevoElementoMenu(p.t("import.open"), iconos.Subir, p.importarCSV))
+	}
+	if !p.SinServidor && p.abierta.tabla() != nil {
+		menu = append(menu, ui.NuevoElementoMenu(p.t("conn.open"), iconos.Enlace, func() { p.dialogoConexiones() }))
 	}
 	return append(menu, ui.NuevoSeparadorMenu(), borrar)
 }

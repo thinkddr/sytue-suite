@@ -268,12 +268,10 @@ func (r *filaCanalRenderer) Layout(t fyne.Size) {
 	f.caja.Redimensionar(t)
 	if f.barra != nil {
 		// `before:top-1.5 before:bottom-1.5 before:left-0
-		// before:w-[min(2px,var(--sytue-nav-indicator))]`: de la forma. En Marco no la
-		// hay —la fila activa ya es una píldora—.
+		// before:w-[min(2px,var(--sytue-nav-indicator))]`.
 		m, ancho := tema.Espacio(1.5), min(2, ui.AnchoSenal())
 		f.barra.Move(fyne.NewPos(0, m))
 		f.barra.Resize(fyne.NewSize(ancho, max(t.Height-2*m, 0)))
-		f.barra.Hidden = ancho <= 0
 	}
 
 	// La cola, desde la derecha: `pr-1`, y luego menú, estrella y pastilla.

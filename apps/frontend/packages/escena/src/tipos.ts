@@ -15,13 +15,15 @@
  * Las líneas y los trazos llevan sus puntos; los conectores, extremos anclados
  * a nodos (por id) o puntos libres, siempre en coordenadas del lienzo.
  */
+import type { FormaAjustada, FormaCatalogo } from './catalogo.js';
+import type { FormaLibre } from './trazadoForma.js';
 import type { ConnectorAnchor, ConnectorKind } from './conector.js';
 
 /** Versión del formato serializado. Sube con cada cambio incompatible y deja una
  *  migración en `serializar.ts` (nunca se reescribe una ya publicada). */
 export const ESCENA_VERSION = 1;
 
-/** Formas de caja: las poligonales de `formas.ts` más rectángulo y elipse. */
+/** Formas de caja: las poligonales de `formas.ts`, rectángulo y elipse, y las del catálogo. */
 export type TipoForma =
   | 'rect'
   | 'ellipse'
@@ -31,11 +33,15 @@ export type TipoForma =
   | 'hexagon'
   | 'star'
   | 'cylinder'
-  | 'callout';
+  | 'callout'
+  | FormaCatalogo
+  | FormaAjustada
+  | FormaLibre;
 
 /** Estilo común. Colores `#RRGGBB`; ausente = la tinta del tema (currentColor),
  *  de modo que el dibujo se adapta a claro y oscuro sin guardar un color fijo. */
 export interface Estilo {
+  /** También un degradado (`degradado.ts`), si es una forma. */
   relleno?: string;
   trazo?: string;
   /** Grosor del trazo en unidades de la escena (0 = sin borde). */

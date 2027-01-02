@@ -41,7 +41,7 @@ func TestLaCombinacionDesdeElFolio(t *testing.T) {
 	f.Mandar(cmdOrigen, `{"fields":["Nombre"],"records":[{"Nombre":"Ana"},{"Nombre":"Luis"}]}`)
 	f.mover(punto{0, 4}, false)
 	f.Mandar(cmdCampo, "Nombre")
-	if got := f.Serializar(); !strings.HasPrefix(got, `<p>Hola<span data-mergefield="Nombre" contenteditable="false">«Nombre»</span></p>`) {
+	if got := f.Serializar(); !strings.HasPrefix(got, `<div data-sytue-mailmerge=`) || !strings.HasSuffix(got, `<p>Hola<span data-mergefield="Nombre" contenteditable="false">«Nombre»</span></p>`) {
 		t.Fatalf("el campo: %s", got)
 	}
 	f.VistaPrevia(1)

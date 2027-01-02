@@ -1,15 +1,18 @@
-Kanaler, beskeder og videoopkald for teamet samlet ét sted.
+Krypterede kanaler, beskeder og videoopkald for teamet samlet ét sted.
 
-• Kanaler pr. team eller projekt.
-• Et videoopkald indbygget i hver kanal.
-• Omtaler og notifikationer samlet på tværs af pakken.
-• Offentlige og private kanaler i kategorier; direkte beskeder og grupper.
-• Tråde, reaktioner, omtaler, fastgjorte og gemte beskeder og kladder.
-• Formatering med en “Aa”-bjælke og genveje: fed, kursiv, kode, citater, lister og links.
-• Vedhæftede filer, billeder, GIF’er og egne emoji; filer fra Drive.
-• Planlagte møder og invitationslinks.
+• End-to-end-krypterede kanaler, direkte beskeder og chats på tværs af organisationer.
+• Videoopkald og talebeskeder indbygget i hver kanal.
+• Omtaler, påmindelser, gemte svar og samlede notifikationer i pakken.
+• Offentlige og private kanaler i kategorier, direkte beskeder, grupper og samtaler på tværs af organisationer via globalt @brugernavn.
+• End-to-end-krypterede beskeder på enheder via Matrix, låst automatisk op med Sytue ID, med automatisk nøglegendannelse og læsning offline under genforbindelse.
+• Tråde, reaktioner, citater, omtaler, fastgjorte, gemte beskeder, gemte svar, kladder, påmindelser, flervalg og fortryd sletning.
+• Formatering med en “Aa”-bjælke og genveje: fed, kursiv, kode, citater, lister, #kanallinks og URL’er.
+• Vedhæftede filer, billeder med zoomfremviser, GIF’er og egne emoji; del filer fra Drive, eller gem krypterede vedhæftninger direkte i Drive.
+• Planlagte møder, invitationslinks og eksterne forbindelser (inklusive Google Meet-links).
 • Bots, webhooks og integrationer med andre værktøjer.
-• Tilstedeværelse og brugerdefineret status; notifikationsindstillinger pr. kanal.
-• Realtid over WebSocket, med genforbindelse og uden tabte beskeder.
+• Personkort (status, mail, lokal tid, besked, opkald), tilstedeværelse, brugerdefineret status, notifikationer pr. kanal, skjulte forhåndsvisninger og lydindstillinger pr. enhed.
+• Filter til kun ulæste kanaler, særskilt visning for Omtaler og direkte spring til en dato.
+• Realtid over WebSocket, med hurtig genforbindelse uden tabte beskeder.
+• Komplette native apps til computer og mobil med systemnotifikationer.
 
 Krypteret under overførsel (TLS 1.3). Sytues infrastruktur er i EU. Eksterne tjenesters placering afhænger af deres udbyder.

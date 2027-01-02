@@ -70,6 +70,7 @@ func newRoutingFixture() *routingFixture {
 }
 
 func TestPrivateRoutingProjectionRecoversAcceptedPublicationAndKeepsOfflineDraftIdentity(t *testing.T) {
+	t.Parallel()
 	f := setupDrafts(t)
 	m := newRoutingFixture()
 	f.repo.cfg.Metadata = m
@@ -110,6 +111,7 @@ func TestPrivateRoutingProjectionRecoversAcceptedPublicationAndKeepsOfflineDraft
 }
 
 func TestPrivateRoutingLostHTTPAcknowledgementsNeverDuplicateAliasOrEraseOriginalProjection(t *testing.T) {
+	t.Parallel()
 	f := setupDrafts(t)
 	m := newRoutingFixture()
 	f.repo.cfg.Metadata = m
@@ -154,6 +156,7 @@ func TestPrivateRoutingLostHTTPAcknowledgementsNeverDuplicateAliasOrEraseOrigina
 }
 
 func TestPrivateRoutingInvalidOrForeignProjectionNeverFallsBackToHistoricalSenderData(t *testing.T) {
+	t.Parallel()
 	f := setupDrafts(t)
 	m := newRoutingFixture()
 	f.repo.cfg.Metadata = m

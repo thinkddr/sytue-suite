@@ -4,12 +4,12 @@
 package mail
 
 import (
-	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // El código de un correo de verificación («Tu código es 123 456»), para copiarlo de un
@@ -24,12 +24,12 @@ import (
 
 var (
 	// claveCodigo son las raíces de «código» en los 26 idiomas, ya plegadas.
-	claveCodigo = regexp.MustCompile(`(?:^|[^\p{L}])(?:cod|kod|kood|κωδικ|код|(?:pin|otp)(?:$|[^\p{L}]))`)
+	claveCodigo = expresion.Perezosa(`(?:^|[^\p{L}])(?:cod|kod|kood|κωδικ|код|(?:pin|otp)(?:$|[^\p{L}]))`)
 	// otroCodigo: «código postal», «código de descuento» también son códigos, y no son estos.
-	otroCodigo = regexp.MustCompile(`postal|\bzip\b|promo|descuento|discount|rabat|cupon|coupon|\biban\b|\bswift\b`)
-	numeros    = regexp.MustCompile(`\d{3}[ -]\d{3}|\d+`)
+	otroCodigo = expresion.Perezosa(`postal|\bzip\b|promo|descuento|discount|rabat|cupon|coupon|\biban\b|\bswift\b`)
+	numeros    = expresion.Perezosa(`\d{3}[ -]\d{3}|\d+`)
 	// letraDelServicio es la «G-» de «G-123456».
-	letraDelServicio = regexp.MustCompile(`(?:^|[^\p{L}\d])\p{Lu}-$`)
+	letraDelServicio = expresion.Perezosa(`(?:^|[^\p{L}\d])\p{Lu}-$`)
 )
 
 const (

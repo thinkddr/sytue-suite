@@ -270,7 +270,7 @@ export const lt: AppCatalog<typeof en> = {
   'error.code.invalidAction': 'Šio veiksmo negalima taikyti keliems įrašams vienu metu.',
   'error.code.noIds': 'Pasirinkite bent vieną įrašą.',
   'error.code.invalidBasesConnection':
-    'Šis Sytue Bases ryšys netinka ERP: galbūt jis atšauktas, baigė galioti arba priklauso kitam produktui ar kitai organizacijai.',
+    'Šis Sytue Dashboards ryšys netinka ERP: galbūt jis atšauktas, baigė galioti arba priklauso kitam produktui ar kitai organizacijai.',
   'error.code.attachmentType':
     'Įkelkite PDF, paveikslėlį (JPEG, PNG ar WebP) arba e. sąskaitos faktūros XML.',
   'error.code.attachmentTooLarge': 'Failas didesnis nei 10 MB.',

@@ -271,6 +271,30 @@
     "edits": true,
     "telemetry": true
   },
+  "textEffect": {
+    "labelKey": "format.textEffects",
+    "kinds": ["document", "presentation"],
+    "tab": "inicio",
+    "group": "group.font",
+    "edits": true,
+    "telemetry": true
+  },
+  "underlineStyle": {
+    "labelKey": "format.underlineStyle",
+    "kinds": ["document", "presentation"],
+    "tab": "inicio",
+    "group": "group.font",
+    "edits": true,
+    "telemetry": true
+  },
+  "doubleStrike": {
+    "labelKey": "format.doubleStrike",
+    "kinds": ["document", "presentation"],
+    "tab": "inicio",
+    "group": "group.font",
+    "edits": true,
+    "telemetry": true
+  },
   "style": {
     "labelKey": "group.styles",
     "kinds": ["spreadsheet"],
@@ -499,6 +523,14 @@
     "edits": true,
     "telemetry": true
   },
+  "customStyles": {
+    "labelKey": "style.custom",
+    "kinds": ["document"],
+    "tab": "inicio",
+    "group": "group.styles",
+    "edits": true,
+    "telemetry": true
+  },
   "align": {
     "labelKey": "group.alignment",
     "kinds": ["spreadsheet"],
@@ -613,6 +645,22 @@
     "group": "group.slide",
     "edits": true,
     "script": true,
+    "telemetry": true
+  },
+  "reutilizar": {
+    "labelKey": "slides.reuse",
+    "kinds": ["presentation"],
+    "tab": "inicio",
+    "group": "group.slide",
+    "edits": true,
+    "telemetry": true
+  },
+  "seccion": {
+    "labelKey": "slides.section.add",
+    "kinds": ["presentation"],
+    "tab": "inicio",
+    "group": "group.slide",
+    "edits": true,
     "telemetry": true
   },
   "organizar": {
@@ -769,6 +817,15 @@
     "selection": "table",
     "telemetry": true
   },
+  "tableStyle": {
+    "labelKey": "data.table.style",
+    "kinds": ["document", "presentation"],
+    "tab": "insertar",
+    "group": "group.tableTools",
+    "edits": true,
+    "selection": "table",
+    "telemetry": true
+  },
   "tableHeader": {
     "labelKey": "table.header",
     "kinds": ["document", "presentation"],
@@ -909,6 +966,84 @@
     "edits": true,
     "telemetry": true
   },
+  "coverPage": {
+    "labelKey": "cover.title",
+    "kinds": ["document"],
+    "tab": "insertar",
+    "group": "group.elements",
+    "edits": true,
+    "telemetry": true
+  },
+  "dropCap": {
+    "labelKey": "dropCap.title",
+    "kinds": ["document"],
+    "tab": "insertar",
+    "group": "group.elements",
+    "edits": true,
+    "telemetry": true
+  },
+  "insertTextBox": {
+    "labelKey": "slides.textBox",
+    "kinds": ["document"],
+    "tab": "insertar",
+    "group": "blocks.shapes",
+    "edits": true,
+    "telemetry": true
+  },
+  "textBoxAlign": {
+    "labelKey": "image.align",
+    "kinds": ["document"],
+    "tab": "insertar",
+    "group": "slides.textBox",
+    "edits": true,
+    "selection": "textBox",
+    "telemetry": true
+  },
+  "textBoxMove": {
+    "labelKey": "slides.box.move",
+    "kinds": ["document"],
+    "tab": "insertar",
+    "group": "slides.textBox",
+    "edits": true,
+    "selection": "textBox",
+    "telemetry": true
+  },
+  "textBoxWidth": {
+    "labelKey": "image.width",
+    "kinds": ["document"],
+    "tab": "insertar",
+    "group": "slides.textBox",
+    "edits": true,
+    "selection": "textBox",
+    "telemetry": true
+  },
+  "textBoxFill": {
+    "labelKey": "paragraph.shading",
+    "kinds": ["document"],
+    "tab": "insertar",
+    "group": "slides.textBox",
+    "edits": true,
+    "selection": "textBox",
+    "telemetry": true
+  },
+  "textBoxBorder": {
+    "labelKey": "border.color.label",
+    "kinds": ["document"],
+    "tab": "insertar",
+    "group": "slides.textBox",
+    "edits": true,
+    "selection": "textBox",
+    "telemetry": true
+  },
+  "textBoxRemove": {
+    "labelKey": "textBox.remove",
+    "kinds": ["document"],
+    "tab": "insertar",
+    "group": "slides.textBox",
+    "edits": true,
+    "selection": "textBox",
+    "telemetry": true
+  },
   "imageWrap": {
     "labelKey": "image.wrap",
     "kinds": ["document"],
@@ -1044,6 +1179,14 @@
     "script": true,
     "telemetry": true
   },
+  "equation": {
+    "labelKey": "insert.equation",
+    "kinds": ["document", "presentation"],
+    "tab": "insertar",
+    "group": "group.elements",
+    "edits": true,
+    "telemetry": true
+  },
   "insertDateTime": {
     "labelKey": "insert.dateTime",
     "kinds": ["document"],
@@ -1086,6 +1229,22 @@
   },
   "differentFirstPage": {
     "labelKey": "insert.differentFirstPage",
+    "kinds": ["document"],
+    "tab": "insertar",
+    "group": "group.headerFooter",
+    "edits": true,
+    "telemetry": true
+  },
+  "oddEvenHeaders": {
+    "labelKey": "sheet.hf.evenDiff",
+    "kinds": ["document"],
+    "tab": "insertar",
+    "group": "group.headerFooter",
+    "edits": true,
+    "telemetry": true
+  },
+  "linkHeaders": {
+    "labelKey": "insert.linkHeaders",
     "kinds": ["document"],
     "tab": "insertar",
     "group": "group.headerFooter",
@@ -1309,6 +1468,30 @@
     "edits": true,
     "telemetry": true
   },
+  "quickanalysis": {
+    "labelKey": "sheet.quick",
+    "kinds": ["spreadsheet"],
+    "tab": "datos",
+    "group": "group.tools",
+    "edits": true,
+    "telemetry": true
+  },
+  "flashfill": {
+    "labelKey": "sheet.flashFill",
+    "kinds": ["spreadsheet"],
+    "tab": "datos",
+    "group": "group.tools",
+    "edits": true,
+    "telemetry": true
+  },
+  "consolidate": {
+    "labelKey": "sheet.consolidate",
+    "kinds": ["spreadsheet"],
+    "tab": "datos",
+    "group": "group.tools",
+    "edits": true,
+    "telemetry": true
+  },
   "colstats": {
     "labelKey": "sheet.colStats",
     "kinds": ["spreadsheet"],
@@ -1430,6 +1613,23 @@
     "script": true,
     "telemetry": true
   },
+  "imageadd": {
+    "labelKey": "insert.image",
+    "kinds": ["spreadsheet"],
+    "tab": "datos",
+    "group": "blocks.shapes",
+    "edits": true,
+    "telemetry": true
+  },
+  "shapeadd": {
+    "labelKey": "blocks.shapes",
+    "kinds": ["spreadsheet"],
+    "tab": "datos",
+    "group": "blocks.shapes",
+    "edits": true,
+    "script": true,
+    "telemetry": true
+  },
   "sparkadd": {
     "labelKey": "data.sparkline.insert",
     "kinds": ["spreadsheet"],
@@ -1464,6 +1664,30 @@
     "group": "extdata.step.review",
     "edits": true,
     "script": true,
+    "telemetry": true
+  },
+  "pivotdetail": {
+    "labelKey": "pivot.detail",
+    "kinds": ["spreadsheet"],
+    "tab": "datos",
+    "group": "extdata.step.review",
+    "edits": true,
+    "telemetry": true
+  },
+  "pivotgroup": {
+    "labelKey": "pivot.group",
+    "kinds": ["spreadsheet"],
+    "tab": "datos",
+    "group": "extdata.step.review",
+    "edits": true,
+    "telemetry": true
+  },
+  "pivotungroup": {
+    "labelKey": "slides.ungroup",
+    "kinds": ["spreadsheet"],
+    "tab": "datos",
+    "group": "extdata.step.review",
+    "edits": true,
     "telemetry": true
   },
   "outline": {
@@ -1508,6 +1732,14 @@
     "edits": false,
     "telemetry": true
   },
+  "evalformula": {
+    "labelKey": "sheet.evaluate",
+    "kinds": ["spreadsheet"],
+    "tab": "formulas",
+    "group": "sheet.audit",
+    "edits": false,
+    "telemetry": true
+  },
   "traceclear": {
     "labelKey": "sheet.trace.clear",
     "kinds": ["spreadsheet"],
@@ -1534,6 +1766,30 @@
   },
   "solverapply": {
     "labelKey": "data.solver",
+    "kinds": ["spreadsheet"],
+    "tab": "formulas",
+    "group": "group.whatIf",
+    "edits": true,
+    "telemetry": true
+  },
+  "advfilter": {
+    "labelKey": "sheet.advFilter",
+    "kinds": ["spreadsheet"],
+    "tab": "datos",
+    "group": "group.sortFilter",
+    "edits": true,
+    "telemetry": true
+  },
+  "watch": {
+    "labelKey": "sheet.watch",
+    "kinds": ["spreadsheet"],
+    "tab": "formulas",
+    "group": "sheet.audit",
+    "edits": false,
+    "telemetry": true
+  },
+  "forecast": {
+    "labelKey": "sheet.forecast",
     "kinds": ["spreadsheet"],
     "tab": "formulas",
     "group": "group.whatIf",
@@ -1597,6 +1853,14 @@
     "script": true,
     "telemetry": true
   },
+  "split": {
+    "labelKey": "data.splitWindow",
+    "kinds": ["spreadsheet"],
+    "tab": "datos",
+    "group": "group.window",
+    "edits": true,
+    "telemetry": true
+  },
   "protect": {
     "labelKey": "data.protectSheet",
     "kinds": ["spreadsheet"],
@@ -1636,6 +1900,14 @@
     "group": "names.group",
     "edits": true,
     "telemetry": false
+  },
+  "namesfrom": {
+    "labelKey": "names.fromSel",
+    "kinds": ["spreadsheet"],
+    "tab": "datos",
+    "group": "names.group",
+    "edits": true,
+    "telemetry": true
   },
   "namedel": {
     "labelKey": "names.title",
@@ -1677,6 +1949,38 @@
     "kinds": ["document"],
     "tab": "diseno",
     "group": "layout.size",
+    "edits": true,
+    "telemetry": true
+  },
+  "sectionBreak": {
+    "labelKey": "layout.sectionBreak",
+    "kinds": ["document"],
+    "tab": "diseno",
+    "group": "layout.sectionBreak",
+    "edits": true,
+    "telemetry": true
+  },
+  "lineNumbers": {
+    "labelKey": "lineNumbers.title",
+    "kinds": ["document"],
+    "tab": "diseno",
+    "group": "layout.sectionBreak",
+    "edits": true,
+    "telemetry": true
+  },
+  "hyphenation": {
+    "labelKey": "hyphenation.title",
+    "kinds": ["document"],
+    "tab": "diseno",
+    "group": "layout.sectionBreak",
+    "edits": true,
+    "telemetry": true
+  },
+  "suppressLineNumbers": {
+    "labelKey": "lineNumbers.skip",
+    "kinds": ["document"],
+    "tab": "diseno",
+    "group": "layout.sectionBreak",
     "edits": true,
     "telemetry": true
   },
@@ -1906,6 +2210,14 @@
     "edits": false,
     "telemetry": true
   },
+  "envelopesLabels": {
+    "labelKey": "mail.envelopesLabels",
+    "kinds": ["document"],
+    "tab": "referencias",
+    "group": "group.mailMerge",
+    "edits": true,
+    "telemetry": true
+  },
   "commentNew": {
     "labelKey": "comments.new",
     "kinds": ["document", "spreadsheet", "presentation"],
@@ -1946,8 +2258,24 @@
     "edits": false,
     "telemetry": true
   },
+  "sectionProtect": {
+    "labelKey": "section.protect",
+    "kinds": ["document"],
+    "tab": "revisar",
+    "group": "group.review",
+    "edits": true,
+    "telemetry": true
+  },
   "accessibilityCheck": {
     "labelKey": "accessibility.title",
+    "kinds": ["document", "presentation"],
+    "tab": "revisar",
+    "group": "group.review",
+    "edits": false,
+    "telemetry": true
+  },
+  "readAloud": {
+    "labelKey": "pdf.speak.start",
     "kinds": ["document"],
     "tab": "revisar",
     "group": "group.review",
@@ -1960,6 +2288,14 @@
     "tab": "revisar",
     "group": "group.review",
     "edits": false,
+    "telemetry": true
+  },
+  "compareDocuments": {
+    "labelKey": "compare.title",
+    "kinds": ["document"],
+    "tab": "revisar",
+    "group": "group.review",
+    "edits": true,
     "telemetry": true
   },
   "acceptAllChanges": {
@@ -2042,9 +2378,25 @@
     "edits": false,
     "telemetry": true
   },
+  "hiddenMarks": {
+    "labelKey": "view.hiddenMarks",
+    "kinds": ["document"],
+    "tab": "vista",
+    "group": "group.show",
+    "edits": false,
+    "telemetry": true
+  },
   "focusMode": {
     "labelKey": "view.focusMode",
     "kinds": ["document"],
+    "tab": "vista",
+    "group": "group.show",
+    "edits": false,
+    "telemetry": true
+  },
+  "esquema": {
+    "labelKey": "slides.outline.view",
+    "kinds": ["presentation"],
     "tab": "vista",
     "group": "group.show",
     "edits": false,
@@ -2080,6 +2432,70 @@
     "tab": "vista",
     "group": "group.show",
     "edits": true,
+    "telemetry": true
+  },
+  "pagesetup": {
+    "labelKey": "sheet.print.setup",
+    "kinds": ["spreadsheet"],
+    "tab": "vista",
+    "group": "pdf.menu.print",
+    "edits": true,
+    "telemetry": true
+  },
+  "headerfooter": {
+    "labelKey": "sheet.hf.title",
+    "kinds": ["spreadsheet"],
+    "tab": "vista",
+    "group": "pdf.menu.print",
+    "edits": true,
+    "telemetry": true
+  },
+  "rowbreak": {
+    "labelKey": "sheet.break.row",
+    "kinds": ["spreadsheet"],
+    "tab": "vista",
+    "group": "pdf.menu.print",
+    "edits": true,
+    "telemetry": true
+  },
+  "colbreak": {
+    "labelKey": "sheet.break.col",
+    "kinds": ["spreadsheet"],
+    "tab": "vista",
+    "group": "pdf.menu.print",
+    "edits": true,
+    "telemetry": true
+  },
+  "clearbreaks": {
+    "labelKey": "sheet.break.clear",
+    "kinds": ["spreadsheet"],
+    "tab": "vista",
+    "group": "pdf.menu.print",
+    "edits": true,
+    "telemetry": true
+  },
+  "breakview": {
+    "labelKey": "sheet.break.view",
+    "kinds": ["spreadsheet"],
+    "tab": "vista",
+    "group": "pdf.menu.print",
+    "edits": false,
+    "telemetry": true
+  },
+  "print": {
+    "labelKey": "pdf.menu.print",
+    "kinds": ["spreadsheet"],
+    "tab": "vista",
+    "group": "pdf.menu.print",
+    "edits": false,
+    "telemetry": true
+  },
+  "printselection": {
+    "labelKey": "sheet.print.selection",
+    "kinds": ["spreadsheet"],
+    "tab": "vista",
+    "group": "pdf.menu.print",
+    "edits": false,
     "telemetry": true
   },
   "headings": {

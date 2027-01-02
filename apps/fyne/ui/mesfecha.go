@@ -102,7 +102,7 @@ func NuevoMesFecha(l i18n.Locale, elegida time.Time, zona *time.Location) *MesFe
 	}
 	return &MesFecha{
 		Locale: l, Zona: zona, Elegida: elegida, Hoy: hoy,
-		Mes: time.Date(base.Year(), base.Month(), 1, 0, 0, 0, 0, zona), caja: container.NewStack(),
+		Mes: i18n.StartOfDay(base.Year(), base.Month(), 1, zona), caja: container.NewStack(),
 	}
 }
 
@@ -114,17 +114,16 @@ func (m *MesFecha) Objeto() fyne.CanvasObject {
 
 // Desplazar cambia de mes.
 func (m *MesFecha) Desplazar(meses int) {
-	m.Mes = m.Mes.AddDate(0, meses, 0)
+	m.Mes = i18n.StartOfDay(m.Mes.Year(), m.Mes.Month()+time.Month(meses), 1, m.Mes.Location())
 	m.pintar()
 }
 
 // Dias son las 42 celdas: de lunes a domingo, empezando en la semana del día 1.
 func (m *MesFecha) Dias() []time.Time {
 	desde := (int(m.Mes.Weekday()) + 6) % 7
-	inicio := m.Mes.AddDate(0, 0, -desde)
 	out := make([]time.Time, 42)
 	for i := range out {
-		out[i] = inicio.AddDate(0, 0, i)
+		out[i] = i18n.StartOfDay(m.Mes.Year(), m.Mes.Month(), 1-desde+i, m.Mes.Location())
 	}
 	return out
 }
@@ -219,7 +218,7 @@ func (c *diaFecha) TypedKey(e *fyne.KeyEvent) {
 	case c.semana:
 		c.Pulsable.TypedKey(e)
 	case dias != 0:
-		c.m.enfocar(c.dia.AddDate(0, 0, dias))
+		c.m.enfocar(i18n.StartOfDay(c.dia.Year(), c.dia.Month(), c.dia.Day()+dias, c.dia.Location()))
 	case e.Name == fyne.KeyPageUp:
 		c.m.enfocar(otroMes(c.dia, -1))
 	case e.Name == fyne.KeyPageDown:

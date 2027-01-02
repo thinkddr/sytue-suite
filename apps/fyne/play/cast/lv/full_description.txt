@@ -1,17 +1,20 @@
 Video pēc pieprasījuma un tiešraides: augšupielādējiet, raidiet un kopīgojiet, ES.
 
-• Augšupielādējiet video, un tas tiek pārkodēts vairākās kvalitātēs jebkuram ekrānam.
-• Raidiet tiešraidē no raidīšanas programmas, no pārlūka vai no lietotnes.
+• Augšupielādējiet video, izvēlieties kvalitāti un pārveidojiet 8 formātos.
+• Raidiet tiešraidē no apraides programmatūras, pārlūka vai lietotnes — vai ierakstiet un apgrieziet bezsaistē.
 • Četri redzamības līmeņi: publisks, nesarakstīts, organizācija vai konkrētas personas.
-• Tiešraides tērzēšana un komentāri, ar publicētāja pamata moderāciju.
-• Augšupielādējiet video līdz 8 GiB; oriģināls tiek saglabāts.
-• Tiešraide no raidīšanas programmas caur RTMP, ar straumes atslēgu katrai personai.
-• Tiešraidē no pārlūka vai lietotnes: kamera un mikrofons. Ekrāna kopīgošana atbalstītos pārlūkos, darbvirsmas sistēmās un Android; nav pieejama iOS/iPadOS lietotnē.
-• Tiešraižu ieraksti automātiski kļūst par video pēc pieprasījuma.
-• Publiska sākumlapa un kanāls katrai organizācijai, indeksējami.
-• Nesarakstītas saites, video tikai organizācijai vai piekļuve konkrētām personām pēc @lietotājvārda.
-• Tiešraides tērzēšana un komentāri pavedienos, ko moderē publicētājs un organizācijas administrācija.
-• Krātuve tiek ieskaitīta jūsu Sytue Drive kvotā; viss Eiropas Savienībā.
-• “Augšupielādēt pakalpojumā Cast” no Sytue Drive: video kopija nonāk Cast, bet fails paliek Drive.
+• Nodaļas, subtitri, piezīmes ar laika zīmogu, tiešraides tērzēšana un moderēti komentāri.
+• Līdz 8 GiB video augšupielāde ar rindu un norisi, izvēloties pārkodēšanas kvalitāti un vietas aplēsi, saglabājot oriģinālu.
+• Oriģināla lejupielāde vai video pārveidošana MP4, WebM, MOV, MKV, GIF, MP3, M4A vai Opus formātā.
+• Nodaļas laika joslā, klikšķināmi laika zīmogi, pāreja pa kadriem, posma atkārtošana, kadra saglabāšana vai kopēšana un kopīgošana no konkrētas minūtes.
+• Tiešraide no apraides programmatūras caur RTMP ar personisku straumes atslēgu, ko var atjaunot jebkurā brīdī.
+• Tiešraide no pārlūka vai lietotnes ar kameras/mikrofona izvēli un līmeņa mērītāju, vai ierakstīšana bez tiešraides un apgriešana pirms publicēšanas.
+• Ekrāna kopīgošana atbalstītajos pārlūkos, datoros un Android; tiešraižu ieraksti automātiski kļūst par video pēc pieprasījuma.
+• Publiska sākumlapa un indeksējams kanāls katrai organizācijai.
+• Nereģistrētas saites, video tikai organizācijai vai piekļuve noteiktām personām pēc @lietotājvārda.
+• Tiešraides tērzēšana un komentāru pavedieni ar laika zīmogiem (meklējami un kārtojami), ko moderē īpašnieks un organizācijas administrācija.
+• Personiskās bibliotēkas rīki: skatīšanās turpināšana, saraksts “Skatīties vēlāk”, privātas piezīmes ar laika zīmogu, nodaļu redaktors un masveida video pārvaldība.
+• Krātuve tiek skaitīta no jūsu Sytue Drive kvotas; viss atrodas Eiropas Savienībā.
+• “Augšupielādēt Cast” no Sytue Drive: video kopija nonāk Cast, bet fails paliek Drive.
 
 Šifrēts pārsūtīšanas laikā (TLS 1.3). Sytue infrastruktūra atrodas ES. Ārējo pakalpojumu atrašanās vieta ir atkarīga no to sniedzēja.

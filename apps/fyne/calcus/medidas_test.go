@@ -38,7 +38,7 @@ func TestMain(m *testing.M) {
 		os.Exit(0)
 	}
 	test.NewApp().Settings().SetTheme(tema.Sytue{})
-	tema.FormaDeLosGuardianes()
+	tema.SistemaDeLosGuardianes()
 	m.Run()
 }
 
@@ -70,6 +70,8 @@ func TestLaGeometriaSaleDeSheetCanvas(t *testing.T) {
 		{"MAX_ROWS", MaxFilas},
 		{"ADELANTO_COLS", adelantoCols},
 		{"ADELANTO_FILAS", adelantoFilas},
+		{"ANCHO_SERIE", AnchoCelda},
+		{"ALTO_SERIE", AltoCelda},
 	} {
 		if suya := constanteJSEn(t, rejilla, rejillaWeb, c.nombre); suya != c.nuestra {
 			t.Errorf("%s vale %v en rejilla.ts y aquí %v", c.nombre, suya, c.nuestra)
@@ -82,8 +84,6 @@ func TestLaGeometriaSaleDeSheetCanvas(t *testing.T) {
 		nuestra float32
 	}{
 		{"HEAD_W", AnchoCabecera},
-		{"CELL_W", AnchoCelda},
-		{"CELL_H", AltoCelda},
 		{"OUTLINE_STEP", PasoEsquema},
 		{"OUTLINE_PAD", AireEsquema},
 	} {

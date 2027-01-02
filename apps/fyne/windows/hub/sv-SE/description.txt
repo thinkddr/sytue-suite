@@ -1,0 +1,13 @@
+Sytue One för samman hela din arbetsyta i en enda app. Logga in en gång med ditt Sytue ID och växla mellan avsnitten; startsidan samlar dagens agenda, oläst e-post, det senaste arbetet och aviseringar.
+
+• Docus: textdokument som redigeras tillsammans i realtid.
+• Calcus: kalkylblad med formler, villkorsstyrd formatering och datavalidering.
+• Diapos: presentationer med organisationens teman.
+• CertiPDF: läs, kommentera och signera PDF-filer med ditt eget certifikat.
+• Cast: videor, kanaler och livesändningar.
+• Dashboards: interaktiva rapporter, externa data och länkade tabeller för kunder, order eller lager.
+• ERP: kunder, försäljning, fakturering och bokföring för din organisation.
+
+Mail, Calendar, Notepads, Drive, Photos och Rooms är separata appar med samma Sytue ID.
+
+Krypterat under överföring (TLS 1.3). Sytues infrastruktur finns i EU. Var externa tjänster finns beror på deras leverantör.

@@ -1,196 +1,199 @@
-/**
- * El MOTOR DE PÍXELES de Sytue Photos, en el navegador.
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  *
- * Aplica una receta a una imagen: la geometría (recorte, giro, espejo) con
- * Canvas 2D y el color (exposición, contraste, saturación, temperatura) con un
- * shader WebGL2 en UNA pasada — y el mismo cálculo en CPU sobre `ImageData`
- * cuando WebGL no está, que es el respaldo y también lo que ejecutan los tests.
- *
- * LAS FÓRMULAS SON EL CONTRATO, no el shader. Están escritas una vez en
- * `ajustarColor` (CPU) y transcritas al GLSL literalmente; si la exportación
- * del servidor las implementa un día en Go, es de aquí de donde se copian. Se
- * eligieron por ser las que se explican en una línea y dan resultados
- * previsibles, no las «más bonitas»:
- *
- *   exposición   ×2^valor          (un paso de diafragma dobla la luz)
- *   contraste    (c−0,5)·(1+v)+0,5 (gira alrededor del gris medio)
- *   saturación   mezcla con la luminancia Rec.709
- *   temperatura  R·(1+0,15v), B·(1−0,15v)  (frío→cálido, suave)
- *
- * Se aplican EN EL ORDEN DE LA RECETA, que es el que decide el resultado.
- * Todo en 0..1 y se recorta al final, no entre pasos: recortar entre pasos
- * destruye información que el paso siguiente podía haber recuperado.
+ * El lienzo del editor: pinta una receta sobre la foto, con la GPU cuando son los cuatro
+ * deslizadores de siempre, en CPU (`capas.ts`) lo demás y con el núcleo de Go (`nucleo.ts`) lo
+ * que solo sabe él. Los tres caminos dan los mismos píxeles que el servicio al exportar.
  */
-import type { Paso, Receta } from './receta.js';
+import { aproximada, mascaraDeGo, retoqueSoloGo, soloGo, transparente } from './alcance.js';
+import { pintarCapas } from './capas.js';
+import { clamp01, type RGB } from './color.js';
+import { cargarLetra } from './encima.js';
+import {
+  comoSale,
+  conGeometria,
+  crudaDe,
+  enLienzo,
+  lienzo,
+  origenPara,
+  pixelesDe,
+  retocadaAqui,
+  type Fuente,
+} from './geometria.js';
+import { piezaDe } from './marcoDeImagen.js';
+import { mascaraDe } from './mascaras.js';
+import {
+  coberturaEnNucleo,
+  deUnaEnUna,
+  encuadrarEnNucleo,
+  pintarEnNucleo,
+  pintarEnteraEnNucleo,
+  retocarEnNucleo,
+  type Cobertura,
+} from './nucleo.js';
+import type { Plano } from './plano.js';
+import { esCapa, opacidadDe, recetaVacia, type Mascara, type Paso, type Receta } from './receta.js';
+import { enTamanyo, transformacionDe } from './transformacion.js';
 
-export type RGB = [number, number, number];
+/** Las capas que se ven, en su orden. */
+const capasDe = (r: Receta): Paso[] =>
+  r.pasos.filter((p) => esCapa(p) && !p.oculto && opacidadDe(p) > 0);
 
-/** Luminancia Rec.709: lo que la vista percibe como «cuánta luz hay». */
-export function luminancia([r, g, b]: RGB): number {
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+export const tieneCapas = (r: Receta): boolean => capasDe(r).length > 0;
+
+/** ¿La pinta el núcleo de Go? */
+const conNucleo = (fuente: Fuente, r: Receta): boolean =>
+  soloGo(r) || (transparente(fuente) && tieneCapas(r));
+
+/** `fuente` reducida a `lado` como mucho. */
+function reducida(fuente: Fuente, lado: number): Fuente {
+  const k = Math.min(1, lado / Math.max(1, fuente.width, fuente.height));
+  if (k === 1) return fuente;
+  const c = lienzo(Math.round(fuente.width * k), Math.round(fuente.height * k));
+  c.getContext('2d', { willReadFrequently: true })?.drawImage(fuente, 0, 0, c.width, c.height);
+  return comoSale(c, fuente, fuente.origen);
 }
 
-const clamp01 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x);
-
-/** Aplica un paso de COLOR a un píxel en 0..1. Los de geometría se ignoran. */
-export function ajustarColor(rgb: RGB, p: Paso): RGB {
-  const v = p.params?.valor ?? 0;
-  switch (p.tipo) {
-    case 'exposicion': {
-      const k = Math.pow(2, v);
-      return [rgb[0] * k, rgb[1] * k, rgb[2] * k];
-    }
-    case 'contraste': {
-      const k = 1 + v;
-      return rgb.map((c) => (c - 0.5) * k + 0.5) as RGB;
-    }
-    case 'saturacion': {
-      const l = luminancia(rgb);
-      const k = 1 + v;
-      return rgb.map((c) => l + (c - l) * k) as RGB;
-    }
-    case 'temperatura':
-      return [rgb[0] * (1 + 0.15 * v), rgb[1], rgb[2] * (1 - 0.15 * v)];
-    default:
-      return rgb;
-  }
+/** Las capas de la receta sobre `fuente`, en CPU y en un lienzo nuevo. */
+function pintar(fuente: Fuente, r: Receta, lado = Infinity): HTMLCanvasElement {
+  return enLienzo(pintarCapas(pixelesDe(reducida(fuente, lado)), r, ...fuente.origen));
 }
 
-/** Todos los pasos de color de la receta sobre un píxel, y el recorte final. */
-export function aplicarColor(rgb: RGB, r: Receta): RGB {
-  let c = rgb;
-  for (const p of r.pasos) c = ajustarColor(c, p);
-  return [clamp01(c[0]), clamp01(c[1]), clamp01(c[2])];
+/** La foto con su retoque, lo dé quien lo dé; todavía sin geometría. */
+export async function retocada(cruda: Fuente, r: Receta): Promise<Fuente> {
+  if (!retoqueSoloGo(r)) return retocadaAqui(cruda, r);
+  return comoSale(enLienzo(await retocarEnNucleo(cruda, r)), cruda, cruda.origen);
 }
 
-/** Respaldo en CPU: el mismo cálculo sobre un `ImageData`, en su sitio. */
-export function aplicarColorCPU(img: ImageData, r: Receta): void {
-  const d = img.data;
-  const pasos = r.pasos.filter((p) => p.params?.valor !== undefined || p.tipo === 'saturacion');
-  if (!pasos.some(esDeColor)) return;
-  for (let i = 0; i < d.length; i += 4) {
-    const [R, G, B] = aplicarColor([d[i]! / 255, d[i + 1]! / 255, d[i + 2]! / 255], r);
-    d[i] = Math.round(R * 255);
-    d[i + 1] = Math.round(G * 255);
-    d[i + 2] = Math.round(B * 255);
-  }
+/** ¿La geometría sale distinta en el núcleo? Cambiar de tamaño, sí: aquí lo hace el navegador. */
+export const geometriaDeGo = (r: Receta): boolean => r.pasos.some((p) => p.tipo === 'tamanyo');
+
+/** La foto, ya retocada, con su geometría; `lado` como en `conGeometria`. */
+export async function encuadrada(foto: Fuente, r: Receta, lado = Infinity): Promise<Fuente> {
+  if (!geometriaDeGo(r)) return conGeometria(foto, r, lado);
+  return comoSale(enLienzo(await encuadrarEnNucleo(foto, r, lado)), foto, origenPara(foto, r));
 }
 
-export const esDeColor = (p: Paso): boolean =>
-  p.tipo === 'exposicion' ||
-  p.tipo === 'contraste' ||
-  p.tipo === 'saturacion' ||
-  p.tipo === 'temperatura';
-
-export const esDeGeometria = (p: Paso): boolean =>
-  p.tipo === 'recorte' || p.tipo === 'giro' || p.tipo === 'espejo' || p.tipo === 'enderezar';
-
-/**
- * Lo que queda de una foto al girarla `grados`: el mayor rectángulo de su misma proporción
- * que cabe dentro sin enseñar las esquinas vacías. La misma cuenta que `CajaEnderezada`
- * (`apps/nucleo/photos/render/receta.go`), con los mismos casos en `enderezar.json`.
- */
-export function cajaEnderezada(ancho: number, alto: number, grados: number): [number, number] {
-  if (grados === 0 || ancho <= 0 || alto <= 0) return [ancho, alto];
-  const rad = (Math.abs(grados) * Math.PI) / 180;
-  const k = Math.cos(rad) + Math.sin(rad) * Math.max(ancho / alto, alto / ancho);
-  // Hacia abajo: redondear hacia arriba dejaría una esquina vacía.
-  return [Math.max(1, Math.floor(ancho / k + 1e-6)), Math.max(1, Math.floor(alto / k + 1e-6))];
+/** La foto entera, para guardarla: aquí no vale una aproximación, y sin núcleo falla. */
+export async function pintarParaGuardar(bm: ImageBitmap, r: Receta): Promise<HTMLCanvasElement> {
+  return pintarEntera(await enteraDe(bm, r), r);
 }
 
-/**
- * La GEOMETRÍA se resuelve en un solo Canvas 2D, paso a paso y en orden:
- * recortar y luego girar no da lo mismo que girar y luego recortar. Cada paso
- * pinta el canvas anterior en uno nuevo con la transformación aplicada; son
- * unas pocas copias de la previa (2048 px), que es barato.
- */
-export function aplicarGeometria(
-  origen: CanvasImageSource,
-  ancho: number,
-  alto: number,
+const enteraDe = async (bm: ImageBitmap, r: Receta): Promise<Fuente> =>
+  encuadrada(await retocada(crudaDe(bm), r), r);
+
+async function pintarEntera(fuente: Fuente, r: Receta): Promise<HTMLCanvasElement> {
+  return conNucleo(fuente, r) ? enLienzo(await pintarEnteraEnNucleo(fuente, r)) : pintar(fuente, r);
+}
+
+/** Hasta aquí, el borde de lo que se copia va a la misma escala que la foto. */
+const LADO_AL_COPIAR = 4096;
+
+/** Lo seleccionado de la foto entera, sin lo que sobre alrededor, en un PNG. */
+export async function seleccionRecortada(bm: ImageBitmap, r: Receta, k: Mascara): Promise<Blob> {
+  const fuente = await enteraDe(bm, r);
+  const coge = await coberturaDe(fuente, r, k, LADO_AL_COPIAR);
+  const pintada = await pintarEntera(fuente, r);
+  const { width: w, height: h } = pintada;
+  const g = pintada.getContext('2d')!;
+  g.globalCompositeOperation = 'destination-in';
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(enLienzo(tenyida(coge, [0, 0, 0, 255])), 0, 0, w, h);
+  const c = piezaDe(coge, w, h);
+  if (!c) throw new Error('la selección no coge nada');
+  const hoja = lienzo(Math.max(1, Math.round(c.w)), Math.max(1, Math.round(c.h)));
+  hoja
+    .getContext('2d')!
+    .drawImage(pintada, -Math.round(c.cx - c.w / 2), -Math.round(c.cy - c.h / 2));
+  return new Promise((si, no) =>
+    hoja.toBlob((b) => (b ? si(b) : no(new Error('sin PNG'))), 'image/png'),
+  );
+}
+
+const LADO_MASCARA = 640;
+
+/** Cuánto coge una máscara de cada píxel de la foto, sin capas. */
+export async function coberturaDe(
+  fuente: Fuente,
   r: Receta,
-): HTMLCanvasElement {
-  let actual = lienzo(ancho, alto);
-  actual.getContext('2d')!.drawImage(origen, 0, 0, ancho, alto);
-  for (const p of r.pasos) {
-    if (!esDeGeometria(p)) continue;
-    const w = actual.width;
-    const h = actual.height;
-    if (p.tipo === 'recorte') {
-      const { x = 0, y = 0, ancho: fw = 1, alto: fh = 1 } = p.params ?? {};
-      const sx = Math.round(x * w);
-      const sy = Math.round(y * h);
-      const sw = Math.max(1, Math.round(fw * w));
-      const sh = Math.max(1, Math.round(fh * h));
-      const c = lienzo(sw, sh);
-      c.getContext('2d')!.drawImage(actual, sx, sy, sw, sh, 0, 0, sw, sh);
-      actual = c;
-    } else if (p.tipo === 'giro') {
-      const g = (((p.params?.grados ?? 0) % 360) + 360) % 360;
-      const lados = g === 90 || g === 270;
-      const c = lienzo(lados ? h : w, lados ? w : h);
-      const ctx = c.getContext('2d')!;
-      ctx.translate(c.width / 2, c.height / 2);
-      ctx.rotate((g * Math.PI) / 180);
-      ctx.drawImage(actual, -w / 2, -h / 2);
-      actual = c;
-    } else if (p.tipo === 'espejo') {
-      const c = lienzo(w, h);
-      const ctx = c.getContext('2d')!;
-      if (p.eje === 'h') {
-        ctx.translate(w, 0);
-        ctx.scale(-1, 1);
-      } else {
-        ctx.translate(0, h);
-        ctx.scale(1, -1);
-      }
-      ctx.drawImage(actual, 0, 0);
-      actual = c;
-    } else if (p.tipo === 'enderezar') {
-      const grados = p.params?.grados ?? 0;
-      if (grados === 0) continue;
-      const c = lienzo(...cajaEnderezada(w, h, grados));
-      const ctx = c.getContext('2d')!;
-      ctx.translate(c.width / 2, c.height / 2);
-      ctx.rotate((grados * Math.PI) / 180);
-      ctx.drawImage(actual, -w / 2, -h / 2);
-      actual = c;
-    }
+  k: Mascara,
+  lado = LADO_MASCARA,
+): Promise<Cobertura> {
+  if (mascaraDeGo(k)) return coberturaEnNucleo(fuente, r, k, lado);
+  const { width, height, data } = pixelesDe(reducida(fuente, lado));
+  const [ow, oh] = fuente.origen;
+  const alfa = mascaraDe(k, enTamanyo(transformacionDe(ow, oh, r), width));
+  const coge = new Uint8Array(width * height);
+  const c: RGB = [0, 0, 0];
+  for (let i = 0; i < coge.length; i += 1) {
+    for (let n = 0; n < 3; n += 1) c[n] = data[4 * i + n]! / 255;
+    coge[i] = Math.floor(clamp01(alfa(c, i % width, Math.floor(i / width))) * 255 + 0.5);
   }
-  return actual;
+  return { width, height, data: coge };
+}
+
+/** Dónde se nota una capa, en rojo, para verlo sobre la foto. */
+export async function pintarMascara(
+  fuente: Fuente,
+  r: Receta,
+  k: Mascara,
+): Promise<HTMLCanvasElement> {
+  return enLienzo(tenyida(await coberturaDe(fuente, r, k), [225, 40, 40, 150]));
+}
+
+/** De un color, tanto como coja; con `fuera`, lo que no. */
+export function tenyida(
+  { width, height, data }: Cobertura,
+  [r, g, b, a]: readonly [number, number, number, number],
+  fuera = false,
+): Plano {
+  const pix = new Uint8ClampedArray(4 * data.length);
+  for (const [i, v] of data.entries()) {
+    pix.set([r, g, b, (a * (fuera ? 255 - v : v)) / 255], 4 * i);
+  }
+  return { width, height, data: pix };
 }
 
 /** El lado de la muestra: con más píxeles el histograma sale igual y tarda más. */
 const LADO_MUESTRA = 256;
 
 /**
- * Los píxeles de `fuente` reducida, con el color de la receta (o sin él). Se pinta en CPU y
- * no se lee el lienzo de WebGL: leerlo de vuelta para la GPU en cada fotograma.
+ * Los píxeles de `fuente` reducida, con las capas de la receta (o sin ellas). Se pinta en CPU
+ * y no se lee el lienzo de WebGL: leerlo de vuelta para la GPU en cada fotograma.
  */
-export function muestraDe(fuente: HTMLCanvasElement, r?: Receta): Uint8ClampedArray | null {
-  const k = Math.min(1, LADO_MUESTRA / Math.max(1, fuente.width, fuente.height));
-  const c = lienzo(Math.round(fuente.width * k), Math.round(fuente.height * k));
-  const ctx = c.getContext('2d', { willReadFrequently: true });
-  if (!ctx) return null;
-  ctx.drawImage(fuente, 0, 0, c.width, c.height);
-  const img = ctx.getImageData(0, 0, c.width, c.height);
-  if (r) aplicarColorCPU(img, r);
-  return img.data;
+export function muestraDe(fuente: HTMLCanvasElement, r?: Receta, lado = LADO_MUESTRA): Plano {
+  const mide = [fuente.width, fuente.height] as const;
+  const de =
+    'origen' in fuente ? (fuente as Fuente) : comoSale(fuente, { origen: mide, real: mide }, mide);
+  const pequenya = reducida(de, lado);
+  const img = pixelesDe(pequenya);
+  return r ? pintarCapas(img, aproximada(r), ...pequenya.origen) : img;
 }
 
-function lienzo(w: number, h: number): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = Math.max(1, w);
-  c.height = Math.max(1, h);
-  return c;
+/** La muestra de lo que enseña el lienzo, la pinte quien la pinte. */
+export const muestraPintada = async (
+  fuente: Fuente,
+  r: Receta,
+  lado = LADO_MUESTRA,
+): Promise<Plano> =>
+  conNucleo(fuente, r)
+    ? pintarEnNucleo(fuente, r, lado).catch(() => muestraDe(fuente, r, lado))
+    : muestraDe(fuente, r, lado);
+
+/** Una receta entera, sobre la foto de partida: para enseñarla en pequeño. */
+export async function deUnVistazo(cruda: Fuente, r: Receta): Promise<Plano> {
+  const letras = r.pasos.filter((p) => p.tipo === 'texto' && !p.oculto).map(cargarLetra);
+  const foto = await encuadrada(await retocada(cruda, r), r);
+  await Promise.all(letras);
+  return muestraPintada(foto, r, Infinity);
 }
 
-// ── WebGL2: el mismo cálculo, en la GPU ────────────────────────────────────
+// ── WebGL2: los cuatro deslizadores de siempre, en la GPU ───────────────────
 //
-// Una sola pasada con TODOS los pasos de color desplegados como uniformes. La
-// receta admite hasta 256 pasos pero los de color son cuatro tipos; se pasan
-// como una lista de (tipo, valor) y el shader los recorre en orden. Así un
-// arrastre de un deslizador es un `uniform` y un `draw`, no una recompilación.
+// Una sola pasada con los pasos desplegados como uniformes: una lista de (tipo, valor) que el
+// shader recorre en orden. Así un arrastre de un deslizador es un `uniform` y un `draw`, no
+// una recompilación.
 
 const VS = `#version 300 es
 in vec2 a;out vec2 v;void main(){v=vec2(a.x,1.0-a.y);gl_Position=vec4(a*2.0-1.0,0.0,1.0);}`;
@@ -212,15 +215,26 @@ void main(){
   o=vec4(clamp(c,0.0,1.0),tex.a);
 }`;
 
-const CODIGO: Record<string, number> = {
+const CODIGO: Partial<Record<Paso['tipo'], number>> = {
   exposicion: 0,
   contraste: 1,
   saturacion: 2,
   temperatura: 3,
 };
 
+/** ¿Puede pintarla el shader entera? */
+function enLaGPU(r: Receta): boolean {
+  const capas = capasDe(r);
+  return (
+    capas.length <= 32 &&
+    capas.every(
+      (p) => p.tipo in CODIGO && !p.mascara && !p.mezcla && p.params?.opacidad === undefined,
+    )
+  );
+}
+
 /** Motor de color en GPU. `null` si WebGL2 no está: entonces se usa la CPU. */
-export class MotorGL {
+class MotorGL {
   private gl: WebGL2RenderingContext;
   private prog: WebGLProgram;
   private tex: WebGLTexture;
@@ -288,7 +302,7 @@ export class MotorGL {
   /** Pinta la receta de color sobre la fuente cargada. Es lo que se llama por arrastre. */
   pintar(r: Receta, ancho: number, alto: number): void {
     const gl = this.gl;
-    const pasos = r.pasos.filter(esDeColor).slice(0, 32);
+    const pasos = capasDe(r);
     gl.canvas.width = ancho;
     gl.canvas.height = alto;
     gl.viewport(0, 0, ancho, alto);
@@ -296,7 +310,7 @@ export class MotorGL {
     gl.uniform1i(this.uN, pasos.length);
     gl.uniform1iv(
       this.uTipo,
-      new Int32Array(32).map((_, i) => CODIGO[pasos[i]?.tipo ?? ''] ?? 0),
+      new Int32Array(32).map((_, i) => (pasos[i] && CODIGO[pasos[i].tipo]) ?? 0),
     );
     gl.uniform1fv(
       this.uValor,
@@ -305,3 +319,111 @@ export class MotorGL {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 }
+
+/** Un lienzo y con qué se pinta en él. */
+export class Pintor {
+  private readonly gl: MotorGL | null;
+  private fuente: Fuente | null = null;
+  /** Lo que hay subido a la GPU: la fuente o lo que pintó la CPU. */
+  private subida: HTMLCanvasElement | null = null;
+  /** Lo que tardó la última pasada entera en CPU, en ms. */
+  private tardo = 0;
+  /** Y en el núcleo: la primera vez no se sabe, y arrastrando empieza en pequeño. */
+  private tardoNucleo = Infinity;
+  /** ¿Ha pintado ya algo el núcleo? Hasta entonces se ve lo que sepa esta página. */
+  private hayNucleo = false;
+  /** Cuenta lo pintado aquí: lo que el núcleo conteste a algo anterior ya no vale. */
+  private epoca = 0;
+  private readonly enCola = deUnaEnUna();
+
+  constructor(
+    private readonly donde: HTMLCanvasElement,
+    /** El núcleo no llega: lo que se ve no lleva ni grupos ni efectos. */
+    private readonly alFallar: () => void = () => undefined,
+    /** Ha cambiado lo que se ve. */
+    private readonly alPintar: () => void = () => undefined,
+  ) {
+    this.gl = MotorGL.crear(donde);
+  }
+
+  /** La foto con su geometría, sobre la que se pinta desde ahora. */
+  cargar(fuente: Fuente): void {
+    this.fuente = fuente;
+  }
+
+  /**
+   * Pinta la receta. `deprisa`, mientras se arrastra: si la última pasada entera se notó, se
+   * pinta una copia reducida. Devuelve si quedó a medias y falta la entera.
+   */
+  pintar(r: Receta, deprisa = false): boolean {
+    const f = this.fuente;
+    if (!f) return false;
+    // Una foto muy grande para esta página se pinta en el núcleo, que no la deja parada.
+    if (conNucleo(f, r) || (f.width * f.height > MUCHOS && !enLaGPU(r))) {
+      return this.conNucleo(f, r, deprisa);
+    }
+    this.epoca += 1;
+    return this.aqui(f, r, deprisa);
+  }
+
+  private conNucleo(f: Fuente, r: Receta, deprisa: boolean): boolean {
+    const reducir = deprisa && this.tardoNucleo > 60;
+    if (!this.hayNucleo) this.aqui(f, aproximada(r), deprisa);
+    const { epoca } = this;
+    this.enCola(async () => {
+      if (epoca !== this.epoca) return;
+      const t0 = performance.now();
+      try {
+        const hecha = await pintarEnNucleo(f, r, reducir ? LADO_DEPRISA : Infinity);
+        if (!reducir) this.tardoNucleo = performance.now() - t0;
+        this.hayNucleo = true;
+        if (epoca === this.epoca && f === this.fuente) this.ensenyar(enLienzo(hecha), f);
+      } catch {
+        if (epoca !== this.epoca) return;
+        this.hayNucleo = false;
+        this.aqui(f, aproximada(r), deprisa);
+        this.alFallar();
+      }
+    });
+    return reducir;
+  }
+
+  private aqui(f: Fuente, r: Receta, deprisa: boolean): boolean {
+    if (enLaGPU(r) && this.gl) {
+      this.subir(f);
+      this.gl.pintar(r, f.width, f.height);
+      this.alPintar();
+      return false;
+    }
+    // En el hilo de la página: con la foto entera (2048 px) y un paso que mire alrededor son
+    // unos 300 ms al soltar.
+    const reducir = deprisa && this.tardo > 40;
+    const t0 = performance.now();
+    const hecha = pintar(f, r, reducir ? LADO_DEPRISA : Infinity);
+    if (!reducir) this.tardo = performance.now() - t0;
+    this.ensenyar(hecha, f);
+    return reducir;
+  }
+
+  private ensenyar(hecha: HTMLCanvasElement, f: Fuente): void {
+    if (this.gl) {
+      this.subir(hecha);
+      this.gl.pintar(recetaVacia(), f.width, f.height);
+    } else {
+      this.donde.width = f.width;
+      this.donde.height = f.height;
+      this.donde.getContext('2d')?.drawImage(hecha, 0, 0, f.width, f.height);
+    }
+    this.alPintar();
+  }
+
+  private subir(c: HTMLCanvasElement): void {
+    if (this.subida === c) return;
+    this.gl?.cargar(c);
+    this.subida = c;
+  }
+}
+
+const LADO_DEPRISA = 720;
+/** Los píxeles que esta página pinta de una vez sin que se note demasiado: más que los de una copia. */
+const MUCHOS = 9_000_000;

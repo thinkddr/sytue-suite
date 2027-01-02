@@ -65,10 +65,14 @@ var AtajosDeDocus = []FilaAyuda{
 }
 
 // AtajosDelTexto son los del texto del folio que no son del registro porque no llevan
-// Ctrl: Mayús+F3 alterna las mayúsculas de lo elegido (`docus/escribir.go`).
+// Ctrl: Mayús+F3 alterna las mayúsculas de lo elegido (`docus/escribir.go`), y Tab, lo de
+// `docus/tecla_tab.go`.
 // `ATAJOS_DEL_TEXTO` de la web: en la hoja de Docus, tras los suyos.
 var AtajosDelTexto = []FilaAyuda{
 	{Keys: "Shift+F3", LabelKey: "shortcut.cycleCase"},
+	{Keys: "Tab", LabelKey: "shortcut.tab"},
+	{Keys: "Shift+Tab", LabelKey: "shortcut.shiftTab"},
+	{Keys: "Esc", LabelKey: "shortcut.leaveText"},
 }
 
 // AtajosDelFolio son los que en Fyne solo atiende el folio de Docus con el foco

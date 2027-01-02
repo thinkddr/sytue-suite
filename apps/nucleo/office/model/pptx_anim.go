@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"encoding/xml"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -58,7 +59,7 @@ func (t *tnIDs) next() string { t.n++; return strconv.Itoa(t.n) }
 
 // pptxTiming es el `p:timing` de una diapositiva; "" si no tiene animaciones ni medios.
 func pptxTiming(boxes []slideBox, spids []int) string {
-	steps := timedSteps(boxes, spids)
+	steps, conVoz := timedSteps(boxes, spids), efectosConVoz(boxes, spids)
 	var media, auto []int
 	for i, b := range boxes {
 		if b.Kind == "media" && spids[i] != 0 {
@@ -74,10 +75,12 @@ func pptxTiming(boxes []slideBox, spids []int) string {
 	ids := &tnIDs{n: 2} // 1 = raíz, 2 = secuencia principal
 	var seq strings.Builder
 	if len(auto) > 0 {
-		seq.WriteString(autoplayStep(ids, auto, spids))
+		seq.WriteString(autoplayStep(ids, auto, conVoz, boxes, spids))
 	}
-	for _, st := range steps {
-		seq.WriteString(clickStep(ids, st, boxes, spids))
+	if conVoz == nil {
+		for _, st := range steps {
+			seq.WriteString(clickStep(ids, st, boxes, spids))
+		}
 	}
 	var b strings.Builder
 	b.WriteString(`<p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst>`)
@@ -94,6 +97,23 @@ func pptxTiming(boxes []slideBox, spids []int) string {
 	return b.String()
 }
 
+// animExportable dice si el formato conoce el efecto.
+func animExportable(a slideAnim) bool {
+	return animFxOf[a.Type].class != "" || strings.HasPrefix(a.Type, "motion-")
+}
+
+// efectoDe es lo que el formato sabe de una animación, con la duración que lleva puesta.
+func efectoDe(a slideAnim) animFx {
+	fx, ok := animFxOf[a.Type]
+	if !ok { // trayectoria
+		fx = animFx{class: "path", dur: motionDurMS}
+	}
+	if fx.dur > 0 { // aparecer y desaparecer no duran nada
+		fx.dur = cmp.Or(duracionAnim(a), fx.dur)
+	}
+	return fx
+}
+
 // timedSteps son los pasos de animSteps sin lo que no sale: efectos de cajas que no se
 // exportaron y tipos que el formato no conoce.
 func timedSteps(boxes []slideBox, spids []int) [][][]animRef {
@@ -103,7 +123,7 @@ func timedSteps(boxes []slideBox, spids []int) [][][]animRef {
 		for _, g := range st {
 			var keep []animRef
 			for _, r := range g {
-				if spids[r.box] != 0 && (animFxOf[r.anim.Type].class != "" || strings.HasPrefix(r.anim.Type, "motion-")) {
+				if spids[r.box] != 0 && animExportable(r.anim) {
 					keep = append(keep, r)
 				}
 			}
@@ -128,7 +148,11 @@ func mediaNode(ids *tnIDs, b slideBox, spid int) string {
 	if b.Loop {
 		rep = ` repeatCount="indefinite"`
 	}
-	return `<p:` + tag + `><p:cMediaNode vol="80000"><p:cTn id="` + ids.next() + `"` + rep + ` fill="hold">` +
+	narra, oculta := "", ""
+	if b.narracion != nil { // PowerPoint la distingue de un audio cualquiera, y no enseña su altavoz
+		narra, oculta = ` isNarration="1"`, ` showWhenStopped="0"`
+	}
+	return `<p:` + tag + narra + `><p:cMediaNode vol="80000"` + oculta + `><p:cTn id="` + ids.next() + `"` + rep + ` fill="hold">` +
 		`<p:stCondLst><p:cond delay="indefinite"/></p:stCondLst></p:cTn>` + spTgt(spid) + `</p:cMediaNode></p:` + tag + `>`
 }
 
@@ -177,10 +201,9 @@ func clickStep(ids *tnIDs, st [][]animRef, boxes []slideBox, spids []int) string
 					node = "clickEffect"
 				}
 			}
-			k := boxes[r.box].Kind
-			x, dur := effectXML(ids, r.anim, spids[r.box], node, k == "media" || k == "chart" || tablaDeCaja(boxes[r.box]) != nil)
-			b.WriteString(x)
-			longest = max(longest, dur)
+			retardo := retardoAnim(r.anim)
+			b.WriteString(effectXML(ids, r.anim, &boxes[r.box], spids[r.box], node, retardo))
+			longest = max(longest, retardo+efectoDe(r.anim).dur)
 		}
 		b.WriteString(`</p:childTnLst></p:cTn></p:par>`)
 		delay += longest
@@ -190,8 +213,9 @@ func clickStep(ids *tnIDs, st [][]animRef, boxes []slideBox, spids []int) string
 }
 
 // autoplayStep es el primer paso de una diapositiva con medios que se reproducen solos:
-// empieza con la secuencia principal (cTn 2), sin clic.
-func autoplayStep(ids *tnIDs, auto, spids []int) string {
+// empieza con la secuencia principal (cTn 2), sin clic. Con él van las animaciones que se
+// enseñaron hablando.
+func autoplayStep(ids *tnIDs, auto []int, conVoz []efectoConVoz, boxes []slideBox, spids []int) string {
 	var b strings.Builder
 	b.WriteString(`<p:par><p:cTn id="` + ids.next() + `" fill="hold"><p:stCondLst><p:cond delay="indefinite"/>` +
 		`<p:cond evt="onBegin" delay="0"><p:tn val="2"/></p:cond></p:stCondLst><p:childTnLst>` +
@@ -202,25 +226,20 @@ func autoplayStep(ids *tnIDs, auto, spids []int) string {
 			node = "afterEffect"
 		}
 		b.WriteString(`<p:par><p:cTn id="` + ids.next() + `" presetID="1" presetClass="mediacall" presetSubtype="0" fill="hold" nodeType="` + node + `">` +
-			cond(0) + `<p:childTnLst><p:cmd type="call" cmd="playFrom(0.0)"><p:cBhvr><p:cTn id="` + ids.next() + `" dur="1" fill="hold"/>` +
+			cond(0) + `<p:childTnLst><p:cmd type="call" cmd="playFrom(0.0)"><p:cBhvr><p:cTn id="` + ids.next() + `" dur="` +
+			strconv.Itoa(max(1, boxes[i].narracion.duracion())) + `" fill="hold"/>` +
 			spTgt(spids[i]) + `</p:cBhvr></p:cmd></p:childTnLst></p:cTn></p:par>`)
+	}
+	for _, e := range conVoz {
+		b.WriteString(effectXML(ids, e.anim, &boxes[e.box], spids[e.box], "withEffect", e.en))
 	}
 	b.WriteString(`</p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>`)
 	return b.String()
 }
 
-// effectXML es el `p:par` de un efecto con sus comportamientos; devuelve también lo
-// que dura. `sinGrupo` es la forma que no lleva texto (un medio, un gráfico, una tabla).
-func effectXML(ids *tnIDs, a slideAnim, spid int, node string, sinGrupo bool) (string, int) {
-	tgt := spTgt(spid)
-	fx, ok := animFxOf[a.Type]
-	if !ok { // trayectoria
-		fx = animFx{class: "path", dur: motionDurMS}
-	}
-	if fx.dur > 0 { // aparecer y desaparecer no duran nada
-		fx.dur = cmp.Or(duracionAnim(a), fx.dur)
-	}
-	retardo := retardoAnim(a)
+// effectXML es el `p:par` de un efecto con sus comportamientos, que empieza a los `retardo` ms.
+func effectXML(ids *tnIDs, a slideAnim, box *slideBox, spid int, node string, retardo int) string {
+	tgt, fx := spTgt(spid), efectoDe(a)
 	set := func(val string, delay int) string {
 		return `<p:set><p:cBhvr><p:cTn id="` + ids.next() + `" dur="1" fill="hold">` + cond(delay) + `</p:cTn>` + tgt +
 			`<p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="` + val + `"/></p:to></p:set>`
@@ -271,12 +290,12 @@ func effectXML(ids *tnIDs, a slideAnim, spid int, node string, sinGrupo bool) (s
 			`<p:attrNameLst><p:attrName>ppt_x</p:attrName><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr></p:animMotion>`
 	}
 	grp := ` grpId="0"`
-	if sinGrupo {
+	if box.Kind == "media" || box.Kind == "chart" || tablaDeCaja(*box) != nil { // las que no llevan texto
 		grp = ""
 	}
 	return `<p:par><p:cTn id="` + ids.next() + `" presetID="` + strconv.Itoa(fx.preset) + `" presetClass="` + fx.class +
 		`" presetSubtype="` + strconv.Itoa(fx.subtype) + `" fill="hold"` + grp + ` nodeType="` + node + `">` + cond(retardo) +
-		`<p:childTnLst>` + beh + `</p:childTnLst></p:cTn></p:par>`, retardo + fx.dur
+		`<p:childTnLst>` + beh + `</p:childTnLst></p:cTn></p:par>`
 }
 
 // motionPath es la trayectoria en la notación del formato: fracciones del ancho y del
@@ -375,15 +394,18 @@ func (n *xnode) each(local string, fn func(*xnode)) {
 // automática. Lo que no es de una caja conocida (secuencias interactivas, efectos de
 // párrafo de formas que no se importaron) se ignora.
 func readTiming(t *xnode, spidBox map[string]int, boxes []slideBox) {
+	leerNarracion(t, spidBox, boxes)
 	order := 0
 	t.each("cTn", func(main *xnode) {
 		if main.attr("nodeType") != "mainSeq" {
 			return
 		}
 		steps := main.kids("childTnLst")
+		var conVoz []efectoConVoz
 		for i := range steps {
-			readTimingStep(steps[i].kid("cTn"), spidBox, boxes, &order)
+			conVoz = append(conVoz, readTimingStep(steps[i].kid("cTn"), spidBox, boxes, &order)...)
 		}
+		apuntarConVoz(conVoz, order, boxes)
 	})
 	t.each("cMediaNode", func(m *xnode) {
 		tgt, tn := m.first("spTgt"), m.kid("cTn")
@@ -396,12 +418,32 @@ func readTiming(t *xnode, spidBox map[string]int, boxes []slideBox) {
 	})
 }
 
+// apuntarConVoz deja con la narración los efectos que el fichero saca solos mientras suena, si son
+// todos los de la diapositiva: mezclados con otros que esperan al clic se quedan como están.
+func apuntarConVoz(efectos []efectoConVoz, todos int, boxes []slideBox) {
+	i := slices.IndexFunc(boxes, func(b slideBox) bool { return b.narracion != nil })
+	if i >= 0 && len(efectos) == todos {
+		boxes[i].narracion.efectos = efectos
+	}
+}
+
+// retardoDeNodo son los ms que espera un nodo desde que empieza el que lo contiene.
+func retardoDeNodo(tn *xnode) float64 {
+	out := 0.0
+	for _, c := range tn.kids("stCondLst") {
+		if v, err := strconv.ParseFloat(c.attr("delay"), 64); err == nil && v > 0 {
+			out = v
+		}
+	}
+	return out
+}
+
 // readTimingStep lee un paso (un clic) de la secuencia principal: sus grupos y, en
 // cada uno, sus efectos. Un paso que empieza con la diapositiva (`onBegin`) es el de
-// los medios que se reproducen solos.
-func readTimingStep(stepTn *xnode, spidBox map[string]int, boxes []slideBox, order *int) {
+// los medios que se reproducen solos, y devuelve los demás efectos que salen con ellos.
+func readTimingStep(stepTn *xnode, spidBox map[string]int, boxes []slideBox, order *int) (solos []efectoConVoz) {
 	if stepTn == nil {
-		return
+		return nil
 	}
 	auto := false
 	for _, c := range stepTn.kids("stCondLst") {
@@ -415,32 +457,44 @@ func readTimingStep(stepTn *xnode, spidBox map[string]int, boxes []slideBox, ord
 		}
 		efectos := grpTn.kids("childTnLst")
 		for ei := range efectos {
-			readTimingEffect(efectos[ei].kid("cTn"), gi, ei, auto, spidBox, boxes, order)
+			bi, ok := readTimingEffect(efectos[ei].kid("cTn"), gi, ei, auto, spidBox, boxes, order)
+			if ok && auto {
+				solos = append(solos, leidoConVoz(boxes, bi, retardoDeNodo(grpTn)+retardoDeNodo(efectos[ei].kid("cTn"))))
+			}
 		}
 	}
+	return solos
 }
 
-func readTimingEffect(e *xnode, gi, ei int, auto bool, spidBox map[string]int, boxes []slideBox, order *int) {
+// leidoConVoz es la última animación leída de la caja, que empieza a los `en` ms.
+func leidoConVoz(boxes []slideBox, bi int, en float64) efectoConVoz {
+	n := len(boxes[bi].Anims) - 1
+	a := boxes[bi].Anims[n]
+	return efectoConVoz{box: bi, n: n, anim: a, en: int(math.Round(min(en, maxNarracionMS))), dura: efectoDe(a).dur}
+}
+
+// readTimingEffect lee un efecto y dice de qué caja es; false si no es una animación suya.
+func readTimingEffect(e *xnode, gi, ei int, auto bool, spidBox map[string]int, boxes []slideBox, order *int) (int, bool) {
 	if e == nil {
-		return
+		return 0, false
 	}
 	tgt := e.first("spTgt")
 	if tgt == nil {
-		return
+		return 0, false
 	}
 	bi, ok := spidBox[tgt.attr("spid")]
 	if !ok {
-		return
+		return 0, false
 	}
 	if e.attr("presetClass") == "mediacall" {
 		if auto && boxes[bi].Kind == "media" {
 			boxes[bi].Autoplay = true
 		}
-		return
+		return 0, false
 	}
 	a, ok := animFrom(e)
 	if !ok {
-		return
+		return 0, false
 	}
 	a.Dur, a.Delay = tiemposDeEfecto(e, a.Type)
 	*order++
@@ -452,16 +506,13 @@ func readTimingEffect(e *xnode, gi, ei int, auto bool, spidBox map[string]int, b
 		a.Trigger = "after"
 	}
 	boxes[bi].Anims = append(boxes[bi].Anims, a)
+	return bi, true
 }
 
 // tiemposDeEfecto son la duración y el retardo propios de un efecto leído, en ms; 0 si son los
 // del efecto en el editor. La duración es la de su comportamiento más largo.
 func tiemposDeEfecto(e *xnode, tipo string) (dur, delay float64) {
-	for _, c := range e.kids("stCondLst") {
-		if v, err := strconv.ParseFloat(c.attr("delay"), 64); err == nil && v > 0 {
-			delay = math.Min(v, durMax)
-		}
-	}
+	delay = math.Min(retardoDeNodo(e), durMax)
 	serie := motionDurMS
 	if fx, ok := animFxOf[tipo]; ok {
 		serie = fx.dur

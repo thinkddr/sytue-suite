@@ -29,6 +29,7 @@ func exportarOdp(t *testing.T, modelo string) []byte {
 }
 
 func TestOdpExportaTodoLoDelModelo(t *testing.T) {
+	t.Parallel()
 	data := exportarOdp(t, modeloCompleto(t))
 	parts := zipParts(t, data) // también comprueba que todo el XML está bien formado
 	c, s := parts["content.xml"], parts["styles.xml"]
@@ -83,6 +84,7 @@ func TestOdpExportaTodoLoDelModelo(t *testing.T) {
 // TestOdpFormasListasYAnimaciones: todas las formas, las listas anidadas y cada efecto
 // del editor salen con su geometría, su sangría y su preset.
 func TestOdpFormasListasYAnimaciones(t *testing.T) {
+	t.Parallel()
 	formas := []string{"rect", "ellipse", "line", "arrow", "triangle", "diamond", "pentagon", "hexagon", "star", "cylinder", "callout"}
 	boxes := make([]slideBox, 0, len(formas)+2)
 	for i, f := range formas {
@@ -103,7 +105,7 @@ func TestOdpFormasListasYAnimaciones(t *testing.T) {
 	data := exportarOdp(t, jsonDe(t, m))
 	c := zipParts(t, data)["content.xml"]
 	for _, want := range []string{
-		"<draw:rect ", "<draw:ellipse ", "<draw:line ", `draw:type="right-arrow"`, `draw:type="isosceles-triangle"`,
+		"<draw:rect ", "<draw:ellipse ", "<draw:line draw:name=\"Línea ", "<draw:line draw:name=\"Flecha ", `draw:type="isosceles-triangle"`,
 		`draw:type="diamond"`, `draw:type="pentagon"`, `draw:type="hexagon"`, `draw:type="star5"`, `draw:type="non-primitive"`,
 		`draw:type="rectangular-callout"`,
 		`<text:list text:style-name="Lbullet"><text:list-item><text:p text:style-name="P1">uno</text:p></text:list-item>`,
@@ -148,6 +150,7 @@ func jsonDe(t *testing.T, m slidesModel) string {
 
 // TestOdpDiapositivaSencillaSinEstilo: una diapositiva sin nada especial no lleva estilo propio.
 func TestOdpDiapositivaSencillaSinEstilo(t *testing.T) {
+	t.Parallel()
 	data := exportarOdp(t, `{"slides":[{"id":"s1","boxes":[{"id":"a","x":10,"y":10,"w":50,"h":20,"kind":"text","html":"<p>Hola</p>"}]}]}`)
 	c := zipParts(t, data)["content.xml"]
 	mustContain(t, "content.xml", c, `<draw:page draw:name="Diapositiva 1" draw:master-page-name="Default">`)
@@ -160,6 +163,7 @@ func TestOdpDiapositivaSencillaSinEstilo(t *testing.T) {
 // con el .pptx: el tema, el patrón y sus campos, el fondo, la transición, las
 // animaciones, los conectores y los medios.
 func TestOdpIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	comprobarIdaYVuelta(t, reimportar(t, "fiel.odp", exportarOdp(t, modeloCompleto(t))))
 }
 
@@ -167,6 +171,7 @@ func TestOdpIdaYVuelta(t *testing.T) {
 // conserva al guardarlo de nuevo como .odp: transiciones, animaciones, el medio, los
 // conectores, los campos del patrón y el fondo del tema. Solo donde hay `soffice`.
 func TestOdpSeAbreEnLibreOffice(t *testing.T) {
+	t.Parallel()
 	soffice, err := exec.LookPath("soffice")
 	if err != nil {
 		t.Skip("sin soffice")

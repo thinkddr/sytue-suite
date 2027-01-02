@@ -15,12 +15,13 @@ package pdf
 
 import (
 	"fmt"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // maxPatronFecha acota un patrón: los de verdad caben en veinte letras.
@@ -420,7 +421,7 @@ func (f *fechaLeida) fecha() (time.Time, bool) {
 
 // reFechaISO es una fecha guardada como la escriben otras herramientas
 // («2026-12-31», «2026-12-31T14:30:00»): al enseñarla, se entiende también.
-var reFechaISO = regexp.MustCompile(`^\s*(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?`)
+var reFechaISO = expresion.Perezosa(`^\s*(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?`)
 
 // fechaGuardada lee el valor GUARDADO de un campo con fecha para enseñarlo: con
 // su patrón y, si no sale, como fecha ISO.

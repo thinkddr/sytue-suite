@@ -245,8 +245,6 @@ interface SytueIdClaims extends JWTPayload {
   org_logo?: string;
   /** Color por defecto de la organización; solo en el id_token y solo si no es el de la casa. */
   org_color?: string;
-  /** Forma por defecto de la organización; como `org_color`. */
-  org_forma?: string;
   /** Clase de la organización activa, su plan y su cuota: ver services/id/internal/oidc/token.go. */
   org_kind?: string;
   plan?: string;
@@ -286,9 +284,8 @@ export function userFromClaims(claims: JWTPayload): SytueUser {
     groups,
     tenant,
     orgLogo: c.org_logo,
-    // Son nombres (de color, de forma) y acaban en una cookie: solo letras, o nada.
+    // Es el nombre de un color y acaba en una cookie: solo letras, o nada.
     orgColor: nombreDeApariencia(c.org_color),
-    orgForma: nombreDeApariencia(c.org_forma),
     orgKind: c.org_kind === 'personal' ? 'personal' : c.org_kind === 'org' ? 'org' : undefined,
     plan: c.plan,
     storageBytes: typeof c.storage_bytes === 'number' ? c.storage_bytes : undefined,

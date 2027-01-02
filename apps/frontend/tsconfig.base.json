@@ -4,6 +4,11 @@
   "compilerOptions": {
     "types": ["bun", "node"],
     "target": "ES2022",
+    /* TypeScript 7.1 ya trae ES2026, pero esta base la comparte el código de cliente y Vite
+       no añade métodos que falten: ES2023 es lo que hay en Safari 16.4, el suelo de Vite
+       (`baseline-widely-available`) y de Tailwind v4. Ojo: los tipos de Bun declaran por su
+       cuenta `Uint8Array.fromBase64`, `toBase64`, `toHex` y `Error.isError`, así que en
+       cliente compilan y fallan al ejecutarse. Solo valen en lo que corre en Bun. */
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "Bundler",

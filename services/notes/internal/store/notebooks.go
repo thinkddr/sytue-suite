@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -212,6 +213,10 @@ func (s *Store) GetNotebookByPublicToken(ctx context.Context, token string) (dom
 
 // CreateNotebook inserta un cuaderno del que `sub` es dueño.
 func (s *Store) CreateNotebook(ctx context.Context, sub string, in domain.NotebookInput) (domain.Notebook, error) {
+	return s.createNotebookConFechas(ctx, sub, in, time.Time{}, time.Time{})
+}
+
+func (s *Store) createNotebookConFechas(ctx context.Context, sub string, in domain.NotebookInput, createdAt, updatedAt time.Time) (domain.Notebook, error) {
 	t := tenancy.MustFrom(ctx)
 	crypto := []byte(`{}`)
 	if in.Crypto != nil {
@@ -228,6 +233,12 @@ func (s *Store) CreateNotebook(ctx context.Context, sub string, in domain.Notebo
 			return domain.Notebook{}, err
 		}
 		token = tk
+	}
+	if updatedAt.IsZero() && !createdAt.IsZero() {
+		updatedAt = createdAt
+	}
+	if createdAt.IsZero() && !updatedAt.IsZero() {
+		createdAt = updatedAt
 	}
 	var nb domain.Notebook
 	err := s.inWriteTx(ctx, func(tx pgx.Tx) error {
@@ -248,13 +259,16 @@ func (s *Store) CreateNotebook(ctx context.Context, sub string, in domain.Notebo
 		}
 		row := tx.QueryRow(ctx, `
 			INSERT INTO notebooks (tenant, owner_sub, parent_id, title, emoji, color, layout,
-			                       visibility, indexable, encrypted, crypto, room_id, public_token, position)
+			                       visibility, indexable, encrypted, crypto, room_id, public_token, position,
+			                       created_at, updated_at)
 			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,
 			        COALESCE($14, (SELECT COALESCE(max(position),0)+1 FROM notebooks
-			                        WHERE tenant=$1 AND owner_sub=$2 AND deleted_at IS NULL)))
+			                        WHERE tenant=$1 AND owner_sub=$2 AND deleted_at IS NULL)),
+			        COALESCE($15, now()), COALESCE($16, now()))
 			RETURNING `+nbColsBase,
 			t.Slug, sub, in.ParentID, in.Title, in.Emoji, in.Color, in.Layout,
-			in.Visibility, *in.Indexable, in.Encrypted, crypto, in.RoomID, token, in.Position)
+			in.Visibility, *in.Indexable, in.Encrypted, crypto, in.RoomID, token, in.Position,
+			fechaOpcional(createdAt), fechaOpcional(updatedAt))
 		var e error
 		nb, e = scanNotebook(row, t.Slug, sub)
 		if checkViolation(e) {
@@ -263,6 +277,14 @@ func (s *Store) CreateNotebook(ctx context.Context, sub string, in domain.Notebo
 		return e
 	})
 	return nb, err
+}
+
+func fechaOpcional(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	u := t.UTC()
+	return &u
 }
 
 // UpdateNotebook actualiza un cuaderno que `sub` pueda escribir, sin administrar la

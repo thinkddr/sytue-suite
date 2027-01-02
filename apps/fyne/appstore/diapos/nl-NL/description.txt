@@ -1,16 +1,20 @@
 Vertel het verhaal; de dia houdt het tempo bij.
 
-• Presentatiethema's in de huisstijl van je organisatie.
-• Presentatorweergave met notities en de volgende dia.
-• Afbeeldingen, vormen, grafieken en SmartArt.
+• Eigen thema's, indelingen en diamodellen in de huisstijl van je organisatie.
+• Presentatorweergave met notities, laseraanwijzer, live pen en uitzenden via Cast.
+• 62 vormen, vectorvormen samenvoegen, effecten, grafieken, SmartArt en vergelijkingen.
 • Exporteren naar ODP, PPTX en PDF; PowerPoint-bestanden openen.
-• Thema's en paletten in lijn met de huisstijl van je organisatie.
-• Een canvas met vormen, afbeeldingen, grafieken, SmartArt en verbindingslijnen.
-• Presenteren op volledig scherm met presentatorweergave en notities.
-• Realtime samenwerken met aanwezigheid en opmerkingen.
-• Dia's met achtergronden, posters en indelingen.
-• Exporteren naar ODP, PPTX en PDF.
-• PowerPoint-bestanden openen vanuit Drive.
-• Automatisch opslaan met versies.
+• Eigen thema's en paletten in de huisstijl van je organisatie, aangepaste dia-indelingen, diamodel bewerken en contrastwaarschuwingen.
+• 62 Office-vormen met gele grepen, vormen samenvoegen en uit de hand tekenen, kleurverlopen, SmartArt, grafieken, verbindingslijnen en vergelijkingen.
+• Visuele effecten op vormen, afbeeldingen en tekst: buiten- en binnenschaduw, gloed, zachte randen, weerspiegeling, schuine kant, teksteffecten, bijsnijden/vervangen en helderheid/contrast/herkleuren.
+• Tabelgalerie met 24 stijlen, benoemde secties in de filmstrip, overzichtsweergave en dia's met secties en opmerkingen uit andere presentaties hergebruiken.
+• Ingesloten video en audio met bijsnijden in de app, meertalige WebVTT-ondertiteling en gesproken toelichting per dia.
+• Aangepaste diavoorstellingen, tijdsinstellingen oefenen, animaties en overgangen (vegen, bedekken, onthullen, splitsen, kader) met duur en vertraging.
+• Live presenteren via Sytue Cast, met geplande uitzending en synchronisatie van de actieve dia.
+• Realtime samenwerken met aanwezigheid, opmerkingen gekoppeld aan de dia, ongedaan maken/opnieuw voor de hele presentatie en direct bellen vanuit de presentatie.
+• Beveilig dia's, objecten of het diamodel tegen bewerkingen, met of zonder wachtwoord.
+• Toegankelijkheidscontrole voor dia's en diamodel, zoeken en vervangen in sprekersnotities en hand-outs of notitiepagina's afdrukken.
+• Exporteren naar ODP, PPTX en PDF; PowerPoint- en Impress-bestanden openen vanuit Drive.
+• Automatisch opslaan met volledige versiegeschiedenis.
 
 Versleuteld tijdens transport (TLS 1.3). De infrastructuur van Sytue staat in de EU. De locatie van externe diensten hangt af van hun aanbieder.

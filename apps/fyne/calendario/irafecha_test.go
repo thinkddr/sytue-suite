@@ -33,7 +33,7 @@ func TestLaGLlevaAUnaFecha(t *testing.T) {
 	if campo.Texto() != "21/09/2026" {
 		t.Errorf("el campo arranca en %q y no en el día que se ve", campo.Texto())
 	}
-	guardar(t, w.Canvas().Capture(), "ir-a-una-fecha")
+	capturarCanvas(t, w, "ir-a-una-fecha")
 	ir := buscarBoton(capa, "Ir")
 	if ir == nil {
 		t.Fatal("el diálogo no tiene el botón «Ir»")

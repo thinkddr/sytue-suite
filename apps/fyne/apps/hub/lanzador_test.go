@@ -10,7 +10,6 @@ import (
 	"image/color"
 	"image/png"
 	"os"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -20,7 +19,6 @@ import (
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/catalogos"
-	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -314,6 +312,14 @@ func guardar(t *testing.T, img image.Image, nombre string) {
 	}
 }
 
+func capturarCanvas(t *testing.T, w fyne.Window, nombre string) {
+	t.Helper()
+	if os.Getenv("SYTUE_CAPTURAS") == "" {
+		return
+	}
+	guardar(t, w.Canvas().Capture(), nombre)
+}
+
 // TestLaPortadaRespetaLoQueEligioLaOrganizacion: un producto dado a una aplicación de
 // terceros lo dice en su tesela y abre ESA aplicación —desde la tesela y desde su
 // acceso rápido, sin la ruta de Sytue—; y las aplicaciones conectadas salen en su propia
@@ -364,209 +370,12 @@ func TestLaPortadaRespetaLoQueEligioLaOrganizacion(t *testing.T) {
 	}
 }
 
-// enMarco pone la forma Marco para un test: los guardianes de este paquete corren en
-// Carril, que es con la que se midieron.
-func enMarco(t *testing.T) {
-	t.Helper()
-	tema.ElegirForma("marco")
-	t.Cleanup(tema.FormaDeLosGuardianes)
-}
-
-// hojaA es lo que mide la portada en Marco con esa ventana: la hoja se separa 10 del
-// borde por los dos lados, salvo por debajo de 768, donde va a sangre.
-func hojaA(ventana float32) float32 {
-	if ventana < ui.Estrecho {
-		return ventana
-	}
-	return ventana - 2*tema.Forma("sheet-gap")
-}
-
-// finDelCuerpo es dónde acaba lo último que hay colocado en la portada de Marco.
-func finDelCuerpo(r *lanzadorRenderer) float32 {
-	fin := func(o fyne.CanvasObject) float32 { return o.Position().Y + o.Size().Height }
-	ultima := fin(r.teselas[len(r.teselas)-1])
-	if !r.l.dosColumnas() {
-		ultima += MargenSeccion
-	}
-	return max(ultima, fin(r.hoy), fin(r.recientes))
-}
-
-// TestLaPortadaDeMarcoEsBienvenidaYTablero: en la forma Marco el Hub es otra portada (las
-// variantes `marco:` de `Launcher.tsx`). Saluda por la hora en vez de decir «Tus
-// aplicaciones»; desde 1024 va en dos columnas, 1,9 a 1 con 16 entre ellas —784 y 412 a
-// 1280, medido por la web—; las apps son teselas compactas de 62 en tres columnas a 10;
-// «Hoy» y «Reciente» van apiladas a la derecha, a 10, y «Reciente» enseña tres; y los
-// accesos rápidos pierden su tarjeta y son las píldoras de bajo el saludo. Por debajo de
-// 1024, una columna, con las teselas que quepan de 160.
-//
-// VISTO EN ROJO sin la rama de Marco en `Layout`: las teselas salen en cinco columnas de
-// 126 de alto y «Hoy» debajo de ellas. Y con `MargenYMarco` en 32: el cuerpo arranca 12
-// más abajo.
-func TestLaPortadaDeMarcoEsBienvenidaYTablero(t *testing.T) {
-	web := webref.Read(t, "apps/frontend/apps/portal/src/components/Launcher.tsx")
-	// La tesela vive aparte desde que la desactivada dice por qué (D-PORT-05).
-	tesela := webref.Read(t, "apps/frontend/apps/portal/src/components/TeselaProducto.tsx")
-	reciente := webref.Read(t, "apps/frontend/apps/portal/src/lib/reciente.ts")
-	hoja := webref.Read(t, "apps/frontend/packages/config/src/theme.css")
-	// Las dos tarjetas viven aparte desde las veinte funciones del portal (2026-12-22).
-	tarjetaHoy := webref.Read(t, "apps/frontend/apps/portal/src/components/Hoy.tsx")
-	tarjetaRec := webref.Read(t, "apps/frontend/apps/portal/src/components/Reciente.tsx")
-	for _, c := range []struct{ fuente, trozo, porque string }{
-		{hoja, `@custom-variant marco (:root:not([data-forma='carril']) &);`, "la variante `marco:`"},
-		{hoja, `@custom-variant carril ([data-forma='carril'] &);`, "la variante `carril:`"},
-		{web, `hora >= 5 && hora < 12 ? 'morning' : hora >= 12 && hora < 20 ? 'afternoon' : 'evening';`, "los tramos del saludo"},
-		{web, `<div class="marco:py-5 mx-auto w-full max-w-[var(--container-content,1280px)] px-6 py-8">`, "el margen de la página"},
-		{web, `<header class="marco:lg:mb-3 mb-8">`, "el margen de la cabecera, 12 solo en dos columnas"},
-		{web, `<span class="carril:hidden">{saludo}</span>`, "el saludo, solo en Marco"},
-		{web, `<span class="marco:hidden">{t('launcher.heading')}</span>`, "«Tus aplicaciones», solo en Carril"},
-		{web, `marco:lg:grid-cols-[minmax(0,1.9fr)_minmax(260px,1fr)] marco:lg:items-start marco:lg:gap-4`, "las dos columnas del cuerpo y lo que las separa"},
-		{web, `class="marco:lg:last:mb-0 mb-8"`, "la última sección, sin margen en dos columnas"},
-		{web, `marco:grid-cols-[repeat(auto-fill,minmax(160px,1fr))] marco:gap-2.5 marco:lg:grid-cols-3`, "la rejilla de apps"},
-		{tesela, `rounded-card flex h-full flex-col items-start gap-3 border p-4 transition-colors`, "la tesela, con el radio de tarjeta"},
-		{tesela, `'marco:flex-row marco:items-center marco:px-3 marco:py-2.5 marco:[&>span:first-child]:scale-105',`, "la tesela compacta"},
-		{tesela, `const DESCRIPCION = 'text-text-muted marco:sm:line-clamp-1 line-clamp-2 text-sm leading-snug';`, "la descripción, a una línea desde `sm` y hasta dos en el teléfono"},
-		{web, `'marco:gap-2.5 marco:lg:grid-cols-1 grid items-start gap-6 lg:grid-cols-3',`, "«Hoy» y «Reciente», apiladas a 10"},
-		{tarjetaHoy, `'grid grid-cols-subgrid items-baseline gap-x-3 px-4 py-2 focus-visible:outline-none',`, "el evento, a 8 en las dos formas"},
-		{tarjetaHoy, `marco:py-2 flex items-center gap-3 border-t px-4 py-2.5 text-sm`, "el pie de correo, a 8"},
-		{tarjetaRec, `...recientesVisibles(v.resto.slice(0, CABEN), forma).map(`, "«Reciente» pinta solo las que tocan"},
-		{reciente, `export const RECIENTES_EN_MARCO = 3;`, "«Reciente» enseña tres"},
-		{reciente, `return forma === 'marco' ? recientes.slice(0, RECIENTES_EN_MARCO) : recientes;`, "y las demás no se pintan"},
-		{tarjetaRec, `marco:py-2 flex min-w-0 flex-1 items-start gap-3 py-3 pr-2 pl-4 transition-colors`, "la fila de «Reciente», a 8"},
-		{web, `<section aria-label={t('launcher.quickActions')} class="marco:hidden min-w-0">`, "los accesos, sin tarjeta en Marco"},
-	} {
-		if !strings.Contains(c.fuente, c.trozo) {
-			t.Errorf("la web ya no dice %q (%s): la portada de Marco de aquí ha dejado de ser la suya", c.trozo, c.porque)
-		}
-	}
-	for hora, quiero := range map[int]string{0: "evening", 4: "evening", 5: "morning", 11: "morning", 12: "afternoon", 19: "afternoon", 20: "evening", 23: "evening"} {
-		if got := MomentoDelDia(hora); got != quiero {
-			t.Errorf("a las %d el saludo es %q y la web dice %q", hora, got, quiero)
-		}
-	}
-
-	enMarco(t)
-	l := lanzadorDePrueba(t) // a las 12:00
-	tarde := l.T.T("launcher.greeting.afternoon", nil)
-	if got := l.titulo(); got != tarde || tarde == "launcher.greeting.afternoon" {
-		t.Errorf("sin nombre el título es %q; es el saludo solo (%q)", got, tarde)
-	}
-	l.Nombre = "Ana"
-	_, r := pinta(t, l, hojaA(1280))
-	if got := r.cabecera.rotulo; got != tarde+", Ana" {
-		t.Errorf("el título es %q y a las 12 es %q", got, tarde+", Ana")
-	}
-	if len(r.accesos) != 0 || r.tAccesos != nil {
-		t.Error("en Marco los accesos rápidos no llevan tarjeta")
-	}
-
-	// Dos columnas: 1196 de la caja de 1212 menos los 16, a 1,9 y 1.
-	x, ancho := CajaContenido(hojaA(1280))
-	principal, lado := columnasMarco(ancho)
-	if x != 24 || ancho != 1212 || principal < 783 || principal > 784 || lado < 412 || lado > 413 {
-		t.Fatalf("la caja está en %v y mide %v, con columnas de %v y %v; la web mide 24, 1212, 784 y 412", x, ancho, principal, lado)
-	}
-	a, b, c, d := r.teselas[0], r.teselas[1], r.teselas[2], r.teselas[3]
-	if a.Size().Height != 62 || a.Position().X != x || b.Position().Y != a.Position().Y || c.Position().Y != a.Position().Y || d.Position().Y == a.Position().Y {
-		t.Errorf("las teselas miden %v de alto y la cuarta está en %v; son de 62 y van de tres en tres", a.Size().Height, d.Position())
-	}
-	if hueco := b.Position().X - a.Position().X - a.Size().Width; !cerca(hueco, 10) {
-		t.Errorf("entre teselas hay %v y son 10", hueco)
-	}
-	if salto := d.Position().Y - a.Position().Y - a.Size().Height; !cerca(salto, 10) {
-		t.Errorf("entre filas de teselas hay %v y son 10", salto)
-	}
-	if fin := c.Position().X + c.Size().Width; fin > x+principal+0.01 || fin < x+principal-1 {
-		t.Errorf("la tercera tesela acaba en %v y la columna en %v", fin, x+principal)
-	}
-	hoy, rec := r.hoy, r.recientes
-	if !cerca(hoy.Position().X, x+principal+16) || !cerca(hoy.Size().Width, lado) || rec.Position().X != hoy.Position().X || !cerca(rec.Size().Width, lado) {
-		t.Errorf("«Hoy» está en %v con %v de ancho y «Reciente» en %v con %v; van a la derecha, en la columna de %v", hoy.Position(), hoy.Size().Width, rec.Position(), rec.Size().Width, lado)
-	}
-	// La página empieza a 20 (`marco:py-5`); bajo el saludo, a 8, los relojes; a 16, las
-	// píldoras de 32; y a 12 (`marco:lg:mb-3`) el cuerpo, con las dos columnas arrancando a la
-	// vez.
-	tira := 20 + r.cabecera.alto(ancho) + 8 + r.altoRelojes + 16
-	cuerpo := tira + 32 + 12
-	if got := r.tiraPildoras.Position(); !cerca(got.X, x) || !cerca(got.Y, tira) {
-		t.Errorf("las píldoras están en %v y van en (%v, %v)", got, x, tira)
-	}
-	if !cerca(hoy.Position().Y, cuerpo) || !cerca(a.Position().Y, cuerpo+r.altoRotuloApps(ancho)+MargenRotulo) {
-		t.Errorf("«Hoy» empieza en %v y las teselas en %v; el cuerpo arranca en %v, y las teselas bajo su rótulo", hoy.Position().Y, a.Position().Y, cuerpo)
-	}
-	if hueco := rec.Position().Y - hoy.Position().Y - hoy.Size().Height; !cerca(hueco, 10) {
-		t.Errorf("entre «Hoy» y «Reciente» hay %v y son 10", hueco)
-	}
-	// «Reciente» enseña tres de las seis, a 8 por arriba y por abajo; el evento y el pie
-	// de correo van a 8 (el evento iba a 4 mientras el cuerpo de la tarjeta llevaba relleno).
-	if len(r.filas) != 3 || !cerca(MedidaReciente(true), 16+tema.TextoRaiz.Linea+tema.TextoSM.Linea) {
-		t.Errorf("«Reciente» enseña %d filas de %v; son tres, con 8 de margen", len(r.filas), MedidaReciente(true))
-	}
-	if !cerca(MedidaEvento(), 16+tema.TextoSM.Linea) || !cerca(MedidaCorreo(), tema.Borde+16+max(iconos.MarcaXS, tema.TextoSM.Linea)) {
-		t.Errorf("el evento mide %v y el pie de correo %v; van a 8 de margen", MedidaEvento(), MedidaCorreo())
-	}
-	if got, quiero := finDelCuerpo(r)+r.altoPie(), r.alto(hojaA(1280)); !cerca(got, quiero) {
-		t.Errorf("la portada acaba en %v y declara %v", got, quiero)
-	}
-
-	// La tesela compacta: la marca a la izquierda, al 105 %, y los dos textos a su derecha.
-	tr := test.WidgetRenderer(a).(*teselaRenderer)
-	marca, nombre, desc := tr.marca.Objeto(), tr.nombre, tr.desc[0]
-	if marca.Size() != fyne.NewSize(42, 42) || !cerca(marca.Position().X, 1+12-1) || !cerca(marca.Position().Y, (62-42)/2) {
-		t.Errorf("la marca mide %v y está en %v; son 42, a 12 del borde y centrada en los 62", marca.Size(), marca.Position())
-	}
-	if nombre.Position().X < 1+12+40+12-0.01 || desc.Position().X != nombre.Position().X || desc.Position().Y <= nombre.Position().Y || tr.desc[1].Visible() {
-		t.Errorf("el nombre está en %v y la descripción en %v; van a 12 de la marca, una sobre otra y a una línea", nombre.Position(), desc.Position())
-	}
-
-	// Por debajo de 1024, una columna: las apps y, a su `mb-8`, «Hoy» y «Reciente».
-	estrecha := lanzadorDePrueba(t)
-	_, re := pinta(t, estrecha, hojaA(1000))
-	xe, anchoE := CajaContenido(hojaA(1000))
-	ultima := re.teselas[len(re.teselas)-1]
-	if re.hoy.Position().X != xe || !cerca(re.hoy.Size().Width, anchoE) || !cerca(re.hoy.Position().Y, ultima.Position().Y+62+32) {
-		t.Errorf("a 1000 «Hoy» está en %v con %v de ancho; va a 32 bajo las apps (%v), a todo el ancho (%v)", re.hoy.Position(), re.hoy.Size().Width, ultima.Position().Y+62, anchoE)
-	}
-	if cols := re.rejillaApps(hojaA(1000)).Columnas(anchoE); cols != 5 {
-		t.Errorf("a 1000 caben %d columnas de 160 y son 5", cols)
-	}
-	if got, quiero := finDelCuerpo(re)+re.altoPie(), re.alto(hojaA(1000)); !cerca(got, quiero) {
-		t.Errorf("a 1000 la portada acaba en %v y declara %v", got, quiero)
-	}
-	for ventana, quiero := range map[float32]int{390: 2, 360: 1} {
-		movil := lanzadorDePrueba(t)
-		movil.Nombre = "Maximiliano Alejandro"
-		_, rm := pinta(t, movil, hojaA(ventana))
-		_, an := CajaContenido(hojaA(ventana))
-		if cols := rm.rejillaApps(hojaA(ventana)).Columnas(an); cols != quiero {
-			t.Errorf("a %v las apps van en %d columnas y la web las pone en %d", ventana, cols, quiero)
-		}
-		// El saludo no cabe en una línea y se parte, como el `<h1>` de la web.
-		if n := len(rm.cabecera.titulo); n < 2 {
-			t.Errorf("a %v el saludo con un nombre largo ocupa %d líneas y no cabe en una", ventana, n)
-		}
-		for _, linea := range rm.cabecera.titulo {
-			if w := ui.Medir(linea.Text, ui.EscalonTitulo(1), ui.PesoTitulo(1)).Width; w > an {
-				t.Errorf("a %v la línea %q del saludo mide %v y la página %v", ventana, linea.Text, w, an)
-			}
-		}
-		// Y las píldoras bajan de línea (`flex-wrap`), a 8, sin salirse.
-		if rm.altoPildoras < 2*32+8 {
-			t.Errorf("a %v las píldoras ocupan %v de alto: no han bajado de línea", ventana, rm.altoPildoras)
-		}
-		for _, p := range rm.pildoras {
-			if fin := p.Position().X + p.Size().Width; fin > an+0.01 {
-				t.Errorf("a %v una píldora acaba en %v y la página mide %v", ventana, fin, an)
-			}
-		}
-	}
-}
-
 // TestTodoElDiaCabeEnUnaLinea: la hora de un evento es una COLUMNA de la lista
 // (`grid-cols-[max-content_minmax(0,1fr)]` y `subgrid` en cada fila), tan ancha como su
 // rótulo más largo, y no se parte (`whitespace-nowrap`). «Todo el día» va en una línea,
 // la fila mide lo que las demás y los resúmenes empiezan todos en la misma x. Con un
-// evento de día entero, cinco con hora y el pie de correo, «Hoy» mide los 297,6 de la
-// web a 1280 en Marco, más la franja de hoy, mañana y la semana. La cuenta de auditoría no tiene eventos, así que esto solo se ve
+// evento de día entero, cinco con hora y el pie de correo, «Hoy» mide 300, más la franja
+// de hoy, mañana y la semana. La cuenta de auditoría no tiene eventos, así que esto solo se ve
 // aquí.
 //
 // Hasta el 2026-11-29 la columna eran `w-12` fijos sin `whitespace-nowrap`: «día»
@@ -606,9 +415,8 @@ func TestTodoElDiaCabeEnUnaLinea(t *testing.T) {
 		return l
 	}
 
-	enMarco(t)
-	img, r := pinta(t, conEventos(), hojaA(1280))
-	guardar(t, img, "hoy-todo-el-dia-marco-1280")
+	img, r := pinta(t, conEventos(), ventana)
+	guardar(t, img, "hoy-todo-el-dia-1280")
 	entero, conHora := r.filasHoy[0].(*FilaEvento), r.filasHoy[1].(*FilaEvento)
 	er := test.WidgetRenderer(entero).(*eventoRenderer)
 	if er.hora.Text != "Todo el día" {
@@ -626,10 +434,8 @@ func TestTodoElDiaCabeEnUnaLinea(t *testing.T) {
 	if got := entero.Size().Height; !cerca(got, 34) || !cerca(conHora.Size().Height, 34) {
 		t.Errorf("la fila de día entero mide %v y la de una hora %v; en la web son 34 las dos", got, conHora.Size().Height)
 	}
-	// 297,6 en la web hasta el ADR 0092; el título de la tarjeta ya no va un 10 % más
-	// grande en Marco (`--sytue-title-scale` es 1) y su línea mide 1,6 menos.
-	if got := r.hoy.Size().Height - r.altoAlcance(); got < 295.7 || got > 296.3 {
-		t.Errorf("«Hoy» mide %v con un evento de día entero, cinco con hora y el correo; son 296", got)
+	if got := r.hoy.Size().Height - r.altoAlcance(); got < 299.7 || got > 300.3 {
+		t.Errorf("«Hoy» mide %v con un evento de día entero, cinco con hora y el correo; son 300", got)
 	}
 	// Las filas van a sangre: empiezan tras el borde de la tarjeta y llegan al otro.
 	if x, w := entero.Position().X-r.hoy.Position().X, entero.Size().Width; !cerca(x, tema.Borde) || !cerca(w, r.hoy.Size().Width-2*tema.Borde) {
@@ -639,18 +445,12 @@ func TestTodoElDiaCabeEnUnaLinea(t *testing.T) {
 	// En el teléfono, lo mismo: la columna no depende del ancho de la tarjeta.
 	movil := conEventos()
 	movil.Agenda.Parcial, movil.Agenda.Total = true, 9
-	img, rm := pinta(t, movil, hojaA(390))
-	guardar(t, img, "hoy-todo-el-dia-marco-390")
+	img, rm := pinta(t, movil, 390)
+	guardar(t, img, "hoy-todo-el-dia-390")
 	if got := rm.filasHoy[0].(*FilaEvento).AnchoHora; !cerca(got, columna) {
 		t.Errorf("a 390 la columna de la hora mide %v y es %v", got, columna)
 	}
 
-	// Es de la fila y no de la forma: en Carril mide lo mismo.
-	tema.FormaDeLosGuardianes()
-	_, rc := pinta(t, conEventos(), ventana)
-	if got := rc.filasHoy[0].(*FilaEvento).Size().Height; !cerca(got, 34) {
-		t.Errorf("en Carril la fila de día entero mide %v y son 34", got)
-	}
 	// Suelta, sin lista que le dé la columna, usa la de su rótulo, con el suelo de `min-w-12`.
 	if got := (&FilaEvento{Hora: "9:30"}).anchoHora(); !cerca(got, AnchoHora) {
 		t.Errorf("la columna de «9:30» sola mide %v y es el suelo de %v", got, AnchoHora)
@@ -658,8 +458,8 @@ func TestTodoElDiaCabeEnUnaLinea(t *testing.T) {
 }
 
 // TestElAvisoDeAgendaIncompletaSeLeeEntero: el aviso de que algún calendario no contestó
-// va ENTERO (`border-b px-4 py-2 text-xs`, sin `truncate`): en la tarjeta de 394 de
-// Carril a 1280 son dos líneas y 49 de alto —medido en la web—, y a sangre, con su
+// va ENTERO (`border-b px-4 py-2 text-xs`, sin `truncate`): en la tarjeta de 394
+// a 1280 son dos líneas y 49 de alto —medido en la web—, y a sangre, con su
 // filete de borde a borde.
 //
 // VISTO EN ROJO con el aviso en una línea recortada: mide 33 y acaba en «…».
@@ -678,7 +478,7 @@ func TestElAvisoDeAgendaIncompletaSeLeeEntero(t *testing.T) {
 		{ID: "1", Resumen: "Reunión de equipo", Inicio: time.Date(2026, 9, 21, 9, 30, 0, 0, time.UTC)},
 	}}
 	img, r := pinta(t, l, ventana)
-	guardar(t, img, "hoy-aviso-parcial-carril-1280")
+	guardar(t, img, "hoy-aviso-parcial-1280")
 	if r.avisoHoy == nil {
 		t.Fatal("un calendario caído no pinta el aviso")
 	}
@@ -702,235 +502,61 @@ func TestElAvisoDeAgendaIncompletaSeLeeEntero(t *testing.T) {
 	}
 }
 
-// TestLasAccionesDelDiaSonPildorasConMas: en Marco los accesos rápidos son cuatro
-// píldoras —la primera, la principal, con su icono— y un «Más» que despliega las otras
-// seis. «Buscar» no está: lo lleva la barra. Con el teclado, Intro abre y enfoca la
-// primera opción, las flechas recorren y Escape cierra y devuelve el foco a «Más».
-//
-// VISTO EN ROJO quitando `AlInicio` (el menú se alinea por la derecha) y dándole a
-// `Mostrar` otro disparador (Escape deja el foco en el aire).
-func TestLasAccionesDelDiaSonPildorasConMas(t *testing.T) {
-	web := webref.Read(t, "apps/frontend/apps/portal/src/components/Launcher.tsx")
-	for _, trozo := range []string{
-		`const ACCIONES_DEL_DIA = ['quick.compose', 'quick.newDoc', 'quick.upload', 'quick.newEvent'];`,
-		"const ACCIONES_EN_MAS = [\n  '" + strings.Join(AccionesEnMas, "',\n  '") + "',\n];",
-		`'rounded-control border-border bg-surface text-text hover:bg-bg-subtle hover:border-border-strong active:bg-border sytue-focus-ring inline-flex h-8 items-center gap-1.5 border px-3 text-sm font-semibold shadow-[var(--shadow-xs)] transition-colors pointer-coarse:min-h-[max(44px,2.75rem)]',`,
-		`'justify-center whitespace-nowrap max-sm:grow max-sm:basis-2/5',`,
-		`class="grow max-sm:basis-2/5 sm:grow-0"`,
-		`class="carril:hidden mt-4 flex flex-wrap gap-2"`,
-		"href={qa.href}\n                size=\"sm\"\n                leadingIcon={qa.icon()}\n                class=\"max-sm:w-full\"",
-		`label={t('launcher.more')}`,
-		`align="start"`,
-		`<Icon name="chevronDown" size={14} />`,
-		`<MenuItem key={qa.clave} href={qa.href} icon={qa.icon()} onClick={cerrar}>`,
-	} {
-		if !strings.Contains(web, trozo) {
-			t.Errorf("la web ya no dice %q: las píldoras de aquí han dejado de ser las suyas", trozo)
-		}
-	}
-
-	enMarco(t)
-	l := lanzadorDePrueba(t)
-	var abiertos []string
-	l.AlAbrir = func(p Producto, ruta string) { abiertos = append(abiertos, p.Marca.Clave()+ruta) }
-	var idos []Destino
-	l.AlIr = func(d Destino) { idos = append(idos, d) }
-	_, r := pinta(t, l, hojaA(1280))
-	tr := l.T.T
-
-	if len(r.pildoras) != 5 {
-		t.Fatalf("hay %d píldoras y son cuatro y «Más»", len(r.pildoras))
-	}
-	principal, es := r.pildoras[0].(*ui.Boton)
-	if !es || principal.Texto != tr("quick.compose", nil) || principal.Variante != ui.Primario || principal.Talla != ui.TallaSM || principal.Glifo == nil {
-		t.Errorf("la primera píldora es %#v; es el botón principal de talla `sm` con su icono", r.pildoras[0])
-	}
-	var x float32
-	for i, o := range r.pildoras {
-		if o.Size().Height != 32 || !cerca(o.Position().X, x) || o.Position().Y != 0 {
-			t.Errorf("la píldora %d mide %v y está en %v; son de 32, en una línea y a 8 (%v)", i, o.Size(), o.Position(), x)
-		}
-		x += o.Size().Width + 8
-		if i == 0 {
-			continue
-		}
-		p, es := o.(*PildoraDia)
-		quiero := slices.Concat(AccionesDelDia, []string{"launcher.more"})[i]
-		if !es || p.Rotulo != tr(quiero, nil) || p.Galon != (i == 4) || p.tieneGlifo() != (i != 4) {
-			t.Errorf("la píldora %d es %#v; es %q, solo «Más» lleva galón y las demás icono", i, o, tr(quiero, nil))
-		}
-	}
-	// 12 de margen (`px-3`) y el borde a cada lado del rótulo; «Más» añade el galón a 6 (`gap-1.5`).
-	mas := r.pildoras[4].(*PildoraDia)
-	if got, quiero := mas.MinSize().Width, 2+24+ui.Medir(mas.Rotulo, tema.TextoSM, ui.SemiNegrita).Width+6+14; !cerca(got, quiero) {
-		t.Errorf("«Más» mide %v de ancho y son %v", got, quiero)
-	}
-	sec := r.pildoras[1].(*PildoraDia)
-	if got, quiero := sec.MinSize().Width, 2+24+LadoGlifo+6+ui.Medir(sec.Rotulo, tema.TextoSM, ui.SemiNegrita).Width; !cerca(got, quiero) {
-		t.Errorf("la píldora secundaria mide %v de ancho y son %v", got, quiero)
-	}
-	if sec.fondoToken() != "surface" {
-		t.Errorf("en reposo el fondo es %q y quiero surface", sec.fondoToken())
-	}
-	sec.MouseIn(nil)
-	if sec.fondoToken() != "bg-subtle" {
-		t.Errorf("con el puntero encima el fondo es %q y quiero bg-subtle", sec.fondoToken())
-	}
-	sec.MouseDown(nil)
-	if sec.fondoToken() != "border" {
-		t.Errorf("pulsada el fondo es %q y quiero border", sec.fondoToken())
-	}
-	sec.MouseUp(nil)
-	sec.MouseOut()
-
-	test.Tap(r.pildoras[1].(*PildoraDia))
-	if len(abiertos) != 1 || abiertos[0] != "docs" {
-		t.Errorf("«Nuevo documento» ha abierto %v; abre Docs", abiertos)
-	}
-
-	// El menú, con el teclado.
-	c := fyne.CurrentApp().Driver().CanvasForObject(mas)
-	c.Focus(mas)
-	mas.TypedKey(&fyne.KeyEvent{Name: fyne.KeyReturn})
-	for i, clave := range slices.Concat(AccionesEnMas, AccionesEnMas[:1]) { // las flechas circulan
-		e, es := c.Focused().(*ui.ElementoMenu)
-		if !es || e.Texto != tr(clave, nil) || e.Glifo == nil {
-			t.Fatalf("tras %d flechas el foco está en %#v; quiero la opción %q, con su icono", i, c.Focused(), tr(clave, nil))
-		}
-		e.TypedKey(&fyne.KeyEvent{Name: fyne.KeyDown})
-	}
-	// Cuelga de «Más», alineado con su borde izquierdo (`align="start"`).
-	abs := fyne.CurrentApp().Driver().AbsolutePositionForObject
-	if got, quiero := abs(r.menu), abs(mas).AddXY(0, 32+ui.SeparacionMenu); !cerca(got.X, quiero.X) || !cerca(got.Y, quiero.Y) {
-		t.Errorf("el menú se despliega en %v y cuelga de «Más» por la izquierda, en %v", got, quiero)
-	}
-	c.Focused().TypedKey(&fyne.KeyEvent{Name: fyne.KeyEscape})
-	if n := len(c.Overlays().List()); n != 0 || c.Focused() != fyne.Focusable(mas) {
-		t.Errorf("tras Escape quedan %d capas y el foco está en %T; cierra y vuelve a «Más»", n, c.Focused())
-	}
-
-	// Y con el ratón: «Dispositivos» lleva a su pantalla.
-	test.Tap(mas)
-	for range slices.Index(AccionesEnMas, "quick.devices") {
-		c.Focused().TypedKey(&fyne.KeyEvent{Name: fyne.KeyDown})
-	}
-	c.Focused().TypedKey(&fyne.KeyEvent{Name: fyne.KeyReturn})
-	if len(idos) != 1 || idos[0] != ADispositivos || len(c.Overlays().List()) != 0 {
-		t.Errorf("«Dispositivos» ha ido a %v con %d capas abiertas; va a su pantalla y recoge el menú", idos, len(c.Overlays().List()))
-	}
-}
-
-// TestConPocasAppsRecienteBajaASuColumna: con seis apps o menos —dos filas de tres— y en
-// dos columnas, «Reciente» pasa a la columna de las apps, a todo su ancho y 16 bajo la
-// rejilla, y a la derecha queda solo «Hoy». Con siete vuelve bajo «Hoy». En una columna
-// el orden no cambia.
-//
-// VISTO EN ROJO con `PocasApps` en 5: con seis, «Reciente» se queda bajo «Hoy».
-func TestConPocasAppsRecienteBajaASuColumna(t *testing.T) {
-	web := webref.Read(t, "apps/frontend/apps/portal/src/components/Launcher.tsx")
-	for _, trozo := range []string{
-		`const pocas = visibles.length <= 6;`,
-		`class={cx('min-w-0', pocas && 'marco:lg:col-start-1 marco:lg:row-start-1')}`,
-		`pocas && 'marco:lg:contents',`,
-		`pocas && 'marco:lg:col-start-2 marco:lg:row-span-2 marco:lg:row-start-1',`,
-		`pocas && 'marco:lg:col-start-1 marco:lg:row-start-2',`,
-	} {
-		if !strings.Contains(web, trozo) {
-			t.Errorf("la web ya no dice %q: el reparto con pocas apps de aquí ha dejado de ser el suyo", trozo)
-		}
-	}
-
-	enMarco(t)
-	x, ancho := CajaContenido(hojaA(1280))
-	principal, lado := columnasMarco(ancho)
-	for n, baja := range map[int]bool{6: true, 7: false} {
-		l := lanzadorDePrueba(t)
-		l.Apps = l.Apps[:n]
-		_, r := pinta(t, l, hojaA(1280))
-		hoy, rec := r.hoy, r.recientes
-		rejilla := r.teselas[n-1].Position().Y + 62
-		if !cerca(hoy.Position().X, x+principal+16) || !cerca(hoy.Size().Width, lado) {
-			t.Errorf("con %d apps «Hoy» está en %v con %v de ancho; va a la derecha", n, hoy.Position(), hoy.Size().Width)
-		}
-		if baja {
-			if rec.Position().X != x || !cerca(rec.Size().Width, principal) || !cerca(rec.Position().Y, rejilla+16) {
-				t.Errorf("con %d apps «Reciente» está en %v con %v de ancho; va bajo la rejilla (%v) a 16, con los %v de su columna", n, rec.Position(), rec.Size().Width, rejilla, principal)
-			}
-		} else if rec.Position().X != hoy.Position().X || !cerca(rec.Position().Y, hoy.Position().Y+hoy.Size().Height+10) {
-			t.Errorf("con %d apps «Reciente» está en %v; va bajo «Hoy», a 10", n, rec.Position())
-		}
-		if got, quiero := finDelCuerpo(r)+r.altoPie(), r.alto(hojaA(1280)); !cerca(got, quiero) {
-			t.Errorf("con %d apps la portada acaba en %v y declara %v", n, got, quiero)
-		}
-	}
-
-	l := lanzadorDePrueba(t)
-	l.Apps = l.Apps[:6]
-	_, r := pinta(t, l, hojaA(1000))
-	hoy, rec := r.hoy, r.recientes
-	if !cerca(hoy.Position().Y, r.teselas[5].Position().Y+62+32) || !cerca(rec.Position().Y, hoy.Position().Y+hoy.Size().Height+10) {
-		t.Errorf("a 1000 con seis apps «Hoy» está en %v y «Reciente» en %v; en una columna el orden no cambia", hoy.Position(), rec.Position())
-	}
-}
-
 // Al rehacer la portada, las cabeceras todavía no tienen ancho. Medirlas como una
 // fila hacía que la tarjeta terminara antes que su contenido en un teléfono: las
 // últimas filas se veían sobre el color del lienzo en vez de sobre surface.
 func TestLasTarjetasMovilesPintanPapelBajoTodoSuContenido(t *testing.T) {
 	tema.Elegir("claro")
-	t.Cleanup(func() { tema.Elegir(""); tema.FormaDeLosGuardianes() })
+	t.Cleanup(func() { tema.Elegir("") })
 	es, err := i18n.New("es", i18n.Common(), catalogos.Portal())
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, forma := range []string{"marco", "carril"} {
-		tema.ElegirForma(forma)
-		for _, ancho := range []float32{320, 375, 390} {
-			// El Scroll pregunta primero el mínimo y después coloca. No montar una
-			// ventana aquí: sus repintados posteriores ya recuerdan el ancho y pueden
-			// ocultar la primera medida corta de una cabecera recién creada.
-			inicial := lanzadorDePrueba(t)
-			inicial.T, inicial.ancho = es, ancho
-			primero := inicial.CreateRenderer().(*lanzadorRenderer)
-			altoInicial := primero.alto(ancho)
-			primero.Layout(fyne.NewSize(ancho, altoInicial))
-			if despues := primero.alto(ancho); !cerca(altoInicial, despues) {
-				t.Errorf("%s a %g: el primer mínimo reserva%g pero tras colocar necesita%g", forma, ancho, altoInicial, despues)
-			}
-			for _, card := range []*tarjeta{primero.hoy, primero.recientes} {
-				if got, want := card.Size().Height, card.alto(func() float32 {
-					if card == primero.hoy {
-						return primero.altoCuerpoHoy()
-					}
-					_, caja := CajaContenido(ancho)
-					return primero.altoCuerpoReciente(caja)
-				}()); !cerca(got, want) {
-					t.Errorf("%s a %g: la primera tarjeta pinta%g pero su cabecera y cuerpo necesitan%g", forma, ancho, got, want)
-				}
-			}
-			primero.Destroy()
-			l := lanzadorDePrueba(t)
-			l.T = es
-			img, r := pinta(t, l, ancho)
-			for _, card := range []*tarjeta{r.hoy, r.recientes} {
-				if got, want := card.cabecera.Size().Height, ui.MedidaCabeceraApp(card.cabecera).Height; !cerca(got, want) {
-					t.Errorf("%s a %g: la cabecera pinta%g pero necesita%g", forma, ancho, got, want)
-				}
-			}
-			ultima := r.conMenu[len(r.conMenu)-1]
-			if fin, borde := ultima.Position().Y+ultima.Size().Height, r.recientes.Position().Y+r.recientes.Size().Height; fin > borde-tema.Borde+0.01 {
-				t.Errorf("%s a %g: Reciente acaba en%g pero la última fila llega a%g", forma, ancho, borde, fin)
-			}
-			// En el `px-4` de la fila, fuera de texto, iconos y bordes redondeados.
-			x := int(r.recientes.Position().X + 8)
-			y := int(ultima.Position().Y + ultima.Size().Height/2)
-			cr, cg, cb, ca := img.At(x, y).RGBA()
-			pixel := color.NRGBA{R: uint8(cr >> 8), G: uint8(cg >> 8), B: uint8(cb >> 8), A: uint8(ca >> 8)}
-			if !parecido(pixel, tema.Color("surface", tema.Claro)) {
-				t.Errorf("%s a %g: bajo la última fila hay%v en vez de surface", forma, ancho, pixel)
-			}
-			guardar(t, img, fmt.Sprintf("hub-papel-%s-%g", forma, ancho))
+	for _, ancho := range []float32{320, 375, 390} {
+		// El Scroll pregunta primero el mínimo y después coloca. No montar una
+		// ventana aquí: sus repintados posteriores ya recuerdan el ancho y pueden
+		// ocultar la primera medida corta de una cabecera recién creada.
+		inicial := lanzadorDePrueba(t)
+		inicial.T, inicial.ancho = es, ancho
+		primero := inicial.CreateRenderer().(*lanzadorRenderer)
+		altoInicial := primero.alto(ancho)
+		primero.Layout(fyne.NewSize(ancho, altoInicial))
+		if despues := primero.alto(ancho); !cerca(altoInicial, despues) {
+			t.Errorf("a %g: el primer mínimo reserva%g pero tras colocar necesita%g", ancho, altoInicial, despues)
 		}
+		for _, card := range []*tarjeta{primero.hoy, primero.recientes} {
+			if got, want := card.Size().Height, card.alto(func() float32 {
+				if card == primero.hoy {
+					return primero.altoCuerpoHoy()
+				}
+				_, caja := CajaContenido(ancho)
+				return primero.altoCuerpoReciente(caja)
+			}()); !cerca(got, want) {
+				t.Errorf("a %g: la primera tarjeta pinta%g pero su cabecera y cuerpo necesitan%g", ancho, got, want)
+			}
+		}
+		primero.Destroy()
+		l := lanzadorDePrueba(t)
+		l.T = es
+		img, r := pinta(t, l, ancho)
+		for _, card := range []*tarjeta{r.hoy, r.recientes} {
+			if got, want := card.cabecera.Size().Height, ui.MedidaCabeceraApp(card.cabecera).Height; !cerca(got, want) {
+				t.Errorf("a %g: la cabecera pinta%g pero necesita%g", ancho, got, want)
+			}
+		}
+		ultima := r.conMenu[len(r.conMenu)-1]
+		if fin, borde := ultima.Position().Y+ultima.Size().Height, r.recientes.Position().Y+r.recientes.Size().Height; fin > borde-tema.Borde+0.01 {
+			t.Errorf("a %g: Reciente acaba en%g pero la última fila llega a%g", ancho, borde, fin)
+		}
+		// En el `px-4` de la fila, fuera de texto, iconos y bordes redondeados.
+		x := int(r.recientes.Position().X + 8)
+		y := int(ultima.Position().Y + ultima.Size().Height/2)
+		cr, cg, cb, ca := img.At(x, y).RGBA()
+		pixel := color.NRGBA{R: uint8(cr >> 8), G: uint8(cg >> 8), B: uint8(cb >> 8), A: uint8(ca >> 8)}
+		if !parecido(pixel, tema.Color("surface", tema.Claro)) {
+			t.Errorf("a %g: bajo la última fila hay%v en vez de surface", ancho, pixel)
+		}
+		guardar(t, img, fmt.Sprintf("hub-papel-%g", ancho))
 	}
 }
 
@@ -955,24 +581,23 @@ func TestLaCabeceraDeLaTarjetaSigueSuCurva(t *testing.T) {
 	}
 }
 
-// TestEnCarrilLaPortadaEsLaDeSiempre: «Tus aplicaciones», los accesos en su tarjeta y las
-// teselas en columna, con el radio de tarjeta de la forma.
-func TestEnCarrilLaPortadaEsLaDeSiempre(t *testing.T) {
+// TestLaPortadaLlevaSuTituloSusAccesosYSusTeselas: «Tus aplicaciones», los accesos en su
+// tarjeta y las teselas en columna.
+func TestLaPortadaLlevaSuTituloSusAccesosYSusTeselas(t *testing.T) {
 	l := lanzadorDePrueba(t)
-	l.Nombre = "Ana"
 	_, r := pinta(t, l, ventana)
 	if got, quiero := r.cabecera.rotulo, l.T.T("launcher.heading", nil); got != quiero {
-		t.Errorf("en Carril el título es %q y es %q", got, quiero)
+		t.Errorf("el título es %q y es %q", got, quiero)
 	}
-	if len(r.accesos) != 11 || r.tAccesos == nil || len(r.pildoras) != 0 {
-		t.Errorf("en Carril hay %d accesos rápidos en su tarjeta y %d píldoras; son once y ninguna", len(r.accesos), len(r.pildoras))
+	if len(r.accesos) != 11 || r.tAccesos == nil {
+		t.Errorf("hay %d accesos rápidos en su tarjeta; son once", len(r.accesos))
 	}
 	if len(r.filas) != 6 || !cerca(MedidaReciente(true), 2*AltoReciente+tema.TextoRaiz.Linea+tema.TextoSM.Linea) {
-		t.Errorf("en Carril «Reciente» enseña %d filas de %v; son las seis, a `py-3`", len(r.filas), MedidaReciente(true))
+		t.Errorf("«Reciente» enseña %d filas de %v; son las seis, a `py-3`", len(r.filas), MedidaReciente(true))
 	}
 	tr := test.WidgetRenderer(r.teselas[0]).(*teselaRenderer)
 	if tr.marca.Objeto().Size() != fyne.NewSize(40, 40) || tr.nombre.Position().Y <= tr.marca.Objeto().Position().Y+40 {
-		t.Error("en Carril la tesela va en columna: la marca de 40 arriba y el nombre debajo")
+		t.Error("la tesela va en columna: la marca de 40 arriba y el nombre debajo")
 	}
 }
 
@@ -988,22 +613,6 @@ func TestLaTarjetaDeProductoCambiaElBordeConElPuntero(t *testing.T) {
 		t.Errorf("con el puntero encima el borde sigue en %v; quiero `border-strong`", encima)
 	}
 	x.MouseOut()
-}
-
-// ApplyThemeTo pide Layout antes de Refresh. La transición de Marco a Carril
-// medía la tarjeta de accesos que la forma anterior todavía no había construido.
-func TestLaRotacionDeFormaRecomponeElHubAntesDeMedir(t *testing.T) {
-	enMarco(t)
-	l := lanzadorDePrueba(t)
-	l.Resize(fyne.NewSize(568, 320))
-	r := test.WidgetRenderer(l).(*lanzadorRenderer)
-	for _, forma := range []string{"carril", "marco", "carril"} {
-		tema.ElegirForma(forma)
-		r.Layout(l.Size())
-		if (r.tAccesos == nil) != tema.EsMarco() || (r.tiraPildoras != nil) != tema.EsMarco() {
-			t.Fatalf("%s: el Hub conserva la composición de la forma anterior", forma)
-		}
-	}
 }
 
 // TestElVacioDeRecienteLlevaSuIlustracion: el EmptyState de «Reciente» lleva en la web
@@ -1045,45 +654,41 @@ func TestElVacioDeRecienteLlevaSuIlustracion(t *testing.T) {
 }
 
 func TestLaTarjetaDeAlmacenamientoExternoVaBajoPrimerosPasos(t *testing.T) {
-	t.Cleanup(tema.FormaDeLosGuardianes)
-	for _, forma := range []string{"marco", "carril"} {
-		tema.ElegirForma(forma)
-		sin := lanzadorDePrueba(t)
-		sin.Pasos = pasosDeCuentaNueva()[:1]
-		_, rSin := pinta(t, sin, 390)
-		appsSin := rSin.rotulo.Objetos()[0].Position().Y
+	sin := lanzadorDePrueba(t)
+	sin.Pasos = pasosDeCuentaNueva()[:1]
+	_, rSin := pinta(t, sin, 390)
+	appsSin := rSin.rotulo.Objetos()[0].Position().Y
 
-		l := lanzadorDePrueba(t)
-		l.Pasos = pasosDeCuentaNueva()[:1]
-		l.PuedeConectarAlmacen = true
-		pulsado := 0
-		l.AlConectarAlmacen = func() { pulsado++ }
-		_, r := pinta(t, l, 390)
-		pila, ok := r.atajosConexiones.(*fyne.Container)
-		if r.pasos == nil || !ok || len(pila.Objects) != 1 {
-			t.Fatalf("%s: pasos=%v conexiones=%T", forma, r.pasos != nil, r.atajosConexiones)
-		}
-		card, ok := pila.Objects[0].(*tarjetaConectar)
-		if !ok {
-			t.Fatalf("%s: la tarjeta es %T", forma, pila.Objects[0])
-		}
-		esperadoY := r.pasos.Position().Y + r.pasos.Size().Height + MargenPasos
-		if !cerca(pila.Position().Y+card.Position().Y, esperadoY) {
-			t.Errorf("%s: la tarjeta de almacenamiento empieza en y=%v; va bajo PrimerosPasos + mb-4 (%v)", forma, pila.Position().Y+card.Position().Y, esperadoY)
-		}
-		if got, quiero := r.rotulo.Objetos()[0].Position().Y, appsSin+card.Size().Height+MargenPasos; !cerca(got, quiero) {
-			t.Errorf("%s: «Aplicaciones» empieza en %v y tras la tarjeta con mb-4 toca %v", forma, got, quiero)
-		}
-		if got, quiero := r.alto(390), rSin.alto(390)+card.Size().Height+MargenPasos; !cerca(got, quiero) {
-			t.Errorf("%s: alto(390)=%v; quiero %v", forma, got, quiero)
-		}
-		cr := test.WidgetRenderer(card).(*tarjetaConectarRenderer)
-		if cr.icono.Objeto().Size() != fyne.NewSize(24, 24) || cr.chevron.Objeto().Size() != fyne.NewSize(16, 16) {
-			t.Errorf("%s: iconos de la tarjeta = %v y %v; quiero 24×24 y 16×16", forma, cr.icono.Objeto().Size(), cr.chevron.Objeto().Size())
-		}
-		test.Tap(card)
-		if pulsado != 1 {
-			t.Errorf("%s: pulsar la tarjeta llamó %d veces a AlConectarAlmacen", forma, pulsado)
-		}
+	l := lanzadorDePrueba(t)
+	l.Pasos = pasosDeCuentaNueva()[:1]
+	l.PuedeConectarAlmacen = true
+	pulsado := 0
+	l.AlConectarAlmacen = func() { pulsado++ }
+	_, r := pinta(t, l, 390)
+	pila, ok := r.atajosConexiones.(*fyne.Container)
+	if r.pasos == nil || !ok || len(pila.Objects) != 1 {
+		t.Fatalf("pasos=%v conexiones=%T", r.pasos != nil, r.atajosConexiones)
+	}
+	card, ok := pila.Objects[0].(*tarjetaConectar)
+	if !ok {
+		t.Fatalf("la tarjeta es %T", pila.Objects[0])
+	}
+	esperadoY := r.pasos.Position().Y + r.pasos.Size().Height + MargenPasos
+	if !cerca(pila.Position().Y+card.Position().Y, esperadoY) {
+		t.Errorf("la tarjeta de almacenamiento empieza en y=%v; va bajo PrimerosPasos + mb-4 (%v)", pila.Position().Y+card.Position().Y, esperadoY)
+	}
+	if got, quiero := r.rotulo.Objetos()[0].Position().Y, appsSin+card.Size().Height+MargenPasos; !cerca(got, quiero) {
+		t.Errorf("«Aplicaciones» empieza en %v y tras la tarjeta con mb-4 toca %v", got, quiero)
+	}
+	if got, quiero := r.alto(390), rSin.alto(390)+card.Size().Height+MargenPasos; !cerca(got, quiero) {
+		t.Errorf("alto(390)=%v; quiero %v", got, quiero)
+	}
+	cr := test.WidgetRenderer(card).(*tarjetaConectarRenderer)
+	if cr.icono.Objeto().Size() != fyne.NewSize(24, 24) || cr.chevron.Objeto().Size() != fyne.NewSize(16, 16) {
+		t.Errorf("iconos de la tarjeta = %v y %v; quiero 24×24 y 16×16", cr.icono.Objeto().Size(), cr.chevron.Objeto().Size())
+	}
+	test.Tap(card)
+	if pulsado != 1 {
+		t.Errorf("pulsar la tarjeta llamó %d veces a AlConectarAlmacen", pulsado)
 	}
 }

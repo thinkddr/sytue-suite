@@ -7,11 +7,10 @@ const q = Astro.url.searchParams;
 const modo = ['right', 'sheet', 'popover'].includes(q.get('modo') ?? '')
   ? (q.get('modo') as ModoSuperposicion)
   : 'center';
-const forma = q.get('forma') === 'carril' ? 'carril' : 'marco';
 ---
 
 <!doctype html>
-<html lang="de" class="h-full" data-forma={forma}>
+<html lang="de" class="h-full">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />

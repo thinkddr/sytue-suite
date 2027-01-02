@@ -4,12 +4,12 @@
 package rooms
 
 import (
-	"regexp"
 	"strings"
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 )
 
@@ -41,7 +41,7 @@ func MensajesEnTexto(mensajes []api.RoomsMessage) string {
 
 // prohibidosEnNombre son los caracteres que un sistema de ficheros no acepta en un
 // nombre, y los de control.
-var prohibidosEnNombre = regexp.MustCompile(`[\\/:*?"<>|\x00-\x1f]+`)
+var prohibidosEnNombre = expresion.Perezosa(`[\\/:*?"<>|\x00-\x1f]+`)
 
 // NombreDeConversacion es el `nombreDeConversacion` de la web: el canal saneado y la
 // fecha.

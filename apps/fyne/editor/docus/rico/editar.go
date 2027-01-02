@@ -4,11 +4,15 @@
 package rico
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/office/efectos"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/model"
 )
 
 // Marca es un formato de carácter que se puede poner y quitar: los seis botones de la
@@ -16,7 +20,7 @@ import (
 // `<span style>` (`SEMANTIC_INLINE` de packages/office/src/editor/canvas/exec.ts).
 type Marca uint8
 
-// Las seis, en el orden de la cinta.
+// Las seis, en el orden de la cinta, y las de los paneles.
 const (
 	Negrita Marca = iota
 	Cursiva
@@ -26,6 +30,7 @@ const (
 	Subindice
 	Versalitas
 	TodoMayusculas
+	TachadoDoble
 )
 
 // Edicion es UN bloque abierto para editarlo: las runas que ve la persona ('\n' es un
@@ -116,6 +121,8 @@ func (est Estilo) lleva(m Marca) bool {
 		return est.Versalitas
 	case TodoMayusculas:
 		return est.Mayusculas
+	case TachadoDoble:
+		return est.Tachado && est.TachadoDoble
 	case Negrita:
 	}
 	return est.Negrita()
@@ -274,6 +281,34 @@ func (e *Edicion) Espaciar(desde, hasta int, px float64) {
 	})
 }
 
+// PonerEfecto son las declaraciones de un efecto de texto (`efectos.Declaraciones`). Una vacía se
+// quita, y donde la hereda de algo que abarca más texto, vuelve a lo del bloque: quitar un contorno no
+// puede dejar la letra en blanco sobre blanco.
+func (e *Edicion) PonerEfecto(desde, hasta int, ds [][2]string) {
+	neutras := map[string]string{
+		"color":              fmt.Sprintf("#%02x%02x%02x", e.base.Color.R, e.base.Color.G, e.base.Color.B),
+		efectos.PropContorno: "0", efectos.PropSombra: "none",
+	}
+	suyo := func(est Estilo, prop string) any {
+		return map[string]any{"color": est.Color, efectos.PropContorno: est.Contorno, efectos.PropSombra: est.Sombra}[prop]
+	}
+	for _, d := range ds {
+		prop, valor := d[0], d[1]
+		if valor != "" {
+			e.PonerPropiedad(desde, hasta, prop, valor)
+			continue
+		}
+		nuevo := elemento("span", html.Attribute{Key: "style", Val: prop + ": " + neutras[prop] + ";"})
+		e.aplicar(desde, hasta, func(c []*html.Node) []*html.Node {
+			out := slices.DeleteFunc(slices.Clone(c), func(n *html.Node) bool { return soloPropiedad(n, prop) })
+			if suyo(estiloDe(e.base, out), prop) == suyo(e.base, prop) {
+				return out
+			}
+			return append(out, nuevo)
+		})
+	}
+}
+
 // QuitarFormato es el `removeFormat` de la web: lo que se ve como formato de carácter se
 // va y los enlaces se quedan (Chrome tampoco los quita).
 func (e *Edicion) QuitarFormato(desde, hasta int) {
@@ -296,6 +331,12 @@ func (e *Edicion) PegarFormato(desde, hasta int, fuente Estilo, props [][2]strin
 	var marcas [Subindice + 1]*html.Node
 	for m := Negrita; m <= Subindice; m++ {
 		marcas[m] = envoltorio(m, fuente.lleva(m))
+	}
+	if fuente.Subrayado {
+		marcas[Subrayado] = rayado("u", fuente.Raya)
+	}
+	if fuente.lleva(TachadoDoble) {
+		marcas[Tachado] = envoltorio(TachadoDoble, true)
 	}
 	spans := make([]*html.Node, 0, len(props))
 	for _, p := range props {
@@ -321,7 +362,7 @@ func (e *Edicion) PegarFormato(desde, hasta int, fuente Estilo, props [][2]strin
 func esDeFormato(n *html.Node) bool {
 	switch n.DataAtom {
 	case atom.B, atom.Strong, atom.I, atom.Em, atom.U, atom.S, atom.Strike, atom.Sup, atom.Sub:
-		return len(n.Attr) == 0
+		return sinMas(n)
 	case atom.Font:
 		return len(n.Attr) == 1 && n.Attr[0].Namespace == "" && n.Attr[0].Key == "color"
 	case atom.Span:
@@ -347,6 +388,13 @@ func (e *Edicion) Formato(desde, hasta int) Estilo {
 func (e *Edicion) PonerBloque(prop, valor string) bool {
 	if !e.cubre() || e.EnRegion() || !partible[e.cont.DataAtom] && !esCelda(e.cont) {
 		return false
+	}
+	switch prop {
+	case "margin-left":
+		e.celdaAParrafo()
+		model.DesarmarSangria(e.cont)
+	case "margin-right", "text-indent": // en una celda no rigen
+		e.celdaAParrafo()
 	}
 	ponerDeclaracion(e.cont, prop, valor)
 	return true
@@ -386,6 +434,9 @@ func envoltorio(m Marca, poner bool) *html.Node {
 		}
 		return elemento("span", html.Attribute{Key: "style", Val: css.prop + ": " + v + ";"})
 	}
+	if m == TachadoDoble && poner {
+		return rayado("s", efectos.Raya{Clase: efectos.RayaDoble})
+	}
 	if poner {
 		return elemento(map[Marca]string{
 			Negrita: "b", Cursiva: "i", Subrayado: "u", Tachado: "strike", Superindice: "sup", Subindice: "sub",
@@ -396,7 +447,7 @@ func envoltorio(m Marca, poner bool) *html.Node {
 		return elemento("span", html.Attribute{Key: "style", Val: "font-weight: normal;"})
 	case Cursiva:
 		return elemento("span", html.Attribute{Key: "style", Val: "font-style: normal;"})
-	case Subrayado, Tachado, Superindice, Subindice, Versalitas, TodoMayusculas:
+	case Subrayado, Tachado, Superindice, Subindice, Versalitas, TodoMayusculas, TachadoDoble:
 	}
 	return nil
 }
@@ -410,13 +461,45 @@ var marcasCSS = map[Marca]struct{ prop, si, no string }{
 // etiquetasMarca son las etiquetas SIN atributos que no hacen otra cosa que poner la marca.
 var etiquetasMarca = map[Marca][]atom.Atom{
 	Negrita: {atom.B, atom.Strong}, Cursiva: {atom.I, atom.Em}, Subrayado: {atom.U},
-	Tachado: {atom.S, atom.Strike}, Superindice: {atom.Sup}, Subindice: {atom.Sub},
+	Tachado: {atom.S, atom.Strike}, Superindice: {atom.Sup}, Subindice: {atom.Sub}, TachadoDoble: {atom.S, atom.Strike},
+}
+
+// rayado es el elemento de un subrayado o de un tachado con esa raya.
+func rayado(etiqueta string, r efectos.Raya) *html.Node {
+	if css := r.CSS(); css != "" {
+		return elemento(etiqueta, html.Attribute{Key: "style", Val: css})
+	}
+	return elemento(etiqueta)
+}
+
+// sinMas dice si una etiqueta de marca no hace otra cosa: no lleva atributos o, si es de las que rayan,
+// solo dice cómo es su raya.
+func sinMas(n *html.Node) bool {
+	if len(n.Attr) != 1 || n.Attr[0].Key != "style" || !slices.Contains([]atom.Atom{atom.U, atom.S, atom.Strike}, n.DataAtom) {
+		return len(n.Attr) == 0
+	}
+	return !slices.ContainsFunc(declaraciones(n.Attr[0].Val), func(d [2]string) bool {
+		return !strings.HasPrefix(strings.ToLower(d[0]), "text-decoration")
+	})
+}
+
+// Rayar subraya [desde, hasta) con la raya que da `como` de la que ya tenía cada letra.
+func (e *Edicion) Rayar(desde, hasta int, como func(efectos.Raya) efectos.Raya) {
+	nuevos := map[efectos.Raya]*html.Node{} // uno para todas las letras que la llevan igual
+	e.aplicar(desde, hasta, func(c []*html.Node) []*html.Node {
+		raya := como(estiloDe(e.base, c).Raya)
+		if nuevos[raya] == nil {
+			nuevos[raya] = rayado("u", raya)
+		}
+		out := slices.DeleteFunc(slices.Clone(c), func(n *html.Node) bool { return soloMarca(n, Subrayado) })
+		return append(out, nuevos[raya])
+	})
 }
 
 // soloMarca dice si lo ÚNICO que hace el elemento es fijar esa marca: quitarlo no se
 // lleva nada más por delante (un <span> con negrita Y color no es solo negrita).
 func soloMarca(n *html.Node, m Marca) bool {
-	if len(n.Attr) == 0 {
+	if sinMas(n) {
 		return slices.Contains(etiquetasMarca[m], n.DataAtom)
 	}
 	decl, ok := unaDeclaracion(n)
@@ -430,7 +513,7 @@ func soloMarca(n *html.Node, m Marca) bool {
 		return decl[0] == "font-style"
 	case Subrayado:
 		return (decl[0] == "text-decoration-line" || decl[0] == "text-decoration") && decl[1] == "underline"
-	case Tachado:
+	case Tachado, TachadoDoble:
 		return (decl[0] == "text-decoration-line" || decl[0] == "text-decoration") && decl[1] == "line-through"
 	case Versalitas, TodoMayusculas:
 		return decl[0] == marcasCSS[m].prop
@@ -541,7 +624,11 @@ func (e *Edicion) reescribir() {
 			n = sig
 		}
 	}
-	nuevos := construir(e.runas, e.cadenas)
+	runas := e.runas
+	if !e.base.pre { // si conserva los blancos, se pintan todos
+		runas = duros(runas)
+	}
+	nuevos := construir(runas, e.cadenas)
 	if len(nuevos) == 0 && e.cont.FirstChild == nil && e.cont.DataAtom != atom.Body {
 		nuevos = []*html.Node{elemento("br")} // `<p><br></p>`: el párrafo vacío de la web, que así conserva su alto
 	}
@@ -557,7 +644,6 @@ func (e *Edicion) reescribir() {
 // construir levanta los nodos en línea de un texto: abre cada elemento de la cadena una
 // vez por racha de runas que lo comparten, en el mismo orden en que estaba.
 func construir(runas []rune, cadenas [][]*html.Node) []*html.Node {
-	runas = duros(runas)
 	var raices, abiertos, clones []*html.Node
 	var texto strings.Builder
 	colgar := func(n *html.Node) {
@@ -654,15 +740,22 @@ func (e *Edicion) Partir(pos int) (Lugar, bool) {
 		return sacarDeLista(viejo), true
 	}
 	// El de detrás no hereda lo que identifica al de delante: el ancla de un título, el
-	// número de una nota al pie ni la casilla hecha (el elemento nuevo nace sin hacer).
+	// número de una nota al pie, la casilla hecha (el elemento nuevo nace sin hacer) ni el formato
+	// que tenía antes de un cambio (rechazarlo pondría el texto dos veces).
 	nuevo := elemento(viejo.Data, slices.DeleteFunc(slices.Clone(viejo.Attr), func(a html.Attribute) bool {
-		return a.Namespace == "" && (a.Key == "id" || a.Key == "value" || a.Key == "data-checked")
+		return a.Namespace == "" && slices.Contains([]string{"id", "value", "data-checked", model.AtributoTrackAntes}, a.Key)
 	})...)
 	if esCasilla(viejo) {
 		nuevo.Attr = append(nuevo.Attr, html.Attribute{Key: "data-checked", Val: "0"})
 	}
-	if e.Tipo() == Titulo && pos == len(e.runas) {
-		nuevo = elemento("p") // tras un título se sigue en texto corriente
+	if pos == len(e.runas) {
+		if s := e.estiloPropio(); s != nil {
+			if sig := s.SiguienteDe(); sig != s.ID {
+				e.estilos().PonerEstilo(nuevo, sig)
+			}
+		} else if e.Tipo() == Titulo {
+			nuevo = elemento("p") // tras un título se sigue en texto corriente
+		}
 	}
 	resto := &Edicion{runas: slices.Clone(e.runas[pos:]), cadenas: slices.Clone(e.cadenas[pos:]), base: e.base, cont: nuevo}
 	e.runas, e.cadenas = e.runas[:pos], e.cadenas[:pos]
@@ -761,8 +854,12 @@ var firmas = map[string][2][2]string{
 	SubtituloDocumento: {{"font-size", "14pt"}, {"color", "rgb(71, 85, 105)"}},
 }
 
-// EstiloDeParrafo es el del selector de la cinta: «title», «subtitle» o la etiqueta del bloque.
+// EstiloDeParrafo es el del selector de la cinta: el identificador del estilo propio, «title»,
+// «subtitle» o la etiqueta del bloque.
 func (e *Edicion) EstiloDeParrafo() string {
+	if s := e.estiloPropio(); s != nil {
+		return s.ID
+	}
 	if e.cubre() && e.cont.DataAtom == atom.P {
 		switch declaracion(e.cont, "font-size") {
 		case "28pt":
@@ -781,8 +878,11 @@ func (e *Edicion) EstiloDeParrafo() string {
 // CambiarTipo es `estiloParrafo`: convierte el bloque en párrafo («p»), título («h1»…«h6»),
 // cita («blockquote»), Título o Subtítulo del documento. Solo cambia el elemento y su letra
 // de estilo: el texto y su formato no se tocan. No aplica a elementos de lista ni a líneas
-// sueltas: devuelve false.
+// sueltas: devuelve false. Uno propio (estilospropios.go) sí lo admite un elemento de lista.
 func (e *Edicion) CambiarTipo(estilo string) bool {
+	if hecho, era := e.ponerEstiloPropio(estilo); era {
+		return hecho
+	}
 	etiqueta := estilo
 	firma, conFirma := firmas[estilo]
 	if conFirma {
@@ -820,44 +920,6 @@ func heredarMarcador(viejo, nuevo *html.Node) {
 	}
 }
 
-// AlternarLista mete el bloque en una lista —de viñetas, o numerada— o lo saca de ella.
-// En un elemento de una lista de la OTRA clase, cambia la clase de la lista entera.
-// ponytail: un navegador cambiaría solo ese elemento, partiendo la lista; aquí se cambia
-// entera, que es lo que casi siempre se quiere y no deja listas de un solo elemento.
-func (e *Edicion) AlternarLista(ordenada bool) (Lugar, bool) {
-	if e.EnRegion() {
-		return e.Lugar, false
-	}
-	e.celdaAParrafo()
-	if !e.cubre() || !partible[e.cont.DataAtom] {
-		return e.Lugar, false
-	}
-	etiqueta := map[bool]string{false: "ul", true: "ol"}[ordenada]
-	if li := e.cont; li.DataAtom == atom.Li {
-		if !deLista(li.Parent) {
-			return e.Lugar, false
-		}
-		if li.Parent.Data != etiqueta {
-			li.Parent.Data, li.Parent.DataAtom = etiqueta, atom.Lookup([]byte(etiqueta))
-			return e.Lugar, true
-		}
-		return sacarDeLista(li), true
-	}
-	viejo := e.cont
-	li := elemento("li")
-	heredarMarcador(viejo, li)
-	moverHijos(viejo, li)
-	if previa := viejo.PrevSibling; previa != nil && previa.Type == html.ElementNode && previa.Data == etiqueta && previa.Namespace == "" {
-		previa.AppendChild(li) // sigue la lista que tiene encima
-	} else {
-		lista := elemento(etiqueta)
-		lista.AppendChild(li)
-		viejo.Parent.InsertBefore(lista, viejo)
-	}
-	viejo.Parent.RemoveChild(viejo)
-	return Lugar{cont: li, primero: li.FirstChild, ultimo: li.LastChild}, true
-}
-
 // Fundir es Retroceso al principio del bloque i. Un título, una cita o un elemento de
 // lista vuelven a ser texto corriente; un párrafo se une al bloque de texto que tiene
 // encima (y si lo que tiene encima es una regla, la quita). Devuelve dónde queda el
@@ -876,6 +938,12 @@ func (d *Documento) Fundir(bloques []Bloque, i int) (Lugar, int, bool) {
 			return e.Lugar, 0, true
 		}
 	}
+	if l, en, cambia, atendida := d.juntarSobreCuadros(bloques, i, -1); atendida {
+		return l, en, cambia
+	}
+	if d.quitarSalto(saltoAntesDe(bloques, i)) {
+		return e.Lugar, 0, true
+	}
 	if i == 0 || bloques[i-1].Celda != bloques[i].Celda || bloques[i-1].Region != bloques[i].Region {
 		return Lugar{}, 0, false // al principio de una celda no se sale de ella, como en Word; ni de una región
 	}
@@ -884,26 +952,24 @@ func (d *Documento) Fundir(bloques []Bloque, i int) (Lugar, int, bool) {
 		previo.cont.RemoveChild(previo.primero)
 		return e.Lugar, 0, true
 	default:
-		arriba := previo.Editar()
-		en := len(arriba.runas)
-		arriba.runas, arriba.cadenas = append(arriba.runas, e.runas...), append(arriba.cadenas, e.cadenas...)
-		e.runas, e.cadenas = nil, nil
-		e.quitar()
-		arriba.reescribir()
-		return arriba.Lugar, en, true
+		l, en := juntarBloques(&previo, &bloques[i])
+		return l, en, true
 	}
 }
 
 // Unir es Suprimir al final del bloque i-1 o borrar una selección que empieza en él: el
 // bloque i se une al de arriba SEA DEL TIPO QUE SEA —a diferencia de Fundir, que antes
 // convierte en texto corriente el título, la cita o el elemento de lista—. Devuelve dónde
-// queda el cursor. No une dos celdas, ni una celda con lo de fuera: con una regla, la quita.
+// queda el cursor. No une dos celdas ni dos cuadros, ni uno con lo de fuera: con una regla, la quita.
 func (d *Documento) Unir(bloques []Bloque, i int) (Lugar, int, bool) {
-	if i <= 0 || i >= len(bloques) || bloques[i].Celda != bloques[i-1].Celda || bloques[i].Region != bloques[i-1].Region {
+	if i <= 0 || i >= len(bloques) || bloques[i].Celda != bloques[i-1].Celda || bloques[i].Region != bloques[i-1].Region ||
+		bloques[i].Marco != bloques[i-1].Marco {
 		return Lugar{}, 0, false
 	}
 	previo := bloques[i-1]
 	switch {
+	case d.quitarSalto(&bloques[i]):
+		return previo.Lugar, len(previo.Editar().runas), true
 	case !bloques[i].Tipo.EsTexto():
 		bloques[i].Editar().quitar()
 		return previo.Lugar, len(previo.Editar().runas), true
@@ -911,14 +977,8 @@ func (d *Documento) Unir(bloques []Bloque, i int) (Lugar, int, bool) {
 		previo.Editar().quitar()
 		return bloques[i].Lugar, 0, true
 	}
-	e := bloques[i].Editar()
-	arriba := previo.Editar()
-	en := len(arriba.runas)
-	arriba.runas, arriba.cadenas = append(arriba.runas, e.runas...), append(arriba.cadenas, e.cadenas...)
-	e.runas, e.cadenas = nil, nil
-	e.quitar()
-	arriba.reescribir()
-	return arriba.Lugar, en, true
+	l, en := juntarBloques(&previo, &bloques[i])
+	return l, en, true
 }
 
 // Quitar saca el bloque i del documento entero, con los contenedores que se queden vacíos.

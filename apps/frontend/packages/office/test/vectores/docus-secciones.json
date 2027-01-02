@@ -1,0 +1,1091 @@
+{
+  "nota": "Las secciones con papel propio de Docus. De cada documento (`html`), sus secciones en orden. `salto` es cómo empieza (null, la primera); `papel` es [ancho, alto] y `margenes`, [arriba, derecha, abajo, izquierda], en px; `desde`, el número en el que vuelve a empezar la numeración, o null (en la primera, el comienzo es el de su campo); `formato`, el del número de página: el del primer campo de las regiones que le valen, suyas o heredadas, por este orden: encabezado normal, de la primera (si es distinta) y de las pares, y pie igual; `texto`, el de sus párrafos, separados por un espacio. En `encabezado` y `pie` la herencia ya está resuelta: `impar` y `par` son el texto de la región que sale en una página impar o par que no es la primera, y `primera`, el de la primera si `distinta` es true; si es false, la primera es una más y va el de las impares. null es que no sale ninguna región y \"\", que sale una vacía: en las dos la página queda sin nada.",
+  "casos": [
+    {
+      "nombre": "un documento de una sección, sin decir su página",
+      "html": "<div data-doc-header=\"\">Acta</div><p>uno</p><div data-doc-footer=\"\">Pie</div>",
+      "secciones": [
+        {
+          "salto": null,
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "uno",
+          "encabezado": {
+            "distinta": false,
+            "primera": "Acta",
+            "impar": "Acta",
+            "par": "Acta"
+          },
+          "pie": {
+            "distinta": false,
+            "primera": "Pie",
+            "impar": "Pie",
+            "par": "Pie"
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "primera página distinta sin encabezado para ella: no lleva ninguno, y el pie sigue",
+      "html": "<div data-doc-header=\"\" data-first-page-different=\"\">Acta</div><p>uno</p><div data-doc-footer=\"\">Pie</div>",
+      "secciones": [
+        {
+          "salto": null,
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "uno",
+          "encabezado": {
+            "distinta": true,
+            "primera": null,
+            "impar": "Acta",
+            "par": "Acta"
+          },
+          "pie": {
+            "distinta": false,
+            "primera": "Pie",
+            "impar": "Pie",
+            "par": "Pie"
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "primera, impares y pares, también en el pie",
+      "html": "<div data-doc-header=\"\" data-first-page-different=\"\">Impar</div><div data-doc-header=\"first\">Portada</div><div data-doc-header=\"even\">Par</div><div data-doc-footer=\"\" data-first-page-different=\"\">Pie impar</div><div data-doc-footer=\"first\">Pie de portada</div><div data-doc-footer=\"even\">Pie par</div><p>uno</p>",
+      "secciones": [
+        {
+          "salto": null,
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "uno",
+          "encabezado": {
+            "distinta": true,
+            "primera": "Portada",
+            "impar": "Impar",
+            "par": "Par"
+          },
+          "pie": {
+            "distinta": true,
+            "primera": "Pie de portada",
+            "impar": "Pie impar",
+            "par": "Pie par"
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "el de la primera página no se usa sin el atributo",
+      "html": "<div data-doc-header=\"\">Acta</div><div data-doc-header=\"first\">Portada</div><p>uno</p>",
+      "secciones": [
+        {
+          "salto": null,
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "uno",
+          "encabezado": {
+            "distinta": false,
+            "primera": "Acta",
+            "impar": "Acta",
+            "par": "Acta"
+          },
+          "pie": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "una apaisada entre dos verticales",
+      "html": "<div data-sytue-page=\"\" data-width=\"816\" data-height=\"1056\" data-margins=\"72 96 48 120\" data-color=\"#FFF8E1\" contenteditable=\"false\"></div><p>uno</p><div data-sytue-hoja=\"pagina\" data-width=\"1123\" data-height=\"794\" data-margins=\"40 50 60 70\" contenteditable=\"false\" style=\"page-break-before:always;break-before:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div><p>dos</p><p>tres</p><div data-sytue-hoja=\"pagina\" data-width=\"816\" data-height=\"1056\" data-margins=\"72 96 48 120\" contenteditable=\"false\" style=\"page-break-before:always;break-before:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div><p>cuatro</p>",
+      "secciones": [
+        {
+          "salto": null,
+          "papel": [816, 1056],
+          "margenes": [72, 96, 48, 120],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "uno",
+          "encabezado": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          },
+          "pie": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          }
+        },
+        {
+          "salto": "pagina",
+          "papel": [1123, 794],
+          "margenes": [40, 50, 60, 70],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "dos tres",
+          "encabezado": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          },
+          "pie": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          }
+        },
+        {
+          "salto": "pagina",
+          "papel": [816, 1056],
+          "margenes": [72, 96, 48, 120],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "cuatro",
+          "encabezado": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          },
+          "pie": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "en página impar o par, y la numeración que vuelve a empezar",
+      "html": "<p>uno</p><div data-sytue-hoja=\"impar\" data-width=\"794\" data-height=\"1123\" data-margins=\"96 96 96 96\" data-desde=\"0\" contenteditable=\"false\" style=\"page-break-before:always;break-before:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div><p>dos</p><div data-sytue-hoja=\"par\" data-width=\"794\" data-height=\"1123\" data-margins=\"96 96 96 96\" data-desde=\"42\" contenteditable=\"false\" style=\"page-break-before:always;break-before:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div><p>tres</p><div data-sytue-hoja=\"impar\" data-width=\"794\" data-height=\"1123\" data-margins=\"96 96 96 96\" contenteditable=\"false\" style=\"page-break-before:always;break-before:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div><p>cuatro</p>",
+      "secciones": [
+        {
+          "salto": null,
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "uno",
+          "encabezado": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          },
+          "pie": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          }
+        },
+        {
+          "salto": "impar",
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": 0,
+          "formato": "decimal",
+          "texto": "dos",
+          "encabezado": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          },
+          "pie": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          }
+        },
+        {
+          "salto": "par",
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": 42,
+          "formato": "decimal",
+          "texto": "tres",
+          "encabezado": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          },
+          "pie": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          }
+        },
+        {
+          "salto": "impar",
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "cuatro",
+          "encabezado": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          },
+          "pie": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "vinculada a la anterior: usa los de ella hasta que tiene los suyos",
+      "html": "<div data-doc-header=\"\">A</div><div data-doc-footer=\"\">B</div><p>uno</p><div data-sytue-hoja=\"pagina\" data-width=\"794\" data-height=\"1123\" data-margins=\"96 96 96 96\" contenteditable=\"false\" style=\"page-break-before:always;break-before:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div><p>dos</p><div data-sytue-hoja=\"pagina\" data-width=\"794\" data-height=\"1123\" data-margins=\"96 96 96 96\" contenteditable=\"false\" style=\"page-break-before:always;break-before:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div><div data-doc-header=\"\">C</div><p>tres</p><div data-sytue-hoja=\"pagina\" data-width=\"794\" data-height=\"1123\" data-margins=\"96 96 96 96\" contenteditable=\"false\" style=\"page-break-before:always;break-before:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div><p>cuatro</p>",
+      "secciones": [
+        {
+          "salto": null,
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "uno",
+          "encabezado": {
+            "distinta": false,
+            "primera": "A",
+            "impar": "A",
+            "par": "A"
+          },
+          "pie": {
+            "distinta": false,
+            "primera": "B",
+            "impar": "B",
+            "par": "B"
+          }
+        },
+        {
+          "salto": "pagina",
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "dos",
+          "encabezado": {
+            "distinta": false,
+            "primera": "A",
+            "impar": "A",
+            "par": "A"
+          },
+          "pie": {
+            "distinta": false,
+            "primera": "B",
+            "impar": "B",
+            "par": "B"
+          }
+        },
+        {
+          "salto": "pagina",
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "tres",
+          "encabezado": {
+            "distinta": false,
+            "primera": "C",
+            "impar": "C",
+            "par": "C"
+          },
+          "pie": {
+            "distinta": false,
+            "primera": "B",
+            "impar": "B",
+            "par": "B"
+          }
+        },
+        {
+          "salto": "pagina",
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "cuatro",
+          "encabezado": {
+            "distinta": false,
+            "primera": "C",
+            "impar": "C",
+            "par": "C"
+          },
+          "pie": {
+            "distinta": false,
+            "primera": "B",
+            "impar": "B",
+            "par": "B"
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "la primera página distinta es de cada sección, y no se hereda",
+      "html": "<div data-doc-header=\"\" data-first-page-different=\"\">A</div><div data-doc-header=\"first\">Portada</div><p>uno</p><div data-sytue-hoja=\"pagina\" data-width=\"794\" data-height=\"1123\" data-margins=\"96 96 96 96\" contenteditable=\"false\" style=\"page-break-before:always;break-before:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div><p>dos</p><div data-sytue-hoja=\"pagina\" data-width=\"794\" data-height=\"1123\" data-margins=\"96 96 96 96\" contenteditable=\"false\" style=\"page-break-before:always;break-before:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div><div data-doc-header=\"\">C</div><p>tres</p>",
+      "secciones": [
+        {
+          "salto": null,
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "uno",
+          "encabezado": {
+            "distinta": true,
+            "primera": "Portada",
+            "impar": "A",
+            "par": "A"
+          },
+          "pie": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          }
+        },
+        {
+          "salto": "pagina",
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "dos",
+          "encabezado": {
+            "distinta": false,
+            "primera": "A",
+            "impar": "A",
+            "par": "A"
+          },
+          "pie": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          }
+        },
+        {
+          "salto": "pagina",
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "tres",
+          "encabezado": {
+            "distinta": false,
+            "primera": "C",
+            "impar": "C",
+            "par": "C"
+          },
+          "pie": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "primera distinta sin el suyo: el de primera página de la sección anterior",
+      "html": "<div data-doc-header=\"\" data-first-page-different=\"\">A</div><div data-doc-header=\"first\">Portada</div><p>uno</p><div data-sytue-hoja=\"pagina\" data-width=\"794\" data-height=\"1123\" data-margins=\"96 96 96 96\" contenteditable=\"false\" style=\"page-break-before:always;break-before:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div><div data-doc-header=\"\" data-first-page-different=\"\">C</div><p>dos</p><div data-sytue-hoja=\"pagina\" data-width=\"794\" data-height=\"1123\" data-margins=\"96 96 96 96\" contenteditable=\"false\" style=\"page-break-before:always;break-before:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div><div data-doc-header=\"\" data-first-page-different=\"\">D</div><div data-doc-header=\"first\">Parte</div><p>tres</p>",
+      "secciones": [
+        {
+          "salto": null,
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "uno",
+          "encabezado": {
+            "distinta": true,
+            "primera": "Portada",
+            "impar": "A",
+            "par": "A"
+          },
+          "pie": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          }
+        },
+        {
+          "salto": "pagina",
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "dos",
+          "encabezado": {
+            "distinta": true,
+            "primera": "Portada",
+            "impar": "C",
+            "par": "C"
+          },
+          "pie": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          }
+        },
+        {
+          "salto": "pagina",
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "tres",
+          "encabezado": {
+            "distinta": true,
+            "primera": "Parte",
+            "impar": "D",
+            "par": "D"
+          },
+          "pie": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "primera distinta sin ninguno en todo el documento",
+      "html": "<div data-doc-header=\"\">A</div><p>uno</p><div data-sytue-hoja=\"pagina\" data-width=\"794\" data-height=\"1123\" data-margins=\"96 96 96 96\" contenteditable=\"false\" style=\"page-break-before:always;break-before:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div><div data-doc-header=\"\" data-first-page-different=\"\">C</div><div data-doc-footer=\"\">Pie</div><p>dos</p>",
+      "secciones": [
+        {
+          "salto": null,
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "uno",
+          "encabezado": {
+            "distinta": false,
+            "primera": "A",
+            "impar": "A",
+            "par": "A"
+          },
+          "pie": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          }
+        },
+        {
+          "salto": "pagina",
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "dos",
+          "encabezado": {
+            "distinta": true,
+            "primera": null,
+            "impar": "C",
+            "par": "C"
+          },
+          "pie": {
+            "distinta": false,
+            "primera": "Pie",
+            "impar": "Pie",
+            "par": "Pie"
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "los pares, desde la sección que los tiene; antes, y en el pie, el normal",
+      "html": "<div data-doc-header=\"\">A</div><div data-doc-footer=\"\">Pie</div><p>uno</p><div data-sytue-hoja=\"pagina\" data-width=\"794\" data-height=\"1123\" data-margins=\"96 96 96 96\" contenteditable=\"false\" style=\"page-break-before:always;break-before:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div><div data-doc-header=\"\">C</div><div data-doc-header=\"even\">C par</div><p>dos</p><div data-sytue-hoja=\"pagina\" data-width=\"794\" data-height=\"1123\" data-margins=\"96 96 96 96\" contenteditable=\"false\" style=\"page-break-before:always;break-before:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div><div data-doc-header=\"\">D</div><p>tres</p>",
+      "secciones": [
+        {
+          "salto": null,
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "uno",
+          "encabezado": {
+            "distinta": false,
+            "primera": "A",
+            "impar": "A",
+            "par": "A"
+          },
+          "pie": {
+            "distinta": false,
+            "primera": "Pie",
+            "impar": "Pie",
+            "par": "Pie"
+          }
+        },
+        {
+          "salto": "pagina",
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "dos",
+          "encabezado": {
+            "distinta": false,
+            "primera": "C",
+            "impar": "C",
+            "par": "C par"
+          },
+          "pie": {
+            "distinta": false,
+            "primera": "Pie",
+            "impar": "Pie",
+            "par": "Pie"
+          }
+        },
+        {
+          "salto": "pagina",
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "tres",
+          "encabezado": {
+            "distinta": false,
+            "primera": "D",
+            "impar": "D",
+            "par": "C par"
+          },
+          "pie": {
+            "distinta": false,
+            "primera": "Pie",
+            "impar": "Pie",
+            "par": "Pie"
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "una región vacía cuenta: esa página sale sin nada",
+      "html": "<div data-doc-header=\"\">A</div><div data-doc-header=\"even\"><br></div><div data-doc-footer=\"\">Pie</div><p>uno</p><div data-sytue-hoja=\"pagina\" data-width=\"794\" data-height=\"1123\" data-margins=\"96 96 96 96\" contenteditable=\"false\" style=\"page-break-before:always;break-before:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div><div data-doc-header=\"\"><br></div><div data-doc-footer=\"\"></div><p>dos</p>",
+      "secciones": [
+        {
+          "salto": null,
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "uno",
+          "encabezado": {
+            "distinta": false,
+            "primera": "A",
+            "impar": "A",
+            "par": ""
+          },
+          "pie": {
+            "distinta": false,
+            "primera": "Pie",
+            "impar": "Pie",
+            "par": "Pie"
+          }
+        },
+        {
+          "salto": "pagina",
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "dos",
+          "encabezado": {
+            "distinta": false,
+            "primera": "",
+            "impar": "",
+            "par": ""
+          },
+          "pie": {
+            "distinta": false,
+            "primera": "",
+            "impar": "",
+            "par": ""
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "solo la primera página lleva encabezado",
+      "html": "<div data-doc-header=\"\" data-first-page-different=\"\"></div><div data-doc-header=\"first\">Membrete</div><p>uno</p>",
+      "secciones": [
+        {
+          "salto": null,
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "uno",
+          "encabezado": {
+            "distinta": true,
+            "primera": "Membrete",
+            "impar": "",
+            "par": ""
+          },
+          "pie": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "de dos iguales vale la primera, y con ella su atributo",
+      "html": "<div data-doc-header=\"\">A</div><div data-doc-header=\"\" data-first-page-different=\"\">B</div><p>uno</p><div data-sytue-hoja=\"pagina\" data-width=\"794\" data-height=\"1123\" data-margins=\"96 96 96 96\" contenteditable=\"false\" style=\"page-break-before:always;break-before:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div><div data-doc-footer=\"even\">C</div><div data-doc-footer=\"even\">D</div><p>dos</p>",
+      "secciones": [
+        {
+          "salto": null,
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "uno",
+          "encabezado": {
+            "distinta": false,
+            "primera": "A",
+            "impar": "A",
+            "par": "A"
+          },
+          "pie": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          }
+        },
+        {
+          "salto": "pagina",
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "dos",
+          "encabezado": {
+            "distinta": false,
+            "primera": "A",
+            "impar": "A",
+            "par": "A"
+          },
+          "pie": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": "C"
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "una región es de la sección en la que está, aunque vaya detrás del texto",
+      "html": "<p>uno</p><div data-doc-footer=\"\">Pie de uno</div><div data-sytue-hoja=\"pagina\" data-width=\"794\" data-height=\"1123\" data-margins=\"96 96 96 96\" contenteditable=\"false\" style=\"page-break-before:always;break-before:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div><p>dos</p><div data-doc-footer=\"\">Pie de dos</div><div data-doc-header=\"\">Cabeza de dos</div>",
+      "secciones": [
+        {
+          "salto": null,
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "uno",
+          "encabezado": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          },
+          "pie": {
+            "distinta": false,
+            "primera": "Pie de uno",
+            "impar": "Pie de uno",
+            "par": "Pie de uno"
+          }
+        },
+        {
+          "salto": "pagina",
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "dos",
+          "encabezado": {
+            "distinta": false,
+            "primera": "Cabeza de dos",
+            "impar": "Cabeza de dos",
+            "par": "Cabeza de dos"
+          },
+          "pie": {
+            "distinta": false,
+            "primera": "Pie de dos",
+            "impar": "Pie de dos",
+            "par": "Pie de dos"
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "lo que no se entiende vale lo del editor",
+      "html": "<p>uno</p><div data-sytue-hoja=\"continua\" data-width=\"0\" data-height=\"alto\" data-margins=\"10 x -5\" data-desde=\"10000\" data-color=\"#FF0000\"></div><p>dos</p><div data-sytue-hoja=\"\" data-width=\"794\" data-height=\"1123\" data-margins=\"96 96 96 96\" data-desde=\"-1\" contenteditable=\"false\" style=\"page-break-before:always;break-before:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div><p>tres</p>",
+      "secciones": [
+        {
+          "salto": null,
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "uno",
+          "encabezado": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          },
+          "pie": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          }
+        },
+        {
+          "salto": "pagina",
+          "papel": [794, 1123],
+          "margenes": [10, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "dos",
+          "encabezado": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          },
+          "pie": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          }
+        },
+        {
+          "salto": "pagina",
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "tres",
+          "encabezado": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          },
+          "pie": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "una marca que no es hija directa del cuerpo no abre nada",
+      "html": "<p>uno</p><div><div data-sytue-hoja=\"impar\" data-width=\"1123\" data-height=\"794\" data-margins=\"96 96 96 96\" contenteditable=\"false\" style=\"page-break-before:always;break-before:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div><p>dos</p></div><table><tbody><tr><td><div data-sytue-hoja=\"pagina\" data-width=\"794\" data-height=\"1123\" data-margins=\"96 96 96 96\" contenteditable=\"false\" style=\"page-break-before:always;break-before:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div></td></tr></tbody></table><p>cuatro</p>",
+      "secciones": [
+        {
+          "salto": null,
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "uno dos cuatro",
+          "encabezado": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          },
+          "pie": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "prólogo en romanos y cuerpo desde el 1 en cifras",
+      "html": "<div data-doc-footer=\"\"><span data-page-field=\"lower-roman 1\" style=\"white-space:nowrap\">i</span></div><p>prólogo</p><div data-sytue-hoja=\"pagina\" data-width=\"794\" data-height=\"1123\" data-margins=\"96 96 96 96\" data-desde=\"1\" contenteditable=\"false\" style=\"page-break-before:always;break-before:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div><div data-doc-footer=\"\"><span data-page-field=\"\" style=\"white-space:nowrap\">1</span></div><p>cuerpo</p><div data-sytue-hoja=\"pagina\" data-width=\"794\" data-height=\"1123\" data-margins=\"96 96 96 96\" contenteditable=\"false\" style=\"page-break-before:always;break-before:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div><p>más</p>",
+      "secciones": [
+        {
+          "salto": null,
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "lower-roman",
+          "texto": "prólogo",
+          "encabezado": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          },
+          "pie": {
+            "distinta": false,
+            "primera": "i",
+            "impar": "i",
+            "par": "i"
+          }
+        },
+        {
+          "salto": "pagina",
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": 1,
+          "formato": "decimal",
+          "texto": "cuerpo",
+          "encabezado": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          },
+          "pie": {
+            "distinta": false,
+            "primera": "1",
+            "impar": "1",
+            "par": "1"
+          }
+        },
+        {
+          "salto": "pagina",
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "más",
+          "encabezado": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          },
+          "pie": {
+            "distinta": false,
+            "primera": "1",
+            "impar": "1",
+            "par": "1"
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "el formato es el del primer campo que le vale a la sección",
+      "html": "<div data-doc-header=\"\">Tomo</div><div data-doc-header=\"first\"><span data-page-field=\"upper-roman 5\" style=\"white-space:nowrap\">V</span></div><div data-doc-footer=\"\"><span data-page-field=\"lower-roman 3\" style=\"white-space:nowrap\">iii</span></div><p>uno</p><div data-sytue-hoja=\"pagina\" data-width=\"794\" data-height=\"1123\" data-margins=\"96 96 96 96\" contenteditable=\"false\" style=\"page-break-before:always;break-before:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div><div data-doc-header=\"\" data-first-page-different=\"\">Tomo</div><p>dos</p><div data-sytue-hoja=\"pagina\" data-width=\"794\" data-height=\"1123\" data-margins=\"96 96 96 96\" contenteditable=\"false\" style=\"page-break-before:always;break-before:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div><div data-doc-footer=\"\"><span data-page-field=\"decimal 1\" style=\"white-space:nowrap\">1</span></div><p>tres</p>",
+      "secciones": [
+        {
+          "salto": null,
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "lower-roman",
+          "texto": "uno",
+          "encabezado": {
+            "distinta": false,
+            "primera": "Tomo",
+            "impar": "Tomo",
+            "par": "Tomo"
+          },
+          "pie": {
+            "distinta": false,
+            "primera": "iii",
+            "impar": "iii",
+            "par": "iii"
+          }
+        },
+        {
+          "salto": "pagina",
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "upper-roman",
+          "texto": "dos",
+          "encabezado": {
+            "distinta": true,
+            "primera": "V",
+            "impar": "Tomo",
+            "par": "Tomo"
+          },
+          "pie": {
+            "distinta": false,
+            "primera": "iii",
+            "impar": "iii",
+            "par": "iii"
+          }
+        },
+        {
+          "salto": "pagina",
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "tres",
+          "encabezado": {
+            "distinta": false,
+            "primera": "Tomo",
+            "impar": "Tomo",
+            "par": "Tomo"
+          },
+          "pie": {
+            "distinta": false,
+            "primera": "1",
+            "impar": "1",
+            "par": "1"
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "primera distinta y pares, en una sección que empieza en página par",
+      "html": "<div data-doc-header=\"\" data-first-page-different=\"\">A</div><div data-doc-header=\"first\">Portada</div><div data-doc-header=\"even\">A par</div><div data-doc-footer=\"\">Pie</div><div data-doc-footer=\"even\">Pie par</div><p>uno</p><div data-sytue-hoja=\"par\" data-width=\"794\" data-height=\"1123\" data-margins=\"96 96 96 96\" contenteditable=\"false\" style=\"page-break-before:always;break-before:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div><div data-doc-header=\"\" data-first-page-different=\"\">B</div><p>dos</p>",
+      "secciones": [
+        {
+          "salto": null,
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "uno",
+          "encabezado": {
+            "distinta": true,
+            "primera": "Portada",
+            "impar": "A",
+            "par": "A par"
+          },
+          "pie": {
+            "distinta": false,
+            "primera": "Pie",
+            "impar": "Pie",
+            "par": "Pie par"
+          }
+        },
+        {
+          "salto": "par",
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "dos",
+          "encabezado": {
+            "distinta": true,
+            "primera": "Portada",
+            "impar": "B",
+            "par": "A par"
+          },
+          "pie": {
+            "distinta": false,
+            "primera": "Pie",
+            "impar": "Pie",
+            "par": "Pie par"
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "la primera y la última, vacías",
+      "html": "<div data-sytue-hoja=\"pagina\" data-width=\"794\" data-height=\"1123\" data-margins=\"96 96 96 96\" contenteditable=\"false\" style=\"page-break-before:always;break-before:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div><div data-doc-header=\"\">A</div><p>dos</p><div data-sytue-hoja=\"pagina\" data-width=\"1123\" data-height=\"794\" data-margins=\"96 96 96 96\" contenteditable=\"false\" style=\"page-break-before:always;break-before:page;border-top:2px dashed #cbd5e1;margin:1.5em 0\"></div>",
+      "secciones": [
+        {
+          "salto": null,
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "",
+          "encabezado": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          },
+          "pie": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          }
+        },
+        {
+          "salto": "pagina",
+          "papel": [794, 1123],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "dos",
+          "encabezado": {
+            "distinta": false,
+            "primera": "A",
+            "impar": "A",
+            "par": "A"
+          },
+          "pie": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          }
+        },
+        {
+          "salto": "pagina",
+          "papel": [1123, 794],
+          "margenes": [96, 96, 96, 96],
+          "desde": null,
+          "formato": "decimal",
+          "texto": "",
+          "encabezado": {
+            "distinta": false,
+            "primera": "A",
+            "impar": "A",
+            "par": "A"
+          },
+          "pie": {
+            "distinta": false,
+            "primera": null,
+            "impar": null,
+            "par": null
+          }
+        }
+      ]
+    }
+  ]
+}

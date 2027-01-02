@@ -13,6 +13,7 @@ import {
   type MatrixSourceGateHost,
 } from '@sytue/shell/vault';
 import type { PqVault } from '@sytue/offline/vault';
+import { prewarmClientCore } from '@sytue/offline/pqc/runtime';
 import { PrivateMailClient } from '../client/privateMail.js';
 import { aperturasDelTraspaso, createVaultMailGate } from '../client/privateMailVault.js';
 import { CorreoEnBovedaContext } from '../client/privateMailApi.js';
@@ -23,7 +24,7 @@ import {
   aprenderRetirada,
   destinoCorreo,
   destinoSinConmutador,
-  elegirAlmacenCorreo,
+  elegirAlmacenCorreoConAutoridad,
   olvidarTraspaso,
   pedirTraspaso,
   quiereSeguirConMatrix,
@@ -75,18 +76,23 @@ interface GateProps {
  */
 export function PrivateMailGate(props: GateProps & { vault?: boolean | undefined }) {
   const [almacen, setAlmacen] = useState<DestinoCorreo | null>(null);
+  const [autoridadCruda, setAutoridadCruda] = useState<Uint8Array<ArrayBuffer> | undefined>(
+    undefined,
+  );
   const [intento, setIntento] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     setAlmacen(null);
-    void elegirAlmacenCorreo({
+    setAutoridadCruda(undefined);
+    void elegirAlmacenCorreoConAutoridad({
       basePath: prefijoDeApp('mail') ?? '',
       actor: props.actor,
       tenant: props.tenant,
       signal: controller.signal,
     })
-      .then((elegido) => {
+      .then(({ almacen: elegido, autoridadCruda: cruda }) => {
         if (controller.signal.aborted) return;
+        setAutoridadCruda(cruda);
         if (!props.vault) {
           // La duda va a Matrix igual que sin ella, pero con la vuelta a preguntar si
           // Matrix no abre: apagar el conmutador no puede quitar esa salida.
@@ -106,7 +112,7 @@ export function PrivateMailGate(props: GateProps & { vault?: boolean | undefined
       .catch(() => {});
     return () => controller.abort();
   }, [props.vault, props.actor, props.tenant, intento]);
-  if (almacen === 'boveda') return <VaultMailGate {...props} />;
+  if (almacen === 'boveda') return <VaultMailGate {...props} autoridadCruda={autoridadCruda} />;
   if (almacen === 'traspaso') return <VaultMailGate {...props} traspaso />;
   if (almacen === 'pasar')
     return (
@@ -176,12 +182,24 @@ function VaultMailGate({
   children,
   skeleton,
   traspaso,
-}: GateProps & { traspaso?: boolean | undefined }) {
+  autoridadCruda,
+}: GateProps & {
+  traspaso?: boolean | undefined;
+  autoridadCruda?: Uint8Array<ArrayBuffer> | undefined;
+}) {
+  // Empieza a bajar y compilar el módulo `mail` en paralelo con `PqVault.open()`, en
+  // lugar de esperar a que termine la apertura de la bóveda.
+  useEffect(() => prewarmClientCore('mail'), []);
   const gate = useMemo(() => {
     const basePath = prefijoDeApp('mail');
     if (!basePath) throw new MatrixSecurityError('unsupported');
-    return createVaultMailGate({ actor, tenant, basePath });
-  }, [actor, tenant]);
+    return createVaultMailGate({
+      actor,
+      tenant,
+      basePath,
+      ...(traspaso ? {} : { initialAuthorityRaw: autoridadCruda }),
+    });
+  }, [actor, tenant, traspaso, autoridadCruda]);
   // El Drive de la bóveda de esta cuenta: uno por cuenta, cerrado al salir o cambiarla.
   const drive = useMemo(() => new DriveDeLaBoveda(actor, tenant), [actor, tenant]);
   useEffect(() => () => void drive.cerrar(), [drive]);

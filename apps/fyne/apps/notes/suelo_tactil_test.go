@@ -308,17 +308,3 @@ func TestElNombreDeUnCuadernoArchivadoLlegaA44ConElDedo(t *testing.T) {
 		t.Error("el archivo no enseña el cuaderno")
 	}
 }
-
-// TestLaFilaDePaginaAguantaElCambioDeForma: una fila de página se repinta al pasar de Marco
-// a Carril antes de que la página se rehaga, y su color tiene que existir en las dos.
-//
-// ROJO DEDUCIDO con `ui.FondoHoja()`: es el pánico que se vio en la tira de estados de ERP.
-func TestLaFilaDePaginaAguantaElCambioDeForma(t *testing.T) {
-	test.NewTempApp(t)
-	t.Cleanup(func() { tema.FormaDeLosGuardianes() })
-	tema.ElegirForma("marco")
-	o := filaDePagina(NuevaOpcion("Mudanza", canvas.NewText("Mudanza", tema.Color("text", tema.Claro)), nil))
-	r := test.WidgetRenderer(o)
-	tema.ElegirForma("carril")
-	r.Refresh()
-}

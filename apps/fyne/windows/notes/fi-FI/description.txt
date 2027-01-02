@@ -1,0 +1,24 @@
+Muistikirjat, päiväkirja, tehtävät ja kynäpiirros, salattuina ilman verkkoa.
+
+• Sisäkkäiset muistikirjat, päiväkirja, kootut tehtävät sekä vapaa-, sarake- ja luettelonäkymä.
+• Lohkoeditori, kynäpiirros sekä linkit Driveen, Docusiin, Calendariin, Roomsiin ja muihin muistiinpanoihin.
+• Päästä päähän -salaus: avaimesi ei koskaan poistu laitteeltasi.
+• Tallennus ilman verkkoyhteyttä ja täysi hallinta siitä, mikä päätyy kokonaisuuden hakuun.
+• Sisäkkäiset muistikirjat kuvakkeella, värillä, suosikeilla ja arkistolla; neljä näkymää: vapaa pohja, sarakkeet, luettelo ja tunnistetaulu.
+• Päiväkirja päivä-, viikko- ja kuukausinäkymillä, ”Tänä päivänä” aiemmilta vuosilta, upotettu Calendar-ohjelma ja pikakirjaussyntaksi.
+• Yhdistetty Tehtävät-näkymä kaikista muistikirjoista (avoimet, valmiit, perutut, torkku, siirto alitehtävineen) ja toistuvat muistutukset myös sovelluksen ollessa suljettuna.
+• Lohkoeditori ”/”- ja ”+”-valikoilla: nostot, taitettavat osiot, tilamerkit, päätökset, päivämäärät, sarakkeet, korostettu koodi, kuvat ja tiedostot.
+• Vapaapiirto muistiinpanoissa Apple Pencilillä, S Penillä ja muilla kynillä (paine, pyyhin ja kaksoisnapautus), tallennettuna PNG-muotoon muokattavilla vedoilla.
+• Kaksitoista muistiinpanotyyppiä: teksti, tehtävät, linkit, väri, kuva sekä elävät viittaukset Driveen, Docusiin, Calendariin, Roomsiin ja muihin muistiinpanoihin.
+• Wiki-tyyliset ”[[”-linkit, ”@”-maininnat, paluulinkit, Markdown, ”=”-pikalaskenta, emojivalitsin (”:”) ja vetokahvat lohkojen järjestämiseen tai muuntamiseen.
+• Lajiteltavat taulukot otsikkoriveillä, summilla, solujen yhdistämisellä ja CSV-kopioinnilla/liittämisellä sekä valintaruudut ilman editorin avaamista.
+• Keskittynyt kirjoittaminen: lukuleveys, keskittymistila, sanatavoite, sisällysluettelo, lukuaika, etsi ja korvaa muistiinpanossa tai muistikirjassa ja omat mallit.
+• Muistiinpanotyökalut: yhdistä muistiinpanoja, jaa otsikoiden mukaan, muunna valintaruudut tehtäviksi, vertaa versioita, suojaa muistiinpanoja ja kopioi Markdownina.
+• Muistikirjakohtainen näkyvyys: yksityinen, henkilökohtainen, organisaatio tai julkinen linkki.
+• Päästä päähän -salaus arkaluonteisille muistikirjoille Sytue ID:llä saumattomasti avautuen sekä joutoaikalukitus: Sytue ei voi lukea niitä.
+• Sinä päätät, mitkä muistikirjat päätyvät kokonaisuuden hakuun, suodattimilla ja viimeisimmillä hauilla.
+• Vie koko muistikirja tai yksittäinen muistiinpano HTML-, PDF-, Markdown- ja muihin muotoihin; tuo varmuuskopioita.
+• Jaa muistiinpano Rooms-kanavalle, luo muistiinpanoja pudottamalla tai liittämällä sekä siirrä tai monista muistikirjoja.
+• Täysi offline-tallennusjono ja avattujen muistikirjojen lukeminen ilman verkkoyhteyttä.
+
+Salattu siirron aikana (TLS 1.3). Sytuen infrastruktuuri sijaitsee EU:ssa. Ulkoisten palvelujen sijainti riippuu niiden tarjoajasta.

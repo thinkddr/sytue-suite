@@ -1,18 +1,21 @@
 CardDAV kontakti, kopīgoti visā organizācijā.
 
-• Kopīga adrešu grāmata visai organizācijai.
-• Importēšana un eksportēšana vCard formātā.
-• Dublikātu apvienošana bez datu zaudēšanas.
+• Kopīga adrešu grāmata visā jūsu organizācijā ar nesenajām saziņām.
+• Importēšana un eksportēšana vCard un CSV formātā.
+• Dublikātu apvienošana bez datu zaudēšanas un nepilnīgu kartīšu atrašana.
 • Darbojas ar jebkuru CardDAV klientu.
-• Adrešu grāmatas, tostarp jūsu organizācijas kopīgā.
-• Pilna kartīte: tālruņi, e-pasti, adreses, organizācija, dzimšanas diena, piezīmes un foto.
-• Iezīmes un izlase grupēšanai un atrašanai.
-• Dublikātu noteikšana un apvienošana bez datu zaudēšanas.
-• vCard un CSV importēšana un eksportēšana; viena kontakta eksportēšana.
-• Lielapjoma darbības un atkritne ar atkopšanu.
-• Tūlītēja meklēšana un automātiska pabeigšana, rakstot Mail.
+• Adrešu grāmatas, tostarp jūsu organizācijas kopīgais direktorijs un grupēšana pa organizācijām.
+• Pilna kartīte: tālruņi, e-pasti, adreses, organizācija, dzimšanas diena, gadadienas, ātrās piezīmes ar datumu, attiecības un fotoattēls.
+• Neseno saziņu panelis ar pēdējiem e-pastiem un Calendar notikumiem ar šo personu, kā arī personas no tās pašas organizācijas.
+• Iezīmes (veidojamas uzreiz iezīmējot), izlase un nesen skatītie kontakti.
+• Dublikātu noteikšana un apvienošana bez datu zaudēšanas, brīdinājums izveidojot, ja persona jau pastāv, un nepilnīgu kartīšu filtrs.
+• vCard un CSV importēšana un eksportēšana; kartītes vai saites kopēšana, dublēšana, kopīgošana pa e-pastu vai atsevišķa kontakta eksports.
+• Masveida darbības: atlasīto e-pastu kopēšana, tālruņu apskate vai sanāksmes plānošana, kā arī atkritne ar pilnu atjaunošanu.
+• Tūlītēja meklēšana ar operatoriem, kārtošana pēc uzvārda un automātiskā pabeigšana rakstot Mail un Calendar.
 • Darbojas ar jebkuru CardDAV klientu.
-• Gaidāmās dzimšanas dienas no adrešu grāmatas, izceļot šī mēneša.
-• Sapulces izveide ar kontaktu vai kontakta e-pasta adreses kopēšana, nepametot kartīti.
+• Tuvākās dzimšanas dienas un gadadienas no jūsu adrešu grāmatas ar pievienošanu Calendar ar vienu klikšķi.
+• Sāciet sanāksmi, nosūtiet SMS vai nokopējiet e-pasta adresi, nepametot kartīti.
+• Klikšķināmas attiecības, kas uzreiz atver piesaistīto kontaktu.
+• Pieejams bezsaistē datorā un mobilajās ierīcēs ar izvēles sinhronizāciju ar Sytue.
 
 Šifrēts pārsūtīšanas laikā (TLS 1.3). Sytue infrastruktūra atrodas ES. Ārējo pakalpojumu atrašanās vieta ir atkarīga no to sniedzēja.

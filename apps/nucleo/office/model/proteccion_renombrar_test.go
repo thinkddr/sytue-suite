@@ -15,6 +15,7 @@ import (
 // citan digan el nombre nuevo: es seguir a la hoja, no editarlas. Lo que no sea exactamente
 // eso se rechaza como siempre.
 func TestFormulasBloqueadasSiguenALaHojaRenombrada(t *testing.T) {
+	t.Parallel()
 	resumen := mj{"A1": "=Ventas!B4", "A2": "<b>=SUM(ventas!B4:B5)*A9</b>", "A3": "suelta", "A4": "=Hoja2!B4"}
 	libro := func(nombre, id string, protVentas, celdas, extra mj) mj {
 		v := mj{"id": id}
@@ -32,6 +33,7 @@ func TestFormulasBloqueadasSiguenALaHojaRenombrada(t *testing.T) {
 				"name": "TD1", "source": "A1:B5", "sourceSheet": hoja, "anchor": "E1",
 				"rows": []any{mj{"field": 0}}, "cols": []any{}, "values": []any{mj{"field": 1, "fn": "sum"}},
 			}},
+			"charts": []any{mj{"id": "g", "type": "bar", "range": "A1:B5", "sheet": hoja}},
 		}
 	}
 	bien := mj{"A1": "='Año 1'!B4", "A2": "<b>=SUM('Año 1'!B4:B5)*A9</b>", "A3": "suelta", "A4": "=Hoja2!B4"}

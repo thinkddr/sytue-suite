@@ -1,16 +1,20 @@
 Racconta la storia; la diapositiva tiene il passo.
 
-• Temi di presentazione con l’identità della tua organizzazione.
-• Vista relatore con note e diapositiva successiva.
-• Immagini, forme, grafici e SmartArt.
+• Temi, layout e schemi diapositiva personalizzati con l’identità della tua organizzazione.
+• Vista relatore con note, puntatore laser, penna dal vivo e trasmissione con Cast.
+• 62 forme, unione vettoriale, effetti, grafici, SmartArt ed equazioni.
 • Esporta in ODP, PPTX e PDF; apre i file PowerPoint.
-• Temi e tavolozze coerenti con il marchio della tua organizzazione.
-• Una tela con forme, immagini, grafici, SmartArt e connettori.
-• Presenta a schermo intero con vista relatore e note.
-• Collaborazione in tempo reale con presenza e commenti.
-• Diapositive con sfondo, poster e layout.
-• Esporta in ODP, PPTX e PDF.
-• Apre i file PowerPoint da Drive.
-• Salvataggio automatico con versioni.
+• Temi e palette personalizzati con il marchio della tua organizzazione, layout su misura, modifica dello schema diapositiva e avvisi di contrasto.
+• 62 forme Office con maniglie gialle, unione forme e disegno a mano libera, sfumature, SmartArt, grafici, connettori ed equazioni.
+• Effetti visivi su forme, immagini e testo: ombre esterne e interne, alone, bordi sfumati, riflesso, smusso, effetti di testo, ritaglio/sostituzione e luminosità/contrasto/ricolora.
+• Galleria di 24 stili di tabella, sezioni con nome nella pellicola, vista struttura e riutilizzo di diapositive da altre presentazioni con sezioni e commenti.
+• Video e audio incorporati con ritaglio nell’app, sottotitoli WebVTT multilingua e narrazione vocale per diapositiva.
+• Presentazioni personalizzate, prova intervalli, animazioni e transizioni (comparsa, copri, scopri, dividi, riquadro) con durata e ritardo.
+• Presenta dal vivo su Sytue Cast, programmando la diretta e sincronizzando la diapositiva attiva.
+• Collaborazione in tempo reale con presenza, commenti ancorati alla diapositiva, annulla/ripeti globale e chiamate direttamente dalla presentazione.
+• Proteggi diapositive, oggetti o lo schema diapositiva dalle modifiche, con o senza password.
+• Verifica accessibilità inclusa la diapositiva schema, trova e sostituisci nelle note relatore e stampa di stampati o pagine note.
+• Esporta in ODP, PPTX e PDF; apri file PowerPoint e Impress da Drive.
+• Salvataggio automatico con cronologia completa delle versioni.
 
 Cifratura in transito (TLS 1.3). L’infrastruttura di Sytue si trova nell’UE. La posizione dei servizi esterni dipende dal loro fornitore.

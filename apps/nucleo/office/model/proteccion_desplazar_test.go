@@ -11,6 +11,7 @@ import (
 
 // Las mismas reglas que `moverReferencia` de refshift.ts (test/sheets-refshift.test.ts).
 func TestMoverRangoEditableComoRefshift(t *testing.T) {
+	t.Parallel()
 	casos := []struct {
 		ref   string
 		d     desplazamiento
@@ -93,6 +94,7 @@ var (
 )
 
 func TestRangosEditablesViajanConSusCeldas(t *testing.T) {
+	t.Parallel()
 	casos := []struct {
 		nombre string
 		perms  mj
@@ -148,6 +150,7 @@ func TestRangosEditablesViajanConSusCeldas(t *testing.T) {
 }
 
 func TestRangosDesplazadosSiguenConcediendoSoloLoSuyo(t *testing.T) {
+	t.Parallel()
 	s := protegidaDesplazableT(t, mj{"insertRows": true})
 	celdas := mj{"A2": "1", "A3": "2", "B3": "3", "B4": "4", "C2": "secreto", "C5": "pie"}
 	if err := s.escribir(hojaConRangosT(celdas, mj{"insertRows": true}, rangosT("B3:B4", "A2:A3"), nil), false, Proteccion{Quien: ana}); err != nil {
@@ -168,6 +171,7 @@ func TestRangosDesplazadosSiguenConcediendoSoloLoSuyo(t *testing.T) {
 }
 
 func TestRangosNoSeEstiranFingiendoUnDesplazamiento(t *testing.T) {
+	t.Parallel()
 	original := mj{"A1": "1", "A2": "2", "B2": "3", "B3": "4", "C1": "secreto", "C4": "pie"}
 	casos := []struct {
 		nombre string
@@ -245,6 +249,7 @@ func TestRangosNoSeEstiranFingiendoUnDesplazamiento(t *testing.T) {
 
 // El bloqueo viaja con su celda: un desplazamiento no deja una celda desbloqueada atrás.
 func TestRangosDesplazadosConElBloqueoDeSusCeldas(t *testing.T) {
+	t.Parallel()
 	s := nuevaSimP(t)
 	perms := mj{"insertRows": true}
 	m := hojaConRangosT(mj{"A1": "1", "B2": "3"}, perms, rangosT("B2", ""), mj{"A1": mj{"locked": false}})
@@ -266,6 +271,7 @@ func TestRangosDesplazadosConElBloqueoDeSusCeldas(t *testing.T) {
 // Ana puede escribir en su rango en el mismo guardado en que lo mueve, también en la
 // fila recién insertada dentro de él; y el propietario sigue pudiendo cambiarlo todo.
 func TestRangosDesplazadosConEdicionYPropietario(t *testing.T) {
+	t.Parallel()
 	s := protegidaDesplazableT(t, mj{"insertRows": true})
 	m := hojaConRangosT(mj{"A1": "1", "A2": "2", "B2": "tres", "B3": "en la nueva", "B4": "4", "C1": "secreto", "C5": "pie"},
 		mj{"insertRows": true}, rangosT("B2:B4", "A1:A2"), nil)
@@ -284,6 +290,7 @@ func TestRangosDesplazadosConEdicionYPropietario(t *testing.T) {
 // Dos claves para la misma celda no se leen: cuál se compararía dependería del orden
 // del mapa, y el editor podría enseñar la otra.
 func TestLineasRechazaClavesDuplicadas(t *testing.T) {
+	t.Parallel()
 	// La clave con espacio y en minúsculas es justo el caso: otra forma de escribir C4.
 	if _, ok := lineas(map[string]string{"C4": "pie", " c4": ""}, nil, true); ok { //nolint:gocritic // mapKey: el espacio es a propósito
 		t.Fatal("celdas duplicadas aceptadas")

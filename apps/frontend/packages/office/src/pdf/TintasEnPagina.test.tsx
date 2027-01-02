@@ -522,3 +522,12 @@ test('se oye lo que cambia, también mientras se monta, y se deja de oír', asyn
   tintas.poner({ marcar: false });
   expect(veces).toBe(1);
 });
+
+test('a 6400 % de zoom acota la escala de tintas para no pedir bitmaps descomunales', async () => {
+  await montar({ zoom: 85.333333 });
+  await marcar(PUESTA);
+  await act(() => miradores[0]!(true));
+  await esperar();
+  expect(pedidas).toHaveLength(1);
+  expect(pedidas[0]!.escala).toBe(8);
+});

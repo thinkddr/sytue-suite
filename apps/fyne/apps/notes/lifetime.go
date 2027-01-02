@@ -127,8 +127,31 @@ func (p *Pantalla) Cerrar() {
 		v.unsubscribe()
 		v.unsubscribe = nil
 	}
-	if p.edicion != nil && p.edicion.reloj != nil {
-		p.edicion.reloj.Stop()
+	if p.edicion != nil {
+		if p.edicion.reloj != nil {
+			p.edicion.reloj.Stop()
+		}
+		if p.edicion.editor != nil && p.edicion.editor.zona != nil {
+			p.edicion.editor.zona.dejarTeclado()
+		}
+	}
+	if p.inactivo.reloj != nil {
+		p.inactivo.reloj.Stop()
+		p.inactivo.reloj = nil
+	}
+	if p.relojFiltro != nil {
+		p.relojFiltro.Stop()
+		p.relojFiltro = nil
+	}
+	if p.lienzo != nil {
+		for _, t := range p.lienzo.vivas {
+			if t != nil && t.prosa != nil {
+				t.prosa.cerrarPrevia()
+			}
+		}
+	}
+	if p.avisos != nil {
+		p.avisos.Parar()
 	}
 	p.cancelarMigracion()
 	p.olvidarClaveActiva()

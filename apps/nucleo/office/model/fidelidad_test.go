@@ -823,6 +823,7 @@ const (
 // TestMatrizDeFidelidad mide el corpus y exige que docs/architecture.md diga lo mismo.
 // Un cambio que gane (o pierda) fidelidad tiene que llevar su matriz al día.
 func TestMatrizDeFidelidad(t *testing.T) {
+	t.Parallel()
 	medida := matrizMarkdown(t)
 	ruta := filepath.Join("..", "..", "..", "..", "docs", "architecture.md")
 	doc, err := os.ReadFile(ruta)
@@ -874,6 +875,7 @@ func normalizarMatriz(md string) string {
 }
 
 func TestNormalizarMatrizSoloIgnoraAlineacionMarkdown(t *testing.T) {
+	t.Parallel()
 	medida := "| Formato | Estado |\n| --- | --- |\n| DOCX | completa |"
 	formateada := "| Formato    | Estado   |\n| ---------- | -------- |\n| DOCX       | completa |"
 	if normalizarMatriz(medida) != normalizarMatriz(formateada) {

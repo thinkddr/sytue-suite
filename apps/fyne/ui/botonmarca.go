@@ -116,7 +116,7 @@ func (r *botonMarcaRenderer) Refresh() {
 	if r.b.circular {
 		lado := r.b.Size().Width
 		if lado <= 0 {
-			lado = max(LadoControlBarra(), discoCuentaMovil)
+			lado = max(LadoControlBarra(), discoMovil())
 		}
 		radio = lado / 2
 		aroToken = "focus-ring"

@@ -26,12 +26,14 @@ type adjuntoDelHilo struct {
 }
 
 // adjuntosVistos son los de un mensaje leído que se enseñan: sin las firmas de sobre ni las
-// imágenes que ya se ven en su cuerpo.
+// imágenes que ya se ven en su cuerpo (`partesALaVista`).
 func adjuntosVistos(c Cuerpo, conFormato bool) []AdjuntoVisible {
 	if conFormato && c.HTML != "" {
-		return VisiblesEnHTML(c.Adjuntos, c.HTML)
+		return VisiblesEnHTML(c.Adjuntos, c.tal())
 	}
-	return Visibles(c.Adjuntos)
+	return slices.DeleteFunc(Visibles(c.Adjuntos), func(a AdjuntoVisible) bool {
+		return conFormato && c.Texto != "" && esFotoEnLinea(a.Adjunto)
+	})
 }
 
 // verAdjuntosDelHilo abre el diálogo y lee los mensajes que falten.
@@ -46,7 +48,7 @@ func (b *Buzon) verAdjuntosDelHilo() {
 	con := slices.DeleteFunc(slices.Clone(c.Mensajes), func(m Mensaje) bool { return !m.ConAdjunto })
 	var leer func()
 	leer = func() {
-		b.leerAdjuntosDelHilo(con, func(faltan bool) { b.pintarAdjuntosDelHilo(d, todos, con, faltan, leer) })
+		b.leerAdjuntosDelHilo(con, func(faltan bool) { b.pintarAdjuntosDelHilo(d, todos, c.Ultimo, con, faltan, leer) })
 	}
 	leer()
 }
@@ -64,7 +66,7 @@ func (b *Buzon) leerAdjuntosDelHilo(ms []Mensaje, luego func(faltan bool)) {
 	paso(0, false)
 }
 
-func (b *Buzon) pintarAdjuntosDelHilo(d *ui.Dialogo, todos *ui.Boton, ms []Mensaje, faltan bool, repetir func()) {
+func (b *Buzon) pintarAdjuntosDelHilo(d *ui.Dialogo, todos *ui.Boton, ultimo Mensaje, ms []Mensaje, faltan bool, repetir func()) {
 	lienzo := b.P.Lienzo()
 	if !d.Abierto() || lienzo == nil {
 		return
@@ -78,8 +80,8 @@ func (b *Buzon) pintarAdjuntosDelHilo(d *ui.Dialogo, todos *ui.Boton, ms []Mensa
 		}
 	}
 	filas := make([]fyne.CanvasObject, 0, len(lista))
-	for _, x := range lista {
-		filas = append(filas, b.filaAdjuntoDelHilo(d, x, ancho))
+	for i := range lista {
+		filas = append(filas, b.filaAdjuntoDelHilo(d, lista, i, ancho))
 	}
 	cuerpo := container.New(ui.Columna{Hueco: tema.Espacio(4)})
 	if faltan {
@@ -91,26 +93,34 @@ func (b *Buzon) pintarAdjuntosDelHilo(d *ui.Dialogo, todos *ui.Boton, ms []Mensa
 	case !faltan:
 		cuerpo.Add(b.noSeVe(t.T("reader.allAttachmentsEmpty", nil)))
 	}
-	todos.Inerte = len(lista) == 0
+	// «Descargar todo» solo tiene sentido con 2 o más adjuntos (`DescargarTodo` de AccionesDelMensaje.tsx).
+	ocupado := b.P.Lector.DescargandoTodo[ultimo.ID]
+	todos.Cargando = ocupado
+	todos.Inerte = len(lista) < 2 || ocupado
 	todos.AlPulsar = func() {
 		adjuntos := make([]AdjuntoVisible, 0, len(lista))
 		for _, x := range lista {
 			adjuntos = append(adjuntos, x.adjunto)
 		}
-		b.descargarTodo(ms[0], adjuntos)
+		b.descargarTodoCon(ultimo, adjuntos, func(enCurso bool) {
+			todos.Cargando = enCurso
+			todos.Inerte = enCurso || len(lista) < 2
+			todos.Refresh()
+		})
 	}
 	todos.Refresh()
 	d.CambiarCuerpo(cuerpo)
 }
 
-func (b *Buzon) filaAdjuntoDelHilo(d *ui.Dialogo, x adjuntoDelHilo, ancho float32) fyne.CanvasObject {
+func (b *Buzon) filaAdjuntoDelHilo(d *ui.Dialogo, lista []adjuntoDelHilo, en int, ancho float32) fyne.CanvasObject {
 	t, l := b.P.T, b.P.Locale
+	x := lista[en]
 	nombre := nombreAdjunto(x.adjunto.Adjunto)
 	sub := i18n.FormatBytes(l, float64(len(x.adjunto.Datos))) + " · " + NombreVisible(t, x.mensaje.De) + " · " +
-		FechaCorta(l, x.mensaje.Recibido, b.P.Bandeja.ahora())
+		FechaLarga(l, x.mensaje.Recibido)
 	var botones []*ui.Boton
 	if adjuntoSeVe(nombre, x.adjunto.Tipo) {
-		ver := ui.NuevoBoton(t.T("reader.preview", nil), func() { b.verAdjunto(x.mensaje, x.adjunto) }).Con(ui.Fantasma, ui.TallaSM)
+		ver := ui.NuevoBoton(t.T("reader.preview", nil), func() { b.verAdjuntoEnLista(lista, en) }).Con(ui.Fantasma, ui.TallaSM)
 		ver.Rotulo = t.T("reader.previewNamed", i18n.Vars{"name": nombre})
 		botones = append(botones, ver)
 	}

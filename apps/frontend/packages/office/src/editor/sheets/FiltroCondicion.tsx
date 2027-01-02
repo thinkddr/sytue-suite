@@ -12,32 +12,32 @@ import { useState } from 'preact/hooks';
 import { Button, Input, Select } from '@sytue/ui';
 import { useT } from '../context';
 import type { FilterCondition, FilterOp } from '../types';
+import type { ColorOrden } from './ordenar';
 import { FILTER_OPS, operandCount, sanitizeFilterCond } from './filtro';
+import { MuestrasDeColor } from './MuestrasDeColor';
 
 interface Props {
   /** La condición que ya tiene la columna, si la tiene. */
   current?: FilterCondition | undefined;
-  /** Colores de relleno y de texto que hay en la columna (para `fill` y `fontColor`). */
-  fills: readonly string[];
-  fonts: readonly string[];
+  /** Los colores de relleno y de texto y los iconos que hay en la columna. */
+  hay: Readonly<Record<ColorOrden, readonly string[]>>;
   /** `null` = quitar la condición. */
   onApply: (cond: FilterCondition | null) => void;
   onBack: () => void;
 }
 
-export function FiltroCondicion({ current, fills, fonts, onApply, onBack }: Props): JSX.Element {
+export function FiltroCondicion({ current, hay, onApply, onBack }: Props): JSX.Element {
   const t = useT();
   const [op, setOp] = useState<FilterOp>(current?.op ?? 'gt');
   const [a, setA] = useState(current?.a ?? '');
   const [b, setB] = useState(current?.b ?? '');
   const [n, setN] = useState(String(current?.n ?? 10));
   const [percent, setPercent] = useState(current?.percent === true);
-  const [color, setColor] = useState(current?.color ?? '');
+  const [color, setColor] = useState(current?.color ?? current?.icon ?? '');
 
-  const draft: Record<string, unknown> = { op, a, b, n: Number(n), percent, color };
+  const draft: Record<string, unknown> = { op, a, b, n: Number(n), percent, color, icon: color };
   const cond = sanitizeFilterCond(draft);
   const k = operandCount(op);
-  const colores = op === 'fill' ? fills : fonts;
   const onKey = (e: KeyboardEvent): void => {
     if (e.key === 'Enter' && cond) onApply(cond);
   };
@@ -106,22 +106,13 @@ export function FiltroCondicion({ current, fills, fonts, onApply, onBack }: Prop
           </Select>
         </div>
       )}
-      {(op === 'fill' || op === 'fontColor') && (
-        <div class="flex flex-wrap gap-1" role="radiogroup" aria-label={t('filtro.color')}>
-          {colores.map((c) => (
-            <button
-              key={c}
-              type="button"
-              role="radio"
-              aria-checked={color === c}
-              aria-label={c}
-              title={c}
-              class={`h-5 w-5 rounded border ${color === c ? 'border-primary ring-primary ring-2' : 'border-border'}`}
-              style={{ backgroundColor: c }}
-              onClick={() => setColor(c)}
-            />
-          ))}
-        </div>
+      {(op === 'fill' || op === 'fontColor' || op === 'icon') && (
+        <MuestrasDeColor
+          colores={hay[op === 'fontColor' ? 'color' : op]}
+          actual={color}
+          rotulo={t(op === 'icon' ? 'filtro.icon' : 'filtro.color')}
+          alElegir={setColor}
+        />
       )}
       <div class="flex gap-1.5 pt-0.5">
         <Button

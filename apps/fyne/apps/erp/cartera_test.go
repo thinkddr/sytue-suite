@@ -47,27 +47,28 @@ func TestDiasVencida(t *testing.T) {
 	}
 }
 
-// Las líneas de la portada, del estado de cuenta y del mayor llevan las cifras del
-// servicio con su formato y sus rótulos traducidos.
+// Las tarjetas de la portada y el estado de cuenta llevan las cifras del servicio con su
+// formato y sus rótulos traducidos.
 func TestLineasDeLaCartera(t *testing.T) {
 	tr := traductor(t)
 	b := NuevaBienvenida(tr)
-	if b.lineasAntiguedad() != nil || len(b.lineasBajoMinimo()) != 0 {
+	if len(b.tarjetasCartera(tema.Claro, 600)) != 0 {
 		t.Fatal("sin datos, la portada no tiene tarjetas de cartera")
 	}
+	texto := func(o fyne.CanvasObject) string { return sinHuecos(strings.Join(textosDe(o), "")) }
 	b.Antiguedad = &api.ERPAntiguedad{Total: 70000, Vencido: 60000, Tramos: []api.ERPTramoAntiguedad{
 		{Tramo: "al_dia", Centimos: 10000}, {Tramo: "mas_90", Centimos: 40000},
 	}}
-	ls := b.lineasAntiguedad()
-	if len(ls) != 3 || !strings.Contains(ls[0], "600") || !strings.Contains(ls[2], tr.T("aging.over90", nil)) {
-		t.Errorf("antigüedad: %q", ls)
-	}
 	b.BajoMinimo = []api.ERPProductoBajoMinimo{{Nombre: "Tornillo", Stock: "50.5", Minimo: "100", Unidad: "ud"}}
-	if ls := b.lineasBajoMinimo(); len(ls) != 1 || !strings.Contains(ls[0], "Tornillo") || !strings.Contains(ls[0], "50.5 ud") {
-		t.Errorf("bajo mínimo: %q", ls)
+	c := b.tarjetasCartera(tema.Claro, 600)
+	if len(c) != 2 || c[0].alto <= 0 {
+		t.Fatalf("tarjetas: %d", len(c))
 	}
-	if c := b.tarjetasCartera(0, 600); len(c) != 2 || c[0].alto <= 0 {
-		t.Errorf("tarjetas: %d", len(c))
+	if s := texto(c[0].o); !strings.Contains(s, "600,00") || !strings.Contains(s, sinHuecos(tr.T("aging.over90", nil))) {
+		t.Errorf("antigüedad: %q", s)
+	}
+	if s := texto(c[1].o); !strings.Contains(s, "Tornillo") || !strings.Contains(s, "50.5ud") {
+		t.Errorf("bajo mínimo: %q", s)
 	}
 
 	f := NuevaFicha(tr, Modelo{Clave: "contacto"}, &Registro{ID: "c1"}, nil, nil)
@@ -75,19 +76,13 @@ func TestLineasDeLaCartera(t *testing.T) {
 		Ventas:     api.ERPResumenCuenta{Facturado: 40000, Pagado: 30000, Pendiente: 10000, Vencido: 10000},
 		Documentos: []api.ERPDocumentoCuenta{{Ref: "FV-1", Fecha: "2026-10-01", Estado: "confirmado", Total: 10000, DiasVencida: 24}},
 	}
-	ls = f.lineasEstadoCuenta()
-	if len(ls) != 2 || !strings.HasPrefix(ls[0], tr.T("account.sales", nil)) || !strings.Contains(ls[1], "FV-1") {
+	seccion, _ := f.seccionEstadoCuenta(tema.Claro)
+	ls := textosDe(seccion)
+	if !contiene(ls, tr.T("account.sales", nil)) || !contiene(ls, "FV-1") {
 		t.Errorf("estado de cuenta: %q", ls)
 	}
-	if strings.Contains(strings.Join(ls, "\n"), tr.T("account.purchases", nil)) {
+	if contiene(ls, tr.T("account.purchases", nil)) {
 		t.Error("un lado sin nada facturado no se enseña")
-	}
-
-	m := lineasMayor(tr, api.ERPMayor{SaldoInicial: 500, SaldoFinal: 1710, Apuntes: []api.ERPApunteMayor{
-		{Fecha: "2026-11-02", Concepto: "Factura FV-1", Debe: 1210, Saldo: 1710},
-	}})
-	if len(m) != 3 || !strings.Contains(m[1], "Factura FV-1") || !strings.Contains(m[2], "17,10") {
-		t.Errorf("mayor: %q", m)
 	}
 }
 

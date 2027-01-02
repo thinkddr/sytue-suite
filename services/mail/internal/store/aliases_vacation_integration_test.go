@@ -25,6 +25,7 @@ import (
 )
 
 func TestAliasCRUDResolutionAndUniqueness(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -89,6 +90,7 @@ func TestAliasCRUDResolutionAndUniqueness(t *testing.T) {
 // El espacio de direcciones es global entre tenants: un alias en otro tenant no
 // puede secuestrar una dirección primaria/alias existente en un dominio compartido.
 func TestAliasUniquenessCrossTenant(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 
@@ -111,6 +113,7 @@ func TestAliasUniquenessCrossTenant(t *testing.T) {
 }
 
 func TestVacationSetGetAndDedupe(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -172,6 +175,7 @@ func TestVacationSetGetAndDedupe(t *testing.T) {
 // que se fija aquí es que la mudanza deja entregando LAS DOS —la anterior queda
 // como alias, que es la diferencia entre mudarse y perder el correo de antes—.
 func TestMoveAccountAddress(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

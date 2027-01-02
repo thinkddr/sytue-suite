@@ -319,5 +319,6 @@ func enSusTopes(e *ui.Entrada, minimo, maximo int) bool {
 	}
 	e.PonerTexto(strconv.Itoa(y))
 	e.Invalida = true
+	e.Refresh()
 	return false
 }

@@ -26,7 +26,7 @@ import (
 // Todo cuelga de un solo campo, `Pantalla.EnEquipo`: nil (el valor cero, el de la
 // edición conectada) es exactamente el comportamiento de siempre.
 
-// EnEquipo es lo que la edición local enchufa a la pantalla. Lo pone `cmd-local/drive`.
+// EnEquipo es lo que la edición local enchufa a la pantalla. Lo pone `local/apps/drive`.
 type EnEquipo struct {
 	// Abrir abre un fichero en SU app de Sytue Office o, si no hay, con la del sistema,
 	// directamente sobre el fichero del disco (DR-07). Se llama fuera de la interfaz.
@@ -126,7 +126,7 @@ func (p *Pantalla) accionesEnEquipo(el Elemento, favorito bool) []accionMenu {
 			out = append(out, a)
 		}
 	}
-	add(p.explor.EnBusqueda && el.ID != "", accionMenu{texto: t("action.showInFolder"), cuerpo: glifoCarpeta, hacer: func() { p.mostrarEnSuCarpeta(el) }})
+	add(p.explor.conUbicacion() && el.ID != "", accionMenu{texto: t("action.showInFolder"), cuerpo: glifoCarpeta, hacer: func() { p.mostrarEnSuCarpeta(el) }})
 	add(true, accionMenu{texto: t("action.rename"), cuerpo: glifoLapiz, hacer: func() { p.pedirRenombrar(el) }})
 	add(true, accionMenu{texto: t("action.move"), cuerpo: glifoMover, hacer: func() { p.pedirMover(el) }})
 	add(true, accionMenu{texto: t("action.copy"), cuerpo: glifoCopia, hacer: func() { go p.copiar(el) }})
@@ -144,26 +144,6 @@ func (p *Pantalla) accionesEnEquipo(el Elemento, favorito bool) []accionMenu {
 	add(el.ID != "", accionMenu{texto: t(clave), icono: iconos.DriveEstrella, hacer: func() { p.alternarFavorito(el, !favorito) }})
 	out = append(out, p.accionesFijar(el)...)
 	add(true, accionMenu{texto: t("action.delete"), cuerpo: glifoPapelera, peligro: true, hacer: func() { go p.aLaPapelera(el) }})
-	return out
-}
-
-// accionesPlanoEnEquipo es el «⋯» de «Recientes» y «Destacados» en el equipo.
-func (p *Pantalla) accionesPlanoEnEquipo(el Elemento) []accionMenu {
-	if p.esRemoto(el) {
-		// Lo de una nube (sus favoritos, lo que lleva una etiqueta) no tiene carpeta del
-		// sistema que enseñar: se trae con «Copiar a…» o se abre.
-		if el.Carpeta {
-			return nil
-		}
-		return []accionMenu{{texto: p.textoEquipo("copiarA"), cuerpo: glifoCopia, hacer: func() { p.copiarA(el) }}}
-	}
-	out := []accionMenu{
-		{texto: p.textoEquipo("copiarA"), cuerpo: glifoCopia, hacer: func() { p.copiarA(el) }},
-		{texto: p.textoEquipo("mostrarCarpeta"), cuerpo: glifoCarpeta, hacer: func() { go p.mostrarEnSistema(el) }},
-	}
-	if el.ID != "" {
-		out = append(out, accionMenu{texto: p.tr.T("action.showInFolder", nil), cuerpo: glifoCarpeta, hacer: func() { p.mostrarEnSuCarpeta(el) }})
-	}
 	return out
 }
 

@@ -226,7 +226,7 @@ function FuentesPopover({
       <button
         type="button"
         class={TRIGGER_CLASS}
-        aria-label={t('bib.sources')}
+        aria-label={t('bib.sources.manage')}
         title={t('bib.sources.manage')}
         aria-haspopup="true"
         aria-expanded={open}

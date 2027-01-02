@@ -97,7 +97,7 @@ func (p *Pantalla) dialogoMoverCuaderno(c Cuaderno) {
 			d.Cerrar()
 			in, ok := entradaMoverCuaderno(p.cuadernos, c, padre)
 			if ok {
-				p.lanzar(func() error { return p.guardarCuadernoCon(c.ID, in, "move.failed", false) })
+				p.lanzar(func() error { _, err := p.guardarCuadernoCon(c.ID, in, "move.failed", false); return err })
 			}
 		}
 	}

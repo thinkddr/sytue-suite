@@ -932,7 +932,7 @@ func TestLasCarpetasFijadas(t *testing.T) {
 		t.Error("ofrece fijar un fichero")
 	}
 	p.accionesFijar(carpeta)[0].hacer()
-	if len(p.lateral.Fijadas) != 1 || !contieneTexto(p.lateral.Objeto(testVariante()), "Nóminas secretas") {
+	if len(p.lateral.Fijadas) != 1 || !contieneTexto(lateralMontado(p), "Nóminas secretas") {
 		t.Fatalf("no sale en el menú: %+v", p.lateral.Fijadas)
 	}
 	for k, x := range guardado {
@@ -945,7 +945,7 @@ func TestLasCarpetasFijadas(t *testing.T) {
 	}
 	d.con("c", func(n *nodoMemoria) { n.borrado = true })
 	p.cargarFijadas()
-	if len(p.lateral.Fijadas) != 0 {
+	if len(p.lateral.Fijadas) != 0 || contieneTexto(lateralMontado(p), "Nóminas secretas") {
 		t.Error("una carpeta en la papelera sigue en el menú")
 	}
 	var ids []string

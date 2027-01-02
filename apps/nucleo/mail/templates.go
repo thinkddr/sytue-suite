@@ -14,6 +14,8 @@ import (
 
 	"github.com/google/uuid"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/mail/model"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
@@ -24,31 +26,24 @@ import (
 // escribe, y lo que guardan dos dispositivos a la vez se une por plantilla
 // (a_la_vez.go).
 
+// El valor, sus topes y sus errores son del modelo: los comparte la vía del servicio
+// (api.Mail), que contesta lo mismo sin conocer este repositorio.
 const (
-	// TemplateNameMax, TemplateBodyMaxBytes y TemplatesMax son los topes del servicio
-	// (services/mail/internal/domain/template.go): la web los comparte.
-	TemplateNameMax      = 100
-	TemplateBodyMaxBytes = 16 << 10
-	TemplatesMax         = 100
+	TemplateNameMax      = model.TemplateNameMax
+	TemplateBodyMaxBytes = model.TemplateBodyMaxBytes
+	TemplatesMax         = model.TemplatesMax
 )
 
 var (
-	// ErrTemplateExists: ya hay una plantilla con ese nombre (sin distinguir mayúsculas).
-	ErrTemplateExists = errors.New("mail: reply template already exists")
-	// ErrTemplateLimit: la cuenta ya tiene TemplatesMax plantillas.
-	ErrTemplateLimit = errors.New("mail: reply template limit reached")
-	// ErrInvalidTemplate: nombre vacío, demasiado largo o con controles; cuerpo
-	// demasiado largo o no UTF-8.
-	ErrInvalidTemplate = errors.New("mail: invalid reply template")
+	ErrTemplateExists  = model.ErrTemplateExists
+	ErrTemplateLimit   = model.ErrTemplateLimit
+	ErrInvalidTemplate = model.ErrInvalidTemplate
 )
 
 // ReplyTemplate es una plantilla de respuesta: un texto PLANO con nombre.
-type ReplyTemplate struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	Body      string    `json:"body"`
-	UpdatedAt time.Time `json:"updated_at"`
-}
+type ReplyTemplate = model.ReplyTemplate
+
+var _ api.MailTemplates = (*Repository)(nil)
 
 // normalizeTemplate es NormalizarTemplate del servicio: recorta el nombre y no el cuerpo.
 func normalizeTemplate(name, body string) (string, string, error) {

@@ -108,9 +108,13 @@ export function dominioRegistrable(raw: string): string | null {
  */
 export function dominioDeLogo(email: string | undefined): string | null {
   if (!email) return null;
-  const arroba = email.lastIndexOf('@');
+  let limpio = email.trim();
+  if (limpio.startsWith('<') && limpio.endsWith('>')) {
+    limpio = limpio.slice(1, -1).trim();
+  }
+  const arroba = limpio.lastIndexOf('@');
   if (arroba < 1) return null;
-  const dominio = dominioRegistrable(email.slice(arroba + 1));
+  const dominio = dominioRegistrable(limpio.slice(arroba + 1));
   if (!dominio || BUZONES_PERSONALES.has(dominio)) return null;
   return dominio;
 }

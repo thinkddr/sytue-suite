@@ -6,7 +6,7 @@
 package rooms
 
 // Sytue Office no tiene el cifrado de extremo a extremo de la suite: sus cuentas Matrix
-// van sin cifrar por `nucleo/local/chat` y `cmd-local/rooms` deja `Sala.Cifrado` en nil.
+// van sin cifrar por `nucleo/local/chat` y `local/apps/rooms` deja `Sala.Cifrado` en nil.
 // Esto es lo que la pantalla compartida nombra de matrix.go, sin el panel de dispositivos
 // (`cifrado`), la sesión de la suite, el cliente de Matrix ni `nucleo/auth`, que con él
 // entrarían en el binario (TestLasAppsLocalesNoEnlazanCifradoNiMatrix y
@@ -16,6 +16,9 @@ package rooms
 type Cifrado struct{}
 
 func (*Cifrado) siSinVerificar(error) {}
+
+// Preparando es el del panel de dispositivos: sin él, nada se está abriendo.
+func (*Cifrado) Preparando() bool { return false }
 
 // AbrirPanel es el del panel de dispositivos, que en la edición no existe.
 func (*Cifrado) AbrirPanel() {}

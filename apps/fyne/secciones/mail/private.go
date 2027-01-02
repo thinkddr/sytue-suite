@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/url"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -19,6 +20,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/ingress"
 	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/guardardrive"
+	"git.sytue.eu/sytue/one/apps/nucleo/sistema/escritorio"
 )
 
 // mailStorage es el correo privado de la app: en la bóveda directa o en Matrix,
@@ -38,10 +40,11 @@ type mailStorage struct {
 	libretas  libretas
 	slot      *fyne.Container
 	// libretaPedida: el buzón necesitó la libreta y no estaba abierta.
-	libretaPedida bool
-	buzon         *mailUI.Buzon
-	identity      string
-	onMount       func(*mailUI.Buzon)
+	libretaPedida     bool
+	buzon             *mailUI.Buzon
+	identity          string
+	onMount           func(*mailUI.Buzon)
+	despertarReceptor func()
 }
 
 func newMailStorage(s *sesion.Suite, application fyne.App, window fyne.Window, translator *i18n.Translator) (*mailStorage, error) {
@@ -200,6 +203,7 @@ func (h *mailStorage) mount(ctx context.Context, s *sesion.Suite, application fy
 	identity := sesion.IdentidadDeCuenta(s.URL("id"), scope.Subject, scope.Tenant)
 	box.CambiarSesion(ctx, identity)
 	h.buzon, h.identity = box, identity
+	h.despertarReceptor = repository.WakeReceiver
 	if h.onMount != nil {
 		h.onMount(box)
 	}
@@ -214,6 +218,8 @@ func (h *mailStorage) mount(ctx context.Context, s *sesion.Suite, application fy
 			}
 			fyne.Do(func() {
 				if receiverCtx.Err() == nil && h.buzon == box {
+					//nolint:contextcheck // ComprobarLlegadasPrivadas y Refrescar usan el contexto de cuenta retenido por CambiarSesion.
+					box.ComprobarLlegadasPrivadas()
 					//nolint:contextcheck // Refrescar uses the current account context retained by CambiarSesion, after receiverCtx is checked.
 					box.Refrescar()
 				}
@@ -230,6 +236,7 @@ func (h *mailStorage) mount(ctx context.Context, s *sesion.Suite, application fy
 			box.Parar()
 			if h.buzon == box {
 				h.buzon, h.identity = nil, ""
+				h.despertarReceptor = nil
 			}
 		},
 		Join: func(ctx context.Context) error {
@@ -264,6 +271,7 @@ func (h *mailStorage) mount(ctx context.Context, s *sesion.Suite, application fy
 //     mismo que le manda la web— y no guarda nada (services/hub/internal/intents); el
 //     evento lo crea Calendar en su almacén. Compartir se compone aquí: asunto y
 //     enlace, nunca el cuerpo.
+//   - Las invitaciones de fuera, con «Sí / Quizá / No» (`ConInvitaciones`, invitaciones.go).
 //   - Contactos: las sugerencias de Para, CC y CCO, «Elegir de Contactos» y «Añadir a
 //     Contactos», sobre la libreta de la cuenta (`libretas`, libreta.go): la del
 //     servicio de Contacts mientras su fuente siga en `legacy`, como la web, y la de
@@ -333,17 +341,25 @@ func nuevoBuzon(s *sesion.Suite, application fyne.App, screen *mailUI.Pantalla, 
 	sesionCuenta, org := cuenta.HTTP(), cuenta.PrivateStorageScope().Tenant
 	box.AlCambiarDatos = s.AvisarWidget
 	box.Entrar = s.Entrar
+	box.Nombre = func(ctx context.Context) (string, error) {
+		yo, err := api.NewAccount(s.URL("id"), sesionCuenta, nil).Me(ctx)
+		return yo.Name, err
+	}
 	// Incoming messages are processed by the authenticated private receiver,
 	// not by the legacy plaintext SSE endpoint.
 	box.Fondo = func(func()) {}
 	box.Apex, box.Org = s.Apex(), func() string { return org }
 	box.ConHub(api.NewHub(s.URL("hub"), sesionCuenta, nil), application)
+	box.ConInvitaciones(invitaciones{correo: service, calendario: api.NewCalendars(s.URL("calendar"), sesionCuenta, nil)})
 	contactos := libreta.de(cuenta.PrivateStorageScope())
 	box.ConContactos(contactos).ConLibreta(contactos, s.URL("contacts"))
 	box.Asistir = api.NewIA(s.URL("ai"), sesionCuenta, nil).Asistir
 	// «Deshacer el envío» y «Lectura» se guardan en este dispositivo, por persona: el
 	// servicio las tiene congeladas con el correo en la bóveda (mail/preferencias.go).
 	box.Preferencias, box.AjustesDelDispositivo = prefs, true
+	// «Clientes de correo» (IMAP/SMTP en Sytue ID) no funciona con el correo en la bóveda
+	// (`enBoveda` en MailSettings.tsx): sin URLCuenta la fila sería un botón muerto.
+	box.AjustesOcultos = map[string]bool{"mail-clients": true}
 	// El mismo almacén cifrado de la suite donde cerrar sesión busca lo que no se subió.
 	if almacen, err := sesion.Almacen(); err == nil {
 		box.Almacen = almacen
@@ -358,6 +374,34 @@ func nuevoBuzon(s *sesion.Suite, application fyne.App, screen *mailUI.Pantalla, 
 	})
 	box.ConImportar(gateway, func() {
 		_ = api.AbrirFuera(application, ui.PoliticaDePrivacidad(s.Apex(), s.Idioma()))
+	})
+	box.ConNotificacionesSistema(func(av mailUI.AvisoCorreo) {
+		destino := escritorio.Destino{Origen: "mail"}
+		if av.HiloID != "" {
+			destino.Ruta = "/mail/?thread=" + url.QueryEscape(av.HiloID)
+		}
+		ui.NotificarSistema(application, escritorio.Aviso{
+			Titulo:  av.Titulo,
+			Cuerpo:  av.Cuerpo,
+			Clave:   av.Clave,
+			Destino: destino,
+			AlPulsar: func() {
+				fyne.Do(func() {
+					if application != nil && application.Driver() != nil {
+						lienzo := screen.Lienzo()
+						for _, win := range application.Driver().AllWindows() {
+							if lienzo == nil || win.Canvas() == lienzo {
+								win.RequestFocus()
+								break
+							}
+						}
+					}
+					if av.AlAbrir != nil {
+						av.AlAbrir()
+					}
+				})
+			},
+		})
 	})
 	return box
 }

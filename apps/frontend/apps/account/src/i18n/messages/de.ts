@@ -364,7 +364,7 @@ export const de: AppCatalog<typeof en> = {
   'activity.kind.signin_locked': 'Anmeldung nach Fehlversuchen gesperrt',
   'activity.kind.password_changed': 'Passwort geändert',
   'activity.kind.mfa_enabled': 'Bestätigung in zwei Schritten aktiviert',
-  'activity.kind.mfa_disabled': 'Bestätigung in zwei Schritten deaktiviert',
+  'activity.kind.mfa_disabled': 'Authenticator-App entfernt',
   'activity.kind.recovery_codes': 'Neue Wiederherstellungscodes',
   'activity.kind.passkey_added': 'Passkey hinzugefügt',
   'activity.kind.passkey_removed': 'Passkey entfernt',

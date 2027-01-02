@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"fyne.io/fyne/v2"
+
+	enlocal "git.sytue.eu/sytue/one/apps/fyne/local/apps/hub"
 )
 
 // TestElMenuNoRepiteLaMarca: los títulos de pantalla llevan « — Sytue One»; en el menú de
@@ -33,9 +35,9 @@ func TestBandejaConservaSalirYDetectaCambios(t *testing.T) {
 		fyne.NewMenuItemSeparator(),
 		salir,
 	}
-	nuevos := conservarSalirBandeja([]*fyne.MenuItem{fyne.NewMenuItem("Inicio", nil)}, anteriores)
+	nuevos := enlocal.ConservarSalirBandeja([]*fyne.MenuItem{fyne.NewMenuItem("Inicio", nil)}, anteriores)
 	if len(nuevos) != 3 || !nuevos[1].IsSeparator || !nuevos[2].IsQuit {
-		t.Fatalf("conservarSalirBandeja perdió el ítem Quit: %+v", nuevos)
+		t.Fatalf("ConservarSalirBandeja perdió el ítem Quit: %+v", nuevos)
 	}
 	if firmaMenuBandeja(nuevos) != firmaMenuBandeja(anteriores) {
 		t.Fatalf("dos menús iguales dieron distinta firma: %q vs %q", firmaMenuBandeja(nuevos), firmaMenuBandeja(anteriores))

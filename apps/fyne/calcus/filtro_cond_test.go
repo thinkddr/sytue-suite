@@ -103,7 +103,7 @@ func TestEvaluarFiltro(t *testing.T) {
 		}
 	}
 	// Por color: el relleno o la tinta MANUAL de la celda, sin distinguir mayúsculas.
-	color := []celdaFiltro{{estilo: Estilo{Relleno: "#FFEE00"}}, {estilo: Estilo{Tinta: "#ffee00"}}, {}}
+	color := []celdaFiltro{{estilo: estiloVisto{Estilo: Estilo{Relleno: "#FFEE00"}}}, {estilo: estiloVisto{Estilo: Estilo{Tinta: "#ffee00"}}}, {estilo: estiloVisto{icono: "arrows:2"}}}
 	if got := pasan(evaluarFiltro(CondFiltro{Op: "fill", Color: "#ffee00"}, color)); got != "100" {
 		t.Errorf("fill: %s", got)
 	}

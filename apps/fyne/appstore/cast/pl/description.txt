@@ -1,17 +1,20 @@
 Twoje filmy i twoje transmisje, na żądanie i w czasie rzeczywistym, bez opuszczania Europy.
 
-• Prześlij film, a zostanie przekodowany w kilku jakościach na każdy ekran.
-• Nadawaj na żywo z programu do nadawania, z przeglądarki lub z aplikacji.
+• Prześlij wideo, wybierz jakości przekodowania i konwertuj do 8 formatów.
+• Nadawaj na żywo z programu, przeglądarki lub aplikacji — albo nagrywaj i przycinaj offline.
 • Cztery poziomy widoczności: publiczny, niepubliczny, organizacja lub konkretne osoby.
-• Czat na żywo i komentarze, z podstawową moderacją przez osobę publikującą.
-• Przesyłaj filmy do 8 GiB; oryginał jest zachowywany.
-• Transmisja z programu do nadawania przez RTMP, z kluczem strumienia na osobę.
-• Na żywo z przeglądarki lub aplikacji: kamera i mikrofon. Udostępnianie ekranu w obsługiwanych przeglądarkach, systemach komputerowych i Androidzie; niedostępne w aplikacji iOS/iPadOS.
-• Nagrania transmisji same stają się filmami na żądanie.
-• Publiczna strona główna i kanał na organizację, indeksowalne.
+• Rozdziały, napisy, notatki ze znacznikiem czasu, czat na żywo i moderowane komentarze.
+• Przesyłaj filmy do 8 GiB z kolejką i postępem, wybierając jakości przekodowania i szacunek miejsca przy zachowaniu oryginału.
+• Pobierz oryginał lub skonwertuj wideo do MP4, WebM, MOV, MKV, GIF, MP3, M4A lub Opus.
+• Rozdziały na osi, klikalne znaczniki czasu, przesuwanie klatka po klatce, pętla fragmentu, zapis lub kopiowanie klatki i udostępnianie od wybranej minuty.
+• Transmisje na żywo z programów do nadawania przez RTMP, z osobistym kluczem strumienia wymienialnym w każdej chwili.
+• Nadawaj z przeglądarki lub aplikacji z wyborem kamery/mikrofonu i wskaźnikiem poziomu albo nagrywaj bez emisji i przytnij przed publikacją.
+• Udostępnianie ekranu w obsługiwanych przeglądarkach, systemach komputerowych i Androidzie; nagrania transmisji same stają się filmami na żądanie.
+• Publiczna strona główna i indeksowalny kanał dla każdej organizacji.
 • Linki niepubliczne, filmy tylko dla organizacji lub dostęp dla konkretnych osób przez @nazwę.
-• Czat na żywo i komentarze w wątkach, moderowane przez osobę publikującą i administrację organizacji.
-• Miejsce liczy się do twojego limitu w Sytue Drive; wszystko w Unii Europejskiej.
-• „Prześlij do Cast” z Sytue Drive: kopia filmu trafia do Cast, a plik zostaje w Drive.
+• Czat na żywo i przeszukiwalne, sortowalne komentarze w wątkach ze znacznikami czasu, moderowane przez osobę publikującą i administrację organizacji.
+• Biblioteka osobista: oglądaj dalej, kolejka „Do obejrzenia”, prywatne notatki ze znacznikiem czasu, edytor rozdziałów i zbiorcze zarządzanie filmami.
+• Miejsce liczy się do Twojego limitu Sytue Drive; wszystko w Unii Europejskiej.
+• „Prześlij do Cast” z Sytue Drive: kopia wideo trafia do Cast, a plik zostaje w Drive.
 
 Szyfrowanie w transmisji (TLS 1.3). Infrastruktura Sytue znajduje się w UE. Lokalizacja usług zewnętrznych zależy od ich dostawcy.

@@ -257,7 +257,7 @@
     "other": "Premika ni bilo mogoče dokončati; {count} elementov je bilo že premaknjenih."
   },
   "files.new": "Novo",
-  "files.new.bases": "Pogled Sytue Bases",
+  "files.new.bases": "Pogled Sytue Dashboards",
   "files.new.document": "Dokument",
   "files.new.folder": "Mapa",
   "files.new.presentation": "Predstavitev",
@@ -894,6 +894,7 @@
   "trash.purgeBodyFolder": "Vsebina »{name}« in vsega, kar je v njej, bo izbrisana s strežnikov Sytue skupaj z zgodovino različic. Pozneje je ni več mogoče pridobiti nazaj, ne od tu ne prek podpore. V zameno sprostite prostor, ki ga je zasedala.",
   "trash.purgeDenied": "»{name}« ni mogoče izbrisati",
   "trash.purgeFailed": "Brisanje ni uspelo.",
+  "trash.purgeSourceRetained": "Strežnik še vedno hrani del stare kopije (na primer, če je v skupni rabi ali se je po šifriranju spremenila).",
   "trash.purgeTitle": "Želite trajno izbrisati?",
   "trash.purged": "»{name}« je trajno izbrisano.",
   "trash.restore": "Obnovi",

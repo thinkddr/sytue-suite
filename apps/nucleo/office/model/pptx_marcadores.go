@@ -4,6 +4,7 @@
 package model
 
 import (
+	"cmp"
 	"encoding/xml"
 	"path"
 	"strconv"
@@ -187,6 +188,9 @@ type textoHeredado struct {
 	algn  string
 	sz    int
 	letra *xnode
+	cara  string // el tipo de letra (a:latin)
+	b, i  string // negrita y cursiva, si las dice
+	aire  espacioTexto
 }
 
 // nivel es lo que hereda un párrafo de nivel `l` (0 el primero): de cada cosa, lo que diga la
@@ -202,10 +206,17 @@ func (c cadenaTexto) nivel(l int) textoHeredado {
 		if h.algn == "" {
 			h.algn = n.attr("algn")
 		}
+		for i := range n.Kids {
+			h.aire.poner(&n.Kids[i])
+		}
 		d := n.kid("defRPr")
 		if d == nil {
 			continue
 		}
+		if latin := d.kid("latin"); h.cara == "" && latin != nil {
+			h.cara = latin.attr("typeface")
+		}
+		h.b, h.i = cmp.Or(h.b, d.attr("b")), cmp.Or(h.i, d.attr("i"))
 		if h.sz == 0 {
 			h.sz = atoiDefault(d.attr("sz"), 0)
 		}

@@ -1,0 +1,95 @@
+{
+  "_": "Vectores COMPARTIDOS de «crear nombres desde la selección»: los leen test/sheets-nombres-seleccion.test.tsx y nombres_test.go. `lados` lleva las iniciales de los bordes: t, l, b y r.",
+  "rotulos": [
+    ["Ventas", "Ventas"],
+    ["  Ventas  2025 ", "Ventas_2025"],
+    ["Coste (€)", "Coste"],
+    ["Año", "Año"],
+    ["2025", "_2025"],
+    ["Q1", "_Q1"],
+    ["R1C1", "_R1C1"],
+    ["R", "_R"],
+    ["true", "_true"],
+    ["ene.-25", "ene._25"],
+    ["¿?", ""],
+    ["", ""]
+  ],
+  "propuestos": [
+    {
+      "hoja": [
+        ["", "Enero", "Febrero"],
+        ["Norte", "1", "2"],
+        ["Sur", "3", "4"]
+      ],
+      "lados": "tl"
+    },
+    {
+      "hoja": [
+        ["Mes", "Ventas"],
+        ["1", "2"],
+        ["3", ""]
+      ],
+      "lados": "t"
+    },
+    {
+      "hoja": [
+        ["IVA", "0.21"],
+        ["Descuento", "0.1"]
+      ],
+      "lados": "l"
+    },
+    { "hoja": [["Mes"], ["1"], ["2"]], "lados": "t" },
+    {
+      "hoja": [
+        ["1", "2"],
+        ["3", "4"]
+      ],
+      "lados": ""
+    },
+    { "hoja": [["Mes", "Ventas"]], "lados": "" }
+  ],
+  "casos": [
+    {
+      "hoja": [
+        ["Ventas", "Enero", "Febrero"],
+        ["Norte", "1", "2"],
+        ["Sur", "3", "4"]
+      ],
+      "lados": "tl",
+      "sale": [
+        ["Ventas", "B2:C3"],
+        ["Enero", "B2:B3"],
+        ["Febrero", "C2:C3"],
+        ["Norte", "B2:C2"],
+        ["Sur", "B3:C3"]
+      ]
+    },
+    {
+      "hoja": [
+        ["IVA", "0.21"],
+        ["Descuento", "0.1"],
+        ["", "3"]
+      ],
+      "lados": "l",
+      "sale": [
+        ["IVA", "B1:B1"],
+        ["Descuento", "B2:B2"]
+      ]
+    },
+    {
+      "hoja": [
+        ["1", "2", "Fila uno"],
+        ["3", "4", "Fila dos"],
+        ["Uno", "uno", "Todo"]
+      ],
+      "lados": "br",
+      "sale": [
+        ["Uno", "A1:A2"],
+        ["Todo", "A1:B2"],
+        ["Fila_uno", "A1:B1"],
+        ["Fila_dos", "A2:B2"]
+      ]
+    },
+    { "hoja": [["Mes", "Ventas"]], "lados": "t", "sale": [] }
+  ]
+}

@@ -1,0 +1,22 @@
+Galerija un nedestruktīvs attēlu redaktors ar slāņiem un vektoriem.
+
+• Laika josla pa dienām, mēnešiem vai gadiem, albumi, salīdzināšana blakus un pilnībā šifrēta galerija.
+• Nedestruktīvi slāņi, grupas, maskas, sapludināšanas režīmi, slāņu efekti, korekcijas un tiešraides filtri.
+• Pilna retuša, Plastika, gleznošana ar pielāgotām un ABR otām, tīkla deformācija, 360° projekcija un vektora spalva.
+• Katrs labojums ir recepte: oriģināls Drive nekad netiek skarts, ar sazarotu vēsturi un momentuzņēmumiem.
+• Oriģināli glabājas jūsu Sytue Drive, EXIF dati tiek lasīti lokāli, pilnībā šifrēti fotoattēli un albumi darbojas nemanāmi un eksports notiek pilnā izšķirtspējā.
+• Pilna slāņu kaudze: ligzdotas grupas, izgriešanas maskas, necaurredzamība, visi sapludināšanas režīmi, tonālie sapludināšanas diapazoni, bloķēšana, sasaiste, krāsu iezīmes, meklēšana, izolēšana, slāņu stāvokļi un 10 slāņu efekti.
+• Pilna atlase: rāmji, brīvrokas/daudzstūra/magnētiskais laso, burvju nūjiņa, atlases ota, objekta un priekšmeta atlase ierīcē, pēc krāsas, gaismas, kanāla vai slāņa, precizēšanas ota, saglabāšana un eksports.
+• Nedestruktīvas maskas: ota, vairākpunktu gradienti, gaišums, krāsa, kanāls, frekvenču josla, slāņa forma un saliktās maskas — pārvietojamas, pagriežamas un precizējamas.
+• Gaismas un krāsas korekcijas: ekspozīcija, līmeņi, līknes, HSL pa krāsām, pārkrāsošana, kanālu mikseris, selektīvā krāsa, gradienta karte, dalītais tonējums, pelēkais punkts, objektīva korekcija, normālu karte, sākotnējie iestatījumi un 3D LUT (.cube, .3dl, .csp, .look imports un eksports).
+• Tiešraides filtri: Gausa, mediānas, divpusējais, punktu un lauka dziļuma izpludinājums, asināšana, detaļas un troksnis, putekļi un skrāpējumi, spektrālo rakstu noņemšana, apgaismojums, reljefs, pustoņi, deformācija, Voronoi, nobīde un pielāgoti vienādojumi.
+• Pilna retuša: saturam atbilstoša aizpilde ierīcē, plankumu noņemšana, ielāps, klonēšana un dziedināšana (ar mērogu, pagriešanu, apmešanu vai avotu no cita fotoattēla), izsmērēšana, tonāla izgaismošana/aptumšošana, sarkanās acis, atsevišķi retušas slāņi un frekvenču atdalīšana.
+• Tīkla Plastika: stumšana, piepūšana, saspiešana, virpulis, turbulence, klonēšana, rekonstrukcija un apgabalu iesaldēšana ar pielāgojamu spēku un otas profilu.
+• Gleznošanas slāņi ar 32 iebūvētām otām, pikseļu otu, gaismas vai pigmentu krāsu jaukšanas otu, krāsas aizstāšanu, aizliešanu, fona un krāsas dzēšgumijām, atsaukšanas otu, simetriju, stabilizatoru un divām krāsām.
+• Pielāgotu otu redaktors un kategorijas: veidojiet otas no nulles, no attēla vai atlases, importējiet un eksportējiet .abr otu komplektus un zīmējiet ar spiedienu, dzēšgumiju un dubultpieskārienu ar Apple Pencil, S Pen un citiem irbuļiem.
+• Attēla izmēra maiņa (7 pārizlases algoritmi, tostarp xBR un EPX pikseļu mākslai, ar DPI) un audekla izmērs; apgriešana pēc precīza izmēra, proporcijas, atlases vai ārpus kadra ar vadlīnijām, apgrieztā parādīšana un taisnošana pēc līnijas.
+• Nedestruktīvi ģeometrijas slāņi: Bézier tīkla deformācija, vienas un divu plakņu perspektīva, enkura punkti un tiešraides projekcija slīpu virsmu vai 360° fotoattēlu rediģēšanai tieši pretī.
+• 25 parametriskas vektoru formas ar rediģējamiem izmēriem, tiešraides QR kodi, vienlaidus un gradienta aizpildījumi un kontūras, pārtrauktas līnijas, gali, bultas, spiediena profili un teksta bloki.
+• Spalvas rīks un Bézier mezglu rediģēšana (asi, gludi un automātiski mezgli), kā arī nedestruktīvas saliktās formas un Būla operācijas (saskaitīt, atņemt, šķelt, izslēgt, dalīt un apvienot).
+
+Šifrēts pārsūtīšanas laikā (TLS 1.3). Sytue infrastruktūra atrodas ES. Ārējo pakalpojumu atrašanās vieta ir atkarīga no to sniedzēja.

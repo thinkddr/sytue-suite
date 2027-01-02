@@ -36,6 +36,7 @@ func (a *App) reanudarImportaciones() {
 				a.cerrarVisor()
 				a.cargarMas()
 			}
+			a.siguienteTanda() // lo que se soltó mientras tanto
 			a.pintar()
 		})
 	})

@@ -6,6 +6,10 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const lt: AppCatalog<typeof en> = {
+  'notebook.review': 'Užrašinės apžvalga',
+  'notebook.titles': 'Pasikartojantys pavadinimai',
+  'notebook.bodies': 'Pasikartojantis tekstas',
+  'notebook.untagged': 'Be žymų',
   'tasks.title': 'Užduotys',
   'tasks.cancelled': 'Atšauktos',
   'tasks.empty.open': 'Nėra laukiančių užduočių',
@@ -157,7 +161,7 @@ export const lt: AppCatalog<typeof en> = {
   'notebook.title': 'Pavadinimas',
   'layout.label': 'Išdėstymas',
   'layout.tree': 'Medis',
-  'layout.tree.hint': 'Užrašai medžiu kairėje, užrašas dešinėje. Numatytasis.',
+  'layout.tree.hint': 'Užrašai medžiu kairėje, užrašas dešinėje.',
   'tree.rename': 'Pervadinti',
   'tree.newInside': 'Naujas užrašas viduje',
   'tree.unnest': 'Iškelti iš tėvinio',

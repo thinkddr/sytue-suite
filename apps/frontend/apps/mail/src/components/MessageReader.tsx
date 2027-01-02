@@ -61,7 +61,7 @@ import {
 } from '../client/mailApi.js';
 import { nombreDelContacto, ofrecerContacto } from '../lib/contactoRemitente.js';
 import { ofrecerBloqueo } from '../lib/bloqueoRemitente.js';
-import type { Locale } from '@sytue/i18n';
+import { translate, type Locale } from '@sytue/i18n';
 import type { ExternalMailAttachment } from '@sytue/api-clients';
 import { appUrl, orgActual } from '@sytue/config';
 import { useT, type T } from '../i18n/index.js';
@@ -102,6 +102,7 @@ import {
   type PrivateMailApi,
 } from '../client/privateMailApi.js';
 import { claveDelMotivo, motivoDe, useDriveDeLaBoveda } from '../client/driveDeLaBoveda.js';
+import { urlDeDesbloqueo } from '@sytue/shell/drive-boveda';
 import { avisoDeFallo } from '@sytue/shell/vault';
 import { PosponerMenu } from './PosponerMenu.js';
 import { codigoVerificacion } from '../lib/codigoVerificacion.js';
@@ -895,7 +896,7 @@ export function MessageReader({
       ['?', t('shortcuts.help')],
     ];
     return (
-      <div class="flex h-full flex-col items-center justify-center gap-6 bg-[var(--sytue-sheet-bg)] p-6">
+      <div class="bg-bg flex h-full flex-col items-center justify-center gap-6 p-6">
         <EmptyState
           title={t('reader.emptyTitle')}
           description={t('reader.emptyDescription')}
@@ -1210,13 +1211,19 @@ export function MessageReader({
           <>
             <MenuItem
               icon={<Glyph name={otroModo} />}
-              onClick={() => onReply(ultimo, otroModo, latestBody?.text)}
+              onClick={() => {
+                cerrar();
+                onReply(ultimo, otroModo, latestBody?.text);
+              }}
             >
               {t(otroModo === 'reply' ? 'reader.reply' : 'reader.replyAll')}
             </MenuItem>
             <MenuItem
               icon={<Glyph name="forward" />}
-              onClick={() => onReply(ultimo, 'forward', latestBody?.text)}
+              onClick={() => {
+                cerrar();
+                onReply(ultimo, 'forward', latestBody?.text);
+              }}
             >
               {t('reader.forward')}
             </MenuItem>
@@ -1243,7 +1250,13 @@ export function MessageReader({
               </MenuItem>
             ) : null}
             {onNotSpam ? (
-              <MenuItem icon={<Glyph name="spam" />} onClick={() => onNotSpam(conv)}>
+              <MenuItem
+                icon={<Glyph name="spam" />}
+                onClick={() => {
+                  cerrar();
+                  onNotSpam(conv);
+                }}
+              >
                 {t('action.notSpam')}
               </MenuItem>
             ) : null}
@@ -1251,7 +1264,10 @@ export function MessageReader({
               <MenuItem
                 icon={<Icon name="calendar" size={16} />}
                 disabled={creatingEvent}
-                onClick={() => void handleCreateEvent()}
+                onClick={() => {
+                  cerrar();
+                  void handleCreateEvent();
+                }}
               >
                 {t('reader.createEvent')}
               </MenuItem>
@@ -1262,7 +1278,10 @@ export function MessageReader({
           <MenuItem
             icon={<Glyph name="unsubscribe" />}
             disabled={unsubBusy}
-            onClick={() => void handleUnsubscribe()}
+            onClick={() => {
+              cerrar();
+              void handleUnsubscribe();
+            }}
           >
             {t('reader.unsubscribe')}
           </MenuItem>
@@ -1271,14 +1290,20 @@ export function MessageReader({
           icon={<Glyph name="unread" />}
           // Los atajos, en el tooltip como los botones de arriba (Gmail).
           title={`${t('action.markUnread')} (${atajoConMayus(t, 'U')})`}
-          onClick={() => onMarkUnread(conv)}
+          onClick={() => {
+            cerrar();
+            onMarkUnread(conv);
+          }}
         >
           {t('action.markUnread')}
         </MenuItem>
         <MenuItem
           icon={<Glyph name="print" />}
           disabled={printing}
-          onClick={() => void handlePrint()}
+          onClick={() => {
+            cerrar();
+            void handlePrint();
+          }}
         >
           {t('reader.print')}
         </MenuItem>
@@ -1287,23 +1312,44 @@ export function MessageReader({
           <MenuItem
             icon={<Glyph name="forward" />}
             disabled={sharingRooms}
-            onClick={() => void handleShareToRooms()}
+            onClick={() => {
+              cerrar();
+              void handleShareToRooms();
+            }}
           >
             {t('reader.shareToRooms')}
           </MenuItem>
         ) : null}
         {onCreateRule && !externo ? (
-          <MenuItem icon={<Glyph name="folder" />} onClick={() => onCreateRule(conv)}>
+          <MenuItem
+            icon={<Glyph name="folder" />}
+            onClick={() => {
+              cerrar();
+              onCreateRule(conv);
+            }}
+          >
             {t('reader.createRule')}
           </MenuItem>
         ) : null}
         {onFijar ? (
-          <MenuItem icon={<Glyph name="pin" />} onClick={() => onFijar(conv)}>
+          <MenuItem
+            icon={<Glyph name="pin" />}
+            onClick={() => {
+              cerrar();
+              onFijar(conv);
+            }}
+          >
             {fijada ? t('action.unpin') : t('action.pin')}
           </MenuItem>
         ) : null}
         {seguimiento ? (
-          <MenuItem icon={<Glyph name="clock" />} onClick={() => setSiguiendo(true)}>
+          <MenuItem
+            icon={<Glyph name="clock" />}
+            onClick={() => {
+              cerrar();
+              setSiguiendo(true);
+            }}
+          >
             {t('followUp.action')}
           </MenuItem>
         ) : null}
@@ -1320,7 +1366,13 @@ export function MessageReader({
           </MenuItem>
         ) : null}
         {onMute ? (
-          <MenuItem icon={<Glyph name="mute" />} onClick={() => onMute(conv, !muted)}>
+          <MenuItem
+            icon={<Glyph name="mute" />}
+            onClick={() => {
+              cerrar();
+              onMute(conv, !muted);
+            }}
+          >
             {muted ? t('mute.unmute') : t('mute.action')}
           </MenuItem>
         ) : null}
@@ -1342,7 +1394,10 @@ export function MessageReader({
         {onSearchSender && !externo && remitente ? (
           <MenuItem
             icon={<Icon name="search" size={16} />}
-            onClick={() => onSearchSender(remitente)}
+            onClick={() => {
+              cerrar();
+              onSearchSender(remitente);
+            }}
           >
             {t('reader.searchFromSender')}
           </MenuItem>
@@ -1374,7 +1429,10 @@ export function MessageReader({
           idFicha ? (
             <MenuItem
               icon={<Icon name="userCheck" size={16} />}
-              onClick={() => verContacto(idFicha)}
+              onClick={() => {
+                cerrar();
+                verContacto(idFicha);
+              }}
             >
               {t('reader.viewInContacts')}
             </MenuItem>
@@ -1382,7 +1440,10 @@ export function MessageReader({
             <MenuItem
               icon={<Icon name="user" size={16} />}
               disabled={anadiendoContacto}
-              onClick={() => void handleAnadirContacto()}
+              onClick={() => {
+                cerrar();
+                void handleAnadirContacto();
+              }}
             >
               {t('reader.addToContacts')}
             </MenuItem>
@@ -1391,7 +1452,13 @@ export function MessageReader({
         {/* «Bloquear a …» va junto a «Marcar como spam», que es su pariente:
             esto además manda a Spam lo que esa dirección escriba después. */}
         {onBlock && ofreceBloqueo ? (
-          <MenuItem icon={<Glyph name="spam" />} onClick={() => onBlock(conv)}>
+          <MenuItem
+            icon={<Glyph name="spam" />}
+            onClick={() => {
+              cerrar();
+              onBlock(conv);
+            }}
+          >
             {t('reader.block', { sender: nombreRemitente.trim() || remitente })}
           </MenuItem>
         ) : null}
@@ -1399,7 +1466,10 @@ export function MessageReader({
           <MenuItem
             icon={<Glyph name="spam" />}
             title={`${t('action.spam')} (!)`}
-            onClick={() => onSpam(conv)}
+            onClick={() => {
+              cerrar();
+              onSpam(conv);
+            }}
           >
             {t('action.spam')}
           </MenuItem>
@@ -1408,7 +1478,14 @@ export function MessageReader({
             hace falta es borrarlo de verdad, que además es lo único que
             devuelve espacio de la cuota. Confirma el padre. */}
         {onPurge ? (
-          <MenuItem danger icon={<Glyph name="trash" />} onClick={() => onPurge(conv)}>
+          <MenuItem
+            danger
+            icon={<Glyph name="trash" />}
+            onClick={() => {
+              cerrar();
+              onPurge(conv);
+            }}
+          >
             {t('action.purge')}
           </MenuItem>
         ) : null}
@@ -1647,6 +1724,7 @@ export function MessageReader({
               ) : null}
               {moveTargets.length > 0 ? (
                 <Dropdown
+                  cierraAlElegir
                   label={t('reader.moveToFolder')}
                   align="end"
                   trigger={(p) => (
@@ -1803,7 +1881,7 @@ export function MessageReader({
           68 ch; en móvil (<640 px) hoja de borde a borde sin márgenes perdidos. */}
       <div
         ref={cajaRef}
-        class="sytue-reserva-flotante @container min-h-0 flex-1 overflow-y-auto bg-[var(--sytue-sheet-bg)] px-0 py-3 sm:px-6 sm:py-6 xl:px-8 max-md:[body:has([data-minimizado])_&]:pb-24"
+        class="sytue-reserva-flotante bg-bg @container min-h-0 flex-1 overflow-y-auto px-0 py-3 sm:px-6 sm:py-6 xl:px-8 max-md:[body:has([data-minimizado])_&]:pb-24"
       >
         <div class="mx-auto flex w-full max-w-4xl flex-col gap-0 sm:gap-2">
           {count > 1 ? (
@@ -1983,6 +2061,7 @@ export function MessageReader({
           {(['etiquetar', 'mover'] as const).map((cual) => (
             <Dropdown
               key={cual}
+              cierraAlElegir={cual === 'mover'}
               label={t(cual === 'mover' ? 'reader.moveToFolder' : 'reader.labelConversation')}
               abiertoEn={hojaMovil === cual ? { x: 0, y: window.innerHeight } : null}
               onCerrar={() => setHojaMovil(null)}
@@ -2450,7 +2529,8 @@ function ThreadMessage({
         description: t('reader.savedToDriveIn', { name: guardado }),
       });
     } catch (error) {
-      const clave = enBoveda ? claveDelMotivo(await motivoDe(error)) : null;
+      const motivo = enBoveda ? await motivoDe(error) : 'fallo';
+      const clave = claveDelMotivo(motivo);
       // Con el Drive de la bóveda, una fusión en curso no deja guardar (ni abrirlo, si
       // la bóveda escribe su clave de firma): no es un fallo, se dice como la puerta.
       toast.notify(
@@ -2460,6 +2540,15 @@ function ThreadMessage({
           description: clave
             ? t(clave)
             : t('reader.saveToDriveFailedDescription', { name: a.name }),
+          // Lo que falta es la clave: el aviso lleva el botón para ir a por ella.
+          ...(motivo === 'entrar'
+            ? {
+                action: {
+                  label: translate(locale, 'matrix.signIn'),
+                  onClick: () => window.location.assign(urlDeDesbloqueo()),
+                },
+              }
+            : {}),
         }),
       );
     } finally {
@@ -2618,6 +2707,7 @@ function ThreadMessage({
           name={displayName(t, email.from)}
           src={enSpam ? undefined : senderLogoUrl(email.from[0]?.email)}
           logo
+          squircle="mobile"
           size="md"
         />
         <span class="min-w-0 flex-1">
@@ -2734,6 +2824,7 @@ function ThreadMessage({
               locale={locale}
               emailId={email.id}
               invitacion={invitacion}
+              responder={api.responderInvitacion}
             />
           ) : null}
           <AvisoEnlaces t={t} enganosos={revision.enganosos} />
@@ -3516,6 +3607,12 @@ function tokenResuelto(nombre: string, respaldo: string): string {
 const TINTA_SOBRE_BLANCO = '#1a3541';
 
 /**
+ * Y el enlace (`primary-text` claro), para el correo que se invierte de noche: con el del tema
+ * oscuro, ya claro, la inversión lo dejaba azul oscuro sobre negro.
+ */
+const ENLACE_SOBRE_BLANCO = '#0c636b';
+
+/**
  * Modo noche para el correo maquetado sobre blanco: se invierte el documento
  * entero y se vuelven a invertir las imágenes, que así conservan sus colores.
  * Es lo que hacen Apple Mail y Proton con el correo que no trae tema oscuro
@@ -3579,8 +3676,13 @@ function partesExternas(adjuntos: readonly ExternalMailAttachment[] | undefined)
   });
 }
 
-function inversionNocturna(): string {
+/**
+ * `tinta` es la del texto alternativo de una imagen que no se ve: la imagen se invierte dos
+ * veces, así que ese texto sale tal cual y necesita la de noche.
+ */
+function inversionNocturna(tinta: string): string {
   return (
+    `img{color:${tinta}}` +
     `body{filter:invert(1) hue-rotate(180deg)}` +
     `img,video,picture,svg,[style*="background-image"],[background]{filter:invert(1) hue-rotate(180deg)}` +
     `[style*="background-image"] img,[background] img{filter:none}`
@@ -3746,11 +3848,13 @@ export function HtmlBody({
     maquetado && !(resolved === 'dark' && soportaOscuro)
       ? TINTA_SOBRE_BLANCO
       : tokenResuelto('--sytue-text', TINTA_SOBRE_BLANCO);
-  const enlace = tokenResuelto('--sytue-primary-text', '#1460a1');
+  const enlace = invertido
+    ? ENLACE_SOBRE_BLANCO
+    : tokenResuelto('--sytue-primary-text', ENLACE_SOBRE_BLANCO);
   const cabeceraBase = `<meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <base target="_blank">
-<style>html{color-scheme:${esquema}}html,body{background:transparent}body{margin:0;font:15px/1.6 system-ui,-apple-system,sans-serif;color:${tinta};overflow-wrap:break-word}a{color:${enlace}}${invertido ? inversionNocturna() : ''}</style>`;
+<style>html{color-scheme:${esquema}}html,body{background:transparent}body{margin:0;font:15px/1.6 system-ui,-apple-system,sans-serif;color:${tinta};overflow-wrap:break-word}a{color:${enlace}}${invertido ? inversionNocturna(tokenResuelto('--sytue-text', '#e5ebec')) : ''}</style>`;
   const doc = construirDocumentoCorreo(htmlCuerpo, cabeceraBase);
 
   const measure = () => {

@@ -119,6 +119,7 @@ func planDe(ctx context.Context, t *testing.T, h *pgtest.Harness, sql string, ar
 // lista sigue saliendo bien, solo que diecisiete veces más lenta y leyendo la
 // tabla entera. Por eso hay un test mirando el PLAN y no solo el resultado.
 func TestElListadoUsaSuIndice(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := tenantCtx("acme")
 	sembrar(ctx, t, h)
@@ -182,6 +183,7 @@ func TestElListadoUsaSuIndice(t *testing.T) {
 
 // TestTiempoDeListado pone números al plan: cuánto tarda de verdad cada forma.
 func TestTiempoDeListado(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -238,6 +240,7 @@ func TestTiempoDeListado(t *testing.T) {
 // es lo que se mira—, y en un ERP significa una factura que no aparece en
 // ningún listado.
 func TestPaginarNoSaltaNiRepite(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -295,6 +298,7 @@ func TestPaginarNoSaltaNiRepite(t *testing.T) {
 // parece aleatoria. Los importes viven dentro del jsonb, que es texto, así que
 // esto NO sale gratis: hay que pedir la comparación numérica a mano.
 func TestOrdenarPorImporteEsNumerico(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -341,6 +345,7 @@ func TestOrdenarPorImporteEsNumerico(t *testing.T) {
 // reventaría la consulta entera con un error de conversión — y la lista dejaría
 // de cargar por un cambio de manifiesto hecho meses antes.
 func TestOrdenarNoRompeConDatosViejos(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -371,6 +376,7 @@ func TestOrdenarNoRompeConDatosViejos(t *testing.T) {
 // TestOrdenarRechazaCampoInventado: la clave acaba DENTRO de una expresión SQL,
 // así que el store la valida aunque quien llama ya lo haya hecho.
 func TestOrdenarRechazaCampoInventado(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -385,6 +391,7 @@ func TestOrdenarRechazaCampoInventado(t *testing.T) {
 // TestPaginarOrdenadoNoSaltaNiRepite: con orden pedido a mano la paginación es
 // por desplazamiento, no por cursor keyset. Tiene que dar el mismo resultado.
 func TestPaginarOrdenadoNoSaltaNiRepite(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -430,6 +437,7 @@ func TestPaginarOrdenadoNoSaltaNiRepite(t *testing.T) {
 // frente al orden por defecto. No afirma nada: mide, y el número sale en el log
 // para que la decisión de ofrecerlo se tome con el dato delante.
 func TestCosteDeOrdenar(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -464,6 +472,7 @@ func TestCosteDeOrdenar(t *testing.T) {
 // salir. Sin esta vuelta, «borrar» era de ida sola desde la interfaz y daba una
 // sensación de reversibilidad que no era cierta.
 func TestPapeleraYRestaurar(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -514,6 +523,7 @@ func TestPapeleraYRestaurar(t *testing.T) {
 // TestFiltroPorCampoCuadraConSuRecuento: la lista y su recuento acotan por el mismo campo,
 // con el valor en el tipo en que se guarda (un importe son céntimos, no el texto).
 func TestFiltroPorCampoCuadraConSuRecuento(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	c := cat(t)

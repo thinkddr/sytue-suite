@@ -166,6 +166,19 @@ func guardarEn(t *testing.T, dir, nombre string, img image.Image) {
 	}
 }
 
+func guardarLienzo(t *testing.T, nombre string, c fyne.Canvas) {
+	t.Helper()
+	guardarEnLienzo(t, os.Getenv("SYTUE_CAPTURA_DIR"), nombre, c)
+}
+
+func guardarEnLienzo(t *testing.T, dir, nombre string, c fyne.Canvas) {
+	t.Helper()
+	if dir == "" {
+		return
+	}
+	guardarEn(t, dir, nombre, c.Capture())
+}
+
 // TestConElDedoLaMuestraDeColorTieneDianaDe44 en el editor de gráficos de Calcus: ocupa 44 y
 // el disco sigue en 20, en el centro. Con su lado declarado no crece: la diana es de quien la
 // coloca.

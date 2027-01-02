@@ -255,6 +255,10 @@ export class SuiteMatrix {
     { module: ClientCoreModule; used: boolean; grant: ResolvedHostDelegation }
   >();
   private privateStoragePq: StoragePq | undefined;
+  /** Room checks in progress, shared by the reads of one page (`roomForRead`). */
+  private checkingRooms: Map<string, Promise<string>> | undefined;
+  /** Encrypted events already opened, as the server sent them (`encryptedEvent`). */
+  private receipts: Map<string, Partial<IEvent>> | undefined;
   private roomSessionProofs: MatrixSessionProvenance | undefined;
   private roomBackfillCache: EncryptedOfflineValues | undefined;
   private roomBackfill:
@@ -1338,15 +1342,48 @@ export class SuiteMatrix {
   ): Promise<RoomsEncryptedContent> {
     return this.deviceJob(() => this.readRoomEvent(channel, reference, authorSub));
   }
+  /**
+   * The device and room checks of a read. A page asks for its fifty messages at once,
+   * and each one repeated them, key backup request included: the reads that start while
+   * a check is running wait for that one. The next page checks again.
+   */
+  private roomForRead(channel: string): Promise<string> {
+    const checking = (this.checkingRooms ??= new Map<string, Promise<string>>());
+    const running = checking.get(channel);
+    if (running) return running;
+    const check = this.room(channel).finally(() => checking.delete(channel));
+    checking.set(channel, check);
+    return check;
+  }
+  /**
+   * The encrypted event, without asking the server again for one this device already
+   * has: in the room's timeline or opened before (ADR 0100). Always ciphertext: the
+   * caller decrypts and verifies it like a fresh one.
+   */
+  private async encryptedEvent(room: string, id: string): Promise<Partial<IEvent>> {
+    const known =
+      this.receipts?.get(room + '\0' + id) ?? this.client.getRoom(room)?.findEventById(id)?.event;
+    // A redacted or already replaced event has no ciphertext: the server decides.
+    if (known?.type === String(EventType.RoomMessageEncrypted) && known.content?.ciphertext)
+      return known;
+    return this.client.fetchRoomEvent(room, id);
+  }
+  private rememberReceipt(room: string, id: string, raw: Partial<IEvent>): void {
+    const receipts = (this.receipts ??= new Map<string, Partial<IEvent>>());
+    const key = room + '\0' + id;
+    if (receipts.has(key)) return;
+    if (receipts.size >= 600) receipts.delete(receipts.keys().next().value ?? '');
+    receipts.set(key, raw);
+  }
   private async readRoomEvent(
     channel: string,
     reference: MatrixReference,
     authorSub: string,
   ): Promise<RoomsEncryptedContent> {
-    const room = await this.room(channel);
+    const room = await this.roomForRead(channel);
     if (reference.room_id !== room || !reference.event_id.startsWith('$'))
       throw new MatrixSecurityError('reference');
-    const raw = await this.client.fetchRoomEvent(room, reference.event_id);
+    const raw = await this.encryptedEvent(room, reference.event_id);
     if (
       raw.type !== String(EventType.RoomMessageEncrypted) ||
       raw.event_id !== reference.event_id ||
@@ -1418,6 +1455,7 @@ export class SuiteMatrix {
     )
       throw new MatrixSecurityError('reference');
     if (this.closed) throw new MatrixSecurityError('device');
+    this.rememberReceipt(room, reference.event_id, raw);
     return {
       ...own,
       ...(attachments ? { attachments } : {}),
@@ -3379,6 +3417,7 @@ export class SuiteMatrix {
       /* Remaining resources still retire. */
     }
     navigator.serviceWorker?.removeEventListener('message', this.onOfflineClear);
+    this.receipts?.clear();
     if (this.urls) {
       for (const url of this.urls) URL.revokeObjectURL(url);
       this.urls.clear();

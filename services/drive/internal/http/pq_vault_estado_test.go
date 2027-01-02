@@ -76,3 +76,35 @@ func TestVaciarConRetencionConSuCodigo(t *testing.T) {
 		}
 	}
 }
+
+type bovedaConRango struct {
+	pqVaultService
+	gotBefore int64
+	gotMinSeq int64
+	gotLimit  int
+}
+
+func (b *bovedaConRango) ListPQVaultRecordsRange(_ context.Context, _, _ string, beforeSeq, minSeq int64, limit int) (service.PQVaultRecordPage, error) {
+	b.gotBefore, b.gotMinSeq, b.gotLimit = beforeSeq, minSeq, limit
+	return service.PQVaultRecordPage{Entries: []service.PQVaultRecord{}}, nil
+}
+
+func (b *bovedaConRango) ListPQVaultRecords(_ context.Context, _, _ string, beforeSeq int64, limit int) (service.PQVaultRecordPage, error) {
+	b.gotBefore, b.gotMinSeq, b.gotLimit = beforeSeq, 0, limit
+	return service.PQVaultRecordPage{Entries: []service.PQVaultRecord{}}, nil
+}
+
+func TestListPQVaultRecordsMinSeq(t *testing.T) {
+	b := &bovedaConRango{}
+	h := &Handlers{pqVault: b}
+	for _, malo := range []string{"0", "-5", "abc"} {
+		w := pedirBoveda(t, h.ListPQVaultRecords, http.MethodGet, "/api/v1/pq-vault/drive/records?vault_id=!pqv_a&min_seq="+malo, "")
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("min_seq=%q: status=%d, quiero 400", malo, w.Code)
+		}
+	}
+	w := pedirBoveda(t, h.ListPQVaultRecords, http.MethodGet, "/api/v1/pq-vault/drive/records?vault_id=!pqv_a&min_seq=42&limit=50", "")
+	if w.Code != http.StatusOK || b.gotMinSeq != 42 || b.gotLimit != 50 {
+		t.Fatalf("min_seq=42: status=%d before=%d minSeq=%d limit=%d", w.Code, b.gotBefore, b.gotMinSeq, b.gotLimit)
+	}
+}

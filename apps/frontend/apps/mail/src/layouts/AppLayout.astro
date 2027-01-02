@@ -64,7 +64,7 @@ const prefijo = serverEnv(import.meta.env).SYTUE_BASE_PATH ?? import.meta.env.BA
 // El núcleo de la bóveda empieza a bajar con el HTML (ADR 0086): sus resúmenes en la
 // página y la precarga de `wasm_exec.js` y `core.wasm` con las URL que pedirá el worker.
 const cabeceraNucleo = nucleo
-  ? await clientCoreHead(roomsServiceBase(serverEnv(import.meta.env)), prefijo)
+  ? await clientCoreHead(roomsServiceBase(serverEnv(import.meta.env)), prefijo, 300, ['mail'])
   : '';
 ---
 

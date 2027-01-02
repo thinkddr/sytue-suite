@@ -17,20 +17,6 @@ export const COLOR_KEY = 'sytue-color';
 export const ORG_COLOR_KEY = 'sytue-color-org';
 
 /**
- * La FORMA es el tercer eje, aparte del modo y del color: `data-forma` en <html>.
- * «Marco» es la forma de la casa y se dice con la hoja SIN atributo; cada alternativa
- * es un bloque `[data-forma='…']` de appearance.css. `init.test.ts` falla si esta lista
- * y la hoja dejan de decir lo mismo.
- */
-export const THEME_FORMAS = ['marco', 'carril'] as const;
-export type ThemeForma = (typeof THEME_FORMAS)[number];
-export const DEFAULT_FORMA: ThemeForma = 'marco';
-/** La elección de la persona: misma cookie de apex y mismo almacenamiento que el modo. */
-export const FORMA_KEY = 'sytue-forma';
-/** La forma de su organización, que escribe el BFF con la sesión. */
-export const ORG_FORMA_KEY = 'sytue-forma-org';
-
-/**
  * La preferencia compartida manda sobre el antiguo almacenamiento por origen.
  *
  * Un solo lector para el modo y para el color: `allowed` es lo único que cambia,
@@ -108,17 +94,10 @@ export function themeColorSwatch(color: ThemeColor): string {
     : `var(--sytue-swatch-${color})`;
 }
 
-/** La forma de la casa es la hoja sin atributo: elegirla es quitarlo. */
-export function applyThemeForma(forma: ThemeForma): void {
-  if (typeof document === 'undefined') return;
-  if (forma === 'marco') document.documentElement.removeAttribute('data-forma');
-  else document.documentElement.setAttribute('data-forma', forma);
-}
-
 // Sin elección de la persona, «sistema»: el `<html>` queda sin `data-theme` y la hoja
 // sigue a `prefers-color-scheme` desde el primer pintado (arrancaba en claro aunque el
 // sistema estuviera en oscuro).
-// Las cinco funciones no capturan dependencias: el MISMO lector funciona antes del
+// Las cuatro funciones no capturan dependencias: el MISMO lector funciona antes del
 // primer pintado en Astro, el IdP y los cascarones móviles sin cargar un bundle.
 const SCRIPT_CHAR_ESCAPES: Record<string, string> = {
   '<': '\\u003c',
@@ -130,5 +109,4 @@ const SCRIPT_CHAR_ESCAPES: Record<string, string> = {
 const scriptValue = (value: unknown): string =>
   JSON.stringify(value).replace(/[<>&\u2028\u2029]/g, (char) => SCRIPT_CHAR_ESCAPES[char]!);
 const colors = scriptValue(THEME_COLORS);
-const formas = scriptValue(THEME_FORMAS);
-export const themeInitScript = `(function(read,mode,color,forma,app){mode(read('system',${scriptValue(STORAGE_KEY)}));color(read(read(${scriptValue(DEFAULT_COLOR)},${scriptValue(ORG_COLOR_KEY)},${colors}),${scriptValue(COLOR_KEY)},${colors}));forma(read(read(${scriptValue(DEFAULT_FORMA)},${scriptValue(ORG_FORMA_KEY)},${formas}),${scriptValue(FORMA_KEY)},${formas}));app();})(${readThemePreference.toString()},${applyThemeMode.toString()},${applyThemeColor.toString()},${applyThemeForma.toString()},${applyThemeApp.toString()});`;
+export const themeInitScript = `(function(read,mode,color,app){mode(read('system',${scriptValue(STORAGE_KEY)}));color(read(read(${scriptValue(DEFAULT_COLOR)},${scriptValue(ORG_COLOR_KEY)},${colors}),${scriptValue(COLOR_KEY)},${colors}));app();})(${readThemePreference.toString()},${applyThemeMode.toString()},${applyThemeColor.toString()},${applyThemeApp.toString()});`;

@@ -171,7 +171,11 @@ func (p *Pantalla) construirAgenda() fyne.CanvasObject {
 		b.PonerTexto(p.consultaAgenda)
 		b.AlCambiar(func(s string) {
 			p.consultaAgenda = s
-			if l := p.listaAgendaViva; l != nil {
+			if m := p.marcoAgendaActivo; m != nil {
+				viejos := []fyne.CanvasObject{m.hijo}
+				m.ponerHijo(p.listaAgenda())
+				soltarArboles(viejos, m)
+			} else if l := p.listaAgendaViva; l != nil {
 				viejos := l.Objects
 				l.Objects = []fyne.CanvasObject{p.listaAgenda()}
 				l.Refresh()
@@ -181,8 +185,22 @@ func (p *Pantalla) construirAgenda() fyne.CanvasObject {
 		p.buscadorAgenda, p.buscadorAgendaEn = b, p.locale()
 	}
 	buscador := p.buscadorAgenda
-	lista := container.NewStack(p.listaAgenda())
+	dirAgenda := 0
+	if p.agendaEnUso {
+		dirAgenda = direccionDia(p.agendaCursor, p.Cursor, p.zona())
+	}
+	p.agendaCursor, p.agendaEnUso = p.Cursor, true
+	marco := nuevoMarcoTransicion(p.listaAgenda(), &p.transAgenda, "surface")
+	p.marcoAgendaActivo = marco
+	lista := container.NewStack(marco)
 	p.listaAgendaViva = lista
+	if dirAgenda != 0 {
+		p.transAgenda.iniciar(dirAgenda, DesplazamientoMes, func() {
+			if a := p.marcoAgendaActivo; a != nil {
+				a.recolocar()
+			}
+		})
+	}
 	filtros := make([]*pildoraFiltroAgenda, 0, 3)
 	refrescarFiltros := func(id string) {
 		if id == "all" {
@@ -193,7 +211,11 @@ func (p *Pantalla) construirAgenda() fyne.CanvasObject {
 			f.activa = f.id == p.filtroAgenda || (f.id == "all" && p.filtroAgenda == "")
 			f.Refresh()
 		}
-		if l := p.listaAgendaViva; l != nil {
+		if m := p.marcoAgendaActivo; m != nil {
+			viejos := []fyne.CanvasObject{m.hijo}
+			m.ponerHijo(p.listaAgenda())
+			soltarArboles(viejos, m)
+		} else if l := p.listaAgendaViva; l != nil {
 			viejos := l.Objects
 			l.Objects = []fyne.CanvasObject{p.listaAgenda()}
 			l.Refresh()
@@ -230,25 +252,21 @@ func (p *Pantalla) construirAgenda() fyne.CanvasObject {
 func (p *Pantalla) listaAgenda() fyne.CanvasObject {
 	grupos := p.porDia(p.consultaAgenda)
 	if len(grupos) == 0 {
-		options := p.Refresco
-		options.Arriba = func() bool { return true }
 		filtrando := strings.TrimSpace(p.consultaAgenda) != "" || p.filtroAgenda != ""
-		return ui.RefrescarAlTirar(p.agendaVacia(filtrando), &options)
+		return p.agendaVacia(filtrando)
 	}
 	a := &agendaVirtual{p: p, grupos: grupos, hechos: map[int]*grupoAgenda{}, desde: -1, anchoHora: p.anchoHoraAgenda(grupos)}
 	a.c = container.New(a)
 	// Con el hueco del «+» flotante al final: el último día se baja por encima de él
 	// (`sytue-reserva-flotante` en la agenda de CalendarGrid.tsx).
 	scroll, lista := desplazable(ui.ConReservaFlotante(a.c))
-	a.s = scroll
+	a.s, p.agendaDesplaz = scroll, scroll
 	scroll.OnScrolled = func(fyne.Position) { a.alDesplazar() }
 	// No se llama a `a.ponerVentana()` aquí: el desplazable aún mide 0 y usaría el alto
 	// entero de la ventana (montando días de más que `Layout` tiraría en el acto) y el
 	// `ThemeOverride` de `desplazable` registraría sus primitivas antes de soltarlos.
 	// El primer `Layout` monta los días exactos con el alto real del desplazable.
-	options := p.Refresco
-	options.Arriba = func() bool { return scroll.Offset.Y <= 0.5 }
-	return ui.RefrescarAlTirar(lista, &options)
+	return lista
 }
 
 // agendaVirtual es la columna de días de la agenda con solo los días que se ven y uno
@@ -1104,7 +1122,7 @@ func (r *filaAgendaRenderer) Layout(t fyne.Size) {
 // los cortes `sm:` de la hoja. Sin ventana —recién construido—, cero.
 func ventanaDe(o fyne.CanvasObject) float32 {
 	if c := fyne.CurrentApp().Driver().CanvasForObject(o); c != nil {
-		return c.Size().Width
+		return ui.AreaUtil(c).Width
 	}
 	return 0
 }

@@ -412,6 +412,13 @@ func (f *fichaRegistro) grupo(c api.BasesField, v tema.Variante, ancho float32) 
 		return ui.GrupoCampo(rotulo, false, enlazados, "", "")
 	}
 	// Lo que no se cambia aquí se lee: el valor, o una raya si no lo hay.
+	if piezas := piezasDeOpciones(p.t, f.r, c); len(piezas) > 0 {
+		chips := make([]fyne.CanvasObject, len(piezas))
+		for i, x := range piezas {
+			chips[i] = ui.NuevaInsignia(x.texto, x.tono)
+		}
+		return ui.GrupoCampo(rotulo, false, container.New(ui.Flujo{Hueco: huecoChips, Ancho: ancho}, chips...), "", "")
+	}
 	texto := textoDeCelda(f.r, c, f.b.etiquetas, p.tr.Locale())
 	if c.Kind == api.BasesKindCheckbox {
 		texto = p.t("view.unchecked")

@@ -1,0 +1,18 @@
+Canale criptate, mesaje și apeluri video de echipă într-un singur loc.
+
+• Canale criptate end-to-end, mesaje directe și discuții între organizații.
+• Apeluri video și mesaje vocale integrate în fiecare canal.
+• Mențiuni, mementouri, răspunsuri salvate și notificări unificate ale suitei.
+• Canale publice și private pe categorii, mesaje directe, grupuri și conversații între organizații prin @utilizator global.
+• Mesagerie criptată end-to-end pe dispozitive prin Matrix, deblocată automat cu Sytue ID, cu recuperare automată a cheilor și citire offline la reconectare.
+• Fire, reacții, citate, mențiuni, mesaje fixate și salvate, răspunsuri salvate, ciorne, mementouri, selecție multiplă și anularea ștergerii.
+• Formatare cu bara „Aa” și scurtături: aldin, cursiv, cod, citate, liste, linkuri spre #canale și adrese web.
+• Atașamente, imagini cu zoom, GIF-uri și emoji personalizate; partajați fișiere din Drive sau salvați atașamentele criptate direct în Drive.
+• Întâlniri programate, linkuri de invitație și conexiuni externe (inclusiv linkuri Google Meet).
+• Boți, webhookuri și integrări cu alte instrumente.
+• Fișe de persoană (stare, e-mail, oră locală, mesaj, apel), prezență, stare personalizată, notificări pe canal, previzualizări ascunse și setări de sunet pe dispozitiv.
+• Filtru de canale cu mesaje necitite, vizualizare dedicată Mențiuni și salt la orice dată.
+• Timp real prin WebSocket, cu reconectare rapidă și fără mesaje pierdute.
+• Aplicații native complete pentru desktop și mobil cu notificări de sistem.
+
+Criptare în tranzit (TLS 1.3). Infrastructura Sytue se află în UE. Locația serviciilor externe depinde de furnizorul lor.

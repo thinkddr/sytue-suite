@@ -103,6 +103,7 @@ func retenida(t *testing.T, st *store.Store, clave string) bool {
 // encola los dos objetos que nadie usa con la persona, deja el del fichero vivo, y
 // el barrido los borra. Lo que se purga después ya no lo retiene la captura.
 func TestLaRetiradaSueltaLoQueRetieneLaCapturaSoltada(t *testing.T) {
+	t.Parallel()
 	h, st, alicia, vivo, propia := capturaSoltada(t)
 	admin := h.PoolSinRLS(t)
 
@@ -148,6 +149,7 @@ func TestLaRetiradaSueltaLoQueRetieneLaCapturaSoltada(t *testing.T) {
 // Con una retención legal sobre la persona, o sobre toda su organización, la
 // captura espera, retiene y no encola nada; levantada, se retira.
 func TestLaRetiradaEsperaALaRetencionLegal(t *testing.T) {
+	t.Parallel()
 	for nombre, sujeto := range map[string]string{"de la persona": "alice", "de toda la organización": ""} {
 		t.Run(nombre, func(t *testing.T) { retiradaConRetencion(t, sujeto) })
 	}
@@ -182,6 +184,7 @@ func retiradaConRetencion(t *testing.T, sujeto string) {
 // Deshacer la 0053 no pierde nada: las capturas retiradas vuelven a retener, y al
 // subirla otra vez se retiran de nuevo.
 func TestLaBajadaDeLaRetiradaNoSeNiega(t *testing.T) {
+	t.Parallel()
 	h, st, _, _, propia := capturaSoltada(t)
 	if r := retirar(t, st, time.Now().Add(time.Hour)); r.Retiradas != 1 {
 		t.Fatalf("la retirada: %+v", r)
@@ -225,6 +228,7 @@ func TestLaBajadaDeLaRetiradaNoSeNiega(t *testing.T) {
 // CONFLICT de la purga espera a saber si entra. Mientras, la retirada corre entera,
 // sin esperar a nadie, y no ve la purga.
 func TestUnaPurgaYUnaRetiradaALaVezNoDejanElObjeto(t *testing.T) {
+	t.Parallel()
 	h, st, alicia, vivo, propia := capturaSoltada(t)
 	admin := h.PoolSinRLS(t)
 	ctx := t.Context()
@@ -297,6 +301,7 @@ func TestUnaPurgaYUnaRetiradaALaVezNoDejanElObjeto(t *testing.T) {
 // época): con un límite de una, la captura que espera por una retención no tapa a
 // la siguiente, y la vuelta termina.
 func TestLaRetiradaPasaDePaginaSinQueLaRetenidaTapeALasDemas(t *testing.T) {
+	t.Parallel()
 	_, st, alicia, _, _ := capturaSoltada(t)
 	carol := store.WithOwner(tenantCtx("acme"), "carol")
 	raiz, err := st.EnsureRoot(carol)
@@ -328,6 +333,7 @@ func TestLaRetiradaPasaDePaginaSinQueLaRetenidaTapeALasDemas(t *testing.T) {
 // Con una fusión de la organización en curso la captura espera: no se sabe aún con
 // qué nombre buscar la retención.
 func TestLaRetiradaEsperaAUnaFusionEnCurso(t *testing.T) {
+	t.Parallel()
 	h, st, _, _, propia := capturaSoltada(t)
 	ctx := t.Context()
 	if err := h.Pool.InMergeTx(ctx, func(tx pgx.Tx) error {

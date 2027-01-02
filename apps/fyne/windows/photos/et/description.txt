@@ -1,0 +1,22 @@
+Fotogalerii ja mittepurustav pildiredaktor kihtide ning vektoritega.
+
+• Ajajoon päeva, kuu või aasta kaupa, albumid, kõrvuti võrdlus ja otspunktkrüptitud galerii.
+• Mittepurustavad kihid, rühmad, maskid, segamisrežiimid, kihiefektid, kohandused ja reaalajas filtrid.
+• Täielik retušeerimine, Liquify, maalimine kohandatud ja ABR-pintslitega, võrkdeformatsioon, 360° projektsioon ja vektorsulepea.
+• Iga muudatus on retsept: Drive’i originaali ei puututa kunagi, koos haruneva ajaloo ja hetktõmmistega.
+• Originaalid asuvad teie Sytue Drive’is, EXIF-andmeid loetakse kohapeal, otspunktkrüptitud fotod ja albumid töötavad sujuvalt ning eksport toimub täiseraldusvõimega.
+• Täielik kihipakk: pesastatud rühmad, lõikemaskid, läbipaistmatus, kõik segamisrežiimid, tonaalsed segamisvahemikud, lukustamine, linkimine, värvisildid, otsing, isoleerimine, kihiolekud ja 10 kihiefekti.
+• Täielikud valikud: raamid, vaba/hulknurkne/magnetiline lasso, võlukepp, valikupintsel, subjekti ja objekti seadmepõhine valik, värvi, valguse, kanali või kihi järgi, täpsustuspintsel, salvestamine ja eksport.
+• Mittepurustavad maskid: pintsel, mitme peatusega värviüleminekud, heledus, värv, kanal, sagedusriba, kihikujund ja liitmaskid — teisaldatavad, pööratavad ja täpsustatavad.
+• Valguse ja värvi kohandused: säritus, tasemed, kõverad, värvipõhine HSL, ümbervärvimine, kanalimikser, valikuline värv, üleminekukaart, kahetooniline toonimine, hallpunkt, objektiivikorrektsioon, normaalkaart, eelseaded ja 3D LUT-id (.cube, .3dl, .csp, .look import ja eksport).
+• Reaalajas filtrid: Gaussi, mediaan-, kahepoolne, punkti- ja teravussügavuse hägusus, teravustamine, detailid ja müra, tolm ja kriimud, spektraalmustrite eemaldamine, valgustus, reljeef, pooltoon, moonutus, Voronoi, nihe ja kohandatud võrrandid.
+• Täielik retušeerimine: seadmepõhine sisuteadlik täitmine, plekkide eemaldamine, paikamine, kloonimine ja parandamine (skaala, pööramise, peegeldamise või teise foto allikaga), hajutamine, tonaalne helendamine/tumedamine, punasilmsus, eraldi retušeerimiskihid ja sagedusjaotus.
+• Võrgupõhine Liquify: lükkamine, paisutamine, kokkutõmbamine, keerutamine, turbulents, kloonimine, taastamine ja alade külmutamine kohandatava tugevuse ja pintsliprofiiliga.
+• Maalikihid 32 sisseehitatud pintsliga, pikslipintsel, valguse või pigmendi värvisegamispintsel, värviasendus, valatäide, tausta- ja värvikustutajad, tagasivõtupintsel, sümmeetria, stabilisaator ja kaksikvärvid.
+• Kohandatud pintsliredaktor ja kategooriad: looge pintsleid nullist, pildist või valikust, importige/eksportige .abr pintslipakke ning joonistage surve, kustutuskummi ja topeltpuudutusega Apple Pencili, S Peni ja teiste pliiatsitega.
+• Pildi suuruse muutmine (7 ümberdiskreetimisalgoritmi, sh pikslikunsti xBR ja EPX, koos DPI-ga) ja lõuendi suurus; kärpimine täpse mõõdu, kuvasuhte, valiku või raamivälise järgi koos juhikute, kärbitu kuvamise ja joone järgi sirgendamisega.
+• Mittepurustavad geomeetriakihid: Bézier’ võrkdeformatsioon, ühe ja kahe tasandi perspektiiv, ankurpunktid ja reaalajas projektsioon kaldpindade või 360° fotode otsevaates redigeerimiseks.
+• 25 parameetrilist vektorkujundit muudetavate mõõtmetega, reaalajas QR-koodid, ühtlased ja üleminekutäited ning -jooned, katkendjooned, otsad, nooleotsad, surveprofiilid ja tekstiplokid.
+• Sulepea tööriist ja Bézier’ sõlmede redigeerimine (teravad, sujuvad ja automaatsed sõlmed), lisaks mittepurustavad liitkujundid ja Boole’i tehted (liitmine, lahutamine, ühisosa, välistamine, jagamine ja ühendamine).
+
+Krüpteeritud edastamisel (TLS 1.3). Sytue taristu asub ELis. Väliste teenuste asukoht sõltub nende pakkujast.

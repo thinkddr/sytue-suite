@@ -19,6 +19,7 @@ import (
 	"cmp"
 	"compress/zlib"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -52,14 +53,33 @@ type Doc struct {
 	porCara map[*pdffuente.Fuente]*caraUsada
 	avisos  map[rune]int
 
-	raiz    *Elem   // Document
-	pila    []*Elem // contenedores abiertos; el último recibe los bloques nuevos
-	listas  []*nivelLista
-	hUltimo int // nivel del último encabezado etiquetado
+	raiz   *Elem   // Document
+	pila   []*Elem // contenedores abiertos; el último recibe los bloques nuevos
+	listas []*nivelLista
+
+	destinos   map[string]sitio
+	titulos    []titulo
+	conTitulos bool // los de lo que se está pintando van al panel de marcadores
+	hUltimo    int  // nivel del último encabezado etiquetado
 
 	imagenes map[[32]byte]*imgUsada
 	ordenImg []*imgUsada
 	sinAlt   int
+	nNotas   int // las de los flujos ya escritos (flujo.go)
+
+	// altoImagen es lo más que mide de alto una imagen en el texto de un Flujo; 0, no hay ninguno en curso.
+	altoImagen float64
+
+	mudo   bool    // lo que se pinta ya está dentro de un artefacto (rejilla.go, lienzo.go)
+	grupos []grupo // los dibujos a medias de transparente (dibujo.go)
+
+	// ctm es la transformación en curso y opacidad la del grupo en el que se está (lienzo.go);
+	// estados, las parejas de opacidad del relleno y el trazo, cada una con su ExtGState.
+	ctm      Matriz
+	opacidad float64
+	estados  []string
+	// sombreados son los diccionarios de los degradados.
+	sombreados []string
 }
 
 type pagina struct {
@@ -67,6 +87,12 @@ type pagina struct {
 	abierto   *Elem   // secuencia de contenido marcado abierta
 	mcids     []*Elem // propietario de cada MCID: la entrada de la página en el ParentTree
 	anots     []*anotacion
+	folio     Folio
+	pie       string // lo que va en el pie delante del número de página
+	// marginales, en su lugar, son el encabezado y el pie propios.
+	marginales func(n, total int) (cabecera, pie Marginal)
+	bandas     func(total int) // o los de un documento, que se pintan (flujo.go)
+	sinPie     bool            // una etiqueta, un sobre o una diapositiva no llevan número de página
 }
 
 // caraUsada es una cara de la pila con su subconjunto y el nombre de recurso («F0»…).
@@ -80,8 +106,9 @@ func Nuevo(op Opciones) *Doc {
 	if op.Idioma == "" {
 		op.Idioma = "es"
 	}
-	d := &Doc{op: op, porCara: map[*pdffuente.Fuente]*caraUsada{}, avisos: map[rune]int{}, raiz: &Elem{Tipo: "Document"}}
+	d := &Doc{op: op, porCara: map[*pdffuente.Fuente]*caraUsada{}, avisos: map[rune]int{}, raiz: &Elem{Tipo: "Document"}, ctm: Identidad, opacidad: 1}
 	d.pila = []*Elem{d.raiz}
+	d.destinos = map[string]sitio{}
 	d.NuevaPagina()
 	return d
 }
@@ -91,13 +118,16 @@ func (d *Doc) NuevaPagina() {
 	if d.cur != nil {
 		d.cerrarMC()
 	}
-	d.cur = &pagina{}
+	d.cur = &pagina{folio: folioSerie}
 	d.pages = append(d.pages, d.cur)
 	d.y = PageH - Margin
 }
 
 // Hueco baja el cursor h puntos (sin pasar de página: si no cabe, el siguiente texto la abre).
 func (d *Doc) Hueco(h float64) { d.y -= h }
+
+// Opciones son las de quien lo abrió.
+func (d *Doc) Opciones() Opciones { return d.op }
 
 // Paginas es el número de páginas escritas hasta ahora.
 func (d *Doc) Paginas() int { return len(d.pages) }
@@ -188,15 +218,21 @@ func ftoa(f float64) string { return strconv.FormatFloat(f, 'f', 2, 64) }
 // contenido del documento) y devuelve el contenido final de la página.
 func (d *Doc) pie(i int) []byte {
 	p := d.pages[i]
+	if p.marginales != nil || p.bandas != nil {
+		return d.marginales(i)
+	}
 	var b bytes.Buffer
 	b.Write(p.contenido.Bytes())
 	if p == d.cur && p.abierto != nil {
 		b.WriteString("EMC\n")
 	}
+	if p.sinPie {
+		return b.Bytes()
+	}
 	const tam = 9.0
 	var hex strings.Builder
 	w := 0.0
-	for _, pz := range d.piezas([]Fragmento{{Texto: strconv.Itoa(i+1) + " / " + strconv.Itoa(len(d.pages))}}, tam, nil) {
+	for _, pz := range d.piezas([]Fragmento{{Texto: p.pie + strconv.Itoa(i+1) + " / " + strconv.Itoa(len(d.pages))}}, tam, nil) {
 		for _, g := range pz.glifos {
 			fmt.Fprintf(&hex, "%04X", g.g)
 			pz.cara.sub.Usar(g.g, g.r)
@@ -206,9 +242,42 @@ func (d *Doc) pie(i int) []byte {
 	if hex.Len() > 0 {
 		c := d.cara(pdffuente.Pila(false, false)[0])
 		fmt.Fprintf(&b, "/Artifact <</Type /Pagination /Subtype /Footer>> BDC\nq 0.35 g BT /%s %s Tf %s %s Td <%s> Tj ET Q\nEMC\n",
-			c.nombre, ftoa(tam), ftoa((PageW-w)/2), ftoa(Margin/2), hex.String())
+			c.nombre, ftoa(tam), ftoa((p.folio.Ancho-w)/2), ftoa(p.folio.Abajo/2), hex.String())
 	}
 	return b.Bytes()
+}
+
+// recursos escribe las imágenes y los grupos, y es el diccionario de recursos de las páginas.
+func (d *Doc) recursos(s *salida, fuentes []string) string {
+	dibujos := d.escribirImagenes(s)
+	todos := func() string {
+		out := "<< /Font << " + strings.Join(fuentes, " ") + " >>"
+		if len(dibujos) > 0 {
+			out += " /XObject << " + strings.Join(dibujos, " ") + " >>"
+		}
+		return out + d.escribirEstados() + d.escribirSombreados() + " >>"
+	}
+	deGrupo := todos() // un grupo no lleva otros
+	for i, g := range d.grupos {
+		dibujos = append(dibujos, "/X"+strconv.Itoa(i)+" "+strconv.Itoa(g.escribir(s, deGrupo))+" 0 R")
+	}
+	return todos()
+}
+
+// escribirEnlaces escribe las anotaciones, que ya tienen su objeto.
+func (d *Doc) escribirEnlaces(s *salida, pagObj map[*pagina]int) {
+	for _, p := range d.pages {
+		for _, a := range p.anots {
+			accion := "/A << /S /URI /URI " + cadena(a.uri) + " >>"
+			if id, ok := strings.CutPrefix(a.uri, "#"); ok {
+				accion = d.destino(id, pagObj)
+			}
+			s.objs[a.obj-1] = []byte("<< /Type /Annot /Subtype /Link /Rect [" + ftoa(a.rect[0]) + " " + ftoa(a.rect[1]) + " " +
+				ftoa(a.rect[2]) + " " + ftoa(a.rect[3]) + "] /Border [0 0 0] /F 4 /Contents " + cadena(a.contents) +
+				" /StructParent " + strconv.Itoa(a.key) + " " + accion + " /P " +
+				strconv.Itoa(pagObj[p]) + " 0 R >>")
+		}
+	}
 }
 
 // Bytes ensambla el fichero: el pie de cada página, las fuentes (los subconjuntos se
@@ -233,7 +302,7 @@ func (d *Doc) Bytes() ([]byte, error) {
 		}
 		fuentes = append(fuentes, "/"+c.nombre+" "+strconv.Itoa(fn)+" 0 R")
 	}
-	recursos := "<< /Font << " + strings.Join(fuentes, " ") + " >>" + d.escribirImagenes(s) + " >>"
+	recursos := d.recursos(s, fuentes)
 
 	pagObj := make(map[*pagina]int, n)
 	for _, p := range d.pages {
@@ -263,20 +332,13 @@ func (d *Doc) Bytes() ([]byte, error) {
 			anots = " /Annots [" + strings.Join(refs, " ") + "]"
 		}
 		s.objs[pagObj[p]-1] = []byte("<< /Type /Page /Parent " + strconv.Itoa(arbol) + " 0 R /MediaBox [0 0 " +
-			ftoa(PageW) + " " + ftoa(PageH) + "] /Resources " + recursos + " /Contents " + strconv.Itoa(c) +
+			ftoa(p.folio.Ancho) + " " + ftoa(p.folio.Alto) + "] /Resources " + recursos + " /Contents " + strconv.Itoa(c) +
 			" 0 R /Tabs /S /StructParents " + strconv.Itoa(i) + anots + " >>")
 		kids = append(kids, strconv.Itoa(pagObj[p])+" 0 R")
 	}
 	s.objs[arbol-1] = []byte("<< /Type /Pages /Kids [" + strings.Join(kids, " ") + "] /Count " + strconv.Itoa(n) + " >>")
 	e.emitir(d.raiz, raizEstr)
-	for _, p := range d.pages {
-		for _, a := range p.anots {
-			s.objs[a.obj-1] = []byte("<< /Type /Annot /Subtype /Link /Rect [" + ftoa(a.rect[0]) + " " + ftoa(a.rect[1]) + " " +
-				ftoa(a.rect[2]) + " " + ftoa(a.rect[3]) + "] /Border [0 0 0] /F 4 /Contents " + cadena(a.contents) +
-				" /StructParent " + strconv.Itoa(a.key) + " /A << /S /URI /URI " + cadena(a.uri) + " >> /P " +
-				strconv.Itoa(pagObj[p]) + " 0 R >>")
-		}
-	}
+	d.escribirEnlaces(s, pagObj)
 
 	var nums strings.Builder
 	for i, p := range d.pages {
@@ -292,8 +354,13 @@ func (d *Doc) Bytes() ([]byte, error) {
 		}
 	}
 	s.objs[parentTree-1] = []byte("<< /Nums [" + strings.TrimSpace(nums.String()) + "] >>")
+	idTree := ""
+	if len(e.ids) > 0 { // un árbol de nombres se ordena por nombre
+		slices.Sort(e.ids)
+		idTree = " /IDTree << /Names [" + strings.Join(e.ids, " ") + "] >>"
+	}
 	s.objs[raizEstr-1] = []byte("<< /Type /StructTreeRoot /K " + strconv.Itoa(d.raiz.obj) + " 0 R /ParentTree " +
-		strconv.Itoa(parentTree) + " 0 R /ParentTreeNextKey " + strconv.Itoa(key) + " /RoleMap << >> >>")
+		strconv.Itoa(parentTree) + " 0 R /ParentTreeNextKey " + strconv.Itoa(key) + idTree + " /RoleMap << >> >>")
 
 	meta := s.crudo("/Type /Metadata /Subtype /XML", xmp(titulo, productor, d.op.Idioma, d.op.Fecha))
 	info := "<< /Title " + cadena(titulo) + " /Producer " + cadena(productor)
@@ -301,9 +368,10 @@ func (d *Doc) Bytes() ([]byte, error) {
 		info += " /CreationDate (D:" + d.op.Fecha.UTC().Format("20060102150405") + "Z)"
 	}
 	infoN := s.Objeto(info + " >>")
+	titulos := d.escribirTitulos(s, pagObj)
 	s.objs[catalogo-1] = []byte("<< /Type /Catalog /Pages " + strconv.Itoa(arbol) + " 0 R /Lang " + cadena(d.op.Idioma) +
 		" /MarkInfo << /Marked true >> /ViewerPreferences << /DisplayDocTitle true >> /StructTreeRoot " +
-		strconv.Itoa(raizEstr) + " 0 R /Metadata " + strconv.Itoa(meta) + " 0 R >>")
+		strconv.Itoa(raizEstr) + " 0 R /Metadata " + strconv.Itoa(meta) + " 0 R" + titulos + " >>")
 
 	var buf bytes.Buffer
 	buf.WriteString("%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")

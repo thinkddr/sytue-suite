@@ -5,7 +5,6 @@ package rooms
 
 import (
 	"context"
-	"regexp"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -17,6 +16,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -86,7 +86,7 @@ func CorreoCanal(u, dominio, canal string) string {
 }
 
 // noAlias es lo que no puede ir en la parte local del alias.
-var noAlias = regexp.MustCompile(`[^a-z0-9-]+`)
+var noAlias = expresion.Perezosa(`[^a-z0-9-]+`)
 
 // PalabrasDisparadoras es `parseWords`: separadas por comas o saltos de línea.
 func PalabrasDisparadoras(crudo string) []string {

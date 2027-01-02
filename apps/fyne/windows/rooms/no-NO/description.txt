@@ -1,0 +1,18 @@
+Krypterte kanaler, meldinger og videosamtaler for teamet på ett sted.
+
+• Ende-til-ende-krypterte kanaler, direktemeldinger og chatter på tvers av organisasjoner.
+• Videosamtaler og talemeldinger innebygd i hver kanal.
+• Omtaler, påminnelser, lagrede svar og samlede varsler i hele pakken.
+• Offentlige og private kanaler i kategorier, direktemeldinger, grupper og samtaler på tvers av organisasjoner via globalt @brukernavn.
+• Ende-til-ende-krypterte meldinger på enheter via Matrix, låst automatisk opp med Sytue ID, med automatisk nøkkelgjenoppretting og frakoblet lesing ved gjenoppkobling.
+• Tråder, reaksjoner, sitater, omtaler, festede, lagrede meldinger, lagrede svar, utkast, påminnelser, flervalg og angre sletting.
+• Formatering med en «Aa»-linje og snarveier: fet, kursiv, kode, sitater, lister, #kanallenker og URL-er.
+• Vedlegg, bilder med zoomvisning, GIF-er og egne emojier; del filer fra Drive eller lagre krypterte vedlegg rett i Drive.
+• Planlagte møter, invitasjonslenker og eksterne tilkoblinger (inkludert Google Meet-lenker).
+• Roboter, webhooks og integrasjoner med andre verktøy.
+• Personkort (status, e-post, lokal tid, melding, samtale), tilstedeværelse, egendefinert status, varsler per kanal, skjulte forhåndsvisninger og lydinnstillinger per enhet.
+• Filter for bare uleste kanaler, egen visning for Omtaler og hopp rett til en dato.
+• Sanntid over WebSocket, med rask ny tilkobling uten tapte meldinger.
+• Komplette native apper for datamaskin og mobil med systemvarsler.
+
+Kryptert under overføring (TLS 1.3). Sytues infrastruktur er i EU. Plasseringen av eksterne tjenester avhenger av leverandøren deres.

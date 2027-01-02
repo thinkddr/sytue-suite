@@ -6,7 +6,6 @@ package anfitrion
 import (
 	"errors"
 	"runtime"
-	"time"
 
 	"fyne.io/fyne/v2"
 )
@@ -20,7 +19,7 @@ import (
 // `.ps1` temporal ejecutado con `Invoke-Expression`, donde PowerShell evalúa `$(…)`. El
 // cuerpo de un aviso del Hub es el asunto de un correo, y el título de un recordatorio
 // puede venir de un `.ics` ajeno: lo escribe otra persona. El aviso propio de Windows
-// (`escritorio/toast.go`, y `escritorio.ProgramarToast` para los programados) sí escapa
+// (`escritorio/toast.go` y `toast_programado.go`) sí escapa
 // todas las comillas simples y pasa el guion con `-EncodedCommand`
 // (`TestElRespaldoDelAvisoNoSaleEnWindows`, NAT-12).
 
@@ -38,25 +37,11 @@ func AvisoDeRespaldoEn(sistema string, a fyne.App, titulo, cuerpo string) {
 	a.SendNotification(fyne.NewNotification(titulo, cuerpo))
 }
 
-// ErrAvisoNoDisponible: en este sistema el aviso programado no va por Fyne.
+// ErrAvisoNoDisponible: en este sistema el aviso programado no iba por Fyne.
 var ErrAvisoNoDisponible = errors.New("anfitrion: el aviso programado de Fyne no se usa en este sistema")
 
-// ProgramarAviso deja al sistema un aviso para `cuando` con el `ScheduleNotification` de
-// Fyne: `UNUserNotificationCenter` en macOS empaquetado e iOS, `AlarmManager` en Android
-// (los dos lo entregan con la app cerrada) y un reloj del proceso en Linux. Devuelve el
-// identificador con que quitarlo. En Windows, ErrAvisoNoDisponible (ver arriba).
-func ProgramarAviso(a fyne.App, titulo, cuerpo string, cuando time.Time) (string, error) {
-	if runtime.GOOS == "windows" || a == nil {
-		return "", ErrAvisoNoDisponible
-	}
-	s, err := a.ScheduleNotification(fyne.NewNotification(titulo, cuerpo), cuando)
-	if err != nil {
-		return "", err
-	}
-	return s.ID(), nil
-}
-
-// CancelarAviso quita un aviso de ProgramarAviso.
+// CancelarAviso quita un aviso que una versión anterior dejó con el `ScheduleNotification`
+// de Fyne. Los de ahora son `escritorio.Programar` (nucleo/local/avisos).
 func CancelarAviso(a fyne.App, id string) error {
 	if runtime.GOOS == "windows" || a == nil {
 		return ErrAvisoNoDisponible

@@ -13,14 +13,18 @@
  * probarlo sin navegador.
  */
 import type { BasesField, BasesRecord, BasesValue } from '@sytue/api-clients/bases';
+import { leerFilasDelimitadas } from '@sytue/config/csv';
 import type { Celda } from './rejilla.js';
 import { textoDeValor, valorDeTexto } from './valores.js';
 
 /** Parte un texto copiado de una hoja de cálculo en filas y columnas. */
 export function bloque(texto: string): string[][] {
-  const t = texto.replace(/\r\n?/g, '\n').replace(/\n$/, '');
+  const t = texto
+    .replace(/^\uFEFF/, '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/\n$/, '');
   if (t === '') return [];
-  return t.split('\n').map((linea) => linea.split('\t'));
+  return leerFilasDelimitadas(t, '\t') ?? t.split('\n').map((linea) => linea.split('\t'));
 }
 
 /**
@@ -45,7 +49,22 @@ export function leerFecha(texto: string): string | undefined {
 }
 
 /** Los textos que, pegados en una casilla, la dejan sin marcar. */
-const NO_MARCADA = new Set(['', '0', 'no', 'false', 'falso', '✗']);
+const NO_MARCADA = new Set([
+  '',
+  '0',
+  'no',
+  'false',
+  'falso',
+  '✗',
+  'off',
+  '☐',
+  'faux',
+  'nein',
+  'não',
+  'falsch',
+  'non',
+  'nee',
+]);
 
 /**
  * Un texto pegado → el valor de ese campo. `undefined`: no encaja, o el campo no se
@@ -66,7 +85,7 @@ export function valorPegado(campo: BasesField, texto: string): BasesValue | unde
         .map((x) => x.trim())
         .filter((x) => x !== '');
       if (elegidos.some((x) => !campo.choices?.includes(x))) return undefined;
-      return elegidos.length === 0 ? null : elegidos;
+      return elegidos.length === 0 ? null : [...new Set(elegidos)];
     }
     case 'date': {
       // De una hoja llega tanto 2026-10-05 como 05/10/2026.
@@ -113,7 +132,7 @@ export function planDePegado(
     });
     const r = registros[desde.fila + i];
     if (!r) {
-      plan.nuevos.push(datos);
+      if (Object.values(datos).some((v) => v !== null)) plan.nuevos.push(datos);
       return;
     }
     for (const id of Object.keys(datos)) {

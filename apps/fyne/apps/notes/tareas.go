@@ -269,7 +269,7 @@ func (p *Pantalla) colorDeCuaderno(id string) (color.NRGBA, bool) {
 // dondeEsta es el día del diario de la tarea («Hoy», o la fecha) o, si no es de un
 // diario, su cuaderno.
 func (p *Pantalla) dondeEsta(x api.Tarea) string {
-	if d, err := time.ParseInLocation(time.DateOnly, x.DailyDate, time.Local); err == nil {
+	if d, err := diaDe(x.DailyDate); err == nil {
 		if x.DailyDate == time.Now().Format(time.DateOnly) {
 			return p.tr.T("daily.today", nil)
 		}
@@ -496,7 +496,7 @@ func (p *Pantalla) deshacerPosponer(x api.Tarea, estado string, orden []string) 
 	ctx, cancelar := p.ctx()
 	defer cancelar()
 	var err error
-	if d, sinDia := time.ParseInLocation(time.DateOnly, x.DailyDate, time.Local); sinDia == nil {
+	if d, sinDia := diaDe(x.DailyDate); sinDia == nil {
 		_, err = p.svc.PostponeTask(ctx, x.ID, x.DailyDate, i18n.FormatDateLong(p.loc, d))
 	} else {
 		err = p.svc.MoveNoteToNotebook(ctx, x.ID, x.NotebookID)
@@ -533,7 +533,7 @@ func (p *Pantalla) quitarTarea(id string) {
 
 // posponer lleva la tarea, con lo que cuelga de ella, al diario de `dia`. Fuera del hilo.
 func (p *Pantalla) posponer(n api.Note, dia string) {
-	d, err := time.ParseInLocation(time.DateOnly, dia, time.Local)
+	d, err := diaDe(dia)
 	if err != nil || p.svc == nil {
 		return
 	}
@@ -676,6 +676,7 @@ func (p *Pantalla) dialogoNuevaTarea() {
 // crearTarea la apunta en `nb` o, sin él, en el diario de ese día, y vuelve a pedir las
 // pendientes. Dice si ha entrado. Fuera del hilo.
 func (p *Pantalla) crearTarea(titulo string, nb api.Notebook, dia time.Time) bool {
+	defer p.creandoAlgo()()
 	ctx, cancelar := p.ctx()
 	defer cancelar()
 	var err error

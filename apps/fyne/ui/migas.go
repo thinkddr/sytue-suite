@@ -141,6 +141,7 @@ func (m *Miga) CreateRenderer() fyne.WidgetRenderer {
 	}
 	r.objetos = append(r.aro.Objetos(), r.caja.Objetos()...)
 	r.objetos = append(r.objetos, r.rotulo)
+	r.Refresh() // la actual nacía con la tinta de las demás hasta pasar el ratón
 	return r
 }
 

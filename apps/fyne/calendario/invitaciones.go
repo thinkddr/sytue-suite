@@ -28,12 +28,12 @@ import (
 
 // respuestas son ACTIONS: cada respuesta dice lo que HACE, con su aviso.
 var respuestas = []struct {
-	estado, clave, aviso string
-	variante             ui.Variante
+	estado, clave, pista, aviso string
+	variante                    ui.Variante
 }{
-	{api.InvitacionAceptada, "invitations.accept", "toast.invitationAccepted", ui.Primario},
-	{api.InvitacionQuiza, "invitations.tentative", "toast.invitationTentative", ui.Secundario},
-	{api.InvitacionRechazada, "invitations.decline", "toast.invitationDeclined", ui.Peligro},
+	{api.InvitacionAceptada, "invitations.accept", "invitations.acceptHint", "toast.invitationAccepted", ui.Primario},
+	{api.InvitacionQuiza, "invitations.tentative", "invitations.tentativeHint", "toast.invitationTentative", ui.Secundario},
+	{api.InvitacionRechazada, "invitations.decline", "invitations.declineHint", "toast.invitationDeclined", ui.Peligro},
 }
 
 // abrirInvitaciones abre la bandeja y la carga.
@@ -79,7 +79,7 @@ func (a *App) abrirInvitaciones() {
 		})
 	}
 	pintar = func() {
-		cuerpo.Objects = []fyne.CanvasObject{a.P.cuerpoInvitaciones(anchoUtilFormulario(lienzo.Size()), lista, ocupada, responder)}
+		cuerpo.Objects = []fyne.CanvasObject{a.P.cuerpoInvitaciones(anchoUtilFormulario(ui.AreaUtil(lienzo)), lista, ocupada, responder)}
 		cuerpo.Refresh()
 		if arriba := lienzo.Overlays().Top(); arriba != nil {
 			arriba.Refresh()
@@ -139,7 +139,8 @@ func (p *Pantalla) cuerpoInvitaciones(util float32, lista []api.Invitation, ocup
 			b := ui.NuevoBoton(p.t(r.clave, nil), func() { responder(inv, r.estado, r.aviso) }).Con(r.variante, ui.TallaSM)
 			b.Cargando = ocupada == inv.ID
 			b.Inerte = ocupada != ""
-			botones = append(botones, b)
+			// Al pasar, qué pasa con tu agenda: el `title={t(a.hint)}` de la web.
+			botones = append(botones, ui.NuevaPista(p.t(r.pista, nil), b))
 		}
 		contenido := container.New(ui.Columna{},
 			ui.NuevoParrafo(titulo, tema.TextoBase, ui.Medio, "text", v),
@@ -172,8 +173,19 @@ func (c *centrado) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	return objs[0].MinSize().AddWidthHeight(0, 2*c.Y)
 }
 
+// AltoCon es el alto con el párrafo repartido a ese ancho.
+func (c *centrado) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
+	return ui.AltoA(objs[0], ancho) + 2*c.Y
+}
+
 func (c *centrado) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	m := objs[0].MinSize()
+	if par, es := objs[0].(*ui.Parrafo); es {
+		// Un párrafo sin ancho puesto no tiene mínimo: se centraba su esquina y la frase
+		// salía por la derecha.
+		par.Alineacion = fyne.TextAlignCenter
+		m = fyne.NewSize(t.Width, ui.AltoParrafo(par, t.Width))
+	}
 	objs[0].Move(fyne.NewPos((t.Width-m.Width)/2, (t.Height-m.Height)/2))
 	objs[0].Resize(m)
 }

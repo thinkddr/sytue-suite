@@ -242,6 +242,8 @@ func (b *Buzon) primeraPaginaExterna(ctx context.Context, v VistaExterna, fuente
 
 // cargarListaExterna es la rama externa de cargarLista (el efecto de `selectedExternal`).
 func (b *Buzon) cargarListaExterna(vista int, v VistaExterna) {
+	aviso := b.avisoExterno
+	b.avisoExterno = nil
 	b.mezcla, b.mezclaCaida, b.errorExterno, b.masExternos = nil, false, "", false
 	b.pararRefrescoExterno()
 	b.ponerAvisoExterno()
@@ -272,8 +274,20 @@ func (b *Buzon) cargarListaExterna(vista int, v VistaExterna) {
 			return
 		}
 		b.mensajes, b.cursor, b.mezcla, b.mezclaCaida = p.mensajes, p.cursor, p.mezcla, p.caidas
+		b.notificarDePaginaExterna(v, p.mensajes)
 		b.ponerAvisoExterno()
 		b.pintarLista()
+		if aviso != nil {
+			b.abrirSobreExterno(*aviso)
+		} else if h := b.hiloPedido; h != "" {
+			b.hiloPedido = ""
+			for _, c := range b.P.Bandeja.Conversaciones {
+				if c.HiloID == h || c.Ultimo.ID == h {
+					b.Abrir(c)
+					break
+				}
+			}
+		}
 		b.programarExterna()
 	})
 }
@@ -385,6 +399,7 @@ func (b *Buzon) programarExterna() {
 			}
 			if err == nil && p.entrada == "" && b.enReposoExterno() {
 				b.mensajes, b.cursor, b.mezcla, b.mezclaCaida = p.mensajes, p.cursor, p.mezcla, p.caidas
+				b.notificarDePaginaExterna(v, p.mensajes)
 				b.ponerAvisoExterno()
 				b.pintarLista()
 			}
@@ -660,7 +675,7 @@ func (b *Buzon) ponerLector(externo bool) {
 	if b.Hub != nil && b.Abridor != nil {
 		l.AlCrearEvento = b.crearEvento
 	}
-	if b.Abridor != nil {
+	if b.Abridor != nil && !b.SinRooms {
 		l.AlCompartirEnRooms = b.compartirEnRooms
 	}
 	if b.Drive != nil {
@@ -744,24 +759,13 @@ func (b *Buzon) redactarExterno() bool {
 	return true
 }
 
-// responderExterno es responder o reenviar un mensaje externo desde su cuenta, que es
-// a quien escribieron. `false` si el mensaje es de Sytue o la cuenta no envía.
-func (b *Buzon) responderExterno(m Mensaje, modo Respuesta) bool {
+// cuentaQueContesta es la cuenta externa desde la que se responde o reenvía un mensaje suyo,
+// que es a quien escribieron. Falso si es de Sytue, o si esa cuenta no puede enviar.
+func (b *Buzon) cuentaQueContesta(m Mensaje) (api.ExternalMailAccount, bool) {
 	o, ok := origenExterno(m.ID)
 	if !ok || b.CorreoExterno == nil {
-		return false
+		return api.ExternalMailAccount{}, false
 	}
 	a, ok := b.cuentaExterna(o.Cuenta)
-	if !ok || !a.Capabilities.Send {
-		return false
-	}
-	completo := ""
-	if c, ya := b.cuerpos[m.ID]; ya {
-		completo = c.Texto
-	}
-	br := BorradorDeRespuesta(b.P.T, b.P.Locale, m, modo, a.Address, completo)
-	br.Cuerpo = ConFirma(br.Cuerpo, b.firmaDe(br.De), false)
-	br.De, br.Cuenta = a.Address, a.InstanceID
-	b.empezar(br)
-	return true
+	return a, ok && a.Capabilities.Send
 }

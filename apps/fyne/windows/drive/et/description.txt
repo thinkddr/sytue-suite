@@ -1,0 +1,20 @@
+Failid ja koostöö teie enda kaubamärgi all.
+
+• Üleslaadimine, korraldamine ja jagamine kontrollitud linkidega (õigused ja aegumine).
+• Kliendipoolne postkvantkrüptitud hoidla, mis avaneb teie Sytue ID-ga.
+• Ühendage väline salvestusruum: Google Drive, OneDrive, S3, WebDAV või teie NAS.
+• S3-salvestus Euroopa piirkondades, sisseehitatud vaaturite ja PDF-tööriistadega.
+• Minu ketas, meeskonnakettad, minuga jagatud, kinnitatud kaustad, hiljutised, lemmikud ja otsitav prügikast hulgitaastamisega.
+• Jagamislingid kahe tasemega (vaatamine või redigeerimine), parooli ja aegumisega, lisaks tundlikkussildid, mis keelavad sobimatud avalikud lingid.
+• Versiooniajalugu taastamise ja kõrvuti versioonivõrdlusega.
+• Sisseehitatud vaaturid allalaadimiseta: pildid suumi, pööramise ja slaidiseansiga, vormindatud Markdown, CSV-tabelid, PDF-id ning ZIP-i eelvaade ja lahtipakkimine.
+• Lihttekstifailide loomine ja redigeerimine kohapeal või kontoridokumentide avamine Docuse, Calcuse, Diapose ja CertiPDF-iga.
+• PDF-lehtede korraldamine otse Drive’ist: valimine, järjestamine, kustutamine, pööramine, nummerdamine, vesimärk, päised ja jalused.
+• Kliendipoolne postkvantkrüptitud hoidla (age-MLKEM768-X25519), mis avatakse üks kord Sytue ID-ga ja on jagatud kogu komplektis.
+• Ühendage oma salvestusruum: Google Drive, Microsoft OneDrive, S3 ämbrid, WebDAV või kohalik NAS üle Sytue tunneli.
+• Salvestusruumi tööriistad: filtreerimine failitüübi järgi, kaustade suurused, duplikaatide otsija, enim ruumi võtvate failide vaade ja kaustaloendi CSV-eksport.
+• Jagamine Roomsi kanalisse, manustamine Maili faili dubleerimata või video kopeerimine otse Sytue Casti.
+• S3-salvestus Euroopa piirkondades, kvoot alati nähtaval.
+• Võrguühenduseta järjekord natiivses rakenduses ja otsing kogu komplektist.
+
+Krüpteeritud edastamisel (TLS 1.3). Sytue taristu asub ELis. Väliste teenuste asukoht sõltub nende pakkujast.

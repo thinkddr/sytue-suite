@@ -12,7 +12,46 @@ export * from './escena.js';
 export * from './serializar.js';
 export * from './golpe.js';
 export * from './svg.js';
-export * from './formas.js';
+export {
+  cylinderBodyPath,
+  cylinderDims,
+  cylinderSeamPath,
+  polygonAttr,
+  polygonPoints,
+} from './formas.js';
+export type { CylinderDims, ShapePoint } from './formas.js';
+export * from './catalogo.js';
+export {
+  conAjustes,
+  contornoDe,
+  esFormaAjustada,
+  esFormaLibre,
+  iconoDeForma,
+  MAX_FORMA_LIBRE,
+  moverTirador,
+  sinAjustes,
+  soloLineas,
+  tiradoresDe,
+  trazadoDeForma,
+} from './trazadoForma.js';
+export type { FormaLibre, Tirador, TrazadoForma } from './trazadoForma.js';
+export {
+  colorMedio,
+  defsDegradado,
+  idDegradado,
+  leerDegradado,
+  MAX_PARADAS,
+  pinturaDe,
+  sanearDegradado,
+  textoDegradado,
+  orientarDegradado,
+  conExtremo,
+} from './degradado.js';
+export type { Degradado, Parada } from './degradado.js';
+export * from './correccion.js';
+export * from './efectos.js';
+export { COMBINACIONES, combinar, conPuntos, formaDeTrazado } from './combinar.js';
+export type { Combinacion } from './combinar.js';
 export * from './conector.js';
 export * from './organizar.js';
 export * from './trazo.js';

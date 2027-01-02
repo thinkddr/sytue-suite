@@ -1,0 +1,22 @@
+Vaše fotografije in popoln nedestruktivni urejevalnik slik, brez zapuščanja Evrope.
+
+• Časovnica po dnevih, mesecih ali letih, albumi, vzporedna primerjava in galerija s šifriranjem od konca do konca.
+• Nedestruktivne plasti, skupine, maske, načini zlivanja, učinki plasti, prilagoditve in filtri v živo.
+• Popolno retuširanje, Liquify, slikanje z lastnimi in ABR čopiči, mrežno ukrivljanje, 360° projekcija in vektorsko pero.
+• Vsako urejanje je recept: izvirnik v Drive ostane nedotaknjen, z razvejano zgodovino in posnetki.
+• Izvirniki so v vašem Sytue Drive, EXIF se bere lokalno, fotografije in albumi s šifriranjem od konca do konca delujejo brezhibno, izvoz pa poteka v polni ločljivosti.
+• Celoten sklad plasti: gnezdene skupine, maske obrezovanja, prosojnost, vsi načini zlivanja, tonski razponi, zaklepanje, povezovanje, barvne oznake, iskanje, osamljanje, stanja plasti in 10 učinkov plasti.
+• Popolni izbori: okviri, prosti/poligonalni/magnetni laso, čarobna paličica, čopič za izbor, izbor subjekta in predmeta v napravi, po barvi, svetlobi, kanalu ali plasti, čopič za izpopolnitev, shranjevanje in izvoz.
+• Nedestruktivne maske: čopič, večstopenjski prelivi, svetlost, barva, kanal, frekvenčni pas, oblika plasti in sestavljene maske — premične, sukane in izpopolnljive.
+• Prilagoditve svetlobe in barv: osvetlitev, ravni, krivulje, HSL po barvah, prebarvanje, mešalnik kanalov, izbirna barva, preslikava preliva, deljeno toniranje, siva točka, popravek objektiva, normalni zemljevid, prednastavitve in 3D LUT (uvoz/izvoz .cube, .3dl, .csp, .look).
+• Filtri v živo: Gaussova, medijska, bilateralna, točkovna in globinska zameglitev, ostrenje, podrobnosti in šum, prah in praske, odstranjevanje spektralnih vzorcev, osvetlitev, relief, raster, popačenje, Voronoi, premik in lastne enačbe.
+• Popolno retuširanje: polnjenje glede na vsebino v napravi, odstranjevanje nepravilnosti, krpanje, kloniranje in popravljanje (z merilom, sukanjem, zrcaljenjem ali drugo fotografijo), razmazovanje, tonsko osvetljevanje/temnenje, rdeče oči, plasti za retuširanje in ločitev frekvenc.
+• Mrežni Liquify: potiskanje, napihovanje, stiskanje, vrtinec, turbulenca, kloniranje, obnova in zamrznitev območij s prilagodljivo močjo in profilom čopiča.
+• Slikarske plasti z 32 vgrajenimi čopiči, slikovni čopič, čopič za mešanje svetlobe ali pigmentov, zamenjava barve, zalivanje, radirki za ozadje in barvo, čopič za razveljavitev, simetrija, stabilizator in dvojne barve.
+• Urejevalnik lastnih čopičev in kategorije: ustvarjajte čopiče iz nič, iz slike ali izbora, uvažajte/izvažajte pakete .abr ter rišite s pritiskom, radirko in dvojnim dotikom na Apple Pencil, S Pen in pisalih.
+• Sprememba velikosti slike (7 algoritmov prevzorčenja, vključno z xBR in EPX za pixel art, z DPI) in platna; obrezovanje po meri, razmerju, izboru ali zunaj okvirja z vodili, razkritje obrezanega in poravnava po črti.
+• Nedestruktivne plasti geometrije: Bézierjeva mreža ukrivljanja, eno- in dvoravninska perspektiva, sidrne točke in projekcija v živo za neposredno urejanje poševnih površin ali 360° fotografij.
+• 25 parametričnih vektorskih oblik z urejljivimi merami, žive kode QR, enobarvna in prelivna polnila ter poteze, črtkane črte, zaključki, puščice, profili pritiska in besedilni bloki.
+• Orodje Pero in urejanje Bézierjevih vozlišč (ostra, gladka in samodejna), plus nedestruktivne sestavljene oblike in Boolove operacije (seštevanje, odštevanje, presek, izključitev, delitev in združitev).
+
+Šifrirano med prenosom (TLS 1.3). Infrastruktura Sytue je v EU. Lokacija zunanjih storitev je odvisna od njihovega ponudnika.

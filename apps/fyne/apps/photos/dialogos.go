@@ -43,13 +43,32 @@ func (a *App) confirmar(titulo, mensaje, verbo string, alAceptar func()) {
 // preguntar es `usePrompt()`: la pregunta del kit, con la etiqueta partida si no cabe en
 // una línea y lo escrito ya sin espacios a los lados.
 func (a *App) preguntar(titulo, mensaje, verbo, valor string, alAceptar func(string)) {
+	a.preguntarCon(titulo, mensaje, verbo, valor, nil, alAceptar)
+}
+
+// preguntarCon es lo mismo cuando no vale cualquier cosa: `validar` dice por qué no.
+func (a *App) preguntarCon(titulo, mensaje, verbo, valor string, validar func(string) string, alAceptar func(string)) {
 	if a.w == nil {
 		alAceptar(valor)
 		return
 	}
 	lienzo := a.w.Canvas()
 	d := ui.PreguntaCon(mensaje, valor, a.v.Traduce("ui.cancel"), verbo, a.v.Traduce("ui.required"),
-		ui.OpcionesPregunta{Titulo: titulo, Lienzo: lienzo.Size()},
+		ui.OpcionesPregunta{Titulo: titulo, Lienzo: lienzo.Size(), Validar: validar},
+		func(s string) { alAceptar(strings.TrimSpace(s)) })
+	d.RotuloCerrar = a.v.Traduce("ui.close")
+	d.Mostrar(lienzo)
+}
+
+// preguntarSiQuiere es lo mismo cuando se puede no contestar.
+func (a *App) preguntarSiQuiere(titulo, mensaje, verbo string, alAceptar func(string)) {
+	if a.w == nil {
+		alAceptar("")
+		return
+	}
+	lienzo := a.w.Canvas()
+	d := ui.PreguntaCon(mensaje, "", a.v.Traduce("ui.cancel"), verbo, "",
+		ui.OpcionesPregunta{Titulo: titulo, Lienzo: lienzo.Size(), PermitirVacio: true},
 		func(s string) { alAceptar(strings.TrimSpace(s)) })
 	d.RotuloCerrar = a.v.Traduce("ui.close")
 	d.Mostrar(lienzo)

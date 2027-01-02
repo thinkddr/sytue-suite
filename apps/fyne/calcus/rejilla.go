@@ -19,9 +19,6 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/office"
 )
 
-// Celda son las coordenadas de una celda, de base cero.
-type Celda struct{ C, F int }
-
 // Rejilla es la cuadrícula de Calcus: el `role="grid"` de SheetCanvas.tsx con sus
 // cabeceras pegajosas, su celda ancla, su rango y su celda en edición.
 //
@@ -101,8 +98,8 @@ type Rejilla struct {
 	// AlDejarBarra guarda lo que quede a medias en la barra de fórmulas (ver guardarBarra).
 	AlDejarBarra func()
 	// AlRechazar avisa de que una validación estricta no ha admitido lo escrito, con su
-	// mensaje.
-	AlRechazar func(mensaje string)
+	// título propio (si lo tiene) y su mensaje.
+	AlRechazar func(titulo, mensaje string)
 	// AlBotonValores es el botón «▾» de la celda con una validación de lista: abre o
 	// cierra su lista de valores. AlPulsarFuera avisa de cualquier otra pulsación.
 	AlBotonValores func()
@@ -115,6 +112,8 @@ type Rejilla struct {
 	AlProtegida func(Celda)
 	// AlNoCaber avisa de que lo cortado no cabe donde se ha querido pegar.
 	AlNoCaber func()
+	// AlEnfocar avisa de que el foco ha vuelto a las celdas.
+	AlEnfocar func()
 	// Flotantes da los gráficos y las segmentaciones de la hoja ya colocados para esa
 	// vista. Los pone el lienzo, que es quien sabe hacerlos; la rejilla solo los pinta
 	// en su sitio de apilado y los recorta a su caja.
@@ -126,6 +125,8 @@ type Rejilla struct {
 	// `menuFilas`) colgando de `ancla`; lo pone el lienzo, que es quien sabe los comandos.
 	// Sin él, el clic derecho y Mayús+F10 no hacen nada.
 	AlMenu func(variante int, ancla fyne.CanvasObject)
+	// AlDobleToque es el doble toque en una celda; true si no hay que editarla.
+	AlDobleToque func(Celda) bool
 
 	// Lo de `herramientas_hoja.go`. personal es la vista de esta persona (fórmulas y cruz);
 	// brocha, el formato que se va a pintar (nil: sin cargar); rastreo, las marcas de
@@ -140,7 +141,9 @@ type Rejilla struct {
 	AlCasillas func([]Celda)
 
 	sel          Celda
-	ext          *Celda // extremo del rango; nil si solo hay celda ancla
+	ext          *Celda        // extremo del rango; nil si solo hay celda ancla
+	trozo        *trozoElegido // lo seleccionado de la celda que se acaba de cerrar (tramos.go)
+	rangoSel     *formula.Rect // rectángulo de una selección múltiple recorrida con Intro/Tab
 	desX, desY   float32
 	enfocado     bool
 	mays         bool
@@ -157,7 +160,11 @@ type Rejilla struct {
 	agarre  fyne.Position
 	// medida es el arrastre del asa del borde de una cabecera (`redimensionar.go`), y
 	// puntero, dónde está el ratón (nil fuera): de él sale el cursor de redimensionar.
-	medida  *gestoMedida
+	medida *gestoMedida
+	// salto es el arrastre de un salto de página puesto a mano (`saltos.go`) y reparto, en qué
+	// páginas sale la hoja que se ve, si se están enseñando.
+	salto   *gestoSalto
+	reparto *repartoVivo
 	puntero *fyne.Position
 	// El autorrelleno: arrastrando el asa, el rango de origen y el que se va a rellenar.
 	rellenando bool
@@ -180,6 +187,14 @@ type Rejilla struct {
 	copiado *copia
 	// anclaMenu es el punto transparente del que cuelga el menú contextual.
 	anclaMenu *canvas.Rectangle
+	// La ventana dividida (`division.go`): sinNumeros y sinLetras son las cabeceras que no lleva su
+	// panel; espejo dice que es la imagen de otra, y escrito, lo que se está tecleando en aquella;
+	// y porSoltar, que la pulsación que la ha traído a su panel aún no se ha soltado.
+	sinNumeros, sinLetras, espejo, porSoltar bool
+	escrito                                  *string
+	// AlPintar avisa de que se ha repintado, y AlPanel es F6 (con Mayús, hacia atrás).
+	AlPintar func()
+	AlPanel  func(atras bool)
 	// T traduce (la del lienzo); nil, las claves tal cual.
 	T func(clave string, vars i18n.Vars) string
 	// pistaComentario es el `title` de una celda con comentarios: el primero, al pasar el
@@ -200,6 +215,7 @@ var (
 	_ fyne.Accessible        = (*Rejilla)(nil)
 	_ fyne.Shortcutable      = (*Rejilla)(nil)
 	_ fyne.Tabbable          = (*Rejilla)(nil)
+	_ fyne.Disableable       = (*Rejilla)(nil)
 	_ desktop.Keyable        = (*Rejilla)(nil)
 	_ desktop.Cursorable     = (*Rejilla)(nil)
 	_ desktop.Mouseable      = (*Rejilla)(nil)
@@ -208,7 +224,7 @@ var (
 
 // NuevaRejilla crea la cuadrícula de ese libro.
 func NuevaRejilla(l *Libro) *Rejilla {
-	r := &Rejilla{L: l, Cols: MinColumnas, Fils: MinFilas, anclaMenu: nuevaAnclaMenu()}
+	r := &Rejilla{L: l, Cols: MinColumnas, Fils: MinFilas, anclaMenu: nuevaAnclaMenu(), AlPanel: func(bool) {}}
 	r.pistaComentario = nuevaPistaComentario()
 	r.ExtendBaseWidget(r)
 	r.ed = ui.NuevoEditorPlanoMultilinea(EscalonCelda, nil)
@@ -225,6 +241,11 @@ func (r *Rejilla) Seleccion() Celda { return r.sel }
 // Rango es el rectángulo seleccionado, ordenado. Sin rango extendido es la propia
 // celda ancla, igual que en la web.
 func (r *Rejilla) Rango() (c1, f1, c2, f2 int) {
+	if r.rangoSel != nil && r.ext != nil &&
+		r.sel.C >= r.rangoSel.C1 && r.sel.C <= r.rangoSel.C2 &&
+		r.sel.F >= r.rangoSel.R1 && r.sel.F <= r.rangoSel.R2 {
+		return r.rangoSel.C1, r.rangoSel.R1, r.rangoSel.C2, r.rangoSel.R2
+	}
 	if r.ext == nil {
 		return r.sel.C, r.sel.F, r.sel.C, r.sel.F
 	}
@@ -239,6 +260,7 @@ func (r *Rejilla) Editando() bool { return r.editando }
 func (r *Rejilla) Seleccionar(c, f int, extender bool) {
 	c, f = clamp(c, MaxColumnas-1), clamp(f, MaxFilas-1)
 	r.avisoCerrado = nil
+	r.rangoSel, r.trozo = nil, nil
 	if extender {
 		r.ext = &Celda{C: c, F: f}
 	} else {
@@ -254,6 +276,53 @@ func (r *Rejilla) Seleccionar(c, f int, extender bool) {
 		r.AlMoverse()
 	}
 	r.Refresh()
+}
+
+// avanzarEnSeleccion mueve la celda activa dentro de la selección múltiple (vertical para
+// Intro/Mayús+Intro, horizontal para Tab/Mayús+Tab) sin colapsar el rango. False con una
+// celda sola.
+func (r *Rejilla) avanzarEnSeleccion(vertical bool, dir int) bool {
+	if r.ext == nil && r.rangoSel == nil {
+		return false
+	}
+	rc := r.rect()
+	if rc.C1 == rc.C2 && rc.R1 == rc.R2 {
+		return false
+	}
+	ocFilas, ocCols := r.L.FilasOcultas(), r.L.ColumnasOcultas()
+	salta := func(c, f int) bool {
+		if f >= 0 && f < len(ocFilas) && ocFilas[f] {
+			return true
+		}
+		if c >= 0 && c < len(ocCols) && ocCols[c] {
+			return true
+		}
+		if !r.L.Seleccionable(c, f) {
+			return true
+		}
+		if u, ok := r.L.FusionEn(c, f); ok && (u.C1 != c || u.F1 != f) {
+			return true
+		}
+		return false
+	}
+	sig, ok := pasoEnSeleccion(rc, r.sel, vertical, dir, salta)
+	if !ok {
+		return false
+	}
+	r.avisoCerrado = nil
+	r.rangoSel = &rc
+	r.sel = sig
+	if sig.C == rc.C2 && sig.F == rc.R2 {
+		r.ext = &Celda{C: rc.C1, F: rc.R1}
+	} else {
+		r.ext = &Celda{C: rc.C2, F: rc.R2}
+	}
+	r.aLaVista(sig.C, sig.F)
+	if r.AlMoverse != nil {
+		r.AlMoverse()
+	}
+	r.Refresh()
+	return true
 }
 
 // Escribir pone en la celda ancla lo tecleado. Es por donde entra la barra de fórmulas.
@@ -282,9 +351,9 @@ func (r *Rejilla) rechazado(k Celda, texto string) bool {
 	if conTexto(r.L.HTML(k.C, k.F), raw) == r.L.HTML(k.C, k.F) {
 		return false
 	}
-	msg, no := r.L.rechaza(k.C, k.F, raw)
+	titulo, msg, no := r.L.rechazaConTitulo(k.C, k.F, raw)
 	if no && r.AlRechazar != nil {
-		r.AlRechazar(msg)
+		r.AlRechazar(titulo, msg)
 	}
 	return no
 }
@@ -338,6 +407,23 @@ func (r *Rejilla) Confirmar(dc, df int) {
 	r.Seleccionar(d.C, d.F, false)
 }
 
+// confirmarEnSeleccion guarda lo escrito y avanza dentro de la selección múltiple si hay una
+// (Intro/Mayús+Intro en vertical, Tab/Mayús+Tab en horizontal); si no, sale como Confirmar.
+func (r *Rejilla) confirmarEnSeleccion(dc, df int) {
+	if !r.guardarEdicion() {
+		return
+	}
+	r.recuperarFoco()
+	if (dc == 0 && df != 0) || (df == 0 && dc != 0) {
+		dir := dc + df
+		if r.avanzarEnSeleccion(dc == 0, signo(dir)) {
+			return
+		}
+	}
+	d := moverPorFusiones(r.L.Fusiones(), r.sel, dc, df, MaxColumnas-1, MaxFilas-1)
+	r.Seleccionar(d.C, d.F, false)
+}
+
 // guardarEdicion cierra la celda abierta guardando lo escrito, sin mover la selección ni
 // el foco: es el `commitCell` del `blur`. Devuelve si había una abierta.
 func (r *Rejilla) guardarEdicion() bool {
@@ -345,6 +431,7 @@ func (r *Rejilla) guardarEdicion() bool {
 		return false
 	}
 	r.editando = false
+	r.apuntarTrozo()
 	r.ed.Objeto().Hide()
 	r.cerrarEdicion()
 	// Lo rechazado no se escribe y la celda vuelve a enseñar lo que tenía, pero la
@@ -472,11 +559,28 @@ func (r *Rejilla) maxDesY() float32 {
 // cabeceras es lo que ocupan la columna de los números y la fila de las letras, y origen,
 // dónde empieza A1: tras ellas y tras el canalón del esquema. Una hoja sin encabezados
 // (`hideHeadings`) no les guarda sitio.
+//
+// Con la ventana dividida, los números van en los paneles de la izquierda y las letras, en los de
+// arriba.
 func (r *Rejilla) cabeceras() (w, h float32) {
 	if !r.L.ConEncabezados() {
 		return 0, 0
 	}
-	return AnchoCabecera, AltoCelda
+	if !r.sinNumeros {
+		w = AnchoCabecera
+	}
+	if !r.sinLetras {
+		h = AltoCelda
+	}
+	return w, h
+}
+
+// origenEntero es dónde empezaría A1 con todas las cabeceras: la cuenta de lo que flota.
+func (r *Rejilla) origenEntero() (x, y float32) {
+	n, l := r.sinNumeros, r.sinLetras
+	defer func() { r.sinNumeros, r.sinLetras = n, l }()
+	r.sinNumeros, r.sinLetras = false, false
+	return r.origen()
 }
 
 func (r *Rejilla) origen() (x, y float32) {
@@ -642,6 +746,7 @@ func (r *Rejilla) celdaEn(p fyne.Position) (Celda, bool) {
 // referencia para la fórmula en edición: hay que saberlo antes de que Fyne le quite el
 // foco al editor, que es justo después.
 func (r *Rejilla) MouseDown(e *desktop.MouseEvent) {
+	r.porSoltar = false
 	r.cerrarPistaComentario() // como el `title` del navegador, que se va al pulsar
 	r.mayRaton = e.Modifier&fyne.KeyModifierShift != 0
 	// Solo Ctrl/⌘ a secas, como la web: Ctrl+Mayús o Ctrl+Alt+clic no abren el enlace.
@@ -657,7 +762,7 @@ func (r *Rejilla) MouseDown(e *desktop.MouseEvent) {
 		return
 	}
 	// El borde de una cabecera es su asa de medida: arrastrar redimensiona, no selecciona.
-	if r.empezarMedida(e.Position) {
+	if r.empezarMedida(e.Position) || r.empezarSalto(e.Position) {
 		return
 	}
 	if !r.editando && !r.SoloLectura && r.enAsa(e.Position) {
@@ -676,8 +781,19 @@ func (r *Rejilla) MouseDown(e *desktop.MouseEvent) {
 	r.señalando = r.Señalar(zona, c, gesto)
 }
 
-// MouseUp no hace nada: lo que toca lo hacen Tapped y DragEnd.
-func (r *Rejilla) MouseUp(*desktop.MouseEvent) {}
+// MouseUp solo hace algo si la pulsación bajó en otro panel y la trajo aquí: Fyne no da el clic a
+// quien no la vio bajar. Lo demás lo hacen Tapped y DragEnd.
+func (r *Rejilla) MouseUp(e *desktop.MouseEvent) {
+	if !r.porSoltar {
+		return
+	}
+	r.porSoltar = false
+	if e.Button == desktop.MouseButtonSecondary {
+		r.TappedSecondary(&e.PointEvent)
+		return
+	}
+	r.Tapped(&e.PointEvent)
+}
 
 // señalado cierra un clic o un arrastre que señaló: el foco vuelve al editor.
 func (r *Rejilla) señalado() bool {
@@ -749,6 +865,8 @@ func (r *Rejilla) sinArrastrar(p fyne.Position) bool {
 	case r.señalado():
 	case r.medida != nil:
 		r.medida = nil
+	case r.salto != nil:
+		r.salto = nil
 	case r.rellenando:
 		r.rellenando, r.destRell = false, nil
 		r.Refresh()
@@ -824,13 +942,13 @@ func (r *Rejilla) pulsar(zona int, c Celda) {
 		if mays {
 			ancla = r.sel.C
 		}
-		r.sel, r.ext = Celda{C: ancla}, &Celda{C: c.C, F: r.Fils - 1}
+		r.sel, r.ext, r.rangoSel = Celda{C: ancla}, &Celda{C: c.C, F: r.Fils - 1}, nil
 	case zonaCabFila:
 		ancla := c.F
 		if mays {
 			ancla = r.sel.F
 		}
-		r.sel, r.ext = Celda{F: ancla}, &Celda{C: r.Cols - 1, F: c.F}
+		r.sel, r.ext, r.rangoSel = Celda{F: ancla}, &Celda{C: r.Cols - 1, F: c.F}, nil
 	case zonaEsquina:
 		r.SeleccionarTodo()
 		return
@@ -859,7 +977,9 @@ func (r *Rejilla) DoubleTapped(e *fyne.PointEvent) {
 			return // son dos clics en la casilla
 		}
 		r.Seleccionar(c.C, c.F, false)
-		r.Editar("")
+		if r.AlDobleToque == nil || !r.AlDobleToque(c) {
+			r.Editar("")
+		}
 	}
 }
 
@@ -867,12 +987,18 @@ func (r *Rejilla) DoubleTapped(e *fyne.PointEvent) {
 // arrastre empieza donde se pulsó: sobre una celda, marca celdas; sobre una cabecera,
 // columnas o filas enteras. Volver a la celda ancla deshace el rango, como en la web.
 func (r *Rejilla) Dragged(e *fyne.DragEvent) {
+	r.porSoltar = false
 	if r.cancelado {
 		return
 	}
 	if r.medida != nil {
 		r.arrastrando = true
 		r.arrastrarMedida(e.Position)
+		return
+	}
+	if r.salto != nil {
+		r.arrastrando = true
+		r.arrastrarSalto(e.Position)
 		return
 	}
 	// Con el dedo, arrastrar desplaza la hoja y el rango se marca con sus tiradores.
@@ -934,6 +1060,7 @@ func (r *Rejilla) arrastrarRango(e *fyne.DragEvent) {
 	default:
 		return
 	}
+	r.rangoSel = nil
 	if r.arrastre == zonaCelda && hasta == r.sel {
 		r.ext = nil
 	} else {
@@ -960,6 +1087,10 @@ func (r *Rejilla) DragEnd() {
 		r.soltarMedida()
 		return
 	}
+	if r.salto != nil {
+		r.soltarSalto()
+		return
+	}
 	zona := r.arrastre
 	r.arrastre, r.mayRaton = zonaFuera, false
 	r.señalado()
@@ -975,8 +1106,8 @@ func (r *Rejilla) DragEnd() {
 func (r *Rejilla) CancelarArrastre() {
 	r.autoArrastre.Parar()
 	r.tirador = tiradorSinDecidir
-	if r.medida != nil { // la medida vuelve a la de antes: no se guardó nada
-		r.medida = nil
+	if r.medida != nil || r.salto != nil { // vuelve a lo de antes: no se guardó nada
+		r.medida, r.salto = nil, nil
 		r.cancelado = r.cancelado || r.arrastrando
 		r.arrastrando = false
 		r.Refresh()
@@ -997,8 +1128,9 @@ func (r *Rejilla) vista() vista {
 	fc, ff := r.fijas()
 	cx, cy := r.canal()
 	cabW, cabH := r.cabeceras()
+	ox, oy := r.origenEntero()
 	return vista{
-		cabW: cabW, cabH: cabH,
+		cabW: cabW, cabH: cabH, quitaX: ox - cx - cabW, quitaY: oy - cy - cabH,
 		z: r.z(), fc: fc, ff: ff, desX: r.desX * r.z(), desY: r.desY * r.z(), filas: r.mapa(),
 		cols: r.mapaCols(), cx: cx, cy: cy, fus: r.L.Fusiones(),
 	}
@@ -1060,6 +1192,7 @@ func (r *Rejilla) soltarAsa() {
 		return
 	}
 	r.rellenar(o, *d, !conCtrl()) // con Ctrl se copia, como en Excel
+	r.rangoSel = nil
 	r.sel = Celda{C: min(o[0], d[0]), F: min(o[1], d[1])}
 	r.ext = &Celda{C: max(o[2], d[2]), F: max(o[3], d[3])}
 	if r.AlEditar != nil {
@@ -1080,6 +1213,9 @@ func (r *Rejilla) Cursor() desktop.Cursor {
 	if c, ok := r.cursorMedida(); ok {
 		return c
 	}
+	if c, ok := r.cursorSalto(); ok {
+		return c
+	}
 	if r.brocha != nil {
 		return desktop.PointerCursor // la web lleva `cursor: copy`, que aquí no existe
 	}
@@ -1089,7 +1225,13 @@ func (r *Rejilla) Cursor() desktop.Cursor {
 // ---- teclado ----
 
 // FocusGained enciende el aro de foco de la rejilla.
-func (r *Rejilla) FocusGained() { r.enfocado = true; r.Refresh() }
+func (r *Rejilla) FocusGained() {
+	r.enfocado = true
+	if r.AlEnfocar != nil {
+		r.AlEnfocar()
+	}
+	r.Refresh()
+}
 
 // FocusLost lo apaga.
 func (r *Rejilla) FocusLost() {
@@ -1100,6 +1242,15 @@ func (r *Rejilla) FocusLost() {
 	r.enfocado = false
 	r.Refresh()
 }
+
+// Disabled saca del recorrido del foco a la imagen de un panel, que no se enfoca.
+func (r *Rejilla) Disabled() bool { return r.espejo }
+
+// Enable y Disable no hacen nada: están por fyne.Disableable.
+func (r *Rejilla) Enable() {}
+
+// Disable no hace nada.
+func (r *Rejilla) Disable() {}
 
 // AcceptsTab se queda con el tabulador: en una hoja de cálculo pasa a la celda de al
 // lado, como en la web. Para salir de la rejilla con el teclado está Escape.
@@ -1185,18 +1336,15 @@ func (r *Rejilla) TypedKey(k *fyne.KeyEvent) {
 	case fyne.KeyPageDown:
 		r.mover(base, 0, r.filasPorPagina(), ext)
 	case fyne.KeyTab:
-		// Mayús+Tab retrocede, como en la web.
-		if ext {
-			r.mover(r.sel, -1, 0, false)
-		} else {
-			r.mover(r.sel, 1, 0, false)
-		}
+		r.tab(ext)
 	case fyne.KeyReturn, fyne.KeyEnter:
-		r.intro()
+		r.intro(ext)
 	case fyne.KeyF2:
 		r.Editar("")
 	case fyne.KeyF5:
 		r.enfocarCuadro()
+	case fyne.KeyF6:
+		r.AlPanel(ext)
 	case fyne.KeyDelete, fyne.KeyBackspace:
 		r.BorrarRango()
 	case fyne.KeyEscape:
@@ -1206,11 +1354,29 @@ func (r *Rejilla) TypedKey(k *fyne.KeyEvent) {
 	}
 }
 
-// intro abre la celda, o pinta en ella si la brocha está cargada: es como se aplica sin
-// ratón.
-func (r *Rejilla) intro() {
+// tab avanza en horizontal (Mayús+Tab retrocede); con selección múltiple recorre el rango.
+func (r *Rejilla) tab(mayus bool) {
+	dir := 1
+	if mayus {
+		dir = -1
+	}
+	if !r.avanzarEnSeleccion(false, dir) {
+		r.mover(r.sel, dir, 0, false)
+	}
+}
+
+// intro abre la celda, pinta si la brocha está cargada o, con una selección múltiple,
+// recorre sus celdas en vertical (Mayús+Intro hacia arriba), como en Excel y en la web.
+func (r *Rejilla) intro(mayus bool) {
 	if r.brocha != nil {
 		r.pintarBrocha(zonaCelda)
+		return
+	}
+	dir := 1
+	if mayus {
+		dir = -1
+	}
+	if r.avanzarEnSeleccion(true, dir) {
 		return
 	}
 	r.Editar("")
@@ -1253,8 +1419,8 @@ func (r *Rejilla) escape() {
 	if r.soltarAMedias() {
 		return
 	}
-	if r.ext != nil {
-		r.ext = nil
+	if r.ext != nil || r.rangoSel != nil {
+		r.ext, r.rangoSel = nil, nil
 		if r.AlMoverse != nil {
 			r.AlMoverse()
 		}
@@ -1268,7 +1434,7 @@ func (r *Rejilla) escape() {
 
 // SeleccionarTodo es Ctrl+A: la rejilla entera, no el texto de la ventana.
 func (r *Rejilla) SeleccionarTodo() {
-	r.sel, r.ext = Celda{}, &Celda{C: r.Cols - 1, F: r.Fils - 1}
+	r.sel, r.ext, r.rangoSel = Celda{}, &Celda{C: r.Cols - 1, F: r.Fils - 1}, nil
 	if r.AlMoverse != nil {
 		r.AlMoverse()
 	}
@@ -1380,8 +1546,9 @@ func (r *Rejilla) NegritaOCursiva(negrita bool) {
 	if r.SoloLectura {
 		return
 	}
-	c1, f1, c2, f2 := r.Rango()
-	r.L.NegritaOCursiva(negrita, r.sel.C, r.sel.F, c1, f1, c2, f2)
+	if c1, f1, c2, f2 := r.Rango(); !r.mandarTrozo(negrita, !negrita, nil) {
+		r.L.NegritaOCursiva(negrita, r.sel.C, r.sel.F, c1, f1, c2, f2)
+	}
 	if r.AlEditar != nil {
 		r.AlEditar()
 	}
@@ -1405,9 +1572,9 @@ func (r *Rejilla) teclaEnEdicion(k *fyne.KeyEvent) bool {
 	switch k.Name {
 	case fyne.KeyReturn, fyne.KeyEnter:
 		if r.mayus() { // Mayús+Intro sube
-			r.Confirmar(0, -1)
+			r.confirmarEnSeleccion(0, -1)
 		} else {
-			r.Confirmar(0, 1)
+			r.confirmarEnSeleccion(0, 1)
 		}
 		return true
 	case fyne.KeyF2:
@@ -1416,9 +1583,9 @@ func (r *Rejilla) teclaEnEdicion(k *fyne.KeyEvent) bool {
 	case fyne.KeyTab:
 		// Mayús+Tab confirma y retrocede.
 		if r.mayus() {
-			r.Confirmar(-1, 0)
+			r.confirmarEnSeleccion(-1, 0)
 		} else {
-			r.Confirmar(1, 0)
+			r.confirmarEnSeleccion(1, 0)
 		}
 		return true
 	case fyne.KeyEscape:
@@ -1456,7 +1623,7 @@ func direccion(k fyne.KeyName) (dc, df int) {
 // atajoEnEdicion son las combinaciones de la celda abierta: Alt+Intro abre otra línea, y lo
 // que se pega entra como texto, con sus saltos.
 func (r *Rejilla) atajoEnEdicion(s fyne.Shortcut) bool {
-	return altIntro(s, r.ed) || pegarTexto(s, r.ed)
+	return altIntro(s, r.ed) || pegarTexto(s, r.ed) || r.letraEnEdicion(s)
 }
 
 func altIntro(s fyne.Shortcut, ed *ui.EditorPlano) bool {
@@ -1488,6 +1655,9 @@ func pegarTexto(s fyne.Shortcut, ed *ui.EditorPlano) bool {
 //
 // Con comentarios, detrás va lo que dice su marca: es el `aria-description` de la celda.
 func (r *Rejilla) AccessibilityLabel() string {
+	if r.espejo {
+		return "" // la de verdad ya lo dice
+	}
 	ref := Ref(r.sel.C, r.sel.F)
 	if marcada, si := r.L.casillaPintada(r.sel.C, r.sel.F, r.personal.Formulas); si {
 		ref += ": " + r.texto(claveCasilla(marcada)) // una casilla se lee por lo que dice, no por «TRUE»

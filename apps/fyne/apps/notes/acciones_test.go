@@ -14,6 +14,9 @@ import (
 	"sync"
 	"testing"
 
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/test"
+
 	"git.sytue.eu/sytue/one/apps/fyne/catalogos"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -38,6 +41,8 @@ type servicioFalso struct {
 	mu        sync.Mutex
 	vistas    []peticion
 	respuesta map[string]string
+	// eco son las rutas que devuelven lo que reciben, como hace el servicio al guardar.
+	eco map[string]bool
 }
 
 func (s *servicioFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -48,6 +53,11 @@ func (s *servicioFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.vistas = append(s.vistas, peticion{r.Method, strings.TrimPrefix(r.URL.Path, "/api/v1"), c})
 	resp, ok := s.respuesta[clave]
+	if s.eco[clave] {
+		c["id"] = r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
+		b, _ := json.Marshal(c)
+		resp, ok = string(b), true
+	}
 	s.mu.Unlock()
 	if !ok {
 		w.WriteHeader(http.StatusNoContent)
@@ -96,6 +106,7 @@ func pantallaConServicio(t *testing.T, respuestas map[string]string, notas ...ap
 	srv := httptest.NewServer(falso)
 	t.Cleanup(srv.Close)
 	p := NuevaPantalla(trInterno(t), "es", api.NewNotes(srv.URL, nil, nil), nil, nil)
+	t.Cleanup(p.Cerrar)
 	c1 := DeCuaderno(api.Notebook{ID: "c1", Title: "Mudanza", NoteCount: len(notas)})
 	c2 := DeCuaderno(api.Notebook{ID: "c2", Title: "Trabajo", NoteCount: 5})
 	p.cuadernos, p.activo = []Cuaderno{c1, c2}, c1
@@ -177,9 +188,11 @@ func TestFijarNoPierdeLoQueLaVistaNoPinta(t *testing.T) {
 	for campo, quiero := range map[string]string{
 		"data":       `{"due":"2026-10-01","icon":"pin"}`,
 		"links":      `[{"label":"ticket","target_id":"f9","target_kind":"drive_file"}]`,
-		"width":      `320`,
 		"visibility": `"organization"`,
-		"group_id":   `"g1"`,
+		// La posición, el ancho y el grupo no van: el servicio los deja como estén (COALESCE),
+		// y mandarlos devolvía a su sitio una nota movida entretanto desde otro dispositivo.
+		"width":    `null`,
+		"group_id": `null`,
 	} {
 		got, _ := json.Marshal(cuerpo[campo])
 		if string(got) != quiero {
@@ -189,8 +202,8 @@ func TestFijarNoPierdeLoQueLaVistaNoPinta(t *testing.T) {
 	if cuerpo["content"] != "<p>al banco</p>" || cuerpo["title"] != "Llamar" || cuerpo["kind"] != "todo" {
 		t.Errorf("al fijar, el texto de la nota viaja como %v / %v / %v", cuerpo["kind"], cuerpo["title"], cuerpo["content"])
 	}
-	if n, _ := p.nota("n1"); !n.Fijada {
-		t.Error("la pantalla no enseña la nota fijada")
+	if n, _ := p.nota("n1"); !n.Fijada || n.Grupo != grupo {
+		t.Errorf("la pantalla enseña la nota fijada %v y en el grupo %q", n.Fijada, n.Grupo)
 	}
 	// Y deshacer la desfija.
 	p.deshacer()
@@ -454,4 +467,66 @@ func TestDuplicarLlevaClientIDNuevo(t *testing.T) {
 	if id == "" || id == "orig" {
 		t.Fatalf("la copia sale con client_id %q", id)
 	}
+}
+
+// TestPublicarCuadernoMantieneAjustesAbiertosConEnlace: al cambiar un cuaderno a
+// público y guardar, el diálogo de ajustes sigue abierto con el enlace recién acuñado
+// y su botón de copiar; al volver a guardar ya siendo público, el diálogo se cierra.
+func TestPublicarCuadernoMantieneAjustesAbiertosConEnlace(t *testing.T) {
+	p, _ := pantallaConServicio(t, map[string]string{
+		"PUT /notebooks/c1": `{"id":"c1","owner_sub":"yo","title":"Notas","color":"#86198f","layout":"list","visibility":"public","indexable":true,"public_token":"tok-abc"}`,
+		"GET /notebooks":    `{"notebooks":[{"id":"c1","owner_sub":"yo","title":"Notas","color":"#86198f","layout":"list","visibility":"public","indexable":true,"public_token":"tok-abc"}]}`,
+	})
+	w := test.NewTempWindow(t, p.Objeto())
+	w.Resize(fyne.NewSize(900, 700))
+	p.win = w
+	p.AppURL = func(ruta string) string { return "https://notes.sytue.test" + ruta }
+	p.Yo = func() string { return "yo" }
+	p.activo = DeCuaderno(api.Notebook{
+		ID: "c1", OwnerSub: "yo", Title: "Notas", Color: "#86198f", Layout: "list", Visibility: "personal", Indexable: true,
+	})
+	p.cuadernos = []Cuaderno{p.activo}
+
+	c := p.activo
+	p.dialogoAjustes(&c, "")
+	if p.ajustes == nil {
+		t.Fatal("dialogoAjustes no abrió")
+	}
+	// Elegir «Público» y pulsar Guardar.
+	var opcionPublico *Opcion
+	recorrerInterno(p.ajustes, func(o fyne.CanvasObject) {
+		if op, ok := o.(*Opcion); ok && op.Rotulo == p.tr.T("visibility.public", nil) {
+			opcionPublico = op
+		}
+	})
+	if opcionPublico == nil {
+		t.Fatal("falta la opción de visibilidad pública")
+	}
+	opcionPublico.AlPulsar()
+
+	guardar := botonPorTexto(p.ajustes, p.tr.T("common.save", nil))
+	if guardar == nil {
+		t.Fatal("falta el botón Guardar")
+	}
+	guardar.AlPulsar()
+	esperar(t, func() bool {
+		return p.ajustes != nil && contieneTexto(p.ajustes, "https://notes.sytue.test/p/tok-abc")
+	})
+	if botonPorTexto(p.ajustes, p.tr.T("public.copyLink", nil)) == nil {
+		t.Fatal("tras publicar falta el botón de copiar enlace público")
+	}
+
+	// Ya publicado, un segundo guardado cierra los ajustes con normalidad.
+	guardar.AlPulsar()
+	esperar(t, func() bool { return p.ajustes == nil })
+}
+
+func botonPorTexto(raiz fyne.CanvasObject, texto string) *ui.Boton {
+	var hallado *ui.Boton
+	recorrerInterno(raiz, func(o fyne.CanvasObject) {
+		if b, ok := o.(*ui.Boton); ok && b.Texto == texto {
+			hallado = b
+		}
+	})
+	return hallado
 }

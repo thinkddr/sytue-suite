@@ -5,7 +5,6 @@ package editor
 
 import (
 	"image/color"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -18,6 +17,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -237,7 +237,7 @@ func NuevoPanelTabla(ctx *Contexto, alInsertar func(filas, cols int, cabecera bo
 
 // esquemaSeguro es la frontera de confianza de EnlacePanel: `https:`, `http:`, `mailto:`
 // y las anclas pasan; lo demás —`javascript:` incluido— se toma por un dominio.
-var esquemaSeguro = regexp.MustCompile(`(?i)^(https?:|mailto:|#)`)
+var esquemaSeguro = expresion.Perezosa(`(?i)^(https?:|mailto:|#)`)
 
 // NormalizarEnlace es lo que hace la web con lo tecleado: sin esquema reconocido, se le
 // pone `https://`.

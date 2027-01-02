@@ -18,9 +18,9 @@ import (
 
 // # Lo que se arrastra encima del lienzo del editor
 //
-// El marco del recorte —moverlo, tirar de sus asas o dibujar otro— y la cortina de
-// comparar. Son del lienzo, que es quien sabe dónde está la foto; mandoLienzo es solo lo
-// que recibe el foco, para hacer lo mismo con el teclado.
+// El marco del recorte —moverlo, tirar de sus asas o dibujar otro—, la cortina de comparar y
+// lo que hacen las herramientas (sobre_lienzo.go). Son del lienzo, que es quien sabe dónde está
+// la foto; mandoLienzo es solo lo que recibe el foco, para hacer lo mismo con el teclado.
 
 // Los gestos que no son un asa del marco (los de moverMarco, más el de dibujar otro).
 const (
@@ -58,18 +58,29 @@ const (
 	// pasoMarco y pasoCortina son lo que mueve cada flecha.
 	pasoMarco   = 0.01
 	pasoCortina = 0.05
+	// sinQuerer es lo que se anda antes de que una pulsación sea arrastrar.
+	sinQuerer = 3
 )
-
-// aplicable dice si hay un recorte que aplicar: la foto entera no quita nada.
-func (l *LienzoEditor) aplicable() bool {
-	return l.Marco != nil && !l.Marco.entero() && l.Marco.W > marcoNada && l.Marco.H > marcoNada
-}
 
 // EmpezarRecorte pone el marco entero, o el mayor de la proporción que hubiera elegida.
 func (l *LienzoEditor) EmpezarRecorte(proporcion float64) {
-	entero := marcoEntero
-	l.base, l.Recortando, l.Marco = entero, true, &entero
+	entero := l.dejar(marcoEntero)
+	l.Recortando, l.Marco = true, &entero
 	l.AjustarProporcion(proporcion)
+}
+
+// limites es hasta dónde llega el marco.
+func (l *LienzoEditor) limites() limites {
+	if l.Fuera {
+		return masAlla
+	}
+	return soloLaFoto
+}
+
+// dejar apunta el marco que ha dejado la persona, y mira si la foto tiene que encogerse para verlo.
+func (l *LienzoEditor) dejar(m Marco) Marco {
+	l.base, l.encaje = m, float32(m.encogida())
+	return m
 }
 
 // AjustarProporcion pone el mayor marco de esa proporción que cabe en el que dejó la
@@ -83,7 +94,7 @@ func (l *LienzoEditor) AjustarProporcion(p float64) {
 	}
 	m := l.base
 	if w, h := l.Proporcionada(); p > 0 && w > 0 {
-		m = conProporcion(l.base, p, float64(w), float64(h), l.base.X, l.base.Y)
+		m = conProporcion(l.base, p, float64(w), float64(h), l.base.X, l.base.Y, l.limites())
 		m.X, m.Y = l.base.X+(l.base.W-m.W)/2, l.base.Y+(l.base.H-m.H)/2
 	}
 	l.Marco = &m
@@ -156,6 +167,15 @@ func (l *LienzoEditor) gestoEn(p fyne.Position) string {
 	return gestoDibujar
 }
 
+// esquina es dónde queda una de las del marco que se dibuja; con la forma fija, por donde vaya el puntero.
+func (l *LienzoEditor) esquina(en fyne.Position) (x, y float64) {
+	x, y = l.fraccion(en)
+	if l.Proporcion == 0 && l.Obra != nil {
+		return l.Obra.pegarEsquina(x, y)
+	}
+	return x, y
+}
+
 // enLaCortina dice si ese punto coge el asa de la cortina.
 func (l *LienzoEditor) enLaCortina(p fyne.Position) bool {
 	division, puesta := l.Cortina()
@@ -168,15 +188,26 @@ func (l *LienzoEditor) empezarGesto(desde fyne.Position) bool {
 	switch {
 	case l.tamPx.Width <= 0 || l.tamPx.Height <= 0:
 		return false
+	case l.paseando():
+		l.empezarPaseo(gestoCorrer)
 	case l.Recortando:
 		l.gesto, l.marcoAnterior = l.gestoEn(desde), nil
 		if l.Marco != nil {
 			anterior := *l.Marco
 			l.marcoAnterior = &anterior
 		}
+		if l.gesto == gestoDibujar {
+			l.dibujando[0], l.dibujando[1] = l.esquina(desde)
+		}
 	case l.enLaCortina(desde):
 		l.gesto = gestoCortina
 		l.divisionAnterior, _ = l.Cortina()
+	case l.trabajando() && l.Obra.empezar(l.enMarco(desde), l.asaEn(desde), altPulsada() || l.conBoton()):
+		l.gesto = gestoObra
+	case l.Lupa:
+		l.empezarPaseo(gestoLupa)
+	case l.seSale():
+		l.empezarPaseo(gestoCorrer)
 	default:
 		return false
 	}
@@ -184,31 +215,63 @@ func (l *LienzoEditor) empezarGesto(desde fyne.Position) bool {
 	return true
 }
 
-// Dragged lleva el marco o la cortina: el primero de cada arrastre dice qué se ha cogido.
+// conBoton dice si se tiene pulsado el del lápiz, que hace de Alt.
+func (l *LienzoEditor) conBoton() bool { return l.lapiz != nil && l.lapiz.pulso.boton }
+
+// Dragged lleva el marco o la cortina: el primero de cada arrastre dice qué se ha cogido. Con un
+// lápiz apoyado no hace nada: es la mano que lo sujeta. Y después de pellizcar, tampoco.
 func (l *LienzoEditor) Dragged(e *fyne.DragEvent) {
+	if l.lapiz != nil || l.andando.pellizcado {
+		return
+	}
+	if !l.apoyado {
+		l.apoyado, l.seVa, l.apoyo = true, false, e.Position.Subtract(e.Dragged)
+	}
+	l.seVa = l.seVa || lejos(e.Position, l.apoyo) >= sinQuerer
+	l.seguir(e.Position, true)
 	if l.cancelado {
 		return
 	}
 	if !l.activo && !l.empezarGesto(e.Position.Subtract(e.Dragged)) {
-		l.cancelado = l.Recortando || l.cortina // cruzar el asa a medio arrastre no la coge
+		// Cruzar un asa a medio arrastre no la coge, y lo que se hace de un toque ya está hecho.
+		l.cancelado = l.Recortando || l.cortina || l.Obra != nil
+		return
+	}
+	l.apuntar(e.Position)
+	l.llevar(e.Position)
+}
+
+// llevar es arrastrar hasta ahí lo que se ha cogido.
+func (l *LienzoEditor) llevar(a fyne.Position) {
+	if l.gesto == gestoObra {
+		l.Obra.seguir(l.enMarco(a))
+		return
+	}
+	if l.seguirPaseo(a) {
 		return
 	}
 	ancho, alto := l.medida()
-	dx, dy := float64(e.Position.X-l.desde.X)/ancho, float64(e.Position.Y-l.desde.Y)/alto
+	dx, dy := float64(a.X-l.desde.X)/ancho, float64(a.Y-l.desde.Y)/alto
 	switch l.gesto {
 	case gestoCortina:
 		l.mover(l.divisionAnterior + dx)
 		return
 	case gestoDibujar:
-		ax, ay := l.fraccion(l.desde)
-		px, py := l.fraccion(e.Position)
+		ax, ay := l.dibujando[0], l.dibujando[1]
+		px, py := l.esquina(a)
 		m := Marco{X: min(ax, px), Y: min(ay, py), W: math.Abs(px - ax), H: math.Abs(py - ay)}
 		if l.Proporcion > 0 {
-			m = conProporcion(m, l.Proporcion, ancho, alto, ax, ay)
+			m = conProporcion(m, l.Proporcion, ancho, alto, ax, ay, l.limites())
 		}
 		l.ponerMarco(&m)
 	default:
-		m := moverMarco(*l.marcoAnterior, l.gesto, dx, dy, l.Proporcion, ancho, alto)
+		va := func(dx, dy float64) Marco {
+			return moverMarco(*l.marcoAnterior, l.gesto, dx, dy, l.Proporcion, ancho, alto, l.limites())
+		}
+		m := va(dx, dy)
+		if l.Obra != nil {
+			m = va(l.Obra.pegarElMarco(*l.marcoAnterior, m, l.gesto, l.Proporcion))
+		}
 		l.ponerMarco(&m)
 	}
 }
@@ -222,15 +285,48 @@ func (l *LienzoEditor) ponerMarco(m *Marco) {
 	}
 }
 
-// DragEnd suelta: el marco se queda hasta que se aplique o se cancele, y un toque que no ha
-// dibujado nada no se lleva el que había.
+// DragEnd suelta.
 func (l *LienzoEditor) DragEnd() {
+	if l.lapiz != nil {
+		return
+	}
+	l.andando.medio = false // el botón puede soltarse fuera
+	l.andando.levantarTodos()
+	toque := l.apoyado && !l.seVa && (!l.activo || !l.dePaseo())
+	l.apoyado = false
+	l.dejarDeSeguir()
+	l.soltarGesto()
+	switch {
+	case !toque: // lo que se arrastra no es el primero de dos
+		l.toque = toqueDado{}
+	case l.trabajando(): // con el ratón, un toque que se mueve un píxel llega como un arrastre
+		l.contarToque(l.apoyo)
+	}
+}
+
+// soltarGesto lo acaba: el marco se queda hasta que se aplique o se cancele, y un toque que no ha
+// dibujado nada no se lleva el que había.
+func (l *LienzoEditor) soltarGesto() {
+	if l.activo && l.gesto == gestoObra {
+		l.activo, l.cancelado = false, false
+		l.Obra.soltar()
+		return
+	}
+	if l.activo && l.dePaseo() {
+		l.activo, l.cancelado = false, false
+		l.acabarPaseo()
+		return
+	}
 	if l.activo && l.gesto != gestoCortina {
-		if m := l.Marco; m != nil && (m.W <= marcoNada || m.H <= marcoNada) {
+		if l.Obra != nil {
+			l.Obra.soltarElMarco()
+		}
+		if m := l.Marco; m != nil && m.nada() {
 			l.ponerMarco(l.marcoAnterior)
 		}
 		if l.Marco != nil {
-			l.base = *l.Marco
+			l.dejar(*l.Marco)
+			l.Refresh() // si asoma, la foto se encoge para verlo entero
 		}
 	}
 	if l.activo {
@@ -239,18 +335,33 @@ func (l *LienzoEditor) DragEnd() {
 	l.activo, l.cancelado, l.marcoAnterior = false, false, nil
 }
 
-// SinAtras: el marco del recorte y la cortina de comparar llegan al borde de la pantalla.
-func (l *LienzoEditor) SinAtras() bool { return l.Recortando || l.cortina }
+// SinAtras: el marco del recorte, la cortina de comparar y lo que se pinta llegan al borde de
+// la pantalla.
+func (l *LienzoEditor) SinAtras() bool {
+	return l.Recortando || l.cortina || l.seSale() || l.trabajando() && (l.sobre.Activa || len(l.sobre.Asas) > 0 || l.sobre.Marco != nil || len(l.sobre.Tiradores) > 0 || l.sobre.Mirando != "" || l.sobre.Ayudas != nil && l.sobre.Ayudas.sueltas && len(l.sobre.Ayudas.guias) > 0 || l.sobre.Muestras.sueltas && len(l.sobre.Muestras.en) > 0)
+}
 
 // CancelarArrastre deja el marco, o la cortina, como estaba.
 func (l *LienzoEditor) CancelarArrastre() {
 	if !l.activo {
 		return
 	}
-	l.activo, l.cancelado = false, true
+	l.activo, l.cancelado, l.seVa = false, true, true
+	if l.gesto == gestoObra {
+		l.Obra.anular()
+		return
+	}
+	if l.dePaseo() { // hasta donde se haya llegado, se queda
+		l.andando.marca = false
+		l.Refresh()
+		return
+	}
 	if l.gesto == gestoCortina {
 		l.mover(l.divisionAnterior)
 		return
+	}
+	if l.Obra != nil {
+		l.Obra.soltarElMarco()
 	}
 	l.ponerMarco(l.marcoAnterior)
 	l.marcoAnterior = nil
@@ -258,9 +369,28 @@ func (l *LienzoEditor) CancelarArrastre() {
 
 // Cursor dice qué se hará arrastrando desde donde está el puntero.
 func (l *LienzoEditor) Cursor() desktop.Cursor {
+	if l.paseando() || l.activo && l.gesto == gestoCorrer {
+		return desktop.PointerCursor
+	}
 	if !l.Recortando {
-		if l.enLaCortina(l.raton) {
+		switch {
+		case l.enLaCortina(l.raton):
 			return desktop.HResizeCursor
+		case !l.trabajando():
+		case l.asaEn(l.raton) >= primeraMuestra:
+			return desktop.PointerCursor
+		case l.asaEn(l.raton) >= primeraGuia:
+			return l.cursorDeGuia(l.asaEn(l.raton))
+		case l.asaEn(l.raton) != sinAsa:
+			return desktop.PointerCursor
+		case l.sobre.Activa:
+			return desktop.CrosshairCursor
+		}
+		if l.Lupa {
+			return desktop.CrosshairCursor
+		}
+		if l.seSale() {
+			return desktop.PointerCursor
 		}
 		return desktop.DefaultCursor
 	}
@@ -279,14 +409,46 @@ func (l *LienzoEditor) Cursor() desktop.Cursor {
 	return desktop.CrosshairCursor
 }
 
-// MouseIn, MouseMoved y MouseOut solo apuntan dónde está el puntero, para el cursor.
-func (l *LienzoEditor) MouseIn(e *desktop.MouseEvent) { l.raton = e.Position }
+// apuntar es dónde está el puntero: lo miran el cursor y el círculo del pincel.
+func (l *LienzoEditor) apuntar(p fyne.Position) {
+	l.raton = p
+	if l.alPuntero != nil {
+		l.alPuntero()
+	}
+}
+
+// MouseIn, MouseMoved y MouseOut siguen al puntero.
+func (l *LienzoEditor) MouseIn(e *desktop.MouseEvent) {
+	l.encima = true
+	l.apuntar(e.Position)
+	l.seguir(e.Position, false)
+}
 
 // MouseMoved lo sigue.
-func (l *LienzoEditor) MouseMoved(e *desktop.MouseEvent) { l.raton = e.Position }
+func (l *LienzoEditor) MouseMoved(e *desktop.MouseEvent) {
+	l.apuntar(e.Position)
+	l.seguir(e.Position, false)
+	if l.trabajando() {
+		l.Obra.pasar(l.enMarco(e.Position))
+	}
+}
 
-// MouseOut no hace nada.
-func (l *LienzoEditor) MouseOut() {}
+// MouseOut esconde el círculo del pincel.
+func (l *LienzoEditor) MouseOut() {
+	l.encima = false
+	l.apuntar(l.raton)
+	l.dejarDeSeguir()
+	if l.Obra != nil {
+		l.Obra.salir()
+	}
+}
+
+// enfocarTirador lleva el foco al que se acaba de soltar, para seguir con las flechas.
+func (l *LienzoEditor) enfocarTirador(i int) {
+	if c := fyne.CurrentApp().Driver().CanvasForObject(l); c != nil && i < len(l.puntos) && l.puntos[i].Visible() {
+		c.Focus(l.puntos[i])
+	}
+}
 
 // enfocarMando lleva el foco al marco o a la cortina, para seguir con las flechas.
 func (l *LienzoEditor) enfocarMando() {
@@ -295,8 +457,9 @@ func (l *LienzoEditor) enfocarMando() {
 	}
 }
 
-// mandoLienzo es lo que se enfoca encima de la foto: el marco del recorte o el asa de la
-// cortina. No recibe el puntero, que es del lienzo: solo el teclado y el lector de pantalla.
+// mandoLienzo es lo que se enfoca encima de la foto: el marco del recorte, el de un texto o una
+// forma, o el asa de la cortina. No recibe el puntero, que es del lienzo: solo el teclado y el
+// lector de pantalla.
 type mandoLienzo struct {
 	widget.BaseWidget
 	l        *LienzoEditor
@@ -325,6 +488,12 @@ func (m *mandoLienzo) AccessibilityRole() fyne.AccessibleRole { return fyne.Acce
 
 // AccessibilityLabel es «Marco del recorte» o «Posición de la cortina: 50 %».
 func (m *mandoLienzo) AccessibilityLabel() string {
+	if m.l.trabajando() && m.l.sobre.Marco != nil {
+		return m.l.sobre.Marco.Nombre
+	}
+	if m.l.trabajando() && m.l.sobre.Mirando != "" {
+		return m.l.sobre.Mirando
+	}
 	if m.l.Rotulo == nil {
 		return ""
 	}
@@ -335,30 +504,47 @@ func (m *mandoLienzo) AccessibilityLabel() string {
 // FocusGained enciende el aro.
 func (m *mandoLienzo) FocusGained() { m.enfocado = true; m.Refresh() }
 
-// FocusLost lo apaga, y suelta Mayúsculas: su KeyUp ya no llegará.
-func (m *mandoLienzo) FocusLost() { m.enfocado, m.mayus = false, false; m.Refresh() }
+// FocusLost lo apaga, y suelta lo que se tuviera pulsado: su KeyUp ya no llegará.
+func (m *mandoLienzo) FocusLost() {
+	m.enfocado, m.mayus, m.l.andando.barra, m.l.andando.erre = false, false, false, false
+	m.Refresh()
+}
 
 // TypedRune deja pasar los atajos del editor («r», «c», «\»).
 func (m *mandoLienzo) TypedRune(r rune) {
 	ui.SubirRuna(fyne.CurrentApp().Driver().CanvasForObject(m), r)
 }
 
-// KeyDown apunta Mayúsculas, que `TypedKey` no trae.
+// KeyDown apunta Mayúsculas, que `TypedKey` no trae, y la barra, que aquí no pulsa nada.
 func (m *mandoLienzo) KeyDown(e *fyne.KeyEvent) {
-	if e.Name == desktop.KeyShiftLeft || e.Name == desktop.KeyShiftRight {
+	switch e.Name { //nolint:exhaustive // solo importan los modificadores
+	case desktop.KeyShiftLeft, desktop.KeyShiftRight:
 		m.mayus = true
+	case fyne.KeySpace:
+		m.l.andando.barra = true
+	case fyne.KeyR:
+		m.l.andando.erre = true
 	}
 }
 
 // KeyUp la suelta.
 func (m *mandoLienzo) KeyUp(e *fyne.KeyEvent) {
-	if e.Name == desktop.KeyShiftLeft || e.Name == desktop.KeyShiftRight {
+	switch e.Name { //nolint:exhaustive // solo importan los modificadores
+	case desktop.KeyShiftLeft, desktop.KeyShiftRight:
 		m.mayus = false
+	case fyne.KeySpace:
+		m.l.andando.barra = false
+	case fyne.KeyR:
+		m.l.andando.erre = false
+	case desktop.KeyAltLeft, desktop.KeyAltRight:
+		if m.l.Obra != nil {
+			m.l.Obra.sinAlt()
+		}
 	}
 }
 
-// TypedKey: las flechas mueven el marco (con Mayúsculas, su esquina de abajo a la derecha)
-// o la cortina, Intro aplica el recorte y Escape lo cancela.
+// TypedKey: las flechas mueven el marco (con Mayúsculas, su esquina de abajo a la derecha),
+// la capa o la cortina, Intro aplica el recorte y Escape lo cancela.
 //
 //nolint:exhaustive // el linter quiere las ochenta teclas y aquí hay siete con sentido.
 func (m *mandoLienzo) TypedKey(k *fyne.KeyEvent) {
@@ -389,6 +575,9 @@ func (m *mandoLienzo) TypedKey(k *fyne.KeyEvent) {
 		return
 	}
 	if l.Marco == nil {
+		if l.Obra == nil || !l.Obra.tecla(k.Name) {
+			m.moverCapa(k.Name, dx, dy)
+		}
 		return
 	}
 	if k.Name == fyne.KeyReturn || k.Name == fyne.KeyEnter {
@@ -405,9 +594,26 @@ func (m *mandoLienzo) TypedKey(k *fyne.KeyEvent) {
 		gesto = "se"
 	}
 	ancho, alto := l.medida()
-	l.base = moverMarco(*l.Marco, gesto, dx*pasoMarco, dy*pasoMarco, l.Proporcion, ancho, alto)
-	nuevo := l.base
+	nuevo := l.dejar(moverMarco(*l.Marco, gesto, dx*pasoMarco, dy*pasoMarco, l.Proporcion, ancho, alto, l.limites()))
 	l.ponerMarco(&nuevo)
+}
+
+// moverCapa lleva el texto o la forma con las flechas —con Mayúsculas, a zancadas— y lo borra
+// con Supr.
+func (m *mandoLienzo) moverCapa(tecla fyne.KeyName, dx, dy float64) {
+	if m.l.Obra == nil || m.l.sobre.Marco == nil && m.l.sobre.Mirando == "" {
+		return
+	}
+	paso := pasoCapa
+	if m.mayus {
+		paso *= 5
+	}
+	switch {
+	case tecla == fyne.KeyDelete || tecla == fyne.KeyBackspace:
+		m.l.Obra.borrarCapa()
+	case dx != 0 || dy != 0:
+		m.l.Obra.empujar(dx*paso, dy*paso)
+	}
 }
 
 // CreateRenderer: solo el aro, abierto, que deja ver la foto.
@@ -456,6 +662,12 @@ func (r *lienzoEditorRenderer) colocarCortina(pos fyne.Position, tam fyne.Size) 
 		return
 	}
 	x := pos.X + float32(division)*tam.Width
+	pos, tam = r.l.aLaVista(pos, tam)
+	if x < 0 || x > r.l.todo.Width {
+		for _, o := range []fyne.CanvasObject{r.sombraLinea, r.linea, r.disco, icono} {
+			o.Hide()
+		}
+	}
 	// La línea blanca de 2 con su sombra: se ve sobre una foto clara y sobre una oscura.
 	r.sombraLinea.Move(fyne.NewPos(x-2, pos.Y))
 	r.sombraLinea.Resize(fyne.NewSize(4, tam.Height))
@@ -470,22 +682,30 @@ func (r *lienzoEditorRenderer) colocarCortina(pos fyne.Position, tam fyne.Size) 
 	r.l.mando.Resize(fyne.NewSize(ui.SueloTactilBarra, tam.Height))
 }
 
-// colocarAsas pone los puntos del marco y, encima, el mando que recibe el foco.
-func (r *lienzoEditorRenderer) colocarAsas(pos fyne.Position, tam fyne.Size, ver bool) {
+// colocarAsas pone los puntos del marco.
+func (r *lienzoEditorRenderer) colocarAsas(pos fyne.Position, tam fyne.Size) {
 	for i, o := range r.asas {
-		o.Hidden = !ver || i < ladosMarco && r.l.Proporcion > 0
+		o.Hidden = i < ladosMarco && r.l.Proporcion > 0
 		o.Move(pos.AddXY(asasMarco[i].x*tam.Width-ladoAsa/2, asasMarco[i].y*tam.Height-ladoAsa/2))
 		o.Resize(fyne.NewSize(ladoAsa, ladoAsa))
-	}
-	if ver {
-		r.l.mando.Move(pos)
-		r.l.mando.Resize(tam)
 	}
 }
 
 // nuevaAsaPintada es un punto blanco con un filo oscuro, por si la foto es clara.
 func nuevaAsaPintada() *canvas.Circle {
 	c := canvas.NewCircle(color.NRGBA{R: 255, G: 255, B: 255, A: 255})
-	c.StrokeColor, c.StrokeWidth = color.NRGBA{A: 128}, 1
+	pintarAsa(c, false)
 	return c
+}
+
+// pintarAsa le pone su filo: el de la abierta en el panel es del color de la suite.
+func pintarAsa(c *canvas.Circle, suya bool) {
+	filo, grosor := color.NRGBA{A: 128}, float32(1)
+	if suya {
+		filo, grosor = tema.Color("primary", tema.De(fyne.CurrentApp().Settings().ThemeVariant())), 2
+	}
+	if c.StrokeColor != filo || c.StrokeWidth != grosor {
+		c.StrokeColor, c.StrokeWidth = filo, grosor
+		c.Refresh()
+	}
 }

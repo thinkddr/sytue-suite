@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/bases/copiatabla"
 )
 
 // Las plantillas de «Crear base» (`lib/plantillas.ts`): unas tablas ya enlazadas, con sus
@@ -84,7 +85,7 @@ func (p *Pantalla) tablasDePlantilla(cual string) []tablaDePlantilla {
 // crearPlantilla crea en una base recién creada las tablas de una plantilla. Habla con la
 // red: va dentro de `fondo`.
 func (p *Pantalla) crearPlantilla(base string, tablas []tablaDePlantilla) error {
-	ids := mapaDeIDs{}
+	ids := copiatabla.IDs{}
 	for _, x := range tablas {
 		if _, err := p.copiarEsquema(base, x.tabla.Name, x.tabla, x.vistas, ids); err != nil {
 			return err

@@ -62,6 +62,7 @@ func (f *outboundTransportFixture) Receipt(context.Context, string) (model.Submi
 }
 
 func TestPrivateOutboundLostHTTPACKRetainsOriginalThenRecoversSentWithoutSecondSMTP(t *testing.T) {
+	t.Parallel()
 	f := setupDrafts(t, "sent", "scheduled")
 	raw := revisionMIME(t, "Private outgoing original")
 	transport := &outboundTransportFixture{raw: raw, loseACK: true}
@@ -118,6 +119,7 @@ func TestPrivateOutboundLostHTTPACKRetainsOriginalThenRecoversSentWithoutSecondS
 }
 
 func TestPrivateOutboundUncertainSMTPIsNeverReplacedOrAutomaticallyResent(t *testing.T) {
+	t.Parallel()
 	f := setupDrafts(t, "sent", "scheduled")
 	raw := revisionMIME(t, "Uncertain outgoing original")
 	transport := &outboundTransportFixture{raw: raw, state: "uncertain"}
@@ -147,6 +149,7 @@ func TestPrivateOutboundUncertainSMTPIsNeverReplacedOrAutomaticallyResent(t *tes
 }
 
 func TestPrivateOutboundScheduleAndCancelKeepExactEncryptedMessageWithoutSMTP(t *testing.T) {
+	t.Parallel()
 	f := setupDrafts(t, "sent", "scheduled")
 	raw := revisionMIME(t, "Scheduled outgoing original")
 	transport := &outboundTransportFixture{raw: raw}
@@ -188,6 +191,7 @@ func TestPrivateOutboundScheduleAndCancelKeepExactEncryptedMessageWithoutSMTP(t 
 }
 
 func TestPrivateOutboundDefiniteRejectionCanRetireWithoutLosingOriginal(t *testing.T) {
+	t.Parallel()
 	f := setupDrafts(t, "sent", "scheduled")
 	raw := revisionMIME(t, "Rejected outgoing original")
 	transport := &outboundTransportFixture{raw: raw, state: "failed"}
@@ -212,6 +216,7 @@ func TestPrivateOutboundDefiniteRejectionCanRetireWithoutLosingOriginal(t *testi
 }
 
 func TestPrivateOutboundRevalidatesAuthorityBeforeDisclosingAnyMIME(t *testing.T) {
+	t.Parallel()
 	f := setupDrafts(t, "sent", "scheduled")
 	raw := revisionMIME(t, "Revoked outgoing original")
 	transport := &outboundTransportFixture{raw: raw}

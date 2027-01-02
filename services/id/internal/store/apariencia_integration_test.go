@@ -3,9 +3,9 @@
 
 //go:build integration
 
-// La apariencia por defecto de una organización —su color (0107) y su forma (0108)—
-// con las migraciones aplicadas de verdad: una organización nace con los valores
-// predeterminados, que no viajan en el token, y lo que fija el administrador se lee de vuelta.
+// El color por defecto de una organización (0107) con las migraciones aplicadas de
+// verdad: nace con el predeterminado, que no viaja en el token, y lo que fija el
+// administrador se lee de vuelta.
 package store_test
 
 import (
@@ -20,35 +20,29 @@ import (
 	"git.sytue.eu/sytue/one/services/id/internal/store"
 )
 
-func TestLaAparienciaDeLaOrganizacionTrasLasMigraciones(t *testing.T) {
+func TestElColorDeLaOrganizacionTrasLasMigraciones(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	org, err := st.CreateOrg(ctx, nil, domain.Organization{Slug: "apariencia", Name: "Apariencia"})
 	if err != nil {
 		t.Fatalf("CreateOrg: %v", err)
 	}
-	if org.Color != domain.OrgColorDefault || org.Forma != domain.OrgFormaDefault {
-		t.Fatalf("nace con color %q y forma %q, quiero los predeterminados", org.Color, org.Forma)
+	if org.Color != domain.OrgColorDefault {
+		t.Fatalf("nace con color %q, quiero el predeterminado", org.Color)
 	}
-	if org.ColorClaim() != "" || org.FormaClaim() != "" {
-		t.Errorf("los valores predeterminados no viajan en el token: %q, %q", org.ColorClaim(), org.FormaClaim())
+	if org.ColorClaim() != "" {
+		t.Errorf("el color predeterminado no viaja en el token: %q", org.ColorClaim())
 	}
 
-	for eje, valor := range map[string]string{"color": "cobalto", "forma": "carril"} {
-		if err := st.GuardarApariencia(ctx, nil, org.ID, eje, valor); err != nil {
-			t.Fatalf("GuardarApariencia(%s): %v", eje, err)
-		}
+	if err := st.GuardarColor(ctx, nil, org.ID, "cobalto"); err != nil {
+		t.Fatalf("GuardarColor: %v", err)
 	}
 	leida, err := st.GetOrgByID(ctx, org.ID)
 	if err != nil {
 		t.Fatalf("GetOrgByID: %v", err)
 	}
-	if leida.ColorClaim() != "cobalto" || leida.FormaClaim() != "carril" {
-		t.Errorf("se lee color %q y forma %q, quiero cobalto y carril", leida.Color, leida.Forma)
-	}
-
-	// Un eje que no existe no escribe nada: el nombre de la columna no llega a la consulta.
-	if err := st.GuardarApariencia(ctx, nil, org.ID, "slug", "x"); err == nil {
-		t.Error("GuardarApariencia aceptó un eje desconocido")
+	if leida.ColorClaim() != "cobalto" {
+		t.Errorf("se lee color %q, quiero cobalto", leida.Color)
 	}
 }
 
@@ -56,6 +50,7 @@ func TestLaAparienciaDeLaOrganizacionTrasLasMigraciones(t *testing.T) {
 // su registro de auditoría. Reaplica el SQL REAL contra Postgres para cubrir tanto
 // el defecto de las nuevas cuentas como las que ya estaban en producción.
 func TestElNuevoColorPorDefectoConservaLasEleccionesAuditadas(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := context.Background()
 	dueno, err := pgx.Connect(ctx, h.DSN)
@@ -88,7 +83,7 @@ func TestElNuevoColorPorDefectoConservaLasEleccionesAuditadas(t *testing.T) {
 			t.Fatal(err)
 		}
 		if c.elegido != "" {
-			if err := st.GuardarApariencia(ctx, nil, org.ID, "color", c.elegido); err != nil {
+			if err := st.GuardarColor(ctx, nil, org.ID, c.elegido); err != nil {
 				t.Fatal(err)
 			}
 		}

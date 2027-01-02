@@ -6,7 +6,6 @@ package erp
 import (
 	"context"
 	"errors"
-	"net/url"
 	"strconv"
 
 	"fyne.io/fyne/v2"
@@ -69,18 +68,10 @@ func (p *Pantalla) AbrirProcesoObligacion(ob api.ERPObligacion) {
 		}
 	}
 	x.AlAbrirRegistro = func(r Registro) {
-		if p.AbrirApp != nil {
-			p.AbrirApp("erp", "/?m="+url.QueryEscape(r.Modelo)+"&r="+url.QueryEscape(r.ID))
-			return
-		}
 		cerrar()
 		p.abrirRegistro(r.Modelo, r.ID)
 	}
 	x.AlNominas = func() {
-		if p.AbrirApp != nil {
-			p.AbrirApp("erp", "/?m=nomina")
-			return
-		}
 		if m, ok := p.modeloPorClave("nomina"); ok {
 			cerrar()
 			p.Abrir(m)

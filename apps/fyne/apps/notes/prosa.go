@@ -151,6 +151,9 @@ type estiloTrozo struct {
 	bajar float32
 	// emoji dice que el trozo es un emoji, que va en la cara de color (emoji.go).
 	emoji bool
+	// entreLetras y entrePalabras es lo que se separan de más las letras y los blancos: el
+	// `letter-spacing` y el `word-spacing` de un correo, y lo que estira una línea justificada.
+	entreLetras, entrePalabras float32
 }
 
 // Trozo es un pedazo de texto con UN estilo en una línea, con la parte del texto del
@@ -176,6 +179,12 @@ type imagenLinea struct {
 	pie    *Maquetado
 	foto   fyne.Size
 	aparte bool
+	// rota es la que falta en un correo: su icono y, con texto, un trozo de su `alt`
+	// (correo_maqueta.go).
+	rota  bool
+	texto string
+	// redondo son las esquinas de la de un correo, desde arriba a la izquierda.
+	redondo [4]float32
 }
 
 // LineaProsa es una línea maquetada: su caja (Y, Alto), su línea base y sus trozos.
@@ -214,6 +223,8 @@ type Adorno struct {
 	plegada bool
 	// caja es el panel o el desplegable de un `adornoPanel` o un `adornoCabecera`.
 	caja *Caja
+	// correo es lo que pinta un `adornoCorreo`.
+	correo *pinturaCorreo
 }
 
 type tipoAdorno uint8
@@ -241,6 +252,9 @@ const (
 	adornoGuia
 	adornoNumeroFila
 	adornoLineas
+	// adornoCorreo es la caja de un elemento de un correo: su fondo, sus bordes o la marca de
+	// un elemento de lista (correo_maqueta.go).
+	adornoCorreo
 )
 
 // Maquetado es la prosa entera a un ancho.
@@ -262,6 +276,9 @@ type Maquetado struct {
 	Lineas  []LineaProsa
 	Adornos []Adorno
 	Alto    float32
+	// FinContenido es la Y donde acaba visualmente el último bloque (incluido el
+	// borde inferior de una tabla, unas columnas o un panel, sin su margen exterior).
+	FinContenido float32
 	// Bloques es dónde empieza y acaba cada bloque (para el editor: ir al principio de
 	// uno vacío y saber qué línea es la suya).
 	Bloques []CajaBloque
@@ -273,6 +290,8 @@ type Maquetado struct {
 	alternadas map[*Caja]bool
 	// doc apunta al documento fuente para reutilizar la caché de columnas opacas.
 	doc *Documento
+	// zonas son las cajas de un correo que se pulsan enteras o cuentan para su ancho.
+	zonas []zonaCorreo
 }
 
 // CajaBloque es la caja de un bloque y la X donde empieza su texto.
@@ -366,6 +385,10 @@ func maquetarEn(d *Documento, ancho, ventana float32, v tema.Variante, letra ...
 	}
 	m.imagenes, m.desplegado, m.rotulo, m.letra, m.alternadas, m.doc = d.Imagenes, d.desplegado, d.rotuloExpandir, l, d.alternadas, d
 	m.pie, m.franjaCodigo = d.Pie, d.franjaCodigo
+	if d.correo != nil {
+		maquetarCorreo(m, d.correo, ancho, v) // un correo, no una nota (correo.go)
+		return m
+	}
 	var y, margenPrevio float32
 	var numeros [8]int
 	numero := 0
@@ -480,6 +503,7 @@ func maquetarEn(d *Documento, ancho, ventana float32, v tema.Variante, letra ...
 	if cj.abierta != nil {
 		y, margenPrevio = cj.cerrar(y)
 	}
+	m.FinContenido = y
 	// El último margen de abajo se queda dentro del cuerpo: es un contexto propio.
 	m.Alto = y + margenPrevio
 	return m
@@ -498,6 +522,8 @@ func (m *Maquetado) bloque(i int, b Bloque, e estiloBloque, y, ancho float32, nu
 		case opacoColumnas:
 			// En un panel, con su sangría y su relleno, como el texto de al lado.
 			return m.columnasOpacas(i, b, e.x, y, max(ancho-e.x-e.der, 1), v)
+		case opacoSuelto:
+			return m.sueltoOpaco(i, b, e.x, y, max(ancho-e.x-e.der, 1), v)
 		}
 	case Codigo:
 		// El fondo va detrás del texto, con su relleno. Con lenguaje, su nombre va en una
@@ -1060,6 +1086,9 @@ func medirTrozo(texto string, s estiloTrozo) float32 {
 	}
 	cara, estilo := caraDe(s)
 	tam, _ := fyne.CurrentApp().Driver().RenderedTextSize(texto, s.escalon.Tam, estilo, cara)
+	if s.separado() {
+		return max(tam.Width+s.separacion(texto), 0)
+	}
 	return tam.Width
 }
 
@@ -1125,6 +1154,25 @@ func (l LineaProsa) PosEn(x float32) int {
 	return min(mejor, l.Hasta)
 }
 
+// letraEn es PosEn sin salirse de la línea `i`: ver finDe.
+func (m *Maquetado) letraEn(i int, x float32) int {
+	return min(m.Lineas[i].PosEn(x), m.finDe(i))
+}
+
+// finDe es la última posición de la línea `i`. Si la parte un blanco es la de delante de él,
+// como en el navegador: la de detrás es ya la primera de la línea siguiente.
+func (m *Maquetado) finDe(i int) int {
+	l := m.Lineas[i]
+	n := len(l.Trozos)
+	if n == 0 || i+1 >= len(m.Lineas) || m.Lineas[i+1].Bloque != l.Bloque || m.Lineas[i+1].Desde != l.Hasta {
+		return l.Hasta
+	}
+	if r, _ := utf8.DecodeLastRuneInString(l.Trozos[n-1].Texto); !unicode.IsSpace(r) {
+		return l.Hasta
+	}
+	return max(l.Hasta-1, l.Desde)
+}
+
 // Prosa es el cuerpo de una nota en LECTURA: el documento maquetado y pintado.
 //
 // Pulsarla es empezar a escribir (`onEdit` de la web), salvo sobre un enlace, que se
@@ -1141,7 +1189,15 @@ type Prosa struct {
 	Letra *Letra
 
 	AlPulsar func()
-	AlEnlace func(href string)
+	// AlPulsarEn, si está, es lo mismo sabiendo sobre qué letra se ha pulsado.
+	AlPulsarEn func(Pos)
+	AlEnlace   func(href string)
+	// AlPasarEnlace dice qué enlace hay bajo el puntero, y "" al salir de él.
+	AlPasarEnlace func(href string)
+	hrefEncima    string
+	// Enlaces, si está, los pone en el tabulador (enlaces_prosa.go). Al leer una nota no se
+	// usa: su tarjeta es una sola parada.
+	Enlaces *ui.EnlacesDeTexto
 	// AlImagen amplía una imagen del cuerpo y AlCopiarCodigo copia un bloque de código: son
 	// botones de verdad encima de la prosa (lectura.go). Sin ellos no salen.
 	AlImagen       func(img image.Image, alt string)
@@ -1180,6 +1236,11 @@ type Prosa struct {
 	// desplaza el bloque.
 	Pagina func() fyne.Scrollable
 	lados  ladosCodigo
+	// elector deja elegir texto (elegir.go) y capaElector es el objeto que se coloca; nil, no
+	// se elige. enEnlace, que el puntero está sobre uno: la mano del cursor.
+	elector     *ui.Elector
+	capaElector fyne.CanvasObject
+	enEnlace    bool
 }
 
 var (
@@ -1314,8 +1375,15 @@ func (p *Prosa) Tapped(e *fyne.PointEvent) {
 		}
 	}
 	if href := p.enlaceEn(e.Position); href != "" && p.AlEnlace != nil {
+		p.cerrarPrevia()
 		p.AlEnlace(href)
 		return
+	}
+	if p.AlPulsarEn != nil && p.maq != nil {
+		if q, ok := p.maq.posEn(e.Position.X, e.Position.Y); ok {
+			p.AlPulsarEn(q)
+			return
+		}
 	}
 	llamar0(p.AlPulsar)
 }
@@ -1344,8 +1412,12 @@ func (p *Prosa) cabeceraEn(pos fyne.Position) *Caja {
 	return nil
 }
 
-// Cursor es el de texto cuando se puede escribir, como el `cursor-text` de la web.
+// Cursor es el de texto cuando se puede escribir, como el `cursor-text` de la web, y la mano
+// sobre un enlace que se puede seguir.
 func (p *Prosa) Cursor() desktop.Cursor {
+	if p.enEnlace {
+		return desktop.PointerCursor
+	}
 	if p.AlPulsar != nil {
 		return desktop.TextCursor
 	}
@@ -1368,6 +1440,12 @@ func (p *Prosa) enlaceEn(pos fyne.Position) string {
 			if t.estilo.href != "" && pos.X >= t.X && pos.X <= t.X+t.Ancho {
 				return t.estilo.href
 			}
+		}
+	}
+	for _, z := range p.maq.zonas {
+		// El relleno de un botón de un correo también es el botón.
+		if z.href != "" && pos.X >= z.x && pos.X <= z.x+z.an && pos.Y >= z.y && pos.Y <= z.y+z.al {
+			return z.href
 		}
 	}
 	return ""
@@ -1409,6 +1487,17 @@ func (r *prosaRenderer) Layout(t fyne.Size) {
 		r.objetos = append(r.objetos, r.p.marca(t, v)...)
 	}
 	r.objetos = append(r.objetos, botones...)
+	if e := r.p.capaElector; e != nil {
+		// Lo primero: lo elegido se pinta debajo de las letras, y los botones quedan encima.
+		r.objetos = append([]fyne.CanvasObject{e}, r.objetos...)
+		e.Move(fyne.Position{})
+		e.Resize(t)
+		e.Refresh()
+	}
+	if e := r.p.Enlaces; e != nil {
+		e.Colocar(r.p.enlacesColocados(), t)
+		r.objetos = append(r.objetos, e)
+	}
 }
 
 // Medidas del aviso de nota vacía: el lápiz de 16, `gap-2` hasta el texto y `-mx-2 px-2`
@@ -1537,6 +1626,8 @@ func pintarAdorno(a Adorno, v tema.Variante) []fyne.CanvasObject {
 		return pintarAdornoRico(a, v)
 	case adornoGuia, adornoNumeroFila, adornoLineas:
 		return pintarAdornoNuevo(a, v)
+	case adornoCorreo:
+		return pintarAdornoCorreo(a, v)
 	}
 	return nil
 }
@@ -1555,6 +1646,9 @@ func casillaNativa(a Adorno, v tema.Variante) []fyne.CanvasObject {
 func pintarTrozo(l LineaProsa, t Trozo, v tema.Variante) []fyne.CanvasObject {
 	s := t.estilo
 	l.Base += s.bajar // `<sub>` y `<sup>`: su propia línea base
+	if t.img != nil && t.img.rota {
+		return pintarSinFoto(l, t, v)
+	}
 	if t.img != nil {
 		y := l.Base - t.img.al
 		if t.img.pie != nil {
@@ -1582,8 +1676,17 @@ func pintarTrozo(l LineaProsa, t Trozo, v tema.Variante) []fyne.CanvasObject {
 			}
 			return []fyne.CanvasObject{hueco}
 		}
-		im := canvas.NewImageFromImage(t.img.img)
-		im.FillMode = canvas.ImageFillStretch
+		if t.img.redondo != [4]float32{} {
+			return pintarFotoRedonda(t.img, t.X, y)
+		}
+		if svg, ok := t.img.img.(*SVG); ok {
+			im := canvas.NewRaster(func(w, h int) image.Image { return svg.A(w, h, s.tinta) })
+			im.Move(fyne.NewPos(t.X, y))
+			im.Resize(fyne.NewSize(t.img.an, t.img.al))
+			return []fyne.CanvasObject{im}
+		}
+		im := &canvas.Image{FillMode: canvas.ImageFillStretch}
+		ponerFoto(im, t.img.img)
 		im.ScaleMode = canvas.ImageScaleSmooth
 		im.Move(fyne.NewPos(t.X, y))
 		im.Resize(fyne.NewSize(t.img.an, t.img.al))
@@ -1600,14 +1703,16 @@ func pintarTrozo(l LineaProsa, t Trozo, v tema.Variante) []fyne.CanvasObject {
 		}
 		out = append(out, rect(s.fondo, t.X-s.pxFondo, arriba, t.Ancho+2*s.pxFondo, alto, radio))
 	}
-	cara, estilo := caraDe(s)
-	x := canvas.NewText(t.Texto, s.tinta)
-	x.TextSize, x.TextStyle, x.FontSource = s.escalon.Tam, estilo, cara
-	caja := x.MinSize()
-	// La base de la fuente cae en la base de la línea.
-	x.Move(fyne.NewPos(t.X, l.Base-ascensoLetra*s.escalon.Tam))
-	x.Resize(caja)
-	out = append(out, x)
+	for _, p := range piezasDeTrozo(t.Texto, s) {
+		cara, estilo := caraDe(s)
+		x := canvas.NewText(p.texto, s.tinta)
+		x.TextSize, x.TextStyle, x.FontSource = p.tam, estilo, cara
+		caja := x.MinSize()
+		// La base de la fuente cae en la base de la línea.
+		x.Move(fyne.NewPos(t.X+p.x, l.Base-ascensoLetra*p.tam))
+		x.Resize(caja)
+		out = append(out, x)
+	}
 	grueso := max(float32(1), 0.05*s.escalon.Tam)
 	visible := medirTrozo(strings.TrimRightFunc(t.Texto, unicode.IsSpace), s)
 	if s.subrayado {

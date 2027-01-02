@@ -43,7 +43,7 @@ export interface Atajo {
 }
 
 /** Qué selección pide un comando: el cursor en una tabla o una imagen seleccionada. */
-export type SeleccionRequerida = 'table' | 'image';
+export type SeleccionRequerida = 'table' | 'image' | 'textBox';
 
 export interface DefComando {
   /** Clave del catálogo con el rótulo (aria-label y title del control). */
@@ -101,7 +101,7 @@ export type Bloqueo = 'soloLectura' | 'seleccion';
 
 export interface EstadoEditor {
   soloLectura: boolean;
-  fmt?: Pick<FormatState, 'inTable' | 'imageSelected'>;
+  fmt?: Pick<FormatState, 'inTable' | 'imageSelected' | 'textBox'>;
 }
 
 /** `null` si el comando está disponible; si no, el motivo. */
@@ -109,6 +109,7 @@ export function bloqueo(id: IdComando, estado: EstadoEditor): Bloqueo | null {
   const def = COMANDOS[id];
   if (def.edits && estado.soloLectura) return 'soloLectura';
   if (def.selection === 'table' && estado.fmt && !estado.fmt.inTable) return 'seleccion';
+  if (def.selection === 'textBox' && estado.fmt && !estado.fmt.textBox) return 'seleccion';
   if (def.selection === 'image' && estado.fmt && !estado.fmt.imageSelected) return 'seleccion';
   return null;
 }
@@ -202,6 +203,7 @@ export const atajoDe = (id: IdComando): string | undefined => COMANDOS[id].short
  * las dos formas porque la cinta escucha Ctrl y ⌘.
  */
 export function ariaAtajo(keys: string): string {
+  if (keys.startsWith('Control+')) return keys; // Control también en el Mac
   const control = keys.replace(/^Ctrl\+/, 'Control+');
   return control.startsWith('Control+')
     ? `${control} ${control.replace(/^Control\+/, 'Meta+')}`

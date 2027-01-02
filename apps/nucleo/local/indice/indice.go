@@ -543,7 +543,7 @@ var extensiones = map[string]string{
 	"pptx": "slides", "potx": "slides", "odp": "slides", "otp": "slides", "key": "slides",
 	"docus": "docs", "calcus": "sheets", "diapos": "slides", // los nativos de Sytue Office
 	"pdf": "pdf",
-	"jpg": "photos", "jpeg": "photos", "png": "photos", "gif": "photos",
+	"jpg": "photos", "jpeg": "photos", "png": "photos", "gif": "photos", "webp": "photos", "avif": "photos", "bmp": "photos", "heic": "photos", "heif": "photos", "tiff": "photos", "tif": "photos", "3gp": "photos",
 	"webm": "cast", "mkv": "cast", "mp4": "cast", "m4v": "cast", "mov": "cast", "avi": "cast",
 	"eml": "mail", "ics": "calendar", "vcf": "contacts", "onex": "notes", "enex": "notes",
 }

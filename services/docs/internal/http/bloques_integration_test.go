@@ -27,6 +27,7 @@ import (
 // biblioteca marcado como bloque se ofrece para insertar y NO para crear, con sus
 // versiones; su HTML llega saneado; y los bloques de una organización no existen para otra.
 func TestBloquesReutilizables(t *testing.T) {
+	t.Parallel()
 	pg := pgtest.New(t, docsdb.Migrations, docsdb.MigrationsDir)
 	st := store.New(pg.Pool)
 	hd := &Handler{

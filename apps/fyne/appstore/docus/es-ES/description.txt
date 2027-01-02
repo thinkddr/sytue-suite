@@ -1,16 +1,22 @@
-Edición colaborativa en tiempo real
+Documentos con edición colaborativa en tiempo real, maquetación completa y formatos abiertos.
 
-• Todo guardado en tu Drive europeo.
-• Edición colaborativa en tiempo real, con presencia y sin pisarse.
-• Cinta por pestañas: Inicio, Insertar, Referencias, Correspondencia y Revisión.
-• Tablas, imágenes, formas, SmartArt, gráficos, símbolos y marcas de agua.
-• Referencias: índice, notas al pie, citas y bibliografía.
-• Correspondencia: combinación de datos para cartas y etiquetas.
-• Comentarios en hilo, revisión de cambios y versiones.
+• Escribe a varias manos, con presencia, comentarios en hilo y control de cambios.
+• Estilos propios, secciones de página, ecuaciones, dibujos y referencias.
+• Plantillas de organización, temas de marca y exportación accesible PDF/UA-1.
+• Abre ficheros de Word y OpenDocument; todo guardado en tu Drive europeo.
+• Edición colaborativa en tiempo real con presencia, panel de Actividad y llamadas directas desde el documento.
+• Cinta por pestañas: Inicio, Insertar, Disposición, Referencias, Correspondencia y Revisión.
+• Estilos propios de párrafo y carácter, versalitas, espaciado entre letras, bordes y sombreado, estilos de subrayado, tachado doble y efectos de texto.
+• Maquetación completa: secciones con su papel, márgenes y encabezados (primera página y pares), portadas prediseñadas, letra capital, números de línea, guiones automáticos y marcas invisibles (¶).
+• Editor vectorial de dibujos, 62 formas de Office (28 con tiradores amarillos y degradados), SmartArt, gráficos, cuadros de texto con ajuste y brillo/contraste/recolorear en imágenes.
+• Tablas con galería de 24 estilos, ordenación, conversión de texto a tabla y viceversa, e inserción de informes de Power BI.
+• Editor de ecuaciones, marcadores, enlaces internos, esquema plegable, índices de contenido, ilustraciones y tablas, notas al pie y citas en MLA, Chicago, ISO 690 e IEEE.
+• Correspondencia: combinación de datos para cartas, sobres y etiquetas.
+• Comentarios en hilo, control de cambios, comparación de dos versiones y secciones protegidas por persona.
+• Plantillas de organización con versiones, bloques reutilizables, temas de marca actualizables en un clic y enlaces públicos con contraseña y caducidad.
 • Asistente de IA opcional para reescribir, traducir o resumir, solo si tu organización lo activa.
-• Exporta a ODT, DOCX y PDF; abre ficheros de Word desde Drive.
-• Encabezados, pies de página, numeración y bloques reutilizables.
-• Guardado automático en tu Drive europeo, con historial.
-• Descarga desde la portada en PDF, HTML, Markdown, OpenDocument o Microsoft Office.
+• Exporta a ODT, DOCX, PDF/UA-1 accesible, HTML y Markdown; abre ficheros de Word y OpenDocument desde Drive.
+• Encabezados, pies de página, numeración personalizada, símbolos y marcas de agua.
+• Guardado automático en tu Drive europeo, con historial completo de versiones.
 
 Cifrado en tránsito (TLS 1.3). La infraestructura de Sytue está en la UE. Los servicios externos siguen la ubicación de su proveedor.

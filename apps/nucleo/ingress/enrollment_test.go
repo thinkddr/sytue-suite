@@ -175,8 +175,8 @@ func TestEnrollmentLostAcceptedReplyRetainsOriginalPlanAndArchivesOnlyAfterConfi
 	e.Close()
 	e = f.open(t)
 	plan, err := e.Ensure(t.Context(), f.epoch)
-	if err != nil || plan != *original.Plan || f.device.creates != 1 || f.device.recovers != 1 || f.source.enrolls != 2 {
-		t.Fatal("restart replaced its accepted original candidate", plan, err, f.device.creates, f.device.recovers)
+	if err != nil || plan != *original.Plan || f.device.creates != 1 || f.device.recovers != 1 || f.source.enrolls != 1 {
+		t.Fatal("restart replaced its accepted original candidate", plan, err, f.device.creates, f.device.recovers, f.source.enrolls)
 	}
 	pending, err = e.Pending(t.Context())
 	if err != nil || pending.Count != 0 {

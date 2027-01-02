@@ -56,6 +56,8 @@ type Compartir struct {
 	// y de vuelta para enseñar con quién está compartido. Como el BFF de la web: sin él
 	// la dirección iba tal cual, el acceso se resuelve contra el `sub` y no abría nada.
 	Dir *api.Directorio
+	// Idioma es el del calendario de la caducidad.
+	Idioma i18n.Locale
 	// nombres son las personas de los permisos, por su `sub`.
 	nombres map[string]api.Persona
 
@@ -71,6 +73,12 @@ type Compartir struct {
 	cuerpo    *fyne.Container
 	dialogo   *ui.Dialogo
 	copiadoYa bool
+	// caduca y clave son las del enlace nuevo; claveNueva, la que se le pone al enlace
+	// `editando`; techo, los días de la política, que es nil si no se pudo leer.
+	caduca, clave, claveNueva, techo *ui.Entrada
+	editando                         string
+	politica                         *api.DocLinkPolicy
+	crear, guardarClave, ponerTecho  *ui.Boton
 	// lienzo es el hueco donde se abrió «Gestionar acceso»: decide el ancho del cuerpo
 	// y si las tarjetas de alcance van en dos columnas (`sm:grid-cols-2`).
 	lienzo fyne.Size
@@ -108,9 +116,9 @@ func (s *Compartir) ctx() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), plazo)
 }
 
-func (s *Compartir) avisar(tono ui.TonoAviso, clave string) {
+func (s *Compartir) avisar(tono ui.TonoAviso, clave string, v ...i18n.Vars) {
 	if s.Avisos != nil {
-		s.Avisos.Notificar(ui.NuevoAviso(tono, s.t(clave), ""))
+		s.Avisos.Notificar(ui.NuevoAviso(tono, s.t(clave, v...), ""))
 	}
 }
 
@@ -179,6 +187,7 @@ func (s *Compartir) titulo() string {
 // Gestionar abre el diálogo y pide quién tiene acceso.
 func (s *Compartir) Gestionar(c fyne.Canvas) {
 	s.nuevo, s.denegado, s.cargando = nil, false, true
+	s.camposDeEnlace()
 	s.quien = ui.NuevaEntrada(s.t("share.personPlaceholder"))
 	opciones := make([]string, len(PapelesCompartir))
 	for i, p := range PapelesCompartir {
@@ -207,6 +216,13 @@ func (s *Compartir) recargar(primera bool) {
 		ctx, cancelar := s.ctx()
 		defer cancelar()
 		permisos, enlaces, err := s.Svc.Sharing(ctx, s.ID)
+		var politica *api.DocLinkPolicy
+		if primera && err == nil {
+			// Solo acota lo que se ofrece: sin ella se crean enlaces igual, y manda el servicio.
+			if p, e := s.Svc.LinkPolicy(ctx); e == nil {
+				politica = &p
+			}
+		}
 		nombres := map[string]api.Persona{}
 		for _, p := range permisos {
 			if p.PrincipalKind == "user" && s.Dir != nil {
@@ -218,6 +234,9 @@ func (s *Compartir) recargar(primera bool) {
 		fyne.Do(func() {
 			s.nombres = nombres
 			s.cargando = false
+			if politica != nil {
+				s.fijarPolitica(*politica)
+			}
 			var e *api.Error
 			switch {
 			case errors.As(err, &e) && e.Status == http.StatusForbidden:
@@ -245,11 +264,8 @@ func (s *Compartir) cambiar(hacer func(context.Context) error, claveError string
 		err := hacer(ctx)
 		fyne.Do(func() {
 			s.ocupado = false
-			if errors.Is(err, errNadie) {
-				claveError = "share.unknownPerson"
-			}
 			if err != nil {
-				s.avisar(ui.AvisoPeligro, claveError)
+				s.avisarFallo(err, claveError)
 				s.pintar()
 				return
 			}
@@ -307,14 +323,20 @@ func (s *Compartir) conceder() {
 }
 
 func (s *Compartir) crearEnlace() {
+	caduca, ok := s.caducidad()
+	clave := s.clave.Texto()
+	if !ok || clave != "" && !claveValida(clave) {
+		return
+	}
 	papel := s.papelElegido()
 	var creado api.DocShare
 	s.cambiar(func(ctx context.Context) error {
 		var err error
-		creado, err = s.Svc.CreateShare(ctx, s.ID, papel)
+		creado, err = s.Svc.CreateShare(ctx, s.ID, papel, caduca, clave)
 		return err
 	}, "share.linkFailed", func() {
 		s.nuevo = &creado
+		s.clave.PonerTexto("")
 		if creado.Token != "" && s.EnlacePublico != nil {
 			s.portapapeles().SetContent(s.EnlacePublico(creado.Token))
 			s.avisar(ui.AvisoExito, "share.linkCopied")
@@ -428,7 +450,7 @@ func (s *Compartir) seccionQuien(v tema.Variante) fyne.CanvasObject {
 			quitar.Inerte = s.ocupado
 			der = append(der, quitar)
 		}
-		filas = append(filas, filaAcceso(nombre, tema.TextoSM, container.New(ui.Fila{Hueco: tema.Espacio(2)}, der...), v))
+		filas = append(filas, filaAcceso(nombre, container.New(ui.Fila{Hueco: tema.Espacio(2)}, der...), v))
 	}
 	col = append(col, container.New(ui.Columna{Hueco: tema.Espacio(1)}, filas...))
 	return container.New(ui.Columna{Hueco: tema.Espacio(1.5)}, col...)
@@ -442,29 +464,16 @@ func (s *Compartir) seccionEnlaces(v tema.Variante) fyne.CanvasObject {
 	if s.nuevo != nil && s.nuevo.Token != "" && s.EnlacePublico != nil {
 		col = append(col, avisoEnlaceNuevo(s.t("share.linkOnce"), s.EnlacePublico(s.nuevo.Token), v))
 	}
-	if len(s.enlaces) > 0 {
-		filas := make([]fyne.CanvasObject, 0, len(s.enlaces))
-		for _, e := range s.enlaces {
-			texto := s.t("share.role." + e.Role)
-			if e.ExpiresAt != nil {
-				texto += " · " + s.t("share.expires", i18n.Vars{"date": e.ExpiresAt.Format("2006-01-02")})
-			}
-			quitar := ui.NuevoBoton(s.t("share.revoke"), func() {
-				s.cambiar(func(ctx context.Context) error { return s.Svc.RevokeShare(ctx, s.ID, e.ID) }, "share.revokeFailed",
-					func() {
-						if s.nuevo != nil && s.nuevo.ID == e.ID {
-							s.nuevo = nil
-						}
-					})
-			}).Con(ui.Fantasma, ui.TallaSM)
-			quitar.Inerte = s.ocupado
-			filas = append(filas, filaAcceso(texto, tema.TextoXS, quitar, v))
+	var filas []fyne.CanvasObject
+	for _, e := range s.enlaces {
+		if e.RevokedAt == nil {
+			filas = append(filas, s.filaEnlace(e, v))
 		}
+	}
+	if len(filas) > 0 {
 		col = append(col, container.New(ui.Columna{Hueco: tema.Espacio(1)}, filas...))
 	}
-	crear := ui.NuevoBoton(s.t("share.createLink"), s.crearEnlace).Con(ui.Secundario, ui.TallaSM)
-	crear.Inerte = s.ocupado
-	col = append(col, container.New(ui.Fila{}, crear))
+	col = append(col, s.formularioEnlace(v))
 	return container.New(ui.Columna{Hueco: tema.Espacio(1.5)}, col...)
 }
 
@@ -533,14 +542,10 @@ func (extremos) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 }
 
 // filaAcceso es el `<li class="border-border bg-surface flex items-center
-// justify-between gap-3 rounded-md border px-3 py-2">` de un permiso o un enlace: el
+// justify-between gap-3 rounded-md border px-3 py-2">` de un permiso: el
 // texto truncado a la izquierda y lo de la derecha a su medida.
-func filaAcceso(texto string, e tema.Escalon, derecha fyne.CanvasObject, v tema.Variante) fyne.CanvasObject {
-	token := "text"
-	if e == tema.TextoXS {
-		token = "text-subtle" // `sytue-meta`
-	}
-	return cajaConTexto(texto, e, token, "surface", "border", tema.RadioMD, tema.Espacio(3), tema.Espacio(2), derecha, v)
+func filaAcceso(texto string, derecha fyne.CanvasObject, v tema.Variante) fyne.CanvasObject {
+	return cajaConTexto(texto, tema.TextoSM, "text", "surface", "border", tema.RadioMD, tema.Espacio(3), tema.Espacio(2), derecha, v)
 }
 
 // cajaConTexto es una caja con borde que lleva un texto truncado a la izquierda y, si

@@ -94,7 +94,7 @@ func TestLaRotacionDeDiaposConPocaAlturaConservaLecturaReal(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Setenv("SYTUE_CAPTURAS", dir)
-			guarda(t, fmt.Sprintf("native-rotacion-diapos-lectura-%gx%g.png", tam.Width, tam.Height), w.Canvas().Capture())
+			guardaLienzo(t, fmt.Sprintf("native-rotacion-diapos-lectura-%gx%g.png", tam.Width, tam.Height), w.Canvas())
 		}
 	}
 	e.EmpezarEscritura("t2")

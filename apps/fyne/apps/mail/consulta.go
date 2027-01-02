@@ -235,9 +235,11 @@ func (b *Bandeja) PonerConsulta(q string) {
 // panelBusqueda son los controles del panel «Opciones de búsqueda» mientras está
 // abierto. Es el `Formulario` de PanelOpcionesBusqueda.tsx.
 type panelBusqueda struct {
+	ancho                                    float32 // AnchoOpcionesBusqueda, o lo que quepa
 	de, para, asunto, contiene, desde, hasta *ui.Entrada
 	adjuntos, sinLeer, destacados            *ui.Eleccion
 	buscar, vaciar                           *ui.Boton
+	operadores                               *ui.PistaCampo
 	emergente                                *ui.Emergente
 	// pintarAntes rehace lo reciente y lo guardado, tras guardar o quitar una.
 	pintarAntes func()
@@ -266,7 +268,7 @@ func (b *Bandeja) busquedasDeAntes(p *panelBusqueda, buscar func(string)) *fyne.
 			Con(ui.Secundario, ui.TallaSM)
 		guardar.Icono, guardar.TamIcono = iconos.Mas, 14
 		// Una consulta larga se recorta en el botón, que si no ensancharía el panel.
-		guardar.Ancho = min(guardar.MinSize().Width, AnchoOpcionesBusqueda)
+		guardar.Ancho = min(guardar.MinSize().Width, p.ancho)
 		bloque.Add(container.New(ui.Fila{}, guardar))
 	}
 	for _, g := range []struct {
@@ -313,10 +315,13 @@ func (b *Bandeja) abrirOpcionesBusqueda(disparador fyne.CanvasObject) *panelBusq
 	t := b.T
 	o := DesmontarConsulta(b.Consulta)
 	hueco := tema.Espacio(2)
-	p := &panelBusqueda{}
+	p := &panelBusqueda{ancho: AnchoOpcionesBusqueda}
+	if disparador != nil {
+		p.ancho = ui.AnchoEnPopover(disparador, AnchoOpcionesBusqueda)
+	}
 	texto := func(valor string) *ui.Entrada {
 		e := ui.NuevaEntrada("")
-		e.Ancho = AnchoOpcionesBusqueda
+		e.Ancho = p.ancho
 		e.PonerTexto(valor)
 		return e
 	}
@@ -325,7 +330,7 @@ func (b *Bandeja) abrirOpcionesBusqueda(disparador fyne.CanvasObject) *panelBusq
 	// servicio como AAAA-MM-DD.
 	fecha := func(iso string) *ui.Entrada {
 		e := ui.CampoFecha(ui.CampoMD)
-		e.Ancho = (AnchoOpcionesBusqueda - hueco) / 2
+		e.Ancho = (p.ancho - hueco) / 2
 		if d, ok := leerDia(iso); ok {
 			e.PonerTexto(ui.EscribirFecha(d))
 		}
@@ -359,6 +364,10 @@ func (b *Bandeja) abrirOpcionesBusqueda(disparador fyne.CanvasObject) *panelBusq
 	grupo := func(clave string, control fyne.CanvasObject) fyne.CanvasObject {
 		return ui.GrupoCampo(t.T(clave, nil), false, control, "", "")
 	}
+	// Los operadores que también se pueden teclear: en la web son el `title` del buscador, que
+	// solo sale con un ratón parado encima.
+	p.operadores = ui.NuevaPistaCampo(t.T("list.searchHint", nil))
+	p.operadores.Ancho = p.ancho
 	formulario := container.New(ui.Columna{Hueco: HuecoOpcionesBusqueda},
 		grupo("list.searchFrom", p.de),
 		grupo("list.searchTo", p.para),
@@ -366,6 +375,7 @@ func (b *Bandeja) abrirOpcionesBusqueda(disparador fyne.CanvasObject) *panelBusq
 		grupo("list.searchWords", p.contiene),
 		container.New(ui.Fila{Hueco: hueco}, grupo("list.searchSince", p.desde), grupo("list.searchUntil", p.hasta)),
 		container.New(ui.Columna{Hueco: hueco}, p.adjuntos, p.sinLeer, p.destacados),
+		p.operadores,
 		container.New(ui.PieAcciones{Hueco: hueco}, p.vaciar, p.buscar),
 	)
 	contenido := container.New(ui.Columna{Hueco: tema.Espacio(4)}, formulario)

@@ -154,10 +154,10 @@ func TestLaVistaDeBasesPideElTokenEnSecreto(t *testing.T) {
 	p.pedirVistaDeBases()
 	dialogo := w.Canvas().Overlays().Top()
 	if dialogo == nil {
-		t.Fatal("«Vista de Sytue Bases» no abre ningún diálogo")
+		t.Fatal("«Vista de Sytue Dashboards» no abre ningún diálogo")
 	}
 	if !contieneTexto(dialogo, p.tr.T("files.new.bases", nil)) {
-		t.Error("el diálogo no lleva el título «Vista de Sytue Bases»")
+		t.Error("el diálogo no lleva el título «Vista de Sytue Dashboards»")
 	}
 	campo, ok := w.Canvas().Focused().(*ui.Entrada)
 	if !ok {

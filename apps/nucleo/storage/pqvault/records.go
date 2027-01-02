@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"strconv"
+	"sync"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/pqc"
@@ -122,6 +123,8 @@ func (v *Vault) Put(ctx context.Context, transaction string, record storage.Reco
 	if err != nil {
 		return ref, err
 	}
+	// Publicar cambia el estado del servidor: invalidamos la semilla inicial del espejo.
+	v.espejo.descartarSemilla()
 	// La comprobación de que el servidor guardó exactamente esto va siempre contra el
 	// servidor, nunca contra el espejo.
 	accepted, err := v.leerDelServidor(ctx, ref)
@@ -320,12 +323,38 @@ func (v *Vault) openFragments(ctx context.Context, identity *pqc.Identity, ref s
 			clear(part)
 		}
 	}()
-	for index, partRef := range root.References {
-		part, err := v.fragment(ctx, partRef, identity, root.SHA256, index, len(root.References))
-		if err != nil {
+	if len(root.References) <= 1 {
+		for index, partRef := range root.References {
+			part, err := v.fragment(ctx, partRef, identity, root.SHA256, index, len(root.References))
+			if err != nil {
+				return storage.Record{}, nil, err
+			}
+			parts[index] = part
+		}
+	} else {
+		vida, parar := context.WithCancelCause(ctx)
+		defer parar(nil)
+		turnos := make(chan struct{}, min(len(root.References), 4))
+		var grupo sync.WaitGroup
+		for index, partRef := range root.References {
+			turnos <- struct{}{}
+			grupo.Go(func() {
+				defer func() { <-turnos }()
+				if vida.Err() != nil {
+					return
+				}
+				part, err := v.fragment(vida, partRef, identity, root.SHA256, index, len(root.References))
+				if err != nil {
+					parar(err)
+					return
+				}
+				parts[index] = part
+			})
+		}
+		grupo.Wait()
+		if err := context.Cause(vida); err != nil {
 			return storage.Record{}, nil, err
 		}
-		parts[index] = part
 	}
 	raw, err := pqc.AssembleStorageFragments(root, ref.RoomID, parts)
 	defer clear(raw)
@@ -398,7 +427,7 @@ func (v *Vault) indices(ctx context.Context, cursor string, limit int) (Page, er
 	e := &v.espejo
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if cursor == "" {
+	if cursor == "" || !e.fresco {
 		if err := v.refrescarCabeza(ctx); err != nil {
 			return Page{}, err
 		}
@@ -411,6 +440,7 @@ func (v *Vault) indices(ctx context.Context, cursor string, limit int) (Page, er
 		}
 		inicio = e.indiceBajo(antes)
 	}
+	v.apuntarGuardado()
 	fin := min(inicio+limit, len(e.tramo))
 	out := Page{Scanned: fin - inicio}
 	for _, entrada := range e.tramo[inicio:fin] {

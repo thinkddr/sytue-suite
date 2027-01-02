@@ -17,13 +17,9 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
-// TestLaListaDelTelefonoEmpiezaDondeElTitulo: `marco:max-md:px-4` en la fila, la letra y
-// el buscador. El avatar, la «A» y el campo van a 16, como «Contactos» en la barra.
-//
-// ROJO DEDUCIDO con el `px-3` del escritorio: título a 16 y todo lo demás a 12.
-func TestLaListaDelTelefonoEmpiezaDondeElTitulo(t *testing.T) {
-	tema.ElegirForma("marco")
-	t.Cleanup(tema.FormaDeLosGuardianes)
+// TestLaListaDelTelefonoComparteMargen: el avatar y la «A» empiezan en la misma x —la
+// barra de la fila y su `px-3`— y la lista ocupa todo el ancho de la pantalla.
+func TestLaListaDelTelefonoComparteMargen(t *testing.T) {
 	t.Cleanup(ui.TactilDePrueba(true))
 	p := pantallaDeMuestra(t)
 	p.Ventana = 360
@@ -31,12 +27,12 @@ func TestLaListaDelTelefonoEmpiezaDondeElTitulo(t *testing.T) {
 	p.rellenarFila(f, p.Contactos[0])
 	r := test.WidgetRenderer(f).(*filaContactoRenderer)
 	f.Resize(fyne.NewSize(360, f.MinSize().Height))
-	if x := r.avatar.Position().X; x != tema.Espacio(4) {
+	if x := r.avatar.Position().X; x != ui.InicioFila() {
 		t.Errorf("el avatar empieza en %v", x)
 	}
 	p.ponerCabecera(f, "A")
 	f.Resize(fyne.NewSize(360, AltoCabeceraLista))
-	if x := r.cabecera.Position().X; x != tema.Espacio(4) {
+	if x := r.cabecera.Position().X; x != ui.InicioFila() {
 		t.Errorf("la letra empieza en %v", x)
 	}
 	if got := p.anchoLista(); got != 360 {

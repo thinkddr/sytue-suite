@@ -23,6 +23,7 @@ import (
 // una fusión la del origen se descarta si el destino tiene la suya y quien confiaba en
 // el origen pasa a confiar en el destino, sin repetidos ni confiar en sí misma.
 func TestPoliticaDeContactoExternoYFusion(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := context.Background()

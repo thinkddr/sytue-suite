@@ -1,18 +1,21 @@
 Kontakty CardDAV udostępnione w całej organizacji.
 
-• Wspólna książka adresowa dla całej organizacji.
-• Import i eksport w formacie vCard.
-• Scalanie duplikatów bez utraty danych.
+• Wspólna książka adresowa w całej organizacji, z ostatnimi interakcjami.
+• Import i eksport w formatach vCard i CSV.
+• Scalaj duplikaty bez utraty danych i wykrywaj niepełne karty.
 • Działa z każdym klientem CardDAV.
-• Książki adresowe, w tym wspólna książka organizacji.
-• Pełna karta: telefony, e-maile, adresy, organizacja, urodziny, notatki i zdjęcie.
-• Etykiety i ulubione do grupowania i wyszukiwania.
-• Wykrywanie i scalanie duplikatów bez utraty danych.
-• Import i eksport vCard i CSV; eksport pojedynczego kontaktu.
-• Działania zbiorcze i kosz z odzyskiwaniem.
-• Natychmiastowe wyszukiwanie i autouzupełnianie podczas pisania w Poczcie.
+• Książki adresowe, w tym wspólny katalog Twojej organizacji oraz grupowanie według organizacji.
+• Pełna karta: telefony, e-maile, adresy, organizacja, urodziny, rocznice, szybkie notatki z datą, relacje i zdjęcie.
+• Panel ostatnich interakcji z ostatnimi e-mailami i wydarzeniami z Calendar z tą osobą oraz osobami z tej samej organizacji.
+• Etykiety (tworzone w locie podczas oznaczania), ulubione i ostatnio przeglądane kontakty.
+• Wykrywanie i scalanie duplikatów bez utraty danych, ostrzeżenie przy tworzeniu istniejącej osoby i filtr niepełnych kart.
+• Import i eksport vCard i CSV; duplikuj, kopiuj kartę lub link, udostępnij e-mailem albo wyeksportuj pojedynczy kontakt.
+• Działania zbiorcze: kopiowanie adresów e-mail, podgląd telefonów lub zaplanowanie spotkania dla zaznaczenia oraz kosz z odzyskiwaniem.
+• Natychmiastowe wyszukiwanie z operatorami, sortowanie według nazwiska i autouzupełnianie podczas pisania w Mail i Calendar.
 • Działa z każdym klientem CardDAV.
-• Nadchodzące urodziny z książki adresowej, z wyróżnieniem tych w bieżącym miesiącu.
-• Utworzenie spotkania z kontaktem lub skopiowanie adresu e-mail kontaktu bez opuszczania karty.
+• Nadchodzące urodziny i rocznice z Twojej książki adresowej, dodawane do Calendar jednym kliknięciem.
+• Utwórz spotkanie, wyślij SMS lub skopiuj adres e-mail bez opuszczania karty.
+• Klikalne relacje otwierające bezpośrednio powiązany kontakt.
+• Dostępne offline na komputerze i telefonie, z opcjonalną synchronizacją z Sytue.
 
 Szyfrowanie w transmisji (TLS 1.3). Infrastruktura Sytue znajduje się w UE. Lokalizacja usług zewnętrznych zależy od ich dostawcy.

@@ -37,6 +37,7 @@ func tokenSinReautenticar(sub, tenant string) oidc.TokenClaims {
 }
 
 func TestSolicitudesRGPDRegistroYPlazos(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, admin := l.seedOrgAdmin(t, "acme")
 	tok := l.token(t, admin.ID, org.Slug, []string{"admin"})
@@ -180,6 +181,7 @@ func TestSolicitudesRGPDRegistroYPlazos(t *testing.T) {
 }
 
 func TestSupresionFisicaRGPD(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, admin := l.seedOrgAdmin(t, "acme")
 	tok := l.token(t, admin.ID, org.Slug, []string{"admin"})
@@ -296,6 +298,7 @@ func TestSupresionFisicaRGPD(t *testing.T) {
 // un SQL sin `org_id` ve las solicitudes de otra, ni su historia, ni su purga
 // pendiente (mig 0129), ni deja escribir en ellas; sin ámbito —el barrido—, todo.
 func TestRegistroRGPDConfinadoPorRLS(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	orgA, adminA := l.seedOrgAdmin(t, "rgpd-a")
 	orgB, adminB := l.seedOrgAdmin(t, "rgpd-b")
@@ -374,6 +377,7 @@ func esViolacionRLS(err error) bool {
 //
 // VISTO EN ROJO contra el código sin la ruta: «pedir la copia: 404 not_found».
 func TestCopiaRGPDLaPideLaOrganizacionYLaGeneraLaPersona(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	mc := &captureMailer{}
 	l.srv.mailer = mc

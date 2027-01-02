@@ -251,7 +251,7 @@ export const bg: AppCatalog<typeof en> = {
   'error.code.invalidAction': 'Това действие не може да се приложи към няколко записа наведнъж.',
   'error.code.noIds': 'Изберете поне един запис.',
   'error.code.invalidBasesConnection':
-    'Тази връзка със Sytue Bases не е валидна за ERP: може да е отменена, изтекла или да принадлежи на друг продукт или друга организация.',
+    'Тази връзка със Sytue Dashboards не е валидна за ERP: може да е отменена, изтекла или да принадлежи на друг продукт или друга организация.',
   'error.code.attachmentType':
     'Качете PDF, изображение (JPEG, PNG или WebP) или XML на електронна фактура.',
   'error.code.attachmentTooLarge': 'Файлът е по-голям от 10 MB.',

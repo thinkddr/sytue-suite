@@ -1,15 +1,18 @@
-Channels, messages and team video calls in one place.
+Encrypted channels, messages and team video calls in one place.
 
-• Channels per team or project.
-• A video call embedded in every channel.
-• Mentions and notifications unified across the suite.
-• Public and private channels in categories; direct messages and groups.
-• Threads, reactions, mentions, pins, saved messages and drafts.
-• Formatting with an “Aa” bar and shortcuts: bold, italic, code, quotes, lists and links.
-• Attachments, images, GIFs and custom emoji; files from Drive.
-• Scheduled meetings and invite links.
+• End-to-end encrypted channels, direct messages and cross-organisation chats.
+• Video calls and voice messages embedded in every channel.
+• Mentions, reminders, saved replies and unified suite notifications.
+• Public and private channels in categories, direct messages, groups and cross-organisation conversations via global @username.
+• End-to-end encrypted messaging on devices via Matrix, unlocked automatically with Sytue ID, with automatic key recovery and offline reading while reconnecting.
+• Threads, reactions, quotes, mentions, pins, saved messages, saved replies, drafts, reminders, multi-select and undo delete.
+• Formatting with an “Aa” bar and shortcuts: bold, italic, code, quotes, lists, #channel links and URLs.
+• Attachments, images with zoom viewer, GIFs and custom emoji; share files from Drive or save encrypted attachments straight to Drive.
+• Scheduled meetings, invite links and external connections (including Google Meet links).
 • Bots, webhooks and integrations with other tools.
-• Presence and custom status; per-channel notification settings.
-• Real time over WebSocket, with reconnection and no lost messages.
+• People cards (status, email, local time, message, call), presence, custom status, per-channel notifications, hidden previews and per-device sound settings.
+• Unread-only channel filter, dedicated Mentions view and jump-to-date navigation.
+• Real time over WebSocket, with fast reconnection and no lost messages.
+• Full desktop and mobile native apps with system notifications.
 
 Encrypted in transit (TLS 1.3). Sytue’s infrastructure is in the EU. The location of external services depends on their provider.

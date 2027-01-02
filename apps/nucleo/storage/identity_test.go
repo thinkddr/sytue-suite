@@ -4,6 +4,7 @@ package storage
 import "testing"
 
 func TestIdentityVersionDoesNotDowngradeUnsupportedAccounts(t *testing.T) {
+	t.Parallel()
 	for _, v := range []IdentityVersion{-1, 3, 256} {
 		if v.Valid() || v.Normalized() != 0 {
 			t.Fatal("unknown account namespace fell back to legacy", v)

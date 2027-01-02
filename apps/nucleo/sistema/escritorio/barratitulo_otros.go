@@ -13,3 +13,5 @@ func colorearBarraTitulo(uintptr, color.NRGBA, bool) {}
 func identificarVentana(uintptr, string) {}
 
 func alternarMaximizarVentana(uintptr) {}
+
+func zoomAlDobleClic(uintptr) {}

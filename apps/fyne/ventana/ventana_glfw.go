@@ -62,6 +62,7 @@ func seguir(w fyne.Window, r *recordada) {
 		if r.clave == Principal {
 			escritorio.FijarVentana(Nativa(w))
 		}
+		escritorio.ZoomAlDobleClic(Nativa(w))
 		if r.ultima.Maximizada {
 			gw.Maximize()
 		}

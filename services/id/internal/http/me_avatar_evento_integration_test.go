@@ -22,6 +22,7 @@ import (
 // con `no-cache`: con el `max-age=3600` de antes la barra de otra app seguía
 // pintando la vieja al recargar durante una hora.
 func TestCambiarLaFotoAvisaAlHubYNoSeQuedaEnCache(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	u := l.mkUser(t, "foto@id.test", "")
 	tok := l.token(t, u.ID, "acme", nil)

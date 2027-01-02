@@ -87,6 +87,9 @@ type Mensaje struct {
 	Fecha         time.Time
 	// Baja: los métodos de List-Unsubscribe. Leerlos no pide nada a nadie.
 	Baja Unsubscribe
+	// Nombres son los de Para, Cc y Cco, por su dirección en minúsculas; quien no lo lleva
+	// no está.
+	Nombres map[string]string
 }
 
 // Leer descompone un .eml. Un mensaje mal formado devuelve lo que se haya podido leer
@@ -153,7 +156,8 @@ func LeerConAdjuntos(ctx context.Context, r io.Reader, limite int64, consumir Co
 
 // leerCabeceras rellena de la cabecera lo que Mensaje lleva de ella.
 func leerCabeceras(m *Mensaje, cabecera mail.Header) {
-	m.Para, m.Cc, m.Cco = direccionesDe(cabecera, "To"), direccionesDe(cabecera, "Cc"), direccionesDe(cabecera, "Bcc")
+	m.Nombres = map[string]string{}
+	m.Para, m.Cc, m.Cco = direccionesDe(cabecera, "To", m.Nombres), direccionesDe(cabecera, "Cc", m.Nombres), direccionesDe(cabecera, "Bcc", m.Nombres)
 	m.Asunto = cabecera.Get("Subject")
 	if dec, err := palabras.DecodeHeader(m.Asunto); err == nil {
 		m.Asunto = dec
@@ -163,7 +167,7 @@ func leerCabeceras(m *Mensaje, cabecera mail.Header) {
 	if from, err := (&mail.AddressParser{WordDecoder: &palabras}).ParseList(cabecera.Get("From")); err == nil && len(from) == 1 {
 		m.De, m.DeNombre = from[0].Address, from[0].Name
 	}
-	m.ResponderA = direccionesDe(cabecera, "Reply-To")
+	m.ResponderA = direccionesDe(cabecera, "Reply-To", nil)
 	m.ID = strings.Trim(strings.TrimSpace(cabecera.Get("Message-ID")), "<>")
 	m.Fecha, _ = cabecera.Date()
 	m.Baja = unsubscribeOf(cabecera)
@@ -218,8 +222,9 @@ func acumular(b *strings.Builder, s string) {
 	}
 }
 
-// direccionesDe son las direcciones de una cabecera; una ilegible se queda en ninguna.
-func direccionesDe(c mail.Header, nombre string) []string {
+// direccionesDe son las direcciones de una cabecera, y apunta en `anotados` los nombres; una
+// ilegible se queda en ninguna.
+func direccionesDe(c mail.Header, nombre string, anotados map[string]string) []string {
 	lista, err := (&mail.AddressParser{WordDecoder: &palabras}).ParseList(c.Get(nombre))
 	if err != nil {
 		return nil
@@ -227,6 +232,9 @@ func direccionesDe(c mail.Header, nombre string) []string {
 	out := make([]string, 0, len(lista))
 	for _, a := range lista {
 		out = append(out, a.Address)
+		if anotados != nil && a.Name != "" {
+			anotados[strings.ToLower(a.Address)] = a.Name
+		}
 	}
 	return out
 }
@@ -472,6 +480,9 @@ type Salida struct {
 	// ÚNICO caso en que se escribe «Bcc»: en un envío la copia oculta viaja en el sobre
 	// (Destinatarios) y jamás en el mensaje, que el servicio firma y reparte tal cual.
 	Borrador bool
+	// Nombres son los de los destinatarios, como en Mensaje. Van en las cabeceras y no en
+	// el sobre.
+	Nombres map[string]string
 }
 
 // Destinatarios es el sobre: todos —también los ocultos—, una vez cada uno.
@@ -487,7 +498,11 @@ func (s Salida) Destinatarios() []string {
 
 // Direcciones lee lo que una persona escribe en «Para»: direcciones separadas por comas,
 // con o sin nombre. Devuelve solo las direcciones, validadas.
-func Direcciones(escrito string) ([]string, error) {
+func Direcciones(escrito string) ([]string, error) { return DireccionesConNombre(escrito, nil) }
+
+// DireccionesConNombre es Direcciones, y apunta en porCorreo el de cada una, como
+// Salida.Nombres. Con nil no apunta ninguno.
+func DireccionesConNombre(escrito string, porCorreo map[string]string) ([]string, error) {
 	if strings.TrimSpace(escrito) == "" {
 		return nil, nil
 	}
@@ -498,6 +513,9 @@ func Direcciones(escrito string) ([]string, error) {
 	out := make([]string, 0, len(lista))
 	for _, a := range lista {
 		out = append(out, a.Address)
+		if porCorreo != nil && a.Name != "" {
+			porCorreo[strings.ToLower(a.Address)] = a.Name
+		}
 	}
 	return out, nil
 }
@@ -507,6 +525,9 @@ func Direcciones(escrito string) ([]string, error) {
 func unaLinea(s string) string {
 	return strings.Join(strings.FieldsFunc(s, func(r rune) bool { return r == '\r' || r == '\n' }), " ")
 }
+
+// maxLinea es donde se pliega una lista de destinatarios (RFC 5322 §2.1.1).
+const maxLinea = 78
 
 // Componer escribe el mensaje RFC 5322: texto plano en UTF-8, quoted-printable, con
 // CRLF; con adjuntos, multipart/mixed con cada fichero en base64, y las imágenes que el
@@ -523,11 +544,24 @@ func Componer(s Salida, ahora time.Time) ([]byte, error) {
 		}
 	}
 	lista := func(direcciones []string) string {
-		partes := make([]string, 0, len(direcciones))
+		var out string
+		linea := 0
 		for _, d := range direcciones {
-			partes = append(partes, (&mail.Address{Address: unaLinea(d)}).String())
+			d = unaLinea(d)
+			una := (&mail.Address{Name: unaLinea(s.Nombres[strings.ToLower(d)]), Address: d}).String()
+			if _, err := mail.ParseAddress(una); err != nil && s.Borrador {
+				continue // a medio escribir: con ella dentro, al reabrirlo no se leería ninguna
+			}
+			switch {
+			case out == "":
+			case linea+len(una) > maxLinea: // plegada: con nombres, unas pocas pasan de los 998 de una línea
+				out, linea = out+",\r\n ", 0
+			default:
+				out += ", "
+			}
+			out, linea = out+una, linea+len(una)
 		}
-		return strings.Join(partes, ", ")
+		return out
 	}
 	aleatorio := make([]byte, 16)
 	_, _ = rand.Read(aleatorio) // crypto/rand.Read no falla: aborta el proceso si no hay entropía

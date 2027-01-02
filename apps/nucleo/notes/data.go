@@ -61,6 +61,7 @@ func visibleNotebook(notebooks map[string]api.Notebook, id string) bool {
 	return false
 }
 
+// ListNotebooks son los cuadernos, con cuántas notas tiene cada uno fuera de la papelera.
 func (r *Repository) ListNotebooks(parent context.Context) ([]api.Notebook, error) {
 	ctx, done, err := r.start(parent)
 	if err != nil {
@@ -71,9 +72,20 @@ func (r *Repository) ListNotebooks(parent context.Context) ([]api.Notebook, erro
 	if err != nil {
 		return nil, err
 	}
+	filas, err := r.relacionesDeNotas(ctx)
+	if err != nil {
+		return nil, err
+	}
+	cuantas := map[string]int{}
+	for _, n := range filas {
+		if n.Deleted == nil {
+			cuantas[n.NotebookID]++
+		}
+	}
 	out := []api.Notebook{}
 	for _, nb := range books {
 		if visibleNotebook(books, nb.ID) {
+			nb.NoteCount = cuantas[nb.ID]
 			out = append(out, nb)
 		}
 	}
@@ -715,7 +727,14 @@ func (r *Repository) prepareNote(ctx context.Context, id, notebook string, in ap
 	if err != nil {
 		return "", "", "", nil, err
 	}
-	if err := r.checkNoteRelations(ctx, target, notebook, in.GroupID); err != nil {
+	filas, err := r.relacionesDeNotas(ctx)
+	if err != nil {
+		return "", "", "", nil, err
+	}
+	if id == "" && in.Position == nil {
+		in.Position = new(posicionAlFinal(filas, notebook))
+	}
+	if err := r.comprobarRelaciones(ctx, filas, target, notebook, in.GroupID); err != nil {
 		return "", "", "", nil, err
 	}
 	if in.Kind == "" {

@@ -1,0 +1,18 @@
+Szyfrowane kanały, wiadomości i wideorozmowy zespołu w jednym miejscu.
+
+• Szyfrowane end-to-end kanały, wiadomości bezpośrednie i czaty między organizacjami.
+• Wideorozmowy i wiadomości głosowe wbudowane w każdy kanał.
+• Wzmianki, przypomnienia, zapisane odpowiedzi i ujednolicone powiadomienia pakietu.
+• Kanały publiczne i prywatne w kategoriach, wiadomości bezpośrednie, grupy i rozmowy między organizacjami przez globalną @nazwę.
+• Wiadomości szyfrowane end-to-end na urządzeniach przez Matrix, odblokowywane automatycznie z Sytue ID, z odzyskiwaniem kluczy i czytaniem offline przy ponownym łączeniu.
+• Wątki, reakcje, cytaty, wzmianki, przypięcia, zapisane wiadomości, gotowe odpowiedzi, szkice, przypomnienia, wielokrotny wybór i cofanie usuwania.
+• Formatowanie paskiem „Aa” i skrótami: pogrubienie, kursywa, kod, cytaty, listy, linki do #kanałów i adresy URL.
+• Załączniki, obrazy z powiększeniem, GIF-y i własne emoji; udostępniaj pliki z Drive lub zapisuj zaszyfrowane załączniki prosto w Drive.
+• Zaplanowane spotkania, linki z zaproszeniem i połączenia zewnętrzne (w tym linki Google Meet).
+• Boty, webhooki i integracje z innymi narzędziami.
+• Karty osób (status, e-mail, czas lokalny, wiadomość, połączenie), obecność, własny status, powiadomienia na kanał, ukryte podglądy i dźwięki na urządzenie.
+• Filtr kanałów z nieprzeczytanymi, dedykowany widok Wzmianek i skok do wybranej daty.
+• Czas rzeczywisty przez WebSocket, z szybkim ponownym łączeniem bez utraty wiadomości.
+• Pełne natywne aplikacje na komputer i telefon z powiadomieniami systemowymi.
+
+Szyfrowanie w transmisji (TLS 1.3). Infrastruktura Sytue znajduje się w UE. Lokalizacja usług zewnętrznych zależy od ich dostawcy.

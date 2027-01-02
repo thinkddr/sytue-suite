@@ -6,11 +6,15 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const ga: AppCatalog<typeof en> = {
+  // --- Cromo del sitio ---------------------------------------------------
   'skip.content': 'Téigh chuig an ábhar',
+  'nav.office': 'Oifig',
+  'nav.breadcrumb': 'Cosán nascleanúna',
   'nav.products': 'Táirgí',
   'nav.sovereignty': 'Ceannasacht',
   'nav.standards': 'Caighdeáin oscailte',
   'nav.pricing': 'Praghsáil',
+  'footer.office': 'Oifig Eorpach',
   'footer.pricing': 'Praghsáil',
   'home.pricing.title': 'Trí phlean, an tsraith iomlán',
   'home.pricing.body':
@@ -53,6 +57,8 @@ export const ga: AppCatalog<typeof en> = {
   'cta.start': 'Tosaigh saor in aisce',
   'cta.signIn': 'Sínigh isteach',
   'cta.seeSuite': 'Féach ar an tsraith',
+
+  // --- Portada -----------------------------------------------------------
   'meta.home.title': 'Sytue One — An tsraith táirgiúlachta Eorpach cheannasach',
   'meta.home.description':
     'Sytue One: an tsraith táirgiúlachta Eorpach cheannasach. Céannacht, ríomhphost, comhaid, doiciméid, féilire agus comhrá, 100% san AE agus tógtha ar chaighdeáin oscailte.',
@@ -97,7 +103,7 @@ export const ga: AppCatalog<typeof en> = {
     'An bonneagar ar fad san AE: Scaleway (fr-par / nl-ams) agus crios dár gcuid féin i Maidrid. Gan soláthraithe SAM do shonraí pearsanta.',
   'home.sovereignty.gdpr.title': 'Comhlíonadh GDPR',
   'home.sovereignty.gdpr.body':
-    "Comhaontú próiseála sonraí, taifid ar ghníomhaíochtaí próiseála, nós imeachta d'iarratais ó ábhair sonraí agus tréimhsí coinneála. Criptithe le linn aistrithe (TLS 1.3) agus ar stóráil.",
+    'Comhaontú próiseála sonraí (DPA), taifid ar ghníomhaíochtaí próiseála, nós imeachta d’iarratais ó ábhair sonraí agus tréimhsí coinneála. Criptithe le linn aistrithe (TLS 1.3), ar stóráil agus le cruinneachán roghnach criptithe ó cheann ceann iar-chandamach.',
   'home.sovereignty.lockin.title': 'Gan ghlasáil isteach',
   'home.sovereignty.lockin.body':
     'Tógtha ar chaighdeáin oscailte: OIDC, JMAP, CalDAV, CardDAV agus WebDAV. Fanann do shonraí iniompartha.',
@@ -110,24 +116,28 @@ export const ga: AppCatalog<typeof en> = {
     "Tosaigh le d'eagraíocht inniu. Imirce le cúnamh ó Google Workspace nó Microsoft 365.",
   'home.cta.primary': "Cruthaigh m'eagraíocht",
   'home.cta.secondary': 'Labhair leis an bhfoireann díolacháin',
+
+  // --- Rejilla de productos ----------------------------------------------
   'grid.discover': 'Faigh amach',
   'product.mail.blurb':
     'Ríomhphost príobháideach Eorpach thar JMAP — gan rianaitheoirí, gan fógraí.',
   'product.drive.blurb': 'Comhaid agus comhoibriú, faoi do bhranda féin.',
-  'product.docs.blurb': 'Doiciméid, scarbhileoga agus sleamhnáin le comheagarthóireacht fíor-ama.',
+  'product.docs.blurb':
+    'Doiciméid chomhoibríocha le stíleanna, líníochtaí, tagairtí agus easpórtáil PDF.',
   'product.calendar.blurb': 'Féilire CalDAV ceangailte leis an gcuid eile den tsraith.',
   'product.contacts.blurb': "Teagmhálaithe CardDAV, comhroinnte ar fud d'eagraíochta.",
   'product.notes.blurb':
-    'Leabhair nótaí a choinníonn aon rud: téacs, comhaid, imeachtaí, doiciméid iomlána.',
+    'Leabhair nótaí, dialann laethúil, tascanna agus líníocht le stíleas — criptithe agus réidh as líne.',
   'product.photos.blurb':
-    "Gailearaí agus eagarthóir grianghraf: do bhunleaganacha in Drive, d'eagarthóireacht mar oideas.",
-  'product.rooms.blurb': 'Cainéil, teachtaireachtaí agus físghlaonna foirne in aon áit amháin.',
+    'Gailearaí grianghraf agus eagarthóir íomhánna neamh-millteach le sraitheanna agus veicteoirí.',
+  'product.rooms.blurb':
+    'Cainéil chriptithe, teachtaireachtaí agus físghlaonna foirne in aon áit amháin.',
   'product.cast.blurb':
     'Físeán ar éileamh agus sruthú beo: uaslódáil, craol agus comhroinn, san AE.',
   'product.pages.blurb':
     'Suíomhanna gréasáin agus siopaí ar líne do do ghnó, deartha de réir do thola agus foilsithe san AE.',
   'product.bases.blurb':
-    'Táblaí gaolmhara comhoibritheacha do chustaiméirí, orduithe nó stoc, san AE.',
+    'Tuairiscí idirghníomhacha, sonraí seachtracha agus táblaí comhoibríocha, san AE.',
   'product.cloud.blurb': 'Ardán imscartha agus sonraí bainistithe, san AE.',
   'product.id.blurb': 'Céannacht amháin (SSO + MFA) le Sytue ID.',
   'product.one.blurb':
@@ -140,6 +150,8 @@ export const ga: AppCatalog<typeof en> = {
   'product.console.blurb': 'Riarachán eagraíochta: daoine, rochtain, comhlíonadh agus iniúchadh.',
   'product.erp.blurb':
     'Ceithre mhodúl is fiche agus mórleabhar iontrála dúbailte nach ligfidh an bunachar sonraí as cothromaíocht.',
+
+  // --- Fichas de producto -------------------------------------------------
   'productPage.back': 'An tsraith iomlán',
   'productPage.features': 'Gach rud a dhéanann {name}',
   'productPage.featuresPlanned': 'Na rudaí a dhéanfaidh {name}',
@@ -155,52 +167,67 @@ export const ga: AppCatalog<typeof en> = {
     'San áireamh in Sytue One: tugann céannacht amháin (Sytue ID) agus clárú amháin rochtain ar gach táirge. Sonraí 100% san AE (Scaleway) agus iniompartha thar chaighdeáin oscailte.',
   'product.mail.tagline': 'Ríomhphost príobháideach Eorpach gan rianaitheoirí agus gan fógraí.',
   'product.mail.standard': 'JMAP (caighdeán oscailte)',
-  'product.mail.p1': 'Bosca isteach tapa le snáitheanna, lipéid, scagairí agus cuardach.',
-  'product.mail.p2': 'Ceangail comhaid díreach ó Sytue Drive.',
-  'product.mail.p3': 'Déan imeacht Calendar de ríomhphost.',
+  'product.mail.p1':
+    'Bosca isteach tapa le snáitheanna, lipéid, scagairí, athló agus cuardaigh shábháilte.',
+  'product.mail.p2':
+    'Ceangail cuntais sheachtracha (Gmail, Outlook, Yahoo, iCloud, IMAP agus POP3).',
+  'product.mail.p3':
+    'Cruinneachán roghnach criptithe iar-chandamach, ceangaltáin Drive agus naisc Calendar.',
   'product.mail.p4':
     'Criptithe le linn aistrithe (TLS 1.3). Tá bonneagar Sytue san AE. Braitheann suíomh na seirbhísí seachtracha ar a soláthraí.',
   'product.drive.tagline': "Do chomhaid agus do chomhoibriú, faoi bhranda d'eagraíochta.",
   'product.drive.standard': 'WebDAV (caighdeán oscailte)',
   'product.drive.p1': 'Uaslódáil, eagraigh agus roinn le naisc rialaithe (cead agus dáta éaga).',
-  'product.drive.p2': 'Réamhamharc inlíne ar dhoiciméid agus ar íomhánna.',
-  'product.drive.p3': 'Ceangail le Mail gan an comhad a dhúbailt.',
-  'product.drive.p4': 'Stóráil S3 i réigiúin Eorpacha.',
+  'product.drive.p2':
+    'Cruinneachán criptithe iar-chandamach ar thaobh an chliaint, díghlasáilte le Sytue ID.',
+  'product.drive.p3': 'Ceangail stóráil sheachtrach: Google Drive, OneDrive, S3, WebDAV nó do NAS.',
+  'product.drive.p4': 'Stóráil S3 i réigiúin Eorpacha, le hamharcóirí ionsuite agus uirlisí PDF.',
   'product.docs.tagline':
-    'Doiciméid, scarbhileoga agus sleamhnáin le comheagarthóireacht fíor-ama.',
-  'product.docs.standard': 'Comheagarthóireacht fíor-ama',
-  'product.docs.p1': 'Scríobh le chéile, le láithreacht bheo agus athruithe láithreacha.',
-  'product.docs.p2': 'Scarbhileoga le foirmlí agus formáidiú coinníollach.',
-  'product.docs.p3': 'Léirithe a iompraíonn do bhranda.',
-  'product.docs.p4': 'Gach rud sábháilte i do Drive Eorpach.',
+    'Doiciméid le comheagarthóireacht fíor-ama, uirlisí iomlána leagain amach agus formáidí oscailte.',
+  'product.docs.standard': 'Formáidí ODF/OOXML agus comheagarthóireacht fíor-ama',
+  'product.docs.p1':
+    'Scríobh le chéile, le láithreacht bheo, tráchtanna i snáithe agus rianú athruithe.',
+  'product.docs.p2':
+    'Stíleanna saincheaptha, leathanaigh ilrannacha, cothromóidí, líníochtaí agus tagairtí.',
+  'product.docs.p3': 'Teimpléid eagraíochta, téamaí branda agus easpórtáil inrochtana PDF/UA-1.',
+  'product.docs.p4':
+    'Oscail comhaid Word agus OpenDocument; sábháiltear gach rud i do Drive Eorpach.',
   'product.calendar.tagline': 'Do fhéilire, ceangailte leis an gcuid eile den tsraith.',
   'product.calendar.standard': 'CalDAV (caighdeán oscailte)',
-  'product.calendar.p1': 'Amhairc lae, seachtaine agus míosa.',
-  'product.calendar.p2': 'Imeachtaí athfhillteacha agus meabhrúcháin.',
-  'product.calendar.p3': 'Cruthaigh imeachtaí díreach ó ríomhphost in Mail.',
+  'product.calendar.p1':
+    'Amhairc lae, illae saincheaptha, seachtaine, míosa agus cláir oibre le dara crios ama.',
+  'product.calendar.p2':
+    'Imeachtaí athfhillteacha, rabhaidh choinbhleachta, infhaighteacht chomhroinnte agus meabhrúcháin dhúchasacha.',
+  'product.calendar.p3': 'Cruthaigh imeachtaí díreach ó ríomhphost in Mail nó ó nóta.',
   'product.calendar.p4': 'Oibríonn sé le haon chliant CalDAV.',
   'product.contacts.tagline': "Teagmhálaithe d'eagraíochta, comhroinnte agus iniompartha.",
   'product.contacts.standard': 'CardDAV (caighdeán oscailte)',
-  'product.contacts.p1': "Leabhar seoltaí comhroinnte ar fud d'eagraíochta.",
-  'product.contacts.p2': 'Iompórtáil agus easpórtáil i vCard.',
-  'product.contacts.p3': 'Cumaisc dúblaigh gan sonraí a chailleadh.',
+  'product.contacts.p1':
+    'Leabhar seoltaí comhroinnte ar fud d’eagraíochta, le hidirghníomhaíochtaí le déanaí.',
+  'product.contacts.p2': 'Iompórtáil agus easpórtáil i vCard agus CSV.',
+  'product.contacts.p3':
+    'Cumaisc dúblaigh gan sonraí a chailleadh agus aithin cártaí neamhiomlána.',
   'product.contacts.p4': 'Oibríonn sé le haon chliant CardDAV.',
   'product.notes.tagline':
     'Gach rud ar mian leat a choinneáil, in aon áit amháin agus i do lámha féin.',
   'product.notes.standard':
     'Samhail dár gcuid féin ar chaighdeáin oscailte (API REST dár gcuid féin)',
-  'product.notes.p1': 'Leabhair nótaí neadaithe, ar chanbhás saor, i gcolúin nó mar liosta.',
+  'product.notes.p1':
+    'Leabhair nótaí neadaithe, dialann laethúil, tascanna aontaithe agus amhairc shaora, i gcolúin nó mar liosta.',
   'product.notes.p2':
-    'Nótaí de gach cineál: téacs, tascanna, naisc, comhaid, imeachtaí Calendar, doiciméid Docs.',
-  'product.notes.p3': 'Criptiú ó cheann ceann: ní fhágann an frása faire do bhrabhsálaí riamh.',
+    'Eagarthóir bloic shaibhir, líníocht le stíleas agus naisc chuig Drive, Docus, Calendar, Rooms agus nótaí eile.',
+  'product.notes.p3': 'Criptiú ó cheann ceann: ní fhágann d’eochair do ghléas riamh.',
   'product.notes.p4':
-    'Is tusa a shocraíonn cad a théann isteach sa chuardach — agus cad nach dtéann riamh.',
+    'Gabháil as líne agus smacht iomlán ar a dtéann isteach i gcuardach na sraithe.',
   'product.rooms.tagline': 'Cainéil, teachtaireachtaí agus físghlaonna foirne, aontaithe.',
-  'product.rooms.standard': 'Teachtaireachtaí agus glaonna fíor-ama',
-  'product.rooms.p1': 'Cainéil in aghaidh foirne nó tionscadail.',
-  'product.rooms.p2': 'Físghlao leabaithe i ngach cainéal.',
-  'product.rooms.p3': 'Tagairtí agus fógraí aontaithe ar fud na sraithe.',
-  'product.rooms.p4': 'Stair inchuardaithe ó áit ar bith in Sytue One.',
+  'product.rooms.standard':
+    'Teachtaireachtaí criptithe ó cheann ceann (Matrix) agus glaonna WebRTC (LiveKit)',
+  'product.rooms.p1':
+    'Cainéil chriptithe ó cheann ceann, teachtaireachtaí díreacha agus comhráite tras-eagraíochta.',
+  'product.rooms.p2': 'Físghlaonna agus teachtaireachtaí gutha leabaithe i ngach cainéal.',
+  'product.rooms.p3':
+    'Tagairtí, meabhrúcháin, freagraí sábháilte agus fógraí aontaithe ar fud na sraithe.',
+  'product.rooms.p4': 'Stair inchuardaithe, léamh as líne agus comhtháthú Drive ar fud Sytue One.',
   'product.cloud.p4': 'Fearainn shaincheaptha le TLS uathoibríoch.',
   'product.cloud.p3': 'Stóráil S3 agus feidhmeanna bainistithe.',
   'product.cloud.p2': 'Bunachar sonraí Postgres le API REST uathoibríoch.',
@@ -209,277 +236,451 @@ export const ga: AppCatalog<typeof en> = {
   'product.cloud.tagline': 'Do chód imscartha agus do shonraí bainistithe, san Aontas Eorpach.',
   'product.id.tagline': 'Céannacht amháin don tsraith iomlán. SSO + MFA.',
   'product.id.standard': 'OpenID Connect / OAuth 2.0 (caighdeán oscailte)',
-  'product.id.p1': 'Síniú isteach singil ar fud gach táirge.',
-  'product.id.p2': 'MFA agus eochracha pasfhocail (WebAuthn).',
-  'product.id.p3': "Soláthar uathoibríoch (SCIM) ó d'eolaire.",
-  'product.id.p4': 'Próifíl agus slándáil in aon áit amháin.',
+  'product.id.p1':
+    'Síniú isteach singil ar fud gach táirge — díghlasálann sé an cruinneachán criptithe freisin.',
+  'product.id.p2':
+    'Eochracha pasfhocail (WebAuthn), MFA TOTP agus síniú isteach fíoraithe ar shoghluaiste.',
+  'product.id.p3': 'Soláthar uathoibríoch (SCIM) agus cónascadh SAML ó d’eolaire.',
+  'product.id.p4':
+    'Próifíl, seisiúin, easpórtáil sonraí féinseirbhíse agus rialú cuntais in aon áit amháin.',
   'product.one.tagline': 'Sytue One ar fad cliceáil amháin uait, tríd an doras céanna.',
   'product.one.standard': 'Síniú isteach amháin (Sytue ID) don tsraith iomlán',
-  'product.one.p1': "Tosaitheoir le d'aipeanna go léir agus na cinn a cheanglaíonn d'eagraíocht.",
-  'product.one.p2': 'Cuardach ar fud na sraithe (⌘K) ó aon scáileán.',
+  'product.one.p1':
+    'Tosaitheoir saincheaptha le d’aipeanna, líon na n-earraí gan léamh agus uirlisí ceangailte.',
+  'product.one.p2':
+    'Cuardach ar fud na sraithe agus pailéad orduithe (⌘K) le scagairí agus áireamhán.',
   'product.one.p3':
-    "Clár an lae agus ríomhphost gan léamh ar an leathanach tosaigh, in aice leis an ngníomhaíocht is déanaí sa tsraith agus le d'fhógraí.",
-  'product.one.p4': 'Ceangail do ghléasanna agus íoslódáil na haipeanna dúchasacha.',
+    'Cruinnithe an lae inniu le naisc cheangail, ríomhphost gan léamh, cloig dhomhanda, méadar stórála agus obair le déanaí.',
+  'product.one.p4':
+    'Aipeanna dúchasacha deisce agus soghluaiste a oibríonn as líne gan chuntas freisin.',
   'product.sheets.tagline': 'Uimhreacha a bhfuil ciall leo, i mbileog a oibríonn leat.',
   'product.sheets.standard': 'Formáidí ODF/OOXML agus comheagarthóireacht fíor-ama',
-  'product.sheets.p1': 'Foirmlí, formáidiú coinníollach agus bailíochtú sonraí.',
+  'product.sheets.p1':
+    'Breis is 850 foirmle, Bainisteoir ainmneacha, Anailís Thapa agus iniúchadh foirmlí.',
   'product.sheets.p2':
-    'Tabhair sonraí seachtracha isteach agus cuir ceisteanna orthu gan an bhileog a fhágáil.',
-  'product.sheets.p3': 'Cairteacha, splancchairteacha, slisirí agus táblaí sonraí.',
-  'product.sheets.p4': 'Easpórtáil go ODS agus XLSX; oscail comhaid Excel.',
+    'Tabhair isteach agus claochlaigh sonraí seachtracha ó bhunachair SQL, APIanna agus Sytue Dashboards.',
+  'product.sheets.p3':
+    'Táblaí maighdeogacha casta, amlínte, slisirí agus breis is 15 chineál cairte.',
+  'product.sheets.p4': 'Easpórtáil go ODS, XLSX agus PDF; oscail comhaid Excel.',
   'product.slides.tagline': 'Inis an scéal; coinníonn an sleamhnán suas leat.',
   'product.slides.standard': 'Formáidí ODF/OOXML agus comheagarthóireacht fíor-ama',
-  'product.slides.p1': "Téamaí léirithe le féiniúlacht d'eagraíochta.",
-  'product.slides.p2': 'Amharc láithreora le nótaí agus an chéad sleamhnán eile.',
-  'product.slides.p3': 'Íomhánna, cruthanna, cairteacha agus SmartArt.',
+  'product.slides.p1':
+    'Téamaí, leaganacha amach agus máistrí sleamhnán saincheaptha le branda d’eagraíochta.',
+  'product.slides.p2': 'Amharc láithreora le nótaí, pointeoir léasair, peann beo agus sruthú Cast.',
+  'product.slides.p3':
+    '62 cruth, cumasc veicteoirí saincheaptha, éifeachtaí, cairteacha, SmartArt agus cothromóidí.',
   'product.slides.p4': 'Easpórtáil go ODP, PPTX agus PDF; oscail comhaid PowerPoint.',
-  'product.pdf.tagline': 'PDF, ó thús go deireadh, i do bhrabhsálaí.',
-  'product.pdf.standard': 'PDF (ISO 32000) le hanótálacha agus foirmeacha caighdeánacha',
-  'product.pdf.p1': 'Aibhsigh, cuir líne faoi, déan trácht agus tarraing ar an doiciméad.',
-  'product.pdf.p2': 'Foirmeacha: líon réimsí nó cruthaigh do chuid féin.',
-  'product.pdf.p3': 'Cumaisc, bain amach, rothlaigh, uimhrigh agus cuir comhartha uisce leis.',
-  'product.pdf.p4': 'Painéal sínithe, dúthú buan agus doiciméid faoi chosaint pasfhocail.',
+  'product.pdf.tagline': 'PDF, ó thús go deireadh, i do bhrabhsálaí agus sna haipeanna dúchasacha.',
+  'product.pdf.standard':
+    'PDF (ISO 32000) le hanótálacha, foirmeacha caighdeánacha agus sínithe eIDAS',
+  'product.pdf.p1':
+    'Léigh go compordach, aibhsigh, déan trácht, tarraing, tomhais agus cuir doiciméid i gcomparáid.',
+  'product.pdf.p2': 'Sínigh le do theastas, iarr sínithe seachtracha agus fíoraigh cúlghairm.',
+  'product.pdf.p3':
+    'Eagraí amhairc leathanach: cumaisc, scoilt, idirchuir, leabhrán, bearr agus comhartha uisce.',
+  'product.pdf.p4':
+    'Foirmeacha, dúthú buan, OCR, pasfhocail agus tacaíocht iomlán don chruinneachán ar an ngléas.',
   'product.console.tagline': 'Rialaigh an tsraith gan scáileán amháin a fhágáil.',
   'product.console.standard': 'SCIM, SAML agus OpenID Connect (caighdeáin oscailte)',
-  'product.console.p1': 'Úsáideoirí, grúpaí (dinimiciúla freisin) agus róil.',
-  'product.console.p2': 'SSO le do sholáthraí agus soláthar SCIM.',
+  'product.console.p1':
+    'Úsáideoirí, grúpaí statacha agus dinimiciúla, róil agus ceadanna ERP in aghaidh an mhodúil.',
+  'product.console.p2': 'SSO le do sholáthraí, soláthar SCIM agus beartais rochtana seachtraí.',
   'product.console.p3':
-    'Rialacha rochtana coinníollaí, gléasanna agus rochtain phribhléideach le ceadú.',
-  'product.console.p4': 'Loga iniúchta is féidir a easpórtáil chuig do SIEM, agus coinneáil dlí.',
+    'Rialacha rochtana coinníollaí, gléasanna iontaofa agus rochtain phribhléideach le ceadú.',
+  'product.console.p4':
+    'Taifid phríobháideachais GDPR, coinneáil dlí agus loga iniúchta ineaspórtáilte chuig do SIEM.',
   'product.erp.tagline': 'An ERP iomlán, le catalóg na samhlacha mar chomhad sonraí.',
   'product.erp.standard':
     'Leabharchoimeád iontrála dúbailte, catalóg samhlacha JSON agus API REST amháin',
   'product.erp.p1':
     'Ceithre mhodúl is fiche agus sé shamhail is tríocha: teagmhálaithe, díolacháin, ceannach, fardal, déantúsaíocht, sonrasctha, cuntasaíocht, tionscadail agus acmhainní daonna.',
   'product.erp.p2':
-    'Ciallaíonn modúl a chur leis comhad JSON a scríobh: gan imirce, gan bealach nua agus gan obair chomhéadain.',
+    'Slabhraíocht VERI*FACTU, ríomhshonraisc Facturae agus UBL, baincéireacht Norma 43 agus POS ionsuite.',
   'product.erp.p3':
     'Stóráiltear airgead i gceintí iomlána, riamh i snámhphointe, agus cuireann an bunachar sonraí an chothromaíocht i bhfeidhm.',
   'product.erp.p4':
     'Ní féidir baint le hiontrálacha postáilte: ceartaítear iad le hiontráil eile, agus sin é a scarann mórleabhar ó scarbhileog.',
   'product.one.f1':
-    "Tosaitheoir le haipeanna na sraithe agus na haipeanna tríú páirtí a cheanglaíonn d'eagraíocht.",
+    'Tosaitheoir saincheaptha le gach aip sa tsraith (athordaigh, folaigh, suaitheantais gan léamh) agus uirlisí tríú páirtí a cheanglaíonn d’eagraíocht.',
   'product.one.f2':
-    'Gníomhartha tapa: scríobh ríomhphost, doiciméad nua, uaslódáil chuig Drive, cruthaigh imeacht.',
+    'Gníomhartha tapa: scríobh ríomhphost, doiciméad nua, uaslódáil chuig Drive, nó cruthaigh imeacht, teagmhálaí, nóta nó cainéal.',
   'product.one.f3':
-    'Le déanaí ar fud na sraithe: na míreanna is déanaí as Drive, Docus, Mail nó Rooms.',
-  'product.one.f4': 'Cuardach domhanda le ⌘K nó Ctrl K, le torthaí ó gach aip.',
-  'product.one.f5': 'Lárionad fógraí agus láithreacht comhroinnte ar fud na sraithe.',
+    'Leathanach tosaigh le naisc chuig cruinnithe, comhaireamh síos, clár amárach agus na seachtaine, ríomhphost gan léamh, cloig dhomhanda agus úsáid stórála.',
+  'product.one.f4':
+    'Cuardach domhanda agus pailéad orduithe (⌘K / Ctrl+K) le scagairí aipe agus dáta, cuardaigh le déanaí, orduithe tairsí agus áireamhán ionsuite.',
+  'product.one.f5':
+    'Gníomhaíocht le déanaí ar fud na sraithe le pionnáil agus baint, móide cuardach agus scagadh in Gníomhaíocht.',
   'product.one.f6':
-    'Ceangail do ghléasanna: próifíl do iPhone agus Mac, Android agus ríomhaire deisce, in dhá chéim.',
-  'product.one.f7': 'Íoslódálacha de na haipeanna dúchasacha deisce agus soghluaiste.',
-  'product.one.f8': 'Cúntóir fáilte a ullmhaíonn an eagraíocht gan lámhleabhair.',
-  'product.mail.f1': 'Snáitheanna comhrá le léamh, freagra agus cur ar aghaidh le cliceáil amháin.',
+    'Ionad fógraí comhroinnte ar fud d’eagraíochtaí uile, le cuardach, grúpáil dúblach, léamh i mbaisc agus stádas saincheaptha le dáta éaga.',
+  'product.one.f7':
+    'Draoi féinseirbhíse “Tabhair do shonraí leat” chun ríomhphost, comhaid, féilire agus teagmhálaithe a iompórtáil ó Google Workspace nó Microsoft 365.',
+  'product.one.f8':
+    'Díghlasálann síniú isteach amháin an cruinneachán criptithe iar-chandamach in Drive, Mail, Photos, Notepads agus Rooms.',
+  'product.one.f9':
+    'Ceangail do ghléasanna: próifíl do iPhone agus Mac, Android agus deasc, i dhá chéim.',
+  'product.one.f10':
+    'Aipeanna dúchasacha deisce agus soghluaiste le giuirléidí idirghníomhacha córais, nuashonruithe uathoibríocha agus úsáid iomlán as líne gan chuntas.',
+  'product.one.f11': 'Cúntóir fáilte a chuireann an eagraíocht réidh gan lámhleabhair.',
+  'product.mail.f1':
+    'Snáitheanna comhrá le léamh, freagairt, cur ar aghaidh mar cheangaltán, cuardach laistigh den snáithe agus priontáil an tsnáithe iomláin.',
   'product.mail.f2':
-    'Fillteáin, lipéid dhaite agus cuardach le hoibreoirí (from:, has:attachment, is:unread…).',
+    'Fillteáin, lipéid dhatha, seoltóirí VIP, cuardaigh shábháilte agus le déanaí, agus oibreoirí (from:, has:attachment, is:unread…).',
   'product.mail.f3':
-    'Rialacha uathoibríocha a chartlannaíonn, a lipéadaíonn nó a bhogann ríomhphost nuair a thagann sé.',
-  'product.mail.f4': 'Seoladh sceidealta agus “Cealaigh an seoladh”.',
-  'product.mail.f5': 'Sínithe, ailiasanna seoltóra agus freagra uathoibríoch saoire.',
+    'Rialacha uathoibríocha ar theacht nó ar phost reatha, athló, balbhú snáitheanna, pionnáil comhráite agus meabhrúcháin leantacha.',
+  'product.mail.f4':
+    'Seoladh sceidealta (lena n-áirítear seoladh láithreach), “Cealaigh seoladh”, seol agus cartlannaigh, agus ciú scríofa as líne.',
+  'product.mail.f5':
+    'Ilshínithe, teimpléid fhreagra shábháilte, ailiasanna seoltóra agus freagra uathoibríoch saoire.',
   'product.mail.f6': 'Boscaí poist comhroinnte agus tarmligthe le ceadanna léite agus seolta.',
-  'product.mail.f7': 'Cumadóir téacs saibhir le ceangaltáin ó Sytue Drive gan comhaid a dhúbailt.',
+  'product.mail.f7':
+    'Cumadóir saibhirthéacs le ceangaltáin ó Drive gan comhaid a dhúbailt, laghdú méide grianghraf, tarraingt is scaoileadh agus rabhaidh faoi fhaighteoirí seachtracha.',
   'product.mail.f8':
-    'Ábhar cianda blocáilte de réir réamhshocraithe: ní fhaigheann aon duine amach cathain a osclaíonn tú ríomhphost.',
+    'Ábhar cianda bactha mar réamhshocrú, áiritheoir rianaitheoirí, rabhaidh faoi naisc mhealltacha agus díliostáil aon chliceála ó liostaí.',
   'product.mail.f9':
-    'Aithnítear agus marcáiltear ríomhphost sínithe (PGP agus S/MIME); TLS le linn aistrithe.',
+    'Fíordheimhniú seoltóra (SPF, DKIM, DMARC) agus post sínithe (PGP agus S/MIME) fíoraithe agus marcáilte; amhcheanntásca agus bunamharc .eml.',
   'product.mail.f10':
-    'Rochtain ó Thunderbird, Outlook, Apple Mail nó do ghuthán freisin, le pasfhocail aipe.',
+    'Bosca poist roghnach sa chruinneachán criptithe iar-chandamach le hoibreoirí cuardaigh iomlána, rialacha agus comhtháthú Drive.',
   'product.mail.f11':
-    'Faighteoirí mar sceallóga le leabhar seoltaí Contacts cliceáil amháin uait, agus rabhadh má scríobhann tú “ceangailte” gan aon rud a cheangal.',
+    'Cuntais sheachtracha laistigh de Mail: ceangail Gmail, Outlook, Yahoo, iCloud, IMAP agus POP3 taobh le do bhosca poist Sytue.',
   'product.mail.f12':
-    'Rialacha díreach ó ríomhphost oscailte, folmhaigh an bruscar in aon iarraidh amháin, agus aicearraí méarchláir le “?”.',
+    'Rochtain ó Thunderbird, Outlook, Apple Mail nó ó do ghuthán freisin, le pasfhocail aipe.',
+  'product.mail.f13':
+    'Réamhamharc inlíne ar cheangaltáin, íoslódáil na gceangaltán uile mar ZIP agus cóipeáil aon chliceála do chóid fhíoraithe.',
+  'product.mail.f14':
+    'Sliseanna faighteoirí le Contacts cliceáil amháin uait, BCC uathoibríoch do chuid mhór faighteoirí agus rabhadh má deir tú “ceangailte” gan aon cheangaltán.',
+  'product.mail.f15':
+    'Slacht ar an mbosca isteach: glan gach ríomhphost ó sheoltóir, féach cad a thógann an spás is mó agus bog nó íoslódáil i mbaisc.',
+  'product.mail.f16':
+    'Rialacha díreach ó ríomhphost oscailte, folmhaigh an brúscar in aon iarracht amháin, amharc dlúth liosta agus aicearraí méarchláir le “?”.',
   'product.drive.f1':
-    'Mo thiomántán, tiomántáin foirne, comhroinnte liom, le déanaí, ceanáin agus bruscar.',
+    'Mo thiomántán, tiomántáin foirne, comhroinnte liom, fillteáin phionnálta, le déanaí, ceanáin agus brúscar inchuardaithe le haischur baisce.',
   'product.drive.f2':
-    'Tarraing chun uaslódáil; fillteáin, bog, cóipeáil, athainmnigh agus roghnú iolrach.',
+    'Tarraing nó greamaigh chun uaslódáil, fógraí coinbhleachta, cealú uaslódálacha, cealú bogtha/athainmnithe agus gníomhartha baisce.',
   'product.drive.f3':
-    'Naisc chomhroinnte le dhá leibhéal (féachaint nó eagarthóireacht), pasfhocal agus dáta éaga.',
-  'product.drive.f4': 'Stair leaganacha le hathchóiriú.',
-  'product.drive.f5': 'Réamhamharc ar dhoiciméid, íomhánna agus PDFanna gan íoslódáil.',
+    'Naisc chomhroinnte ar dhá leibhéal (amharc nó eagarthóireacht), pasfhocal agus dáta éaga, móide lipéid íogaireachta a chuireann cosc ar naisc phoiblí.',
+  'product.drive.f4': 'Stair leaganacha le haischur agus comparáid taobh le taobh idir leaganacha.',
+  'product.drive.f5':
+    'Amharcóirí ionsuite gan íoslódáil: íomhánna le zúmáil, rothlú agus taispeántas sleamhnán, Markdown formáidithe, táblaí CSV, PDF agus réamhamharc/eastóscadh ZIP.',
   'product.drive.f6':
-    'Oscail agus cuir doiciméid oifige in eagar in Docus, Calcus agus Diapos; PDFanna in CertiPDF.',
-  'product.drive.f7': 'Lipéid íogaireachta a bhlocálann naisc phoiblí san áit nach mbaineann siad.',
-  'product.drive.f8': 'Roinn chuig cainéal Rooms nó ceangail le Mail gan an comhad a dhúbailt.',
+    'Cruthaigh agus cuir comhaid ghnáth-théacs in eagar ar an láthair, nó oscail doiciméid oifige in Docus, Calcus, Diapos agus CertiPDF.',
+  'product.drive.f7':
+    'Eagraigh leathanaigh PDF díreach ó Drive: roghnaigh, athordaigh, scrios, rothlaigh, uimhrigh, cuir comhartha uisce, ceanntásca agus buntásca leo.',
+  'product.drive.f8':
+    'Cruinneachán criptithe iar-chandamach ar thaobh an chliaint (age-MLKEM768-X25519), díghlasáilte uair amháin le Sytue ID agus comhroinnte ar fud na sraithe.',
   'product.drive.f9':
-    'Rochtain WebDAV agus cliant deisce chun do chomhaid a fheiceáil ar do ríomhaire.',
-  'product.drive.f10': 'Stóráil S3 i réigiúin Eorpacha, le do chuóta le feiceáil i gcónaí.',
+    'Ceangail do stóráil féin: Google Drive, Microsoft OneDrive, buicéid S3, WebDAV nó NAS áitiúil trí thollán Sytue.',
+  'product.drive.f10':
+    'Uirlisí stórála: scag de réir cineáil comhaid, méideanna fillteán, aimsitheoir dúblach, cad a thógann an spás is mó agus easpórtáil liosta fillteáin i CSV.',
+  'product.drive.f11':
+    'Roinn chuig cainéal Rooms, ceangail le Mail gan an comhad a dhúbailt nó cóipeáil físeán díreach chuig Sytue Cast.',
+  'product.drive.f12':
+    'Rochtain WebDAV agus cliant dúchasach deisce comhtháite i mbainisteoir comhad do chórais.',
+  'product.drive.f13': 'Stóráil S3 i réigiúin Eorpacha, le do chuóta infheicthe i gcónaí.',
+  'product.drive.f14': 'Ciú as líne san aip dhúchasach agus cuardach ar fud na sraithe.',
   'product.docs.f1':
-    'Comheagarthóireacht fíor-ama, le láithreacht agus gan cur isteach ar a chéile.',
+    'Comheagarthóireacht fíor-ama le láithreacht bheo, painéal Gníomhaíochta agus glaonna díreacha gutha/físe ón doiciméad.',
   'product.docs.f2':
-    'Ribín le cluaisíní: Baile, Ionsáigh, Tagairtí, Postálacha agus Athbhreithniú.',
+    'Ribín cluaisíní: Baile, Ionsáigh, Leagan amach, Tagairtí, Postálacha agus Athbhreithniú.',
   'product.docs.f3':
-    'Táblaí, íomhánna, cruthanna, SmartArt, cairteacha, siombailí agus comharthaí uisce.',
-  'product.docs.f4': 'Tagairtí: clár ábhair, fonótaí, luanna agus leabharliosta.',
-  'product.docs.f5': 'Postálacha: cumasc sonraí do litreacha agus lipéid.',
-  'product.docs.f6': 'Tráchtanna snáithithe, athbhreithniú athruithe agus leaganacha.',
+    'Stíleanna saincheaptha ailt agus carachtair, ceannlitreacha beaga, spásáil litreacha, imlínte agus scáthú, stíleanna folíne, líne dhúbailte tríd agus éifeachtaí téacs.',
+  'product.docs.f4':
+    'Leagan amach iomlán leathanaigh: leathanaigh ilrannacha le méideanna agus imill shaincheaptha, ceanntásca/buntásca chéad/chothrom, clúdaigh, túsphointí móra, uimhreacha líne, fleiscíniú agus marcanna dofheicthe (¶).',
+  'product.docs.f5':
+    'Eagarthóir líníochta veicteoireach, 62 cruth Office (28 le hanlaí buí agus líonadh grádáin), SmartArt, cairteacha, boscaí téacs le timfhilleadh agus gile/codarsnacht/athdhathú íomhánna.',
+  'product.docs.f6':
+    'Táblaí le gailearaí 24 stíl, sórtáil, tiontú téacs go tábla agus a mhalairt, móide tuairiscí leabaithe Power BI.',
   'product.docs.f7':
-    "Cúntóir IS roghnach chun athscríobh, aistriú nó achoimre a dhéanamh, ach amháin má chumasaíonn d'eagraíocht é.",
-  'product.docs.f8': 'Easpórtáil go ODT, DOCX agus PDF; oscail comhaid Word ó Drive.',
-  'product.docs.f9': 'Ceanntásca, buntásca, uimhriú leathanach agus bloic in-athúsáidte.',
-  'product.docs.f10': 'Sábháil uathoibríoch i do Drive Eorpach, le stair.',
+    'Eagarthóir cothromóidí, leabharmharcanna, naisc inmheánacha, imlíne inchraptha, cláir ábhair, figiúirí agus táblaí, fonótaí agus luanna in MLA, Chicago, ISO 690 agus IEEE.',
+  'product.docs.f8': 'Postálacha: cumasc sonraí do litreacha, clúdaigh litreach agus lipéid.',
+  'product.docs.f9':
+    'Tráchtanna i snáithe, rianú athruithe, comparáid taobh le taobh idir leaganacha agus ranna cosanta de réir duine.',
+  'product.docs.f10':
+    'Uirlisí scríbhneoireachta agus inrochtaineachta: aimsigh agus ionadaigh le regex, uathcheartú, sprioc focal, scór inléiteachta, mód fócais, léamh os ard agus seiceálaí inrochtaineachta.',
   'product.docs.f11':
-    'Íoslódáil ón leathanach tosaigh mar PDF, HTML, Markdown, OpenDocument nó Microsoft Office.',
-  'product.sheets.f1': 'Foirmlí le cabhair chomhthéacsúil agus athríomh láithreach.',
+    'Teimpléid eagraíochta le leaganacha, bloic in-athúsáidte, téamaí branda athnuaite le cliceáil amháin agus naisc phoiblí le pasfhocal agus dáta éaga.',
+  'product.docs.f12':
+    'Cúntóir AI roghnach chun athscríobh, aistriú nó achoimriú a dhéanamh, ach amháin má chumasaíonn d’eagraíocht é.',
+  'product.docs.f13':
+    'Easpórtáil go ODT, DOCX, PDF/UA-1 inrochtana, HTML agus Markdown; oscail comhaid Word agus OpenDocument ó Drive.',
+  'product.docs.f14':
+    'Ceanntásca, buntásca, uimhriú leathanach saincheaptha, siombailí agus comharthaí uisce.',
+  'product.docs.f15': 'Sábháil uathoibríoch chuig do Drive Eorpach, le stair iomlán leaganacha.',
+  'product.sheets.f1':
+    'Breis is 850 foirmle le cabhair chomhthéacsúil, athríomh láithreach agus Bainisteoir ainmneacha (raon leabhair oibre nó bileoige).',
   'product.sheets.f2':
-    'Formáidiú coinníollach, bailíochtú sonraí agus formáidí uimhreacha de réir logchaighdeáin.',
-  'product.sheets.f3': 'Cairteacha de chineálacha éagsúla, splancchairteacha agus slisirí.',
-  'product.sheets.f4': 'Táblaí sonraí le hiomláin agus sórtáil; tábla maighdeogach.',
+    'Iniúchadh foirmlí: taispeáin foirmlí, rianaigh réamhtheachtaithe agus cleithiúnaithe, meastóireacht chéim ar chéim, fuinneog faire, pánaí scoilte agus Téigh go Speisialta.',
+  'product.sheets.f3':
+    'Formáidiú: stíleanna cille, formáidiú coinníollach (meáin, dátaí, deilbhíní, barraí), folíne dhúbailte agus chuntasaíochta, rothlú téacs, crapadh le feistiú agus formáidí uimhreacha logchaighdeánacha.',
+  'product.sheets.f4':
+    'Uirlisí sonraí: Anailís Thapa (Ctrl+Q), splanc-líonadh de réir sampla, líonadh sraithe, bileog réamhaisnéise, comhdhlúthú, staitisticí colúin, ticbhoscaí agus bailíochtú sonraí.',
   'product.sheets.f5':
-    'Sonraí seachtracha: ceangail foinse agus cuir ceisteanna uirthi ón mbileog.',
-  'product.sheets.f6': 'Réiteoir chun an luach a shásaíonn sprioc a aimsiú.',
-  'product.sheets.f7': 'Macraí chun tascanna athchleachtacha a uathoibriú.',
-  'product.sheets.f8': 'Comhoibriú fíor-ama le láithreacht agus tráchtanna.',
-  'product.sheets.f9': 'Scagairí, slisirí agus cuardach laistigh den bhileog.',
-  'product.sheets.f10': 'Easpórtáil go ODS, XLSX agus PDF; oscail comhaid Excel ó Drive.',
-  'product.slides.f1': "Téamaí agus pailéid ag teacht le branda d'eagraíochta.",
-  'product.slides.f2': 'Canbhás le cruthanna, íomhánna, cairteacha, SmartArt agus nascóirí.',
-  'product.slides.f3': 'Cuir i láthair ar lánscáileán le hamharc láithreora agus nótaí.',
-  'product.slides.f4': 'Comhoibriú fíor-ama le láithreacht agus tráchtanna.',
-  'product.slides.f5': 'Sleamhnáin le cúlraí, póstaeir agus leagan amach.',
-  'product.slides.f6': 'Easpórtáil go ODP, PPTX agus PDF.',
-  'product.slides.f7': 'Oscail comhaid PowerPoint ó Drive.',
-  'product.slides.f8': 'Sábháil uathoibríoch le leaganacha.',
+    'Amhairc scagaire phearsanta ainmnithe, scagaire critéar casta, sórtáil ilcholún agus sórtáil/scagadh de réir datha nó deilbhín.',
+  'product.sheets.f6':
+    'Cairteacha: eas, histeagram, Pareto, tonnadóir, bosca is ribí, crannmhapa, grianphléasc, bolgán, stoc, cairteacha maighdeogacha, splancchairteacha, línte treochta, barraí earráide agus aiseanna tánaisteacha.',
+  'product.sheets.f7':
+    'Táblaí maighdeogacha le réimsí agus míreanna ríofa, grúpáil, difríochtaí, rátálacha, amlínte, slisirí agus miondealú.',
+  'product.sheets.f8':
+    'Sonraí seachtracha: tarraing, claochlaigh céim ar chéim agus athnuaigh sonraí ó PostgreSQL, MySQL, MariaDB, SQL Server, APIanna REST agus Sytue Dashboards.',
+  'product.sheets.f9':
+    'Réiteoir chun an luach a chomhlíonann sprioc a aimsiú, móide scripteanna úsáideora agus macraí.',
+  'product.sheets.f10':
+    'Cruthanna agus íomhánna ar an mbileog: 62 cruth Office le hanlaí buí, grádáin, frithchaitheamh, lonrachas, beibheal agus coigeartuithe íomhá.',
+  'product.sheets.f11':
+    'Bileoga cosanta le raonta ineagarthóireachta in aghaidh an úsáideora, tráchtanna ceangailte le cealla agus comhoibriú fíor-ama le láithreacht.',
+  'product.sheets.f12':
+    'Socrú priontála: limistéar priontála, rónna/colúin teidil athfhillteacha, imill, méid páipéir agus scálú de réir leathanach.',
+  'product.sheets.f13':
+    'Cuardach ar fud an leabhair oibre ar fad, aibhsiú an ró/cholúin ghníomhaigh agus bileoga a fholú nó a thaispeáint.',
+  'product.sheets.f14': 'Easpórtáil go ODS, XLSX agus PDF; oscail comhaid Excel agus Calc ó Drive.',
+  'product.slides.f1':
+    'Téamaí agus pailéid shaincheaptha le branda d’eagraíochta, leaganacha amach saincheaptha, eagarthóireacht ar mháistir sleamhnán agus rabhaidh chodarsnachta.',
+  'product.slides.f2':
+    '62 cruth Office le hanlaí buí, cumasc cruthanna agus líníocht shaorláimhe, grádáin, SmartArt, cairteacha, nascóirí agus cothromóidí.',
+  'product.slides.f3':
+    'Éifeachtaí amhairc ar chruthanna, íomhánna agus téacs: scáthanna seachtracha agus inmheánacha, lonrachas, imill bhoga, frithchaitheamh, beibheal, éifeachtaí téacs, bearradh/ionadú agus gile/codarsnacht/athdhathú.',
+  'product.slides.f4':
+    'Gailearaí 24 stíl tábla, ranna ainmnithe sa stiall scannáin, amharc imlíne agus athúsáid sleamhnán ó léirithe eile le ranna agus tráchtanna.',
+  'product.slides.f5':
+    'Físeán agus fuaim leabaithe le bearradh san aip, fotheidil ilteangacha WebVTT agus tráchtaireacht gutha in aghaidh an tsleamhnáin.',
+  'product.slides.f6':
+    'Cuir i láthair ar lánscáileán le hamharc láithreora, sos ar an lasc ama, pointeoir léasair (L), peann beo agus scriostóir (D/E) agus eangach sleamhnán (G).',
+  'product.slides.f7':
+    'Taispeántais shaincheaptha, cleachtadh ama, beochana agus aistrithe (cuimil, clúdaigh, nocht, scoilt, bosca) le fad agus moill.',
+  'product.slides.f8':
+    'Cuir i láthair beo thar Sytue Cast, ag sceidealú an tsrutha agus ag sioncronú an tsleamhnáin ghníomhaigh.',
+  'product.slides.f9':
+    'Comhoibriú fíor-ama le láithreacht, tráchtanna ceangailte le sleamhnáin, cealú/athdhéanamh ar an léiriú iomlán agus glaonna díreach ón léiriú.',
+  'product.slides.f10':
+    'Cosain sleamhnáin, réada nó máistir na sleamhnán in aghaidh athruithe, le pasfhocal nó gan é.',
+  'product.slides.f11':
+    'Seiceálaí inrochtaineachta do shleamhnáin agus don mháistir, aimsigh agus ionadaigh i nótaí an chainteora agus priontáil bileoga nó leathanaigh nótaí.',
+  'product.slides.f12':
+    'Easpórtáil go ODP, PPTX agus PDF; oscail comhaid PowerPoint agus Impress ó Drive.',
+  'product.slides.f13': 'Sábháil uathoibríoch le stair iomlán leaganacha.',
   'product.pdf.f1':
-    'Amharcán tapa le imlíne, mionsamhlacha, cuardach agus súmáil de réir leathanaigh nó leithid.',
+    'Amharcóir tapa le himlíne, mionsamhlacha, cuardach aibhsithe, filleadh ar an áit roimhe, leanúint ón áit ar fhág tú, páipéar dorcha agus séipia, uathscrollú agus mód léirithe.',
   'product.pdf.f2':
-    'Anótálacha: aibhsigh, cuir líne faoi, cuir líne tríd, déan trácht, tarraing, cruthanna, saigheada agus stampaí.',
-  'product.pdf.f3': "Boscaí téacs, tomhais agus seatanna d'achair.",
-  'product.pdf.f4': 'Foirmeacha: líon réimsí atá ann cheana nó cuir do chuid féin leis.',
-  'product.pdf.f5': 'Painéal sínithe doiciméad.',
+    'Anótálacha: aibhsigh, cuir líne faoi, cuir líne tríd, tráchtanna i snáithe, líníocht shaorláimhe, cruthanna, saigheada, stampaí saincheaptha agus rialtáin stríoc/líonta/teimhneachta.',
+  'product.pdf.f3':
+    'Boscaí téacs, tomhais faid agus achair, seatanna limistéir agus eastóscadh íomhánna.',
+  'product.pdf.f4': 'Foirmeacha: líon réimsí reatha nó cruthaigh agus cuir do chuid féin in eagar.',
+  'product.pdf.f5':
+    'Sínithe digiteacha: sínigh le teastas do chórais (lena n-áirítear séalaí cáilithe) agus iarr sínithe ó dhaoine laistigh nó lasmuigh de d’eagraíocht.',
   'product.pdf.f6':
-    'Dúthú buan: imíonn an méid a mharcálann tú as an gcomhad, ní as an amharc amháin.',
+    'Painéal fíoraithe sínithe le seiceálacha roghnacha cúlghairme OCSP/CRL agus tacaíocht do Liosta Iontaofa an AE.',
   'product.pdf.f7':
-    'Leathanaigh: cumaisc, bain amach, scrios, rothlaigh, uimhrigh (Bates freisin), ceanntásca agus buntásca.',
-  'product.pdf.f8': 'Comhartha uisce, cúlra agus meiteashonraí in-eagarthóireachta.',
-  'product.pdf.f9': 'Doiciméid agus ceadanna faoi chosaint pasfhocail.',
-  'product.pdf.f10': 'Léamh os ard agus tráchtanna snáithithe.',
+    'Dúthú buan: imíonn an méid a mharcálann tú as an gcomhad féin, ní hamháin ón amharc.',
+  'product.pdf.f8':
+    'Eagraí amhairc leathanach: cumaisc, scoilt ina gcomhaid, bain amach, scrios, athordaigh, rothlaigh, idirchuir, scoilt leathanaigh dhúbailte, illeathanach agus leabhrán.',
+  'product.pdf.f9':
+    'Bearradh amhairc nó baint uathoibríoch imill bhána, uimhriú leathanach (Bates san áireamh), ceanntásca, buntásca, comharthaí uisce, cúlraí agus meiteashonraí ineagarthóireachta.',
+  'product.pdf.f10':
+    'Comparáid taobh le taobh idir dhá PDF agus priontáil roghnach ar leathanaigh roghnaithe.',
+  'product.pdf.f11':
+    'Sraith téacs OCR chun PDFanna scanta a dhéanamh inchuardaithe (nuair a chumasaíonn d’eagraíocht Sytue AI).',
+  'product.pdf.f12': 'Doiciméid faoi chosaint pasfhocail agus ceadanna mionghráinneacha.',
+  'product.pdf.f13': 'Léamh os ard le rialtáin gutha agus cealú ar athruithe le déanaí.',
+  'product.pdf.f14':
+    'Tacaíocht iomlán ar an ngléas do PDFanna i do chruinneachán criptithe Drive: cosain, dúthaigh, sínigh, cuir i gcomparáid agus deimhnigh gan do ghléas a fhágáil.',
   'product.calendar.f1':
-    'Amhairc mhíosa, seachtaine, lae agus cláir, le mionfhéilire agus “Inniu”.',
-  'product.calendar.f2':
-    'Athrá laethúil, seachtainiúil nó míosúil le deireadh; cuir an ceann seo amháin, an ceann seo agus na cinn ina dhiaidh, nó iad go léir in eagar.',
-  'product.calendar.f3': 'Meabhrúcháin in aghaidh an imeachta agus fógraí laistigh den tsraith.',
-  'product.calendar.f4': "Cuirí le freagra (beidh mé ann, b'fhéidir, ní bheidh) agus leantach.",
-  'product.calendar.f5': '“Aimsigh am” atá saor do na rannpháirtithe go léir.',
-  'product.calendar.f6': 'Seomraí agus acmhainní in-áirithe le hinfhaighteacht.',
-  'product.calendar.f7': 'Féilirí comhroinnte le ceadanna, agus na cinn a roinntear leat.',
+    'Amhairc mhíosa, seachtaine, 2 go 6 lá saincheaptha, lae agus cláir oibre, le poncanna imeachtaí sa mhionmhí, “Inniu”, formáid 12/24 u, céad lá seachtaine agus athnuachan uathoibríoch.',
+  'product.calendar.f2': 'Dara crios ama ar taispeáint taobh le do phríomhsceideal.',
+  'product.calendar.f3':
+    'Athfhillteacht sholúbtha (laethúil, seachtainiúil, míosúil gach N nó de réir suímh sa mhí); cuir an ceann seo amháin, seo agus na cinn ina dhiaidh, nó gach ceann in eagar.',
+  'product.calendar.f4':
+    'Meabhrúcháin in aghaidh imeachta le hathló, cnaipe díreach “Bí páirteach sa chruinniú” agus foláirimh dhúchasacha a fhuaimníonn fiú nuair a bhíonn an aip dúnta (i bhféilirí comhroinnte freisin).',
+  'product.calendar.f5':
+    'Cuirí le freagraí (beidh mé ann, b’fhéidir, ní bheidh), greamú ilfhreastalaithe le huathchríochnú Contacts agus imeachtaí diúltaithe a fholú.',
+  'product.calendar.f6':
+    '“Aimsigh sliotán” saor i measc lucht freastail, stádas saor/gnóthach, rabhaidh choinbhleachta agus infhaighteacht inroinnte.',
+  'product.calendar.f7': 'Seomraí agus acmhainní ináirithinte le hinfhaighteacht fíor-ama.',
   'product.calendar.f8':
-    'Liostáil le féilirí seachtracha (ICS) agus coinnigh roinnt féilirí le cód datha.',
-  'product.calendar.f9': 'Cruthaigh imeacht ó theachtaireacht Mail nó ó nóta.',
+    'Féilirí comhroinnte le ceadanna, tacair fhéilirí, féilire réamhshocraithe agus féilirí comhroinnte leat.',
+  'product.calendar.f9':
+    'Liostáil le féilirí seachtracha (ICS), iompórtáil comhad .ics, ilfhéilirí dathchódaithe agus dathú imeachtaí aonair.',
   'product.calendar.f10':
-    'Oibríonn sé le haon chliant CalDAV: Apple Calendar, Thunderbird agus tuilleadh.',
+    'Teimpléid imeachta, mearchruthú, réamhshocruithe faide, naisc inchliceáilte agus cruthú imeachtaí díreach ó Mail nó Notepads.',
   'product.calendar.f11':
-    'Dúblaigh imeacht nó cóipeáil chuig do fhéilire é, agus íoslódáil mar .ics é do dhaoine lasmuigh de Sytue.',
-  'product.contacts.f1': "Leabhair seoltaí, lena n-áirítear leabhar comhroinnte d'eagraíochta.",
+    'Dúblaigh imeacht nó cóipeáil chuig lá nó féilire eile é, agus easpórtáil mar .ics nó chuig féilire do chórais é.',
+  'product.calendar.f12': 'Priontáil do sceideal nó sábháil mar PDF é.',
+  'product.calendar.f13':
+    'Oibríonn sé le haon chliant CalDAV: Apple Calendar, Thunderbird agus tuilleadh.',
+  'product.calendar.f14':
+    'Ciú as líne agus giuirléidí féilire dúchasacha ar an deasc agus ar shoghluaiste.',
+  'product.contacts.f1':
+    'Leabhair sheoltaí, lena n-áirítear eolaire comhroinnte d’eagraíochta agus grúpáil de réir eagraíochta.',
   'product.contacts.f2':
-    'Cárta iomlán: fóin, ríomhphoist, seoltaí, eagraíocht, breithlá, nótaí agus grianghraf.',
-  'product.contacts.f3': 'Lipéid agus ceanáin chun grúpáil agus aimsiú.',
-  'product.contacts.f4': 'Braite agus cumasc dúblach gan sonraí a chailleadh.',
-  'product.contacts.f5': 'Iompórtáil agus easpórtáil vCard agus CSV; easpórtáil teagmhálaí aonair.',
-  'product.contacts.f6': 'Gníomhartha baisce agus bruscar le haisghabháil.',
-  'product.contacts.f7': 'Cuardach láithreach agus uathchríochnú agus tú ag scríobh in Mail.',
-  'product.contacts.f8': 'Oibríonn sé le haon chliant CardDAV.',
-  'product.contacts.f9':
-    'Breithlaethanta atá le teacht ó do leabhar seoltaí, le breithlaethanta na míosa seo marcáilte.',
+    'Cárta iomlán: gutháin, ríomhphoist, seoltaí, eagraíocht, lá breithe, comórthaí, nótaí tapa le dáta, gaolta agus grianghraf.',
+  'product.contacts.f3':
+    'Painéal idirghníomhaíochtaí le déanaí a thaispeánann do chuid ríomhphost agus imeachtaí Calendar is déanaí leis an duine sin, móide comhghleacaithe ón eagraíocht chéanna.',
+  'product.contacts.f4':
+    'Lipéid (cruthaithe ar an toirt agus tú ag clibeáil), ceanáin agus teagmhálaithe a ndearnadh amharc orthu le déanaí.',
+  'product.contacts.f5':
+    'Brath agus cumasc dúblach gan sonraí a chailleadh, rabhadh le linn cruthaithe má tá an duine ann cheana agus scagaire do chártaí neamhiomlána.',
+  'product.contacts.f6':
+    'Iompórtáil agus easpórtáil vCard agus CSV; dúblaigh, cóipeáil an cárta nó an nasc, roinn le ríomhphost nó easpórtáil teagmhálaí aonair.',
+  'product.contacts.f7':
+    'Gníomhartha baisce: cóipeáil ríomhphoist, féach ar ghutháin nó sceidealaigh cruinniú do rogha, móide brúscar le haisghabháil iomlán.',
+  'product.contacts.f8':
+    'Cuardach láithreach le hoibreoirí, sórtáil de réir sloinne agus uathchríochnú agus tú ag clóscríobh in Mail agus Calendar.',
+  'product.contacts.f9': 'Oibríonn sé le haon chliant CardDAV.',
   'product.contacts.f10':
-    'Cruthaigh cruinniú le teagmhálaí nó cóipeáil ríomhphost an teagmhálaí gan an cárta a fhágáil.',
+    'Laethanta breithe agus comórthaí le teacht ó do leabhar seoltaí, le cur le Calendar le cliceáil amháin.',
+  'product.contacts.f11':
+    'Tosaigh cruinniú, seol SMS nó cóipeáil seoladh ríomhphoist gan an cárta a fhágáil.',
+  'product.contacts.f12': 'Gaolta inchliceáilte a osclaíonn an teagmhálaí nasctha go díreach.',
+  'product.contacts.f13':
+    'Ar fáil as líne ar an deasc agus ar shoghluaiste, le sioncronú roghnach le Sytue.',
   'product.notes.f1':
-    'Leabhair nótaí neadaithe le deilbhín agus dath; trí leagan amach: saor, colúin agus liosta.',
+    'Leabhair nótaí neadaithe le deilbhín, dath, ceanáin agus cartlann; ceithre amharc: canbhás saor, colúin, liosta agus clár lipéad.',
   'product.notes.f2':
-    'Dhá chineál déag nótaí: téacs, tascanna, naisc, dath, íomhá agus tagairtí do Drive, Docus, Calendar, Rooms agus nótaí eile.',
+    'Dialann laethúil le hamhairc lae, seachtaine agus míosa, “Ar an lá seo” ó bhlianta roimhe, clár Calendar leabaithe agus comhréir ghabhála tapa.',
   'product.notes.f3':
-    'Eagarthóir le formáidiú (trom, liostaí, naisc) a shábhálann nuair a fhágann tú.',
+    'Amharc aontaithe Tascanna ar fud na leabhar nótaí uile (ar feitheamh, críochnaithe, cealaithe, athló, tabhairt anonn le fotascanna) agus meabhrúcháin athfhillteacha fiú leis an aip dúnta.',
   'product.notes.f4':
-    'Clibeanna, pionnáil, dúbláil, bogadh idir leabhair nótaí, grúpáil agus tarraingt ar an gcanbhás.',
+    'Eagarthóir bloic shaibhir le roghchláir “/” agus “+”: glaonna amach, ranna inchraptha, suaitheantais stádais, cinntí, dátaí, colúin, cód aibhsithe, íomhánna agus comhaid.',
   'product.notes.f5':
-    'Infheictheacht in aghaidh an leabhair nótaí: príobháideach, pearsanta, eagraíocht nó nasc poiblí.',
+    'Líníocht shaorláimhe laistigh d’aon nóta le Apple Pencil, S Pen agus stíleais eile (brú, scriostóir agus tapáil dhúbailte), sábháilte mar PNG le stríoca ineagarthóireachta.',
   'product.notes.f6':
-    'Criptiú i do bhrabhsálaí do leabhair nótaí íogaire: ní féidir le Sytue iad a léamh.',
+    'Dhá chineál déag nóta: téacs, tascanna, naisc, dath, íomhá agus tagairtí beo chuig Drive, Docus, Calendar, Rooms agus nótaí eile.',
   'product.notes.f7':
-    'Is tusa a shocraíonn cé na leabhair nótaí a théann isteach i gcuardach na sraithe.',
-  'product.notes.f8': 'Aisnaisc: féach cé na nótaí a phointeálann chuig an gceann seo.',
+    'Naisc idir nótaí stíl vicí le “[[”, tagairtí “@”, cúlnaisc, Markdown inlíne, mearríomh “=”, roghnóir emoji (“:”) agus anlaí tarraingthe chun bloic a athordú nó a thiontú.',
+  'product.notes.f8':
+    'Táblaí insórtáilte le rónna ceanntáisc, iomláin, cealla cumaiscthe agus cóipeáil/greamú CSV, móide ticbhoscaí in-athraithe gan an t-eagarthóir a oscailt.',
   'product.notes.f9':
-    'Easpórtáil leabhar nótaí iomlán go HTML, PDF, Markdown agus tuilleadh; iompórtáil cóipeanna.',
-  'product.notes.f10': 'Roinn nóta chuig cainéal Rooms; scaoil nó greamaigh chun nótaí a chruthú.',
+    'Fócas scríbhneoireachta: leithead léitheoireachta, mód fócais, sprioc focal, clár ábhair, am léitheoireachta, aimsigh agus ionadaigh i nóta nó leabhar nótaí, agus teimpléid shaincheaptha.',
+  'product.notes.f10':
+    'Uirlisí nótaí: cumaisc nótaí, scoilt de réir ceannteideal, tiontaigh ticbhoscaí go tascanna, cuir leaganacha i gcomparáid, cosain nótaí agus cóipeáil mar Markdown.',
   'product.notes.f11':
-    'Táblaí san eagarthóir agus aicearraí Markdown agus tú ag clóscríobh: “- ”, “# ”, “> ” agus “```”.',
+    'Infheictheacht in aghaidh an leabhair nótaí: príobháideach, pearsanta, eagraíocht nó nasc poiblí.',
   'product.notes.f12':
-    'Bog nóta chuig leabhar nótaí eile, easpórtáil nóta aonair agus sórtáil an leabhar nótaí mar is mian leat.',
+    'Criptiú ó cheann ceann do leabhair nótaí íogaire díghlasáilte go réidh le Sytue ID, móide glas neamhghníomhaíochta: ní féidir le Sytue iad a léamh.',
+  'product.notes.f13':
+    'Is tusa a shocraíonn cé na leabhair nótaí a théann isteach i gcuardach na sraithe, le scagairí agus cuardaigh le déanaí.',
+  'product.notes.f14':
+    'Easpórtáil leabhar nótaí iomlán nó nóta aonair go HTML, PDF, Markdown agus tuilleadh; iompórtáil cúltacaí.',
+  'product.notes.f15':
+    'Roinn nóta chuig cainéal Rooms, scaoil nó greamaigh chun nótaí a chruthú agus bog nó dúblaigh leabhair nótaí.',
+  'product.notes.f16': 'Ciú iomlán gabhála as líne agus léamh leabhar nótaí oscailte.',
   'product.photos.tagline':
-    'Do ghrianghraif, in ord agus de réir do bhlais, gan an Eoraip a fhágáil.',
+    'Do ghrianghraif agus eagarthóir íomhánna neamh-millteach iomlán, gan an Eoraip a fhágáil.',
   'product.photos.standard':
-    'Bunleaganacha in Sytue Drive; inneall eagarthóireachta i do bhrabhsálaí',
-  'product.photos.p1': 'Amlíne de réir míosa le cuardach de réir ainm.',
-  'product.photos.p2': 'Albaim le clúdach; amharcán lánscáileáin.',
-  'product.photos.p3': 'Eagarthóir le solas, dath, rothlú, scáthánú agus bearradh, i bhfíor-am.',
-  'product.photos.p4': 'Is oideas é gach eagarthóireacht: ní bhaintear leis an mbunleagan riamh.',
+    'Bunleaganacha in Sytue Drive; inneall eagarthóireachta aontaithe sa bhrabhsálaí agus sna haipeanna dúchasacha',
+  'product.photos.p1':
+    'Amlíne de réir lae, míosa nó bliana, albaim, comparáid taobh le taobh agus gailearaí criptithe ó cheann ceann.',
+  'product.photos.p2':
+    'Sraitheanna neamh-millteacha, grúpaí, maisc, móid chumaisc, éifeachtaí sraithe, coigeartuithe agus scagairí beo.',
+  'product.photos.p3':
+    'Athchóiriú iomlán, Leachtaigh, péinteáil le scuaba saincheaptha agus ABR, lúbadh mogallach, teilgean 360° agus peann veicteoireach.',
+  'product.photos.p4':
+    'Is oideas gach eagarthóireacht: ní theagmhaítear leis an mbunleagan in Drive riamh, le stair bhrainseach agus seatanna.',
   'product.photos.f1':
-    'Amlíne grúpáilte de réir míosa, le cuardach de réir ainm agus mionsamhlacha soiléire.',
+    'Amlíne grúpáilte de réir lae, míosa nó bliana le léim go dáta, leagan amach cóirithe, ilroghnú, cuimhní cinn, aimsitheoir dúblach agus comparáid taobh le taobh ar 2 go 10 ngrianghraf.',
   'product.photos.f2':
-    'Albaim: cruthaigh, athainmnigh, roghnaigh clúdach, cuir leis ón amharcán agus bain.',
-  'product.photos.f3': 'Amharcán lánscáileáin le nascleanúint mhéarchláir.',
+    'Albaim (cruthaigh, athainmnigh, pionnáil, cuardaigh, sórtáil, clúdach), amharcóir lánscáileáin le taispeántas sleamhnán inchumraithe, téacs malartach agus moltaí albaim AI roghnach, agus brúscar le haischur.',
+  'product.photos.f3':
+    'Fanann bunleaganacha i do Sytue Drive, léitear sonraí EXIF go háitiúil, oibríonn grianghraif agus albaim chriptithe ó cheann ceann go réidh agus ritheann easpórtáil ag lán-taifeach.',
   'product.photos.f4':
-    'Eagarthóir le ceithre shleamhnán (nochtadh, codarsnacht, sáithiú, teocht), rothlú agus scáthánú.',
+    'Inneall oideas neamh-millteach tiomsaithe uair amháin in Go do na picteilíní céanna sa bhrabhsálaí, sna haipeanna dúchasacha agus in easpórtáil lán-taifigh ar an bhfreastalaí.',
   'product.photos.f5':
-    'Tarraing chun bearradh agus aicearraí méarchláir; réamhamharc GPU le CPU mar chúltaca.',
+    'Cruach iomlán sraitheanna: grúpaí neadaithe, maisc bhearrtha, teimhneacht, gach mód cumaisc, raonta cumaisc tonúla, glas, nasc, clibeanna datha, cuardach, leithlisiú, staideanna sraithe agus 10 n-éifeacht sraithe.',
   'product.photos.f6':
-    'Is oideas é gach eagarthóireacht, stóráilte ar leith: ní athraítear an bunleagan in Drive riamh.',
+    'Cuir grianghraf eile ón ngailearaí mar shraith lena heagarthóireacht féin: bog, scálaigh, claon, rothlaigh, smeach, tíligh mar phatrún, bearr mar líonadh nó úsáid mar mhapa díláithrithe.',
   'product.photos.f7':
-    'Easpórtáil ag lánrún, rindreáilte ar an bhfreastalaí leis na foirmlí céanna a bhí sa réamhamharc.',
-  'product.photos.f8': 'Bruscar le hathchóiriú.',
+    'Roghanna iomlána: fráma, lasó saor/polagánach/maighnéadach, slat dhraíochta, scuab roghnaithe, roghnú ábhair agus réada ar an ngléas, de réir datha, solais, cainéil nó sraithe, scuab bheachtaithe, sábháil agus easpórtáil.',
+  'product.photos.f8':
+    'Maisc neamh-millteacha: scuab, grádáin ilstad, lonrachas, dath, cainéal, banda minicíochta, cruth sraithe agus maisc ilchodacha — inbhogtha, inrothlaithe agus inbheachtaithe.',
   'product.photos.f9':
-    'Tá na bunleaganacha i do Sytue Drive; is taisce in-athghinte iad na díorthaigh.',
-  'product.photos.f10': 'Sonraí EXIF léite ón gcomhad féin; gach rud san Aontas Eorpach.',
+    'Coigeartuithe solais agus datha: nochtadh, leibhéil, cuair, HSL in aghaidh an datha, athdhathú, meascthóir cainéal, dath roghnach, mapa grádáin, tónú scoilte, pointe liath, ceartú lionsa, mapa normálta, réamhshocruithe agus 3D LUT (.cube, .3dl, .csp, .look).',
+  'product.photos.f10':
+    'Scagairí beo: doiléiriú Gaussach, airmheánach, déthaobhach, pointe agus doimhneacht réimse, géarú, mionsonraí agus torann, deannach agus scríobtha, baint patrún speictreach, soilsiú, cabhradh, leaththon, saobhadh, Voronoi, díláithriú agus cothromóidí saincheaptha.',
   'product.photos.f11':
-    'Roghnú iolrach de réir míosa: chuig albam nua, chuig an mbruscar nó íoslódáilte in aon iarraidh amháin.',
+    'Athchóiriú iomlán: líonadh comhthéacs-fheasach ar an ngléas, baint lochtanna, paiste, clónáil agus leigheas (le scála, rothlú, smeach nó foinse ó ghrianghraf eile), smál, gile/dorchaigh tonúil, súile dearga, sraitheanna athchóirithe agus deighilt minicíochta.',
   'product.photos.f12':
-    'Taispeántas sleamhnán, lánmhéid, rothlú ón amharcán agus bearradh le cóimheas seasta.',
+    'Leachtaigh bunaithe ar mhogall: brúigh, bolg, bior, cas, suaiteacht, clónáil, athchóirigh agus reoigh limistéir le neart agus próifíl scuabe saincheaptha.',
+  'product.photos.f13':
+    'Sraitheanna péinteála le 32 scuab ionsuite, scuab picteilín, scuab mheasctha solais nó líocha, athsholáthar datha, líonadh tuile, scriostóirí cúlra agus datha, scuab cealaithe, siméadracht, cobhsaitheoir agus dathanna dúbailte.',
+  'product.photos.f14':
+    'Eagarthóir scuab saincheaptha agus catagóirí: tóg scuaba ón tús, ó íomhá nó ó rogha, iompórtáil/easpórtáil pacáistí scuab .abr agus tarraing le brú, scriostóir agus tapáil dhúbailte ar Apple Pencil, S Pen agus stíleais.',
+  'product.photos.f15':
+    'Athrú méide íomhá (7 n-algartam athshamplála, xBR agus EPX do phicteilín-ealaín san áireamh, le DPI) agus méid canbháis; bearradh go méid cruinn, cóimheas, rogha nó lasmuigh den fhráma le treoracha, nochtadh bearrtha agus díriú le líne.',
+  'product.photos.f16':
+    'Sraitheanna céimseatan neamh-millteacha: lúbadh mogallach Bézier, peirspictíocht aon- agus dé-phlána, pionnaí ancaire agus teilgean beo chun dromchlaí claonta nó grianghraif 360° a chur in eagar díreach os do chomhair.',
+  'product.photos.f17':
+    '25 cruth veicteoireach paraiméadrach le toisí ineagarthóireachta, cóid QR beo, líonta agus stríoca soladacha nó grádáin, línte briste, caipíní, cinn saighde, próifílí brú agus bloic théacs.',
+  'product.photos.f18':
+    'Uirlis phinn agus eagarthóireacht nód Bézier (nóid ghéara, réidhe agus uathoibríocha), móide cruthanna ilchodacha neamh-millteacha agus oibríochtaí Boole (suimigh, dealaigh, trasnaigh, eisiaigh, roinn agus cumaisc).',
+  'product.photos.f19':
+    'Rialóirí (le scála fíor-dhomhanda), treoracha, colúin, imill, eangacha caighdeánacha agus isiméadracha, greamú uilíoch, tomhas faid/uillinne/achair, eolas pointeora, samplóirí datha agus scóip bheo (histeagram, tonnfhoirm, parade, veicteoirscóp, dlús speictreach).',
+  'product.photos.f20':
+    'Zúmáil, panáil agus rothlú réidh canbháis le gloine mhéadaithe, nascleanúnaí, amhairc shábháilte, dara hamharc, eangach phicteilíní agus cuirtín roimh/i ndiaidh, móide crann staire brainseach (sábháilte go roghnach leis an ngrianghraf) agus seatanna.',
   'product.rooms.f1':
-    'Cainéil phoiblí agus phríobháideacha i gcatagóirí; teachtaireachtaí díreacha agus grúpaí.',
+    'Cainéil phoiblí agus phríobháideacha i gcatagóirí, teachtaireachtaí díreacha, grúpaí agus comhráite tras-eagraíochta trí @ainmúsáideora domhanda.',
   'product.rooms.f2':
-    'Snáitheanna, frithghníomhartha, tagairtí, bioráin, teachtaireachtaí sábháilte agus dréachtaí.',
+    'Teachtaireachtaí criptithe ó cheann ceann ar ghléasanna trí Matrix, díghlasáilte go huathoibríoch le Sytue ID, le haisghabháil uathoibríoch eochracha agus léamh as líne agus tú ag athcheangal.',
   'product.rooms.f3':
-    'Formáidiú le barra “Aa” agus aicearraí: trom, iodálach, cód, athfhriotail, liostaí agus naisc.',
-  'product.rooms.f4': 'Ceangaltáin, íomhánna, GIFanna agus emoji saincheaptha; comhaid ó Drive.',
-  'product.rooms.f5': 'Seoladh sceidealta, tosaíocht, admháil léite agus “feicthe ag”.',
+    'Snáitheanna, frithghníomhartha, athfhriotail, tagairtí, pionnáil, teachtaireachtaí agus freagraí sábháilte, dréachtaí, meabhrúcháin, ilroghnú agus cealú scriosta.',
+  'product.rooms.f4':
+    'Formáidiú le barra “Aa” agus aicearraí: trom, iodálach, cód, athfhriotail, liostaí, naisc #cainéil agus seoltaí gréasáin.',
+  'product.rooms.f5':
+    'Ceangaltáin, íomhánna le hamharcóir zúmála, GIFanna agus emoji saincheaptha; roinn comhaid ó Drive nó sábháil ceangaltáin chriptithe díreach chuig Drive.',
   'product.rooms.f6':
-    'Orduithe slaise agus cártaí: pobalbhreitheanna agus tascanna is féidir a shannadh.',
-  'product.rooms.f7':
-    'Físghlaonna laistigh den chainéal: ceamara, scáileán, lámh in airde, comhrá agus taifeadadh.',
-  'product.rooms.f8': 'Cruinnithe sceidealta agus naisc chuireadh.',
-  'product.rooms.f9': 'Botanna, crúcaí gréasáin agus comhtháthuithe le huirlisí eile.',
-  'product.rooms.f10':
-    'Láithreacht agus stádas saincheaptha; socruithe fógraí in aghaidh an chainéil.',
-  'product.rooms.f11': 'Cuardaigh an stair, agus ó áit ar bith sa tsraith.',
-  'product.rooms.f12': 'Fíor-am thar WebSocket, le hathcheangal agus gan teachtaireachtaí caillte.',
-  'product.rooms.f13':
-    'Malartóir tapa cainéal le Ctrl+G, marcáil gach rud mar léite, agus aicearraí le “?”.',
+    'Teachtaireachtaí gutha, seoladh sceidealta, tosaíocht, admháil léite, “feicthe ag” agus teachtaireachtaí fada inchraptha.',
+  'product.rooms.f7': 'Orduithe slais agus cártaí: pobalbhreitheanna agus tascanna inshannta.',
+  'product.rooms.f8':
+    'Físghlaonna laistigh den chainéal: ceamara, scáileán, lámh ardaithe, comhrá, taifeadadh, brúigh-chun-labhairt, rabhadh micreafóin balbhaithe, aicearraí agus fad glaonna.',
+  'product.rooms.f9':
+    'Cruinnithe sceidealta, naisc chuirí agus naisc sheachtracha (naisc Google Meet san áireamh).',
+  'product.rooms.f10': 'Botaí, crúcaí gréasáin agus comhtháthuithe le huirlisí eile.',
+  'product.rooms.f11':
+    'Cártaí daoine (stádas, ríomhphost, am áitiúil, teachtaireacht, glao), láithreacht, stádas saincheaptha, fógraí in aghaidh an chainéil, réamhamhairc folaithe agus socruithe fuaime in aghaidh an ghléis.',
+  'product.rooms.f12':
+    'Scagaire cainéal gan léamh amháin, amharc tiomnaithe Tagairtí agus nascleanúint léim go dáta.',
+  'product.rooms.f13': 'Cuardaigh sa stair agus ó áit ar bith sa tsraith.',
+  'product.rooms.f14':
+    'Fíor-am thar WebSocket, le hathcheangal tapa gan teachtaireachtaí a chailleadh.',
+  'product.rooms.f15':
+    'Malartóir tapa cainéal le Ctrl+G, marcáil gach rud mar léite agus aicearraí méarchláir le “?”.',
+  'product.rooms.f16': 'Aipeanna dúchasacha iomlána deisce agus soghluaiste le fógraí córais.',
   'product.cast.tagline':
     'Do chuid físeán agus do chuid sruthanna beo, ar éileamh agus i bhfíor-am, gan an Eoraip a fhágáil.',
   'product.cast.standard':
     'Athsheinm HLS sa bhrabhsálaí; ionghabháil RTMP ó bhogearraí craolacháin ar bith',
   'product.cast.p1':
-    'Uaslódáil físeán agus déantar é a thraschódú i roinnt cáilíochtaí do scáileán ar bith.',
-  'product.cast.p2': 'Téigh beo ó bhogearraí craolacháin, ón mbrabhsálaí nó ón aip.',
+    'Uaslódáil físeán, roghnaigh cáilíochtaí traschódaithe agus tiontaigh go 8 bhformáid é.',
+  'product.cast.p2':
+    'Téigh beo ó bhogearraí craolacháin, ón mbrabhsálaí nó ón aip — nó taifead agus bearr as líne.',
   'product.cast.p3':
     'Ceithre leibhéal infheictheachta: poiblí, neamhliostaithe, eagraíocht nó daoine ar leith.',
-  'product.cast.p4': 'Comhrá beo agus tráchtanna, le bunmhodhnóireacht ag an té a fhoilsíonn.',
-  'product.cast.f1': 'Uaslódáil físeáin suas le 8 GiB; coinnítear an bunleagan.',
+  'product.cast.p4':
+    'Caibidlí, fotheidil, nótaí am-stampaíochta, comhrá beo agus tráchtanna modhnóireachta.',
+  'product.cast.f1':
+    'Uaslódáil físeáin suas le 8 GiB le ciú agus dul chun cinn, ag roghnú cáilíochtaí traschódaithe agus meastachán stórála agus an bunleagan á choinneáil.',
   'product.cast.f2':
-    'Athsheinm oiriúnaitheach i dtrí cháilíocht; roghnaíonn an brabhsálaí an ceann is fearr.',
+    'Íoslódáil an bunleagan nó tiontaigh físeáin go MP4, WebM, MOV, MKV, GIF, MP3, M4A nó Opus.',
   'product.cast.f3':
-    'Sruthú beo ó bhogearraí craolacháin thar RTMP, le heochair srutha do gach duine.',
+    'Athsheinm oiriúnaitheach a mheabhraíonn cáilíocht, airde fuaime agus luas (0.5× go 2×), pictiúr-i-bpictiúr, mód pictiúrlainne, lasc ama codlata agus fotheidil shaincheaptha.',
   'product.cast.f4':
-    'Beo ón mbrabhsálaí nó ón aip: ceamara agus micreafón. Comhroinnt scáileáin i mbrabhsálaithe, córais deisce agus Android a thacaíonn léi; níl sí ar fáil san aip iOS/iPadOS.',
-  'product.cast.f5': 'Déantar físeáin ar éileamh de thaifeadtaí na sruthanna beo go huathoibríoch.',
+    'Caibidlí ar an mbarra scrobartha, am-stampaí inchliceáilte, céim ar chéim fráma ar fhráma, lúb míre, sábháil nó cóipeáil fráma agus comhroinnt ó am-stampa.',
+  'product.cast.f5':
+    'Sruthú beo ó bhogearraí craolacháin thar RTMP, le heochair shruthaithe phearsanta is féidir a rothlú am ar bith.',
   'product.cast.f6':
-    'Leathanach tosaigh poiblí agus cainéal in aghaidh na heagraíochta, ininnéacsaithe.',
+    'Téigh beo ón mbrabhsálaí nó ón aip le roghnóir ceamara/micreafóin agus méadar leibhéil, nó taifead gan dul beo agus bearr roimh fhoilsiú.',
   'product.cast.f7':
-    'Naisc neamhliostaithe, físeáin don eagraíocht amháin, nó rochtain do dhaoine ar leith de réir @ainm úsáideora.',
+    'Comhroinnt scáileáin i mbrabhsálaithe tacaithe, ar chórais deisce agus ar Android; déantar físeáin ar éileamh de thaifeadtaí beo go huathoibríoch.',
   'product.cast.f8':
-    'Comhrá beo agus tráchtanna i snáitheanna, modhnaithe ag an té a fhoilsíonn agus ag riarthóirí na heagraíochta.',
-  'product.cast.f9': 'Seinnteoir inleabaithe agus oEmbed d’fhíseáin phoiblí agus neamhliostaithe.',
-  'product.cast.f10': 'Áirítear an stóráil i do chuóta Sytue Drive; gach rud san Aontas Eorpach.',
+    'Leathanach tosaigh poiblí agus cainéal in-innéacsaithe in aghaidh na heagraíochta.',
+  'product.cast.f9':
+    'Naisc neamhliostaithe, físeáin don eagraíocht amháin nó rochtain do dhaoine ar leith trí @ainmúsáideora.',
+  'product.cast.f10':
+    'Comhrá beo agus tráchtanna i snáithe le ham-stampaí (inchuardaithe agus insórtáilte), modhnaithe ag an úinéir agus ag riarachán na heagraíochta.',
   'product.cast.f11':
+    'Uirlisí leabharlainne pearsanta: lean ort ag féachaint, ciú “Féach níos déanaí”, nótaí príobháideacha am-stampaíochta, eagarthóir caibidlí agus bainistíocht bhaisce físeán.',
+  'product.cast.f12':
+    'Seinnteoir inleabaithe saincheaptha agus oEmbed d’fhíseáin phoiblí agus neamhliostaithe.',
+  'product.cast.f13':
+    'Áirítear an stóráil i gcoinne do chuóta Sytue Drive; gach rud san Aontas Eorpach.',
+  'product.cast.f14':
     '“Uaslódáil chuig Cast” ó Sytue Drive: téann cóip den fhíseán chuig Cast agus fanann an comhad in Drive.',
   'product.pages.tagline':
     'Suíomh gréasáin do chuideachta agus a siopa, deartha in eagarthóir amhairc agus foilsithe gan an Eoraip a fhágáil.',
@@ -488,7 +689,7 @@ export const ga: AppCatalog<typeof en> = {
   'product.pages.p1':
     "Eagarthóir amhairc le frámaí a oiriúnaíonn iad féin do ríomhaire, do tháibléad agus d'fhón póca.",
   'product.pages.p2':
-    'Deich dteimpléad de réir earnála, le fíoreolas agus grianghraif ón bhfearann poiblí.',
+    'Breis is 140 teimpléad de réir earnála, le fíortéacs agus grianghraif san fhearann poiblí.',
   'product.pages.p3': 'Siopa le catalóg, ciseán agus íocaíocht isteach i gcuntas do chuideachta.',
   'product.pages.p4': "D'fhearann féin le deimhniú uathoibríoch, nó seoladh ar sites.sytue.eu.",
   'product.pages.f1':
@@ -510,25 +711,44 @@ export const ga: AppCatalog<typeof en> = {
     'Leaganacha ainmnithe, réamhamharc taobh thiar de nasc rúnda agus filleadh ar aon fhoilsiú roimhe seo.',
   'product.pages.f10':
     'Easpórtáil an chóid go Astro, React, Next.js agus aipeanna dúchasacha, agus an chatalóig go Shopify, WooCommerce agus ardáin eile.',
+  'product.pages.f11':
+    'Leabaigh táblaí beo inléite amháin díreach ó Sytue Dashboards ag baint úsáide as comharthaí naisc inchúlghairme.',
   'product.bases.tagline':
-    'Táblaí nasctha chun custaiméirí, orduithe nó stoc a choinneáil, le ceadanna agus taifead ar gach athrú.',
+    'Sonraí seachtracha, táblaí nasctha agus tuairiscí idirghníomhacha, le ceadanna agus loga iomlán athruithe.',
   'product.bases.standard':
-    'CSV agus JSON oscailte; ráthaíonn an bunachar féin an scéimre agus na gaolta',
+    'Nascóirí oscailte SQL, CSV agus JSON; forfheidhmíonn an bunachar sonraí féin an scéimre agus na caidrimh',
   'product.bases.p1':
-    'Custaiméirí, orduithe nó stoc i dtáblaí nasctha, gan aon eolas ar bhunachair.',
-  'product.bases.p2': 'Comhroinn le d’eagraíocht leis an ról a roghnaíonn tú.',
-  'product.bases.p3': 'Taifeadtar gach athrú: cé a rinne é agus cad a bhí ann roimhe.',
-  'product.bases.p4': 'Fanann do chuid sonraí san AE agus easpórtálann tú iad am ar bith.',
+    'Tuairiscí idirghníomhacha ar chanbhás 16:9: cairteacha, cártaí, táblaí, maitrísí, slisirí agus tras-scagadh.',
+  'product.bases.p2':
+    'Beathaigh táblaí ó PostgreSQL, MySQL, MariaDB, SQL Server nó APIanna REST, le hathnuachan láimhe nó sceidealta.',
+  'product.bases.p3':
+    'Custaiméirí, orduithe nó stoc i dtáblaí nasctha le réimsí ríofa, amhairc, foirmeacha agus scripteanna úsáideora.',
+  'product.bases.p4':
+    'Ceadanna bunaithe ar róil, rian iomlán athruithe agus easpórtáil oscailte — fanann do shonraí san AE.',
   'product.bases.f1':
-    'Táblaí le réimsí téacs, uimhreach, dáta, ticbhosca, rogha amháin agus il-rogha.',
+    'Táblaí le réimsí cineáilte (téacs, uimhir, dáta, ticbhosca, rogha aonair/ilroghnach, ceangaltán, rátáil) agus réimsí foirmle ríofa.',
   'product.bases.f2':
     'Gaolta idir táblaí: nasc ordú lena chustaiméir agus ní ligeann an bunachar don nasc briseadh.',
   'product.bases.f3':
-    'Eangach in-eagarthóireachta le méarchlár, inléite ag léitheoirí scáileáin agus úsáidte ar ghuthán.',
+    'Tuairiscí idirghníomhacha illeathanach le canbhás 16:9 tarraingt is scaoileadh: cairteacha colúin, barra, líne, limistéir, pí, taoschnó agus scaipthe, cártaí KPI, táblaí, maitrísí, slisirí agus téacs.',
   'product.bases.f4':
-    'Ceadanna in aghaidh an bhunachair agus an táblaí: úinéir, eagarthóir, nótálaí agus léitheoir.',
-  'product.bases.f5': 'Iompórtáil comhad CSV mar thábla nua agus easpórtáil mar CSV nó JSON.',
-  'product.bases.f6': 'Taifead ar gach athrú: cé, cén taifead agus réimse, roimh agus tar éis.',
+    'Comhiomlánuithe ar thaobh an fhreastalaí ar an tábla iomlán le tras-scagadh: cliceáil ar aon bharra nó slis chun an chuid eile den tuairisc a scagadh.',
+  'product.bases.f5':
+    'Foinsí sonraí seachtracha: beathaigh táblaí inléite amháin ó PostgreSQL, MySQL, MariaDB, SQL Server nó APIanna REST, le réamhamharc agus athnuachan láimhe nó sceidealta.',
+  'product.bases.f6':
+    'Amhairc shábháilte i leagan amach eangaí, cláir, gailearaí agus cairte, le sórtáil ilcholún, scagairí dáta coibhneasta, grúpaí inchraptha, dathanna rónna agus achoimrí colún.',
+  'product.bases.f7':
+    'Foirmeacha poiblí le réimsí riachtanacha chun taifid a bhailiú, agus scripteanna úsáideora i mbosca gainimh chun obair ar do tháblaí a uathoibriú.',
+  'product.bases.f8':
+    'Eangach ineagarthóireachta tiomáinte ag an méarchlár le gníomhartha baisce ilró, cóipeáil/líonadh raonta cille, cealú/athdhéanamh agus tráchtanna in aghaidh an taifid le freagraí.',
+  'product.bases.f9':
+    'Naisc inléite amháin le comharthaí inchúlghairme chun ceisteanna a chur ar tháblaí agus ar amhairc díreach ó Sytue Calcus agus Sytue Webs.',
+  'product.bases.f10':
+    'Ceadanna in aghaidh an bhunachair agus in aghaidh an tábla: úinéir, eagarthóir, nótálaí agus léitheoir.',
+  'product.bases.f11':
+    'Teimpléid bhunachair, dúbailt táblaí, iompórtáil nó cur leis CSV le meaitseáil colún, agus easpórtáil go CSV nó JSON.',
+  'product.bases.f12':
+    'Rian iniúchta de gach athrú: cé, cén taifead agus réimse, roimhe agus ina dhiaidh.',
   'product.cloud.f12': 'Úsáid, costais agus billeáil Eorpach sa chonsól céanna.',
   'product.cloud.f11': 'Baill, comharthaí API agus loga iniúchta in-easpórtáilte.',
   'product.cloud.f10': 'Anailísíocht ghréasáin atá cairdiúil don phríobháideachas, gan fianáin.',
@@ -553,23 +773,34 @@ export const ga: AppCatalog<typeof en> = {
   'product.console.f6': 'Rialacha rochtana coinníollaí agus fardal gléasanna iontaofa.',
   'product.console.f7': 'Comhtháthuithe: cliaint OIDC, SAML agus naisc tríú páirtí; ionadú táirgí.',
   'product.console.f8': 'Tabhair ábhar isteach: imirce ó sholáthraithe eile.',
-  'product.console.f9': 'Eagarthóir doiciméad agus cainéil Rooms is féidir a riar.',
-  'product.console.f10': 'Rialachas: coinneáil dlí, lipéid íogaireachta agus beartas pasfhocal.',
+  'product.console.f9':
+    'Eagarthóir doiciméad, cainéil Rooms, rialacha Rooms tras-eagraíochta agus beartais iarratas sínithe seachtracha.',
+  'product.console.f10':
+    'Rialachas: coinneáil dlí, lipéid íogaireachta, taifid phríobháideachais GDPR agus DSR, modhnóireacht ábhair agus beartas pasfhocal.',
   'product.console.f11':
-    'Loga iniúchta le heaspórtáil CSV agus cur ar aghaidh chuig do SIEM; logaí seirbhíse.',
+    'Bainistíocht rochtana Sytue ERP in aghaidh an mhodúil ar fud d’eagraíochta.',
   'product.console.f12':
-    "D'fhearann agus do bhranda féin: lógó na heagraíochta agus fearann ríomhphoist.",
+    'Loga iniúchta le heaspórtáil CSV agus cur ar aghaidh chuig do SIEM; logaí seirbhíse.',
+  'product.console.f13':
+    'D’fhearann agus do bhranda féin: lógó na heagraíochta, dath aibhsithe agus fearann ríomhphoist.',
+  'product.console.f14':
+    'Athbhreithniú rochtana éifeachtaí, sreafaí oibre imeachta agus uirlisí cuntais i mbaisc.',
   'product.id.f1':
     "Síniú isteach singil (OpenID Connect agus OAuth 2.0 le PKCE) don tsraith agus do d'aipeanna.",
-  'product.id.f2': 'Eochracha pasfhocail (WebAuthn) agus MFA TOTP le cóid aisghabhála.',
-  'product.id.f3': 'Pasfhocail aipe do IMAP agus do chliaint nach labhraíonn OIDC.',
-  'product.id.f4': 'Seisiúin agus gléasanna: cúlghair ceann amháin nó gach ceann eile.',
-  'product.id.f5': "Cónascadh SAML le do IdP, agus Sytue mar IdP SAML d'aipeanna eile.",
-  'product.id.f6': "Soláthar SCIM ó d'eolaire.",
-  'product.id.f7': 'Cuirí, fíorú ríomhphoist agus aisghabháil pasfhocail.',
-  'product.id.f8': 'Próifíl do iPhone agus Mac (.mobileconfig) le tapáil amháin.',
-  'product.id.f9': 'Beartais pasfhocal agus rialacha rochtana arna socrú ag an eagraíocht.',
-  'product.id.f10': 'Clárú dinimiciúil cliant (DCR) agus fionnachtain chaighdeánach.',
+  'product.id.f2':
+    'Díghlasálann síniú isteach an cruinneachán criptithe iar-chandamach in Drive, Mail, Photos, Notepads agus Rooms — ní fhágann d’eochair do ghléas mar ghnáth-théacs riamh.',
+  'product.id.f3': 'Eochracha pasfhocail (WebAuthn) agus MFA TOTP le cóid aisghabhála.',
+  'product.id.f4':
+    'Sínigh isteach le ríomhphost, @ainmúsáideora domhanda nó uimhir shoghluaiste fhíoraithe, agus athraigh do sheoladh pearsanta ag coinneáil an tseanchinn in áirithe mar ailias.',
+  'product.id.f5': 'Pasfhocail aipe do IMAP agus do chliaint nach labhraíonn OIDC.',
+  'product.id.f6': 'Seisiúin agus gléasanna: cúlghair ceann amháin nó gach ceann eile.',
+  'product.id.f7': 'Cónascadh SAML le do IdP, agus Sytue mar IdP SAML d’aipeanna eile.',
+  'product.id.f8': 'Soláthar SCIM ó d’eolaire.',
+  'product.id.f9': 'Cuirí, fíorú ríomhphoist agus SMS, agus aisghabháil pasfhocail.',
+  'product.id.f10': 'Próifíl do iPhone agus Mac (.mobileconfig) le tapáil amháin.',
+  'product.id.f11': 'Beartais pasfhocal agus rialacha rochtana arna socrú ag an eagraíocht.',
+  'product.id.f12':
+    'Easpórtáil sonraí GDPR féinseirbhíse, scriosadh cuntais féinseirbhíse le fuinneog chealaithe 30 lá, clárú dinimiciúil cliant (DCR) agus fionnachtain chaighdeánach.',
   'product.erp.f1':
     'Ceithre mhodúl is fiche agus sé shamhail is tríocha i seirbhís amháin agus i mbunachar sonraí amháin.',
   'product.erp.f2':
@@ -577,41 +808,53 @@ export const ga: AppCatalog<typeof en> = {
   'product.erp.f3':
     'Is comhad JSON amháin é modúl nua — gan DDL, gan imirce agus gan glas ar tháblaí.',
   'product.erp.f4':
-    'API amháin do na sé shamhail is tríocha go léir, agus comhéadan amháin ginte ón gcatalóg.',
+    'API amháin do na sé shamhail is tríocha go léir, agus comhéadan amháin le hamhairc shábháilte, cláir Kanban, amharc féilire agus colúin shaincheaptha.',
   'product.erp.f5':
     'Cuntasaíocht iontrála dúbailte le suimeanna i gceintí iomlána; ní fhéadfaí figiúr snámhphointe amháin a fháil.',
   'product.erp.f6':
     'Seiceálann an bunachar sonraí an chothromaíocht nuair a dhéantar an t-idirbheart a thiomantú, ní cód an fheidhmchláir.',
   'product.erp.f7':
-    'Tá iontrálacha dúnta do-athraithe: ní féidir iad a chur in eagar, a scriosadh ná línte nua a chur leo.',
+    'Tá iontrálacha dúnta do-athraithe: ní féidir iad a chur in eagar, a scriosadh ná línte nua a chur leo, le dúnadh tréimhse cuntasaíochta.',
   'product.erp.f8':
     'Doiciméad amháin, iontráil amháin: ní féidir le hathiarracht ná le dhá chluaisín oscailte ioncam a dhúbailt.',
   'product.erp.f9':
-    'Tá lipéid chomhroinnte ar fáil sna 26 theanga ar fad, agus cuireann réimse nach bhfuil aistrithe cosc ar an tseirbhís tosú.',
+    'Sonrascú Spáinneach agus Eorpach: slabhraíocht dho-athraithe VERI*FACTU, ríomhshonraisc Facturae agus UBL, nótaí creidmheasa, giniúint PDF agus seachadadh ríomhphoist.',
   'product.erp.f10':
+    'Infhaighte, iníoctha agus tuairiscí: buicéid aoise, meabhrúcháin íocaíochta baisce, réamhaisnéis sreafa airgid, iompórtáil bhainc Norma 43, mórleabhar ginearálta, comhardú trialach, brabús is caillteanas agus clár comhardaithe.',
+  'product.erp.f11':
+    'Pointe Díola (POS) ionsuite: catalóg, ciseán, scanadh barrachóid, íocaíocht airgid tirim agus cárta, díolacháin pháirceáilte agus comhaireamh dúnta tarraiceáin airgid.',
+  'product.erp.f12':
+    'Ceadanna in aghaidh an mhodúil agus an ghnímh, sreafaí ceadaithe, nascóirí seachtracha (Odoo, Holded, Stripe, Salesforce, Business Central), Sytue Dashboards agus Sytue AI roghnach le deimhniú.',
+  'product.erp.f13':
+    'Seoltar lipéid chomhroinnte sna 26 theanga ar fad, agus cuireann réimse nach bhfuil aistrithe cosc ar an tseirbhís tosú.',
+  'product.erp.f14':
     'Liostuithe bunaithe ar innéacs: seirbheáiltear an chéad leathanach de fiche míle ró i níos lú ná milleasoicind.',
+
+  // --- Descargas ----------------------------------------------------------
   'meta.downloads.title': 'Íoslódálacha — Sytue One don deasc agus don fhón póca',
   'meta.downloads.description':
     'Aipeanna dúchasacha Sytue One do macOS, Windows, Linux, iOS agus Android. An tsraith iomlán ar do ghléas, le comhtháthuithe gach córais.',
   'downloads.overline': 'Aipeanna',
   'downloads.h1': 'Sytue One ar do ghléas',
   'downloads.intro':
-    'Fíor-fheidhmchláir deisce agus soghluaiste: suiteáiltear iad, fanann siad sa Dock nó sa roghchlár Tosaigh, cuireann siad fógraí córais chugat agus osclaíonn siad comhaid ó do ghléas.',
+    'Fíor-fheidhmchláir deisce agus soghluaiste: suiteáiltear iad, oibríonn siad 100% as líne gan chuntas ag teastáil (tá ceangal le Sytue roghnach, le huaslódáil threoraithe ar shonraí áitiúla), cuireann siad fógraí córais chugat agus osclaíonn siad comhaid díreach ó do mheaisín.',
   'downloads.desktop.title': 'Deasc',
   'downloads.desktop.body':
-    'Feidhmchlár dúchasach amháin in aghaidh an táirge, a tharraingíonn a chomhéadan féin leis an gcárta grafaice: gan brabhsálaí istigh, tosaíonn sé go tapa agus úsáideann sé acmhainní mar fheidhmchlár córais.',
+    'Feidhmchláir dhúchasacha a tharraingítear díreach ar do chárta grafaice — gan brabhsálaí leabaithe, tosú tapa, nuashonruithe uathoibríocha sínithe, giuirléidí idirghníomhacha córais agus úsáid iomlán as líne.',
   'downloads.apps.title': 'Díreach an méid atá uait',
   'downloads.apps.body':
     'Clúdaíonn Sytue One an lá oibre ar fad. Más é an tiomántán amháin atá uait, is féidir Sytue Drive a shuiteáil ar leith.',
   'downloads.includes': 'San áireamh:',
   'downloads.mobile.title': 'Soghluaiste',
   'downloads.mobile.body':
-    'Feidhmchláir dhúchasacha iOS agus Android, le fógraí córais, comhroinnt agus rochtain ar chomhaid agus ar an gceamara.',
+    'Aipeanna dúchasacha iOS agus Android le mód as líne, giuirléidí idirghníomhacha scáileáin bhaile, fógraí córais, tacaíocht Apple Pencil agus S Pen, agus leaganacha amach oiriúnaitheacha do tháibléid agus gléasanna infhillte.',
   'downloads.selfhost.title': "An bhfuil a fearann féin ag d'eagraíocht?",
   'downloads.selfhost.body':
     'Ceanglaíonn na feidhmchláir dhúchasacha le sytue.eu. Má tá a suiteáil féin ag d’eagraíocht, sínigh isteach leis an mbrabhsálaí ar a fearann: oibríonn an sraith ar an gcaoi chéanna ar an ngréasán.',
   'downloads.yourSystem': 'Do chóras',
   'downloads.signInToGet': 'Sínigh isteach chun íoslódáil',
+  'downloads.direct': 'Íoslódáil {format}',
+  'downloads.checksums': 'Fíoraigh suimeanna SHA-256',
   'downloads.store': 'Féach ar {format}',
   'downloads.soon': 'Ar fáil go luath ar {format}',
   'downloads.browser.text':
@@ -619,9 +862,12 @@ export const ga: AppCatalog<typeof en> = {
   'downloads.browser.link': 'oscail Sytue One',
   'platform.macos.req': 'macOS 11 nó níos déanaí · Apple Silicon agus Intel',
   'platform.windows.req': 'Windows 10 nó níos déanaí · 64 giotán',
+  'platform.ubuntu.req': 'Ubuntu 22.04+ / Debian 12+ · 64 giotán (.deb)',
   'platform.linux.req': 'OpenGL 2.1 · 64 giotán',
   'platform.ios.req': 'iOS 14 nó níos déanaí',
   'platform.android.req': 'Android 6.0 nó níos déanaí',
+
+  // --- Pie ----------------------------------------------------------------
   'footer.tagline':
     'Is seirbhís dár gcuid féin gach aip sa tsraith, tógtha ar phrótacail oscailte foilsithe.',
   'footer.products': 'Táirgí',
@@ -639,12 +885,16 @@ export const ga: AppCatalog<typeof en> = {
     '© {year} Sytue · Sonraí óstáilte san AE (Scaleway fr-par / nl-ams · crios dár gcuid féin i Maidrid).',
   'footer.privacyNotice':
     'Ní dhíolaimid do shonraí ná ní roinnimid iad le tríú páirtithe. Ní úsáidimid iad chun próifíl a dhéanamh ort, le haghaidh fógraíochta, ná chun ár seirbhísí féin nó seirbhísí aon duine eile a oiliúint nó a fheabhsú. Tá siad criptithe le linn aistrithe agus ar stóráil, agus ní fhágann siad ár mbonneagar Eorpach ach a mhéid is fíor-riachtanach chun billeáil a dhéanamh ort, chun fógra a thabhairt duit agus an aip dúnta (ní fheiceann an tseirbhís brúfhógraí ach do ghléas agus an t-am, riamh an t-ábhar) agus sna comhtháthuithe a chuireann tú féin ar siúl, áit a n-iarrfaidh an tríú páirtí do chead maidir leis na sonraí a úsáidfidh sé.',
+
+  // --- 404 ----------------------------------------------------------------
   'meta.notFound.title': 'Níor aimsíodh an leathanach — Sytue One',
   'notFound.overline': 'Earráid 404',
   'notFound.title': 'Níor aimsíodh an leathanach seo',
   'notFound.body':
     "D'fhéadfadh go bhfuil an nasc athraithe. Téigh ar ais go dtí an leathanach baile nó taiscéal an tsraith.",
   'notFound.home': 'Ar ais chuig an mbaile',
+
+  // --- Legal: privacidad ---------------------------------------------------
   'meta.legal.title': 'Fógra dlíthiúil — Sytue One',
   'meta.legal.description':
     'Sonraí aitheantais úinéir www.sytue.eu agus na seirbhíse Sytue One: Sytue Projects, S.L.',
@@ -776,6 +1026,8 @@ export const ga: AppCatalog<typeof en> = {
   'privacy.changes.title': 'Athruithe ar an mbeartas seo',
   'privacy.changes.body':
     'Má nuashonraímid an beartas seo athróimid an dáta “nuashonraithe go deireanach” agus, nuair is athruithe ábhartha iad, cuirfimid in iúl duit iad trí chainéil na seirbhíse sula dtiocfaidh siad i bhfeidhm.',
+
+  // --- Legal: términos -----------------------------------------------------
   'meta.terms.title': 'Téarmaí seirbhíse — Sytue One',
   'meta.terms.description':
     'Téarmaí seirbhíse Sytue One: soláthraí, raon feidhme, cuntais agus eagraíochtaí, úsáid inghlactha, infhaighteacht, do shonraí, maoin intleachtúil agus an dlí is infheidhme.',
@@ -815,11 +1067,17 @@ export const ga: AppCatalog<typeof en> = {
   'terms.law.title': 'An dlí is infheidhme',
   'terms.law.body':
     "Rialaítear an tseirbhís le dlí an Aontais Eorpaigh agus le dlí thír an tsoláthraí. Socraítear an dlínse shonrach chun díospóidí a réiteach sa téacs deiridh. Beag beann air sin, coinníonn tú do cheart gearán a dhéanamh chuig d'údarás maoirseachta um chosaint sonraí.",
+
+  // --- Datos estructurados (JSON-LD) --------------------------------------
   'seo.org.description':
     'Sytue One: an tsraith táirgiúlachta Eorpach cheannasach. Céannacht, ríomhphost, comhaid, doiciméid, féilire, comhrá, físghlaonna agus PaaS, 100% san AE.',
   'seo.org.slogan': 'Do tháirgiúlacht, ceannasach agus Eorpach.',
+  'seo.website.alternateName': 'Sytue One — Svuít oifige Eorpach',
+  'seo.office.appName': 'Sytue One — Oifig Eorpach',
   'seo.software.description':
     'Sraith táirgiúlachta Eorpach cheannasach: ríomhphost (JMAP), comhaid (WebDAV), doiciméid chomhoibríocha, féilire (CalDAV), teagmhálaithe (CardDAV), comhrá, físghlaonna agus PaaS. SSO le Sytue ID.',
+  'seo.software.keywords':
+    'oifig Eorpach, svuít oifige Eorpach, próiseálaí focal, scarbhileoga, láithreoireachtaí, eagarthóir PDF, RGCS, ODF, OOXML, DOCX, XLSX, PPTX',
   'seo.software.f1': 'Síniú isteach singil (SSO) + MFA/WebAuthn',
   'seo.software.f2':
     'Ríomhphost, comhaid, doiciméid, féilire, teagmhálaithe, comhrá agus físghlaonna',
@@ -828,19 +1086,21 @@ export const ga: AppCatalog<typeof en> = {
   'seo.offer.description': 'Triail saor in aisce, níl cárta ag teastáil.',
   'seo.downloads.description':
     'Aipeanna dúchasacha na sraithe Sytue One don deasc (macOS, Windows, Linux) agus don fhón póca (iOS, Android).',
+
+  // --- Precios: cuenta personal ---
   'home.pricing.personal.title': 'Saor in aisce',
   'home.pricing.personal.freeStorage': '5 GB, do dhuine amháin',
   'home.pricing.personal.freeBody':
     'Ríomhphost, comhaid, grianghraif, doiciméid, féilire, teagmhálaithe, nótaí agus seomraí. Gan chárta agus gan teorainn ama.',
   'home.pricing.personal.note':
-    "Is é do ríomhphost d'eagraíocht: gan riarachán eagraíochta agus gan ERP, agus gach rud eile, lena n-áirítear Sytue Admin do do chomhtháthuithe agus d'imirce.",
+    'Is é do ríomhphost d’eagraíocht: gan riarachán eagraíochta, ERP ná Dashboards, agus gach rud eile, lena n-áirítear Sytue Admin do do chomhtháthuithe agus d’imirce.',
   'home.pricing.personal.cta': 'Cruthaigh cuntas saor in aisce',
   'grid.orgOnly': 'Eagraíochtaí amháin',
   'grid.enDesarrollo': 'Á fhorbairt',
   'home.pricing.pro.title': 'Pro',
   'home.pricing.pro.storage': '200 GB in aghaidh an úsáideora',
   'home.pricing.paidBody':
-    "D'eagraíochtaí, agus do dhuine aonair freisin. An tsraith iomlán, le Sytue ERP agus Sytue Admin chun d'eagraíocht a reáchtáil.",
+    'D’eagraíochtaí, agus do dhuine aonair freisin. An tsraith iomlán, le Sytue ERP, Sytue Dashboards agus Sytue Admin chun d’eagraíocht a reáchtáil.',
   'home.pricing.thirdParty':
     "Ligeann gach plean duit do stóráil féin a cheangal: Google Drive, Microsoft OneDrive, buicéad S3 (Scaleway, OVH, Hetzner, Wasabi, MinIO), freastalaí WebDAV mar Nextcloud nó Internxt, nó do NAS i d'áitreabh féin —gan poirt oscailte, trí thollán Sytue—. Is ar an gcustaiméir (tusa) atá an fhreagracht as cúltacaí agus aisghabháil na sonraí atá stóráilte i stóráil cheangailte, agus scaoiltear Sytue® ó aon dliteanas as cailliúint sonraí i stóráil atá ceangailte le Sytue®.",
   'home.pricing.soon': 'Ar fáil go luath',
@@ -848,4 +1108,90 @@ export const ga: AppCatalog<typeof en> = {
   'home.pricing.enterprise.storage': '1 TB in aghaidh an úsáideora',
   'home.pricing.enterprise.support': 'Le Tacaíocht Premium.',
   'home.pricing.education': 'Institiúidí oideachais: 50% lascaine ar Pro.',
+
+  // --- Ofimática europea (portada, fichas y página pilar `/office`) -------
+  'home.office.overline': 'Oifig Eorpach',
+  'home.office.title': 'An svuít oifige Eorpach, scríofa ón tús',
+  'home.office.body':
+    'Ritheann Docus, Calcus, Diapos agus CertiPDF ar inneall oifige Sytue féin — gan innill tríú páirtí — le tacaíocht dhúchasach do DOCX, XLSX, PPTX, ODF agus PDF, sa bhrabhsálaí agus in aipeanna deisce dúchasacha.',
+  'home.office.cta': 'Fiosraigh svuít oifige Eorpach Sytue',
+  'productPage.officeSuite.title': 'Cuid de svuít oifige Eorpach Sytue',
+  'productPage.officeSuite.body':
+    'Roinneann doiciméid, scarbhileoga, láithreoireachtaí agus PDFanna an t-inneall Eorpach céanna, stóras Drive agus comheagarthóireacht fíor-ama.',
+  'productPage.officeSuite.link': 'Féach ar an svuít oifige Eorpach iomlán',
+  'meta.office.title': 'Oifig Eorpach — Sytue One: svuít oifige 100% san AE',
+  'meta.office.description':
+    'Is í Sytue One an svuít oifige Eorpach cheannasach san AE: doiciméid, scarbhileoga, láithreoireachtaí, PDF, ríomhphost agus Drive. Comhoiriúnach le Word, Excel, PowerPoint agus ODF.',
+  'office.overline': 'Oifig Eorpach',
+  'office.h1': 'An svuít oifige Eorpach tógtha ón tús san AE',
+  'office.intro':
+    'Doiciméid, scarbhileoga, láithreoireachtaí agus PDFanna in aon svuít oifige Eorpach cheannasach amháin, comhtháite le ríomhphost, comhaid scamall, féilire agus físglaonna. Oscail agus sábháil comhaid Word, Excel, PowerPoint agus OpenDocument ón mbrabhsálaí nó ó aipeanna dúchasacha.',
+  'office.note':
+    'Plean pearsanta saor in aisce (5 GB, gan chárta). Inneall féin. Bonneagar 100% san AE.',
+  'office.apps.title': 'Ceithre eagarthóir oifige agus an t-ionad oibre iomlán',
+  'office.apps.subtitle':
+    'Tá gach eagarthóir scríofa ón tús ag Sytue agus sábhálann sé go huathoibríoch i do Drive Eorpach le stair leaganacha agus eagarthóireacht fíor-ama.',
+  'office.apps.docs.summary':
+    'Próiseálaí focal le stíleanna, táblaí, tagairtí, cumasc poist, rianú athruithe agus easpórtáil go DOCX, ODT agus PDF.',
+  'office.apps.sheets.summary':
+    'Scarbhileoga le foirmlí, táblaí pivot, cairteacha, Réiteoir, macraí agus comhoiriúnacht iomlán le XLSX, ODS agus PDF.',
+  'office.apps.slides.summary':
+    'Láithreoireachtaí le téamaí eagraíochta, SmartArt, amharc láithreora agus easpórtáil go PPTX, ODP agus PDF.',
+  'office.apps.pdf.summary':
+    'Amharcóir agus eagarthóir PDF dúchasach: nótaí, foirmeacha, sínithe, cinsireacht bhuan agus bainistíocht leathanach.',
+  'office.connected.title': 'An chuid eile den oifig, comhtháite go dúchasach',
+  'office.compat.title': 'Formáidí oscailte agus comhoiriúnacht oifige fhíor',
+  'office.compat.subtitle':
+    'Oibrigh go réidh le comhaid Microsoft Office agus OpenDocument gan géilleadh maidir le ceannasacht sonraí na hEorpa ná caighdeáin oscailte.',
+  'office.compat.colApp': 'Feidhmchlár',
+  'office.compat.colRole': 'Feidhm oifige',
+  'office.compat.colFormats': 'Formáidí agus caighdeáin comhoiriúnacha',
+  'office.compat.docsRole': 'Doiciméid téacs',
+  'office.compat.docsFormats': 'DOCX (Word), ODT (OpenDocument), PDF, HTML, Markdown',
+  'office.compat.sheetsRole': 'Scarbhileoga',
+  'office.compat.sheetsFormats': 'XLSX (Excel), ODS (OpenDocument), CSV, PDF',
+  'office.compat.slidesRole': 'Láithreoireachtaí',
+  'office.compat.slidesFormats': 'PPTX (PowerPoint), ODP (OpenDocument), PDF',
+  'office.compat.pdfRole': 'Doiciméid PDF',
+  'office.compat.pdfFormats': 'PDF (ISO 32000), foirmeacha, nótaí, sínithe, cinsireacht',
+  'office.compat.suiteRole': 'Ríomhphost, comhaid, féilire agus teagmhálaithe',
+  'office.compat.suiteFormats':
+    'JMAP, IMAP/SMTP, WebDAV, CalDAV, CardDAV, OIDC — aistriú ó Microsoft 365 agus Google Workspace',
+  'office.pillars.title': 'Cén fáth Sytue mar d’oifig Eorpach',
+  'office.pillars.engine.title': 'Inneall oifige Eorpach dá chuid féin',
+  'office.pillars.engine.body':
+    'Is bogearraí bunaidh iad Docus, Calcus, Diapos agus CertiPDF, scríofa ón tús san AE ag Sytue Projects, S.L. — ní athbhrandáil ná forc d’inneall tríú páirtí.',
+  'office.pillars.eu.title': 'Óstáilte 100% san Aontas Eorpach',
+  'office.pillars.eu.body':
+    'Fanann gach sonra i réigiúin Eorpacha Scaleway (Páras agus Amstardam) agus inár gcrios áitiúil i Maidrid faoin RGCS, gan fophróiseálaithe lasmuigh den LEE ná próifílí fógraíochta.',
+  'office.pillars.native.title': 'Gréasán agus fíor-aipeanna dúchasacha',
+  'office.pillars.native.body':
+    'Oibrigh in aon bhrabhsálaí nó suiteáil na haipeanna deisce dúchasacha do Windows, macOS, Ubuntu agus Linux agus aipeanna soghluaiste do iOS agus Android.',
+  'office.pillars.migration.title': 'Aistriú cuidithe agus stóras féin',
+  'office.pillars.migration.body':
+    'Tabhair ríomhphost, comhaid, féilirí agus teagmhálaithe ó Microsoft 365 nó Google Workspace, nó ceangail Google Drive, Microsoft OneDrive, Nextcloud, S3 nó NAS áitiúil.',
+  'office.faq.title': 'Ceisteanna coitianta faoi oifig Eorpach Sytue',
+  'office.faq.q1': 'Cad atá san áireamh i svuít oifige Eorpach Sytue One?',
+  'office.faq.a1':
+    'Comhcheanglaíonn Sytue One ceithre eagarthóir oifige scríofa ón tús — Sytue Docus, Sytue Calcus, Sytue Diapos agus Sytue CertiPDF — le Sytue Mail, Drive, Calendar, Contacts, Notepads, Rooms agus Sytue ID faoi shíniú isteach amháin.',
+  'office.faq.q2':
+    'An bhfuil sé comhoiriúnach le Microsoft Office (Word, Excel, PowerPoint) agus OpenDocument?',
+  'office.faq.a2':
+    'Tá. Osclaíonn, cuireann in eagar agus easpórtálann Docus, Calcus agus Diapos formáidí Microsoft Office (DOCX, XLSX, PPTX) agus OpenDocument (ODT, ODS, ODP) chomh maith le PDF. Oibríonn CertiPDF go dúchasach le PDF ISO 32000.',
+  'office.faq.q3': 'An bhfuil an oifig Eorpach seo saor in aisce nó cé mhéad a chosnaíonn sí?',
+  'office.faq.a3':
+    'Tá plean buan saor in aisce ann do dhuine amháin le 5 GB stórais, gan chárta agus gan teorainn ama. Do eagraíochtaí, cosnaíonn Pro €5 in aghaidh an úsáideora sa mhí (200 GB, lascaine 50% d’institiúidí oideachais) agus Enterprise €25 in aghaidh an úsáideora sa mhí (1 TB), gan CBL.',
+  'office.faq.q4': 'Cén difríocht atá idir inneall oifige Sytue agus svuíteanna Eorpacha eile?',
+  'office.faq.a4':
+    'Ní athphacálann ná ní fhorcann Sytue innill oifige tríú páirtí. Is bogearraí Eorpacha bunaidh gach eagarthóir — Docus, Calcus, Diapos agus CertiPDF — agus gach seirbhís sa svuít ar phrótacail oscailte.',
+  'office.faq.q5': 'Cá stóráiltear doiciméid agus conas a chomhlíontar an RGCS?',
+  'office.faq.a5':
+    'Ritheann an bonneagar agus an stóras bainistithe go léir san Aontas Eorpach amháin: réigiúin Scaleway i bPáras (fr-par) agus in Amstardam (nl-ams) móide crios áitiúil i Maidrid (an Spáinn). Criptítear sonraí ar aistriú (TLS 1.3) agus ar fos, agus ní dhíoltar ná ní úsáidtear iad riamh le haghaidh fógraíochta ná oiliúna AI.',
+  'office.faq.q6':
+    'An oibríonn sé sa bhrabhsálaí agus mar aipeanna deisce ar Windows, macOS agus Linux?',
+  'office.faq.a6':
+    'Oibríonn. Feidhmíonn an svuít iomlán in aon bhrabhsálaí nua-aimseartha le comhoibriú fíor-ama, agus cuireann sé suiteálaithe deisce dúchasacha ar fáil do Windows, macOS, Ubuntu/Debian agus Linux chomh maith le haipeanna iOS agus Android.',
+  'office.faq.q7': 'Conas is féidir le heagraíocht aistriú ó Microsoft 365 nó Google Workspace?',
+  'office.faq.a7':
+    'Áirítear uirlisí aistrithe i Sytue Admin do ríomhphost, comhaid, féilirí agus teagmhálaithe ó Microsoft 365 nó Google Workspace, agus ceadaíonn gach plean Google Drive, Microsoft OneDrive, Nextcloud/WebDAV, S3 nó NAS áitiúil a cheangal freisin.',
 };

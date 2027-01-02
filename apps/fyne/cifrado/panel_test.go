@@ -119,6 +119,24 @@ func esperarLibre(t *testing.T, c *Panel) {
 	t.Fatal("la operación no terminó")
 }
 
+// recibirAtendiendo espera a ese canal sin dejar de atender a la interfaz: en las pruebas, lo que un
+// hilo manda a la interfaz no corre hasta que la prueba sincroniza, y esperar a secas a algo
+// que depende de ello no acaba nunca.
+func recibirAtendiendo[T any](t *testing.T, canal <-chan T) T {
+	t.Helper()
+	tope := time.After(10 * time.Second)
+	for {
+		select {
+		case v := <-canal:
+			return v
+		case <-tope:
+			t.Fatal("no llegó lo que se esperaba")
+		case <-time.After(time.Millisecond):
+			fyne.DoAndWait(func() {})
+		}
+	}
+}
+
 // ADR 0084: ningún estado del panel enseña, pide ni deja copiar la clave de
 // recuperación, y ninguno pide una contraseña: sin clave de desbloqueo solo ofrece
 // volver a entrar en Sytue ID; una clave desconocida, solo verificar con otro
@@ -549,5 +567,193 @@ func TestPanelNotificarClaveYErrYaEntrando(t *testing.T) {
 	esperarLibre(t, c)
 	if got := avisos.Load(); got != 1 {
 		t.Fatalf("la revisión disparada por NotificarClave no se completó: avisos=%d", got)
+	}
+}
+
+// ADR 0100: en Rooms el dispositivo se abre sin tapar la app; se da de alta solo, una
+// vez, y el panel sale mientras se espera al navegador, que es cuando hay algo que
+// decir. Quien pide mensajes nada más arrancar espera a la apertura.
+func TestDiscretoNoTapaAlArrancarYSeConectaSoloUnaVez(t *testing.T) {
+	c, _ := panelEn(t, 320)
+	c.Discreto = true
+	defer c.Cerrar()
+	abrir, entradas := make(chan struct{}), make(chan struct{}, 4)
+	var pedidas atomic.Int32
+	c.Bootstrap = func(ctx context.Context) (mx.Bootstrap, error) {
+		if pedidas.Add(1) > 1 {
+			return mx.Bootstrap{}, nil // la de conectar
+		}
+		select {
+		case <-abrir:
+		case <-ctx.Done():
+		}
+		return mx.Bootstrap{}, mx.ErrLoginRequired
+	}
+	c.Login = func(ctx context.Context, _ mx.Config) (*mx.Client, error) {
+		entradas <- struct{}{}
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	fyne.DoAndWait(func() { c.Iniciar(t.Context(), "persona", "acme") })
+	fyne.DoAndWait(func() {
+		if c.dialog != nil || !c.Preparando() {
+			t.Error("al arrancar tapa la app, o no dice que se está abriendo")
+		}
+	})
+	pedido := make(chan error, 1)
+	go func() {
+		_, err := c.ClienteAlAbrir(t.Context(), time.Minute)
+		pedido <- err
+	}()
+	select {
+	case err := <-pedido:
+		t.Fatalf("no esperó a la apertura: %v", err)
+	case <-time.After(20 * time.Millisecond):
+	}
+	close(abrir)
+	if err := recibirAtendiendo(t, pedido); !errors.Is(err, mx.ErrLoginRequired) {
+		t.Fatalf("tras la apertura: %v", err)
+	}
+	recibirAtendiendo(t, entradas)
+	fyne.DoAndWait(func() { boton(t, c, "action.cancel").AlPulsar() })
+	esperarLibre(t, c)
+	fyne.DoAndWait(func() { boton(t, c, "matrix.connect") }) // y ya no va solo
+	if len(entradas) != 0 {
+		t.Fatal("volvió a conectar solo")
+	}
+}
+
+// Un fallo al abrir lo guardado (sin red) se reintenta sobre lo guardado: conectar daría
+// de alta otro dispositivo, que no lee los mensajes de antes.
+func TestDiscretoReintentaAbrirSinDarDeAltaOtroDispositivo(t *testing.T) {
+	c, _ := panelEn(t, 320)
+	c.Discreto = true
+	defer c.Cerrar()
+	var pedidas atomic.Int32
+	c.Bootstrap = func(context.Context) (mx.Bootstrap, error) {
+		pedidas.Add(1)
+		return mx.Bootstrap{}, errors.New("artificial: sin red")
+	}
+	c.Login = func(context.Context, mx.Config) (*mx.Client, error) {
+		t.Error("dio de alta otro dispositivo")
+		return nil, errors.New("artificial")
+	}
+	fyne.DoAndWait(func() { c.Iniciar(t.Context(), "persona", "acme") })
+	esperarLibre(t, c)
+	fyne.DoAndWait(func() { boton(t, c, "action.retry").AlPulsar() })
+	esperarLibre(t, c)
+	if pedidas.Load() != 2 {
+		t.Fatalf("reintentos: %d", pedidas.Load())
+	}
+}
+
+// El panel que salió solo se quita solo al quedar abierto; el que abrió la persona, no.
+func TestDiscretoQuitaSoloLoQueSacoSolo(t *testing.T) {
+	c, _ := panelEn(t, 320)
+	c.Discreto = true
+	c.ctx = t.Context()
+	c.client = &mx.Client{}
+	defer func() { c.client = nil; c.Cerrar() }()
+	c.ensenar()
+	if c.dialog == nil {
+		t.Fatal("no salió")
+	}
+	c.status = mx.VerificationStatus{Verified: true}
+	c.lista()
+	if c.dialog != nil {
+		t.Fatal("abierto, y sigue tapando")
+	}
+	c.AbrirPanel()
+	c.lista()
+	if c.dialog == nil {
+		t.Fatal("cerró el que abrió la persona")
+	}
+}
+
+func TestSinPrimeraSincronizacionPermiteReabrirElDispositivo(t *testing.T) {
+	c, _ := panelEn(t, 320)
+	c.ctx = t.Context()
+	c.client = &mx.Client{}
+	defer func() { c.client = nil; c.Cerrar() }()
+	c.falloSincronizacion = true
+	c.AbrirPanel()
+	if boton(t, c, "action.retry").Inerte || c.listo() {
+		t.Fatal("sin sincronización debe poder reintentarse sin dar el dispositivo por verificado")
+	}
+}
+
+func TestRevisionIncompletaNoOfreceRestablecerNiAnunciaElDispositivo(t *testing.T) {
+	c, _ := panelEn(t, 320)
+	c.ctx = t.Context()
+	c.client = &mx.Client{}
+	defer func() { c.client = nil; c.Cerrar() }()
+	listas := 0
+	c.AlLista = func(context.Context) { listas++ }
+	c.AbrirPanel()
+	for _, verificado := range []bool{false, true} {
+		diag := Diagnostico{Status: mx.VerificationStatus{HasIdentity: true, Verified: verificado}}
+		c.aplicarRevision(diag, false, errors.New("sin red al consultar los envoltorios"))
+		c.pintar()
+		c.lista()
+		if boton(t, c, "action.retry").Inerte || c.Verificado() || listas != 0 ||
+			slices.Contains(textos(c), c.t("matrix.reset")) || slices.Contains(textos(c), c.t("matrix.unknownKey")) {
+			t.Fatalf("diagnóstico parcial con Verified=%v: %q, avisos=%d", verificado, textos(c), listas)
+		}
+	}
+	c.aplicarRevision(Diagnostico{Status: mx.VerificationStatus{Verified: true}}, false, nil)
+	c.pintar()
+	c.lista()
+	if !c.Verificado() || listas != 1 || slices.Contains(textos(c), c.t("action.retry")) {
+		t.Fatalf("tras reintentar: %q, avisos=%d", textos(c), listas)
+	}
+}
+
+func TestContinuarAutorizacionSobreviveAlRepintadoYNoSeReutiliza(t *testing.T) {
+	c, _ := panelEn(t, 320)
+	c.ctx = t.Context()
+	c.Discreto, c.busy = true, true
+	defer c.Cerrar()
+	var aperturas int
+	c.Abrir = func(string) error { aperturas++; return nil }
+	primera := make(chan bool, 1)
+	c.abrirAutorizacion("https://example.org", primera)
+	c.pintar()
+	continuar := boton(t, c, "matrix.authContinue")
+	if continuar.Inerte || aperturas != 1 || !c.salioSolo {
+		t.Fatal("al volver del navegador debe poder continuarse sin abrirlo otra vez")
+	}
+	continuar.AlPulsar()
+	if !recibirAtendiendo(t, primera) || c.authWait != nil || slices.Contains(textos(c), c.t("matrix.authContinue")) {
+		t.Fatal("no terminó la primera autorización")
+	}
+	segunda := make(chan bool, 1)
+	c.abrirAutorizacion("https://example.org", segunda)
+	continuar.AlPulsar()
+	if len(primera) != 0 || len(segunda) != 0 || c.authWait != segunda {
+		t.Fatal("un botón antiguo respondió otra vez")
+	}
+	c.dialog.AlCerrar()
+	if recibirAtendiendo(t, segunda) || c.authWait != nil {
+		t.Fatal("cerrar debe cancelar la autorización")
+	}
+}
+
+func TestAutorizacionSinLienzoONavegadorNoDejaUnaEspera(t *testing.T) {
+	c, _ := panelEn(t, 320)
+	c.ctx = t.Context()
+	c.busy = true
+	defer c.Cerrar()
+	c.Abrir = func(string) error { return errors.New("no se pudo abrir el navegador") }
+	for _, sinLienzo := range []bool{true, false} {
+		lienzo := c.Lienzo
+		if sinLienzo {
+			c.Lienzo = nil
+		}
+		espera := make(chan bool, 1)
+		c.abrirAutorizacion("https://example.org", espera)
+		c.Lienzo = lienzo
+		if recibirAtendiendo(t, espera) || c.authWait != nil {
+			t.Fatalf("quedó esperando, sin lienzo=%v", sinLienzo)
+		}
 	}
 }

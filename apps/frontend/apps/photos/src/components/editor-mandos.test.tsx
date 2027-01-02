@@ -6,78 +6,57 @@
  * histograma, el ajuste automático y los filtros propios; y que no se pierda una edición al
  * salir. happy-dom no pinta: el lienzo de mentira devuelve los píxeles que diga la prueba.
  */
-import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test';
+import { beforeEach, expect, test } from 'bun:test';
 import type { JSX } from 'preact';
-import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { act } from 'preact/test-utils';
 import { ToastProvider } from '@sytue/ui';
-import { valorDe } from '../editor/ajustes.js';
+import { conGrados, valorDe } from '../editor/ajustes.js';
 import type { Receta } from '../editor/receta.js';
 import { MAX_FILTROS } from '../lib/personal.js';
 import { RUTA } from '../lib/ruta.js';
 import { Cortina, MandosDeComparar, useComparacion } from './Comparacion.js';
 import { Editor } from './Editor.js';
 import {
+  arrastrar,
   calma,
   enPantalla,
   foto,
   hayMando,
+  lienzoDePrueba,
   mando,
+  mesa,
   pantallaDePrueba,
   pulsar,
   responder,
   t,
   tecla,
 } from './enPruebas.js';
-import { SobreElLienzo, useRecorte } from './MarcoDelRecorte.js';
+import { VISORES_DE_ENTRADA } from './Histograma.js';
+import { SobreElLienzo, useNivel, useRecorte } from './MarcoDelRecorte.js';
 import {
+  BotonDeRecorte,
   MandosDeHistorial,
+  OpcionesDeRecorte,
   PanelDeAjustes,
   useAtajosDeEdicion,
-  useHistorial,
 } from './PanelDeAjustes.js';
+import { useHistorial } from './useHistorial.js';
+import { useMarco } from './useMarco.js';
 import { EditorCifrado } from './VisorCifrado.js';
 
 const { servicio, montar } = pantallaDePrueba();
 
-/** Los grises que hay en la foto: uno por píxel. */
-let grises: number[] = [];
-let contexto: unknown;
-let mapaDeBits: unknown;
-let abre = true;
-beforeAll(() => {
-  const lienzo = HTMLCanvasElement.prototype as unknown as { getContext: unknown };
-  contexto = lienzo.getContext;
-  lienzo.getContext = (tipo: string) =>
-    tipo === '2d'
-      ? new Proxy(
-          {},
-          {
-            get: (_, que) =>
-              que === 'getImageData'
-                ? () => ({
-                    data: Uint8ClampedArray.from(grises.flatMap((g) => [g, g, g, 255])),
-                  })
-                : () => undefined,
-            set: () => true,
-          },
-        )
-      : null;
-  const global = globalThis as unknown as { createImageBitmap: unknown };
-  mapaDeBits = global.createImageBitmap;
-  global.createImageBitmap = () =>
-    abre
-      ? Promise.resolve({ width: 400, height: 300, close: () => undefined })
-      : Promise.reject(new Error('no es una imagen'));
-});
-afterAll(() => {
-  (globalThis as unknown as { createImageBitmap: unknown }).createImageBitmap = mapaDeBits;
-  if (typeof HTMLCanvasElement !== 'undefined')
-    (HTMLCanvasElement.prototype as unknown as { getContext: unknown }).getContext = contexto;
-});
+const lienzo = lienzoDePrueba();
+/** La de la bóveda, sin nada dentro. */
+const SIN_GALERIA = {
+  galeria: null,
+  indice: null,
+  url: () => undefined,
+  pedir: () => undefined,
+  subir: () => Promise.reject(new Error('sin galería')),
+};
 beforeEach(() => {
-  grises = [0, 128, 255];
-  abre = true;
   cargando = false;
 });
 
@@ -86,6 +65,7 @@ let cargando = false;
 /** El panel y lo que va sobre el lienzo, con un lienzo de 400 × 200. */
 function Banco(): JSX.Element {
   const h = useHistorial();
+  const [visores, setVisores] = useState(VISORES_DE_ENTRADA);
   useLayoutEffect(() => {
     receta = h.receta;
   });
@@ -94,10 +74,13 @@ function Banco(): JSX.Element {
   const fuente = useMemo(() => {
     const foto = document.createElement('canvas');
     [foto.width, foto.height] = giros % 2 === 0 ? [400, 200] : [200, 400];
-    return cargando ? null : foto;
+    const real = [400, 200] as const;
+    return cargando ? null : Object.assign(foto, { origen: real, real });
   }, [giros]);
-  const recorte = useRecorte(caja, fuente, h.cambiar);
-  useAtajosDeEdicion(h, recorte, { guardar: () => undefined });
+  const marco = useMarco({ t, h, fuente, alAvisar: () => undefined });
+  const recorte = useRecorte(caja, fuente, marco);
+  const nivel = useNivel(caja, h.receta, marco.mide, (g) => h.cambiar((r) => conGrados(r, g)));
+  useAtajosDeEdicion(h, recorte, { guardar: () => undefined, girar: marco.girar });
   const c = useComparacion(h.receta, recorte.recortando);
   return (
     <>
@@ -107,21 +90,26 @@ function Banco(): JSX.Element {
           if (el) el.getBoundingClientRect = () => new DOMRect(0, 0, 400, 200);
         }}
         data-lienzo=""
-        {...recorte.gestos}
+        {...(nivel.trazando ? nivel.gestos : recorte.gestos)}
       >
         <Cortina t={t} c={c} fuente={fuente} />
-        <SobreElLienzo t={t} recorte={recorte} cuadricula={false} />
+        <SobreElLienzo {...{ t, recorte, nivel }} cuadricula={false} />
       </div>
-      <MandosDeHistorial t={t} h={h} />
+      <MandosDeHistorial t={t} h={h} abierto={false} alAbrir={() => undefined} />
       <MandosDeComparar t={t} c={c} />
+      <BotonDeRecorte t={t} recorte={recorte} />
+      <OpcionesDeRecorte t={t} locale="es" recorte={recorte} />
       <PanelDeAjustes
         t={t}
         locale="es"
         persona="u1"
         h={h}
-        recorte={recorte}
+        marco={marco}
+        nivel={nivel}
         fuente={fuente}
         vista={c.vista(h.receta)}
+        visores={{ estado: visores, alCambiar: setVisores, capa: null, cobertura: null }}
+        alSeleccionar={() => undefined}
         alEnderezar={() => undefined}
       />
     </>
@@ -138,27 +126,6 @@ const marco = () =>
 const caja = () => {
   const s = marco()!.style;
   return [s.left, s.top, s.width, s.height].map((v) => Math.round(Number.parseFloat(v)));
-};
-const puntero = (tipo: string, x: number, y: number, donde: Element) =>
-  act(
-    () =>
-      void donde.dispatchEvent(
-        new PointerEvent(tipo, {
-          clientX: x,
-          clientY: y,
-          pointerId: 1,
-          isPrimary: true,
-          button: 0,
-          bubbles: true,
-          cancelable: true,
-        }),
-      ),
-  );
-const arrastrar = async (de: [number, number], a: [number, number], donde: Element) => {
-  puntero('pointerdown', ...de, donde);
-  puntero('pointermove', ...a, donde);
-  puntero('pointerup', ...a, donde);
-  await calma();
 };
 
 test('recortar: entra con el marco entero, que no se puede aplicar, y se dibuja otro', async () => {
@@ -248,7 +215,7 @@ test('los valores se escriben como en el idioma', async () => {
 
 test('ajuste automático: dos ajustes, un solo «Deshacer», y lo dice si no hay nada', async () => {
   // Una foto oscura: casi todo entre 20 y 90.
-  grises = Array.from({ length: 200 }, (_, i) => 20 + (i % 70));
+  lienzo.grises = Array.from({ length: 200 }, (_, i) => 20 + (i % 70));
   await banco();
   await pulsar(t('editor.auto'));
   expect(valorDe(receta, 'exposicion')).toBeGreaterThan(0);
@@ -260,19 +227,20 @@ test('ajuste automático: dos ajustes, un solo «Deshacer», y lo dice si no hay
 
   await pulsar(t('editor.undo'));
   // De un solo tono: no hay nada que estirar.
-  grises = [100, 100, 100];
+  lienzo.grises = [100, 100, 100];
   await pulsar(t('editor.auto'));
   expect(receta.pasos).toEqual([]);
   expect(enPantalla()).toContain(t('editor.autoNothing'));
 });
 
 test('el histograma dice cuánto se ha quedado sin detalle', async () => {
-  grises = [0, 0, 128, 255];
+  lienzo.grises = [0, 0, 128, 255];
   await banco();
-  expect(document.querySelector('svg rect')).toBeNull();
+  const grafica = () => document.querySelectorAll('svg path[d^="M0 64V"]');
+  expect(grafica()).toHaveLength(0);
   await pulsar(t('editor.histogram'));
   await calma(40);
-  expect(document.querySelectorAll('svg rect')).toHaveLength(64);
+  expect(grafica()).toHaveLength(1);
   expect(enPantalla()).toContain(t('editor.histogramClipped', { low: 50, high: 25 }));
 });
 
@@ -311,7 +279,7 @@ test('con doce filtros lo dice, y sustituir uno sí deja', async () => {
 
 const editor = async (mas: { album?: string; volverA?: string } = {}) => {
   servicio.contesta = (_, ruta) => {
-    if (ruta.endsWith('/recipe')) return { recipe: { v: 1, pasos: [] }, fingerprint: 'h' };
+    if (ruta.endsWith('/recipe')) return { recipe: { version: 1, pasos: [] }, fingerprint: 'h' };
     if (ruta.endsWith('/assets/f1')) return foto('f1');
     return {};
   };
@@ -331,13 +299,13 @@ test('si se vino de Drive, la vuelta es a Drive aunque haya álbum', async () =>
 });
 
 test('sin la foto el panel está apagado y la R no gira; al reintentar, vuelve', async () => {
-  abre = false;
+  lienzo.abre = false;
   await editor();
   const panel = () => document.querySelector('aside')!;
   expect(panel().hasAttribute('inert')).toBe(true);
   await tecla('r');
   expect(enPantalla()).toContain(t('editor.steps', { count: 0 }));
-  abre = true;
+  lienzo.abre = true;
   await pulsar('Reintentar');
   await calma(30);
   expect(panel().hasAttribute('inert')).toBe(false);
@@ -376,6 +344,10 @@ test('las pestañas del editor lo son: rol, flechas y panel', async () => {
   const activa = () => document.querySelector('[role="tab"][aria-selected="true"]');
   expect(activa()?.textContent).toBe(t('editor.tabAdjustments'));
   await tecla('ArrowRight', {}, activa()!);
+  expect(activa()?.textContent).toBe(t('editor.tabLayers'));
+  await tecla('ArrowRight', {}, activa()!);
+  expect(activa()?.textContent).toBe(t('editor.tabSelection'));
+  await tecla('ArrowRight', {}, activa()!);
   expect(activa()?.textContent).toContain(t('editor.tabAi'));
   expect(document.activeElement).toBe(activa());
   expect(document.querySelector('[role="tabpanel"]')?.getAttribute('aria-labelledby')).toBe(
@@ -383,8 +355,97 @@ test('las pestañas del editor lo son: rol, flechas y panel', async () => {
   );
 });
 
+/** Lo que se guardaría ahora: los pasos de la receta. */
+const guardados = async (): Promise<Receta['pasos']> => {
+  await pulsar(t('editor.save'));
+  const puesto = servicio.pedidos.findLast((p) => p.metodo === 'PUT')!;
+  return (puesto.cuerpo as { recipe: Receta }).recipe.pasos;
+};
+
+test('el pincel estrena una capa, el segundo trazo sigue en ella y se deshacen de uno en uno', async () => {
+  await editor();
+  await pulsar(t('editor.toolBrush'));
+  expect(enPantalla()).toContain(t('editor.brushHint'));
+  await arrastrar([40, 30], [200, 150], mesa());
+  await arrastrar([40, 200], [200, 200], mesa());
+  let [capa, ...mas] = await guardados();
+  expect(mas).toEqual([]);
+  expect(capa!.tipo).toBe('exposicion');
+  expect(capa!.mascara!.trazos!.map((x) => x.puntos)).toEqual([
+    [0.1, 0.1, 0.5, 0.5],
+    [0.1, 0.6667, 0.5, 0.6667],
+  ]);
+  await tecla('z', { ctrlKey: true });
+  [capa, ...mas] = await guardados();
+  expect(capa!.mascara!.trazos).toHaveLength(1);
+  // «Empezar otra capa»: el trazo siguiente ya no va a la de antes.
+  await pulsar(t('editor.brushNew'));
+  await arrastrar([40, 200], [200, 200], mesa());
+  expect(await guardados()).toHaveLength(2);
+});
+
+test('clonar: el primer toque dice de dónde, y el trazo copia de ahí', async () => {
+  await editor();
+  await pulsar(t('editor.clone'));
+  await arrastrar([200, 150], [200, 150], mesa());
+  expect(enPantalla()).toContain(t('editor.steps', { count: 0 }));
+  await arrastrar([40, 30], [80, 30], mesa());
+  const [paso] = await guardados();
+  expect(paso).toMatchObject({ tipo: 'clonar', params: { dx: 0.4, dy: 0.4 } });
+});
+
+test('una capa se añade, se edita con el teclado, se oculta y se elimina', async () => {
+  await editor();
+  await tecla('ArrowRight', {}, document.querySelector('[role="tab"]')!);
+  await pulsar(t('editor.addLayer'));
+  await pulsar(t('editor.curves'));
+  const nombre = { name: t('editor.curves') };
+  const antes = (await guardados())[0]!.puntos!;
+  const punto = document.querySelector<HTMLElement>(
+    `[aria-label^="${t('editor.curvePoint', { index: 2 })}"]`,
+  )!;
+  await tecla('ArrowUp', {}, punto);
+  await tecla('ArrowUp', {}, punto);
+  let [curva] = await guardados();
+  expect(curva!.puntos![3]).toBeCloseTo(antes[3]! + 0.02);
+  // Mover un punto es un solo cambio, por muchas flechas que haga falta.
+  await pulsar(t('editor.undo'));
+  expect((await guardados())[0]!.puntos).toEqual(antes);
+  await pulsar(t('editor.layerHide', nombre));
+  [curva] = await guardados();
+  expect(curva!.oculto).toBe(true);
+  await pulsar(t('editor.layerOptions', nombre));
+  await pulsar(t('editor.layerDelete'));
+  expect(enPantalla()).toContain(t('editor.noLayers'));
+});
+
+test('el texto se escribe nada más ponerlo, y sus teclas no son atajos', async () => {
+  await editor();
+  await tecla('t');
+  await arrastrar([200, 60], [200, 60], mesa());
+  const campo = document.querySelector<HTMLTextAreaElement>('aside textarea')!;
+  expect(document.activeElement).toBe(campo);
+  campo.value = 'Cumbre';
+  await act(() => void campo.dispatchEvent(new Event('input', { bubbles: true })));
+  await tecla('r', {}, campo);
+  const [paso, ...mas] = await guardados();
+  expect(mas).toEqual([]);
+  expect(paso).toMatchObject({ tipo: 'texto', texto: 'Cumbre', params: { x: 0.5, y: 0.2 } });
+});
+
+test('Escape suelta la herramienta y no toca la edición', async () => {
+  await editor();
+  await pulsar(t('editor.redEye'));
+  await arrastrar([100, 100], [100, 100], mesa());
+  const puesta = () => mando(t('editor.toolMove')).getAttribute('aria-pressed');
+  expect(puesta()).toBe('false');
+  await tecla('Escape');
+  expect(puesta()).toBe('true');
+  expect((await guardados()).map((p) => p.tipo)).toEqual(['ojosrojos']);
+});
+
 test('la foto cifrada que no se abre lo dice, apaga el panel y se reintenta', async () => {
-  abre = false;
+  lienzo.abre = false;
   let cerrado = 0;
   await montar(
     <ToastProvider>
@@ -393,6 +454,7 @@ test('la foto cifrada que no se abre lo dice, apaga el panel y se reintenta', as
         persona="u1"
         nombre="f1.jpg"
         original={new Blob(['x'])}
+        viva={SIN_GALERIA}
         alGuardar={async () => undefined}
         alCancelar={() => cerrado++}
       />
@@ -400,7 +462,7 @@ test('la foto cifrada que no se abre lo dice, apaga el panel y se reintenta', as
   );
   expect(enPantalla()).toContain(t('editor.loadFailed'));
   expect(document.querySelector('[inert]')).not.toBeNull();
-  abre = true;
+  lienzo.abre = true;
   await pulsar('Reintentar');
   expect(enPantalla()).not.toContain(t('editor.loadFailed'));
   // Con un cambio, cerrar pregunta; al decir que sí, cierra.

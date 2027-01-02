@@ -5,7 +5,6 @@ package notes
 
 import (
 	"cmp"
-	"regexp"
 	"slices"
 	"time"
 
@@ -14,6 +13,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/htmltext"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
@@ -109,7 +109,7 @@ func (p *Pantalla) usarPlantilla(r Reciente) {
 // `{{notebook}}`, en el título y en el cuerpo. Los nombres no se traducen: la misma plantilla
 // sirve en la web, que tiene los mismos casos (`testdata/plantilla_datos.json`). Mientras es
 // plantilla, son texto.
-var reDatoPlantilla = regexp.MustCompile(`\{\{\s*([a-z]+)\s*\}\}`)
+var reDatoPlantilla = expresion.Perezosa(`\{\{\s*([a-z]+)\s*\}\}`)
 
 // rellenarPlantilla cambia cada dato por su valor; uno que no se conoce se queda como está.
 // Con `cuerpo`, el valor va escapado.

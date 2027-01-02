@@ -17,6 +17,10 @@
 			fileRef = 99BCFFFD4C49393862661B4C;
 			isa = PBXBuildFile;
 		};
+		0C4B3796702FCC6CA94C7716 = {
+			fileRef = 39DD8A0CB33503AE9CA4B825;
+			isa = PBXBuildFile;
+		};
 		0D9A6E84817EC9DB9DE9F209 = {
 			fileRef = 0329DE900086071AF357FB72;
 			isa = PBXBuildFile;
@@ -37,9 +41,29 @@
 			fileRef = 99BCFFFD4C49393862661B4C;
 			isa = PBXBuildFile;
 		};
+		1A24BDF49EB8A8B2006A91B6 = {
+			fileRef = BBBD34C73DFAA5B36EC4C16C;
+			isa = PBXBuildFile;
+			settings = {
+				ATTRIBUTES = (
+					RemoveHeadersOnCopy,
+					CodeSignOnCopy,
+				);
+			};
+		};
 		1A9D2D4BD9ACA5E17ABBDCC3 = {
 			fileRef = 0C9C4195AE9C25B255FD18C5;
 			isa = PBXBuildFile;
+		};
+		1AECC2BABAF735192790DE54 = {
+			fileRef = DE44BA8126A12179BF31B1E2;
+			isa = PBXBuildFile;
+			settings = {
+				ATTRIBUTES = (
+					RemoveHeadersOnCopy,
+					CodeSignOnCopy,
+				);
+			};
 		};
 		2246F892302014F4C91E36BB = {
 			fileRef = C5C45E2AD7B62CDBAEEB36B2;
@@ -63,6 +87,10 @@
 		};
 		2D0F1246E3ED952E221E2644 = {
 			fileRef = C5C45E2AD7B62CDBAEEB36B2;
+			isa = PBXBuildFile;
+		};
+		2D69CB427F51ABAB436574EB = {
+			fileRef = 8CF5356CB0FF988012A5E65A;
 			isa = PBXBuildFile;
 		};
 		2EBB114E036F5F99A932ED4D = {
@@ -259,6 +287,10 @@
 			fileRef = 0C9C4195AE9C25B255FD18C5;
 			isa = PBXBuildFile;
 		};
+		72FDE0C87EF432852BD47D15 = {
+			fileRef = 28D300416683E4D241C0EAF6;
+			isa = PBXBuildFile;
+		};
 		74C08AA6CA2DDB589742EC6C = {
 			fileRef = 0C9C4195AE9C25B255FD18C5;
 			isa = PBXBuildFile;
@@ -303,6 +335,10 @@
 		};
 		8E5DF73CB4D77800284B6049 = {
 			fileRef = 1015BB1CE3A1E75A8B5270C6;
+			isa = PBXBuildFile;
+		};
+		8EE3ADCDF7E98CCA5B06E67D = {
+			fileRef = 33363A2F782AC752DA011D03;
 			isa = PBXBuildFile;
 		};
 		8F237C27AB6990B7D6A898CC = {
@@ -362,6 +398,26 @@
 		AE8A1A55F6E48913B604E47C = {
 			fileRef = B7AB8BF9FAF3106CA75C66E3;
 			isa = PBXBuildFile;
+		};
+		AEAE071C3D60407B9D078001 = {
+			fileRef = 0554D14727D930DA1F946A43;
+			isa = PBXBuildFile;
+			settings = {
+				ATTRIBUTES = (
+					RemoveHeadersOnCopy,
+					CodeSignOnCopy,
+				);
+			};
+		};
+		AEBEA251AABA070683AF2620 = {
+			fileRef = C5F346890E8660EE77B4194F;
+			isa = PBXBuildFile;
+			settings = {
+				ATTRIBUTES = (
+					RemoveHeadersOnCopy,
+					CodeSignOnCopy,
+				);
+			};
 		};
 		B1A4719F61E63904F98603A7 = {
 			fileRef = C5C45E2AD7B62CDBAEEB36B2;
@@ -466,6 +522,16 @@
 		DBB054198E9A1FF77939D579 = {
 			fileRef = C5C45E2AD7B62CDBAEEB36B2;
 			isa = PBXBuildFile;
+		};
+		DC2ADFD795F4070907610878 = {
+			fileRef = DE44BA8126A12179BF31B1E2;
+			isa = PBXBuildFile;
+			settings = {
+				ATTRIBUTES = (
+					RemoveHeadersOnCopy,
+					CodeSignOnCopy,
+				);
+			};
 		};
 		DC9004D31C76468C5B0DDCF5 = {
 			fileRef = B7AB8BF9FAF3106CA75C66E3;
@@ -589,6 +655,13 @@
 			remoteGlobalIDString = FF037D3BE6D0ECF32FC35752;
 			remoteInfo = "hub-widgets-conjunto";
 		};
+		9AA3D09E6D86BB8A4D29C808 = {
+			containerPortal = 7B6581EE30595C57D6133265;
+			isa = PBXContainerItemProxy;
+			proxyType = 1;
+			remoteGlobalIDString = 781BAF139D02B448B51AC782;
+			remoteInfo = "drive-widgets";
+		};
 		A4957E2DA4A641A1E033495C = {
 			containerPortal = 7B6581EE30595C57D6133265;
 			isa = PBXContainerItemProxy;
@@ -602,6 +675,31 @@
 			proxyType = 1;
 			remoteGlobalIDString = 6E68C3BDC31C78623E6BA080;
 			remoteInfo = "rooms-widgets";
+		};
+		DB841A544DC75D3966AE1710 = {
+			containerPortal = 7B6581EE30595C57D6133265;
+			isa = PBXContainerItemProxy;
+			proxyType = 1;
+			remoteGlobalIDString = 26FA2B47A8C639F4FA71C9B5;
+			remoteInfo = "drive-archivos";
+		};
+		F243A4FF85F66A93DAC661E1 = {
+			containerPortal = 7B6581EE30595C57D6133265;
+			isa = PBXContainerItemProxy;
+			proxyType = 1;
+			remoteGlobalIDString = 8FA4D4F6E1F27FD94CEAEA6A;
+			remoteInfo = "photos-widgets";
+		};
+		03BDC5E738827D3588B7B9C2 = {
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				AEBEA251AABA070683AF2620,
+			);
+			isa = PBXCopyFilesBuildPhase;
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
 		};
 		06A816FEC8CC7D616F514D70 = {
 			buildActionMask = 2147483647;
@@ -625,12 +723,34 @@
 			name = "Embed WidgetKit";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		157DE4D8E048C81E00155E7C = {
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+				DC2ADFD795F4070907610878,
+			);
+			isa = PBXCopyFilesBuildPhase;
+			name = "Embed WidgetKit Bridge";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		27A7F5F6FAAFC876534617FF = {
 			buildActionMask = 2147483647;
 			dstPath = "";
 			dstSubfolderSpec = 13;
 			files = (
 				D3823747018FC42FF99D5A5A,
+			);
+			isa = PBXCopyFilesBuildPhase;
+			name = "Embed WidgetKit";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4F3BC735845964DDF13B2B5F = {
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				AEAE071C3D60407B9D078001,
 			);
 			isa = PBXCopyFilesBuildPhase;
 			name = "Embed WidgetKit";
@@ -656,6 +776,28 @@
 			);
 			isa = PBXCopyFilesBuildPhase;
 			name = "Embed WidgetKit Bridge";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7ED4C0F4E3FFE8395AA023C8 = {
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+				1AECC2BABAF735192790DE54,
+			);
+			isa = PBXCopyFilesBuildPhase;
+			name = "Embed WidgetKit Bridge";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		85AE12FE28C7DCDDEB4413EA = {
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				1A24BDF49EB8A8B2006A91B6,
+			);
+			isa = PBXCopyFilesBuildPhase;
+			name = "Embed WidgetKit";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		C046F7AEC024AC287E09D14A = {
@@ -852,6 +994,12 @@
 			path = tienda.entitlements;
 			sourceTree = "<group>";
 		};
+		1CA7CA234171B3C3ED15D39D = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.entitlements;
+			path = ios.entitlements;
+			sourceTree = "<group>";
+		};
 		1CC6328102BCF8AFB68B220B = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.xml;
@@ -885,6 +1033,12 @@
 			path = locales/sv.lproj/Localizable.strings;
 			sourceTree = "<group>";
 		};
+		28D300416683E4D241C0EAF6 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.xml;
+			path = PrivacyInfo.xcprivacy;
+			sourceTree = "<group>";
+		};
 		2B92CA9D5509F6F983C22E71 = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.xml;
@@ -907,6 +1061,12 @@
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.xml;
 			path = "widgets-conjunto/Info.plist";
+			sourceTree = "<group>";
+		};
+		33363A2F782AC752DA011D03 = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder.iconcomposer.icon;
+			path = AppIcon.icon;
 			sourceTree = "<group>";
 		};
 		33828DAFCA36F745AC73AA09 = {
@@ -935,6 +1095,12 @@
 			path = ios.entitlements;
 			sourceTree = "<group>";
 		};
+		39DD8A0CB33503AE9CA4B825 = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder.iconcomposer.icon;
+			path = AppIcon.icon;
+			sourceTree = "<group>";
+		};
 		3BC364DC32D051EAB7B35DDA = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -959,6 +1125,12 @@
 			lastKnownFileType = text.plist.strings;
 			name = el;
 			path = locales/el.lproj/Localizable.strings;
+			sourceTree = "<group>";
+		};
+		3E205BB21FCADEED54CDD505 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.entitlements;
+			path = tienda.entitlements;
 			sourceTree = "<group>";
 		};
 		4582BF030622666F41AF0C74 = {
@@ -1126,6 +1298,13 @@
 			path = locales/nl.lproj/Localizable.strings;
 			sourceTree = "<group>";
 		};
+		64B018ED028FF6E0616849C7 = {
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			isa = PBXFileReference;
+			path = "Sytue Photos.app";
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
 		64F6B4AA4BED47A7FFC7D503 = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.entitlements;
@@ -1280,6 +1459,12 @@
 			lastKnownFileType = text.plist.xml;
 			name = da;
 			path = locales/da.lproj/Localizable.stringsdict;
+			sourceTree = "<group>";
+		};
+		8CF5356CB0FF988012A5E65A = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.xml;
+			path = PrivacyInfo.xcprivacy;
 			sourceTree = "<group>";
 		};
 		8E576E1B47D28E38CB7D7487 = {
@@ -1505,6 +1690,13 @@
 			path = widgets/ios.entitlements;
 			sourceTree = "<group>";
 		};
+		C06280201005586BC9D22862 = {
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			isa = PBXFileReference;
+			path = "Sytue Drive.app";
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
 		C0B81F3448E5CFB7DE90D4D2 = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.xml;
@@ -1557,6 +1749,12 @@
 			path = widgets/ios.entitlements;
 			sourceTree = "<group>";
 		};
+		CBA91E9FB64052BC52343259 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.entitlements;
+			path = ios.entitlements;
+			sourceTree = "<group>";
+		};
 		CD1F622C72746AED0AD7EEED = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.entitlements;
@@ -1573,6 +1771,12 @@
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.xml;
 			path = widgets/Info.plist;
+			sourceTree = "<group>";
+		};
+		CE7D3F642542BE4970DB6067 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.entitlements;
+			path = tienda.entitlements;
 			sourceTree = "<group>";
 		};
 		CEFC0B574BBBC1B5C73C83DD = {
@@ -1915,6 +2119,10 @@
 		};
 		70893ACC14263BB1D3B303A5 = {
 			children = (
+				33363A2F782AC752DA011D03,
+				CE7D3F642542BE4970DB6067,
+				8CF5356CB0FF988012A5E65A,
+				1CA7CA234171B3C3ED15D39D,
 				BC4B1494E3FA7B2CFF2943D2,
 				5E3349ABAA41FE41CA8D9D10,
 				9A7B27000655867FCCDFD9CA,
@@ -1929,6 +2137,10 @@
 		};
 		790426A285C8F1977CE440A1 = {
 			children = (
+				39DD8A0CB33503AE9CA4B825,
+				3E205BB21FCADEED54CDD505,
+				28D300416683E4D241C0EAF6,
+				CBA91E9FB64052BC52343259,
 				E294FFF67C35AFF0A537E07B,
 				CD1F622C72746AED0AD7EEED,
 				C297B013F7F196276A9F77BE,
@@ -1952,6 +2164,7 @@
 				AF37333825D9088295EB9C8B,
 				C5F346890E8660EE77B4194F,
 				0554D14727D930DA1F946A43,
+				C06280201005586BC9D22862,
 				02F6BE639529171C5FF425D2,
 				D7014C2B343D9ED08C32753E,
 				5FDDB7DD09389BDEA9465EC5,
@@ -1962,6 +2175,7 @@
 				4582BF030622666F41AF0C74,
 				E1D57173773E995188BA0B62,
 				BBBD34C73DFAA5B36EC4C16C,
+				64B018ED028FF6E0616849C7,
 				6C4DDEBC0D806ADAC4DF0EEA,
 				0367CE6A6274292999DC6798,
 			);
@@ -2208,6 +2422,48 @@
 			productName = "Sytue-notes-Widgets";
 			productReference = 4582BF030622666F41AF0C74;
 			productType = "com.apple.product-type.app-extension";
+		};
+		5A8247F5E48398E776A04CC0 = {
+			buildConfigurationList = 33EA5B8BC5163FB6588DF42E;
+			buildPhases = (
+				A63C59ABC7E970A5C6A7DBAF,
+				67C3B55D8E64379A0C877BCD,
+				03BDC5E738827D3588B7B9C2,
+				4F3BC735845964DDF13B2B5F,
+				157DE4D8E048C81E00155E7C,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				36FF1361793A4861B44AE0E5,
+				CFB25F1F63644F47F6767DFE,
+				40F5EB1BF98426102D2BD753,
+			);
+			isa = PBXNativeTarget;
+			name = drive;
+			productName = drive;
+			productReference = C06280201005586BC9D22862;
+			productType = "com.apple.product-type.application";
+		};
+		64763D4B386E6390ACF67E42 = {
+			buildConfigurationList = 00B96F77A909C4C449A798B3;
+			buildPhases = (
+				2DA03321C0069AC81F0508E3,
+				DFAADB5182BCFE92C9958C99,
+				85AE12FE28C7DCDDEB4413EA,
+				7ED4C0F4E3FFE8395AA023C8,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				50A0DA786A0B13A55FFD978C,
+				40F5EB1BF98426102D2BD753,
+			);
+			isa = PBXNativeTarget;
+			name = photos;
+			productName = photos;
+			productReference = 64B018ED028FF6E0616849C7;
+			productType = "com.apple.product-type.application";
 		};
 		6C3C618A2C4F872614A934C1 = {
 			buildConfigurationList = 61D47CF10DE4EEFADA99F5C4;
@@ -2537,6 +2793,7 @@
 				BF01097A37B388FFFAD8C7BB,
 				26FA2B47A8C639F4FA71C9B5,
 				781BAF139D02B448B51AC782,
+				5A8247F5E48398E776A04CC0,
 				CBCC48BD7DE7AAD51536A6B4,
 				ED2A2375524E3E93BD249B5A,
 				FF037D3BE6D0ECF32FC35752,
@@ -2547,6 +2804,7 @@
 				5023BB233ACF9D561845E566,
 				B1CADAC5096E32508486437D,
 				8FA4D4F6E1F27FD94CEAEA6A,
+				64763D4B386E6390ACF67E42,
 				6E68C3BDC31C78623E6BA080,
 				B24755742182C86AB7824962,
 			);
@@ -2569,6 +2827,15 @@
 				FF7CFC50AF892F4AAD8B7DFD,
 				283EE4E179507D8731AE711D,
 				2D0F1246E3ED952E221E2644,
+			);
+			isa = PBXResourcesBuildPhase;
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		2DA03321C0069AC81F0508E3 = {
+			buildActionMask = 2147483647;
+			files = (
+				0C4B3796702FCC6CA94C7716,
+				72FDE0C87EF432852BD47D15,
 			);
 			isa = PBXResourcesBuildPhase;
 			runOnlyForDeploymentPostprocessing = 0;
@@ -2671,6 +2938,15 @@
 				38B70E39B8511A2FCAAEDE7D,
 				346793275850D66A032CCA74,
 				B9DBCFD31B5EA5CAAAC50D5F,
+			);
+			isa = PBXResourcesBuildPhase;
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A63C59ABC7E970A5C6A7DBAF = {
+			buildActionMask = 2147483647;
+			files = (
+				8EE3ADCDF7E98CCA5B06E67D,
+				2D69CB427F51ABAB436574EB,
 			);
 			isa = PBXResourcesBuildPhase;
 			runOnlyForDeploymentPostprocessing = 0;
@@ -2804,6 +3080,27 @@
 			shellPath = /bin/bash;
 			shellScript = "# La fase de apps/fyne/scripts/empaquetar.sh: el Go de la app (SYTUE_APP) y su Info.plist.\n# Xcode arranca las fases con un PATH mínimo: Go y la CLI de Fyne donde los deja\n# ci_scripts/ci_post_clone.sh en Xcode Cloud, o donde estén en un Mac de desarrollo.\nexport PATH=\"$HOME/.sytue-toolchain/go/bin:/usr/local/go/bin:$HOME/go/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nexport GOPRIVATE='github.com/thinkddr/*'\nexec bash \"$SRCROOT/../scripts/empaquetar.sh\" xcode\n";
 		};
+		67C3B55D8E64379A0C877BCD = {
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
+			);
+			isa = PBXShellScriptBuildPhase;
+			name = "Compilar el Go";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "# La fase de apps/fyne/scripts/empaquetar.sh: el Go de la app (SYTUE_APP) y su Info.plist.\n# Xcode arranca las fases con un PATH mínimo: Go y la CLI de Fyne donde los deja\n# ci_scripts/ci_post_clone.sh en Xcode Cloud, o donde estén en un Mac de desarrollo.\nexport PATH=\"$HOME/.sytue-toolchain/go/bin:/usr/local/go/bin:$HOME/go/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nexport GOPRIVATE='github.com/thinkddr/*'\nexec bash \"$SRCROOT/../scripts/empaquetar.sh\" xcode\n";
+		};
 		9A4CFC7FF89AB8810CBB9998 = {
 			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
@@ -2868,6 +3165,27 @@
 			shellScript = "# La fase de apps/fyne/scripts/empaquetar.sh: el Go de la app (SYTUE_APP) y su Info.plist.\n# Xcode arranca las fases con un PATH mínimo: Go y la CLI de Fyne donde los deja\n# ci_scripts/ci_post_clone.sh en Xcode Cloud, o donde estén en un Mac de desarrollo.\nexport PATH=\"$HOME/.sytue-toolchain/go/bin:/usr/local/go/bin:$HOME/go/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nexport GOPRIVATE='github.com/thinkddr/*'\nexec bash \"$SRCROOT/../scripts/empaquetar.sh\" xcode\n";
 		};
 		C101F9321C449A7BBBE69B46 = {
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
+			);
+			isa = PBXShellScriptBuildPhase;
+			name = "Compilar el Go";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "# La fase de apps/fyne/scripts/empaquetar.sh: el Go de la app (SYTUE_APP) y su Info.plist.\n# Xcode arranca las fases con un PATH mínimo: Go y la CLI de Fyne donde los deja\n# ci_scripts/ci_post_clone.sh en Xcode Cloud, o donde estén en un Mac de desarrollo.\nexport PATH=\"$HOME/.sytue-toolchain/go/bin:/usr/local/go/bin:$HOME/go/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nexport GOPRIVATE='github.com/thinkddr/*'\nexec bash \"$SRCROOT/../scripts/empaquetar.sh\" xcode\n";
+		};
+		DFAADB5182BCFE92C9958C99 = {
 			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
 			files = (
@@ -3067,6 +3385,11 @@
 			target = 70ED7EBB1E2FB088EF662800;
 			targetProxy = 7F0A488AC5A8279CEC27D63F;
 		};
+		36FF1361793A4861B44AE0E5 = {
+			isa = PBXTargetDependency;
+			target = 26FA2B47A8C639F4FA71C9B5;
+			targetProxy = DB841A544DC75D3966AE1710;
+		};
 		3D656D4BCB89C37E10955CD4 = {
 			isa = PBXTargetDependency;
 			target = 6E68C3BDC31C78623E6BA080;
@@ -3077,6 +3400,11 @@
 			target = 194FABC42E3073C4235CAF12;
 			targetProxy = 49DF22A260B92D722F98ED47;
 		};
+		50A0DA786A0B13A55FFD978C = {
+			isa = PBXTargetDependency;
+			target = 8FA4D4F6E1F27FD94CEAEA6A;
+			targetProxy = F243A4FF85F66A93DAC661E1;
+		};
 		91C0637B5DB213D615115641 = {
 			isa = PBXTargetDependency;
 			target = FF037D3BE6D0ECF32FC35752;
@@ -3086,6 +3414,11 @@
 			isa = PBXTargetDependency;
 			target = 5023BB233ACF9D561845E566;
 			targetProxy = 3A848BE91BF9F14971517367;
+		};
+		CFB25F1F63644F47F6767DFE = {
+			isa = PBXTargetDependency;
+			target = 781BAF139D02B448B51AC782;
+			targetProxy = 9AA3D09E6D86BB8A4D29C808;
 		};
 		B7AB8BF9FAF3106CA75C66E3 = {
 			children = (
@@ -3152,6 +3485,19 @@
 			isa = PBXVariantGroup;
 			name = Localizable.stringsdict;
 			sourceTree = "<group>";
+		};
+		02F154C2513F88DDCA5510FF = {
+			buildSettings = {
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = photos/ios.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = photos/tienda.entitlements;
+				EXECUTABLE_NAME = "sytue-photos";
+				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.photos;
+				PRODUCT_NAME = "Sytue Photos";
+				SYTUE_APP = photos;
+			};
+			isa = XCBuildConfiguration;
+			name = Debug;
 		};
 		09CC2915C2E51AA2A9D1BF1E = {
 			buildSettings = {
@@ -3490,6 +3836,19 @@
 			isa = XCBuildConfiguration;
 			name = Debug;
 		};
+		6D7E48CF0ADA64E9528B7B77 = {
+			buildSettings = {
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = drive/ios.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = drive/tienda.entitlements;
+				EXECUTABLE_NAME = "sytue-drive";
+				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.drive;
+				PRODUCT_NAME = "Sytue Drive";
+				SYTUE_APP = drive;
+			};
+			isa = XCBuildConfiguration;
+			name = Release;
+		};
 		72B897394A861677CED0DC97 = {
 			buildSettings = {
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
@@ -3680,8 +4039,21 @@
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.one.widgets;
 				PRODUCT_NAME = "Sytue-hub-Widgets-Conjunto";
 				SKIP_INSTALL = YES;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) SYTUE_WIDGET_CONJUNTO SYTUE_WIDGET_SECCION_DOCS SYTUE_WIDGET_SECCION_DOCS_ACCION SYTUE_WIDGET_SECCION_SHEETS SYTUE_WIDGET_SECCION_SHEETS_ACCION SYTUE_WIDGET_SECCION_SLIDES SYTUE_WIDGET_SECCION_SLIDES_ACCION SYTUE_WIDGET_SECCION_PDF SYTUE_WIDGET_SECCION_DRIVE SYTUE_WIDGET_SECCION_PHOTOS SYTUE_WIDGET_SECCION_PHOTOS_ACCION SYTUE_WIDGET_SECCION_CAST SYTUE_WIDGET_SECCION_BASES SYTUE_WIDGET_SECCION_ERP";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) SYTUE_WIDGET_CONJUNTO SYTUE_WIDGET_SECCION_DOCS SYTUE_WIDGET_SECCION_DOCS_ACCION SYTUE_WIDGET_SECCION_SHEETS SYTUE_WIDGET_SECCION_SHEETS_ACCION SYTUE_WIDGET_SECCION_SLIDES SYTUE_WIDGET_SECCION_SLIDES_ACCION SYTUE_WIDGET_SECCION_PDF SYTUE_WIDGET_SECCION_CAST SYTUE_WIDGET_SECCION_BASES SYTUE_WIDGET_SECCION_ERP";
 				SWIFT_VERSION = 5.0;
+			};
+			isa = XCBuildConfiguration;
+			name = Debug;
+		};
+		B61CD205A9A5CBD7C64BC609 = {
+			buildSettings = {
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = drive/ios.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = drive/tienda.entitlements;
+				EXECUTABLE_NAME = "sytue-drive";
+				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.drive;
+				PRODUCT_NAME = "Sytue Drive";
+				SYTUE_APP = drive;
 			};
 			isa = XCBuildConfiguration;
 			name = Debug;
@@ -3819,7 +4191,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.one.widgets;
 				PRODUCT_NAME = "Sytue-hub-Widgets-Conjunto";
 				SKIP_INSTALL = YES;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) SYTUE_WIDGET_CONJUNTO SYTUE_WIDGET_SECCION_DOCS SYTUE_WIDGET_SECCION_DOCS_ACCION SYTUE_WIDGET_SECCION_SHEETS SYTUE_WIDGET_SECCION_SHEETS_ACCION SYTUE_WIDGET_SECCION_SLIDES SYTUE_WIDGET_SECCION_SLIDES_ACCION SYTUE_WIDGET_SECCION_PDF SYTUE_WIDGET_SECCION_DRIVE SYTUE_WIDGET_SECCION_PHOTOS SYTUE_WIDGET_SECCION_PHOTOS_ACCION SYTUE_WIDGET_SECCION_CAST SYTUE_WIDGET_SECCION_BASES SYTUE_WIDGET_SECCION_ERP";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) SYTUE_WIDGET_CONJUNTO SYTUE_WIDGET_SECCION_DOCS SYTUE_WIDGET_SECCION_DOCS_ACCION SYTUE_WIDGET_SECCION_SHEETS SYTUE_WIDGET_SECCION_SHEETS_ACCION SYTUE_WIDGET_SECCION_SLIDES SYTUE_WIDGET_SECCION_SLIDES_ACCION SYTUE_WIDGET_SECCION_PDF SYTUE_WIDGET_SECCION_CAST SYTUE_WIDGET_SECCION_BASES SYTUE_WIDGET_SECCION_ERP";
 				SWIFT_VERSION = 5.0;
 			};
 			isa = XCBuildConfiguration;
@@ -3972,6 +4344,19 @@
 			isa = XCBuildConfiguration;
 			name = Debug;
 		};
+		F0463B3049A44D176DEC246B = {
+			buildSettings = {
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = photos/ios.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = photos/tienda.entitlements;
+				EXECUTABLE_NAME = "sytue-photos";
+				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.photos;
+				PRODUCT_NAME = "Sytue Photos";
+				SYTUE_APP = photos;
+			};
+			isa = XCBuildConfiguration;
+			name = Release;
+		};
 		F28A4AF3BE23EA2A0F72CF0E = {
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
@@ -4090,6 +4475,15 @@
 			isa = XCBuildConfiguration;
 			name = Release;
 		};
+		00B96F77A909C4C449A798B3 = {
+			buildConfigurations = (
+				02F154C2513F88DDCA5510FF,
+				F0463B3049A44D176DEC246B,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+			isa = XCConfigurationList;
+		};
 		00E614CB8FC399E7FF3259BC = {
 			buildConfigurations = (
 				3C50FFD862FED9EDA317BDAD,
@@ -4139,6 +4533,15 @@
 			buildConfigurations = (
 				DD017198F0144E16F203E0F3,
 				CE864967AF266ED901A6C134,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+			isa = XCConfigurationList;
+		};
+		33EA5B8BC5163FB6588DF42E = {
+			buildConfigurations = (
+				B61CD205A9A5CBD7C64BC609,
+				6D7E48CF0ADA64E9528B7B77,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

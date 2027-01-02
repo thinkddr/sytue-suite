@@ -67,6 +67,7 @@ const t = useT(locale);
 // dentro, el bundle del navegador se llevaría los cinco catálogos completos
 // (~118 kB, páginas legales incluidas) solo para pintar una topbar.
 const headerLabels = {
+  office: t('nav.office'),
   products: t('nav.products'),
   sovereignty: t('nav.sovereignty'),
   standards: t('nav.standards'),
@@ -187,6 +188,6 @@ const robots = noindex ? 'noindex, nofollow' : 'index, follow, max-image-preview
     <main id="content">
       <slot />
     </main>
-    <SiteFooter locale={locale} />
+    <SiteFooter locale={locale} path={path} alternates={alternates} />
   </body>
 </html>

@@ -307,7 +307,7 @@ func TestLasAprobacionesSePintan(t *testing.T) {
 		Modulos:          []api.ERPModuloRotulado{{Clave: "facturacion", Rotulo: "Facturación"}, {Clave: "compras", Rotulo: "Compras"}},
 	})
 	p.Repintar()
-	guardarPNG(t, w.Canvas().Capture(), "erp-aprobaciones.png")
+	capturarPNG(t, w, "erp-aprobaciones.png")
 	if !contiene(textosDe(w.Content()), p.t("approvals.subtitle")[:20]) {
 		t.Error("no se pinta la cabecera de Aprobaciones")
 	}
@@ -319,8 +319,32 @@ func TestLasAprobacionesSePintan(t *testing.T) {
 	}
 	p.ficha.FaltaAprobacion = true
 	p.Repintar()
-	guardarPNG(t, w.Canvas().Capture(), "erp-ficha-pedir-aprobacion.png")
+	capturarPNG(t, w, "erp-ficha-pedir-aprobacion.png")
 	if botonDe(w.Content(), p.t("form.requestApproval")) == nil {
 		t.Error("la ficha no ofrece «Pedir aprobación»")
+	}
+}
+
+// TestRechazarSeTitulaRechazar: el diálogo dice qué se va a hacer, y la pregunta por el
+// motivo es la etiqueta de su campo; antes la pregunta salía dos veces y el «qué», ninguna.
+//
+// VISTO EN ROJO: sin título propio, el diálogo repite la pregunta.
+func TestRechazarSeTitulaRechazar(t *testing.T) {
+	var cuerpos []string
+	p, _ := pantallaConServicio(t, servicioAprobaciones(&cuerpos))
+	p.lienzo = test.NewCanvas()
+	p.resolverAprobacion(api.ERPAprobacion{ID: "ap2"}, false)
+	d := p.lienzo.Overlays().Top()
+	if d == nil {
+		t.Fatal("rechazar no pregunta el motivo")
+	}
+	dice := strings.Join(textosDe(d), " ") // el título va palabra a palabra
+	for _, clave := range []string{"approvals.rejectTitle", "approvals.rejectReason"} {
+		if n := strings.Count(dice, ui.SinDosPuntos(p.t(clave))); n != 1 {
+			t.Errorf("%s sale %d veces en %q", clave, n, dice)
+		}
+	}
+	if len(cuerpos) != 0 {
+		t.Errorf("se rechazó sin motivo: %q", cuerpos)
 	}
 }

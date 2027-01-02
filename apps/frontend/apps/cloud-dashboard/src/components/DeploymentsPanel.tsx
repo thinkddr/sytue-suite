@@ -214,6 +214,7 @@ function DeploymentRow({
             —también las ya reemplazadas, que son justo a las que se vuelve—. */}
         {verbo ? (
           <Dropdown
+            cierraAlElegir
             label={t('deployments.menu')}
             trigger={(p) => (
               <Button

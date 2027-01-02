@@ -138,6 +138,7 @@ test('a Rooms author cannot be relabelled independently of the encrypted Matrix 
     bootstrap,
     room: async () => '!one:matrix.sytue.eu',
     client: {
+      getRoom: () => null,
       fetchRoomEvent: async () => ({
         type: 'm.room.encrypted',
         room_id: '!one:matrix.sytue.eu',
@@ -157,4 +158,88 @@ test('a Rooms author cannot be relabelled independently of the encrypted Matrix 
     ),
   ).rejects.toThrow('matrix_reference');
   expect(decrypted).toBe(false);
+});
+
+/** Un dispositivo con lo justo para leer: cuenta lo que pide al servidor. */
+function lector() {
+  const room = '!one:matrix.sytue.eu';
+  const wire = (id: string) => ({
+    type: 'm.room.encrypted',
+    room_id: room,
+    event_id: id,
+    sender: bootstrap.matrix_user_id,
+    content: { algorithm: 'm.megolm.v1.aes-sha2', ciphertext: 'cifrado ' + id },
+  });
+  const veces = { confianza: 0, pedidos: [] as string[], abiertos: [] as string[] };
+  const linea = new Map<string, { event: object }>();
+  const instance = Object.assign(Object.create(RoomsMatrix.prototype), {
+    bootstrap,
+    trusted: async () => {
+      veces.confianza++;
+      await Promise.resolve();
+      return true;
+    },
+    joinEncryptedRoom: async () => {},
+    authorizeRoomEvent: async () => {},
+    crypto: {
+      isEncryptionEnabledInRoom: async () => true,
+      getEncryptionInfoForEvent: async () => ({ shieldColour: 0, shieldReason: null }),
+      getUserVerificationStatus: async () => ({
+        needsUserApproval: false,
+        isCrossSigningVerified: () => true,
+      }),
+    },
+    client: {
+      getRoom: () => ({
+        findEventById: (id: string) => linea.get(id),
+        currentState: {
+          getStateEvents: () => ({ getContent: () => ({ algorithm: 'm.megolm.v1.aes-sha2' }) }),
+        },
+      }),
+      fetchRoomEvent: async (_room: string, id: string) => {
+        veces.pedidos.push(id);
+        return wire(id);
+      },
+      decryptEventIfNeeded: async (event: {
+        getId: () => string;
+        getWireContent: () => { ciphertext: string };
+      }) => {
+        veces.abiertos.push(event.getId());
+        const body = event.getWireContent().ciphertext.replace('cifrado', 'claro');
+        Object.assign(event, { getType: () => 'm.room.message', getContent: () => ({ body }) });
+      },
+    },
+  }) as RoomsMatrix;
+  const leer = (id: string, autor = bootstrap.actor) =>
+    instance.read('channel-one', { room_id: room, event_id: id }, autor);
+  return { veces, linea, wire, leer };
+}
+
+test('una página comprueba el dispositivo una vez, y volver a leerla no la descarga otra vez', async () => {
+  const f = lector();
+  const ids = Array.from({ length: 50 }, (_, i) => '$m' + String(i));
+  const cuerpos = ids.map((id) => 'claro ' + id);
+  expect((await Promise.all(ids.map((id) => f.leer(id)))).map((m) => m.body)).toEqual(cuerpos);
+  expect(f.veces.confianza).toBe(1);
+  expect(f.veces.pedidos).toEqual(ids);
+  expect((await Promise.all(ids.map((id) => f.leer(id)))).map((m) => m.body)).toEqual(cuerpos);
+  // La segunda página vuelve a mirar el dispositivo y a abrir cada mensaje; lo que no
+  // repite es el viaje.
+  expect(f.veces.confianza).toBe(2);
+  expect(f.veces.pedidos).toHaveLength(50);
+  expect(f.veces.abiertos).toHaveLength(100);
+});
+
+test('lo ya recibido no se pide, y ni así se salta una comprobación', async () => {
+  const f = lector();
+  f.linea.set('$nuevo', { event: f.wire('$nuevo') });
+  expect((await f.leer('$nuevo')).body).toBe('claro $nuevo');
+  expect(f.veces.pedidos).toEqual([]);
+  // Guardado o no, un autor que no es quien lo cifró no se enseña.
+  await expect(f.leer('$nuevo', 'otra-persona')).rejects.toThrow('matrix_reference');
+  expect(f.veces.abiertos).toEqual(['$nuevo']);
+  // Borrado en el servidor: aquí ya no tiene cifrado, y decide lo que él conteste.
+  f.linea.set('$borrado', { event: { ...f.wire('$borrado'), content: {} } });
+  await f.leer('$borrado');
+  expect(f.veces.pedidos).toEqual(['$borrado']);
 });

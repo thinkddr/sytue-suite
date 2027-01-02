@@ -43,8 +43,7 @@ import (
 // producción (medido: el cuarto botón de 28 × 28 de la cabecera, con su borde al 22 % de
 // blanco), y la paridad lo copia; en oscuro sí se ve.
 //
-// ponytail: sin la Notification nativa del navegador ni su «Activar avisos». En nativo
-// los avisos del sistema los lleva el agente de las funciones del sistema operativo.
+// Los del sistema, que suenan con la app cerrada, están en avisossistema.go.
 const (
 	// IntervaloRecordatorios es `BASE_INTERVAL` y TopeRecordatorios `MAX_INTERVAL`.
 	IntervaloRecordatorios = time.Minute
@@ -211,7 +210,10 @@ func (a *App) descartar(r api.Reminder) {
 	a.P.Recordatorios = resto
 	a.pintarPanelRecordatorios()
 	a.pintar()
-	a.escribir(func(ctx context.Context) error { return a.Cal.DismissReminder(ctx, r.ID) }, func(err error) {
+	a.escribir(func(ctx context.Context) error {
+		retirarAviso(r) //nolint:contextcheck // quitar el aviso del sistema no depende de la petición, y tiene su propio plazo
+		return a.Cal.DismissReminder(ctx, r.ID)
+	}, func(err error) {
 		if err != nil {
 			a.avisar(ui.AvisoPeligro, "toast.reminderDismissFailed")
 		}
@@ -251,6 +253,7 @@ func (a *App) posponer(r api.Reminder, minutos int) {
 	a.pintar()
 	var vuelve time.Time
 	a.escribir(func(ctx context.Context) error {
+		retirarAviso(r) //nolint:contextcheck // quitar el aviso del sistema no depende de la petición, y tiene su propio plazo
 		var err error
 		vuelve, err = a.Cal.SnoozeReminder(ctx, r.ID, minutos)
 		return err
@@ -275,9 +278,9 @@ func (a *App) posponer(r api.Reminder, minutos int) {
 // abrirRecordatorios despliega el panel colgando de la campana, pegado a su borde
 // derecho y acotado a la ventana.
 func (a *App) abrirRecordatorios(campana fyne.CanvasObject) {
-	// En el mes del teléfono no hay campana: es la rama del cajón, que se despliega en el
-	// sitio sin cerrarlo.
-	if a.P.compacta() {
+	// En el teléfono no hay campana en la cabecera: es la rama del cajón, que se despliega
+	// en el sitio sin cerrarlo (en todas las vistas, también en los varios días).
+	if a.P.enMovil() {
 		a.P.recEnCajon = !a.P.recEnCajon
 		a.pintar()
 		return
@@ -294,13 +297,14 @@ func (a *App) abrirRecordatorios(campana fyne.CanvasObject) {
 	a.recContenido = container.NewStack()
 	a.recPanel = &ui.Emergente{} // para que el primer pintado ya rellene el contenido
 	a.pintarPanelRecordatorios()
+	var sitio ui.SitioAncla
 	e := ui.MostrarEmergenteEn(lienzo, container.New(&anchoFijo{Ancho: AnchoPanelRecordatorios - 2*tema.Borde}, a.recContenido),
 		0, func(ventana, tam fyne.Size) (fyne.Position, fyne.Size) {
 			tam.Width = min(tam.Width, ventana.Width-2*MargenVistaRapida) // `max-w-[calc(100vw-16px)]`
-			pos := fyne.CurrentApp().Driver().AbsolutePositionForObject(campana)
-			x := pos.X + campana.Size().Width - tam.Width // `right-0`
+			pos, mide := sitio.De(campana)
+			x := pos.X + mide.Width - tam.Width // `right-0`
 			x = max(MargenVistaRapida, min(x, ventana.Width-MargenVistaRapida-tam.Width))
-			return fyne.NewPos(x, pos.Y+campana.Size().Height+espacio2), tam
+			return fyne.NewPos(x, pos.Y+mide.Height+espacio2), tam
 		})
 	e.AlRecogerse = func() {
 		if a.recPanel == e {

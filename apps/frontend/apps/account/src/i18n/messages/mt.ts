@@ -336,7 +336,7 @@ export const mt: AppCatalog<typeof en> = {
   'activity.kind.signin_locked': 'Id-dħul ġie mblukkat wara tentattivi falluti',
   'activity.kind.password_changed': 'Il-password inbidlet',
   'activity.kind.mfa_enabled': "Il-verifika f'żewġ passi ġiet attivata",
-  'activity.kind.mfa_disabled': "Il-verifika f'żewġ passi ġiet diżattivata",
+  'activity.kind.mfa_disabled': 'L-app tal-awtentikazzjoni tneħħiet',
   'activity.kind.recovery_codes': "Kodiċi ta' rkupru ġodda",
   'activity.kind.passkey_added': 'Passkey miżjuda',
   'activity.kind.passkey_removed': 'Passkey imneħħija',

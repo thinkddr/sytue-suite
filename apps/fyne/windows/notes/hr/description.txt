@@ -1,0 +1,24 @@
+Bilježnice, dnevnik, zadaci i crtanje olovkom — šifrirano i bez interneta.
+
+• Ugniježđene bilježnice, dnevnik, objedinjeni zadaci i slobodni, stupčasti ili popisni prikaz.
+• Blokovni uređivač, crtanje olovkom i poveznice na Drive, Docus, Calendar, Rooms i druge bilješke.
+• Sveobuhvatno šifriranje: vaš ključ nikad ne napušta vaš uređaj.
+• Bilježenje bez interneta i potpuna kontrola nad time što ulazi u pretraživanje paketa.
+• Ugniježđene bilježnice s ikonom, bojom, favoritima i arhivom; četiri prikaza: slobodno platno, stupci, popis i ploča s oznakama.
+• Dnevnik s prikazima dana, tjedna i mjeseca, „Na današnji dan” iz prošlih godina, ugrađenim rasporedom Calendara i sintaksom brzog bilježenja.
+• Objedinjeni prikaz Zadataka iz svih bilježnica (na čekanju, dovršeni, otkazani, odgoda, prijenos s podzadacima) i ponavljajući podsjetnici koji rade i dok je aplikacija zatvorena.
+• Bogati blokovni uređivač s izbornicima „/” i „+”: istaknuti okviri, sklopivi odjeljci, statusi, odluke, datumi, stupci, kod s isticanjem sintakse, slike i datoteke.
+• Prostoručno crtanje u svakoj bilješci s Apple Pencilom, S Penom i drugim olovkama (pritisak, gumica i dvostruki dodir), spremljeno kao PNG s uredljivim potezima.
+• Dvanaest vrsta bilješki: tekst, zadaci, poveznice, boja, slika i žive reference na Drive, Docus, Calendar, Rooms i druge bilješke.
+• Wiki poveznice među bilješkama „[[”, spominjanja „@”, povratne poveznice, ugrađeni Markdown, brzi izračun „=”, birač emotikona („:”) i ručice za premještanje ili pretvaranje blokova.
+• Tablice sa sortiranjem, zaglavljima, zbrojevima, spajanjem ćelija i kopiranjem/lijepljenjem CSV-a, plus potvrdni okviri bez otvaranja uređivača.
+• Usredotočeno pisanje: širina čitanja, način usredotočenosti, cilj broja riječi, sadržaj, vrijeme čitanja, pretraživanje i zamjena u bilješci ili bilježnici te vlastiti predlošci.
+• Alati za bilješke: spajanje bilješki, podjela po naslovima, pretvorba okvira u zadatke, usporedba verzija, zaštita bilješki i kopiranje kao Markdown.
+• Vidljivost po bilježnici: privatna, osobna, organizacijska ili javna poveznica.
+• Sveobuhvatno šifriranje osjetljivih bilježnica otključano putem Sytue ID-a, plus zaključavanje pri neaktivnosti: Sytue ih ne može čitati.
+• Vi odlučujete koje bilježnice ulaze u pretraživanje paketa, s filtrima i nedavnim pretraživanjima.
+• Izvezite cijelu bilježnicu ili pojedinu bilješku u HTML, PDF, Markdown i druge formate; uvezite sigurnosne kopije.
+• Podijelite bilješku u kanal Roomsa, ispustite ili zalijepite za izradu bilješki te premještajte ili duplicirajte bilježnice.
+• Potpuni red za bilježenje bez interneta i čitanje otvorenih bilježnica.
+
+Šifrirano u prijenosu (TLS 1.3). Infrastruktura Sytuea nalazi se u EU-u. Lokacija vanjskih usluga ovisi o njihovu pružatelju.

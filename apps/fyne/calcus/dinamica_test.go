@@ -43,12 +43,12 @@ func TestLaDinamicaSeEscribeComoEnLaWeb(t *testing.T) {
 		html string
 		fmt  string
 	}{
-		{Celda{3, 0}, "<b>Zona</b>", ""},
-		{Celda{3, 1}, "Norte", ""},
-		{Celda{4, 1}, "125", "currency"},
-		{Celda{5, 1}, "0.7142857142857143", "percent"}, // 125 / 175, con los decimales de FormatNumber
-		{Celda{3, 3}, "<b>sheet.total.grand</b>", ""},
-		{Celda{4, 3}, "<b>175</b>", "currency"},
+		{Celda{C: 3, F: 0}, "<b>Zona</b>", ""},
+		{Celda{C: 3, F: 1}, "Norte", ""},
+		{Celda{C: 4, F: 1}, "125", "currency"},
+		{Celda{C: 5, F: 1}, "0.7142857142857143", "percent"}, // 125 / 175, con los decimales de FormatNumber
+		{Celda{C: 3, F: 3}, "<b>sheet.total.grand</b>", ""},
+		{Celda{C: 4, F: 3}, "<b>175</b>", "currency"},
 	} {
 		// El porcentaje sale con las 15 cifras de FormatNumber.
 		if got := l.HTML(c.ref.C, c.ref.F); got != c.html && (c.fmt != "percent" || got != "0.714285714285714") {
@@ -143,10 +143,10 @@ func TestElDialogoDeLaDinamicaCrea(t *testing.T) {
 			t.Fatal("con campos puestos, «Crear» sigue apagado")
 		}
 		if tam.Width == 1280 {
-			guarda(t, w.Canvas().Capture())
+			guardaLienzo(t, w.Canvas())
 		} else if d := os.Getenv("SYTUE_CAPTURA"); d != "" {
 			t.Setenv("SYTUE_CAPTURA", strings.TrimSuffix(d, ".png")+"-360.png")
-			guarda(t, w.Canvas().Capture())
+			guardaLienzo(t, w.Canvas())
 		}
 		crear.Tapped(nil)
 		if len(lz.Libro.Dinamicas()) != 1 || lz.Libro.HTML(4, 1) != "125" {

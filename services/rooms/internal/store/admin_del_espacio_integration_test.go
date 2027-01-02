@@ -22,6 +22,7 @@ import (
 // webhook saliente sin canal y recibía los mensajes de todos los canales de la
 // organización, privados y directos incluidos.
 func TestCrearUnEquipoNoDaElEspacio(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, testCipher(t))
 	acme := tenantCtx("acme")
@@ -84,6 +85,7 @@ func TestCrearUnEquipoNoDaElEspacio(t *testing.T) {
 // Un saliente sin canal escucha los canales PÚBLICOS: un privado o un mensaje directo
 // no salen de la organización porque alguien haya dado de alta un webhook «general».
 func TestElSalienteSinCanalNoEscuchaPrivadosNiDirectos(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, testCipher(t))
 	acme := tenantCtx("acme")

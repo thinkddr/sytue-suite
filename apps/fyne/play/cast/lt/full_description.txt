@@ -1,17 +1,20 @@
 Jūsų vaizdo įrašai ir tiesioginės transliacijos, pagal užklausą ir realiuoju laiku, neišvykstant iš Europos.
 
-• Įkelkite vaizdo įrašą ir jis perkoduojamas keliomis kokybėmis bet kokiam ekranui.
-• Transliuokite tiesiogiai iš transliavimo programos, naršyklės ar programėlės.
+• Įkelkite vaizdo įrašą, pasirinkite kokybę ir konvertuokite į 8 formatus.
+• Transliuokite tiesiogiai iš transliavimo programos, naršyklės ar programėlės — arba įrašykite ir apkarpykite be ryšio.
 • Keturi matomumo lygiai: viešas, neįtrauktas į sąrašą, organizacija arba konkretūs asmenys.
-• Tiesioginis pokalbis ir komentarai, su pagrindiniu paskelbusiojo moderavimu.
-• Įkelkite iki 8 GiB vaizdo įrašus; originalas išsaugomas.
-• Tiesioginė transliacija iš transliavimo programos per RTMP, su srauto raktu kiekvienam asmeniui.
-• Tiesiogiai iš naršyklės ar programėlės: kamera ir mikrofonas. Ekrano bendrinimas palaikomose naršyklėse, kompiuterių sistemose ir Android; iOS/iPadOS programėlėje nepasiekiamas.
-• Tiesioginių transliacijų įrašai automatiškai tampa vaizdo įrašais pagal užklausą.
-• Viešas pradinis puslapis ir kanalas kiekvienai organizacijai, indeksuojami.
-• Neįtrauktos į sąrašą nuorodos, vaizdo įrašai tik organizacijai arba prieiga konkretiems asmenims pagal @naudotoją.
-• Tiesioginis pokalbis ir komentarai gijomis, moderuojami paskelbusiojo ir organizacijos administracijos.
-• Saugykla skaičiuojama į jūsų „Sytue Drive“ kvotą; viskas Europos Sąjungoje.
-• „Įkelti į Cast“ iš „Sytue Drive“: vaizdo įrašo kopija perkeliama į „Cast“, o failas lieka „Drive“.
+• Skyriai, subtitrai, pastabos su laiko žyma, tiesioginis pokalbis ir moderuojami komentarai.
+• Vaizdo įrašų iki 8 GiB įkėlimas su eile ir eiga, renkantis perkodavimo kokybę ir vietos sąmatą bei išsaugant originalą.
+• Originalo atsisiuntimas arba vaizdo įrašų konvertavimas į MP4, WebM, MOV, MKV, GIF, MP3, M4A arba Opus.
+• Skyriai slankiklio juostoje, spustelėjamos laiko žymos, žingsnis po kadro, atkarpos kartojimas, kadro išsaugojimas ar kopijavimas ir bendrinimas nuo pasirinktos akimirkos.
+• Tiesioginė transliacija iš transliavimo programos per RTMP su asmeniniu srauto raktu, kurį galima bet kada atnaujinti.
+• Tiesioginė transliacija iš naršyklės ar programėlės su kameros/mikrofono parinkikliu ir lygio matuokliu, arba įrašymas netransliuojant ir apkarpymas prieš skelbiant.
+• Ekrano bendrinimas palaikomose naršyklėse, kompiuteriuose ir Android; tiesioginių transliacijų įrašai automatiškai tampa vaizdo įrašais pagal užklausą.
+• Viešas pradžios puslapis ir indeksuojamas kanalas kiekvienai organizacijai.
+• Neįtrauktos į sąrašą nuorodos, tik organizacijai skirti įrašai arba prieiga konkretiems asmenims pagal @naudotojovardą.
+• Tiesioginis pokalbis ir komentarų gijos su laiko žymomis (ieškomi ir rikiuojami), moderuojami savininko ir organizacijos administracijos.
+• Asmeninės bibliotekos įrankiai: žiūrėjimo tęsimas, sąrašas „Žiūrėti vėliau“, privačios pastabos su laiko žyma, skyrių rengyklė ir masinis vaizdo įrašų valdymas.
+• Saugykla skaičiuojama iš jūsų Sytue Drive kvotos; viskas Europos Sąjungoje.
+• „Įkelti į Cast“ iš Sytue Drive: vaizdo įrašo kopija nukeliauja į Cast, o failas lieka Drive.
 
 Šifruojama perduodant (TLS 1.3). „Sytue“ infrastruktūra yra ES. Išorinių paslaugų vieta priklauso nuo jų teikėjo.

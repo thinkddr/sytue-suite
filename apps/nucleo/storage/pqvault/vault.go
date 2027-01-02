@@ -38,6 +38,8 @@ var (
 	// ErrWrong: la clave de desbloqueo no abre la bóveda, y la bóveda guarda datos.
 	// La persona elige: volver a entrar en Sytue ID o vaciarla (Reset).
 	ErrWrong = errors.New("pqvault: la clave de desbloqueo no abre esta bóveda")
+	// ErrMissing: con Config.ExistingOnly, la bóveda todavía no existe en el servidor.
+	ErrMissing = errors.New("pqvault: la bóveda todavía no existe")
 	// ErrIdentity: lo que devolvió el servidor no corresponde a esta bóveda.
 	ErrIdentity = errors.New("pqvault: la bóveda no coincide con su identidad")
 	// ErrClosed: la bóveda ya se cerró.
@@ -86,6 +88,15 @@ type Config struct {
 	// identificación reciente. Solo cuando la persona lo confirma («vaciar y pasar
 	// a la bóveda»), y normalmente con Reset: el traspaso llega con una bóveda nueva.
 	Handover bool
+	// Espejo es la carpeta donde guardar, entre aperturas, lo ya bajado y descifrado de
+	// la bóveda (espejo_guardado.go), sellado con una clave de la propia bóveda. Vacía:
+	// solo en memoria, y cada apertura lo pide y lo descifra todo otra vez.
+	Espejo string
+	// ExistingOnly abre la bóveda SOLO si ya existe y la abre UnlockKey: nunca crea
+	// una nueva, nunca reinicia ni vacía una vacía con otra clave, y nunca añade ni
+	// registra clave de firma. Es el `existing: true` de Photos en la web (ADR 0086) y
+	// el de la copia de seguridad en segundo plano.
+	ExistingOnly bool
 }
 
 // SigningStatus dice si la clave de firma de la bóveda es la activa en Sytue ID.
@@ -114,13 +125,17 @@ type Vault struct {
 	owner    []byte
 	// signingKey es la clave de firma (ADR 0087) en la forma del secreto; la usa
 	// el correo para firmar sus acciones de entrada. Se borra al cerrar.
-	signingKey []byte
-	signing    SigningStatus
+	signingKey  []byte
+	signerCache *recoverywrap.PQVaultSigner
+	signing     SigningStatus
 	// signingCheck dice por qué la clave de firma no quedó registrada (vacío si lo
 	// está): la misma etiqueta que la web (`PqVaultError.check`), para el código de
 	// fallo. No se borra al cerrar: no es secreta.
 	signingCheck string
-	closed       bool
+	// initialCopy conserva la marca de copia leída en PQVaultKeys al abrir, para que
+	// Drive no repita esa petición HTTP innecesariamente.
+	initialCopy *api.PQVaultCopy
+	closed      bool
 	// espejo: lo ya leído del servidor mientras la bóveda está abierta (espejo.go).
 	espejo espejo
 	// fragmentos son los de cada registro partido que se abrió: id de su raíz →
@@ -141,7 +156,59 @@ func Open(ctx context.Context, cfg Config) (*Vault, error) { return open(ctx, cf
 // después, ErrChanged y no se toca nada.
 func Reset(ctx context.Context, cfg Config) (*Vault, error) { return open(ctx, cfg, true) }
 
-//nolint:gocyclo // el mismo orden de pasos que PqVault.openInternal de la web.
+type precargaFirma struct {
+	done chan struct{}
+	keys []api.VaultKey
+	err  error
+}
+
+func iniciarPrecargaFirma(ctx context.Context, cfg Config, reset bool) *precargaFirma {
+	if cfg.Registry == nil || reset || cfg.ExistingOnly {
+		return nil
+	}
+	p := &precargaFirma{done: make(chan struct{})}
+	go func() {
+		defer close(p.done)
+		p.keys, p.err = cfg.Registry.VaultKeys(ctx, cfg.Scope.Product)
+	}()
+	return p
+}
+
+func (p *precargaFirma) listar(fallback Registry) func(context.Context, string) ([]api.VaultKey, error) {
+	if p == nil {
+		return nil
+	}
+	usado := false
+	return func(ctx context.Context, product string) ([]api.VaultKey, error) {
+		if !usado {
+			usado = true
+			select {
+			case <-p.done:
+				return p.keys, p.err
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		return fallback.VaultKeys(ctx, product)
+	}
+}
+
+func configurarClaveFirma(ctx context.Context, cfg Config, secret recoverywrap.PQVaultSecret, precargada *precargaFirma) (*recoverywrap.PQVaultSigner, SigningStatus, string) {
+	if secret.SigningKey == "" {
+		return nil, SigningMissing, "signing_missing"
+	}
+	var cachedSigner *recoverywrap.PQVaultSigner
+	if parsed, parseErr := recoverywrap.ParsePQVaultSigningKey(secret.SigningKey); parseErr == nil {
+		cachedSigner = parsed
+	}
+	if cfg.ExistingOnly {
+		return cachedSigner, SigningMissing, "signing_missing"
+	}
+	signing, check := registerSigningKeyWith(ctx, cfg.Registry, precargada.listar(cfg.Registry), cfg.Scope, cachedSigner, secret.SigningKey, cfg.Handover)
+	return cachedSigner, signing, check
+}
+
+//nolint:gocyclo,gocognit // el mismo orden de pasos que PqVault.openInternal de la web.
 func open(ctx context.Context, cfg Config, reset bool) (*Vault, error) {
 	if cfg.Server == nil || !cfg.Scope.Valid() {
 		return nil, ErrIdentity
@@ -153,6 +220,10 @@ func open(ctx context.Context, cfg Config, reset bool) (*Vault, error) {
 	defer clear(auk)
 	scope := cfg.Scope
 
+	// Para Mail (cuando hay Registry y no es reset), pedimos el historial de claves
+	// de firma a Sytue ID en paralelo con PQVaultKeys en Drive: ahorra un RTT.
+	firmaPrecargada := iniciarPrecargaFirma(ctx, cfg, reset)
+
 	state, err := cfg.Server.PQVaultKeys(ctx, scope)
 	if err != nil {
 		return nil, err
@@ -161,6 +232,7 @@ func open(ctx context.Context, cfg Config, reset bool) (*Vault, error) {
 		secret  recoverywrap.PQVaultSecret
 		opened  bool
 		vaultID = state.VaultID
+		estado  = state
 	)
 	expect, err := resetExpectation(cfg, state, reset)
 	if err != nil {
@@ -173,6 +245,9 @@ func open(ctx context.Context, cfg Config, reset bool) (*Vault, error) {
 		case openErr == nil:
 			opened = true
 		case errors.Is(openErr, recoverywrap.ErrWrongSecret):
+			if cfg.ExistingOnly {
+				return nil, ErrWrong
+			}
 			// Envuelta con otra clave de desbloqueo (la de antes de la ADR 0086 o
 			// una que ya no existe). Sin registros, no hay nada que perder.
 			if !vaultIsEmpty(ctx, cfg.Server, scope, state.VaultID) {
@@ -187,14 +262,19 @@ func open(ctx context.Context, cfg Config, reset bool) (*Vault, error) {
 		}
 	}
 	if !opened {
+		if cfg.ExistingOnly {
+			return nil, ErrMissing
+		}
 		var vaciar *api.PQVaultExpect
 		if reset {
 			vaciar = expect
 		}
-		secret, vaultID, err = create(ctx, cfg.Server, auk, scope, vaciar)
+		var saved api.PQVaultState
+		secret, saved, err = create(ctx, cfg.Server, auk, scope, vaciar)
 		if err != nil {
 			return nil, serverError(err)
 		}
+		estado, vaultID = saved, saved.VaultID
 	}
 	defer func() {
 		secret.Identity, secret.OwnerKey, secret.SigningKey = "", "", ""
@@ -208,16 +288,14 @@ func open(ctx context.Context, cfg Config, reset bool) (*Vault, error) {
 		return nil, ErrIdentity
 	}
 	// Una bóveda de antes de la ADR 0087 gana su clave de firma. Si falla, se
-	// intenta en la siguiente apertura: nada de esto impide abrirla.
-	if secret.SigningKey == "" {
+	// intenta en la siguiente apertura: nada de esto impide abrirla. Con ExistingOnly
+	// nunca se tocan las claves del servidor.
+	if !cfg.ExistingOnly && secret.SigningKey == "" {
 		if next, err := addSigningKey(ctx, cfg.Server, auk, scope, secret); err == nil {
 			secret = next
 		}
 	}
-	signing, signingCheck := SigningMissing, "signing_missing"
-	if secret.SigningKey != "" {
-		signing, signingCheck = registerSigningKey(ctx, cfg.Registry, scope, secret.SigningKey, cfg.Handover)
-	}
+	cachedSigner, signing, signingCheck := configurarClaveFirma(ctx, cfg, secret, firmaPrecargada)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -230,11 +308,42 @@ func open(ctx context.Context, cfg Config, reset bool) (*Vault, error) {
 		clear(owner)
 		return nil, ErrIdentity
 	}
-	return &Vault{
+	var initialCopy *api.PQVaultCopy
+	if estado.Copy != nil {
+		cp := *estado.Copy
+		initialCopy = &cp
+	}
+	vault := &Vault{
 		scope: scope, server: cfg.Server, vaultID: vaultID, keyID: keyID,
 		recipient: identity.Recipient(), signing: signing, signingCheck: signingCheck, identity: identity, owner: owner,
-		signingKey: []byte(secret.SigningKey),
-	}, nil
+		signingKey: []byte(secret.SigningKey), signerCache: cachedSigner, initialCopy: initialCopy,
+		espejo: espejo{generacion: 1},
+	}
+	if estado.Version > 0 {
+		vault.espejo.semilla = &semillaCabeza{
+			version:     estado.Version,
+			headSeq:     estado.HeadSeq,
+			headEventID: estado.HeadEventID,
+		}
+	}
+	vault.recuperarEspejo(ctx, cfg.Espejo)
+	return vault, nil
+}
+
+// recuperarEspejo carga lo guardado en el dispositivo sin hacer esperar a quien abre: el
+// cerrojo del espejo se suelta al acabar, y quien lea antes espera a eso.
+func (v *Vault) recuperarEspejo(ctx context.Context, dir string) {
+	if dir == "" {
+		return
+	}
+	owner := append([]byte(nil), v.owner...)
+	v.espejo.mu.Lock()
+	go func() {
+		defer v.espejo.mu.Unlock()
+		defer clear(owner)
+		v.espejo.guardado = abrirGuardado(ctx, dir, v.scope, v.vaultID, owner)
+		v.cargarEspejo(ctx)
+	}()
 }
 
 // unwrap prueba los envoltorios, la clave activa primero. ErrWrongSecret solo si
@@ -303,15 +412,15 @@ func serverError(err error) error {
 // create genera una identidad nueva, su clave de propietario y su clave de firma,
 // las sella con la clave de desbloqueo y las guarda. Con `reset`, el servidor vacía
 // antes la bóveda (si sigue como se vio) y le da un identificador nuevo.
-func create(ctx context.Context, server Server, auk []byte, scope storage.Scope, reset *api.PQVaultExpect) (recoverywrap.PQVaultSecret, string, error) {
+func create(ctx context.Context, server Server, auk []byte, scope storage.Scope, reset *api.PQVaultExpect) (recoverywrap.PQVaultSecret, api.PQVaultState, error) {
 	identity, err := pqc.GenerateIdentity()
 	if err != nil {
-		return recoverywrap.PQVaultSecret{}, "", err
+		return recoverywrap.PQVaultSecret{}, api.PQVaultState{}, err
 	}
 	owner := make([]byte, ownerKeyLen)
 	defer clear(owner)
 	if _, err := io.ReadFull(rand.Reader, owner); err != nil {
-		return recoverywrap.PQVaultSecret{}, "", err
+		return recoverywrap.PQVaultSecret{}, api.PQVaultState{}, err
 	}
 	secret := recoverywrap.PQVaultSecret{
 		V: recoverywrap.PQVaultVersion, Profile: pqc.HybridProfile,
@@ -323,16 +432,16 @@ func create(ctx context.Context, server Server, auk []byte, scope storage.Scope,
 	}
 	wrapper, err := recoverywrap.WrapPQVault(auk, scope.Tenant, scope.Product, scope.Subject, secret)
 	if err != nil {
-		return recoverywrap.PQVaultSecret{}, "", err
+		return recoverywrap.PQVaultSecret{}, api.PQVaultState{}, err
 	}
 	saved, err := server.PutPQVaultKey(ctx, scope, wrapper, true, reset)
 	if err != nil {
-		return recoverywrap.PQVaultSecret{}, "", err
+		return recoverywrap.PQVaultSecret{}, api.PQVaultState{}, err
 	}
 	if !validVaultID(saved.VaultID) || saved.ActiveKeyID != wrapper.KeyID {
-		return recoverywrap.PQVaultSecret{}, "", ErrIdentity
+		return recoverywrap.PQVaultSecret{}, api.PQVaultState{}, ErrIdentity
 	}
-	return secret, saved.VaultID, nil
+	return secret, saved, nil
 }
 
 func addSigningKey(ctx context.Context, server Server, auk []byte, scope storage.Scope, secret recoverywrap.PQVaultSecret) (recoverywrap.PQVaultSecret, error) {
@@ -362,18 +471,36 @@ func addSigningKey(ctx context.Context, server Server, auk []byte, scope storage
 // vault_key_stale`), se vuelve a leer la activa y se repite una vez, como la web.
 // Devuelve también por qué no quedó registrada (signingCheck), vacío si lo está.
 func registerSigningKey(ctx context.Context, registry Registry, scope storage.Scope, encoded string, handover bool) (SigningStatus, string) {
+	return registerSigningKeyWith(ctx, registry, nil, scope, nil, encoded, handover)
+}
+
+func registerSigningKeyWith(
+	ctx context.Context,
+	registry Registry,
+	listKeys func(context.Context, string) ([]api.VaultKey, error),
+	scope storage.Scope,
+	signer *recoverywrap.PQVaultSigner,
+	encoded string,
+	handover bool,
+) (SigningStatus, string) {
 	if registry == nil {
 		return SigningUnavailable, "signing_registry"
 	}
 	if handover && scope.Product != "mail" {
 		return SigningUnavailable, "signing_handover"
 	}
-	signer, err := recoverywrap.ParsePQVaultSigningKey(encoded)
-	if err != nil {
-		return SigningUnavailable, "signing_key"
+	if signer == nil {
+		var err error
+		signer, err = recoverywrap.ParsePQVaultSigningKey(encoded)
+		if err != nil {
+			return SigningUnavailable, "signing_key"
+		}
+	}
+	if listKeys == nil {
+		listKeys = registry.VaultKeys
 	}
 	for intento := 0; ; intento++ {
-		status, check, rancia := registerSigningKeyOnce(ctx, registry, scope, signer, handover)
+		status, check, rancia := registerSigningKeyOnce(ctx, registry, listKeys, scope, signer, handover)
 		if !rancia {
 			return status, check
 		}
@@ -385,13 +512,13 @@ func registerSigningKey(ctx context.Context, registry Registry, scope storage.Sc
 
 // registerSigningKeyOnce es un intento de registerSigningKey; `rancia` dice que
 // Sytue ID contestó vault_key_stale y vale la pena repetir.
-func registerSigningKeyOnce(ctx context.Context, registry Registry, scope storage.Scope, signer *recoverywrap.PQVaultSigner, handover bool) (status SigningStatus, check string, rancia bool) {
+func registerSigningKeyOnce(ctx context.Context, registry Registry, listKeys func(context.Context, string) ([]api.VaultKey, error), scope storage.Scope, signer *recoverywrap.PQVaultSigner, handover bool) (status SigningStatus, check string, rancia bool) {
 	public := signer.Public()
 	keyID, err := public.ID()
 	if err != nil {
 		return SigningUnavailable, "signing_key", false
 	}
-	keys, err := registry.VaultKeys(ctx, scope.Product)
+	keys, err := listKeys(ctx, scope.Product)
 	if err != nil {
 		return SigningUnavailable, signingCheck("signing_get", err), false
 	}
@@ -507,6 +634,18 @@ func (v *Vault) PublicationTarget() storage.PublicationTarget {
 	return storage.PQVaultTarget(v.vaultID, v.keyID)
 }
 
+// InitialCopy devuelve una copia de la marca de copia en curso leída al abrir
+// la bóveda (nil si no había ninguna), sin repetir `GET /keys`.
+func (v *Vault) InitialCopy() *api.PQVaultCopy {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	if v.initialCopy == nil {
+		return nil
+	}
+	cp := *v.initialCopy
+	return &cp
+}
+
 // Close borra la clave de propietario y suelta la identidad.
 func (v *Vault) Close() {
 	v.mu.Lock()
@@ -517,7 +656,7 @@ func (v *Vault) Close() {
 	v.closed = true
 	clear(v.owner)
 	clear(v.signingKey)
-	v.owner, v.identity, v.signingKey = nil, nil, nil
+	v.owner, v.identity, v.signingKey, v.signerCache = nil, nil, nil, nil
 	v.mu.Unlock()
 	// Fuera del cerrojo de la bóveda: un recorrido en curso tiene el del espejo y pide
 	// el de la bóveda para abrir cada registro.

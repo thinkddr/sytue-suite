@@ -6,6 +6,7 @@ package diapos
 import (
 	"fmt"
 	"image/color"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,18 +17,21 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
+	"git.sytue.eu/sytue/one/apps/fyne/editor/dibujo"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/figuras"
 )
 
 // # Elegir, mover y redimensionar cajas
 //
 // Es la parte del escenario de SlidesCanvas.tsx que no pinta contenido: la selección
 // (una caja primaria, las que se añaden con Mayús y sus grupos), el marco discontinuo
-// de cada una, los dos tiradores de la primaria —la barra de mover arriba y el cuadro
-// de redimensionar en la esquina—, el distintivo del paso de animación y el teclado
-// del escenario (Supr, Escape, flechas y Mayús + flechas, y el portapapeles de cajas).
+// de cada una, los tiradores de la primaria —la barra de mover arriba, el cuadro
+// de redimensionar en la esquina, el círculo de girar encima y los amarillos que retocan una
+// forma—, el distintivo del paso de animación y el teclado del escenario (Supr, Escape, flechas y Mayús + flechas, y el portapapeles de cajas).
 //
 // La estructura copia la del DOM y no por gusto: en la web cada caja es un elemento con
 // sus eventos y el fondo del escenario es otro. Aquí cada caja lleva un `marcoCaja`
@@ -47,7 +51,13 @@ var (
 	ladoAsaRedim    = tema.Espacio(3)   // `h-3 w-3 rounded-sm`
 	toqueAsa        = float32(16)       // el `::after { inset: -16px }` de `pointer: coarse`
 	fueraDistintivo = tema.Espacio(2)   // `-top-2 -left-2`
-	ladoDistintivo  = tema.Espacio(4)   // `h-4 min-w-4`
+	// El asa de giro, encima de la de mover: su centro, a `-top-8` más medio lado de `h-2.5`,
+	// y el trazo que la une al marco, de `-top-6` y `h-3`.
+	arribaAsaGiro  = tema.Espacio(8) - tema.Espacio(2.5)/2
+	radioAsaGiro   = tema.Espacio(2.5) / 2
+	trazoAsaGiroDe = tema.Espacio(6)
+	trazoAsaGiroA  = tema.Espacio(3)
+	ladoDistintivo = tema.Espacio(4) // `h-4 min-w-4`
 )
 
 // ---- la selección, en el editor ----
@@ -118,8 +128,8 @@ func (e *Editor) conectorEn(p punto) string {
 	d := e.m.Diapos[e.activa]
 	rs := rutasConectores(d.Conectores, d.Cajas, float64(e.m.AltoEscenario()))
 	for _, r := range slices.Backward(rs) {
-		if distancia(p, r.r.puntos) <= holguraConector(r.c) {
-			return r.c.ID
+		if figuras.Distancia(figuras.Punto{X: p.x, Y: p.y}, r.Ruta.Puntos) <= r.Holgura() {
+			return r.ID
 		}
 	}
 	return ""
@@ -187,6 +197,10 @@ func (e *Editor) Organizar(op string) {
 		e.cambiar(func() {
 			e.m.cambiarCajas(obj, false, func(cs []Caja) []Caja { return igualarTamano(cs, ids, ref, que) })
 		}, true)
+		return
+	}
+	if que, ok := strings.CutPrefix(op, "merge-"); ok {
+		e.combinarSeleccion(que)
 		return
 	}
 	e.cambiar(func() { e.m.Organizar(e.objetivo(), ids, op, uuid()) }, true)
@@ -303,6 +317,9 @@ type capaEdicion struct {
 	// el arrastre: solo de vista, nunca en el modelo.
 	alt   bool
 	guias []Guia
+	// amarillas son los tiradores amarillos que se ven, por su ajuste. No se rehacen en cada pintado:
+	// el que tiene el foco lo perdería al moverlo.
+	amarillas map[int]*asaAmarilla
 }
 
 var (
@@ -427,7 +444,7 @@ func (c *capaEdicion) TypedKey(ev *fyne.KeyEvent) {
 		e.SeleccionarSolo("")
 		return
 	case fyne.KeyReturn, fyne.KeyEnter, fyne.KeyF2:
-		e.EmpezarEscritura(e.sel) // solo texto: imagen y forma no tienen modo edición
+		e.EmpezarEscritura(e.sel) // texto y formas: una imagen o una línea no tienen modo edición
 		return
 	case fyne.KeyLeft:
 		dx = -1
@@ -540,12 +557,13 @@ func (r *capaRenderer) rehacer() {
 	for _, cj := range e.cajasEdit() {
 		pos, tam := rectPx(cj)
 		m := nuevoMarcoCaja(c, cj.ID, esTexto(cj))
-		m.Move(pos)
-		m.Resize(tam)
+		env := dibujo.Envolvente(tam, GiroDe(cj)) // girada, su marco es el recuadro que la contiene
+		m.Move(pos.AddXY((tam.Width-env.Width)/2, (tam.Height-env.Height)/2))
+		m.Resize(env)
 		objs = append(objs, m)
 		dentro := efectiva[cj.ID]
 		if dentro && e.Escribiendo() != cj.ID {
-			encima = append(encima, marcoDiscontinuo(pos, tam, k, acento))
+			encima = append(encima, marcoDiscontinuo(pos, tam, k, acento, GiroDe(cj)))
 		}
 		if p := pasos[cj.ID]; len(p) > 0 && (dentro || e.abajo == abajoAnim) {
 			encima = append(encima, distintivo(strconv.Itoa(p[0].Paso), pos, k, acento)...)
@@ -565,23 +583,7 @@ func (r *capaRenderer) rehacer() {
 		}
 	}
 	if p := e.Primaria(); p != nil && !e.ctx.SoloLectura && e.escribiendo == nil {
-		pos, tam := rectPx(*p)
-		mover := nuevaAsa(c, p.ID, false, acento, anchoAsaMover*k)
-		mover.Move(pos.AddXY(tam.Width/2-anchoAsaMover*k/2, -arribaAsaMover*k))
-		mover.Resize(fyne.NewSize(anchoAsaMover*k, altoAsaMover*k))
-		redim := nuevaAsa(c, p.ID, true, acento, tema.RadioSM*k)
-		redim.Move(pos.AddXY(tam.Width+margenAsaRedim*k-ladoAsaRedim*k, tam.Height+margenAsaRedim*k-ladoAsaRedim*k))
-		redim.Resize(fyne.NewSize(ladoAsaRedim*k, ladoAsaRedim*k))
-		// En un dispositivo táctil los tiradores reciben el toque 16 px alrededor: 10 px
-		// no los acierta nadie con el dedo.
-		if ui.EsTactil() {
-			for _, a := range []*asa{mover, redim} {
-				a.toque = toqueAsa * k
-				a.Move(a.Position().SubtractXY(a.toque, a.toque))
-				a.Resize(a.Size().AddWidthHeight(2*a.toque, 2*a.toque))
-			}
-		}
-		objs = append(objs, mover, redim)
+		objs = append(objs, r.asasDeCaja(*p, k, acento, rectPx)...)
 	}
 	objs = append(objs, r.asasConector(k, acento)...)
 	objs = append(objs, r.trayectorias(k, acento, efectiva)...)
@@ -598,6 +600,80 @@ func (r *capaRenderer) rehacer() {
 		objs = append(objs, l)
 	}
 	r.objetos = objs
+}
+
+// asasDeCaja son los tiradores de la primaria, girados con ella: van en su `div` en la web.
+func (r *capaRenderer) asasDeCaja(p Caja, k float32, acento color.NRGBA, rectPx func(Caja) (fyne.Position, fyne.Size)) []fyne.CanvasObject {
+	pos, tam := rectPx(p)
+	giro := GiroDe(p)
+	centro := pos.AddXY(tam.Width/2, tam.Height/2)
+	// en es un punto de la caja sin girar, medido desde su centro, donde queda al girarla.
+	en := func(x, y float32) fyne.Position {
+		gx, gy := dibujo.Girar(float64(x), float64(y), giro)
+		return centro.AddXY(float32(gx), float32(gy))
+	}
+	arriba := -tam.Height / 2
+	hilo := canvas.NewLine(acento)
+	hilo.StrokeWidth = max(1, k)
+	hilo.Position1, hilo.Position2 = en(0, arriba-trazoAsaGiroDe*k), en(0, arriba-trazoAsaGiroA*k)
+	objs := make([]fyne.CanvasObject, 1, 4)
+	objs[0] = hilo
+	esquina := (margenAsaRedim - ladoAsaRedim/2) * k
+	type tirador struct {
+		gesto  gestoCaja
+		en     fyne.Position
+		tam    fyne.Size
+		radio  float32
+		ajuste int
+	}
+	tiradores := []tirador{
+		{gestoMover, en(0, arriba-(arribaAsaMover-altoAsaMover/2)*k), fyne.NewSize(anchoAsaMover*k, altoAsaMover*k), anchoAsaMover * k, 0},
+		{gestoTamano, en(tam.Width/2+esquina, tam.Height/2+esquina), fyne.NewSquareSize(ladoAsaRedim * k), tema.RadioSM * k, 0},
+		{gestoGirar, en(0, arriba-arribaAsaGiro*k), fyne.NewSquareSize(2 * radioAsaGiro * k), radioAsaGiro * k, 0},
+	}
+	if p.Tipo == "shape" {
+		for _, t := range r.c.e.retocable(p).Tiradores() {
+			tiradores = append(tiradores, tirador{gestoAjuste, en(float32(t.X)*k, float32(t.Y)*k), fyne.NewSquareSize(2 * radioAsaGiro * k), radioAsaGiro * k, t.N})
+		}
+	}
+	amarillo := tema.Color("card-solid-amber", r.c.e.variante())
+	for _, x := range tiradores {
+		tinta := acento
+		if x.gesto == gestoAjuste {
+			tinta = amarillo
+		}
+		var a *asa
+		var pintada fyne.CanvasObject
+		if x.gesto == gestoAjuste {
+			amarilla := r.c.amarilla(p.ID, x.ajuste, tinta)
+			a, pintada = &amarilla.asa, amarilla
+		} else {
+			a = nuevaAsa(r.c, p.ID, x.gesto, tinta, x.radio)
+			pintada = a
+		}
+		a.giro, a.tam, a.k, a.ajuste = giro, x.tam, k, x.ajuste
+		// En un dispositivo táctil los tiradores reciben el toque 16 px alrededor: 10 px
+		// no los acierta nadie con el dedo.
+		zona := dibujo.Envolvente(x.tam, giro)
+		if ui.EsTactil() {
+			zona = zona.AddWidthHeight(2*toqueAsa*k, 2*toqueAsa*k)
+		}
+		pintada.Move(x.en.SubtractXY(zona.Width/2, zona.Height/2))
+		pintada.Resize(zona)
+		if x.gesto == gestoAjuste { // puede ser la de antes, con otro tamaño
+			pintada.Refresh()
+		}
+		objs = append(objs, pintada)
+	}
+	return objs
+}
+
+// retocable es una forma con sus tiradores amarillos, en px del escenario.
+func (e *Editor) retocable(c Caja) dibujo.Retocable {
+	return dibujo.Retocable{
+		Forma: c.Forma, W: c.W / 100 * float64(AnchoEscenario), H: c.H / 100 * float64(e.m.AltoEscenario()),
+		Grosor: c.Grosor, Giro: GiroDe(c), VolteoH: cierto(c.VolteoH), VolteoV: cierto(c.VolteoV),
+	}
 }
 
 // trayectorias son las de las cajas ELEGIDAS (no satura el lienzo): la polilínea
@@ -647,7 +723,7 @@ func (r *capaRenderer) trayectorias(k float32, acento color.NRGBA, elegidas map[
 		return nil
 	}
 	var b strings.Builder
-	cabeceraSVG(&b, sw, sh)
+	figuras.CabeceraSVG(&b, sw, sh)
 	b.WriteString(svg.String())
 	b.WriteString(`</svg>`)
 	capa := colocado(iconos.DeSVG([]byte(b.String()), fyne.NewSize(float32(sw)*k, float32(sh)*k)), fyne.NewPos(0, 0))
@@ -664,21 +740,21 @@ func (r *capaRenderer) asasConector(k float32, acento color.NRGBA) []fyne.Canvas
 	d := e.m.Diapos[e.activa]
 	var objs []fyne.CanvasObject
 	for _, rd := range rutasConectores(d.Conectores, d.Cajas, float64(e.m.AltoEscenario())) {
-		if rd.c.ID != e.selCon {
+		if rd.ID != e.selCon {
 			continue
 		}
 		for _, ext := range []struct {
 			final bool
 			libre bool
-			en    remate
-		}{{false, rd.c.Desde.Caja == "", rd.r.inicio}, {true, rd.c.Hasta.Caja == "", rd.r.final}} {
+			en    figuras.Remate
+		}{{false, rd.Desde.Caja == "", rd.Ruta.Inicio}, {true, rd.Hasta.Caja == "", rd.Ruta.Final}} {
 			if !ext.libre {
 				continue
 			}
-			id, final := rd.c.ID, ext.final
+			id, final := rd.ID, ext.final
 			a := nuevaAsaRedonda(r.c, color.NRGBA{R: 255, G: 255, B: 255, A: 255}, acento, 2*k,
 				func(d fyne.Delta) { r.c.moverExtremo(id, final, d) }, r.c.soltarRedonda)
-			a.colocarEn(fyne.NewPos(float32(ext.en.x)*k, float32(ext.en.y)*k), radioAsaConector*k, k)
+			a.colocarEn(fyne.NewPos(float32(ext.en.X)*k, float32(ext.en.Y)*k), radioAsaConector*k, k)
 			objs = append(objs, a)
 		}
 	}
@@ -692,14 +768,28 @@ func esTexto(c Caja) bool { return c.Tipo == "" || c.Tipo == "text" }
 //
 // ponytail: el patrón es 3 y 3, el de un borde discontinuo fino en Chromium; no se ha
 // medido trazo a trazo contra una captura.
-func marcoDiscontinuo(pos fyne.Position, tam fyne.Size, k float32, c color.NRGBA) fyne.CanvasObject {
+func marcoDiscontinuo(pos fyne.Position, tam fyne.Size, k float32, c color.NRGBA, giro float64) fyne.CanvasObject {
 	w, h := float64(tam.Width/k)+2, float64(tam.Height/k)+2
-	svg := fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %s %s" width="%s" height="%s">`+
-		`<rect x="0.5" y="0.5" width="%s" height="%s" fill="none" stroke="%s" stroke-width="1"`+
-		` stroke-dasharray="3 3"/></svg>`, n2(w), n2(h), n2(w), n2(h), n2(w-1), n2(h-1), hexDe(c))
-	d := iconos.DeSVG([]byte(svg), fyne.NewSize(float32(w)*k, float32(h)*k))
-	d.Objeto().Move(pos.SubtractXY(k, k))
+	svg, env := rectGirado(w-1, h-1, giro, `fill="none" stroke="`+hexDe(c)+`" stroke-width="1" stroke-dasharray="3 3"`)
+	d := iconos.DeSVG(svg, fyne.NewSize(env.Width*k, env.Height*k))
+	d.Objeto().Move(pos.AddXY(tam.Width/2-env.Width*k/2, tam.Height/2-env.Height*k/2))
 	return d.Objeto()
+}
+
+// rectGirado es el SVG de un rectángulo de w × h girado sobre su centro, con esos atributos, y lo
+// que mide su recuadro con sitio para un trazo de 1.
+func rectGirado(w, h, giro float64, atributos string) ([]byte, fyne.Size) {
+	env := dibujo.Envolvente(fyne.NewSize(float32(w+1), float32(h+1)), giro)
+	cx, cy := float64(env.Width)/2, float64(env.Height)/2
+	var d strings.Builder
+	for i, p := range [4][2]float64{{-w / 2, -h / 2}, {w / 2, -h / 2}, {w / 2, h / 2}, {-w / 2, h / 2}} {
+		x, y := dibujo.Girar(p[0], p[1], giro)
+		d.WriteString([]string{"M", " L", " L", " L"}[i] + n2(cx+x) + " " + n2(cy+y))
+	}
+	var b strings.Builder
+	figuras.CabeceraSVG(&b, float64(env.Width), float64(env.Height))
+	b.WriteString(`<path d="` + d.String() + ` Z" ` + atributos + `/></svg>`)
+	return []byte(b.String()), env
 }
 
 // distintivo es el número del paso en que arranca la caja: `text-2xs font-semibold
@@ -721,23 +811,34 @@ func distintivo(paso string, pos fyne.Position, k float32, acento color.NRGBA) [
 // tolGuiaPx es la distancia en px de pantalla a la que se pega a una guía.
 const tolGuiaPx float32 = 6
 
+// gestoCaja es lo que hace un tirador (el `mode` de `onHandleDown`).
+type gestoCaja int
+
+const (
+	gestoMover gestoCaja = iota
+	gestoTamano
+	gestoGirar
+	gestoAjuste
+)
+
 // arrastreCaja es `dragRef`: qué se mueve, desde dónde y con qué topes.
 type arrastreCaja struct {
-	objetivo      int
-	redimensionar bool
-	caja          string
-	dx, dy        float32 // lo arrastrado, en px de pantalla
-	origs         []Caja
-	min, max      [2]float64
+	objetivo int
+	gesto    gestoCaja
+	caja     string
+	ajuste   int     // el que mueve un tirador amarillo
+	dx, dy   float32 // lo arrastrado, en px de pantalla
+	origs    []Caja
+	min, max [2]float64
 }
 
-// empezar es `onHandleDown`. Redimensionar afecta solo a la caja; mover, a la
-// selección efectiva si la caja está en ella (o a su grupo), topada por su envolvente.
-func (c *capaEdicion) empezar(id string, redimensionar bool) {
+// empezar es `onHandleDown`. Redimensionar y retocar afectan solo a la caja; mover y girar, a la
+// selección efectiva si la caja está en ella (o a su grupo); al mover, topada por su envolvente.
+func (c *capaEdicion) empezar(id string, gesto gestoCaja) {
 	e := c.e
-	a := &arrastreCaja{objetivo: e.objetivo(), redimensionar: redimensionar, caja: id}
+	a := &arrastreCaja{objetivo: e.objetivo(), gesto: gesto, caja: id}
 	cs := e.cajasEdit()
-	if redimensionar {
+	if gesto == gestoTamano || gesto == gestoAjuste {
 		if e.cajaFija(id) {
 			e.avisarProtegido()
 			return
@@ -782,6 +883,16 @@ func (c *capaEdicion) seguir(d fyne.Delta) {
 	}
 	a.dx, a.dy = a.dx+d.DX, a.dy+d.DY
 	k := e.escenario.Escala
+	if a.gesto == gestoGirar || a.gesto == gestoAjuste {
+		if a.gesto == gestoGirar {
+			c.girarHasta(a, k)
+		} else if p := e.m.caja(a.objetivo, a.caja); p != nil {
+			p.Forma = e.retocable(a.origs[0]).Retocar(a.ajuste, float64(a.dx/k), float64(a.dy/k))
+		}
+		e.escenario.Refresh()
+		c.Refresh()
+		return
+	}
 	dx := float64(a.dx / (AnchoEscenario * k) * 100)
 	dy := float64(a.dy / (e.m.AltoEscenario() * k) * 100)
 	// ~6 px de pantalla de tolerancia en cada eje, a cualquier zoom.
@@ -799,17 +910,24 @@ func (c *capaEdicion) seguir(d fyne.Delta) {
 	}
 	lienzo := rect{0, 0, 100, 100}
 	c.guias = nil
-	if a.redimensionar {
+	switch {
+	case a.gesto == gestoTamano && GiroDe(a.origs[0]) != 0:
+		// Girada, el arrastre va en los ejes de la caja y la esquina opuesta se queda quieta.
+		o := a.origs[0]
+		if p := e.m.caja(e.objetivo(), o.ID); p != nil {
+			redimensionarGirada(p, o, float64(a.dx/k), float64(a.dy/k), float64(e.m.AltoEscenario()))
+		}
+	case a.gesto == gestoTamano:
 		o := a.origs[0]
 		w, h := o.W+dx, o.H+dy
-		if !c.alt && o.Giro == 0 {
+		if !c.alt {
 			pw, ph := min(max(w, 4), 100-o.X), min(max(h, 4), 100-o.Y)
 			aj := guiasDeAjuste(rect{o.X, o.Y, pw, ph}, otros, lienzo, tolX, tolY, []string{anclaFin}, []string{anclaFin})
 			w, h = pw+aj.DX, ph+aj.DY
 			c.guias = aj.Lineas
 		}
 		e.m.Redimensionar(e.objetivo(), o.ID, w, h)
-	} else {
+	default:
 		tope := func(dx, dy float64) (float64, float64) {
 			return min(max(dx, a.min[0]), a.max[0]), min(max(dy, a.min[1]), a.max[1])
 		}
@@ -832,6 +950,30 @@ func (c *capaEdicion) seguir(d fyne.Delta) {
 	}
 	e.escenario.Refresh()
 	c.Refresh()
+}
+
+// girarHasta gira lo que se arrastra lo que se ha movido el puntero alrededor del centro de la
+// caja del asa, cada una sobre el suyo. Con Mayús, esa caja queda en múltiplos de 15° y las demás
+// giran lo mismo.
+func (c *capaEdicion) girarHasta(a *arrastreCaja, k float32) {
+	i := slices.IndexFunc(a.origs, func(o Caja) bool { return o.ID == a.caja })
+	if i < 0 {
+		return
+	}
+	o := a.origs[i]
+	g0 := GiroDe(o)
+	// El asa está encima de la caja, así que su ángulo es el giro que lleva.
+	alto := o.H / 100 * float64(c.e.m.AltoEscenario()*k)
+	x, y := dibujo.Girar(0, -alto/2-float64(arribaAsaGiro*k), g0)
+	g := dibujo.AnguloDelPuntero(0, 0, x+float64(a.dx), y+float64(a.dy))
+	if c.mayus {
+		g = dibujo.Redondo(g/dibujo.PasoGiro) * dibujo.PasoGiro
+	}
+	for _, o := range a.origs {
+		if p := c.e.m.caja(a.objetivo, o.ID); p != nil {
+			p.Giro = dibujo.Giro(GiroDe(o) + g - g0)
+		}
+	}
 }
 
 // soltar es `onHandleUp`: un único cambio al soltar, que es el que marca el documento
@@ -858,7 +1000,7 @@ func (c *capaEdicion) CancelarArrastre() {
 	if a := c.arrastre; a != nil {
 		for _, o := range a.origs {
 			if p := c.e.m.caja(a.objetivo, o.ID); p != nil {
-				p.X, p.Y, p.W, p.H = o.X, o.Y, o.W, o.H
+				p.X, p.Y, p.W, p.H, p.Giro, p.Forma = o.X, o.Y, o.W, o.H, o.Giro, o.Forma
 			}
 		}
 	}
@@ -899,10 +1041,37 @@ var (
 	_ desktop.Mouseable   = (*marcoCaja)(nil)
 )
 
-// DoubleTapped es `onDblClick`: en una caja de texto, a escribir.
-func (m *marcoCaja) DoubleTapped(*fyne.PointEvent) {
-	if m.texto {
-		m.capa.e.EmpezarEscritura(m.id)
+// ajeno es la caja a la que le toca un punto del marco: la suya o, si está girada y el punto cae
+// en una esquina de su recuadro que ella no cubre, la que haya debajo ("", ninguna).
+func (m *marcoCaja) ajeno(p fyne.Position) (id string, otra bool) {
+	c := m.capa
+	if propia := c.e.m.caja(c.e.objetivo(), m.id); propia == nil || GiroDe(*propia) == 0 || c.dentroDe(*propia, m.Position().Add(p)) {
+		return m.id, false
+	}
+	for _, cj := range slices.Backward(c.e.cajasEdit()) {
+		if c.dentroDe(cj, m.Position().Add(p)) {
+			return cj.ID, true
+		}
+	}
+	return "", true
+}
+
+// dentroDe dice si un punto de la capa cae en la caja, girada como esté.
+func (c *capaEdicion) dentroDe(cj Caja, p fyne.Position) bool {
+	k := c.e.escenario.Escala
+	aw, ah := float64(AnchoEscenario*k), float64(c.e.m.AltoEscenario()*k)
+	x, y := dibujo.Girar(float64(p.X)-(cj.X+cj.W/2)/100*aw, float64(p.Y)-(cj.Y+cj.H/2)/100*ah, -GiroDe(cj))
+	return math.Abs(x) <= cj.W/200*aw && math.Abs(y) <= cj.H/200*ah
+}
+
+// DoubleTapped es `onDblClick`: en una caja de texto o una forma, a escribir.
+func (m *marcoCaja) DoubleTapped(ev *fyne.PointEvent) {
+	id := m.id
+	if ev != nil {
+		id, _ = m.ajeno(ev.Position)
+	}
+	if id != "" {
+		m.capa.e.EmpezarEscritura(id)
 	}
 }
 
@@ -929,11 +1098,12 @@ func (m *marcoCaja) Tapped(ev *fyne.PointEvent) {
 		return
 	}
 	m.capa.enfocar()
-	if m.capa.mayus {
-		m.capa.e.Alternar(m.id)
+	id, _ := m.ajeno(ev.Position)
+	if m.capa.mayus && id != "" {
+		m.capa.e.Alternar(id)
 		return
 	}
-	m.capa.e.SeleccionarSolo(m.id)
+	m.capa.e.SeleccionarSolo(id)
 }
 
 // Dragged mueve una caja que no es de texto; la elige primero si no lo estaba.
@@ -942,18 +1112,26 @@ func (m *marcoCaja) Dragged(ev *fyne.DragEvent) {
 	if c.cancelado {
 		return
 	}
-	if m.texto || c.e.ctx.SoloLectura {
+	id, texto := m.id, m.texto
+	if c.arrastre == nil {
+		if otra, ajeno := m.ajeno(ev.Position.SubtractXY(ev.Dragged.DX, ev.Dragged.DY)); ajeno {
+			id = otra
+			p := c.e.m.caja(c.e.objetivo(), otra)
+			texto = p == nil || esTexto(*p)
+		}
+	}
+	if c.arrastre == nil && texto || c.e.ctx.SoloLectura {
 		if ui.EsTactil() {
 			c.e.desliz.Scrolled(&fyne.ScrollEvent{PointEvent: ev.PointEvent, Scrolled: ev.Dragged})
 		}
 		return
 	}
 	if c.arrastre == nil {
-		if !c.e.elegida(m.id) {
-			c.e.SeleccionarSolo(m.id)
+		if !c.e.elegida(id) {
+			c.e.SeleccionarSolo(id)
 		}
 		c.enfocar()
-		c.empezar(m.id, false)
+		c.empezar(id, gestoMover)
 	}
 	c.seguir(ev.Dragged)
 }
@@ -967,13 +1145,10 @@ func (m *marcoCaja) CancelarArrastre() { m.capa.CancelarArrastre() }
 func (m *marcoCaja) SinAtras() bool { return !m.texto && !m.capa.e.ctx.SoloLectura }
 
 // AccessibilityLabel es el `aria-label` de una caja que no es de texto (`boxLabel`): una
-// imagen con texto alternativo se anuncia por él.
+// imagen con texto alternativo se anuncia por él, y una forma con texto, por el suyo.
 func (m *marcoCaja) AccessibilityLabel() string {
 	if p := m.capa.e.m.caja(m.capa.e.objetivo(), m.id); p != nil && !m.texto {
-		if alt := rotuloAlt(*p); alt != "" {
-			return alt
-		}
-		return m.capa.e.t(claveDe(*p))
+		return m.capa.e.rotuloCaja(*p)
 	}
 	return ""
 }
@@ -982,16 +1157,19 @@ func (m *marcoCaja) CreateRenderer() fyne.WidgetRenderer {
 	return widget.NewSimpleRenderer(canvas.NewRectangle(color.NRGBA{}))
 }
 
-// asa es un tirador: la barra de mover o el cuadro de redimensionar.
+// asa es un tirador: la barra de mover, el cuadro de redimensionar, el círculo de girar o uno amarillo.
 type asa struct {
 	widget.BaseWidget
-	capa          *capaEdicion
-	id            string
-	redimensionar bool
-	color         color.NRGBA
-	radio         float32
-	// toque es el margen de más que recibe los toques alrededor de lo pintado.
-	toque float32
+	capa  *capaEdicion
+	id    string
+	gesto gestoCaja
+	// ajuste es el que mueve, si es uno amarillo.
+	ajuste int
+	color  color.NRGBA
+	radio  float32
+	tam    fyne.Size // lo pintado, sin girar; el widget puede ser mayor para recibir los toques
+	giro   float64   // el de su caja
+	k      float32   // px de pantalla por px del escenario
 }
 
 var (
@@ -999,19 +1177,22 @@ var (
 	_ desktop.Mouseable = (*asa)(nil)
 )
 
-func nuevaAsa(c *capaEdicion, id string, redimensionar bool, col color.NRGBA, radio float32) *asa {
-	a := &asa{capa: c, id: id, redimensionar: redimensionar, color: col, radio: radio}
+func nuevaAsa(c *capaEdicion, id string, gesto gestoCaja, col color.NRGBA, radio float32) *asa {
+	a := &asa{capa: c, id: id, gesto: gesto, color: col, radio: radio, k: 1}
 	a.ExtendBaseWidget(a)
 	return a
 }
 
-// Dragged mueve o redimensiona.
+// Dragged mueve, redimensiona, gira o retoca la forma.
 func (a *asa) Dragged(ev *fyne.DragEvent) {
 	if a.capa.cancelado {
 		return
 	}
 	if a.capa.arrastre == nil {
-		a.capa.empezar(a.id, a.redimensionar)
+		a.capa.empezar(a.id, a.gesto)
+		if x := a.capa.arrastre; x != nil {
+			x.ajuste = a.ajuste
+		}
 	}
 	a.capa.seguir(ev.Dragged)
 }
@@ -1019,9 +1200,10 @@ func (a *asa) Dragged(ev *fyne.DragEvent) {
 // DragEnd suelta.
 func (a *asa) DragEnd() { a.capa.soltar() }
 
-// MouseDown lee Alt de la pulsación, como el marco: el KeyDown solo llega con el
+// MouseDown lee Mayús y Alt de la pulsación, como el marco: el KeyDown solo llega con el
 // escenario enfocado, y un Alt+Tab deja el KeyUp perdido y las guías apagadas.
 func (a *asa) MouseDown(ev *desktop.MouseEvent) {
+	a.capa.mayus = ev.Modifier&fyne.KeyModifierShift != 0
 	a.capa.alt = ev.Modifier&fyne.KeyModifierAlt != 0
 }
 
@@ -1034,7 +1216,7 @@ func (a *asa) SinAtras() bool { return true }
 
 // Cursor es `cursor-move` en la barra.
 func (a *asa) Cursor() desktop.Cursor {
-	if a.redimensionar {
+	if a.gesto == gestoTamano {
 		return desktop.DefaultCursor
 	}
 	return desktop.PointerCursor
@@ -1042,23 +1224,121 @@ func (a *asa) Cursor() desktop.Cursor {
 
 // AccessibilityLabel es el `title` del tirador.
 func (a *asa) AccessibilityLabel() string {
-	if a.redimensionar {
+	switch a.gesto {
+	case gestoTamano:
 		return a.capa.e.t("slides.box.resize")
+	case gestoGirar:
+		return a.capa.e.t("slides.box.rotate")
+	case gestoAjuste:
+		return a.capa.e.ctx.Traducir("slides.shape.adjust", i18n.Vars{"n": a.ajuste + 1})
+	default:
+		return a.capa.e.t("slides.box.move")
 	}
-	return a.capa.e.t("slides.box.move")
 }
 
 func (a *asa) CreateRenderer() fyne.WidgetRenderer {
+	if a.giro != 0 && a.gesto != gestoGirar { // Fyne no gira un rectángulo
+		w, h := float64(a.tam.Width/a.k)-1, float64(a.tam.Height/a.k)-1
+		svg, env := rectGirado(w, h, a.giro, `fill="`+hexDe(a.color)+`" stroke="`+hexDe(a.color)+`" stroke-width="1" stroke-linejoin="round"`)
+		d := iconos.DeSVG(svg, fyne.NewSize(env.Width*a.k, env.Height*a.k)).Objeto()
+		return &asaRenderer{pintado: d, tam: fyne.NewSize(env.Width*a.k, env.Height*a.k)}
+	}
 	pintado := canvas.NewRectangle(a.color)
 	pintado.CornerRadius = a.radio
-	return &asaRenderer{a: a, pintado: pintado}
+	if a.gesto == gestoGirar {
+		pintado.FillColor = color.NRGBA{R: 255, G: 255, B: 255, A: 255}
+		pintado.StrokeColor, pintado.StrokeWidth = a.color, 1.5*a.k
+	}
+	return &asaRenderer{pintado: pintado, tam: a.tam}
 }
 
-// asaRenderer pinta el tirador a su tamaño y, en un dispositivo táctil, recibe los
-// toques 16 px alrededor (el `::after` de `pointer: coarse`).
+// asaAmarilla es un tirador amarillo. Coge el foco con el tabulador, desde el escenario, y las flechas
+// lo mueven, como en la web; lo demás del teclado es del escenario.
+type asaAmarilla struct {
+	asa
+	enfocada bool
+}
+
+var (
+	_ fyne.Focusable    = (*asaAmarilla)(nil)
+	_ fyne.Shortcutable = (*asaAmarilla)(nil)
+	_ desktop.Keyable   = (*asaAmarilla)(nil)
+)
+
+// amarilla es el tirador de ese ajuste de la caja: el que ya había, si era suyo.
+func (c *capaEdicion) amarilla(id string, ajuste int, tinta color.NRGBA) *asaAmarilla {
+	if a := c.amarillas[ajuste]; a != nil && a.id == id {
+		a.color = tinta
+		return a
+	}
+	a := &asaAmarilla{asa: asa{capa: c, id: id, gesto: gestoAjuste, color: tinta, k: 1}}
+	a.ExtendBaseWidget(a)
+	if c.amarillas == nil {
+		c.amarillas = map[int]*asaAmarilla{}
+	}
+	c.amarillas[ajuste] = a
+	return a
+}
+
+func (a *asaAmarilla) FocusGained()                  { a.enfocada = true; a.Refresh() }
+func (a *asaAmarilla) FocusLost()                    { a.enfocada = false; a.Refresh() }
+func (a *asaAmarilla) TypedRune(rune)                {}
+func (a *asaAmarilla) TypedShortcut(s fyne.Shortcut) { a.capa.TypedShortcut(s) }
+func (a *asaAmarilla) KeyDown(ev *fyne.KeyEvent)     { a.capa.KeyDown(ev) }
+func (a *asaAmarilla) KeyUp(ev *fyne.KeyEvent)       { a.capa.KeyUp(ev) }
+
+func (a *asaAmarilla) TypedKey(ev *fyne.KeyEvent) {
+	e := a.capa.e
+	p := e.m.caja(e.objetivo(), a.id)
+	if p == nil || ev.Name == fyne.KeyEscape { // la primera vez suelta el tirador, y la segunda, la forma
+		if lz := fyne.CurrentApp().Driver().CanvasForObject(a); lz != nil {
+			lz.Focus(a.capa)
+		}
+		return
+	}
+	forma, ok := e.retocable(*p).Empujar(a.ajuste, ev.Name, a.capa.mayus)
+	switch {
+	case !ok:
+		a.capa.TypedKey(ev)
+	case e.cajaFija(a.id):
+		e.avisarProtegido()
+	default:
+		obj, id := e.objetivo(), a.id
+		e.cambiarEn("retocar:"+id, func() { e.m.PonerForma(obj, id, forma) }, true)
+	}
+}
+
+func (a *asaAmarilla) CreateRenderer() fyne.WidgetRenderer {
+	r := &asaAmarillaRenderer{asaRenderer: asaRenderer{}, a: a, circulo: canvas.NewRectangle(a.color)}
+	r.pintado = r.circulo
+	r.Refresh()
+	return r
+}
+
+type asaAmarillaRenderer struct {
+	asaRenderer
+	a       *asaAmarilla
+	circulo *canvas.Rectangle
+}
+
+// Refresh la pone a su tamaño de ahora, con un aro del color del foco si lo tiene.
+func (r *asaAmarillaRenderer) Refresh() {
+	v := r.a.capa.e.variante()
+	r.tam = r.a.tam
+	r.circulo.FillColor, r.circulo.CornerRadius = r.a.color, r.a.tam.Width/2
+	r.circulo.StrokeColor, r.circulo.StrokeWidth = tema.Color("on-card-solid-amber", v), r.a.k
+	if r.a.enfocada {
+		r.circulo.StrokeColor, r.circulo.StrokeWidth = tema.Color("primary", v), 2*r.a.k
+	}
+	r.Layout(r.a.Size())
+	r.circulo.Refresh()
+}
+
+// asaRenderer pinta el tirador a su tamaño, en el centro del widget: en un dispositivo táctil
+// recibe los toques 16 px alrededor (el `::after` de `pointer: coarse`).
 type asaRenderer struct {
-	a       *asa
-	pintado *canvas.Rectangle
+	pintado fyne.CanvasObject
+	tam     fyne.Size
 }
 
 func (r *asaRenderer) MinSize() fyne.Size           { return fyne.NewSize(1, 1) }
@@ -1066,9 +1346,8 @@ func (r *asaRenderer) Objects() []fyne.CanvasObject { return []fyne.CanvasObject
 func (r *asaRenderer) Destroy()                     {}
 func (r *asaRenderer) Refresh()                     { r.pintado.Refresh() }
 func (r *asaRenderer) Layout(t fyne.Size) {
-	m := r.a.toque
-	r.pintado.Move(fyne.NewPos(m, m))
-	r.pintado.Resize(fyne.NewSize(t.Width-2*m, t.Height-2*m))
+	r.pintado.Move(fyne.NewPos((t.Width-r.tam.Width)/2, (t.Height-r.tam.Height)/2))
+	r.pintado.Resize(r.tam)
 }
 
 // ---- tiradores redondos: extremos de conector y final de trayectoria ----

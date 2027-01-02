@@ -188,3 +188,290 @@ test('el nombre de la tarjeta va en dos líneas, sin la extensión', async () =>
   expect(nombre?.className).not.toContain('truncate');
   expect(nombre?.className).toContain('min-[424px]:min-h-[2lh]');
 });
+
+test('en la portada de la bóveda, «PDF en blanco», «Abrir» y «Escanear» van a la bóveda y no al servidor', async () => {
+  const { privateDriveWriteFixture } =
+    await import('../../../offline/src/matrix/private-drive-fixture.js');
+  const f = await privateDriveWriteFixture();
+  const llamadasServidor: string[] = [];
+  const fetchBase = globalThis.fetch;
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input.toString();
+    if (url.includes('/api/pdf-abrir') || url.includes('/api/pdf-escanear')) {
+      llamadasServidor.push(url);
+    }
+    return fetchBase(input, init);
+  }) as typeof fetch;
+
+  const subidos: string[] = [];
+  const destinos: string[] = [];
+  const carpetas = new Map<string, string>();
+  const repositorio = {
+    root: async () => ({ id: 'raiz' }),
+    children: async (id: string) => ({
+      folders:
+        id === 'raiz' && carpetas.has('PDF') ? [{ id: carpetas.get('PDF')!, name: 'PDF' }] : [],
+      files: id === 'pdf-dir' ? subidos.map((name, i) => ({ id: `f${i}`, name })) : [],
+      next_cursor: '',
+    }),
+    createFolder: async (_p: string, name: string) => {
+      carpetas.set(name, 'pdf-dir');
+      return { id: 'pdf-dir', name };
+    },
+    upload: async (_c: string, name: string) => {
+      subidos.push(name);
+      return { id: `id-${subidos.length}`, name };
+    },
+  };
+  const abrirDrive = async (signal: AbortSignal) =>
+    ({
+      repository: repositorio as never,
+      signal,
+      close: async () => undefined,
+    }) as never;
+  const crearMotor = async () =>
+    ({
+      crear: async () => ({ datos: new TextEncoder().encode('%PDF-1.7\n') }),
+      apagar: () => undefined,
+    }) as never;
+
+  try {
+    estadoDrive = f.state as unknown as Record<string, unknown>;
+    document.body.innerHTML = '';
+    const raiz = document.createElement('div');
+    document.body.appendChild(raiz);
+    render(
+      <PortadaPdf
+        locale="es"
+        actor="owner"
+        tenant="acme"
+        abrirDrive={abrirDrive}
+        crearMotor={crearMotor}
+        onAbrirRuta={(u) => destinos.push(u)}
+      />,
+      raiz,
+    );
+    host = raiz;
+    await hasta(() => raiz.textContent?.includes(t('pdf.device.title')) ?? false);
+
+    // 1. Abrir un PDF
+    const entrada = raiz.querySelector<HTMLInputElement>('input[accept="application/pdf,.pdf"]')!;
+    Object.defineProperty(entrada, 'files', {
+      value: [new File(['%PDF-1.7\n'], 'factura.pdf', { type: 'application/pdf' })],
+      configurable: true,
+    });
+    entrada.dispatchEvent(new Event('change', { bubbles: true }));
+    await hasta(() => destinos.length === 1);
+
+    // 2. Escanear una foto
+    const camara = raiz.querySelector<HTMLInputElement>('input[accept="image/*"]')!;
+    Object.defineProperty(camara, 'files', {
+      value: [new File(['jpg'], 'hoja.jpg', { type: 'image/jpeg' })],
+      configurable: true,
+    });
+    camara.dispatchEvent(new Event('change', { bubbles: true }));
+    await hasta(() => destinos.length === 2);
+
+    // 3. Crear PDF en blanco
+    const nuevo = [...raiz.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes(t('list.new.blank')),
+    )!;
+    nuevo.click();
+    await hasta(() => destinos.length === 3);
+
+    expect(llamadasServidor).toEqual([]);
+    expect(subidos).toEqual([
+      'factura.pdf',
+      `${t('pdf.open.scanName')}.pdf`,
+      t('pdf.new.filename'),
+    ]);
+    expect(destinos[0]).toEndWith('/pdf?path=%2FPDF%2Ffactura.pdf');
+  } finally {
+    await f.close();
+  }
+});
+
+test('«Desde una plantilla» en el servidor envía op plantilla con etiquetas localizadas y abre el PDF', async () => {
+  const peticiones: Array<{ url: string; cuerpo: Record<string, unknown> }> = [];
+  const fetchBase = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input.toString();
+    if (url.includes('/api/pdf-escanear')) {
+      peticiones.push({
+        url,
+        cuerpo: JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>,
+      });
+      return Response.json({ path: '/PDF/Invoice Q1.pdf' }, { status: 201 });
+    }
+    return fetchBase(input, init);
+  }) as typeof fetch;
+
+  const tEn = docsT('en');
+  const destinos: string[] = [];
+  document.body.innerHTML = '';
+  const raiz = document.createElement('div');
+  document.body.appendChild(raiz);
+  render(<PortadaPdf locale="en" onAbrirRuta={(u) => destinos.push(u)} />, raiz);
+  host = raiz;
+  await tick();
+
+  // Abrir diálogo «Desde una plantilla»
+  const abrir = [...raiz.querySelectorAll('button')].find((b) =>
+    b.textContent?.includes(tEn('pdf.template.title')),
+  )!;
+  abrir.click();
+  await hasta(() => document.querySelector('#pdf-plantilla-form') !== null);
+
+  // Elegir Factura, tamaño Carta, horizontal, 3 páginas y título
+  const facturaBtn = [
+    ...document.querySelectorAll<HTMLButtonElement>('#pdf-plantilla-form button'),
+  ].find((b) => b.textContent?.includes(tEn('pdf.template.kind.factura')))!;
+  facturaBtn.click();
+  await tick();
+
+  const select = document.querySelector<HTMLSelectElement>('#pdf-plantilla-form select')!;
+  select.value = 'carta';
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+
+  const num = document.querySelector<HTMLInputElement>('#pdf-plantilla-form input[type="number"]')!;
+  num.value = '3';
+  num.dispatchEvent(new Event('input', { bubbles: true }));
+
+  const chk = document.querySelector<HTMLInputElement>(
+    '#pdf-plantilla-form input[type="checkbox"]',
+  )!;
+  chk.click();
+
+  const titulo = document.querySelector<HTMLInputElement>(
+    '#pdf-plantilla-form input[type="text"]',
+  )!;
+  titulo.value = 'Invoice Q1';
+  titulo.dispatchEvent(new Event('input', { bubbles: true }));
+  await tick();
+
+  const crear = [...document.querySelectorAll('button')].find(
+    (b) => b.textContent?.trim() === tEn('pdf.template.create'),
+  )!;
+  crear.click();
+  await hasta(() => destinos.length === 1);
+
+  expect(peticiones).toHaveLength(1);
+  expect(peticiones[0]!.cuerpo).toMatchObject({
+    nombre: 'Invoice Q1.pdf',
+    plantilla: {
+      plantilla: 'factura',
+      tamano: 'carta',
+      horizontal: true,
+      paginas: 3,
+      titulo: 'Invoice Q1',
+    },
+  });
+  // En inglés debe mandar etiquetas traducidas para la plantilla estructurada.
+  const plantillaEnviada = peticiones[0]!.cuerpo.plantilla as {
+    etiquetas?: Record<string, string>;
+  };
+  expect(plantillaEnviada.etiquetas).toBeDefined();
+  expect(plantillaEnviada.etiquetas!['factura.titulo']).toBe('Invoice');
+  expect(destinos[0]).toEndWith('/pdf?path=%2FPDF%2FInvoice%20Q1.pdf');
+});
+
+test('«Desde una plantilla» en la bóveda crea el PDF en el motor local sin tocar /api/pdf-escanear', async () => {
+  const { privateDriveWriteFixture } =
+    await import('../../../offline/src/matrix/private-drive-fixture.js');
+  const f = await privateDriveWriteFixture();
+  const llamadasServidor: string[] = [];
+  const fetchBase = globalThis.fetch;
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input.toString();
+    if (url.includes('/api/pdf-escanear')) llamadasServidor.push(url);
+    return fetchBase(input, init);
+  }) as typeof fetch;
+
+  const subidos: string[] = [];
+  const destinos: string[] = [];
+  const llamadasMotor: Array<{ op: string; campos?: Record<string, string> }> = [];
+  const repositorio = {
+    root: async () => ({ id: 'raiz' }),
+    children: async () => ({
+      folders: [{ id: 'pdf-dir', name: 'PDF' }],
+      files: [],
+      next_cursor: '',
+    }),
+    createFolder: async () => ({ id: 'pdf-dir', name: 'PDF' }),
+    upload: async (_c: string, name: string) => {
+      subidos.push(name);
+      return { id: 'id-1', name };
+    },
+  };
+  const abrirDrive = async (signal: AbortSignal) =>
+    ({ repository: repositorio as never, signal, close: async () => undefined }) as never;
+  const crearMotor = async () =>
+    ({
+      crear: async (op: string, _ficheros: unknown[], campos?: Record<string, string>) => {
+        llamadasMotor.push({ op, ...(campos ? { campos } : {}) });
+        return { datos: new TextEncoder().encode('%PDF-1.7\n'), tipo: 'application/pdf' };
+      },
+      apagar: () => undefined,
+    }) as never;
+
+  try {
+    estadoDrive = f.state as unknown as Record<string, unknown>;
+    document.body.innerHTML = '';
+    const raiz = document.createElement('div');
+    document.body.appendChild(raiz);
+    render(
+      <PortadaPdf
+        locale="es"
+        actor="owner"
+        tenant="acme"
+        abrirDrive={abrirDrive}
+        crearMotor={crearMotor}
+        onAbrirRuta={(u) => destinos.push(u)}
+      />,
+      raiz,
+    );
+    host = raiz;
+    await hasta(() => raiz.textContent?.includes(t('pdf.device.title')) ?? false);
+
+    const abrir = [...raiz.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes(t('pdf.template.title')),
+    )!;
+    abrir.click();
+    await hasta(() => document.querySelector('#pdf-plantilla-form') !== null);
+
+    const rayado = [
+      ...document.querySelectorAll<HTMLButtonElement>('#pdf-plantilla-form button'),
+    ].find((b) => b.textContent?.includes(t('pdf.template.kind.rayado')))!;
+    rayado.click();
+    await tick();
+
+    const num = document.querySelector<HTMLInputElement>(
+      '#pdf-plantilla-form input[type="number"]',
+    )!;
+    num.value = '2';
+    num.dispatchEvent(new Event('input', { bubbles: true }));
+    await tick();
+
+    const crear = [...document.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === t('pdf.template.create'),
+    )!;
+    crear.click();
+    await hasta(() => destinos.length === 1);
+
+    expect(llamadasServidor).toEqual([]);
+    expect(llamadasMotor).toEqual([
+      {
+        op: 'plantilla',
+        campos: {
+          plantilla: 'rayado',
+          tamano: 'a4',
+          paginas: '2',
+        },
+      },
+    ]);
+    expect(subidos).toEqual([`${t('pdf.template.kind.rayado')}.pdf`]);
+    expect(destinos[0]).toContain('/pdf?path=');
+  } finally {
+    await f.close();
+  }
+});

@@ -12,7 +12,7 @@
 //     MCID sin huecos y recogidos en el ParentTree;
 //   - estructura: tipos estándar, anidación válida (L›LI›Lbl/LBody, Table›TR›TH/TD…),
 //     encabezados que empiezan en H1 y no saltan, Figure con /Alt, TH con Scope, tablas
-//     regulares, Link con anotación (/Contents, /StructParent) y /Lang válidos;
+//     regulares, Link con anotación (/Contents, /StructParent), Note con su /ID y /Lang válidos;
 //   - fuentes: todas incrustadas, Type0 Identity-H con /ToUnicode.
 package uacheck
 
@@ -25,28 +25,33 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 var (
-	reObj     = regexp.MustCompile(`(?s)(\d+) 0 obj\n(.*?)\nendobj\n`)
-	reRef     = regexp.MustCompile(`(\d+) 0 R`)
-	reMCID    = regexp.MustCompile(`/MCID (\d+)`)
-	reIdioma  = regexp.MustCompile(`^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$`)
-	reSEntero = regexp.MustCompile(`/S /(\w+)`)
+	reObj     = expresion.Perezosa(`(?s)(\d+) 0 obj\n(.*?)\nendobj\n`)
+	reRef     = expresion.Perezosa(`(\d+) 0 R`)
+	reMCID    = expresion.Perezosa(`/MCID (\d+)`)
+	reIdioma  = expresion.Perezosa(`^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$`)
+	reSEntero = expresion.Perezosa(`/S /(\w+)`)
+	reID      = expresion.Perezosa(`/ID (?:\([^)]*\)|<[^>]*>)`)
 )
 
 // tipos estándar de estructura que pdfdoc usa (ISO 32000-1, 14.8.4); cualquier otro exigiría
 // un /RoleMap y pdfdoc no lo emite.
 var estandar = map[string]bool{
-	"Document": true, "H1": true, "H2": true, "H3": true, "H4": true, "H5": true, "H6": true, "P": true,
+	"Document": true, "Sect": true, "H1": true, "H2": true, "H3": true, "H4": true, "H5": true, "H6": true, "P": true,
 	"L": true, "LI": true, "Lbl": true, "LBody": true, "Table": true, "TR": true, "TH": true, "TD": true,
-	"Figure": true, "Link": true, "Span": true, "BlockQuote": true,
+	"Figure": true, "Link": true, "Span": true, "BlockQuote": true, "Reference": true, "Note": true,
+	"Div": true,
 }
 
 // hijos admitidos de cada contenedor; los que no figuran admiten cualquier elemento en línea.
 var permitidos = map[string][]string{
 	"L": {"LI"}, "LI": {"Lbl", "LBody"}, "Table": {"TR"}, "TR": {"TH", "TD"},
-	"Document": {"H1", "H2", "H3", "H4", "H5", "H6", "P", "L", "Table", "Figure", "BlockQuote"},
+	"Document": {"Sect", "H1", "H2", "H3", "H4", "H5", "H6", "P", "L", "Table", "Figure", "BlockQuote", "Div"},
+	"Div":      {"H1", "H2", "H3", "H4", "H5", "H6", "P", "L", "Table", "Figure", "BlockQuote"},
 }
 
 type elem struct {
@@ -60,7 +65,7 @@ type elem struct {
 
 // Verificar devuelve los incumplimientos encontrados; vacío = conforme a lo que comprueba.
 func Verificar(pdf []byte) []string {
-	v := &verif{objs: map[int]string{}, elems: map[int]*elem{}}
+	v := &verif{objs: map[int]string{}, elems: map[int]*elem{}, notas: map[string]bool{}}
 	for _, m := range reObj.FindAllSubmatch(pdf, -1) {
 		n, _ := strconv.Atoi(string(m[1]))
 		v.objs[n] = string(m[2])
@@ -81,7 +86,8 @@ type verif struct {
 	errs  []string
 	raiz  int
 	pagN  []int
-	mcids map[int]int // por página (objeto): cuántos MCID tiene el contenido
+	mcids map[int]int     // por página (objeto): cuántos MCID tiene el contenido
+	notas map[string]bool // los /ID de las que ya se han visto
 }
 
 func (v *verif) fallo(f string, a ...any) { v.errs = append(v.errs, fmt.Sprintf(f, a...)) }
@@ -208,7 +214,7 @@ func (v *verif) contenido(pag int, cont string) int {
 	return mcid
 }
 
-var reLang = regexp.MustCompile(`/Lang \(([^)]*)\)`)
+var reLang = expresion.Perezosa(`/Lang \(([^)]*)\)`)
 
 func langInvalido(dict string) (string, bool) {
 	m := reLang.FindStringSubmatch(dict)
@@ -282,7 +288,7 @@ func (v *verif) reglas(e *elem) {
 	}
 	switch e.tipo {
 	case "Figure":
-		if !strings.Contains(e.dict, "/Alt (") {
+		if !strings.Contains(e.dict, "/Alt (") && !strings.Contains(e.dict, "/Alt <") { // con acentos va en hexadecimal
 			v.fallo("7.3: Figure sin /Alt (objeto %d)", e.n)
 		}
 	case "TH":
@@ -295,6 +301,12 @@ func (v *verif) reglas(e *elem) {
 		}
 	case "Table":
 		v.tabla(e)
+	case "Note":
+		id := reID.FindString(e.dict)
+		if id == "" || v.notas[id] || !strings.Contains(v.objs[v.raiz], strings.TrimPrefix(id, "/ID ")+" "+strconv.Itoa(e.n)+" 0 R") {
+			v.fallo("7.9: Note sin un /ID suyo en el IDTree (objeto %d)", e.n)
+		}
+		v.notas[id] = true
 	}
 	if l, mal := langInvalido(e.dict); mal {
 		v.fallo("7.2: /Lang inválido %q (objeto %d)", l, e.n)

@@ -21,6 +21,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/guardardrive"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/model"
 )
 
 // App es Sytue Diapos entero: la portada con las presentaciones (`DocList.tsx` con
@@ -37,9 +38,11 @@ type App struct {
 	// el de la bóveda, ADR 0086); lo pone el binario al montar la cuenta del servicio.
 	// nil: la entrada no sale.
 	Drive *guardardrive.Destinos
+	// Llamadas es «Llamar desde el documento»; nil, sin él.
+	Llamadas *editor.Llamadas
 	// ElegirImagen y ElegirMedio son los selectores del sistema que se le pasan al
 	// editor: el de «Imagen» y el de «Subir fichero…» de Multimedia.
-	ElegirImagen func(listo func(datos []byte, jpeg bool))
+	ElegirImagen editor.SelectorImagen
 	ElegirMedio  func(listo func(nombre string, datos []byte, grande bool))
 	// AlTitulo avisa del título del documento abierto (la ventana lo pone).
 	AlTitulo func(string)
@@ -91,8 +94,14 @@ type abierta struct {
 	// nuevos detrás deja el chip en «sin guardar», como la web («si se tecleó durante el
 	// vuelo, sigue dirty»).
 	cambios, guardados uint64
+	// sobre son las contraseñas de protección que lleva el guardado en marcha: se leen con el
+	// modelo, para que la de una protección recién puesta no salga antes que ella y se pierda.
+	sobre model.Proteccion
 	// tit manda el título nuevo, tras su pausa o al salir.
 	tit editor.Renombrado
+	// comentarios es el panel, una vez abierto, y orden, el de las diapositivas que nombra.
+	comentarios *editor.Comentarios
+	orden       []string
 }
 
 // ID, Debe y Volcar son [editor.PorGuardar].
@@ -200,12 +209,36 @@ func (a *App) titulo(t string) {
 // Volver cierra la presentación —guardando lo que quedara— y enseña la portada, con la
 // lista al día.
 func (a *App) Volver() {
+	ab := a.abierta
 	a.soltar()
 	a.abierta = nil
-	editor.DejarDeEscucharRol()
+	if ab != nil {
+		editor.DejarDeEscucharRolDe(ab.ctx)
+	}
 	a.titulo("")
 	a.mostrar(a.portada.Objeto())
 	a.portada.Cargar()
+}
+
+// Desconectar detiene escuchas y autoguardados al desmontar la cuenta o cerrar la vista.
+func (a *App) Desconectar() {
+	if ab := a.abierta; ab != nil {
+		if ab.auto != nil {
+			ab.auto.Parar()
+		}
+		editor.DejarDeEscucharRolDe(ab.ctx)
+	}
+}
+
+// DocumentoAbierto devuelve el id, el título y el volcado pendiente de la presentación abierta.
+func (a *App) DocumentoAbierto() (id, titulo string, guardar func() error) {
+	fyne.DoAndWait(func() {
+		if ab := a.abierta; ab != nil {
+			id, titulo = ab.id, ab.ctx.Titulo
+			guardar = a.guardarAntes(ab)
+		}
+	})
+	return id, titulo, guardar
 }
 
 // soltar termina lo que se escribía en la presentación abierta y adelanta su guardado:
@@ -246,28 +279,28 @@ func (a *App) nueva(id, titulo string) *abierta {
 	}
 	ed := NuevoEditor(ctx)
 	ed.Idioma = a.Idioma
-	ed.Almacen = a.Almacen
-	ed.ElegirImagen, ed.ElegirMedio = a.ElegirImagen, a.ElegirMedio
+	ed.Almacen, ed.Lanzar = a.Almacen, a.lanzar
+	ed.ElegirImagen, ed.ElegirMedio, ed.ElegirSubtitulos = a.ElegirImagen, a.ElegirMedio, ElegirSubtitulos
 	ctx.Lienzo = ed
 	ctx.Notificar = func(tono ui.TonoAviso, titulo string) { ed.Avisos().Notificar(ui.NuevoAviso(tono, titulo, "")) }
+	ab := &abierta{id: id, ctx: ctx, ed: ed}
 	// El «Asistente» del carril: el panel de los editores sobre la presentación, si hay
 	// Sytue AI detrás (sin ella la web no lo ofrece).
-	var otros func(editor.Panel) fyne.CanvasObject
-	if a.Asistir != nil {
-		ctx.IA = true
-		panel := docus.PanelIA{Ctx: ctx, Asistir: a.Asistir, Idioma: string(a.Idioma), Lanzar: a.lanzar}
-		otros = func(p editor.Panel) fyne.CanvasObject {
-			if p == editor.PanelIA {
-				return panel.Objeto(ed)
-			}
-			return nil
+	ctx.IA = a.Asistir != nil
+	ia := docus.PanelIA{Ctx: ctx, Asistir: a.Asistir, Idioma: string(a.Idioma), Lanzar: a.lanzar}
+	ctx.Paneles = panelesDe(ed, func(p editor.Panel) fyne.CanvasObject {
+		switch {
+		case p == editor.PanelIA && ctx.IA:
+			return ia.Objeto(ed)
+		case p == editor.PanelComentarios && id != "" && a.portada.Svc != nil:
+			return a.panelComentarios(ab)
 		}
-	}
-	ctx.Paneles = panelesDe(ed, otros)
+		return nil
+	})
 	marco := editor.NuevoMarco(ctx, Registro(ed), a.Volver)
 	cromo := ctx.Refrescar
 	ctx.Refrescar = func() { cromo(); ed.Refrescar() }
-	ab := &abierta{id: id, ctx: ctx, ed: ed, marco: marco}
+	ab.marco = marco
 	ab.tit.Mandar = func(titulo string) error { return a.mandarTitulo(ab, titulo) }
 	a.cierre.Vigilar(ab)
 	a.abierta = ab
@@ -300,56 +333,74 @@ func (a *App) AbrirID(id, titulo string) {
 				ab.ctx.Refrescar()
 				return
 			}
-			ab.doc = ap.Doc
-			if ap.Escribir {
-				ab.ctx.Bloques = &editor.BloquesDoc{
-					Svc: a.portada.Svc, Lanzar: a.lanzar, Idioma: string(a.Idioma), Colocar: ab.ed.InsertarBloque,
-				}
-				ab.ctx.Temas = &editor.TemasDoc{
-					Svc: a.portada.Svc, Lanzar: a.lanzar, DocID: id,
-					Guardar:  func() { a.guardarAhora(ab) },
-					Recargar: func() { a.AbrirID(id, ap.Titulo) },
-				}
-			}
-			if a.Cast != nil {
-				ab.ed.Cast = &Cast{Cliente: a.Cast.Cliente, DocID: id, Abrir: a.Cast.Abrir, Lanzar: a.lanzar}
-			}
-			ab.ctx.EnLaWeb = nil
-			if a.EnlaceDoc != nil {
-				enlace := a.EnlaceDoc(id)
-				ab.ctx.EnLaWeb = func() { _ = api.AbrirFuera(fyne.CurrentApp(), enlace) }
-			}
-			// Antes de cargar: el dueño toca lo bloqueado de una presentación protegida.
-			ab.ed.Propietario = ap.Rol == "owner"
-			a.poner(ab, ap.Titulo, ap.Contenido, ap.Escribir, func(modelo string) error {
-				c, cancelar := context.WithTimeout(context.Background(), a.Plazo)
-				defer cancelar()
-				return ap.Doc.Guardar(c, modelo)
-			})
-			if ap.Escribir {
-				ab.ctx.AlRenombrar = func(s string) { a.renombrar(ab, s) }
-			}
-			a.archivo(ab, id, ap.Escribir)
-			if ap.Rol == "owner" {
-				ab.ctx.Actividad = func(listo func([]api.DocActividad, error)) { a.servicio().Actividad(id, listo) }
-			}
-			a.servicio().EngancharGuardarEnDrive(ab.ctx, editor.GuardarEnDrive{
-				Destinos: a.Drive, ID: id,
-				Doc:        guardardrive.Documento{Ancla: ap.Ancla, EsDueno: ap.Rol == "owner", Titulo: ap.Titulo, Kind: api.DocSlides},
-				Antes:      func() func() error { return a.guardarAntes(ab) },
-				Recomponer: ab.ctx.Refrescar,
-				Avisar: func(tono ui.TonoAviso, titulo, texto string) {
-					a.avisos.Notificar(ui.NuevoAviso(tono, titulo, texto))
-				},
-			})
-			// La salida de la franja. Diapos no coedita: el canal se abre solo para oír
-			// que el rol ha cambiado, y entonces se vuelve a abrir la presentación.
-			editor.EngancharPeticionEdicion(ab.ctx, a.portada.Svc, id, ap.Rol, true, ab.ctx.Refrescar, func() {
-				if a.abierta == ab {
-					a.AbrirID(id, ap.Titulo)
-				}
-			})
+			a.configurarAbierta(ab, id, ap)
 		})
+	})
+}
+
+func (a *App) configurarAbierta(ab *abierta, id string, ap Apertura) {
+	ab.doc = ap.Doc
+	if ap.Escribir {
+		ab.ctx.Bloques = &editor.BloquesDoc{
+			Svc: a.portada.Svc, Lanzar: a.lanzar, Idioma: string(a.Idioma), Colocar: ab.ed.InsertarBloque,
+		}
+		ab.ctx.Temas = &editor.TemasDoc{
+			Svc: a.portada.Svc, Lanzar: a.lanzar, DocID: id,
+			Guardar: func() error {
+				fyne.DoAndWait(ab.ed.TerminarEscritura)
+				if ab.auto != nil {
+					return ab.auto.Volcar()
+				}
+				return nil
+			},
+			Recargar: func() {
+				if ab.auto != nil {
+					ab.auto.Parar()
+				}
+				a.AbrirID(id, ap.Titulo)
+			},
+		}
+	}
+	if a.Cast != nil {
+		ab.ed.Cast = &Cast{Cliente: a.Cast.Cliente, DocID: id, Abrir: a.Cast.Abrir}
+	}
+	ab.ed.Otras = a.otras(ab)
+	ab.ed.Medios = mediosDelDocumento(a.Slides.Docs(), id)
+	if api.CanComment(ap.Rol) {
+		ab.ctx.NuevoComentario = func() { a.preguntarComentario(ab) }
+	}
+	ab.ctx.EnLaWeb = nil
+	if a.EnlaceDoc != nil {
+		enlace := a.EnlaceDoc(id)
+		ab.ctx.EnLaWeb = func() { _ = api.AbrirFuera(fyne.CurrentApp(), enlace) }
+	}
+	// Antes de cargar: el dueño toca lo bloqueado de una presentación protegida.
+	ab.ed.Propietario = ap.Rol == "owner"
+	a.poner(ab, ap.Titulo, ap.Contenido, ap.Escribir, func(modelo string) error { return a.guardarModelo(ab, modelo) })
+	if ap.Escribir {
+		ab.ctx.AlRenombrar = func(s string) { a.renombrar(ab, s) }
+	}
+	a.archivo(ab, id, ap.Escribir)
+	if ap.Rol == "owner" {
+		ab.ctx.Actividad = func(antesDe int64, listo func(api.PaginaActividad, error)) {
+			a.servicio().Actividad(id, antesDe, listo)
+		}
+	}
+	a.servicio().EngancharGuardarEnDrive(ab.ctx, editor.GuardarEnDrive{
+		Destinos: a.Drive, ID: id,
+		Doc:        guardardrive.Documento{Ancla: ap.Ancla, EsDueno: ap.Rol == "owner", Titulo: ap.Titulo, Kind: api.DocSlides},
+		Antes:      func() func() error { return a.guardarAntes(ab) },
+		Recomponer: ab.ctx.Refrescar,
+		Avisar: func(tono ui.TonoAviso, titulo, texto string) {
+			a.avisos.Notificar(ui.NuevoAviso(tono, titulo, texto))
+		},
+	})
+	// La salida de la franja. Diapos no coedita: el canal se abre solo para oír
+	// que el rol ha cambiado, y entonces se vuelve a abrir la presentación.
+	editor.EngancharPeticionEdicion(ab.ctx, a.portada.Svc, id, ap.Rol, true, ab.ctx.Refrescar, func() {
+		if a.abierta == ab {
+			a.AbrirID(id, ap.Titulo)
+		}
 	})
 }
 
@@ -383,8 +434,8 @@ func (a *App) archivo(ab *abierta, id string, escribe bool) {
 	ctx := ab.ctx
 	srv := a.servicio()
 	ctx.Exportar = func(f string) { a.exportar(ab, id, f) }
-	ctx.ExportarPlantilla = func(f string) { a.exportarCon(ab, id, f, true) }
-	ctx.Imprimir = func() { a.exportar(ab, id, editor.FormatoImprimir) }
+	ctx.ExportarPlantilla = func(f string) { a.exportarCon(ab, id, f, true, model.ImpresionDiapos{}) }
+	ctx.Imprimir = func() { a.preguntarImpresion(ab, id) }
 	// Las notas del orador se escriben aquí, del modelo vivo, como en la web: valen sin red.
 	ctx.DescargarNotas = func() {
 		texto := NotasComoTexto(ab.ed.Modelo().Diapos, func(n int) string {
@@ -398,7 +449,11 @@ func (a *App) archivo(ab *abierta, id string, escribe bool) {
 		srv.HacerCopia(api.Document{ID: id, Kind: api.DocSlides, Title: ctx.Titulo}, a.guardarAntes(ab),
 			func(d api.Document) { a.AbrirID(d.ID, d.Title) }, listo)
 	}
+	ctx.PlantillaOrg = &editor.PlantillaOrg{
+		Servicio: srv, ID: id, Idioma: string(a.Idioma), Antes: func() func() error { return a.guardarAntes(ab) },
+	}
 	a.Fichero.Enganchar(ctx, id, func() func() error { return a.guardarAntes(ab) })
+	a.Llamadas.Enganchar(ctx, id, func() bool { return a.abierta == ab })
 	if escribe {
 		ctx.GuardarVersion = func(etiqueta string) { srv.GuardarVersion(id, etiqueta) }
 		ctx.RestaurarVersion = func(v api.DocVersion) {
@@ -421,14 +476,14 @@ func (a *App) panelCompartir(id, titulo string) *editor.Compartir {
 	return &editor.Compartir{
 		T: a.T, Svc: a.portada.Svc, ID: id, Titulo: titulo,
 		Enlace: a.EnlaceDoc(id), EnlacePublico: a.EnlacePublico,
-		Avisos: a.avisos, Lanzar: a.lanzar, Plazo: a.Plazo, Dir: a.Directorio,
+		Avisos: a.avisos, Lanzar: a.lanzar, Plazo: a.Plazo, Dir: a.Directorio, Idioma: a.Idioma,
 	}
 }
 
 // servicio son las acciones compartidas de los editores, con la pila de avisos de aquí.
 func (a *App) servicio() editor.Servicio {
 	return editor.Servicio{
-		Svc: a.portada.Svc, Plazo: a.Plazo, T: a.T, Lanzar: a.lanzar, Carpeta: a.Carpeta,
+		Svc: a.portada.Svc, Dir: a.Directorio, Plazo: a.Plazo, T: a.T, Lanzar: a.lanzar, Carpeta: a.Carpeta,
 		Avisar: func(tono ui.TonoAviso, titulo string) { a.avisos.Notificar(ui.NuevoAviso(tono, titulo, "")) },
 	}
 }
@@ -436,19 +491,22 @@ func (a *App) servicio() editor.Servicio {
 // exportar es «Descargar como…»: guarda antes lo que falte —el servicio exporta desde
 // SU estado— y apaga las descargas del menú mientras se genera.
 func (a *App) exportar(ab *abierta, id, formato string) {
-	a.exportarCon(ab, id, formato, false)
+	a.exportarCon(ab, id, formato, false, model.ImpresionDiapos{})
 }
 
-func (a *App) exportarCon(ab *abierta, id, formato string, plantilla bool) {
+// exportarCon exporta como plantilla o, el PDF, con lo elegido en «Imprimir la presentación».
+func (a *App) exportarCon(ab *abierta, id, formato string, plantilla bool, que model.ImpresionDiapos) {
 	if ab.ctx.Exportando != "" {
 		return
 	}
 	ab.ctx.Exportando = formato
 	ab.marco.Recomponer()
 	antes := a.guardarAntes(ab)
-	descargar := a.servicio().Descargar
+	srv := a.servicio()
+	srv.Diapos = que
+	descargar := srv.Descargar
 	if plantilla {
-		descargar = a.servicio().DescargarPlantilla
+		descargar = srv.DescargarPlantilla
 	}
 	descargar(id, ab.ctx.Titulo, editor.Presentacion, formato, antes, func() {
 		ab.ctx.Exportando = ""
@@ -465,7 +523,10 @@ func (a *App) AbrirImportado(imp api.Importado) error {
 	if imp.Kind != api.DocSlides {
 		return fmt.Errorf("diapos: %q no es una presentación (%s)", imp.Title, imp.Kind)
 	}
-	fyne.Do(func() { a.AbrirContenido(imp.Title, imp.Content, false, nil) })
+	fyne.Do(func() {
+		a.AbrirContenido(imp.Title, imp.Content, false, nil)
+		a.abierta.ed.Medios = mediosDeFichero(imp.Media)
+	})
 	return nil
 }
 
@@ -516,8 +577,8 @@ func (a *App) poner(ab *abierta, titulo, contenido string, escribir bool, guarda
 			var modelo string
 			fyne.DoAndWait(func() {
 				modelo, antes, ab.guardados = ab.ed.Serializar(), ab.guardados, ab.cambios
-				ab.ctx.Guardado = editor.Guardando
-				ab.ctx.Refrescar()
+				ab.sobre = ab.ed.Sobre()
+				ab.marco.PonerGuardado(editor.Guardando)
 			})
 			return guardar(modelo)
 		},
@@ -527,16 +588,16 @@ func (a *App) poner(ab *abierta, titulo, contenido string, escribir bool, guarda
 				case err != nil:
 					slog.Warn("diapos: no se pudo guardar", "error", err)
 					// Sigue pendiente: se reintenta solo, y al volver, descargar o cerrar.
-					ab.ctx.Guardado, ab.guardados = editor.FalloAlGuardar, antes
+					ab.guardados = antes
+					ab.marco.PonerGuardado(editor.FalloAlGuardar)
 					if editor.Reintentable(err) {
 						ab.auto.En(editor.ReintentoMS * time.Millisecond)
 					}
 				case ab.cambios > ab.guardados:
-					ab.ctx.Guardado = editor.Sucio
+					ab.marco.PonerGuardado(editor.Sucio)
 				default:
-					ab.ctx.Guardado = editor.Limpio
+					ab.marco.PonerGuardado(editor.Limpio)
 				}
-				ab.ctx.Refrescar()
 			})
 		},
 	}
@@ -547,6 +608,46 @@ func (a *App) poner(ab *abierta, titulo, contenido string, escribir bool, guarda
 	ab.ctx.Refrescar()
 }
 
+// guardarModelo manda la presentación con las contraseñas de su protección, que se olvidan al
+// llegar; si el servidor la rechaza por ella, se vuelve a lo que él tiene.
+func (a *App) guardarModelo(ab *abierta, modelo string) error {
+	c, cancelar := context.WithTimeout(context.Background(), a.Plazo)
+	defer cancelar()
+	err := ab.doc.Guardar(model.ConProteccion(c, &ab.sobre), modelo)
+	if codigo := editor.RechazoProteccion(err); codigo != "" {
+		return a.adoptarServidor(ab, codigo)
+	}
+	if err == nil {
+		fyne.DoAndWait(func() { ab.ed.sobre.Olvidar(ab.sobre) })
+	}
+	return err
+}
+
+// adoptarServidor es el de `useDocument` de la web: el servidor rechazó el cambio por la
+// protección, así que lo que el lienzo enseña ya no es el documento. Se olvida la contraseña,
+// se vuelve a lo que tiene el servidor y se dice por qué. Si no se puede releer, el error deja
+// el cambio sin guardar y el siguiente intento lo vuelve a probar.
+func (a *App) adoptarServidor(ab *abierta, codigo string) error {
+	c, cancelar := context.WithTimeout(context.Background(), a.Plazo)
+	defer cancelar()
+	contenido, err := ab.doc.Releer(c)
+	if err != nil {
+		return err
+	}
+	fyne.DoAndWait(func() {
+		if a.abierta == ab {
+			ab.ed.Adoptar(contenido)
+			ab.guardados = ab.cambios
+		}
+		titulo := "slides.msg.protected"
+		if codigo == "protection_password" {
+			titulo = "sheet.msg.wrongPassword"
+		}
+		a.avisos.Notificar(ui.NuevoAviso(ui.AvisoAdvertencia, a.T(titulo, nil), a.T("sheet.msg.protectionDenied", nil)))
+	})
+	return nil
+}
+
 // renombrar programa el cambio de título tras la pausa de la web. Un título en blanco
 // no se manda (`setTitle` hace lo mismo): el documento se queda con el que tenía.
 func (a *App) renombrar(ab *abierta, titulo string) {
@@ -554,7 +655,7 @@ func (a *App) renombrar(ab *abierta, titulo string) {
 		return
 	}
 	ab.ctx.Titulo = titulo
-	ab.ctx.Guardado = editor.Sucio
+	ab.marco.PonerGuardado(editor.Sucio)
 	ab.tit.Cambio(titulo)
 }
 

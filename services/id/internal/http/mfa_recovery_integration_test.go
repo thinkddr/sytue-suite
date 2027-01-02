@@ -24,6 +24,7 @@ import (
 // códigos de recuperación (una vez), quedan persistidos, y regenerarlos entrega un
 // lote nuevo invalidando el anterior.
 func TestMeTOTPConfirmRecoveryCodes(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	u := l.mkUser(t, "rc-api@id.test", "a-password-123")
 	tok := l.token(t, u.ID, "", nil)
@@ -67,6 +68,7 @@ func TestMeTOTPConfirmRecoveryCodes(t *testing.T) {
 // TestLoginRecoveryCodeSingleUse: con TOTP activo, un código de recuperación supera
 // el segundo factor del login UNA vez; reutilizarlo falla y no vuelve a abrir sesión.
 func TestLoginRecoveryCodeSingleUse(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	const pass = "a-password-123"
 	u := l.mkUser(t, "rc-login@id.test", pass)
@@ -118,6 +120,7 @@ func TestLoginRecoveryCodeSingleUse(t *testing.T) {
 // solo el número, y leerlo ni los gasta ni los cambia. Quien no tiene segundo paso no
 // recibe el campo, tampoco si otra persona sí lo tiene.
 func TestMeCuentaLosCodigosQueQuedan(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	u := l.mkUser(t, "rc-me@id.test", "a-password-123")
 	otra := l.mkUser(t, "rc-me-otra@id.test", "a-password-123")

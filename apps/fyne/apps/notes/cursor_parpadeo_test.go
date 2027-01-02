@@ -178,3 +178,47 @@ func TestElCursorNoDejaNadaVivoAlCerrar(t *testing.T) {
 		t.Errorf("al cerrar la ventana quedan %d rutinas más que antes de abrirla", ahora-antes)
 	}
 }
+
+// driverQueDuerme es el de las pruebas con el aviso que tiene el nuestro (ui.AnimacionQuieta).
+type driverQueDuerme struct {
+	fyne.Driver
+	quieta time.Duration
+}
+
+func (d *driverQueDuerme) HoldAnimation(t time.Duration) { d.quieta = t }
+
+type appCon struct {
+	fyne.App
+	d fyne.Driver
+}
+
+func (a appCon) Driver() fyne.Driver { return a.d }
+
+// TestElCursorDejaDormirALaApp: entre fase y fase no hay nada que pintar, y la animación
+// dice cuánto falta. Sin ese aviso la app despierta en cada fotograma mientras se escribe.
+//
+// VISTO EN ROJO quitando la llamada a ui.AnimacionQuieta de ticParpadeo.
+func TestElCursorDejaDormirALaApp(t *testing.T) {
+	ed, w, r := editorEnVentana(t)
+	z := ed.zona
+	enfocarZona(w, z)
+	a := fyne.CurrentApp()
+	d := &driverQueDuerme{Driver: a.Driver()}
+	fyne.SetCurrentApp(appCon{a, d})
+	defer fyne.SetCurrentApp(a)
+
+	fotograma(z)
+	if d.quieta != PeriodoParpadeo {
+		t.Errorf("recién encendido queda una fase entera y avisa de %v", d.quieta)
+	}
+	r.pasar(PeriodoParpadeo - 30*time.Millisecond)
+	fotograma(z)
+	if d.quieta != 30*time.Millisecond || !cursorSeVe(z) {
+		t.Errorf("a 30ms de apagarse avisa de %v", d.quieta)
+	}
+	r.pasar(30 * time.Millisecond)
+	fotograma(z)
+	if d.quieta != PeriodoParpadeo || cursorSeVe(z) {
+		t.Errorf("recién apagado queda una fase entera y avisa de %v", d.quieta)
+	}
+}

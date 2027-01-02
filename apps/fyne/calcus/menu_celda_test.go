@@ -80,12 +80,12 @@ func TestElClicDerechoEnUnaCeldaAbreSuMenu(t *testing.T) {
 		"Insertar fila encima", "Insertar fila debajo", "Insertar columna a la izquierda", "Insertar columna a la derecha",
 		"Eliminar filas", "Eliminar columnas", "Borrar contenido", "—",
 		"Ordenar de menor a mayor", "Ordenar de mayor a menor", "Ordenar por varias columnas", "—",
-		"Rellenar serie", "—", "Congelar hasta aquí",
+		"Análisis rápido", "Rellenar serie", "—", "Congelar hasta aquí",
 	}
 	if got := textosDe(m); strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("las opciones de la celda son\n%v\ny se esperaban\n%v", got, want)
 	}
-	guarda(t, w.Canvas().Capture()) // con `SYTUE_CAPTURA`, el menú abierto
+	guardaLienzo(t, w.Canvas()) // con `SYTUE_CAPTURA`, el menú abierto
 	test.Tap(elementoMenu(t, m, "Insertar fila encima"))
 	if c.MenuContextual() != nil {
 		t.Error("el menú sigue abierto tras elegir una opción")

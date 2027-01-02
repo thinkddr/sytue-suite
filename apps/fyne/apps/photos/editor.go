@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"image/color"
 	"math"
+	"slices"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -66,58 +67,64 @@ type Editor struct {
 	// AlReintentar, y el panel se apaga.
 	Fallo        bool
 	AlReintentar func()
+	// Tarda es que se está retocando la foto, o abriendo una vista de ella, y se ve la de antes.
+	Tarda bool
+	// DeFrente es que lo que se edita es una vista de otra foto: sin marco propio y sin nada que guardar
+	// con ella (defrente_editor.go).
+	DeFrente                               bool
+	AlTerminarDeFrente, AlCancelarDeFrente func()
 	// VolverDrive cambia «Volver a la galería» por «Volver a Sytue Drive»: la foto se
 	// abrió desde una carpeta de Drive y la salida devuelve a donde se entró. VolverAlbum,
 	// lo mismo con un álbum.
 	VolverDrive, VolverAlbum bool
-	// PestanaIA enseña la pestaña de Sytue AI en vez de la de ajustes.
-	PestanaIA bool
+	// Pestana es la del panel que se ve.
+	Pestana pestana
+	// Plegados son los grupos de ajustes cerrados.
+	Plegados map[int]bool
+	eleccion
 	// Cifrada es una foto de la galería cifrada (ADR 0086): sin la pestaña de Sytue AI
 	// (que no la ve), y guardar sube una versión nueva cifrada de la foto, como la web.
 	Cifrada bool
 	// Recortando enciende el modo recorte; HayMarco, que ya hay uno que aplicar.
 	Recortando, HayMarco bool
-	// Proporcion es la del recorte (0, libre).
-	Proporcion float64
-	Fondo      FondoLienzo
+	Fondo                FondoLienzo
 
 	// Peticion es el área de texto de Sytue AI, que vive fuera para no perder lo escrito.
 	Peticion *AreaFicha
-	// Mandos son los cuatro deslizadores, que también viven fuera: la pantalla se rehace
+	// Mandos son los deslizadores, que también viven fuera: la pantalla se rehace
 	// a cada movimiento y el que se está arrastrando tiene que seguir siendo el mismo.
 	// nil: se crean aquí (lo que hacen los guardianes).
 	Mandos map[string]*ui.Deslizador
+	// Taller son las herramientas que se usan sobre la foto y sus mandos; nil, sin estrenar.
+	Taller *taller
 	// Comparar enseña la foto sin los ajustes de color («Comparar con el original») y
 	// Cortina, la mitad de cada una. Encender una apaga la otra.
 	Comparar, Cortina bool
-	// ConHistograma lo enseña debajo de los filtros; Histograma, lo contado (nil, aún nada).
-	ConHistograma bool
-	Histograma    *Histograma
 	// Equilibrada es que «Ajuste automático» no ha encontrado nada que mejorar.
 	Equilibrada bool
 	// Propios son los filtros de quien edita.
 	Propios []filtroGuardado
-	// Rehacible dice si se ha deshecho algo que se pueda volver a poner.
-	Rehacible bool
+	// Deshacible y Rehacible dicen si queda algo que quitar o que volver a poner.
+	Deshacible, Rehacible bool
 	// IACargando, IAError y IAResultado son la llamada a Sytue AI en curso, su fallo y
 	// lo que contestó.
 	IACargando  bool
 	IAError     string
 	IAResultado *api.EdicionIA
 
-	AlVolver, AlDeshacer, AlRehacer           func()
-	AlGuardar, AlComparar, AlCortina          func()
-	AlHistograma, AlAutomatico                func()
-	AlGuardarFiltro                           func()
-	AlQuitarFiltro                            func(filtroGuardado)
-	AlAjuste                                  func(tipo string, valor float64)
-	AlFiltro                                  func(Filtro)
-	AlPestana                                 func(ia bool)
-	AlRecortar, AlGirar, AlEspejoH, AlEspejoV func()
-	AlRestablecer                             func()
-	AlProporcion                              func(float64)
-	AlAplicarRecorte, AlCancelarRecorte       func()
-	AlFondo                                   func(FondoLienzo)
+	AlVolver, AlDeshacer, AlRehacer     func()
+	AlHistorial                         func()
+	AlGuardar, AlComparar, AlCortina    func()
+	AlHistograma, AlAutomatico          func()
+	AlGuardarFiltro                     func()
+	AlQuitarFiltro                      func(filtroGuardado)
+	AlAjuste                            func(tipo string, valor float64)
+	AlFiltro                            func(Filtro)
+	AlPestana                           func(pestana)
+	AlPlegar                            func(int)
+	AlRecortar, AlRestablecer           func()
+	AlAplicarRecorte, AlCancelarRecorte func()
+	AlFondo                             func(FondoLienzo)
 	// AlIA pide a Sytue AI un preajuste (su clave de api.PreajustesIA) o, con "", lo
 	// escrito en Peticion.
 	AlIA func(accion string)
@@ -137,28 +144,56 @@ func PantallaEditor(v Vista, d Editor) *fyne.Container {
 	if lienzo == nil {
 		lienzo = NuevoLienzoEditor()
 	}
-	hueco := []fyne.CanvasObject{lienzo}
-	if d.Cargando {
+	hueco, sobreEl := []fyne.CanvasObject{lienzo}, huecoLienzo{}
+	switch {
+	case d.Cargando:
 		r := ui.NuevaRueda(ui.LadoRueda, "text", v.Variante)
 		r.Rotulo = v.Traduce("editor.loading")
 		hueco = append(hueco, r)
-	} else if d.Fallo {
+	case d.Fallo:
 		f := v
 		f.Estado, f.Detalle, f.AlReintentar = Error, v.Traduce("editor.loadFailed"), d.AlReintentar
 		hueco = append(hueco, CuerpoDeEstado(f, nil))
+	default:
+		if d.DeFrente {
+			hueco = append(hueco, barraDeFrente(v, d))
+		}
+		if d.Tarda {
+			hueco = append(hueco, trabajando(v))
+		}
+	}
+	d.taller().mirando.alDia, d.taller().mirando.reglas = nil, false
+	if t := d.taller(); !d.Cargando && !d.Fallo && !d.Pendiente && t.a != nil && t.a.ed != nil && t.a.ed.original != nil {
+		if !d.Recortando || !ui.EsTactil() { // en un teléfono taparía el asa de la esquina
+			sobreEl.barra = t.barraDeLaMesa(v)
+			hueco = append(hueco, sobreEl.barra)
+		}
+		if t.conReglas() {
+			sobreEl.reglas, t.mirando.reglas = t.lasReglas(), true
+			for _, x := range sobreEl.reglas {
+				hueco = append(hueco, x)
+			}
+		}
+		if sobreEl.tarjetas = t.lasTarjetas(v, d); sobreEl.tarjetas != nil {
+			hueco = append(hueco, sobreEl.tarjetas)
+		}
 	}
 	movil := v.Ventana < ui.CorteMD
 	panel := container.NewVScroll(ui.AlAnchoFluido(anchoPanel(v), panelEditor(v, d)))
+	d.taller().ponerPanel(panel, d.pestana())
+	barra := d.taller().barraDeHerramientas(v, d, movil)
 	// El hueco del lienzo va el ÚLTIMO: el velo del recorte se sale de él y tiene que
 	// quedar encima de la cabecera y del panel (ver lienzoEditorRenderer.Layout).
-	return container.New(&editorLayout{movil: movil, panel: panel},
+	encabezado := encabezadoDelPanel(v, d)
+	return container.New(&editorLayout{movil: movil, panel: panel, encabezado: encabezado},
 		canvas.NewRectangle(tema.Color("bg", v.Variante)),
 		cabeceraEditor(v, d),
 		canvas.NewRectangle(tema.Color("border", v.Variante)),
 		canvas.NewRectangle(tema.Color("bg-subtle", v.Variante)),
 		canvas.NewRectangle(tema.Color("border", v.Variante)),
-		panel,
-		container.New(huecoLienzo{}, hueco...),
+		container.New(conEncabezado{}, encabezado, panel),
+		barra,
+		container.New(sobreEl, hueco...),
 	)
 }
 
@@ -181,7 +216,7 @@ func cabeceraEditor(v Vista, d Editor) fyne.CanvasObject {
 	estado := v.T.T("editor.steps", i18n.Vars{"count": len(d.Receta.Pasos)})
 	// Sin ajustes de color, las dos fotos que se comparan serían la misma. Y la cortina se
 	// arrastra donde el marco del recorte.
-	sinColores := !conAjusteDeColor(d.Receta)
+	sinColores := !tieneCapas(d.Receta)
 	alternable := func(ic iconos.Icono, clave string, puesto, inerte bool, al func()) *ui.BotonIcono {
 		b := ui.NuevoBotonIcono(ic, v.Traduce(clave), al)
 		b.Lado, b.TamIcono, b.Pulsado, b.Inerte = ui.LadoIconoMD, IconoMando, puesto, inerte
@@ -194,35 +229,38 @@ func cabeceraEditor(v Vista, d Editor) fyne.CanvasObject {
 	cortina := alternable(iconos.DosPaginas, "editor.split", d.Cortina, sinColores || d.Recortando, d.AlCortina)
 	deshacer := ui.NuevoBotonIcono(iconos.Deshacer, v.Traduce("editor.undo"), d.AlDeshacer)
 	deshacer.Lado, deshacer.TamIcono = ui.LadoIconoMD, IconoMando
-	deshacer.Inerte = d.Pendiente || d.Guardando || len(d.Receta.Pasos) == 0
+	deshacer.Inerte = d.Pendiente || d.Guardando || !d.Deshacible
 	rehacer := ui.NuevoBotonIcono(iconos.Rehacer, v.Traduce("editor.redo"), d.AlRehacer)
 	rehacer.Lado, rehacer.TamIcono = ui.LadoIconoMD, IconoMando
 	rehacer.Inerte = d.Pendiente || d.Guardando || !d.Rehacible
+	pasado := alternable(iconos.Reloj, "editor.history", d.taller().ayuda.panel == panelDeHistorial, d.Pendiente, d.AlHistorial)
 	claveGuardar := "editor.save"
 	if d.Cifrada {
 		claveGuardar = "gallery.encrypted.saveVersion"
 	}
 	guardar := ui.NuevoBoton(v.Traduce(claveGuardar), d.AlGuardar).Con(ui.Primario, ui.TallaSM)
-	guardar.Cargando, guardar.Inerte = d.Guardando, !d.Sucia
+	guardar.Cargando, guardar.Inerte = d.Guardando, !d.Sucia || d.DeFrente
 	textoEstado := ParrafoEn(estado, tema.TextoXS, ui.Normal, "text-muted", v.Variante)
 	// El nombre es `truncate`: en un teléfono encoge hasta lo que dejan los demás.
 	nombre := ParrafoEn(d.Foto.Name, tema.TextoSM, ui.Medio, "text", v.Variante)
-	derecha := []fyne.CanvasObject{textoEstado, comparar, cortina, deshacer, rehacer, guardar}
-	if v.Ventana < ui.CorteMD { // `max-md:sr-only`: con las dos comparaciones no cabían los pasos
-		derecha = derecha[1:]
+	derecha := []fyne.CanvasObject{textoEstado, comparar, cortina, deshacer, rehacer, pasado, opcionesDelEditor(v, d), guardar}
+	movil := v.Ventana < ui.CorteMD
+	hueco, relleno := tema.Espacio(2), rellenoCabecera(movil)
+	if movil { // `max-md:gap-0`: sin los pasos, y al historial, desde el menú
+		derecha, hueco = slices.Delete(derecha[1:], 4, 5), 0
 	}
 	if v.Ventana > 0 {
-		libre := v.Ventana - 2*RellenoVisorX - volver.MinSize().Width - tema.Espacio(2)
+		libre := v.Ventana - 2*relleno - volver.MinSize().Width - hueco
 		for _, o := range derecha {
-			libre -= o.MinSize().Width + tema.Espacio(2)
+			libre -= o.MinSize().Width + hueco
 		}
 		ui.Truncar(nombre, d.Foto.Name, tema.TextoSM, ui.Medio, max(libre, 0))
 	}
-	fila := container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: 2}, append([]fyne.CanvasObject{volver, nombre}, derecha...)...)
+	fila := container.New(ui.FilaAuto{Hueco: hueco, Derecha: 2}, append([]fyne.CanvasObject{volver, nombre}, derecha...)...)
 	// En retrato los mandos de texto pueden pedir más que el ancho disponible.
 	// La tira compartida los alcanza con el gesto y al enfocarlos con el teclado.
-	if v.Ventana > 0 && fila.MinSize().Width > max(v.Ventana-2*RellenoVisorX, 0) {
-		tira := ui.NuevaTiraDeslizable(ui.SueloTactil(LadoMandoVisor), tema.Espacio(2), fila.Objects...)
+	if v.Ventana > 0 && fila.MinSize().Width > max(v.Ventana-2*relleno, 0) {
+		tira := ui.NuevaTiraDeslizable(ui.SueloTactil(LadoMandoVisor), hueco, fila.Objects...)
 		tira.AnchoPropio = true
 		tira.Difuminar = "bg"
 		return tira
@@ -230,50 +268,78 @@ func cabeceraEditor(v Vista, d Editor) fyne.CanvasObject {
 	return fila
 }
 
-// conAjusteDeColor dice si la receta lleva algún ajuste de color: sin él no hay nada que
-// comparar con el original (`receta.pasos.some(esDeColor)` en la web).
-func conAjusteDeColor(r api.Receta) bool {
-	for _, p := range r.Pasos {
-		if !p.EsDeGeometria() {
-			return true
-		}
+// rellenoCabecera es su `px-3 max-md:px-1`.
+func rellenoCabecera(movil bool) float32 {
+	if movil {
+		return tema.Espacio(1)
 	}
-	return false
+	return RellenoVisorX
 }
 
-// sinColor es la receta con solo su geometría: lo que enseña «Comparar con el original».
-func sinColor(r api.Receta) api.Receta {
-	g := api.Receta{Version: r.Version}
-	for _, p := range r.Pasos {
-		if p.EsDeGeometria() {
-			g.Pasos = append(g.Pasos, p)
-		}
-	}
-	return g
+// opcionesDelEditor es el «…» de la cabecera: el fondo del lienzo, el historial y volver a empezar.
+func opcionesDelEditor(v Vista, d Editor) *ui.BotonIcono {
+	b := menuDeOpciones(v, func() []fyne.CanvasObject {
+		restablecer := ui.NuevoElementoMenu(v.Traduce("editor.reset"), iconos.Deshacer, d.AlRestablecer)
+		restablecer.Inerte = d.apagado() || d.DeFrente || len(d.Receta.Pasos) == 0
+		return gruposConFilete(
+			append([]fyne.CanvasObject{rotuloDeMenu(v, "editor.canvasBackground")}, opcionesDeFondo(v, d.Fondo, d.AlFondo)...),
+			[]fyne.CanvasObject{ui.NuevoElementoMenu(v.Traduce("editor.history"), iconos.Reloj, d.AlHistorial), restablecer},
+		)
+	})
+	b.Lado, b.TamIcono, b.Inerte = ui.LadoIconoMD, IconoMando, d.Pendiente
+	return b
 }
 
-// panelEditor es el `<aside class="flex flex-col gap-4 p-4">`: las dos pestañas y lo que
-// toque, el aviso y los atajos.
+// encabezadoDelPanel son sus pestañas, o lo que esté abierto en su lugar. No se desplaza con lo demás.
+func encabezadoDelPanel(v Vista, d Editor) fyne.CanvasObject {
+	switch {
+	case d.Pendiente:
+		return container.NewStack()
+	case d.taller().hayPanel():
+		return d.taller().cabeceraDelPanel(v)
+	}
+	return pestanasEditor(v, d)
+}
+
+// conEncabezado es lo primero arriba, a su alto, y lo segundo en lo que quede, sin el hueco de NewBorder.
+type conEncabezado struct{}
+
+func (conEncabezado) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.Size{} }
+
+func (conEncabezado) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	alto := objs[0].MinSize().Height
+	objs[0].Resize(fyne.NewSize(t.Width, alto))
+	objs[1].Move(fyne.NewPos(0, alto))
+	objs[1].Resize(fyne.NewSize(t.Width, max(t.Height-alto, 0)))
+}
+
+// panelEditor es el `<aside class="flex flex-col gap-4 p-4">`: lo que toque, el aviso y los atajos.
 func panelEditor(v Vista, d Editor) fyne.CanvasObject {
 	var cuerpo []ui.Bloque
 	switch {
 	case d.Pendiente:
 		cuerpo = nil
-	case d.PestanaIA && !d.Cifrada:
+	case d.pestana() == pestanaDeIA:
 		cuerpo = pestanaIA(v, d)
+	case d.pestana() == pestanaDeCapas:
+		cuerpo = pestanaCapas(v, d)
+	case d.pestana() == pestanaDeSeleccion:
+		cuerpo = pestanaSeleccion(v, d)
 	default:
 		cuerpo = pestanaAjustes(v, d)
 	}
-	bloques := make([]ui.Bloque, 0, 1+len(cuerpo)+2)
-	if !d.Pendiente && !d.Cifrada {
-		bloques = append(bloques, ui.Bloque{Obj: pestanasEditor(v, d), Margen: tema.Espacio(1) + HuecoPanel})
+	if t := d.taller(); !d.Pendiente && t.hayPanel() {
+		cuerpo = t.panelAbierto(v, d)
 	}
+	bloques := append(make([]ui.Bloque, 0, 1+len(cuerpo)+3),
+		ui.Bloque{Obj: container.NewStack(), Margen: tema.Espacio(1) + HuecoPanel})
 	if d.Cifrada {
-		// Sin las pestañas, el panel empieza con su `p-4` y dice dónde va la edición.
+		// Dónde va la edición de una foto que el servidor no ve.
 		pista := ui.NuevoParrafo(v.Traduce("gallery.encrypted.editHint"), tema.TextoXS, ui.Normal, "text-muted", v.Variante)
-		hueco := canvas.NewRectangle(color.Transparent)
-		bloques = append(bloques, ui.Bloque{Obj: hueco, Alto: func(float32) float32 { return 0 }, Margen: RellenoPanel},
-			dentro(bloqueLargo(pista, HuecoPanel)))
+		bloques = append(bloques, dentro(bloqueLargo(pista, HuecoPanel)))
+	}
+	if d.Recortando && !d.Pendiente { // en cualquier pestaña: se recorta sin cambiar de ella
+		cuerpo = slices.Insert(cuerpo, 0, ui.Bloque{Obj: cajaRecorte(v, d)})
 	}
 	for _, b := range cuerpo {
 		b.Margen += HuecoPanel
@@ -302,25 +368,66 @@ func dentro(b ui.Bloque) ui.Bloque {
 	return ui.Bloque{Obj: o, Margen: b.Margen, Alto: func(ancho float32) float32 { return alto(ancho - 2*RellenoPanel) }}
 }
 
-// pestanasEditor son las dos de la cabecera del panel: «Ajustes» y «Sytue AI», a partes
-// iguales y con el filete del panel debajo.
-func pestanasEditor(v Vista, d Editor) fyne.CanvasObject {
-	ajustes := NuevaPestanaEditor(v.Traduce("editor.tabAdjustments"), iconos.Ninguno, !d.PestanaIA, func() {
-		if d.AlPestana != nil {
-			d.AlPestana(false)
-		}
-	})
-	ia := NuevaPestanaEditor(v.Traduce("editor.tabAi"), iconos.IA, d.PestanaIA, func() {
-		if d.AlPestana != nil {
-			d.AlPestana(true)
-		}
-	})
-	filete := canvas.NewRectangle(tema.Color("border", v.Variante))
-	return container.New(tiraEditor{}, filete, ajustes, ia)
+// pestana es una de las del panel.
+type pestana int
+
+const (
+	pestanaDeAjustes pestana = iota
+	pestanaDeCapas
+	pestanaDeSeleccion
+	pestanaDeIA
+)
+
+// taller son las herramientas, o unas sin estrenar.
+func (d Editor) taller() *taller {
+	if d.Taller == nil {
+		return nuevoTaller(nil)
+	}
+	return d.Taller
 }
 
-// tiraEditor reparte las dos pestañas a partes iguales (`flex-1`) con el `border-b` de
-// la tira debajo.
+// pestana es la que se ve: la de Sytue AI no está en una foto cifrada.
+func (d Editor) pestana() pestana {
+	if !slices.Contains(d.pestanas(), d.Pestana) {
+		return pestanaDeAjustes
+	}
+	return d.Pestana
+}
+
+func (d Editor) pestanas() []pestana {
+	hay := []pestana{pestanaDeAjustes, pestanaDeCapas, pestanaDeSeleccion}
+	if !d.Cifrada && !d.DeFrente {
+		hay = append(hay, pestanaDeIA)
+	}
+	return hay
+}
+
+// pestanasEditor son las de la cabecera del panel —«Ajustes», «Capas», «Selección» y «Sytue AI»—, a partes
+// iguales y con el filete del panel debajo.
+func pestanasEditor(v Vista, d Editor) fyne.CanvasObject {
+	objs := append(make([]fyne.CanvasObject, 0, 1+len(d.pestanas())), canvas.NewRectangle(tema.Color("border", v.Variante)))
+	for _, p := range d.pestanas() {
+		clave, icono := "editor.tabAdjustments", iconos.Ninguno
+		switch p {
+		case pestanaDeAjustes:
+		case pestanaDeCapas:
+			clave = "editor.tabLayers"
+		case pestanaDeSeleccion:
+			clave = "editor.tabSelection"
+		case pestanaDeIA:
+			clave, icono = "editor.tabAi", iconos.IA
+		}
+		objs = append(objs, NuevaPestanaEditor(v.Traduce(clave), icono, d.pestana() == p, func() {
+			if d.AlPestana != nil {
+				d.AlPestana(p)
+			}
+		}))
+	}
+	return container.New(tiraEditor{}, objs...)
+}
+
+// tiraEditor reparte las pestañas a partes iguales (`flex-1`) con el `border-b` de la tira
+// debajo.
 type tiraEditor struct{}
 
 func (tiraEditor) MinSize([]fyne.CanvasObject) fyne.Size {
@@ -331,179 +438,70 @@ func (tiraEditor) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	alto := altoPestanaEditor()
 	objs[0].Move(fyne.NewPos(0, alto))
 	objs[0].Resize(fyne.NewSize(t.Width, tema.Borde))
-	mitad := t.Width / 2
+	parte := t.Width / float32(len(objs)-1)
 	for i, o := range objs[1:] {
-		o.Move(fyne.NewPos(float32(i)*mitad, 0))
-		o.Resize(fyne.NewSize(mitad, alto))
+		o.Move(fyne.NewPos(float32(i)*parte, 0))
+		o.Resize(fyne.NewSize(parte, alto))
 	}
 }
 
-// pestanaAjustes: los filtros, el ajuste automático, los cuatro deslizadores, enderezar, el recorte, las
-// herramientas y el fondo.
+// pestanaAjustes: los filtros, el ajuste automático, los deslizadores por
+// grupos —el último, la geometría— y el fondo.
 func pestanaAjustes(v Vista, d Editor) []ui.Bloque {
-	apagado := d.apagado()
-	bloques := []ui.Bloque{{Obj: filaFiltros(v, d)}, {Obj: botonAutomatico(v, d)}}
-	for _, tipo := range append(Deslizadores[:], api.PasoEnderezar) {
-		bloques = append(bloques, ui.Bloque{Obj: filaAjuste(v, d, tipo)})
+	var bloques []ui.Bloque
+	if d.Receta.Seleccion != nil {
+		bloques = append(bloques, ui.Bloque{Obj: pistaDeSeleccion(v, d)})
 	}
-	if d.Recortando {
-		bloques = append(bloques, ui.Bloque{Obj: cajaRecorte(v, d)})
+	bloques = append(bloques, ui.Bloque{Obj: filaFiltros(v, d)}, ui.Bloque{Obj: botonAutomatico(v, d)})
+	for g, rotulo := range rotulosDeGrupo {
+		if d.DeFrente && (g == grupoLente || g == grupoGeometria) {
+			continue
+		}
+		var cuerpo []ui.Bloque
+		if !d.Plegados[g] {
+			if g == grupoGeometria {
+				cuerpo = append(cuerpo, ui.Bloque{Obj: herramientasEditor(v, d), Margen: tema.Espacio(3)})
+			}
+			for _, tipo := range mandosDeGrupo(g) {
+				cuerpo = append(cuerpo, ui.Bloque{Obj: filaAjuste(v, d, tipo), Margen: tema.Espacio(3)})
+			}
+			if g == grupoGeometria {
+				cuerpo = append(cuerpo, ui.Bloque{Obj: d.taller().medidasDeLaFoto(v, d), Margen: tema.Espacio(3)})
+			}
+		}
+		bloques = append(bloques, ui.Bloque{Obj: grupoPlegable(v, v.Traduce(rotulo), d.Plegados[g], func() {
+			if d.AlPlegar != nil {
+				d.AlPlegar(g)
+			}
+		}, cuerpo)})
 	}
-	recortar := ui.NuevoBotonIcono(iconos.Recorte, v.Traduce("editor.crop"), d.AlRecortar)
-	recortar.Pulsado = d.Recortando
-	herramientas := make([]fyne.CanvasObject, 0, 5)
-	for _, b := range [...]*ui.BotonIcono{
-		recortar,
-		ui.NuevoBotonIcono(iconos.Rotar, v.Traduce("editor.rotate"), d.AlGirar),
-		ui.NuevoBotonIcono(iconos.VoltearH, v.Traduce("editor.flipH"), d.AlEspejoH),
-		ui.NuevoBotonIcono(iconos.VoltearV, v.Traduce("editor.flipV"), d.AlEspejoV),
-	} {
-		b.Lado, b.TamIcono, b.Inerte = ui.LadoIconoMD, IconoMando, apagado
-		herramientas = append(herramientas, b)
-	}
-	restablecer := ui.NuevoBoton(v.Traduce("editor.reset"), d.AlRestablecer).Con(ui.Fantasma, ui.TallaSM)
-	restablecer.Inerte = apagado || len(d.Receta.Pasos) == 0
-	herramientas = append(herramientas, restablecer)
-	bloques = append(bloques,
-		ui.Bloque{Obj: enFlujo(tema.Espacio(2), herramientas...)},
-		ui.Bloque{Obj: selectorFondo(v, d)},
-	)
 	return bloques
 }
 
-// filaAjuste es un deslizador con su rótulo y su valor, escrito como en su idioma, en
-// `flex-col gap-1 text-sm`. Doble clic lo devuelve a 0, como `onDblClick` en la web.
+// filaAjuste es un deslizador con su rótulo y su valor, escrito como en su idioma. Doble clic
+// lo devuelve a 0, como `onDblClick` en la web.
 func filaAjuste(v Vista, d Editor, tipo string) fyne.CanvasObject {
-	clave := claveAjuste(tipo)
-	valor, decimales, unidad := valorDe(d.Receta, tipo), 2, ""
-	if tipo == api.PasoEnderezar {
-		valor, decimales, unidad = gradosDe(d.Receta), 1, "°"
-	}
-	signo := ""
-	if valor > 0 {
-		signo = "+"
-	}
-	txtValor := signo + i18n.FormatFixed(v.T.Locale(), valor, decimales) + unidad
-	// La fila del rótulo mide su caja de línea (`text-sm`, 15,75) y no la de la fuente.
-	rotulo := container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: 1, AlturaFila: tema.TextoSM.Linea},
-		ParrafoEn(v.Traduce(clave), tema.TextoSM, ui.Normal, "text", v.Variante),
-		ParrafoEn(txtValor, tema.TextoSM, ui.Normal, "text-muted", v.Variante),
-	)
+	rotulo := v.Traduce(claveAjuste(tipo))
+	minimo, maximo := rangoAjuste(tipo)
+	valor, escrito := d.valorDelMando(v, tipo)
 	s := d.Mandos[tipo]
 	if s == nil {
-		minimo, maximo := rangoAjuste(tipo)
 		s = ui.NuevoDeslizador(minimo, maximo, valor, func(x float64) {
 			if d.AlAjuste != nil {
 				d.AlAjuste(tipo, x)
 			}
-		}).Con(v.Traduce(clave))
-		s.Bipolar = true
-		s.TextoValor = txtValor
+		}).Con(rotulo)
 		s.AlDobleClic = func() {
 			if d.AlAjuste != nil {
 				d.AlAjuste(tipo, 0)
 			}
 		}
-	} else {
-		s.Bipolar = true
-		s.TextoValor = txtValor
-		if s.Valor != valor {
-			// Deshacer, restablecer o Sytue AI lo han movido: se coloca sin avisar.
-			s.Valor = valor
-			s.Refresh()
-		}
 	}
-	if s.Inerte != d.apagado() {
-		s.Inerte = d.apagado()
-		s.Refresh()
-	}
-	// El `<input type="range">` del editor mide 16 de alto en escritorio y 44 en táctil
-	// (`pointer-coarse:min-h-[max(44px,2.75rem)]`): el deslizador se centra en ese hueco.
-	return ui.PilaBloques(ui.Bloque{Obj: rotulo, Margen: tema.Espacio(1)}, ui.Bloque{Obj: container.New(fijo{alto: ui.SueloTactil(altoRango)}, s)})
+	return filaDeslizador(v, d, rotulo, escrito, valor, s)
 }
 
 // altoRango es la caja del `<input type="range">` del editor, medida en Chromium.
 const altoRango = 16
-
-// rangoAjuste es el recorrido de cada deslizador, el de `RANGOS` en receta.ts: la
-// exposición de −5 a 5 y las otras tres de −1 a 1. Darles uno común dejaría la
-// exposición moviéndose cinco veces más despacio que en la web. Enderezar va en grados.
-func rangoAjuste(tipo string) (float64, float64) {
-	switch tipo {
-	case api.PasoExposicion:
-		return -5, 5
-	case api.PasoEnderezar:
-		return -15, 15
-	}
-	return -1, 1
-}
-
-// claveAjuste es el rótulo de cada deslizador (`ETIQUETA` de Editor.tsx).
-func claveAjuste(tipo string) string {
-	switch tipo {
-	case api.PasoContraste:
-		return "editor.contrast"
-	case api.PasoSaturacion:
-		return "editor.saturation"
-	case api.PasoTemperatura:
-		return "editor.temperature"
-	case api.PasoEnderezar:
-		return "editor.straighten"
-	}
-	return "editor.exposure"
-}
-
-// cajaRecorte es el `role="group"` del recorte: `bg-bg-subtle rounded-sm p-2 gap-2`, la
-// pista, las proporciones y Aplicar/Cancelar.
-func cajaRecorte(v Vista, d Editor) fyne.CanvasObject {
-	proporciones := make([]fyne.CanvasObject, len(Proporciones))
-	for i, p := range Proporciones {
-		rotulo := etiquetaProporcion(p)
-		if p == 0 {
-			rotulo = v.Traduce("editor.cropFree")
-		}
-		// `rounded-sm border px-2 py-0.5 text-xs`; la elegida en `border-primary
-		// bg-selected text-primary-text`.
-		b := opcionDelEditor(rotulo, d.Proporcion == p, false, func() {
-			if d.AlProporcion != nil {
-				d.AlProporcion(p)
-			}
-		})
-		b.Debajo = "bg-subtle" // van dentro de la caja `bg-bg-subtle`
-		proporciones[i] = b
-	}
-	aplicar := ui.NuevoBoton(v.Traduce("editor.cropApply"), d.AlAplicarRecorte).Con(ui.Primario, ui.TallaSM)
-	aplicar.Inerte = !d.HayMarco
-	return recuadro(v, "bg-subtle", "", tema.RadioSM,
-		ui.Margen{Izq: tema.Espacio(2), Der: tema.Espacio(2), Arr: tema.Espacio(2), Abj: tema.Espacio(2)},
-		ui.PilaBloques(
-			bloqueLargo(ui.NuevoParrafo(v.Traduce("editor.cropKeys"), tema.TextoXS, ui.Normal, "text-muted", v.Variante), tema.Espacio(2)),
-			ui.Bloque{Obj: enFlujo(tema.Espacio(1), proporciones...), Margen: tema.Espacio(2)},
-			ui.Bloque{Obj: enFlujo(tema.Espacio(2), aplicar,
-				ui.NuevoBoton(v.Traduce("editor.cropCancel"), d.AlCancelarRecorte).Con(ui.Fantasma, ui.TallaSM))},
-		))
-}
-
-// etiquetaProporcion es `ETIQUETA_PROPORCION`: el mismo texto en todos los idiomas.
-func etiquetaProporcion(p float64) string {
-	switch p {
-	case 1:
-		return "1:1"
-	case 4.0 / 3:
-		return "4:3"
-	case 3.0 / 2:
-		return "3:2"
-	case 16.0 / 9:
-		return "16:9"
-	case 3.0 / 4:
-		return "3:4"
-	case 2.0 / 3:
-		return "2:3"
-	case 9.0 / 16:
-		return "9:16"
-	}
-	return ""
-}
 
 // estiloOpcion es el de una opción que se elige (proporción y fondo): la elegida en
 // `border-primary bg-selected text-primary-text`, las demás en `border-border` y
@@ -623,36 +621,6 @@ func recortarACirculo(poli [][2]float64, c, r float64) [][2]float64 {
 	return poli
 }
 
-// selectorFondo es el bloque del fondo del panel: `border-t pt-3 gap-1.5 text-xs
-// font-medium`, el rótulo con la rejilla y los cuatro en `grid-cols-2 gap-1.5`.
-func selectorFondo(v Vista, d Editor) fyne.CanvasObject {
-	rotulo := container.New(ui.Fila{Hueco: tema.Espacio(1)},
-		iconos.Trazo(iconos.Rejilla, 13, "text-muted", v.Variante).Objeto(),
-		ParrafoEn(v.Traduce("editor.canvasBackground"), tema.TextoXS, ui.Medio, "text-muted", v.Variante))
-	opciones := make([]fyne.CanvasObject, len(FondosLienzo))
-	for i, f := range FondosLienzo {
-		b := NuevoBotonEditor(v.Traduce(f.clave()), func() {
-			if d.AlFondo != nil {
-				d.AlFondo(f)
-			}
-		})
-		// `rounded-md border px-2.5 py-1.5 text-xs gap-2` con la muestra de 3,5.
-		b.MargenX, b.MargenY, b.Radio, b.Hueco = tema.Espacio(2.5), tema.Espacio(1.5), tema.RadioMD, tema.Espacio(2)
-		b.Glifo, b.LadoGlifo = muestraFondo(f, tema.Espacio(3.5), 6).Objeto(), tema.Espacio(3.5)
-		b.Elegido, b.TintaNormal, b.Estilo = f == d.Fondo, "text", estiloOpcion
-		if b.Elegido {
-			b.Peso = ui.SemiNegrita
-		}
-		opciones[i] = b
-	}
-	filete := canvas.NewRectangle(tema.Color("border", v.Variante))
-	return ui.PilaBloques(
-		ui.Bloque{Obj: filete, Alto: func(float32) float32 { return tema.Borde }, Margen: tema.Espacio(3)},
-		ui.Bloque{Obj: rotulo, Margen: tema.Espacio(1.5)},
-		ui.Bloque{Obj: container.New(ui.Rejilla{Fijas: 2, Hueco: tema.Espacio(1.5)}, opciones...)},
-	)
-}
-
 // fondosFlotantes es la barra que flota sobre el lienzo, abajo a la izquierda:
 // `bg-surface/90 border-border/80 rounded-full border px-2.5 py-1.5 shadow-md gap-1.5`,
 // el rótulo (`max-sm:hidden`) y las cuatro muestras de `h-6 w-6`. En traslúcido
@@ -682,25 +650,54 @@ func fondosFlotantes(v Vista, d Editor) fyne.CanvasObject {
 	return conSombra(tema.SombraMD, tema.RadioLG, barra)
 }
 
-// huecoLienzo coloca el lienzo en todo el hueco (ya con su `p-3`) y, en el centro, la rueda
-// mientras llega la foto o que no ha llegado.
-type huecoLienzo struct{}
+// huecoLienzo coloca el lienzo en todo el hueco (ya con su `p-3`) y, encima, la rueda mientras
+// llega la foto o que no ha llegado; o, arriba, la barra de una vista y que se está trabajando. Las
+// reglas van por el borde, y la barra de las ayudas, en la esquina de abajo.
+type huecoLienzo struct {
+	reglas          *reglasDelLienzo
+	barra, tarjetas fyne.CanvasObject
+}
 
 func (huecoLienzo) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSize(0, 0) }
 
-func (huecoLienzo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	objs[0].Move(fyne.NewPos(RellenoEditor, RellenoEditor))
-	objs[0].Resize(fyne.NewSize(max(t.Width-2*RellenoEditor, 0), max(t.Height-2*RellenoEditor, 0)))
-	if len(objs) < 2 {
-		return
+func (h huecoLienzo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	desde := float32(RellenoEditor)
+	if h.reglas != nil {
+		desde += anchoDeRegla
+		h.reglas[laDeArriba].Resize(fyne.NewSize(t.Width, anchoDeRegla))
+		h.reglas[laDelLado].Resize(fyne.NewSize(anchoDeRegla, t.Height))
+		h.reglas[laEsquina].Resize(fyne.NewSquareSize(anchoDeRegla))
 	}
-	m := objs[1].MinSize()
-	if _, fallo := objs[1].(*ui.Vacio); fallo { // la rueda mide lo suyo; un texto, lo que haya
-		m.Width = max(t.Width-2*RellenoEditor, 0)
-		m.Height = ui.AltoA(objs[1], m.Width)
+	cabe := fyne.NewSize(max(t.Width-desde-RellenoEditor, 0), max(t.Height-desde-RellenoEditor, 0))
+	objs[0].Move(fyne.NewPos(desde, desde))
+	objs[0].Resize(cabe)
+	arriba := RellenoEditor + tema.Espacio(3)
+	for _, o := range objs[1:] {
+		m := o.MinSize()
+		if _, regla := o.(*reglaDelLienzo); regla {
+			continue
+		}
+		if o == h.tarjetas {
+			o.Resize(t)
+			continue
+		}
+		if o == h.barra {
+			o.Move(fyne.NewPos(t.Width-m.Width-RellenoEditor, t.Height-m.Height-RellenoEditor))
+			o.Resize(m)
+			continue
+		}
+		if _, fallo := o.(*ui.Vacio); fallo { // la rueda mide lo suyo; un texto, lo que haya
+			m = fyne.NewSize(cabe.Width, ui.AltoA(o, cabe.Width))
+		}
+		m.Width = min(m.Width, cabe.Width)
+		y := (t.Height - m.Height) / 2
+		if _, encima := o.(*fyne.Container); encima { // arriba: la foto se sigue viendo
+			y = arriba
+			arriba += m.Height + tema.Espacio(3)
+		}
+		o.Move(fyne.NewPos((t.Width-m.Width)/2, y))
+		o.Resize(m)
 	}
-	objs[1].Move(fyne.NewPos((t.Width-m.Width)/2, (t.Height-m.Height)/2))
-	objs[1].Resize(m)
 }
 
 // ---- La pestaña de Sytue AI ----
@@ -807,7 +804,7 @@ func tarjetaResultadoIA(v Vista, d Editor) fyne.CanvasObject {
 		ParrafoEn(v.Traduce("editor.aiResultTitle"), tema.TextoXS, ui.Medio, "text", v.Variante))
 	ver := NuevoEnlace(v.Traduce("editor.aiViewManual")+" →", func() {
 		if d.AlPestana != nil {
-			d.AlPestana(false)
+			d.AlPestana(pestanaDeAjustes)
 		}
 	})
 	// Hereda el `text-xs` de la tarjeta, con `hover:underline`.
@@ -860,9 +857,12 @@ func pildoraIA(v Vista, texto string) fyne.CanvasObject {
 // panel. Desde `md:` el panel va a la derecha con `w-80` y su filete a la izquierda; por
 // debajo va DEBAJO, a todo el ancho y con el filete arriba, y el lienzo se queda con al
 // menos el 40 % del alto de la ventana (`max-md:min-h-[40dvh]`).
+//
+// La barra de herramientas va a la izquierda del lienzo, o entre él y el panel en un teléfono.
 type editorLayout struct {
-	movil bool
-	panel *container.Scroll
+	movil      bool
+	panel      *container.Scroll
+	encabezado fyne.CanvasObject
 }
 
 func (*editorLayout) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSize(0, 0) }
@@ -870,33 +870,37 @@ func (*editorLayout) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSiz
 func (l *editorLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	objs[0].Resize(t)
 	alto := AltoCabeceraVisor()
-	objs[1].Move(fyne.NewPos(RellenoVisorX, RellenoVisorY))
-	objs[1].Resize(fyne.NewSize(max(t.Width-2*RellenoVisorX, 0), ui.SueloTactil(LadoMandoVisor)))
+	relleno := rellenoCabecera(l.movil)
+	objs[1].Move(fyne.NewPos(relleno, RellenoVisorY))
+	objs[1].Resize(fyne.NewSize(max(t.Width-2*relleno, 0), ui.SueloTactil(LadoMandoVisor)))
 	objs[2].Move(fyne.NewPos(0, alto-tema.Borde))
 	objs[2].Resize(fyne.NewSize(t.Width, tema.Borde))
 
 	resto := max(t.Height-alto, 0)
-	var lienzo, filete, panel fyne.Position
-	var tamLienzo, tamFilete, tamPanel fyne.Size
+	var lienzo, filete, panel, barra fyne.Position
+	var tamLienzo, tamFilete, tamPanel, tamBarra fyne.Size
 	if l.movil {
 		// El panel mide lo que pide su contenido, pero cede hasta dejarle al lienzo su
 		// 40 % de la ventana (`max-md:shrink max-md:min-h-0 overflow-y-auto`).
-		pide := l.panel.Content.MinSize().Height + tema.Borde
+		pide := l.encabezado.MinSize().Height + l.panel.Content.MinSize().Height + tema.Borde
 		altoPanel := min(pide, max(resto-0.4*t.Height, 0))
 		altoLienzo := resto - altoPanel
-		lienzo, tamLienzo = fyne.NewPos(0, alto), fyne.NewSize(t.Width, altoLienzo)
+		tamBarra = fyne.NewSize(t.Width, min(anchoBarra(), altoLienzo))
+		barra = fyne.NewPos(0, alto+altoLienzo-tamBarra.Height)
+		lienzo, tamLienzo = fyne.NewPos(0, alto), fyne.NewSize(t.Width, altoLienzo-tamBarra.Height)
 		filete, tamFilete = fyne.NewPos(0, alto+altoLienzo), fyne.NewSize(t.Width, tema.Borde)
 		panel, tamPanel = fyne.NewPos(0, alto+altoLienzo+tema.Borde), fyne.NewSize(t.Width, max(altoPanel-tema.Borde, 0))
 	} else {
 		ancho := max(t.Width-AnchoPanelEditor, 0)
-		lienzo, tamLienzo = fyne.NewPos(0, alto), fyne.NewSize(ancho, resto)
+		barra, tamBarra = fyne.NewPos(0, alto), fyne.NewSize(min(anchoBarra()+tema.Borde, ancho), resto)
+		lienzo, tamLienzo = fyne.NewPos(tamBarra.Width, alto), fyne.NewSize(ancho-tamBarra.Width, resto)
 		filete, tamFilete = fyne.NewPos(ancho, alto), fyne.NewSize(tema.Borde, resto)
 		panel, tamPanel = fyne.NewPos(ancho+tema.Borde, alto), fyne.NewSize(AnchoPanelEditor-tema.Borde, resto)
 	}
 	for i, p := range [...]struct {
 		pos fyne.Position
 		tam fyne.Size
-	}{{lienzo, tamLienzo}, {filete, tamFilete}, {panel, tamPanel}, {lienzo, tamLienzo}} {
+	}{{lienzo, tamLienzo}, {filete, tamFilete}, {panel, tamPanel}, {barra, tamBarra}, {lienzo, tamLienzo}} {
 		objs[3+i].Move(p.pos)
 		objs[3+i].Resize(p.tam)
 	}

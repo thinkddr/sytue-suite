@@ -16,8 +16,16 @@ final class TareaReglas {
     static final long COMO_MUCHO_MS = 10L * 60 * 1000;
     /** Lo aplazado o fallido se reintenta a los 5 min (lineal). */
     static final long REINTENTO_MS = 5L * 60 * 1000;
+    /** Acciones tras las que Android descarta el disparador de MediaStore y toca rearmarlo. */
+    static final String ACCION_ARRANQUE = "android.intent.action.BOOT_COMPLETED";
+    static final String ACCION_ACTUALIZACION = "android.intent.action.MY_PACKAGE_REPLACED";
 
     private TareaReglas() {}
+
+    /** Si el broadcast del sistema obliga a rearmar el disparador de fotos nuevas. */
+    static boolean esAccionReinicio(String accion) {
+        return ACCION_ARRANQUE.equals(accion) || ACCION_ACTUALIZACION.equals(accion);
+    }
 
     /**
      * Con el dispositivo bloqueado no se corre: la sesión de la suite no se abre con la

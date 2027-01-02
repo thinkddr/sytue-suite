@@ -9,11 +9,7 @@ import "git.sytue.eu/sytue/one/apps/fyne/tema"
 
 // Los títulos de la hoja: `.sytue-h1` a `.sytue-h4` de styles.css. Su cuerpo y su peso
 // son tokens de FORMA (`--sytue-title-scale`, `--sytue-title-weight` y
-// `--sytue-subtitle-weight`): dentro de la hoja de Marco van un 10 % más grandes y un
-// escalón más gruesos; en Carril, como siempre (700/600 y escala 1).
-//
-// Son para los títulos del CONTENIDO. El de un diálogo no cambia: en la web el diálogo
-// se cuelga fuera de la hoja, y sigue en su `sytue-h4` de 600.
+// `--sytue-subtitle-weight`).
 
 // EscalonTitulo es el cuerpo del título de ese nivel (1 a 4), con la escala de la forma
 // sobre su `--text-*`: 3xl, 2xl, xl y lg.
@@ -32,9 +28,7 @@ func PesoTitulo(nivel int) Peso {
 	return pesoDe(tema.Forma("subtitle-weight"))
 }
 
-// PesoNavActivo es el del ítem activo del menú lateral (`--sytue-nav-active-weight`): en
-// Marco no hay barra de «estás aquí» y lo dicen el velo y la negrita; en Carril, el 500
-// de siempre.
+// PesoNavActivo es el del ítem activo del menú lateral (`--sytue-nav-active-weight`).
 func PesoNavActivo() Peso { return pesoDe(tema.Forma("nav-active-weight")) }
 
 // pesoDe es la cara embebida para un `font-weight` de la hoja.

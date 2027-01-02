@@ -7,11 +7,11 @@ import (
 	"bytes"
 	"encoding/xml"
 	"path"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula/analisis"
 )
@@ -60,16 +60,17 @@ type refHojaXlsx struct {
 type libroXlsx struct {
 	files     map[string][]byte
 	principal string // la parte del libro: xl/workbook.xml casi siempre (partePrincipal)
-	shared    []string
+	shared    cadenasXlsx
 	estilos   *xlsxEstilos
 	rels      map[string]string
 	personas  map[string]string // autores de los comentarios en hilo (sheet_notas.go)
-	perdidas  []string          // lo que trae y no se guarda (sheet_vista.go)
+	macros    bool
 	wb        struct {
 		Sheets []refHojaXlsx     `xml:"sheets>sheet"`
 		Names  []xlsxDefinedName `xml:"definedNames>definedName"`
 		Pr     struct {
 			Desde1904 string `xml:"date1904,attr"`
+			Codigo    string `xml:"codeName,attr"`
 		} `xml:"workbookPr"`
 		Vistas []struct {
 			Activa int `xml:"activeTab,attr"`
@@ -121,13 +122,14 @@ func abrirLibroXlsx(files map[string][]byte, p *presupuesto) (*libroXlsx, error)
 		l.estilos.desde1904 = verdad(l.wb.Pr.Desde1904, false)
 	}
 	l.personas = personasXlsx(files, principal)
-	l.perdidas = perdidasXlsx(files, l.wb.Names)
+	l.macros = macrosXlsx(files)
 	return l, nil
 }
 
 // modelo convierte el libro con el presupuesto (y el tope de filas) de `p`; nil si se agota.
 func (l *libroXlsx) modelo(p *presupuesto) *sheetModel {
 	model := &sheetModel{}
+	graficos := nombresDeGrafico(l.wb.Names)
 	parts := make([]string, 0, len(l.wb.Sheets))
 	for i, sh := range l.wb.Sheets {
 		target := l.rels[sh.RID]
@@ -144,7 +146,8 @@ func (l *libroXlsx) modelo(p *presupuesto) *sheetModel {
 		if p.agotado() {
 			return nil
 		}
-		objetosDeHojaXlsx(l.files, parte, &sd, objetos) // tablas, gráficos, minigráficos…
+		objetos.nombresGrafico = graficos
+		objetosDeHojaXlsx(l.files, parte, &sd, objetos, l.estilos) // tablas, gráficos, minigráficos…
 		sd.notas = notasDeHojaXlsx(l.files, parte, l.personas)
 		sd.Hidden = sh.State == "hidden" || sh.State == "veryHidden"
 		if len(l.wb.Vistas) > 0 && l.wb.Vistas[0].Activa == i {
@@ -160,16 +163,22 @@ func (l *libroXlsx) modelo(p *presupuesto) *sheetModel {
 		hojas[i] = sd.Name
 	}
 	model.Names = nombresDeXlsx(sinNombresDeSegmentador(l.wb.Names), hojas) // localSheetId = índice en <sheets>
+	impresionesDeXlsx(model, l.wb.Names)
 	resolverListas(model)
 	model.mostrarAlguna()
 	if bloqueado, h := lockDeXlsx(l.files[l.principal]); bloqueado {
 		model.Protect = protectConClave(map[string]any{}, h)
 	}
 	attachXlsxPivots(l.files, model, parts)
+	casarGraficos(model)
 	attachXlsxSlicers(l.files, l.principal, model, parts) // segmentadores de Excel (x14/x15); tras las dinámicas
-	desgemelarHojas(model)                                // «Ventas» y «VENTAS»: la segunda, «VENTAS (2)»
+	attachXlsxEscalas(l.files, l.principal, model, parts) // y sus escalas de tiempo (sheet_escalas.go)
+	tramosSinEscala(model)
+	desgemelarHojas(model) // «Ventas» y «VENTAS»: la segunda, «VENTAS (2)»
 	ajustarMatrices(model)
-	model.Lost = l.perdidas
+	if model.Lost = model.perdidas(l.macros); l.macros && macrosDevolubles(l.files, l.principal) {
+		l.ponerCodigos(model, parts)
+	}
 	return model
 }
 
@@ -186,10 +195,8 @@ type celdaXlsx struct {
 	} `xml:"f"`
 	V  string `xml:"v"`
 	Is struct {
-		T string `xml:"t"`
-		R []struct {
-			T string `xml:"t"`
-		} `xml:"r"`
+		T string    `xml:"t"`
+		R []runXlsx `xml:"r"`
 	} `xml:"is"`
 }
 
@@ -268,11 +275,18 @@ type hojaXlsx struct {
 	Combinadas []struct {
 		Ref string `xml:"ref,attr"`
 	} `xml:"mergeCell"`
-	Pestana       *colorXlsx              `xml:"tabColor"`
+	Pestana *colorXlsx `xml:"tabColor"`
+	// Resumen es el lado de los resúmenes del esquema.
+	Resumen struct {
+		Debajo  string `xml:"summaryBelow,attr"`
+		Derecha string `xml:"summaryRight,attr"`
+	} `xml:"outlinePr"`
 	Validaciones  []validacionXlsxEntrada `xml:"dataValidation"`
 	Escenarios    *xlsxEscenarios         `xml:"-"`
 	Condicionales []formatoCondXlsx       `xml:"-"`
 	Proteccion    *xlsxSheetProtection    `xml:"-"`
+	Papel         papelXlsx               `xml:"-"`
+	AjustePagina  *ajustePaginaXlsx       `xml:"pageSetUpPr"`
 	// Vista es la primera vista de la hoja: si enseña la cuadrícula y los encabezados, y lo
 	// inmovilizado.
 	Vista []struct {
@@ -296,7 +310,9 @@ type objetosLeidosXlsx struct {
 	AutoFilter *xlsxAutoFilter `xml:"-"`
 	// Enlaces son los hipervínculos de las celdas (sheet_notas.go).
 	Enlaces []enlaceXlsx `xml:"hyperlink"`
-	Ext     []struct {
+	// nombresGrafico son los del libro que hacen de referencia en sus gráficos.
+	nombresGrafico map[string]string
+	Ext            []struct {
 		URI   string `xml:"uri,attr"`
 		Inner []byte `xml:",innerxml"`
 	} `xml:"ext"`
@@ -329,7 +345,7 @@ func finDeDatos(raw []byte) int {
 // los hijos directos de <worksheet> que se usan; lo de `extLst` no se toca, como antes.
 //
 //nolint:gocognit,gocyclo // traductor de un formato a otro: un caso por tipo, y trocearlo reparte la tabla sin simplificarla
-func parseWorksheet(name string, raw []byte, shared []string, estilos *xlsxEstilos, p *presupuesto) (sheetData, objetosLeidosXlsx) {
+func parseWorksheet(name string, raw []byte, shared cadenasXlsx, estilos *xlsxEstilos, p *presupuesto) (sheetData, objetosLeidosXlsx) {
 	sd := sheetData{Name: name, Cells: map[string]string{}}
 	var objetos objetosLeidosXlsx
 	if len(raw) == 0 {
@@ -359,7 +375,7 @@ func parseWorksheet(name string, raw []byte, shared []string, estilos *xlsxEstil
 			isText = b.String()
 		}
 		fx := formulaDeCelda(c, compartidas)
-		text := xlsxCellText(c.Type, c.V, isText, fx, shared)
+		text := xlsxCellText(c.Type, c.V, isText, fx, shared.textos)
 		cubierta := fx == "" && abiertas.cubre(row, col)
 		abiertas.abrir(c)
 		xf, conEstilo := estilos.xf(c.Style)
@@ -376,9 +392,14 @@ func parseWorksheet(name string, raw []byte, shared []string, estilos *xlsxEstil
 			}
 			return
 		}
-		celda := escaparCelda(text)
-		if conEstilo {
-			celda = envolverCelda(celda, xf.negrita, xf.cursiva, xf.alinear)
+		celda := envolverCelda(escaparCelda(text), xf.negrita, xf.cursiva, xf.alinear)
+		conRuns := false
+		if fx == "" {
+			if h, st, ok := estilos.celdaConRuns(shared.runsDe(c), text, xf); ok {
+				celda, xf.estilo, conRuns = h, st, true
+			}
+		}
+		if conEstilo || conRuns {
 			if !xf.estilo.vacio() && len(sd.Styles) < maxEstilosHoja {
 				if sd.Styles == nil {
 					sd.Styles = map[string]cellStyle{}
@@ -523,6 +544,23 @@ func parseWorksheet(name string, raw []byte, shared []string, estilos *xlsxEstil
 			_ = dec.DecodeElement(ws.Proteccion, &t)
 		case "cols", "mergeCells", "sheetPr", "dataValidations", "sheetViews":
 			_ = dec.DecodeElement(&ws, &t) // cada uno rellena sus campos de hojaXlsx
+		case "pageMargins":
+			ws.Papel.Margenes = &margenesXlsx{}
+			_ = dec.DecodeElement(ws.Papel.Margenes, &t)
+		case "pageSetup":
+			ws.Papel.Pagina = &paginaXlsx{}
+			_ = dec.DecodeElement(ws.Papel.Pagina, &t)
+		case "headerFooter":
+			ws.Papel.Encabezado = encabezadoDeXlsx(dec, t)
+		case "legacyDrawingHF": // las imágenes del encabezado, que no se guardan
+			sd.sinFiguras = true
+			_ = dec.Skip()
+		case "rowBreaks":
+			ws.Papel.SaltosFilas = saltosDeXlsx(dec, t)
+		case "colBreaks":
+			ws.Papel.SaltosCols = saltosDeXlsx(dec, t)
+		case "cellWatches":
+			sd.Watches = vigiladasDeXlsx(dec, t)
 		case "scenarios":
 			ws.Escenarios = &xlsxEscenarios{}
 			_ = dec.DecodeElement(ws.Escenarios, &t)
@@ -563,6 +601,8 @@ func parseWorksheet(name string, raw []byte, shared []string, estilos *xlsxEstil
 	}
 	sd.RowGroups = gruposDeNiveles(filaNivel, filaOculta, maxFilasHoja)
 	sd.ColGroups = gruposDeNiveles(colNivel, colOculta, maxColumnasHoja)
+	sd.Summary = (&analisis.PosicionResumen{Above: !verdad(ws.Resumen.Debajo, true), Left: !verdad(ws.Resumen.Derecha, true)}).
+		Para(len(sd.RowGroups) > 0, len(sd.ColGroups) > 0)
 	// Lo oculto que no explica un grupo colapsado se ocultó a mano: se queda oculto, no se
 	// convierte en un grupo que no existía. Las filas del autofiltro se quitan al leerlo.
 	sd.HiddenRows = ocultasSueltas(tramosDeUnidades(filasOcultas), sd.RowGroups, maxFilasHoja)
@@ -571,9 +611,11 @@ func parseWorksheet(name string, raw []byte, shared []string, estilos *xlsxEstil
 		sd.Formats = formats
 	}
 	sd.Scenarios = escenariosDeXlsx(ws.Escenarios)
+	ws.Papel.Ajustar = ws.AjustePagina != nil && verdadero(ws.AjustePagina.Ajustar)
+	sd.papel = &ws.Papel
 	if len(ws.Vista) > 0 {
 		sd.HideGrid, sd.HideHeadings = !verdad(ws.Vista[0].Rejilla, true), !verdad(ws.Vista[0].Encabezados, true)
-		sd.Freeze = ws.Vista[0].Panel.inmovil()
+		sd.Freeze, sd.Split = ws.Vista[0].Panel.inmovil(), ws.Vista[0].Panel.partida()
 	}
 	if ws.Pestana != nil {
 		sd.TabColor = estilos.resolver(*ws.Pestana) // con o sin hoja de estilos: tema e indexados
@@ -633,7 +675,7 @@ func textoImportado(t string) string {
 	return formula.TextoForzado(strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(t))
 }
 
-var reEscapeOOXML = regexp.MustCompile(`_x([0-9A-Fa-f]{4})_`)
+var reEscapeOOXML = expresion.Perezosa(`_x([0-9A-Fa-f]{4})_`)
 
 // sinEscapesOOXML deshace el `_xHHHH_` con el que OOXML escribe lo que no cabe en un XML
 // (ECMA-376 §22.9.2.19): Excel escribe así el retorno de carro («_x000D_»), y un «_x0041_» de
@@ -655,11 +697,11 @@ func sinEscapesOOXML(s string) string {
 // los runs de texto enriquecido de cada <si>; la guía fonética (`rPh`) no es texto de la
 // celda. En flujo y con el presupuesto de la importación, como la hoja: deshecha en
 // estructuras, una tabla de cadenas grande ocupaba varias veces su XML.
-func parseSharedStrings(data []byte, p *presupuesto) []string {
+func parseSharedStrings(data []byte, p *presupuesto) (out cadenasXlsx) {
 	if len(data) == 0 {
-		return nil
+		return out
 	}
-	var out []string
+	cuantos := 0
 	dec := p.decodificador(data)
 	for {
 		tok, err := dec.Token()
@@ -667,15 +709,17 @@ func parseSharedStrings(data []byte, p *presupuesto) []string {
 			return out
 		}
 		if si, ok := tok.(xml.StartElement); ok && si.Name.Local == "si" {
-			out = append(out, cadenaCompartida(dec))
+			texto, runs := cadenaCompartida(dec)
+			out.textos = append(out.textos, texto)
+			out.apuntar(runs, &cuantos)
 		}
 	}
 }
 
 // cadenaCompartida lee un <si> ya abierto: su texto, o el de sus runs si los tiene.
-func cadenaCompartida(dec *xml.Decoder) string {
-	var t, runs strings.Builder
-	conRuns := false
+func cadenaCompartida(dec *xml.Decoder) (string, []runXlsx) {
+	var t strings.Builder
+	var runs []runXlsx
 	for {
 		tok, err := dec.Token()
 		if err != nil {
@@ -692,37 +736,21 @@ func cadenaCompartida(dec *xml.Decoder) string {
 		case "t":
 			t.WriteString(readElementText(dec, "t"))
 		case "r":
-			conRuns = true
-			runs.WriteString(textoDeRun(dec))
+			var r runXlsx
+			_ = dec.DecodeElement(&r, &e)
+			runs = append(runs, r)
 		default:
 			_ = dec.Skip()
 		}
 	}
-	if conRuns {
-		return sinEscapesOOXML(runs.String())
+	if runs == nil {
+		return sinEscapesOOXML(t.String()), nil
 	}
-	return sinEscapesOOXML(t.String())
-}
-
-// textoDeRun es el texto de un <r> ya abierto de una cadena enriquecida.
-func textoDeRun(dec *xml.Decoder) string {
-	var b strings.Builder
-	for {
-		tok, err := dec.Token()
-		if err != nil {
-			return b.String()
-		}
-		switch e := tok.(type) {
-		case xml.StartElement:
-			if e.Name.Local == "t" {
-				b.WriteString(readElementText(dec, "t"))
-			} else {
-				_ = dec.Skip()
-			}
-		case xml.EndElement:
-			return b.String() // </r>
-		}
+	t.Reset()
+	for _, r := range runs {
+		t.WriteString(r.T)
 	}
+	return sinEscapesOOXML(t.String()), runs
 }
 
 // codigosXlsx son los formatos que un .xlsx cita solo por su número (ECMA-376 §18.8.30). Los de
@@ -754,15 +782,15 @@ func numFmtSpecFor(numFmtID, code string) *numFmtSpec {
 const maxMascara = 255
 
 var (
-	reFmtNumero = regexp.MustCompile(`^0(?:\.(0{1,8}))?$`)
-	reFmtMiles  = regexp.MustCompile(`^#,##0(?:\.(0{1,8}))?$`)
-	reFmtPct    = regexp.MustCompile(`^0(?:\.(0{1,8}))?%$`)
-	reFmtEuro   = regexp.MustCompile(`^#,##0(?:\.(0{1,8}))?[ \x{a0}]?€$`)
-	reFmtFecha  = regexp.MustCompile(`(?i)^d{1,2}/m{1,2}/yyyy$`)
+	reFmtNumero = expresion.Perezosa(`^0(?:\.(0{1,8}))?$`)
+	reFmtMiles  = expresion.Perezosa(`^#,##0(?:\.(0{1,8}))?$`)
+	reFmtPct    = expresion.Perezosa(`^0(?:\.(0{1,8}))?%$`)
+	reFmtEuro   = expresion.Perezosa(`^#,##0(?:\.(0{1,8}))?[ \x{a0}]?€$`)
+	reFmtFecha  = expresion.Perezosa(`(?i)^d{1,2}/m{1,2}/yyyy$`)
 	// reLiteralFmt es un literal que dice lo mismo sin comillas ni barra.
-	reLiteralFmt = regexp.MustCompile(`"([^"0-9#?.,%/@;\p{L}]*)"|\\([^0-9#?.,%/@;\p{L}])`)
+	reLiteralFmt = expresion.Perezosa(`"([^"0-9#?.,%/@;\p{L}]*)"|\\([^0-9#?.,%/@;\p{L}])`)
 	// reEuro es el símbolo con su idioma: «[$€-C0A]», «[$€]».
-	reEuro = regexp.MustCompile(`\[\$€(?:-[0-9A-Fa-f]+)?\]`)
+	reEuro = expresion.Perezosa(`\[\$€(?:-[0-9A-Fa-f]+)?\]`)
 )
 
 // codeToNumFmtSpec es el formato del editor de un código de Excel: el del menú que dice lo
@@ -778,7 +806,7 @@ func codeToNumFmtSpec(code string) *numFmtSpec {
 	if pos, neg, ok := strings.Cut(n, ";"); ok && neg == "-"+pos {
 		n = pos
 	}
-	for id, re := range map[string]*regexp.Regexp{"number": reFmtNumero, "thousands": reFmtMiles, "percent": reFmtPct, "currency": reFmtEuro} {
+	for id, re := range map[string]*expresion.Regexp{"number": reFmtNumero, "thousands": reFmtMiles, "percent": reFmtPct, "currency": reFmtEuro} {
 		if m := re.FindStringSubmatch(n); m != nil {
 			return &numFmtSpec{ID: id, Decimals: new(len(m[1]))}
 		}

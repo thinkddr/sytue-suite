@@ -36,7 +36,13 @@ func (a *App) engancharAtajos() {
 		})
 	}
 	if portapapeles.CopiaImagenes { // el teléfono no deja leer una imagen copiada
-		poner(&fyne.ShortcutPaste{}, a.pegarImagen)
+		s := &fyne.ShortcutPaste{}
+		a.atajos = append(a.atajos, s)
+		c.AddShortcut(s, func(fyne.Shortcut) {
+			if a.ed != nil || !hayCapa(a.w) { // en el editor se pone encima de la foto
+				a.pegarImagen()
+			}
+		})
 	}
 	// ⌘ y Ctrl cuentan igual, como en la web: el driver da `ShortcutSelectAll` con la tecla
 	// de atajos del sistema y un atajo propio con la otra.
@@ -52,12 +58,16 @@ func (a *App) soltarAtajos() {
 	a.atajos = nil
 }
 
-// conAtajosDeSeleccion es donde valen las teclas de la selección: la galería y un álbum.
-func (a *App) conAtajosDeSeleccion() bool { return a.enLineaDeTiempo() || a.ruta == RutaAlbum }
+// conAtajosDeSeleccion es donde valen las teclas de la selección: la galería, un álbum y
+// un álbum cifrado abierto.
+func (a *App) conAtajosDeSeleccion() bool {
+	return a.enLineaDeTiempo() || a.ruta == RutaAlbum || (a.ruta == RutaAlbumes && a.cif.album != "")
+}
 
-// marcarTodo marca todo lo cargado; fuera de la selección, entra en ella.
+// marcarTodo marca todo lo cargado; fuera de la selección, entra en ella. En la papelera
+// también vale Ctrl/⌘+A aunque Supr siga apagado.
 func (a *App) marcarTodo() {
-	if !a.conAtajosDeSeleccion() || len(a.fotosALaVista()) == 0 {
+	if (!a.conAtajosDeSeleccion() && a.ruta != RutaPapelera) || len(a.fotosALaVista()) == 0 {
 		return
 	}
 	if a.marcas().seleccion == nil {
@@ -69,19 +79,22 @@ func (a *App) marcarTodo() {
 // hayMarcadas es que la selección tiene algo con lo que hacer.
 func (a *App) hayMarcadas() bool { return a.conAtajosDeSeleccion() && len(a.marcas().seleccion) > 0 }
 
-// quitarLoMarcado es Supr: a la papelera y, dentro de un álbum, fuera de él.
+// quitarLoMarcado es Supr: a la papelera y, dentro de un álbum o un álbum cifrado, fuera de él.
 func (a *App) quitarLoMarcado() {
-	if a.ruta == RutaAlbum {
+	switch {
+	case a.ruta == RutaAlbum:
 		a.quitarSeleccionDelAlbum()
-		return
+	case a.ruta == RutaAlbumes && a.cif.album != "":
+		a.quitarDelAlbumCifrado()
+	default:
+		a.tirarSeleccion()
 	}
-	a.tirarSeleccion()
 }
 
 // pegarImagen sube la imagen del portapapeles; en un álbum, entra en él. Sin imagen no pasa
 // nada: lo copiado puede ser cualquier cosa y no hay de qué avisar.
 func (a *App) pegarImagen() {
-	if !a.admiteSubir() || a.sub != nil {
+	if a.ed == nil && !a.admiteSubir() {
 		return
 	}
 	album, ahora := a.albumDeSubida(), time.Now()
@@ -97,8 +110,8 @@ func (a *App) pegarImagen() {
 }
 
 // subirPegada sube esos bytes por el camino de siempre, que lee de un fichero: uno temporal,
-// que se borra al acabar. «Reintentar» lo vuelve a escribir. Corre fuera del hilo de la
-// interfaz.
+// que se borra al acabar. «Reintentar» lo vuelve a escribir. En el editor, se pone encima de la
+// foto. Corre fuera del hilo de la interfaz.
 func (a *App) subirPegada(vida context.Context, nombre string, datos []byte, album api.Album) {
 	dir, err := os.MkdirTemp("", "sytue-pegada-")
 	if err != nil {
@@ -114,6 +127,10 @@ func (a *App) subirPegada(vida context.Context, nombre string, datos []byte, alb
 	fyne.Do(func() {
 		if a.cerrada || vida.Err() != nil {
 			limpiar()
+			return
+		}
+		if a.ed != nil {
+			a.ponerFicheros([]string{ruta}, limpiar)
 			return
 		}
 		a.subirA(encargoSubida{rutas: []string{ruta}, album: album, alAcabar: limpiar, deNuevo: func() {

@@ -144,10 +144,17 @@ type Bienvenida struct {
 	CargandoResumen bool
 	// Facturacion es la de los doce últimos meses, que va bajo los indicadores.
 	Facturacion FacturacionMensual
-	// Antiguedad es lo pendiente de cobro por tramos y BajoMinimo los productos que no
-	// llegan a su stock mínimo (cartera.go); nil, sin cargar o sin nada que enseñar.
-	Antiguedad *api.ERPAntiguedad
-	BajoMinimo []api.ERPProductoBajoMinimo
+	// Antiguedad es lo pendiente por tramos, de cobro o de pago según Saldo, y BajoMinimo los
+	// productos que no llegan a su stock mínimo (cartera.go); nil, sin cargar o sin nada que
+	// enseñar. ConPagos ofrece mirar los pagos y CargandoSaldos dice que vienen de camino.
+	Antiguedad               *api.ERPAntiguedad
+	BajoMinimo               []api.ERPProductoBajoMinimo
+	Saldo                    string
+	ConPagos, CargandoSaldos bool
+	AlSaldo                  func(lado string)
+	saldos                   *ui.Segmentado
+	// AlVerProductos abre la lista de productos: «Ver todos (+N)».
+	AlVerProductos func()
 	// AlTramo enseña las facturas de un tramo de la antigüedad; nil, solo las cifras.
 	AlTramo func(tramo string)
 	// Prevision son las facturas abiertas de las que sale la previsión de cobros y pagos
@@ -172,6 +179,8 @@ type Bienvenida struct {
 	AlVista       func(vista string)
 	AlPaleta      func()
 	AlCambiar     func(m Modulo, activo bool)
+	// AlEncenderYAbrir abre un modelo de un área apagada, que antes hay que encender.
+	AlEncenderYAbrir func(m Modulo, modelo Modelo)
 	// AlConfigurar abre el asistente y AlBanco la vista del banco. nil: la tarjeta que
 	// lleva a ellos no se pinta.
 	AlConfigurar func()
@@ -923,10 +932,10 @@ func (b *Bienvenida) tarjeta(v tema.Variante, m Modulo, ancho float32) celdaReji
 	for _, x := range m.Modelos {
 		modelo, modulo := x, m
 		c := NuevoChip(x.Etiqueta, encendida, func() {
-			if !encendida && b.AlCambiar != nil {
-				b.AlCambiar(modulo, true)
-			}
-			if b.AlAbrirModelo != nil {
+			switch {
+			case !encendida && b.AlEncenderYAbrir != nil:
+				b.AlEncenderYAbrir(modulo, modelo)
+			case encendida && b.AlAbrirModelo != nil:
 				b.AlAbrirModelo(modelo)
 			}
 		})

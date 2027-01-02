@@ -17,6 +17,7 @@ import { Input, IconButton, useUltimo } from '@sytue/ui';
 import { getEditorRoot, matchIndices, replaceRange } from '../canvas/exec';
 import type { MatchOptions } from '../canvas/exec';
 import { conDeshacer } from '../canvas/historia';
+import { PARRAFO, parrafosDe, rangoDe } from '../canvas/parrafos';
 import {
   casarExpresion,
   compilarExpresion,
@@ -75,7 +76,6 @@ export function findTextRanges(
 }
 
 const LETRA = /[\p{L}\p{N}_]/u;
-const PARRAFO = 'p,h1,h2,h3,h4,h5,h6,li,blockquote,td,th,div,section,nav,figcaption';
 
 export interface HalladoPorExpresion {
   range: Range;
@@ -95,38 +95,15 @@ export function rangosDeExpresion(
 ): HalladoPorExpresion[] {
   const out: HalladoPorExpresion[] = [];
   const gasto = presupuesto();
-  let bloque: Element | null = null;
-  let trozos: { n: Node; en: number; largo: number }[] = [];
-  let texto = '';
-  const cerrar = (): void => {
-    // El `<br>` que cierra un párrafo lo pone el navegador y no se ve: no cuenta.
-    const t = texto.endsWith('\n') ? texto.slice(0, -1) : texto;
-    for (const casado of t ? casarExpresion(ex, t, limit - out.length, gasto) : []) {
+  for (const p of parrafosDe(root)) {
+    if (out.length >= limit) break;
+    for (const casado of casarExpresion(ex, p.texto, limit - out.length, gasto)) {
       const { desde, hasta } = casado;
-      if (wholeWord && (LETRA.test(t[desde - 1] ?? '') || LETRA.test(t[hasta] ?? ''))) continue;
-      const a = trozos.find((x) => desde >= x.en && desde < x.en + x.largo)!;
-      const b = trozos.find((x) => hasta > x.en && hasta <= x.en + x.largo)!;
-      const range = document.createRange();
-      if (a.n instanceof Text) range.setStart(a.n, desde - a.en);
-      else range.setStartBefore(a.n);
-      if (b.n instanceof Text) range.setEnd(b.n, hasta - b.en);
-      else range.setEndAfter(b.n);
-      out.push({ range, casado });
+      if (wholeWord && (LETRA.test(p.texto[desde - 1] ?? '') || LETRA.test(p.texto[hasta] ?? '')))
+        continue;
+      out.push({ range: rangoDe(p, desde, hasta), casado });
     }
-    trozos = [];
-    texto = '';
-  };
-  const pasea = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
-  for (let n = pasea.nextNode(); n && out.length < limit; n = pasea.nextNode()) {
-    const trozo = n instanceof Text ? n.data : n.nodeName === 'BR' ? '\n' : '';
-    if (!trozo || n.parentElement?.closest('script,style')) continue;
-    const suyo = n.parentElement!.closest(PARRAFO);
-    if (suyo !== bloque) cerrar();
-    bloque = suyo;
-    trozos.push({ n, en: texto.length, largo: trozo.length });
-    texto += trozo;
   }
-  if (out.length < limit) cerrar();
   return out;
 }
 

@@ -201,6 +201,7 @@ func (s *Suite) Conexion(producto string, privadas ...string) (*offline.Monitor,
 // It contains no token and is checked only around fallback/persistence, not per byte.
 func (s *Suite) scopeCache() string {
 	s.mu.Lock()
+	s.aplicarMarcaPropia()
 	generation := s.generacionSesion
 	s.mu.Unlock()
 	if generation == "" || ajustes.Leer().Sesion != generation {
@@ -275,6 +276,13 @@ func (s *Suite) vaciarAlmacenCon(ctx context.Context) error {
 	for _, diario := range boveda {
 		if err := offline.ClearDirectoryKeepingContext(ctx, diario.ruta, namespaces...); err != nil {
 			return err
+		}
+	}
+	// Lo que las bóvedas recordaban ya no lo abre nadie sin la clave de desbloqueo, que se
+	// va con la sesión: si el disco no deja borrarlo, no se retiene la salida por ello.
+	if espejo := DirectorioEspejoBoveda(); espejo != "" {
+		if err := offline.ClearDirectoryKeepingContext(ctx, espejo); err != nil {
+			slog.Warn("sesion: no se pudo borrar lo recordado de las bóvedas", "error", err)
 		}
 	}
 	return nil

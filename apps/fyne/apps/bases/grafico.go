@@ -5,6 +5,7 @@ package bases
 
 import (
 	"context"
+	"errors"
 	"math"
 	"slices"
 	"strconv"
@@ -17,6 +18,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/bases/copiatabla"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -71,14 +73,19 @@ func barrasDe(reparto api.BasesField, suma string, registros []api.BasesRecord) 
 	orden := slices.Clone(reparto.Choices)
 	grupos := map[string][]api.BasesRecord{}
 	for _, r := range registros {
-		suyos := cadenasDe(r.Data[reparto.ID])
+		suyos := copiatabla.Cadenas(r.Data[reparto.ID])
 		if s, _ := r.Data[reparto.ID].(string); s != "" {
 			suyos = []string{s}
 		}
 		if len(suyos) == 0 {
 			suyos = []string{""}
 		}
+		vistos := map[string]bool{}
 		for _, o := range suyos {
+			if vistos[o] {
+				continue
+			}
+			vistos[o] = true
 			if o != "" && !slices.Contains(orden, o) {
 				orden = append(orden, o)
 			}
@@ -101,7 +108,12 @@ func barrasDe(reparto api.BasesField, suma string, registros []api.BasesRecord) 
 // todosLosRegistros son los de una lectura, página a página, hasta `tope` (0, sin tope);
 // `parcial` si quedaban más. Habla con la red: va dentro de `fondo`.
 func (p *Pantalla) todosLosRegistros(tabla, vista string, l api.BasesLectura, tope int, parado func() bool) (registros []api.BasesRecord, parcial bool, err error) {
+	vistos := map[string]bool{}
 	for cursor := ""; ; {
+		if vistos[cursor] {
+			return nil, false, errors.New("repeated record cursor")
+		}
+		vistos[cursor] = true
 		if parado() {
 			return registros, true, nil
 		}
@@ -112,6 +124,9 @@ func (p *Pantalla) todosLosRegistros(tabla, vista string, l api.BasesLectura, to
 		}); err != nil {
 			return nil, false, err
 		}
+		if tope > 0 && len(registros)+len(pag.Records) > tope {
+			return append(registros, pag.Records[:tope-len(registros)]...), true, nil
+		}
 		registros, cursor = append(registros, pag.Records...), pag.NextCursor
 		if cursor == "" || (tope > 0 && len(registros) >= tope) {
 			return registros, cursor != "", nil
@@ -121,6 +136,9 @@ func (p *Pantalla) todosLosRegistros(tabla, vista string, l api.BasesLectura, to
 
 // formGrafico es el diálogo del gráfico (DialogoGrafico.tsx).
 type formGrafico struct {
+	analisis            *panelAnalisis
+	parado              atomic.Bool
+	cargar              func()
 	p                   *Pantalla
 	d                   *ui.Dialogo
 	repartos, sumables  []api.BasesField
@@ -131,10 +149,12 @@ type formGrafico struct {
 }
 
 // dialogoGrafico cuenta (o suma) los registros de lo que se mira, por opción.
-func (p *Pantalla) dialogoGrafico() {
+func (p *Pantalla) dialogoGrafico() { p.abrirGrafico(false) }
+
+func (p *Pantalla) abrirGrafico(analizar bool) {
 	b := p.abierta
 	f := &formGrafico{p: p, repartos: camposRepartibles(b.Campos), sumables: camposSumables(b.Campos)}
-	if len(f.repartos) == 0 {
+	if len(b.Campos) == 0 || !analizar && len(f.repartos) == 0 {
 		return
 	}
 	f.selReparto = ui.NuevoSelector(nombresDe(f.repartos), func(int) { f.rehacer() })
@@ -148,27 +168,43 @@ func (p *Pantalla) dialogoGrafico() {
 	}
 	f.selSuma = ui.NuevoSelector(medidas, func(int) { f.rehacer() })
 	f.selSuma.Rotulo = p.t("chart.measure")
-	f.d = ui.NuevoDialogo(p.t("chart.title"), container.New(ui.Columna{})).Con(ui.DialogoLG, nil)
+	titulo := p.t("chart.title")
+	if analizar {
+		titulo = p.t("chart.analysis")
+		f.analisis = &panelAnalisis{f: f, campos: slices.Clone(b.Campos)}
+		f.analisis.iniciar()
+	}
+	f.d = ui.NuevoDialogo(titulo, container.New(ui.Columna{})).Con(ui.DialogoLG, nil)
 	f.d.RotuloCerrar = p.t("ui.close")
-	var parado atomic.Bool
-	f.d.AlCerrar = func() { parado.Store(true); f.d.Cerrar() }
-	f.d.Foco = f.selReparto
-	f.rehacer()
-	f.d.Mostrar(p.ventana.Canvas())
+	f.d.AlCerrar = func() { f.parado.Store(true); f.d.Cerrar() }
+	if !analizar {
+		f.d.Foco = f.selReparto
+	}
 	tabla, vista, l := b.Activa, b.VistaID, b.lectura.api()
-	p.fondo(func() {
-		registros, parcial, err := p.todosLosRegistros(tabla, vista, l, topeGrafico, parado.Load)
-		enHilo(func() {
-			if parado.Load() {
-				return
-			}
-			f.registros, f.parcial, f.cargado = registros, parcial, true
-			if err != nil {
-				f.fallo = p.mensajeDeError(err)
-			}
-			f.rehacer()
+	f.cargar = func() {
+		f.fallo, f.cargado = "", false
+		f.rehacer()
+		p.fondo(func() {
+			registros, parcial, err := p.todosLosRegistros(tabla, vista, l, topeGrafico, f.parado.Load)
+			enHilo(func() {
+				if f.parado.Load() {
+					return
+				}
+				f.registros, f.parcial, f.cargado = registros, parcial, true
+				if err != nil {
+					f.fallo = p.mensajeDeError(err)
+				}
+				if f.analisis != nil {
+					f.analisis.grupos = nil
+					f.analisis.inicio = 0
+					f.analisis.mensaje = ""
+				}
+				f.rehacer()
+			})
 		})
-	})
+	}
+	f.cargar()
+	f.d.Mostrar(p.ventana.Canvas())
 }
 
 func (f *formGrafico) rehacer() {
@@ -182,6 +218,18 @@ func (f *formGrafico) rehacer() {
 	hijos := []fyne.CanvasObject{container.New(ui.Rejilla{Fijas: columnas, Hueco: tema.Espacio(3)},
 		ui.GrupoCampo(p.t("view.groupBy"), false, f.selReparto, "", ""),
 		ui.GrupoCampo(p.t("chart.measure"), false, f.selSuma, "", ""))}
+	if f.analisis != nil {
+		hijos = nil
+	}
+	if f.cargado {
+		label := p.t("data.refresh")
+		if f.fallo != "" {
+			label = p.t("report.retry")
+		} else {
+			hijos = append(hijos, f.pie(v))
+		}
+		hijos = append(hijos, botonSM(label, ui.Fantasma, f.cargar))
+	}
 	switch {
 	case f.fallo != "":
 		hijos = append(hijos, alerta(f.fallo, v))
@@ -189,8 +237,10 @@ func (f *formGrafico) rehacer() {
 		hijos = append(hijos, ui.NuevoEsqueleto(0, 10*tema.Rem))
 	case len(f.registros) == 0:
 		hijos = append(hijos, ui.NuevoRotulo(p.t("grid.empty"), tema.TextoSM, ui.Normal, "text-muted"))
+	case f.analisis != nil:
+		hijos = append(hijos, f.analisis.controles(estrecho))
 	default:
-		hijos = append(hijos, f.barras(estrecho), f.pie(v))
+		hijos = append(hijos, f.barras(estrecho))
 	}
 	f.d.CambiarCuerpo(container.New(ui.Columna{Hueco: tema.Espacio(4)}, hijos...))
 }
@@ -241,7 +291,7 @@ func (f *formGrafico) pie(v tema.Variante) fyne.CanvasObject {
 	if f.parcial {
 		clave = "chart.partial"
 	}
-	if f.repartos[f.selReparto.Elegida].Kind == api.BasesKindMultiselect {
+	if f.analisis == nil && f.repartos[f.selReparto.Elegida].Kind == api.BasesKindMultiselect {
 		multi = f.p.t("chart.multi")
 	}
 	texto := juntar(f.p.t(clave, i18n.Vars{"n": len(f.registros)}), multi)

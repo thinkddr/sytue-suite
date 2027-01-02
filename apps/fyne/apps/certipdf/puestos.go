@@ -27,25 +27,113 @@ type puesto interface {
 	suID() string
 }
 
-// elegidos son los que se están cambiando, de una sola página. Sin ids, ninguno.
-type elegidos struct {
+// refEnPagina identifica un elemento concreto de una página (0-based).
+type refEnPagina struct {
 	pagina int
-	ids    []string
+	id     string
+}
+
+// elegidos son los que se están cambiando; en una sola página o, al enlazar textos, en varias.
+// Sin ids ni enPaginas, ninguno.
+type elegidos struct {
+	pagina    int
+	ids       []string
+	enPaginas []refEnPagina
 }
 
 func (e elegidos) son(o elegidos) bool {
-	return e.pagina == o.pagina && slices.Equal(e.ids, o.ids)
+	return e.pagina == o.pagina && slices.Equal(e.ids, o.ids) && slices.Equal(e.enPaginas, o.enPaginas)
 }
 
-// con suma uno, o lo quita si ya estaba.
+// enVarias dice si la selección abarca más de una página.
+func (e elegidos) enVarias() bool {
+	if len(e.enPaginas) < 2 {
+		return false
+	}
+	primera := e.enPaginas[0].pagina
+	return slices.ContainsFunc(e.enPaginas[1:], func(r refEnPagina) bool { return r.pagina != primera })
+}
+
+// refs son todos los elementos elegidos en orden.
+func (e elegidos) refs() []refEnPagina {
+	if len(e.enPaginas) > 0 {
+		return e.enPaginas
+	}
+	out := make([]refEnPagina, len(e.ids))
+	for i, id := range e.ids {
+		out[i] = refEnPagina{pagina: e.pagina, id: id}
+	}
+	return out
+}
+
+// idsEn son los identificadores elegidos en esa página.
+func (e elegidos) idsEn(pagina int) []string {
+	if len(e.enPaginas) > 0 {
+		var out []string
+		for _, r := range e.enPaginas {
+			if r.pagina == pagina {
+				out = append(out, r.id)
+			}
+		}
+		return out
+	}
+	if e.pagina == pagina {
+		return e.ids
+	}
+	return nil
+}
+
+// elegidosDe construye elegidos desde una lista ordenada, sin enPaginas si todos van en una.
+func elegidosDe(refs []refEnPagina) elegidos {
+	vistas := map[refEnPagina]bool{}
+	var unicas []refEnPagina
+	for _, r := range refs {
+		if r.id == "" || vistas[r] {
+			continue
+		}
+		vistas[r] = true
+		unicas = append(unicas, r)
+	}
+	if len(unicas) == 0 {
+		return elegidos{}
+	}
+	primera := unicas[0].pagina
+	if !slices.ContainsFunc(unicas[1:], func(r refEnPagina) bool { return r.pagina != primera }) {
+		ids := make([]string, len(unicas))
+		for i, r := range unicas {
+			ids[i] = r.id
+		}
+		return elegidos{pagina: primera, ids: ids}
+	}
+	ultima := unicas[len(unicas)-1].pagina
+	var enUltima []string
+	for _, r := range unicas {
+		if r.pagina == ultima {
+			enUltima = append(enUltima, r.id)
+		}
+	}
+	return elegidos{pagina: ultima, ids: enUltima, enPaginas: unicas}
+}
+
+// con suma uno de la misma página, o lo quita si ya estaba.
 func (e elegidos) con(pagina int, id string) elegidos {
 	if e.pagina != pagina {
-		return elegidos{pagina, []string{id}}
+		return elegidos{pagina: pagina, ids: []string{id}}
 	}
 	if i := slices.Index(e.ids, id); i >= 0 {
-		return elegidos{pagina, slices.Delete(slices.Clone(e.ids), i, i+1)}
+		return elegidos{pagina: pagina, ids: slices.Delete(slices.Clone(e.ids), i, i+1)}
 	}
-	return elegidos{pagina, append(slices.Clone(e.ids), id)}
+	return elegidos{pagina: pagina, ids: append(slices.Clone(e.ids), id)}
+}
+
+// conEnPaginas suma uno (incluso de otra página) o lo quita si ya estaba.
+func (e elegidos) conEnPaginas(pagina int, id string) elegidos {
+	refs := e.refs()
+	ref := refEnPagina{pagina: pagina, id: id}
+	if i := slices.Index(refs, ref); i >= 0 {
+		return elegidosDe(slices.Delete(slices.Clone(refs), i, i+1))
+	}
+	return elegidosDe(append(slices.Clone(refs), ref))
 }
 
 // puestosDelVisor es lo que se sabe de los de una clase en el documento que se mira.
@@ -62,10 +150,14 @@ type puestosDelVisor[T puesto] struct {
 type porElegir struct {
 	pagina, total int
 	puestos       []int
+	// paginasExtra son otras páginas (0-based) que conviene releer a la vez (cadenas entre páginas).
+	paginasExtra []int
 	// donde empezaba, en el PDF, el texto que se cambia: por si su puesto ya no es el suyo.
 	donde [2]float64
 	// antes son los que había, si los que se eligen son los que salgan nuevos.
 	antes losDeAntes
+	// trasLeer sigue una operación en varios pasos (p. ej. alinear varios textos o editar varias páginas).
+	trasLeer func(elegidos) bool
 }
 
 // juntas es la caja que las abarca.
@@ -73,8 +165,28 @@ func juntas(a, b Rect) Rect {
 	return Rect{min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])}
 }
 
-// ahora son esos y sus puestos en la página, si siguen ahí todos.
+// ahora son esos y sus puestos en su página, si siguen ahí todos.
 func (v *puestosDelVisor[T]) ahora(e elegidos) (suyos []T, puestos []int) {
+	if e.enVarias() {
+		porPag := map[int]map[string]int{}
+		for _, r := range e.enPaginas {
+			donde, ok := porPag[r.pagina]
+			if !ok {
+				todos := v.de[r.pagina]
+				donde = make(map[string]int, len(todos))
+				for k, x := range todos {
+					donde[x.suID()] = k
+				}
+				porPag[r.pagina] = donde
+			}
+			k, sigue := donde[r.id]
+			if !sigue {
+				return nil, nil
+			}
+			suyos, puestos = append(suyos, v.de[r.pagina][k]), append(puestos, k)
+		}
+		return suyos, puestos
+	}
 	if len(e.ids) == 0 {
 		return nil, nil
 	}
@@ -122,8 +234,12 @@ func pedirPuestos[T puesto](p *Pantalla, v *puestosDelVisor[T], op string, alLee
 		return
 	}
 	paginas := []int{p.PaginaActual - 1, p.PaginaActual, p.PaginaActual + 1, p.PaginaActual + 2}
-	if v.alLeer != nil && !slices.Contains(paginas, v.alLeer.pagina+1) {
-		paginas = append(paginas, v.alLeer.pagina+1)
+	if v.alLeer != nil {
+		for _, pg := range append([]int{v.alLeer.pagina}, v.alLeer.paginasExtra...) {
+			if !slices.Contains(paginas, pg+1) {
+				paginas = append(paginas, pg+1)
+			}
+		}
 	}
 	faltan := slices.DeleteFunc(paginas, func(n int) bool {
 		_, hay := v.de[n-1]
@@ -199,7 +315,12 @@ func (p *Pantalla) pedirLoPuesto() {
 	}
 	// Lo que se escribe hay que volver a encontrarlo aunque ya se tenga otra.
 	if p.barra.Herramienta == EditarTexto || p.escribe != nil {
-		pedirPuestos(p, &p.bloques, "textos", p.seguirConLosTextos)
+		pedirPuestos(p, &p.bloques, "textos", func() {
+			p.seguirConLosTextos()
+			if p.conFranjaDeTextos() && p.sinTexto() {
+				p.Recomponer() // lo dice la franja
+			}
+		})
 	}
 }
 

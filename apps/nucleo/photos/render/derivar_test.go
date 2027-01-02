@@ -13,6 +13,7 @@ import (
 )
 
 func TestDerivationsRetainOneImageBeforeCancellationAndEraseOwnedBuffers(t *testing.T) {
+	t.Parallel()
 	var input bytes.Buffer
 	if err := png.Encode(&input, patron()); err != nil {
 		t.Fatal(err)
@@ -45,6 +46,7 @@ func TestDerivationsRetainOneImageBeforeCancellationAndEraseOwnedBuffers(t *test
 }
 
 func TestDerivedJPEGPreservesTheExistingWhiteTransparencyBackground(t *testing.T) {
+	t.Parallel()
 	var input bytes.Buffer
 	if err := png.Encode(&input, image.NewNRGBA(image.Rect(0, 0, 2, 2))); err != nil {
 		t.Fatal(err)

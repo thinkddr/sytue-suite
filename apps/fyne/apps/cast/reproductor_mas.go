@@ -12,9 +12,12 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/portapapeles"
+	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/fyne/video"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
@@ -98,13 +101,13 @@ func (a *App) menuMas(disparador fyne.CanvasObject) {
 	}
 	es = append(es, ui.NuevoElementoMenu(a.textoTramo(), iconos.Ninguno, a.marcarTramo))
 	if a.ElegirSubtitulos != nil {
-		es = append(es, ui.NuevoSeparadorMenu(),
+		es = append(es, ui.NuevoSeparadorMenu(), a.tituloDeGrupo("player.captions"),
 			ui.NuevoElementoMenu(a.v.Traduce("player.captionsOpen"), iconos.Ninguno, a.elegirSubtitulos))
 		if a.ver.frases != nil {
 			es = append(es, ui.NuevoElementoMenu(a.v.Traduce("player.captionsOff", i18n.Vars{"name": a.ver.subtitulos}), iconos.Ninguno, a.quitarSubtitulos))
 		}
 	}
-	es = append(es, ui.NuevoSeparadorMenu())
+	es = append(es, ui.NuevoSeparadorMenu(), a.tituloDeGrupo("player.timer"))
 	opcion := func(texto string, marcada bool, al func()) {
 		e := ui.NuevoElementoMenu(texto, iconos.Ninguno, al)
 		// «15 minutos» a secas no dice de qué: el grupo va en el nombre que se lee.
@@ -119,6 +122,27 @@ func (a *App) menuMas(disparador fyne.CanvasObject) {
 	m := ui.NuevoMenu(es...)
 	m.Rotulo, m.Arriba = a.v.Traduce("player.more"), true
 	m.Mostrar(disparador)
+}
+
+// tituloDeGrupo encabeza un grupo del menú (el `titulo` de SeparadorDelMenu): «15 minutos»
+// sin él no dice de qué.
+func (a *App) tituloDeGrupo(clave string) fyne.CanvasObject {
+	texto := a.v.Traduce(clave)
+	return container.New(tituloDeMenu{ancho: ui.Medir(texto, tema.TextoXS, ui.Normal).Width},
+		ui.Texto(texto, tema.TextoXS, ui.Normal, tema.Color("text-muted", a.v.Variante)))
+}
+
+// tituloDeMenu es su `px-3 py-1`.
+type tituloDeMenu struct{ ancho float32 }
+
+func (l tituloDeMenu) MinSize([]fyne.CanvasObject) fyne.Size {
+	return fyne.NewSize(l.ancho+2*tema.Espacio(3), tema.TextoXS.Linea+2*tema.Espacio(1))
+}
+
+func (tituloDeMenu) Layout(objs []fyne.CanvasObject, _ fyne.Size) {
+	if t, ok := objs[0].(*canvas.Text); ok {
+		ui.ColocarTexto(t, tema.TextoXS, tema.Espacio(3), tema.Espacio(1))
+	}
 }
 
 func (a *App) textoMinutos(m int) string {
@@ -389,9 +413,10 @@ func (a *App) ajustarCine() bool {
 // comentario o una nota: «?» la hoja, «,» y «.» el fotograma, «<» y «>» la velocidad. Son
 // runas y no teclas porque dónde está cada una depende del teclado.
 func (a *App) runa(c rune) {
-	if a.ruta != RutaVer || (a.w != nil && a.w.Canvas().Overlays().Top() != nil) {
+	if a.ruta != RutaVer || a.tapado() {
 		return
 	}
+	a.despertarMandos()
 	switch c {
 	case '?':
 		a.verAtajos()

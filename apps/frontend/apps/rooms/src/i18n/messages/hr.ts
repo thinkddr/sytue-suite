@@ -7,10 +7,26 @@ import type { en } from './en.js';
 
 export const hr: AppCatalog<typeof en> = {
   'matrix.notYetEncrypted': 'Još nije dostupno u razgovorima sa šifriranjem od kraja do kraja.',
-  'external.title': 'Vanjski kanali',
+  'external.title': 'Povezane aplikacije',
   'external.body':
-    'Čitajte i odgovarajte u Slacku, Teamsu i Google Chatu. Pružatelj obrađuje te poruke; ne koriste end-to-end enkripciju Roomsa.',
+    'Čitajte i odgovarajte u Slack, Zoomu, Teamsu i Google Chatu. Pružatelj obrađuje te poruke; ne koriste end-to-end enkripciju Roomsa.',
+  'external.linked': 'Račun povezan',
+  'external.chatUnavailable':
+    'Nije moguće učitati razgovore. Provjerite ima li vaš račun pristup usluzi {provider} ili dodajte drugi račun.',
   'external.addAccount': 'Dodaj račun',
+  'external.readChannels': 'Dopusti čitanje kanala',
+  'external.allChannels': 'Svi kanali',
+  'external.zoom.assistance': 'Pomoć i podrška',
+  'external.zoom.help': 'Zoom u aplikaciji Rooms',
+  'external.zoom.start':
+    'Potreban vam je račun za Zoom. U povezanim aplikacijama odaberite Zoom za izravne poruke ili videopozive. Prijavite se i dopustite pristup aplikaciji Sytue One.',
+  'external.zoom.use':
+    'Otvorite kontakt ili kanal da biste poslali poruku ili priložili datoteke. Rooms prikazuje razgovore u posljednjih 28 dana. Zoom obrađuje poruke i datoteke.',
+  'external.zoom.support':
+    'Navedite u kojem se koraku pojavio problem i koji uređaj upotrebljavate. Izostavite lozinke i privatne poruke.',
+  'external.zoom.body':
+    'Izradite poveznicu za Zoom svojim Zoom računom i podijelite je gdje želite.',
+  'external.zoom.unknown': 'Sastanak je možda stvoren. Provjerite Zoom prije stvaranja drugog.',
   'external.unavailable': 'Veza s pružateljem {provider} još nije postavljena.',
   'external.open': 'Otvori razgovor',
   'external.protection': '{provider} · bez end-to-end enkripcije Roomsa',

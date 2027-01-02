@@ -33,6 +33,7 @@ static volatile LONG genActual;
 typedef struct {
 	IMFSourceReader *lector;
 	UINT32 ancho, alto;
+	INT32 paso;
 	LONG gen;
 } hiloCam;
 
@@ -44,7 +45,8 @@ static BOOL CALLBACK iniciar(PINIT_ONCE o, PVOID p, PVOID *c) {
 
 static DWORD WINAPI leerSiempre(LPVOID p) {
 	hiloCam *c = p;
-	CoInitializeEx(NULL, COINIT_MULTITHREADED);
+	HRESULT co = CoInitializeEx(NULL, COINIT_MULTITHREADED);
+	HRESULT mf = MFStartup(MF_VERSION, MFSTARTUP_NOSOCKET);
 	while (genActual == c->gen) {
 		DWORD flujo, banderas;
 		LONGLONG t;
@@ -57,19 +59,27 @@ static DWORD WINAPI leerSiempre(LPVOID p) {
 			BYTE *d; DWORD n;
 			if (SUCCEEDED(IMFMediaBuffer_Lock(b, &d, NULL, &n))) {
 				UINT32 anchoMF = c->ancho, altoMF = c->alto;
+				INT32 paso = c->paso != 0 ? c->paso : (INT32)anchoMF;
+				int absPaso = paso < 0 ? -paso : paso;
 				int w = (int)anchoMF & ~1, h = (int)altoMF & ~1, tam = w * h * 3 / 2;
-				if ((DWORD)((int)anchoMF * (int)altoMF * 3 / 2) <= n) {
+				if (absPaso >= w && (DWORD)((size_t)absPaso * (size_t)altoMF * 3 / 2) <= n) {
 					EnterCriticalSection(&mu);
 					if (genActual == c->gen && ultimoCap < tam) { free(ultimo); ultimo = malloc(tam); ultimoCap = ultimo ? tam : 0; }
 					if (genActual == c->gen && ultimo) {
-						for (int f = 0; f < h; f++) memcpy(ultimo + f * w, d + f * anchoMF, w);
-						const uint8_t *uv = d + anchoMF * altoMF;
+						for (int f = 0; f < h; f++) {
+							int srcF = paso < 0 ? ((int)altoMF - 1 - f) : f;
+							memcpy(ultimo + f * w, d + (size_t)srcF * (size_t)absPaso, w);
+						}
+						const uint8_t *uv = d + (size_t)absPaso * (size_t)altoMF;
 						uint8_t *u = ultimo + w * h, *v = u + (w / 2) * (h / 2);
-						for (int f = 0; f < h / 2; f++)
+						for (int f = 0; f < h / 2; f++) {
+							int srcF = paso < 0 ? ((int)(altoMF / 2) - 1 - f) : f;
+							const uint8_t *filaUV = uv + (size_t)srcF * (size_t)absPaso;
 							for (int x = 0; x < w / 2; x++) {
-								u[f * (w / 2) + x] = uv[f * anchoMF + 2 * x];
-								v[f * (w / 2) + x] = uv[f * anchoMF + 2 * x + 1];
+								u[f * (w / 2) + x] = filaUV[2 * x];
+								v[f * (w / 2) + x] = filaUV[2 * x + 1];
 							}
+						}
 						ultimoAncho = w; ultimoAlto = h; ultimaSec++;
 					}
 					LeaveCriticalSection(&mu);
@@ -82,7 +92,8 @@ static DWORD WINAPI leerSiempre(LPVOID p) {
 	}
 	IMFSourceReader_Release(c->lector);
 	free(c);
-	CoUninitialize();
+	if (SUCCEEDED(mf)) MFShutdown();
+	if (SUCCEEDED(co)) CoUninitialize();
 	return 0;
 }
 
@@ -109,11 +120,15 @@ int sytueCamAbrir(const wchar_t *id, int ancho, int alto, int fps) {
 }
 
 static int abrirCam(const wchar_t *id, int ancho, int alto, int fps) {
-	CoInitializeEx(NULL, COINIT_MULTITHREADED);
-	if (FAILED(MFStartup(MF_VERSION, MFSTARTUP_NOSOCKET))) return -1;
+	HRESULT co = CoInitializeEx(NULL, COINIT_MULTITHREADED);
+	int res = -1;
+	if (FAILED(MFStartup(MF_VERSION, MFSTARTUP_NOSOCKET))) {
+		if (SUCCEEDED(co)) CoUninitialize();
+		return -1;
+	}
 	UINT32 n;
 	IMFActivate **ds = enumerar(&n);
-	if (ds == NULL || n == 0) { CoTaskMemFree(ds); return -1; }
+	if (ds == NULL || n == 0) { CoTaskMemFree(ds); goto fin; }
 	IMFActivate *elegido = ds[0];
 	for (UINT32 i = 0; id != NULL && id[0] != 0 && i < n; i++) {
 		WCHAR *enlace = NULL; UINT32 largo;
@@ -127,8 +142,8 @@ static int abrirCam(const wchar_t *id, int ancho, int alto, int fps) {
 	for (UINT32 i = 0; i < n; i++) IMFActivate_Release(ds[i]);
 	CoTaskMemFree(ds);
 	// E_ACCESSDENIED: Configuración > Privacidad > Cámara la tiene apagada para las apps.
-	if (hr == E_ACCESSDENIED) return -2;
-	if (FAILED(hr)) return -1;
+	if (hr == E_ACCESSDENIED) { res = -2; goto fin; }
+	if (FAILED(hr)) goto fin;
 	IMFAttributes *a = NULL;
 	IMFSourceReader *lector = NULL;
 	MFCreateAttributes(&a, 1);
@@ -136,7 +151,7 @@ static int abrirCam(const wchar_t *id, int ancho, int alto, int fps) {
 	hr = MFCreateSourceReaderFromMediaSource(fuente, a, &lector);
 	IMFAttributes_Release(a);
 	IMFMediaSource_Release(fuente);
-	if (FAILED(hr)) return -1;
+	if (FAILED(hr)) goto fin;
 	IMFMediaType *t = NULL;
 	MFCreateMediaType(&t);
 	IMFMediaType_SetGUID(t, &MF_MT_MAJOR_TYPE, &MFMediaType_Video);
@@ -154,10 +169,10 @@ static int abrirCam(const wchar_t *id, int ancho, int alto, int fps) {
 		IMFMediaType_SetGUID(t, &MF_MT_SUBTYPE, &MFVideoFormat_NV12);
 		hr = IMFSourceReader_SetCurrentMediaType(lector, MF_SOURCE_READER_FIRST_VIDEO_STREAM, NULL, t);
 		IMFMediaType_Release(t);
-		if (FAILED(hr)) { IMFSourceReader_Release(lector); return -1; }
+		if (FAILED(hr)) { IMFSourceReader_Release(lector); goto fin; }
 	}
 	hiloCam *c = calloc(1, sizeof *c);
-	if (c == NULL) { IMFSourceReader_Release(lector); return -1; }
+	if (c == NULL) { IMFSourceReader_Release(lector); goto fin; }
 	c->lector = lector; // la referencia pasa al hilo
 	c->gen = genActual;
 	IMFMediaType *actual = NULL;
@@ -166,11 +181,19 @@ static int abrirCam(const wchar_t *id, int ancho, int alto, int fps) {
 		IMFMediaType_GetUINT64(actual, &MF_MT_FRAME_SIZE, &tam);
 		c->ancho = (UINT32)(tam >> 32);
 		c->alto = (UINT32)tam;
+		UINT32 paso = 0;
+		if (SUCCEEDED(IMFMediaType_GetUINT32(actual, &MF_MT_DEFAULT_STRIDE, &paso))) {
+			c->paso = (INT32)paso;
+		}
 		IMFMediaType_Release(actual);
 	}
 	hilo = CreateThread(NULL, 0, leerSiempre, c, 0, NULL);
-	if (hilo == NULL) { IMFSourceReader_Release(lector); free(c); return -1; }
-	return 0;
+	if (hilo == NULL) { IMFSourceReader_Release(lector); free(c); goto fin; }
+	res = 0;
+fin:
+	MFShutdown();
+	if (SUCCEEDED(co)) CoUninitialize();
+	return res;
 }
 
 int sytueCamLeer(uint8_t *dst, int cap, int *ancho, int *alto, long *secuencia) {
@@ -206,23 +229,32 @@ void sytueCamCerrar(void) {
 }
 
 int sytueCamLista(wchar_t *dst, int cap) {
-	CoInitializeEx(NULL, COINIT_MULTITHREADED);
-	if (FAILED(MFStartup(MF_VERSION, MFSTARTUP_NOSOCKET))) return 0;
+	if (dst == NULL || cap <= 0) return 0;
+	dst[0] = 0;
+	HRESULT co = CoInitializeEx(NULL, COINIT_MULTITHREADED);
+	if (FAILED(MFStartup(MF_VERSION, MFSTARTUP_NOSOCKET))) {
+		if (SUCCEEDED(co)) CoUninitialize();
+		return 0;
+	}
 	UINT32 n;
 	IMFActivate **ds = enumerar(&n);
 	int usado = 0;
-	dst[0] = 0;
 	for (UINT32 i = 0; ds && i < n; i++) {
 		WCHAR *enlace = NULL, *nombre = NULL; UINT32 l1, l2;
 		IMFActivate_GetAllocatedString(ds[i], &MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_SYMBOLIC_LINK, &enlace, &l1);
 		IMFActivate_GetAllocatedString(ds[i], &MF_DEVSOURCE_ATTRIBUTE_FRIENDLY_NAME, &nombre, &l2);
 		if (enlace && nombre && usado + (int)(l1 + l2) + 3 < cap) {
-			usado += swprintf(dst + usado, cap - usado, L"%ls\t%ls\n", enlace, nombre);
+			int k = swprintf(dst + usado, cap - usado, L"%ls\t%ls\n", enlace, nombre);
+			if (k > 0 && usado + k < cap) {
+				usado += k;
+			}
 		}
 		CoTaskMemFree(enlace);
 		CoTaskMemFree(nombre);
 		IMFActivate_Release(ds[i]);
 	}
 	CoTaskMemFree(ds);
+	MFShutdown();
+	if (SUCCEEDED(co)) CoUninitialize();
 	return usado;
 }

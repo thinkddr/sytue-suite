@@ -15,10 +15,7 @@ package pqvault
 //     de cada envío al servidor, como `putAuthorized` en la web.
 
 import (
-	"bytes"
 	"context"
-	"crypto/subtle"
-	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -76,14 +73,31 @@ func (v *Vault) RegisterSigningKey(ctx context.Context, registry Registry, hando
 
 func (v *Vault) signer() (*recoverywrap.PQVaultSigner, error) {
 	v.mu.RLock()
-	defer v.mu.RUnlock()
 	if v.closed {
+		v.mu.RUnlock()
 		return nil, ErrClosed
 	}
+	if v.signerCache != nil {
+		s := v.signerCache
+		v.mu.RUnlock()
+		return s, nil
+	}
 	if len(v.signingKey) == 0 {
+		v.mu.RUnlock()
 		return nil, ErrSigningKey
 	}
-	return recoverywrap.ParsePQVaultSigningKey(string(v.signingKey))
+	encoded := string(v.signingKey)
+	v.mu.RUnlock()
+	parsed, err := recoverywrap.ParsePQVaultSigningKey(encoded)
+	if err != nil {
+		return nil, err
+	}
+	v.mu.Lock()
+	if !v.closed && v.signerCache == nil {
+		v.signerCache = parsed
+	}
+	v.mu.Unlock()
+	return parsed, nil
 }
 
 // IngressUserID es la identidad de la bóveda ante el correo (vaultproof.UserID).
@@ -177,53 +191,33 @@ func ingressSecretID(name string) (string, error) {
 	return id, nil
 }
 
+// secretoIngress es dónde vive en la bóveda un secreto de entrada del correo.
+func secretoIngress(name string) (secreto, error) {
+	id, err := ingressSecretID(name)
+	if err != nil {
+		return secreto{}, err
+	}
+	return secreto{transaccion: "ingress_secret_" + id, objeto: "ingress_" + id, maximo: maxIngressSecretBytes}, nil
+}
+
 // ReadIngressSecret lee un secreto de entrada del correo. `found` es falso si no
 // está en la bóveda: con él, el correo sabe que hace falta otro plan de entrada.
 func (v *Vault) ReadIngressSecret(ctx context.Context, name string) (secret []byte, found bool, err error) {
-	id, err := ingressSecretID(name)
+	donde, err := secretoIngress(name)
 	if err != nil {
 		return nil, false, err
 	}
-	record, found, err := v.Find(ctx, "ingress_secret_"+id)
-	if err != nil || !found {
-		return nil, false, err
-	}
-	if record.ObjectID != "ingress_"+id || record.RevisionID != "v1" || record.Role != "content" || len(record.Previous) != 0 ||
-		len(record.Payload) > maxIngressSecretBytes || !json.Valid(record.Payload) {
-		clear(record.Payload)
-		return nil, false, ErrIdentity
-	}
-	return record.Payload, true, nil
+	return v.leerSecreto(ctx, donde)
 }
 
 // WriteIngressSecret guarda un secreto de entrada del correo. Es de una sola
-// escritura: repetirla con los mismos bytes no hace nada; con otros, falla (nunca
-// se sustituye una clave con la que ya se ha podido cifrar correo).
+// escritura: nunca se sustituye una clave con la que ya se ha podido cifrar correo.
 func (v *Vault) WriteIngressSecret(ctx context.Context, name string, value []byte) error {
-	id, err := ingressSecretID(name)
+	donde, err := secretoIngress(name)
 	if err != nil {
 		return err
 	}
-	if len(value) > maxIngressSecretBytes || !json.Valid(value) {
-		return storage.ErrRecord
-	}
-	record := storage.Record{Version: 1, Scope: v.scope, ObjectID: "ingress_" + id, RevisionID: "v1", Role: "content", Payload: bytes.Clone(value)}
-	defer clear(record.Payload)
-	_, err = v.PutStorageRecord(ctx, "ingress_secret_"+id, record)
-	if err == nil {
-		return nil
-	}
-	// Un reintento tras una escritura que sí llegó choca con su propio cifrado:
-	// vale si lo guardado es lo mismo.
-	saved, found, readErr := v.ReadIngressSecret(ctx, name)
-	if readErr != nil || !found {
-		return err
-	}
-	defer clear(saved)
-	if subtle.ConstantTimeCompare(saved, value) != 1 {
-		return err
-	}
-	return nil
+	return v.escribirSecreto(ctx, donde, value)
 }
 
 type publicationKey struct{}

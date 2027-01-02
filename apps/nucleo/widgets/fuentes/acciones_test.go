@@ -209,10 +209,10 @@ func TestLoPendienteVaDelante(t *testing.T) {
 		}
 		return out
 	}
-	if got := titulos(detalleRooms(canales, pend, true)); !slices.Equal(got, []string{"#c", "#b", "#a", "#d"}) {
+	if got := titulos(detalleRooms(canales, pend, true, sinNotas)); !slices.Equal(got, []string{"#c", "#b", "#a", "#d"}) {
 		t.Fatalf("canales: %v", got)
 	}
-	if got := titulos(detalleRooms(canales, pend, false)); !slices.Equal(got, []string{"#a", "#b", "#c", "#d"}) {
+	if got := titulos(detalleRooms(canales, pend, false, sinNotas)); !slices.Equal(got, []string{"#a", "#b", "#c", "#d"}) {
 		t.Fatalf("sin saber lo pendiente, en su orden: %v", got)
 	}
 	ahora := time.Date(2026, 11, 6, 10, 0, 0, 0, time.UTC)

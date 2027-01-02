@@ -25,6 +25,7 @@ func (f *mergeCallRevoker) RevokeDocumentCalls(_ context.Context, _, _ string, v
 }
 
 func TestDocsOrganizationMoveRevokesCallsBeforeCommitAndRollsBackFailures(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, docsdb.Migrations, docsdb.MigrationsDir)
 	ctx := context.Background()
 	const id = "2f88dc9e-0396-4df1-9728-72cc7209ac64"

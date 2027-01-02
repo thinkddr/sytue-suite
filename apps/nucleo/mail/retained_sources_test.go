@@ -12,6 +12,7 @@ import (
 )
 
 func TestPrivateMailRetainedSourcesExposeEveryExactOriginalWithoutSQL(t *testing.T) {
+	t.Parallel()
 	f := setupImport(t)
 	if err := f.repo.ImportRetainedSource(t.Context(), f.source); err != nil {
 		t.Fatal(err)
@@ -56,6 +57,7 @@ func TestPrivateMailRetainedSourcesExposeEveryExactOriginalWithoutSQL(t *testing
 }
 
 func TestPrivateMailRetainedReaderRejectsDescriptorForgeryAndDrains(t *testing.T) {
+	t.Parallel()
 	f := setupImport(t)
 	if err := f.repo.ImportRetainedSource(t.Context(), f.source); err != nil {
 		t.Fatal(err)

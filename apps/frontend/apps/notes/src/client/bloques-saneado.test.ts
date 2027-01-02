@@ -84,7 +84,7 @@ test('los atributos numéricos (celdas combinadas) son los mismos, con los mismo
 });
 
 test('el id de un adjunto tiene la misma forma en la web y en el servicio', () => {
-  expect(GO).toContain('regexp.MustCompile(`^adjunto:[A-Za-z0-9_-]{1,64}$`)');
+  expect(GO).toContain('expresion.Perezosa(`^adjunto:[A-Za-z0-9_-]{1,64}$`)');
   expect(idDeAdjunto('adjunto:1732540000000-ab12cd')).toBe('1732540000000-ab12cd');
   for (const malo of [
     'adjunto:../x',

@@ -42,37 +42,33 @@ const (
 	AltoFila float32 = 2 * 0.25 * tema.Rem
 )
 
-// La fila de List.tsx toma tres medidas y un radio de la FORMA (`--sytue-row-*` y
-// `--radius-row`, en theme.css). En Carril son las de siempre: una barra de 2 a la
-// izquierda, sin sangría y `py-2`. En Marco la fila es un píxel más alta por arriba y por
-// abajo y, elegida o bajo el cursor, un BLOQUE redondeado que se separa 6 de los bordes,
-// sin barra. El texto apenas se mueve: lo que entra de sangría sale de relleno
-// (`px-[calc(0.75rem − sangría)]`).
-//
-// Las comparten las tres filas que en la web son `ListItem`: esta, la de Sytue Contacts
-// y la de la bandeja de Sytue Mail.
+// Las tres filas que en la web son `ListItem` —esta, la de Sytue Contacts y la de la
+// bandeja de Sytue Mail— comparten la barra de la izquierda y el velo de la elegida.
 
 // BarraFila es `border-l-[length:var(--sytue-row-bar)]`.
 func BarraFila() float32 { return tema.Forma("row-bar") }
 
-// RellenoYFila es `py-[calc(0.5rem + var(--sytue-row-grow))]`.
-func RellenoYFila() float32 { return AltoFila + tema.Forma("row-grow") }
-
-// InicioFila es dónde empieza el contenido de la fila: la sangría, la barra y el relleno
-// que queda (`mx-[sangría]`, `border-l`, `px-[calc(0.75rem − sangría)]`).
+// InicioFila es dónde empieza el contenido de la fila: la barra y su relleno (`border-l`,
+// `px-3`).
 func InicioFila() float32 { return BarraFila() + MargenFila }
 
 // ColocarVeloFila coloca en una fila de ese tamaño el VELO —el fondo de la elegida o de
-// la que tiene el cursor— y la barra de la izquierda, con la sangría y el radio de la
-// forma. `alto` es el de la fila sin su filete de abajo, si lo lleva.
+// la que tiene el cursor— y la barra de la izquierda. `alto` es el de la fila sin su
+// filete de abajo, si lo lleva.
 func ColocarVeloFila(velo, barra *canvas.Rectangle, ancho, alto float32) {
-	sangria := tema.Forma("row-inset")
-	velo.Move(fyne.NewPos(sangria, 0))
-	velo.Resize(fyne.NewSize(max(ancho-2*sangria, 0), alto))
-	velo.CornerRadius = tema.Forma("radius-row")
-	barra.Move(fyne.NewPos(sangria, 0))
+	velo.Move(fyne.NewPos(0, 0))
+	velo.Resize(fyne.NewSize(ancho, alto))
+	barra.Move(fyne.NewPos(0, 0))
 	barra.Resize(fyne.NewSize(BarraFila(), alto))
-	barra.Hidden = BarraFila() <= 0
+}
+
+// En escritorio, la selección de archivos y de filas de tabla comparte
+// el galón de las listas. Se superpone al margen sin mover el contenido.
+func barraSeleccionFila(marcada bool, v tema.Variante) color.NRGBA {
+	if marcada && !EsTactil() {
+		return tema.Color("primary", v)
+	}
+	return color.NRGBA{}
 }
 
 // TintaMeta es el token del dato accesorio de una fila (`.sytue-meta`: la hora, el tamaño,
@@ -101,7 +97,7 @@ func MedidaFilaLista(conSubtitulo bool, altoDelantero float32) float32 {
 	if conSubtitulo {
 		texto += tema.TextoSM.Linea
 	}
-	return 2*RellenoYFila() + max(texto, altoDelantero, MedidaEleccion("").Height)
+	return 2*AltoFila + max(texto, altoDelantero, MedidaEleccion("").Height)
 }
 
 // FilaLista es el `ListItem` de List.tsx.
@@ -302,7 +298,7 @@ func (r *filaListaRenderer) MinSize() fyne.Size {
 		if r.pSubtitulo != nil {
 			texto += AltoParrafo(r.pSubtitulo, w)
 		}
-		return fyne.NewSize(f.Envuelve, 2*RellenoYFila()+max(texto, f.altoDelantero(), MedidaEleccion("").Height))
+		return fyne.NewSize(f.Envuelve, 2*AltoFila+max(texto, f.altoDelantero(), MedidaEleccion("").Height))
 	}
 	alto := MedidaFilaLista(f.Subtitulo != "", f.altoDelantero())
 	return fyne.NewSize(BordeFila+2*MargenFila, alto)
@@ -325,9 +321,22 @@ func (r *filaListaRenderer) columna(ancho float32) (x, w float32) {
 		derecha -= LadoGalon + HuecoFila
 	}
 	if r.meta != nil {
-		derecha -= Medir(f.Meta, tema.TextoXS, Normal).Width + HuecoFila
+		_, meta := r.datoAccesorio(derecha - x)
+		derecha -= meta + HuecoFila
 	}
 	return x, derecha - x
+}
+
+// En filas de una línea, el dato accesorio cede espacio al título cuando
+// compiten. Los avisos que se reparten en varias conservan su procedencia.
+func (r *filaListaRenderer) datoAccesorio(espacio float32) (string, float32) {
+	f := r.f
+	if EsTactil() || f.Envuelve > 0 {
+		return f.Meta, Medir(f.Meta, tema.TextoXS, Normal).Width
+	}
+	util := espacio - HuecoFila
+	reserva := min(Medir(f.Titulo, tema.TextoBase, r.pesoTitulo()).Width, 2*util/3)
+	return truncado(f.Meta, tema.TextoXS, Normal.cara(), util-reserva, "…")
 }
 
 func (r *filaListaRenderer) Objects() []fyne.CanvasObject { return r.objetos }
@@ -362,8 +371,8 @@ func (r *filaListaRenderer) Layout(t fyne.Size) {
 		derecha -= LadoGalon + HuecoFila
 	}
 	if r.meta != nil {
-		// `shrink-0`: la meta nunca encoge, encoge la columna de texto.
-		ancho := Medir(f.Meta, tema.TextoXS, Normal).Width
+		meta, ancho := r.datoAccesorio(derecha - x)
+		r.meta.Text = meta
 		ColocarTexto(r.meta, tema.TextoXS, derecha-ancho, centro(tema.TextoXS.Linea))
 		derecha -= ancho + HuecoFila
 	}
@@ -459,7 +468,11 @@ func (r *filaListaRenderer) Refresh() {
 		r.casilla.Etiqueta = rotuloCasilla(f.RotuloCasilla)
 	}
 	if r.chevron != nil {
-		r.chevron.Tenir("text-subtle", v)
+		tinta := "text-subtle"
+		if !EsTactil() && (f.Seleccionada || f.encima) {
+			tinta = "text"
+		}
+		r.chevron.Tenir(tinta, v)
 	}
 	for _, o := range r.objetos {
 		o.Refresh()
@@ -631,7 +644,7 @@ func (f *FilaDrive) Lineas() int {
 // el ADR 0092. Con tres niveles la hoja es el lienzo, y el pelo salía cinco o seis
 // niveles más claro que en la web.
 func fileteFilaDrive(v tema.Variante) color.NRGBA {
-	return BordeConOpacidad("border", 0.6, tema.Color(FondoHoja(), v), v)
+	return BordeConOpacidad("border", 0.6, tema.Color(FondoHoja, v), v)
 }
 
 // CreateRenderer compone la fila.
@@ -639,8 +652,9 @@ func (f *FilaDrive) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &filaDriveRenderer{
 		f:         f,
-		base:      canvas.NewRectangle(tema.Color(FondoHoja(), v)),
+		base:      canvas.NewRectangle(tema.Color(FondoHoja, v)),
 		velo:      canvas.NewRectangle(color.NRGBA{}),
+		barra:     canvas.NewRectangle(color.NRGBA{}),
 		linea:     canvas.NewRectangle(fileteFilaDrive(v)),
 		tesela:    NuevaTeselaTipo(f.Extension, f.Carpeta, TeselaDrive),
 		nombre:    Texto(f.Nombre, tema.TextoBase, Medio, tema.Color("text", v)),
@@ -650,7 +664,7 @@ func (f *FilaDrive) CreateRenderer() fyne.WidgetRenderer {
 		meta:      Texto("", tema.TextoXS, Normal, tema.Color("text-subtle", v)),
 		carpeta:   iconos.Trazo(iconos.DriveCarpeta, LadoCarpetaUbicacion, "text-subtle", v),
 	}
-	r.objetos = []fyne.CanvasObject{r.base, r.velo}
+	r.objetos = []fyne.CanvasObject{r.base, r.velo, r.barra}
 	if f.ConCasilla {
 		// AlMarcar se lee al pulsar, no al crear: la lista recicla la fila para otro
 		// elemento (y la crea antes de rellenarla), y la casilla marcaba el de entonces.
@@ -702,14 +716,25 @@ func (f *FilaDrive) Tapped(e *fyne.PointEvent) {
 	}
 }
 
-// TappedSecondary es el clic derecho (y mantener pulsado en el móvil): en un explorador
-// de ficheros es el gesto con el que se piden las acciones, así que abre el MISMO menú
-// que el «⋯», colgado de su caja aunque el botón no se vea todavía. Sin menú (sin red,
-// por ejemplo) no hace nada: abrir la fila con el botón secundario sorprendería.
+// TappedSecondary es el clic derecho (en escritorio abre el mismo menú que el «⋯») y
+// mantener pulsado en el móvil: con el dedo, donde cada fila ya enseña el «⋯», selecciona
+// la fila si admite selección y solo cae al menú cuando no la tiene.
 func (f *FilaDrive) TappedSecondary(*fyne.PointEvent) {
+	if EsTactil() && f.ConCasilla && f.AlMarcar != nil {
+		f.AlMarcar()
+		return
+	}
 	if f.AlMenu != nil && f.zonaMas != nil {
 		f.AlMenu(f.zonaMas)
 	}
+}
+
+// MantenerDisponible dice al árbitro móvil si mantener pulsada la fila selecciona o abre menú.
+func (f *FilaDrive) MantenerDisponible() bool {
+	if EsTactil() && f.ConCasilla && f.AlMarcar != nil {
+		return true
+	}
+	return f.AlMenu != nil && f.zonaMas != nil
 }
 
 // MouseIn es `hover:bg-bg-subtle`, y además destapa el «⋯».
@@ -743,16 +768,16 @@ func (f *FilaDrive) AccessibilityLabel() string { return f.Nombre }
 func (f *FilaDrive) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleButton }
 
 type filaDriveRenderer struct {
-	f                     *FilaDrive
-	base, velo, linea     *canvas.Rectangle
-	anillo                [4]*canvas.Rectangle // el `ring-2` de destino, por dentro
-	zonaMas, veloMas      *canvas.Rectangle
-	casilla               *Eleccion
-	tesela                *TeselaTipo
-	nombre, tamano, fecha *canvas.Text
-	ubicacion, meta       *canvas.Text
-	carpeta               *iconos.Dibujo
-	objetos               []fyne.CanvasObject
+	f                        *FilaDrive
+	base, velo, barra, linea *canvas.Rectangle
+	anillo                   [4]*canvas.Rectangle // el `ring-2` de destino, por dentro
+	zonaMas, veloMas         *canvas.Rectangle
+	casilla                  *Eleccion
+	tesela                   *TeselaTipo
+	nombre, tamano, fecha    *canvas.Text
+	ubicacion, meta          *canvas.Text
+	carpeta                  *iconos.Dibujo
+	objetos                  []fyne.CanvasObject
 }
 
 func (r *filaDriveRenderer) MinSize() fyne.Size {
@@ -773,8 +798,7 @@ func (r *filaDriveRenderer) Layout(t fyne.Size) {
 	f := r.f
 	r.base.Resize(t)
 	r.base.Move(fyne.NewPos(0, 0))
-	r.velo.Resize(t)
-	r.velo.Move(fyne.NewPos(0, 0))
+	ColocarVeloFila(r.velo, r.barra, t.Width, max(t.Height-tema.Borde, 0))
 	// El `border-b` va DENTRO de la caja: `box-sizing: border-box`.
 	r.linea.Resize(fyne.NewSize(t.Width, tema.Borde))
 	r.linea.Move(fyne.NewPos(0, t.Height-tema.Borde))
@@ -810,22 +834,7 @@ func (r *filaDriveRenderer) Layout(t fyne.Size) {
 		f.GlifoMas.Colocar(o.X+(m.Width-iconos.TallaSM)/2, o.Y+(m.Height-iconos.TallaSM)/2, iconos.TallaSM)
 	}
 	derecha -= m.Width + HuecoFila
-	if f.hayMD() {
-		ColocarTexto(r.fecha, tema.TextoBase, derecha-ColFecha, centro(tema.TextoBase.Linea))
-		r.fecha.Show()
-		derecha -= ColFecha + HuecoFila
-	} else {
-		r.fecha.Hide()
-	}
-	if f.haySM() {
-		// `text-right`: la columna mide `w-24` y el texto se pega a su derecha.
-		ancho := Medir(f.Tamano, tema.TextoBase, Normal).Width
-		ColocarTexto(r.tamano, tema.TextoBase, derecha-ancho, centro(tema.TextoBase.Linea))
-		r.tamano.Show()
-		derecha -= ColTamano + HuecoFila
-	} else {
-		r.tamano.Hide()
-	}
+	derecha = r.colocarDatos(derecha, contenido)
 
 	// El nombre y sus líneas de debajo se centran JUNTOS, como el `span` de la web.
 	cabe := derecha - x
@@ -851,11 +860,53 @@ func (r *filaDriveRenderer) Layout(t fyne.Size) {
 	}
 }
 
+// colocarDatos devuelve el límite derecho del nombre, dejando el hueco
+// que ocupan las columnas de tamaño y modificación.
+func (r *filaDriveRenderer) colocarDatos(derecha, alto float32) float32 {
+	f := r.f
+	// El nombre destaca sobre la fecha y el tamaño. Una fecha larga
+	// se recorta al llegar al menú de acciones.
+	dato := tema.TextoBase
+	if !EsTactil() {
+		dato = tema.TextoSM
+	}
+	r.tamano.TextSize, r.fecha.TextSize = dato.Tam, dato.Tam
+	if f.hayMD() {
+		if !EsTactil() {
+			Truncar(r.fecha, f.Fecha, dato, Normal, ColFecha)
+		}
+		ColocarTexto(r.fecha, dato, derecha-ColFecha, (alto-dato.Linea)/2)
+		r.fecha.Show()
+		derecha -= ColFecha + HuecoFila
+	} else {
+		r.fecha.Hide()
+	}
+	if f.haySM() {
+		// `text-right`: la columna mide `w-24` y el texto se pega a su derecha.
+		var ancho float32
+		if EsTactil() {
+			ancho = Medir(f.Tamano, dato, Normal).Width
+		} else {
+			ancho = Truncar(r.tamano, f.Tamano, dato, Normal, ColTamano)
+		}
+		ColocarTexto(r.tamano, dato, derecha-ancho, (alto-dato.Linea)/2)
+		r.tamano.Show()
+		derecha -= ColTamano + HuecoFila
+	} else {
+		r.tamano.Hide()
+	}
+
+	return derecha
+}
+
 func (r *filaDriveRenderer) Refresh() {
 	f := r.f
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r.base.FillColor = tema.Color(FondoHoja(), v)
+	r.base.FillColor = tema.Color(FondoHoja, v)
 	r.linea.FillColor = fileteFilaDrive(v)
+	r.barra.FillColor = barraSeleccionFila(f.Seleccionada, v)
+	r.nombre.Color = tema.Color("text", v)
+	r.tamano.Color, r.fecha.Color = tema.Color("text-muted", v), tema.Color("text-muted", v)
 	for _, a := range r.anillo {
 		a.FillColor = tema.Color("primary", v)
 		a.Hidden = !f.Destino
@@ -1037,8 +1088,8 @@ func (c *CabeceraDrive) CreateRenderer() fyne.WidgetRenderer {
 	tinta := tema.Color("text-subtle", v)
 	r := &cabeceraDriveRenderer{
 		c:      c,
-		base:   canvas.NewRectangle(tema.Color(FondoHoja(), v)),
-		sombra: canvas.NewRectangle(BordeSobre("border", FondoHoja(), v)),
+		base:   canvas.NewRectangle(tema.Color(FondoHoja, v)),
+		sombra: canvas.NewRectangle(BordeSobre("border", FondoHoja, v)),
 		nombre: NuevoVersal(c.Nombre, tema.TextoXS, SemiNegrita, tinta),
 		tamano: NuevoVersal(c.Tamano, tema.TextoXS, SemiNegrita, tinta),
 		fecha:  NuevoVersal(c.Fecha, tema.TextoXS, SemiNegrita, tinta),
@@ -1087,13 +1138,14 @@ func (r *cabeceraDriveRenderer) conFlecha(campo string) bool {
 	return r.c.AlOrdenar != nil && r.c.OrdenCampo == campo
 }
 
-// anchoBoton es lo que ocupa el botón de una columna: el rótulo y, en la activa, el
-// `gap-1` y la flecha.
-func (r *cabeceraDriveRenderer) anchoBoton(campo string, e *Versal) float32 {
-	if r.conFlecha(campo) {
-		return e.Ancho() + HuecoOrdenDrive + TamFlechaOrdenDrive
+// anchoRotuloColumna mide lo que se dibuja en una cabecera de Drive o
+// Tabla. NuevoVersal es una sola pieza sin espaciado. Truncar conserva
+// grafemas y parte siempre del original al ensanchar de nuevo la ventana.
+func anchoRotuloColumna(e *Versal, disponible float32) float32 {
+	if EsTactil() {
+		return e.Ancho()
 	}
-	return e.Ancho()
+	return Truncar(e.letras[0], e.texto, e.escalon, e.peso, disponible)
 }
 
 func (r *cabeceraDriveRenderer) Layout(t fyne.Size) {
@@ -1114,32 +1166,39 @@ func (r *cabeceraDriveRenderer) Layout(t fyne.Size) {
 		x += m.Width + HuecoFila
 	}
 	zonas := map[string][2]float32{}
-	// colocar pone un rótulo con su botón empezando en bx, y la flecha detrás si es la
-	// columna ordenada.
-	colocar := func(campo string, e *Versal, bx float32) {
-		e.Colocar(bx, y)
-		zonas[campo] = [2]float32{bx, bx + r.anchoBoton(campo, e)}
+	colocar := func(campo string, e *Versal, bx, espacio float32) {
+		reserva := float32(0)
 		if r.conFlecha(campo) {
-			r.flecha.Colocar(bx+e.Ancho()+HuecoOrdenDrive, (t.Height-TamFlechaOrdenDrive)/2, TamFlechaOrdenDrive)
+			reserva = HuecoOrdenDrive + TamFlechaOrdenDrive
+		}
+		ancho := anchoRotuloColumna(e, espacio-reserva)
+		if campo == CampoTamano {
+			bx += espacio - ancho - reserva
+		}
+		e.Colocar(bx, y)
+		zonas[campo] = [2]float32{bx, bx + ancho + reserva}
+		if r.conFlecha(campo) {
+			r.flecha.Colocar(bx+ancho+HuecoOrdenDrive, (t.Height-TamFlechaOrdenDrive)/2, TamFlechaOrdenDrive)
 		}
 	}
-	colocar(CampoNombre, r.nombre, x)
 
-	// Las columnas que no caben (`hidden md:block`, `hidden sm:block`) se esconden: sin
-	// colocar, sus letras se amontonaban en la esquina de arriba a la izquierda, un
-	// borrón encima de la casilla a 360 (visto en una ventana real el 2026-09-27).
 	derecha := t.Width - MargenFila - ladoMasFila() - HuecoFila
 	conFecha, conTamano := c.Ventana == 0 || c.Ventana >= CorteMD, c.Ventana == 0 || c.Ventana >= CorteSM
 	r.fecha.Ver(conFecha)
 	r.tamano.Ver(conTamano)
 	if conFecha {
-		colocar(CampoModificado, r.fecha, derecha-ColFecha)
+		colocar(CampoModificado, r.fecha, derecha-ColFecha, ColFecha)
 		derecha -= ColFecha + HuecoFila
 	}
 	if conTamano {
-		// `justify-end`: el botón entero, flecha incluida, va pegado a la derecha.
-		colocar(CampoTamano, r.tamano, derecha-r.anchoBoton(CampoTamano, r.tamano))
+		colocar(CampoTamano, r.tamano, derecha-ColTamano, ColTamano)
+		derecha -= ColTamano + HuecoFila
 	}
+	// Alinear «Nombre» con el nombre del archivo, después de la tesela.
+	if !EsTactil() {
+		x += TeselaDrive + HuecoFila
+	}
+	colocar(CampoNombre, r.nombre, x, derecha-x)
 	c.zonas = zonas
 	// La flecha de una columna escondida no se ve.
 	visible := map[string]bool{CampoNombre: true, CampoTamano: conTamano, CampoModificado: conFecha}
@@ -1149,8 +1208,8 @@ func (r *cabeceraDriveRenderer) Layout(t fyne.Size) {
 func (r *cabeceraDriveRenderer) Refresh() {
 	c := r.c
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r.base.FillColor = tema.Color(FondoHoja(), v)
-	r.sombra.FillColor = BordeSobre("border", FondoHoja(), v)
+	r.base.FillColor = tema.Color(FondoHoja, v)
+	r.sombra.FillColor = BordeSobre("border", FondoHoja, v)
 	// `text-text-subtle` en reposo; la columna ordenada y la que está bajo el puntero,
 	// `text-text` (`activa ? 'text-text' : 'hover:text-text'`).
 	for campo, e := range map[string]*Versal{CampoNombre: r.nombre, CampoTamano: r.tamano, CampoModificado: r.fecha} {

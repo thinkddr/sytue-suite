@@ -47,18 +47,20 @@ interface Pending {
  * `wasm_exec.js` y `core.wasm` a la vez, y las mismas URL que la página ya precargó.
  * Son una pista, no una confianza nueva: el worker sigue comprobando el sha256 del
  * wasm, el servidor contesta 412 a un resumen que no es el suyo, y entonces el
- * worker vuelve al manifiesto. Solo los lleva el núcleo de la bóveda (`vault`,
- * `vaultCoreModule`), que es el que toda app con bóveda arranca y precarga.
+ * worker vuelve al manifiesto. Cada módulo precargado lleva sus propios resúmenes.
  */
 export interface ClientCoreDigests {
   wasm_sha256: string;
   runtime_sha256: string;
 }
 const hex64 = /^[0-9a-f]{64}$/;
-export function pageClientCoreDigests(): ClientCoreDigests | null {
+export function pageClientCoreDigests(
+  module: ClientCoreModule = vaultCoreModule,
+): ClientCoreDigests | null {
   if (typeof document === 'undefined') return null;
+  const metaName = module === vaultCoreModule ? 'sytue-client-core' : `sytue-client-core-${module}`;
   const content = document
-    .querySelector('meta[name="sytue-client-core"]')
+    .querySelector(`meta[name="${metaName}"]`)
     ?.getAttribute('content')
     ?.trim();
   const [wasm, runtime, ...rest] = content ? content.split(/\s+/u) : [];
@@ -101,7 +103,7 @@ function spawnCoreWorker(module: ClientCoreModule): SpawnedWorker {
   };
   const base = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
   const assetBaseURL = new URL(withBase(base, '/api/client-core/'), globalThis.location.origin);
-  const digests = module === vaultCoreModule ? pageClientCoreDigests() : null;
+  const digests = pageClientCoreDigests(module);
   worker.postMessage({
     type: 'initialize',
     assetBaseURL: assetBaseURL.href,
@@ -157,7 +159,14 @@ function adoptWarm(module: ClientCoreModule): SpawnedWorker | null {
   if (!entry) return null;
   warmWorkers.delete(module);
   clearTimeout(entry.timer);
-  return entry.spawned;
+  // La precarga es opcional. Si falló antes de recibir una cuenta o una petición,
+  // descartarla permite que el primer uso arranque en frío sin revocar sus puertos.
+  const { spawned } = entry;
+  if (spawned.errored || spawned.queue.some(({ data }) => data.type === 'failed')) {
+    spawned.worker.terminate();
+    return null;
+  }
+  return spawned;
 }
 
 /** Sin noticias del worker en este tiempo (ni progreso de la descarga), se da por caído. */
@@ -430,7 +439,6 @@ export class PqcRuntime {
       };
       worker.onmessage = onMessage;
       // Lo que el worker contestó antes de que este arrendamiento lo adoptara.
-      if (spawned.errored) failed();
       for (const event of spawned.queue.splice(0)) onMessage(event);
     });
     return this.readiness;

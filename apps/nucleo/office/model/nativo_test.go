@@ -17,6 +17,7 @@ import (
 // byte (también lo que un HTML o un JSON «normalizado» cambiaría: espacios, orden de
 // claves, escapes), con los comentarios enteros.
 func TestNativoIdaYVueltaSinPerdida(t *testing.T) {
+	t.Parallel()
 	padre := "c1"
 	creado := time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC)
 	casos := []Nativo{
@@ -68,6 +69,7 @@ func TestNativoIdaYVueltaSinPerdida(t *testing.T) {
 
 // TestNativoPrimeraEntradaMimetype: la primera entrada es `mimetype`, sin comprimir.
 func TestNativoPrimeraEntradaMimetype(t *testing.T) {
+	t.Parallel()
 	datos, err := EscribirNativo(Nativo{Kind: KindSpreadsheet, Contenido: "{}"})
 	if err != nil {
 		t.Fatal(err)
@@ -90,6 +92,7 @@ func TestNativoPrimeraEntradaMimetype(t *testing.T) {
 // TestNativoRechazaLoQueNoEntiende: un ZIP cualquiera, un formato futuro y un tipo que
 // no casa con su mimetype no se leen a medias.
 func TestNativoRechazaLoQueNoEntiende(t *testing.T) {
+	t.Parallel()
 	zipCon := func(entradas map[string]string) []byte {
 		var b bytes.Buffer
 		w := zip.NewWriter(&b)

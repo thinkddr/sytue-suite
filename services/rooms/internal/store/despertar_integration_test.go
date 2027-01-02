@@ -23,6 +23,7 @@ import (
 )
 
 func TestDespertablesSonLosDelContadorDelWidget(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -86,6 +87,7 @@ func TestDespertablesSonLosDelContadorDelWidget(t *testing.T) {
 // autor, nunca. Visto en rojo quitando la condición de `read_state` (despertaba a carol,
 // que ya lo había leído) y la de `deleted_at` (un mensaje vivo despertaba).
 func TestDespertablesPorBorradoSonQuienesNoLoHabianLeido(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")

@@ -104,6 +104,8 @@ export function createPrivateDriveGate(options: {
    * sin recibo en la bóveda, `PrivateDriveError('not_ready')`.
    */
   importar?: boolean | undefined;
+  /** Estado de la fuente ya leído por quien abre (evita duplicar `GET .../migration`). */
+  initialState?: Awaited<ReturnType<PrivateDriveSource['privateStorageState']>> | undefined;
 }) {
   const owner = Object.freeze({ actor: options.actor, tenant: options.tenant });
   const newSource = options.source;
@@ -188,36 +190,47 @@ export function createPrivateDriveGate(options: {
       entries.set(vault, entry);
       try {
         if (importar) {
-          // Otro dispositivo está pasando su Drive de Matrix a esta bóveda (ADR
-          // 0086): mientras su marca valga, no se importa encima. La puerta lo
-          // enseña y deja esperar o cancelar esa copia; el servidor tampoco dejaría
-          // publicar (409 → `copy`). Por eso la marca es un aviso y no una puerta:
-          // si no se puede leer, se sigue. Antes un fallo al releerla dejaba Drive en
-          // «no se pudieron abrir los datos cifrados» (`prepare/vault.unavailable`)
-          // con la bóveda ya abierta, y ni reintentar ni vaciar lo cambiaban. Tampoco
-          // la valla de una fusión (`merging`): si sigue cuando toca escribir, lo dice
-          // ese paso (congelar la fuente, publicar), que es el que no puede seguir.
-          const marker = await vault.copyMarker(signal).catch((error: unknown) => {
-            if (
-              error instanceof PqVaultError &&
-              (error.reason === 'unavailable' || error.reason === 'merging')
-            )
-              return null;
-            throw error;
-          });
+          // Aprovechamos la marca ya leída en `GET /keys` al abrir la bóveda para no
+          // repetir esa petición; si no venía (pruebas / mocks antiguos), se lee en vivo.
+          const initialCopy =
+            typeof vault.initialCopyMarker === 'function' ? vault.initialCopyMarker() : undefined;
+          const marker =
+            initialCopy !== undefined
+              ? initialCopy
+              : await vault.copyMarker(signal).catch((error: unknown) => {
+                  if (
+                    error instanceof PqVaultError &&
+                    (error.reason === 'unavailable' || error.reason === 'merging')
+                  )
+                    return null;
+                  throw error;
+                });
           if (marker?.active) throw new PqVaultError('copy');
           signal.throwIfAborted();
           // migrate prepares the vault before it can read the retained source.
           await repository.migrate(source, signal);
         } else {
           // Solo el estado (sin contenido): la bóveda abre si ya tiene su recibo.
-          await repository.initialize(await source.privateStorageState(boundScope, signal), signal);
+          const state =
+            options.initialState &&
+            options.initialState.scope.tenant === boundScope.tenant &&
+            options.initialState.scope.subject === boundScope.subject &&
+            options.initialState.scope.product === boundScope.product
+              ? options.initialState
+              : await source.privateStorageState(boundScope, signal);
+          await repository.initialize(state, signal);
         }
         signal.throwIfAborted();
         if (entries.get(vault) !== entry || vault.isClosed) throw new MatrixSecurityError('device');
         entry.ready = true;
         // Con el recibo ya leído, una marca caducada no dice nada: se retira.
-        if (importar) void vault.clearStaleCopy(signal).catch(() => {});
+        if (importar)
+          void vault
+            .clearStaleCopy(
+              signal,
+              typeof vault.initialCopyMarker === 'function' ? vault.initialCopyMarker() : undefined,
+            )
+            .catch(() => {});
       } catch (error) {
         if (entries.get(vault) === entry) entries.delete(vault);
         await repository.close();
@@ -331,6 +344,18 @@ export function consumerPrivateDriveFailure(error: unknown): ConsumerPrivateDriv
   return 'failed';
 }
 
+const motivos = {
+  signin: 'entrar',
+  pending: 'pendiente',
+  merging: 'fusion',
+  failed: 'fallo',
+} as const satisfies Record<ConsumerPrivateDriveFailure, string>;
+
+/** `consumerPrivateDriveFailure` con los nombres que usan las apps. */
+export type MotivoDeDrive = (typeof motivos)[ConsumerPrivateDriveFailure];
+export const motivoDeDrive = (error: unknown): MotivoDeDrive =>
+  motivos[consumerPrivateDriveFailure(error)];
+
 /**
  * El diario de Drive de este dispositivo, visto desde una app que consume el Drive: lo
  * que la última reanudación dejó sin subir y por qué (`pendientes`, `uploadFailed`),
@@ -366,8 +391,17 @@ export interface OpenConsumerPrivateDriveOptions {
   basePath: string;
   source: () => PrivateDriveSource;
   signal?: AbortSignal | undefined;
+  /**
+   * Si reanudar al abrir las subidas pendientes del diario de Drive en este dispositivo.
+   * Por defecto `true` (Mail, Photos, la ofimática). Con `false` (solo lectura, como la
+   * actividad reciente de la portada), no toca el diario ni escribe nada en la bóveda, y
+   * `reanudado` llega ya resuelta.
+   */
+  reanudar?: boolean | undefined;
   /** Sustituible en pruebas. */
   open?: ((options: PqVaultOpenOptions) => Promise<PqVault>) | undefined;
+  /** Estado de la fuente ya leído (p. ej. por `driveEnBoveda`), evita una 2.ª petición. */
+  initialState?: Awaited<ReturnType<PrivateDriveSource['privateStorageState']>> | undefined;
 }
 
 /**
@@ -394,6 +428,7 @@ export async function openConsumerPrivateDrive(
     tenant: options.tenant,
     source: options.source,
     importar: false,
+    initialState: options.initialState,
   });
   const close = async () => {
     life.abort();
@@ -412,8 +447,12 @@ export async function openConsumerPrivateDrive(
     const signal = signals.length === 1 ? life.signal : AbortSignal.any(signals);
     await gate.host.prepare(vault, signal);
     // Lo que quedó a medias de otra sesión (en el diario de la bóveda) se reanuda, y lo
-    // que no termine queda en `diario` para que la app lo diga.
-    const reanudado = gate.host.activate(vault) ?? Promise.resolve();
+    // que no termine queda en `diario` para que la app lo diga. Con `reanudar: false`
+    // (solo lectura) no se reanuda nada ni se toca el diario.
+    const reanudado =
+      options.reanudar === false
+        ? Promise.resolve()
+        : (gate.host.activate(vault) ?? Promise.resolve());
     const sesion = gate.current(vault);
     return { repository: sesion.repository, signal, diario: sesion, reanudado, close };
   } catch (error) {
@@ -426,6 +465,7 @@ interface SharedConsumerEntry {
   readonly key: string;
   readonly identity: string;
   readonly opener: Promise<ConsumerPrivateDrive>;
+  readonly reanudadoEnApertura: boolean;
   drive: ConsumerPrivateDrive | null;
   closed: boolean;
   evicting: Promise<void> | null;
@@ -519,6 +559,7 @@ export class SharedConsumerPrivateDrive {
           key,
           identity,
           opener: undefined as unknown as Promise<ConsumerPrivateDrive>,
+          reanudadoEnApertura: options.reanudar !== false,
           drive: null,
           closed: false,
           evicting: null,
@@ -528,6 +569,8 @@ export class SharedConsumerPrivateDrive {
           tenant: options.tenant,
           basePath: options.basePath,
           source: options.source,
+          ...(options.reanudar === undefined ? {} : { reanudar: options.reanudar }),
+          ...(options.initialState === undefined ? {} : { initialState: options.initialState }),
           open: options.open,
         }).then(
           async (drive) => {
@@ -575,8 +618,13 @@ export class SharedConsumerPrivateDrive {
         // Quien abre el Drive cuenta con que lo que quedó en el diario se reanude (y va
         // delante de lo suyo en la cola de escrituras). Con la bóveda ya abierta no hay
         // apertura que lo haga: sin esto, lo que chocó con una fusión no volvía a
-        // intentarse hasta recargar la página.
-        reanudado: reutilizada ? shared.diario.resume().catch(() => {}) : shared.reanudado,
+        // intentarse hasta recargar la página. Con `reanudar: false` no se toca el diario.
+        reanudado:
+          options.reanudar === false
+            ? Promise.resolve()
+            : reutilizada || !entry.reanudadoEnApertura
+              ? shared.diario.resume().catch(() => {})
+              : shared.reanudado,
         close: () => {
           lease.abort();
           return Promise.resolve();

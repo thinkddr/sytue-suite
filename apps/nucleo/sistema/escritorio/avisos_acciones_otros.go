@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 Daniel Delgado Ramos
 
-//go:build !darwin && !(linux && !android) && !windows
+//go:build !darwin && !linux && !windows
 
 package escritorio
 

@@ -95,22 +95,19 @@ func TestCalendarEnsenaHoyAunqueLaAppMireOtroMes(t *testing.T) {
 		}},
 	})
 	c := Comunes{T: func(clave string) string { return "«" + clave + "»" }, Ahora: func() time.Time { return ahora }, Zona: func() *time.Location { return zona }}
-	d, err := Calendar(c, api.NewCalendars(base, nil, nil))(context.Background())
+	d, err := Calendar(c, api.NewCalendars(base, nil, nil), nil)(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(d.Counters) != 2 || d.Counters[0] != (widgets.Counter{Kind: "calendars", Value: 2}) || d.Counters[1].Value != 2 {
+	// Sin contador de eventos: era «12 Calendario», y mentía en cuanto acababa uno.
+	if !slices.Equal(d.Counters, []widgets.Counter{{Kind: "calendars", Value: 2}}) {
 		t.Fatalf("contadores: %+v", d.Counters)
 	}
-	titulos := make([]string, 0, len(d.Items))
-	for _, it := range d.Items {
-		titulos = append(titulos, it.Title)
+	if got := titulosDe(d.Items); got != "Revisión de hoy|«event.untitled»" {
+		t.Fatalf("filas: %q", got)
 	}
-	if strings.Join(titulos, "|") != "«event.untitled»|Revisión de hoy" {
-		t.Fatalf("filas: %q", titulos)
-	}
-	if d.Items[1].Color != "#16734d" || d.Items[1].Badge != "10:30" {
-		t.Fatalf("color o insignia: %+v", d.Items[1])
+	if d.Items[0].Color != "#16734d" || d.Items[0].Badge != "10:30" {
+		t.Fatalf("color o insignia: %+v", d.Items[0])
 	}
 	if d.Calendar == nil || d.Calendar.Month != 11 || d.Calendar.Year != 2026 || len(d.Calendar.BusyDays) == 0 {
 		t.Fatalf("rejilla del mes en curso: %+v", d.Calendar)
@@ -147,6 +144,136 @@ func TestCalendarElDiaCompletoEsFlotante(t *testing.T) {
 	}
 }
 
+func titulosDe(items []widgets.Item) string {
+	titulos := make([]string, 0, len(items))
+	for _, it := range items {
+		titulos = append(titulos, it.Title)
+	}
+	return strings.Join(titulos, "|")
+}
+
+// TestCalendarLoLargoNoTapaLaReunionSiguiente: unas vacaciones empezadas hace días tienen
+// el inicio más antiguo de todos. Ordenar por inicio las ponía delante de la reunión de
+// dentro de un rato, y diez cosas de día completo gastaban las ocho filas del widget.
+func TestCalendarLoLargoNoTapaLaReunionSiguiente(t *testing.T) {
+	zona := time.FixedZone("CET", 3600)
+	ahora := time.Date(2026, 11, 6, 9, 30, 0, 0, zona)
+	dia := func(d int) time.Time { return time.Date(2026, 11, d, 0, 0, 0, 0, time.UTC) }
+	por := map[string][]api.Instance{"c": {
+		instancia("v", "Vacaciones", dia(2), dia(14), true, ""),
+		instancia("g", "Congreso", ahora.AddDate(0, 0, -2), ahora.AddDate(0, 0, 2), false, ""),
+	}}
+	for i := range 10 {
+		por["c"] = append(por["c"], instancia("d", "Día suelto", dia(6), dia(7+i%2), true, ""))
+	}
+	for i := range 6 {
+		ini := ahora.Add(time.Duration(i*24)*time.Hour + 30*time.Minute)
+		por["c"] = append(por["c"], instancia("r", "Reunión "+string(rune('1'+i)), ini, ini.Add(time.Hour), false, ""))
+	}
+	d := detalleCalendar(Comunes{}, []api.Calendar{{ID: "c"}}, por, ahora)
+	if got := titulosDe(d.Items); got != "Reunión 1|Vacaciones|Congreso|Día suelto|Reunión 2|Reunión 3|Reunión 4|Reunión 5" {
+		t.Fatalf("filas: %q", got)
+	}
+	// Lo que ya empezó abre HOY, no el día en que empezó (el 2 y el 4).
+	if d.Items[1].Route != "/?date=2026-11-06&all_day=1" || d.Items[2].Route != "/?date=2026-11-06" {
+		t.Fatalf("rutas de lo que está en curso: %q y %q", d.Items[1].Route, d.Items[2].Route)
+	}
+	// Sin eventos con hora esperando, lo de día completo usa las plazas que sobran.
+	por["c"] = por["c"][:12]
+	if d := detalleCalendar(Comunes{}, []api.Calendar{{ID: "c"}}, por, ahora); len(d.Items) != widgets.MaxItems {
+		t.Fatalf("sobran plazas y solo salen %d filas", len(d.Items))
+	}
+}
+
+// TestCalendarElMesSiguienteLlegaAntesDelDiaUno: lo publicado vive 24 h. Si en ese plazo
+// cambia el mes, la rejilla del mes nuevo va también: el día 1 salía sin un punto hasta que
+// la app volviera a publicar.
+func TestCalendarElMesSiguienteLlegaAntesDelDiaUno(t *testing.T) {
+	zona := time.FixedZone("CET", 3600)
+	ini := time.Date(2026, 12, 24, 10, 0, 0, 0, zona)
+	servir := func(ahora time.Time) widgets.Detail {
+		t.Helper()
+		var hasta string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			switch strings.TrimPrefix(r.URL.Path, "/api/v1") {
+			case "/calendars":
+				_ = json.NewEncoder(w).Encode(map[string]any{"calendars": []api.Calendar{{ID: "c"}}})
+			case "/calendars/shared-with-me":
+				_ = json.NewEncoder(w).Encode(map[string]any{"calendars": []api.Calendar{}})
+			default:
+				// Como el servicio: solo lo que cae en el rango pedido.
+				hasta = r.URL.Query().Get("end")
+				var inst []api.Instance
+				if fin, err := time.Parse(time.RFC3339, hasta); err != nil || ini.Before(fin) {
+					inst = append(inst, instancia("n", "Nochebuena", ini, ini.Add(time.Hour), false, ""))
+				}
+				_ = json.NewEncoder(w).Encode(map[string]any{"instances": inst})
+			}
+		}))
+		defer srv.Close()
+		c := Comunes{Ahora: func() time.Time { return ahora }, Zona: func() *time.Location { return zona }}
+		d, err := Calendar(c, api.NewCalendars(srv.URL, nil, nil), nil)(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if hasta == "" {
+			t.Fatal("no se ha pedido ningún rango")
+		}
+		return d
+	}
+	d := servir(time.Date(2026, 11, 30, 8, 0, 0, 0, zona))
+	if d.CalendarNext == nil || d.CalendarNext.Year != 2026 || d.CalendarNext.Month != 12 || !slices.Equal(d.CalendarNext.BusyDays, []int{24}) {
+		t.Fatalf("la víspera del día 1 no lleva diciembre: %+v", d.CalendarNext)
+	}
+	if d := servir(time.Date(2026, 11, 12, 8, 0, 0, 0, zona)); d.CalendarNext != nil {
+		t.Fatalf("a mitad de mes sobra el siguiente: %+v", d.CalendarNext)
+	}
+}
+
+// TestCalendarLoRechazadoNoSale: una invitación que la persona ha rechazado no es su
+// próximo evento, ni ocupa el día; la pantalla de Calendar también la quita. La que ha
+// rechazado OTRO invitado sigue. Y solo se pregunta quién es si hay algo rechazado.
+func TestCalendarLoRechazadoNoSale(t *testing.T) {
+	zona := time.FixedZone("CET", 3600)
+	ahora := time.Date(2026, 11, 6, 9, 30, 0, 0, zona)
+	con := func(titulo, correo, estado string, horas int) api.Instance {
+		i := instancia(titulo, titulo, ahora.Add(time.Duration(horas)*time.Hour), ahora.Add(time.Duration(horas+1)*time.Hour), false, "")
+		i.Event.Attendees = []api.Attendee{{Email: "otra@example.org", PartStat: "ACCEPTED"}, {Email: correo, PartStat: estado}}
+		return i
+	}
+	leer := func(yo func(context.Context) (string, error), inst ...api.Instance) string {
+		t.Helper()
+		base := servidor(t, map[string]any{
+			"/calendars":                map[string]any{"calendars": []api.Calendar{{ID: "c"}}},
+			"/calendars/shared-with-me": map[string]any{"calendars": []api.Calendar{}},
+			"/calendars/c/instances":    map[string]any{"instances": inst},
+		})
+		c := Comunes{Ahora: func() time.Time { return ahora }, Zona: func() *time.Location { return zona }}
+		d, err := calendarDe(c, api.NewCalendars(base, nil, nil), yo)(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return titulosDe(d.Items)
+	}
+	preguntas := 0
+	yo := func(context.Context) (string, error) { preguntas++; return " Ana@Example.org ", nil }
+	if got := leer(yo, con("Rechazada", "mailto:ana@example.org", "declined", 1), con("De Luis", "luis@example.org", "DECLINED", 2), con("Mía", "ana@example.org", "ACCEPTED", 3)); got != "De Luis|Mía" {
+		t.Fatalf("filas: %q", got)
+	}
+	if preguntas != 1 {
+		t.Fatalf("se pregunta quién es %d veces; quiero una", preguntas)
+	}
+	if got := leer(yo, con("Mía", "ana@example.org", "ACCEPTED", 1)); got != "Mía" || preguntas != 1 {
+		t.Fatalf("sin nada rechazado: filas %q y %d preguntas", got, preguntas)
+	}
+	// Sin poder saber quién es, mejor enseñar de más que dejar el widget sin publicar.
+	falla := func(context.Context) (string, error) { return "", context.DeadlineExceeded }
+	if got := leer(falla, con("Rechazada", "ana@example.org", "DECLINED", 1)); got != "Rechazada" {
+		t.Fatalf("sin saber quién es: %q", got)
+	}
+}
+
 // TestCalendarSinLosCompartidosNoPublica: un contador de calendarios sin los
 // compartidos mentiría; se conserva lo publicado.
 func TestCalendarSinLosCompartidosNoPublica(t *testing.T) {
@@ -154,7 +281,7 @@ func TestCalendarSinLosCompartidosNoPublica(t *testing.T) {
 		"/calendars":             map[string]any{"calendars": []api.Calendar{{ID: "a"}}},
 		"/calendars/a/instances": map[string]any{"instances": []api.Instance{}},
 	})
-	if _, err := Calendar(Comunes{}, api.NewCalendars(base, nil, nil))(context.Background()); err == nil {
+	if _, err := Calendar(Comunes{}, api.NewCalendars(base, nil, nil), nil)(context.Background()); err == nil {
 		t.Fatal("sin «compartidos conmigo» se publica igual")
 	}
 }

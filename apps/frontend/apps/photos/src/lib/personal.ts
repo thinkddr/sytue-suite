@@ -23,7 +23,8 @@ export type Apunte =
   | 'filtros'
   | 'busquedas'
   | 'albumes-fijados'
-  | 'nota-cifradas';
+  | 'nota-cifradas'
+  | 'ayudas';
 
 const clave = (que: Apunte, persona: string) => `sytue.fotos.${que}.${persona}`;
 
@@ -69,7 +70,7 @@ export function useApunte<T>(
   return [valor, cambiar];
 }
 
-function json(guardado: string | null): unknown {
+export function json(guardado: string | null): unknown {
   try {
     return JSON.parse(guardado || 'null');
   } catch {

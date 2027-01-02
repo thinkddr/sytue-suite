@@ -38,7 +38,6 @@ func TestIssueIDToken(t *testing.T) {
 		AMR:           []string{"pwd", "mfa"},
 		Tenant:        "acme",
 		OrgColor:      "cobalto",
-		OrgForma:      "carril",
 		Roles:         []string{"owner"},
 		Email:         "user@acme.eu",
 		EmailVerified: true,
@@ -69,9 +68,6 @@ func TestIssueIDToken(t *testing.T) {
 	if v, ok := tok.Get("org_color"); !ok || v != "cobalto" {
 		t.Errorf("org_color ausente: %v", v)
 	}
-	if v, ok := tok.Get("org_forma"); !ok || v != "carril" {
-		t.Errorf("org_forma ausente: %v", v)
-	}
 	if v, ok := tok.Get("locale"); !ok || v != "de" {
 		t.Errorf("locale ausente: %v", v)
 	}
@@ -92,9 +88,6 @@ func TestIssueIDTokenMinimalClaims(t *testing.T) {
 	// El color de la casa no viaja: sin claim, la web pinta sin atributo.
 	if _, ok := tok.Get("org_color"); ok {
 		t.Error("org_color no debe emitirse cuando la organización no ha elegido color")
-	}
-	if _, ok := tok.Get("org_forma"); ok {
-		t.Error("org_forma no debe emitirse cuando la organización no ha elegido forma")
 	}
 }
 

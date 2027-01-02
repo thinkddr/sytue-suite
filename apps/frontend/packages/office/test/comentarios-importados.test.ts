@@ -53,6 +53,18 @@ test('sin comentarios no queda ningún mark', async () => {
   expect(r.content).not.toContain('data-comment-id');
 });
 
+test('los comentarios de una presentación se guardan con su diapositiva', async () => {
+  const comments = [{ id: 'aa', text: 'Ana: x', quote: 'Slide 1', anchored: false, slide: 's1' }];
+  let enviados: ComentarioImportado[] = [];
+  const conv = { kind: 'presentation', content: '{"slides":[]}', comments } as const;
+  const r = await guardarComentarios({ ...conv, comments: [...comments] }, async (cs) => {
+    enviados = cs;
+    return [];
+  });
+  expect(r).toEqual({ content: '{"slides":[]}', fallo: false });
+  expect(enviados).toEqual(comments);
+});
+
 test('los comentarios de una hoja se guardan con su celda y el contenido va tal cual', async () => {
   const hoja = '{"active":0,"sheets":[{"name":"Ventas","cells":{"B4":"10"}}]}';
   const celda = { hoja: 'h:Ventas', fila: 't3', col: 't1', text: 'B4' };

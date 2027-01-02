@@ -23,9 +23,8 @@
 package main
 
 import (
-	"fyne.io/fyne/v2/app"
-
 	"git.sytue.eu/sytue/one/apps/fyne/conjunto"
+	"git.sytue.eu/sytue/one/apps/fyne/local"
 	"git.sytue.eu/sytue/one/apps/fyne/secciones/mail"
 )
 
@@ -37,5 +36,5 @@ func main() {
 	// La app de siempre, con el ID de su `FyneApp.toml` (`eu.sytue.mail`): la de Contacts
 	// suelta (`app.NewWithID`) es de su propio binario. Con SelectorSuperior el cambio
 	// Mail ↔ Contacts vive en la marca de la barra superior, sin carril ni pestañas.
-	conjunto.Ejecutar(conjunto.Config{App: app.New(), Principal: mail.Seccion, Secciones: secciones, SelectorSuperior: true})
+	conjunto.Ejecutar(conjunto.Config{App: local.NuevaApp(""), Principal: mail.Seccion, Secciones: secciones, SelectorSuperior: true})
 }

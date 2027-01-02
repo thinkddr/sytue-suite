@@ -27,6 +27,7 @@ import (
 // cuántas veces la recoge de 'sending', que es lo que delata a un mensaje que tumba
 // el proceso (D24).
 func TestLaFilaDeSalidaRecuerdaLoQueHaceFaltaParaAvisar(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("mail-avisos")
@@ -98,6 +99,7 @@ func TestLaFilaDeSalidaRecuerdaLoQueHaceFaltaParaAvisar(t *testing.T) {
 // lo intente el siguiente aplazamiento; y solo se suelta la propia reserva. Otra
 // organización no reserva nada.
 func TestElAvisoDeRetrasoSeReservaUnaVez(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("mail-retraso")
@@ -149,6 +151,7 @@ func TestElAvisoDeRetrasoSeReservaUnaVez(t *testing.T) {
 // mismo que aún no se ha aplazado. Si el aviso no sale, se sueltan todas. Y
 // mientras una hermana se está entregando, la fila le deja el aviso a ella.
 func TestElAvisoDeRetrasoAgrupaLasFilasDelMensaje(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	const tenant = "mail-retraso-agrupado"
@@ -249,6 +252,7 @@ func TestElAvisoDeRetrasoAgrupaLasFilasDelMensaje(t *testing.T) {
 // borran nunca. Guardado para siempre, sobrevivía a que la persona borrara el
 // mensaje de Enviados y viajaba en la captura a la bóveda.
 func TestElAsuntoSeBorraAlCerrarLaFila(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("mail-asunto")

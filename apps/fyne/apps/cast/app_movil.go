@@ -4,15 +4,9 @@
 package cast
 
 import (
-	"image/color"
 	"strings"
 	"time"
 
-	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/canvas"
-	"fyne.io/fyne/v2/widget"
-
-	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 )
 
@@ -45,7 +39,8 @@ type estadoMovil struct {
 	pipW, pipH   int
 	// hueco es el sitio del teclado bajo la página (ui.MostrarFoco).
 	hueco ui.HuecoTeclado
-	// ampliado es la capa del reproductor a pantalla completa; nil, no lo está.
+	// ampliado es la capa del reproductor a pantalla completa (ampliado.go), en el teléfono
+	// y en el escritorio; nil, no lo está.
 	ampliado *capaAmpliada
 	// encendida es lo último que se pidió al sistema sobre apagar la pantalla.
 	encendida bool
@@ -130,155 +125,6 @@ func (a *App) irA(l lugar) {
 	}
 }
 
-// ---- Pantalla completa ----
-
-// capaAmpliada es el reproductor a toda la pantalla: una capa del lienzo, para quedar
-// también por encima de la barra de la suite. «Atrás» y Escape la cierran (Descartar).
-//
-// Es un widget y no un contenedor envuelto: el recorrido de Fyne solo entra en
-// `*fyne.Container` y en `fyne.Widget`, y un tipo propio con un contenedor dentro no se
-// pintaba (visto en el emulador: la página sin vídeo y nada encima).
-type capaAmpliada struct {
-	widget.BaseWidget
-	a     *App
-	fondo *canvas.Rectangle
-	// barra es el fondo de la barra de mandos: sus glifos y el deslizador van en los
-	// tokens de la página, y sobre el negro no se veían (visto en el emulador).
-	barra *canvas.Rectangle
-	visor fyne.CanvasObject
-}
-
-func nuevaCapaAmpliada(a *App) *capaAmpliada {
-	c := &capaAmpliada{
-		a: a, fondo: canvas.NewRectangle(color.NRGBA{A: 255}),
-		barra: canvas.NewRectangle(tema.Color("bg", varianteActual())),
-	}
-	c.ExtendBaseWidget(c)
-	return c
-}
-
-// Descartar es lo que hace «atrás»: volver a la página.
-func (c *capaAmpliada) Descartar() { c.a.salirDeAmpliado(true) }
-
-func (c *capaAmpliada) CreateRenderer() fyne.WidgetRenderer { return &capaAmpliadaRenderer{c: c} }
-
-type capaAmpliadaRenderer struct{ c *capaAmpliada }
-
-func (r *capaAmpliadaRenderer) MinSize() fyne.Size { return fyne.NewSize(0, 0) }
-func (r *capaAmpliadaRenderer) Destroy()           {}
-func (r *capaAmpliadaRenderer) Refresh() {
-	r.c.barra.FillColor = tema.Color("bg", varianteActual())
-	r.c.barra.Refresh()
-	r.Layout(r.c.Size())
-}
-
-func (r *capaAmpliadaRenderer) Objects() []fyne.CanvasObject {
-	if r.c.visor == nil {
-		return []fyne.CanvasObject{r.c.fondo}
-	}
-	return []fyne.CanvasObject{r.c.fondo, r.c.barra, r.c.visor}
-}
-
-// Layout pone el negro en toda la capa y el vídeo dentro de la zona segura: con el
-// teléfono tumbado, la barra de gestos de Android tapaba los mandos.
-func (r *capaAmpliadaRenderer) Layout(t fyne.Size) {
-	r.c.fondo.Move(fyne.NewPos(0, 0))
-	r.c.fondo.Resize(t)
-	if r.c.visor == nil {
-		return
-	}
-	altoBarra := altoBarraVisor
-	if r.c.a.visor != nil {
-		altoBarra = r.c.a.visor.altoBarra()
-	}
-	if r.c.a.enEsquina() {
-		// En la esquina del sistema no se toca nada de la app (los mandos son los del
-		// sistema): solo el vídeo, y la barra de mandos fuera, por debajo del borde.
-		r.c.barra.Hide()
-		r.c.visor.Move(fyne.NewPos(0, 0))
-		r.c.visor.Resize(fyne.NewSize(t.Width, t.Height+altoBarra))
-		return
-	}
-	r.c.barra.Show()
-	pos, tam := fyne.NewPos(0, 0), t
-	if c := fyne.CurrentApp().Driver().CanvasForObject(r.c); c != nil {
-		if p, z := c.InteractiveArea(); z.Width > 0 && z.Height > 0 {
-			pos, tam = p, fyne.NewSize(min(z.Width, t.Width-p.X), min(z.Height, t.Height-p.Y))
-		}
-	}
-	r.c.visor.Move(pos)
-	r.c.visor.Resize(tam)
-	r.c.barra.Move(fyne.NewPos(0, pos.Y+tam.Height-altoBarra))
-	r.c.barra.Resize(fyne.NewSize(t.Width, t.Height-(pos.Y+tam.Height-altoBarra)))
-}
-
-func (a *App) alternarAmpliado() {
-	if a.movil.ampliado != nil {
-		a.salirDeAmpliado(true)
-		return
-	}
-	a.entrarAmpliado()
-}
-
-func (a *App) entrarAmpliado() {
-	if a.movil.ampliado != nil || a.visor == nil || a.w == nil || a.ruta != RutaVer {
-		return
-	}
-	capa := nuevaCapaAmpliada(a)
-	a.movil.ampliado = capa
-	a.pintar() // saca el visor de la página: un objeto no puede estar en dos sitios
-	capa.visor = a.visor.Objeto()
-	a.w.Canvas().Overlays().Add(capa)
-	// El lienzo del móvil no le da tamaño a una capa que no lo pide: sin esto quedaba de
-	// 0×0, invisible, y la página sin su vídeo (visto en el emulador al tumbarlo).
-	capa.Resize(a.w.Canvas().Size())
-}
-
-// salirDeAmpliado quita la capa. `repintar` vuelve a poner el visor en la página; al
-// salir de la página no hace falta, porque se pinta otra.
-func (a *App) salirDeAmpliado(repintar bool) {
-	capa := a.movil.ampliado
-	if capa == nil {
-		return
-	}
-	a.movil.ampliado = nil
-	if a.w != nil {
-		a.w.Canvas().Overlays().Remove(capa)
-	}
-	capa.visor = nil
-	if repintar && a.ruta == RutaVer {
-		a.pintar()
-	}
-}
-
-// orientacion mira si el teléfono se ha girado: tumbado en la página de un vídeo, el
-// reproductor a pantalla completa; de pie otra vez, vuelve a la página. Se llama al
-// colocar la ventana, así que lo de cambiar de capa va después.
-func (a *App) orientacion(t fyne.Size) {
-	if !a.Movil || t.Width <= 0 || t.Height <= 0 {
-		return
-	}
-	if c := a.movil.ampliado; c != nil && c.Size() != t {
-		c.Resize(t) // al girar, la capa sigue a la pantalla
-	}
-	tumbado := t.Width > t.Height
-	if a.movil.medido && tumbado == a.movil.tumbado {
-		return
-	}
-	primera := !a.movil.medido
-	a.movil.medido, a.movil.tumbado = true, tumbado
-	if primera || a.ruta != RutaVer || a.visor == nil {
-		return
-	}
-	go a.enLaInterfaz(func() {
-		if tumbado {
-			a.entrarAmpliado()
-		} else {
-			a.salirDeAmpliado(true)
-		}
-	})
-}
-
 // ---- La pantalla encendida y el fondo ----
 
 // actualizarEncendido pide que la pantalla no se apague mientras algo se mueve solo:
@@ -320,11 +166,14 @@ func (a *App) AlFondo() {
 			a.visor.Rehacer()
 		}
 	}
-	if a.sala != nil && a.ruta == RutaVer {
+	volviendo := a.ver.directo == directoConectando || a.ver.directo == directoReconectando
+	if (a.sala != nil || volviendo) && a.ruta == RutaVer {
 		s := a.sala
 		a.sala = nil
 		a.movil.directoEnPausa = a.ver.id
-		go s.Colgar()
+		if s != nil {
+			go s.Colgar()
+		}
 		if a.visor != nil {
 			a.visor.Aviso(a.v.Traduce("live.connecting"), true)
 		}

@@ -1,1 +1,1 @@
-database,CSV,JSON,Tabele,relaționale,colaborative
+database,SQL,CSV,JSON,Tabele,relaționale,colaborative

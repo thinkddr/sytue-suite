@@ -121,7 +121,7 @@ type ExternalHit struct {
 }
 
 // Table es el resultado tabular: columnas + filas (fila = valores alineados a
-// Columns). Idéntico al shape de services/docs/internal/connectors.
+// Columns). Idéntico al shape de platform/pkg/connectors.
 type Table struct {
 	Columns []Column `json:"columns"`
 	Rows    [][]any  `json:"rows"`

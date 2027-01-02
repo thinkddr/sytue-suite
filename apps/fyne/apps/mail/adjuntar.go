@@ -5,8 +5,11 @@ package mail
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -24,6 +27,17 @@ import (
 // El menú y soltar encima del redactor siguen el mismo camino: entran los que se pueden y se
 // nombran los que no, y las fotos grandes se ofrecen reducidas.
 
+// topeAdjunto es `MAX_ATTACHMENT_BYTES` y `MAX_IMAGEN_EMBEBIDA` de ComposeModal.tsx
+// (2 GiB por fichero). Es variable de paquete para probarlo sin escribir ficheros de 2 GiB.
+var topeAdjunto int64 = 2048 << 20
+
+// errAdjuntoMuyGrande indica que un fichero supera `topeAdjunto`.
+var errAdjuntoMuyGrande = errors.New("adjunto demasiado grande")
+
+func topeAdjuntoMB() int64 {
+	return max(topeAdjunto>>20, 1)
+}
+
 // SoltarFicheros adjunta lo soltado al redactor que esté delante. Sin él, devuelve false y
 // quien lo llama hace lo de siempre.
 func (b *Buzon) SoltarFicheros(uris []fyne.URI) bool {
@@ -37,7 +51,7 @@ func (b *Buzon) SoltarFicheros(uris []fyne.URI) bool {
 		}
 	}
 	b.Arrastrar(false)
-	if rd := b.redaccion; !rd.enviando && (!rd.guardando || rd.auto) {
+	if rd := b.redaccion; !rd.enviando && !rd.r.Bloqueado && (!rd.guardando || rd.auto) {
 		b.adjuntarRutas(rd, rutas)
 	}
 	return true
@@ -46,7 +60,7 @@ func (b *Buzon) SoltarFicheros(uris []fyne.URI) bool {
 // Arrastrar avisa de ficheros arrastrándose por encima de la ventana.
 func (b *Buzon) Arrastrar(encima bool) {
 	if b.redactando() && b.redaccion.r != nil {
-		b.redaccion.r.Arrastrar(encima)
+		b.redaccion.r.Arrastrar(encima && !b.redaccion.r.Bloqueado)
 	}
 }
 
@@ -79,7 +93,7 @@ func (b *Buzon) adjuntarRutas(rd *redaccion, rutas []string) {
 	pedir(b, func(context.Context) (int64, error) {
 		var peso int64
 		for _, r := range rutas {
-			if f, err := os.Stat(r); err == nil && sePuedeReducir(r, f.Size()) {
+			if f, err := os.Stat(r); err == nil && f.Mode().IsRegular() && f.Size() <= topeAdjunto && sePuedeReducir(r, f.Size()) {
 				peso += f.Size()
 			}
 		}
@@ -123,9 +137,11 @@ func (b *Buzon) leerRutas(rd *redaccion, rutas []string, reducir bool) {
 	if !b.redaccionVigente(rd) {
 		return
 	}
-	for _, r := range rutas {
-		rd.r.Preparando = append(rd.r.Preparando, filepath.Base(r))
+	pendientes := make([]string, len(rutas))
+	for i, r := range rutas {
+		pendientes[i] = filepath.Base(r)
 	}
+	rd.r.Preparando = append(rd.r.Preparando, pendientes...)
 	rd.preparando++
 	rd.r.relayout()
 	b.pintarBotonesRedactor(rd)
@@ -134,7 +150,11 @@ func (b *Buzon) leerRutas(rd *redaccion, rutas []string, reducir bool) {
 		return lectura{as, fuera, fotos}, nil
 	}, func(l lectura, _ error) {
 		rd.preparando--
-		rd.r.Preparando = rd.r.Preparando[len(rutas):]
+		for _, nombre := range pendientes {
+			if idx := slices.Index(rd.r.Preparando, nombre); idx >= 0 {
+				rd.r.Preparando = slices.Delete(rd.r.Preparando, idx, idx+1)
+			}
+		}
 		b.pintarBotonesRedactor(rd)
 		if !b.redaccionVigente(rd) {
 			return
@@ -154,6 +174,9 @@ func (b *Buzon) leerRutas(rd *redaccion, rutas []string, reducir bool) {
 			}), "")
 		}
 		b.avisarFuera(l.fuera)
+		if rd.siguiente != nil {
+			b.cerrarGuardando(rd) // otro correo esperaba a que acabara la lectura
+		}
 	})
 }
 
@@ -166,19 +189,20 @@ func (b *Buzon) avisarFuera(nombres []string) {
 
 // leerAdjuntos lee cada ruta como `fileToAttachment`: su nombre, su tipo (por la extensión;
 // si no se sabe, `application/octet-stream`) y su contenido, y devuelve aparte los nombres de
-// las que no se pueden leer. De una en una: con diez fotos a la vez, un teléfono se queda sin
-// memoria.
+// las que no se pueden leer o superan `topeAdjunto` (`MAX_ATTACHMENT_BYTES`). De una en una:
+// con diez fotos a la vez, un teléfono se queda sin memoria.
 func leerAdjuntos(rutas []string, reducir bool) (as []eml.Adjunto, fuera []string, fotos reducidas) {
 	for _, r := range rutas {
 		nombre := filepath.Base(r)
-		// Un dispositivo o una tubería (`/dev/zero`) no se acaba nunca de leer.
+		// Un dispositivo o una tubería (`/dev/zero`) no se acaba nunca de leer, y lo que
+		// supera el tope no se carga en memoria.
 		fi, err := os.Stat(r)
-		if err != nil || !fi.Mode().IsRegular() {
+		if err != nil || !fi.Mode().IsRegular() || fi.Size() > topeAdjunto {
 			fuera = append(fuera, nombre)
 			continue
 		}
 		datos, err := os.ReadFile(r)
-		if err != nil {
+		if err != nil || int64(len(datos)) > topeAdjunto {
 			fuera = append(fuera, nombre)
 			continue
 		}
@@ -194,6 +218,38 @@ func leerAdjuntos(rutas []string, reducir bool) (as []eml.Adjunto, fuera []strin
 		as = append(as, eml.Adjunto{Nombre: nombre, Tipo: tipoPorExtension(r), Datos: datos})
 	}
 	return as, fuera, fotos
+}
+
+// leerImagenes lee solo las imágenes que caben en `topeAdjunto` (`insertarImagenLocal` de
+// ComposeModal.tsx): las demasiado grandes no se cargan en memoria y devuelven grandes=true.
+func leerImagenes(rutas []string) (as []eml.Adjunto, fuera []string, grandes bool) {
+	for _, r := range rutas {
+		nombre := filepath.Base(r)
+		fi, err := os.Stat(r)
+		if err != nil || !fi.Mode().IsRegular() {
+			fuera = append(fuera, nombre)
+			continue
+		}
+		tipo := tipoPorExtension(r)
+		if !strings.HasPrefix(tipo, "image/") {
+			continue
+		}
+		if fi.Size() > topeAdjunto {
+			grandes = true
+			continue
+		}
+		datos, err := os.ReadFile(r)
+		if err != nil {
+			fuera = append(fuera, nombre)
+			continue
+		}
+		if int64(len(datos)) > topeAdjunto {
+			grandes = true
+			continue
+		}
+		as = append(as, eml.Adjunto{Nombre: nombre, Tipo: tipo, Datos: datos})
+	}
+	return as, fuera, grandes
 }
 
 // ---- «Suelta para adjuntar» ----

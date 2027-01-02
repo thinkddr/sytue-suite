@@ -6,12 +6,13 @@ package rico
 import (
 	"fmt"
 	"image/color"
-	"regexp"
 	"slices"
 	"strings"
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // El BORDE y el SOMBREADO de un párrafo (`paragraphBorder` y `paragraphShading` de
@@ -44,7 +45,7 @@ var llevaCaja = map[atom.Atom]bool{
 // LadosDeCaja son los nombres de los cuatro lados, en el orden de CSS.
 var LadosDeCaja = [4]string{"top", "right", "bottom", "left"}
 
-var reDeCaja = regexp.MustCompile(`^(?:padding(?:-(?:top|right|bottom|left))?|border(?:-(?:top|right|bottom|left))?(?:-(?:width|style|color))?|border-image)$`)
+var reDeCaja = expresion.Perezosa(`^(?:padding(?:-(?:top|right|bottom|left))?|border(?:-(?:top|right|bottom|left))?(?:-(?:width|style|color))?|border-image)$`)
 
 // deCaja dice si una propiedad es del borde o del relleno.
 func deCaja(prop string) bool { return reDeCaja.MatchString(prop) }

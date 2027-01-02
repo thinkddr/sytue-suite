@@ -16,6 +16,7 @@ import (
 // Los rangos editables por persona o grupo se cumplen con la identidad de la sesión
 // (Subject), por la misma puerta que POST /ops y el WebSocket.
 func TestProteccionRangosEditablesPorPersonaYGrupoEnElServidor(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	st := store.New(h.Pool)
 	b := &banco{t: t, ctx: tenantCtx("acme"), st: st, svc: domain.NewService(st)}

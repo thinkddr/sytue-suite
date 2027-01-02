@@ -25,8 +25,8 @@ import { ExportarA } from './ExportarA';
 import { Franja } from './Franja';
 import { useFuentePdf } from './fuente';
 import { ImagenesDelDocumento } from './ImagenesDelDocumento';
-import { ImprimirPaginas } from './ImprimirPaginas';
-import { FranjaDeLectura, type Lectura } from './lectura';
+import { ImprimirPaginas, type OpcionesDeImprimir } from './ImprimirPaginas';
+import { FranjaDeLectura, type Lectura } from '../voz/lectura';
 import { OrganizadorDePaginas } from './OrganizadorDePaginas';
 import type { Aplicar } from './Paneles';
 import { Presentacion } from './Presentacion';
@@ -79,7 +79,12 @@ export interface MandosDeVistaProps {
   onRestaurada: (version: number) => Promise<void>;
   /** Hay respuestas escritas en el formulario y sin guardar. */
   sinGuardar: boolean;
-  onImprimir: (paginas: number[] | undefined, ver: QueSeImprime, comoImagen: boolean) => void;
+  onImprimir: (
+    paginas: number[] | undefined,
+    ver: QueSeImprime,
+    comoImagen: boolean,
+    opciones?: OpcionesDeImprimir,
+  ) => void;
   /** Abrir el buscador, con lo que haya en `vista.busqueda`. */
   onBuscador: () => void;
 }
@@ -165,6 +170,7 @@ export function MandosDeVista(p: MandosDeVistaProps) {
       atenderBusquedas((b) => {
         setBusqueda(b);
         onBuscador();
+        if (b.pagina !== undefined && b.pagina >= 0) irA.current(b.pagina + 1, true);
       }),
     // Una vez, al abrir.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -385,6 +391,7 @@ export function MandosDeVista(p: MandosDeVistaProps) {
           t={t}
           hojas={contenido.paginas}
           actual={p.paginaActual}
+          indice={contenido.indice}
           onImprimir={p.onImprimir}
           onCerrar={cerrar}
         />
@@ -426,6 +433,7 @@ export function MandosDeVista(p: MandosDeVistaProps) {
       {vista.dialogo === 'acciones' && (
         <Acciones
           t={t}
+          locale={p.locale}
           path={p.path}
           clave={p.clave}
           contenido={contenido}

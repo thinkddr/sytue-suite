@@ -584,38 +584,31 @@ export function Refluido(props: RefluidoProps) {
         );
       })}
       <Dropdown
+        cierraAlElegir
         label={t('pdf.view.reflow')}
         abiertoEn={menu ? menu.en : null}
         onCerrar={() => setMenu(null)}
       >
-        {(close) =>
-          menu && (
-            <>
-              {menu.texto !== '' && (
-                <MenuItem
-                  icon={<Icon name="copies" size={16} />}
-                  onClick={() => {
-                    void navigator.clipboard.writeText(menu.texto);
-                    close();
-                  }}
-                >
-                  {t('cmd.copy')}
-                </MenuItem>
-              )}
-              {estaEnLaPagina(menu.bloque) && (
-                <MenuItem
-                  icon={<Icon name="search" size={16} />}
-                  onClick={() => {
-                    close();
-                    verEnLaPagina(menu.pagina, menu.bloque.caja);
-                  }}
-                >
-                  {t('pdf.view.reflow.onPage')}
-                </MenuItem>
-              )}
-            </>
-          )
-        }
+        {menu && (
+          <>
+            {menu.texto !== '' && (
+              <MenuItem
+                icon={<Icon name="copies" size={16} />}
+                onClick={() => void navigator.clipboard.writeText(menu.texto)}
+              >
+                {t('cmd.copy')}
+              </MenuItem>
+            )}
+            {estaEnLaPagina(menu.bloque) && (
+              <MenuItem
+                icon={<Icon name="search" size={16} />}
+                onClick={() => verEnLaPagina(menu.pagina, menu.bloque.caja)}
+              >
+                {t('pdf.view.reflow.onPage')}
+              </MenuItem>
+            )}
+          </>
+        )}
       </Dropdown>
     </div>
   );

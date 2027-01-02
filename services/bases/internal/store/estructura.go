@@ -58,6 +58,8 @@ func leerCampo(rows pgx.Rows) (domain.Campo, error) {
 type TablaConCampos struct {
 	domain.Tabla
 	Fields []domain.Campo `json:"fields"`
+	// Feed, si viene, es de dónde se llena la tabla: no se escribe a mano (origenes.go).
+	Feed *Alimentacion `json:"feed,omitempty"`
 }
 
 // ListarTablas devuelve las tablas de la base a las que el actor puede acceder,
@@ -90,6 +92,10 @@ func (s *Store) ListarTablas(ctx context.Context, a domain.Actor, base string) (
 		if err := rows.Err(); err != nil {
 			return err
 		}
+		alimentadas, err := alimentacionesDe(ctx, tx, a, base)
+		if err != nil {
+			return err
+		}
 		for _, t := range tablas {
 			rol, ok := domain.ResolverRol(owner, acl, a, t.ID)
 			if !ok {
@@ -100,7 +106,7 @@ func (s *Store) ListarTablas(ctx context.Context, a domain.Actor, base string) (
 			if err != nil {
 				return err
 			}
-			out = append(out, TablaConCampos{Tabla: t, Fields: campos})
+			out = append(out, TablaConCampos{Tabla: t, Fields: campos, Feed: alimentadas[t.ID]})
 		}
 		return nil
 	})
@@ -189,6 +195,10 @@ func (s *Store) CrearCampo(ctx context.Context, a domain.Actor, tabla string, in
 			return err
 		}
 		if c.Kind != domain.TipoFormula {
+			// En una tabla alimentada nadie podría rellenarlo.
+			if err := noAlimentada(ctx, tx, a, tabla); err != nil {
+				return err
+			}
 			return crearCampo(ctx, tx, a, base, &c)
 		}
 		// Una fórmula se valida contra el esquema de TODA la base (sus agregados miran

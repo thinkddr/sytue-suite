@@ -1,0 +1,23 @@
+Yksityinen, eurooppalainen sähköposti JMAP:n kautta — ilman seurantaa ja mainoksia.
+
+• Nopea saapuneet-kansio ketjuilla, tunnisteilla, suodattimilla, torkulla ja tallennetuilla hauilla.
+• Yhdistä ulkoiset tilit (Gmail, Outlook, Yahoo, iCloud, IMAP ja POP3).
+• Valinnainen kvanttiturvallinen holvi, Drive-liitteet ja Calendar-linkit.
+• Salattu siirron aikana (TLS 1.3). Sytuen infrastruktuuri sijaitsee EU:ssa. Ulkoisten palvelujen sijainti riippuu niiden tarjoajasta.
+• Keskusteluketjut lukemisella, vastauksella, edelleenlähetyksellä liitteenä, ketjuhaulla ja koko ketjun tulostuksella.
+• Kansiot, väritunnisteet, VIP-lähettäjät, tallennetut ja viimeisimmät haut sekä hakuoperaattorit (from:, has:attachment, is:unread…).
+• Automaattiset säännöt saapuville tai olemassa oleville viesteille, torkku, ketjujen mykistys, kiinnitys ja seurantamuistutukset.
+• Ajastettu lähetys (myös lähetä heti), ”Kumoa lähetys”, lähetä ja arkistoi sekä offline-lähetysjono.
+• Useita allekirjoituksia, tallennetut vastausmallit, lähettäjäaliakset ja automaattinen lomavastaaja.
+• Jaetut ja delegoidut postilaatikot luku- ja lähetysoikeuksin.
+• Monipuolinen editori Drive-liitteillä ilman tiedostojen kahdentamista, kuvien pienennys, raahaus ja varoitus ulkoisista vastaanottajista.
+• Etäsisältö estetty oletuksena, seurantalaskuri, varoitukset harhaanjohtavista linkeistä ja yhden napsautuksen eroaminen postituslistoilta.
+• Lähettäjän todennus (SPF, DKIM, DMARC) ja allekirjoitetut viestit (PGP ja S/MIME) tarkistettuina ja merkittyinä; raakaotsikot ja .eml-lähde.
+• Valinnainen kvanttiturvallinen holvipostilaatikko täysillä hakuoperaattoreilla, säännöillä ja Drive-integraatiolla.
+• Ulkoiset tilit Mailin sisällä: yhdistä Gmail, Outlook, Yahoo, iCloud, IMAP ja POP3 Sytue-postilaatikkosi rinnalle.
+• Käyttö myös Thunderbirdistä, Outlookista, Apple Mailista tai puhelimesta sovellussalasanoilla.
+• Liitteiden esikatselu suoraan viestissä, kaikkien liitteiden lataus ZIP-pakettina ja vahvistuskoodien kopiointi yhdellä napsautuksella.
+• Vastaanottajatunnisteet, joista Contacts on yhden napsautuksen päässä, automaattinen piilokopio useille vastaanottajille ja muistutus puuttuvasta liitteestä.
+• Saapuneiden siisteys: siivoa yhden lähettäjän viestit, näe eniten tilaa vievät viestit ja siirrä tai lataa eränä.
+
+Salattu siirron aikana (TLS 1.3). Sytuen infrastruktuuri sijaitsee EU:ssa. Ulkoisten palvelujen sijainti riippuu niiden tarjoajasta.

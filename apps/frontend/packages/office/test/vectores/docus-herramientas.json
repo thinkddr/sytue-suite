@@ -29,11 +29,35 @@
     { "texto": "123 —", "sale": "upper" }
   ],
   "talla": [
-    { "actual": "3", "dir": 1, "sale": "4" },
-    { "actual": "7", "dir": 1, "sale": "7" },
-    { "actual": "1", "dir": -1, "sale": "1" },
-    { "actual": "", "dir": 1, "sale": "4" },
-    { "actual": "x", "dir": -1, "sale": "2" }
+    { "actual": "3", "dir": 1, "sale": "14pt" },
+    { "actual": "12pt", "dir": -1, "sale": "11pt" },
+    { "actual": "10.5pt", "dir": 1, "sale": "11pt" },
+    { "actual": "7", "dir": 1, "sale": "48pt" },
+    { "actual": "72pt", "dir": 1, "sale": "80pt" },
+    { "actual": "85pt", "dir": -1, "sale": "80pt" },
+    { "actual": "80pt", "dir": -1, "sale": "72pt" },
+    { "actual": "400pt", "dir": 1, "sale": "400pt" },
+    { "actual": "1", "dir": -1, "sale": "7pt" },
+    { "actual": "1pt", "dir": -1, "sale": "1pt" },
+    { "actual": "", "dir": 1, "sale": "14pt" },
+    { "actual": "x", "dir": -1, "sale": "11pt" }
+  ],
+  "puntos": [
+    { "texto": "10,5", "sale": 10.5 },
+    { "texto": " 13.4 pt ", "sale": 13.5 },
+    { "texto": "12PT", "sale": 12 },
+    { "texto": "10.25", "sale": 10.5 },
+    { "texto": "400", "sale": 400 },
+    { "texto": "96", "tope": 96, "sale": 96 },
+    { "texto": "97", "tope": 96, "sale": null },
+    { "texto": "", "sale": null },
+    { "texto": "0", "sale": null },
+    { "texto": "0,2", "sale": null },
+    { "texto": "401", "sale": null },
+    { "texto": "-3", "sale": null },
+    { "texto": "12px", "sale": null },
+    { "texto": "1e2", "sale": null },
+    { "texto": "1.234,5", "sale": null }
   ],
   "lectura": [
     { "palabras": 0, "sale": 0 },

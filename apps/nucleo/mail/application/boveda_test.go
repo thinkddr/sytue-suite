@@ -823,6 +823,7 @@ func planAjeno(t *testing.T, epoch string, generation int64) contract.KeyPlan {
 // bóveda y el buzón del servidor queda importado en ella. A Rooms no se le pide
 // ningún corte de identidad. Reabrir no empieza nada otra vez.
 func TestBovedaPreparaYDaDeAltaLaClaveDeEntrada(t *testing.T) {
+	t.Parallel()
 	b := nuevoBanco(t)
 	app := b.app(t)
 	if _, err := app.ReadyRepository(t.Context()); err == nil {
@@ -880,6 +881,7 @@ func TestBovedaPreparaYDaDeAltaLaClaveDeEntrada(t *testing.T) {
 // Si la autoridad del correo cambia entre montar y preparar (otra bóveda tras un
 // vaciado, o vuelve Matrix), el alta falla cerrada: ni clave nueva ni época.
 func TestBovedaNoDaDeAltaConOtraAutoridad(t *testing.T) {
+	t.Parallel()
 	b := nuevoBanco(t)
 	app := b.app(t)
 	otra := b.autoridad()
@@ -898,6 +900,7 @@ func TestBovedaNoDaDeAltaConOtraAutoridad(t *testing.T) {
 // sola vez. Si el servidor no lo autoriza, nada cambia; el reintento recupera
 // el mismo candidato en vez de crear otro.
 func TestBovedaRotaElPlanDeEntradaQueNoTiene(t *testing.T) {
+	t.Parallel()
 	b := nuevoBanco(t)
 	c := b.correo
 	c.retenido(epocaDeMatrix)
@@ -934,6 +937,7 @@ func TestBovedaRotaElPlanDeEntradaQueNoTiene(t *testing.T) {
 // como un mensaje más de la Entrada y da el recibo con la referencia de la
 // bóveda. Lo cifrado para el plan de Matrix se queda en la cola, sin reclamar.
 func TestBovedaRecibeYDaElRecibo(t *testing.T) {
+	t.Parallel()
 	b := nuevoBanco(t)
 	c := b.correo
 	c.retenido(epocaDeMatrix)
@@ -1001,6 +1005,7 @@ func TestBovedaRecibeYDaElRecibo(t *testing.T) {
 // concurrent private revisions require resolution» y, sin recibo, «receptor:
 // context canceled».
 func TestBovedaRecibeLoImportadoEnSuCarpeta(t *testing.T) {
+	t.Parallel()
 	b := nuevoBanco(t)
 	c := b.correo
 	c.retenido(epocaDeMatrix)
@@ -1072,6 +1077,7 @@ func TestBovedaRecibeLoImportadoEnSuCarpeta(t *testing.T) {
 // diario». Retirando también lo propio, «se retiró una entrega pendiente de la
 // bóveda»; y lo que no lleva destino, «se retiró un envío pendiente».
 func TestBovedaRetiraDelDiarioLoAjenoQueQuedoAMedias(t *testing.T) {
+	t.Parallel()
 	dueno := ambito.Tenant + "\x00" + ambito.Subject + "\x00" + ambito.Product
 	matrix := storage.PublicationTarget{RoomID: "!correo-matrix:sytue.test", DeviceID: "MATRIXWEB"}
 	autoridadMatrix := matrixproof.Authority{Version: 1, Scope: ambito, UserID: storage.IsolatedMatrixUserPrefix(ambito) + "web", RootKey: strings.Repeat("A", 42) + "E", Generation: 5, Status: "active"}
@@ -1155,6 +1161,7 @@ func TestBovedaRetiraDelDiarioLoAjenoQueQuedoAMedias(t *testing.T) {
 // VISTO EN ROJO (2026-12-07), retirando sin registrar: «lo retirado no queda en
 // No saldrán: [] <nil>».
 func TestBovedaRetiraLosEnviosDeOtraEpocaYGuardaLosQueNoSeEntienden(t *testing.T) {
+	t.Parallel()
 	dueno := ambito.Tenant + "\x00" + ambito.Subject + "\x00" + ambito.Product
 	const otraEpoca = "33333333-3333-4333-8333-333333333333"
 	envio := func(scope storage.Scope, epoch, operation string) map[string]any {
@@ -1249,6 +1256,7 @@ func TestBovedaRetiraLosEnviosDeOtraEpocaYGuardaLosQueNoSeEntienden(t *testing.T
 // abre por un envío que se iba a tirar: envios_ajenos: mail: invalid private mailbox
 // record».
 func TestBovedaAbreAunqueNoPuedaRegistrarUnEnvioRetirado(t *testing.T) {
+	t.Parallel()
 	dueno := ambito.Tenant + "\x00" + ambito.Subject + "\x00" + ambito.Product
 	const otraEpoca = "33333333-3333-4333-8333-333333333333"
 	const (
@@ -1318,6 +1326,7 @@ func TestBovedaAbreAunqueNoPuedaRegistrarUnEnvioRetirado(t *testing.T) {
 // recorrerEnvios, ««Programados»: [{… Programado antes …}] <nil>» en «sin el
 // relevo».
 func TestBovedaCancelaLosEnviosQueMatrixDejoRegistrados(t *testing.T) {
+	t.Parallel()
 	dueno := ambito.Tenant + "\x00" + ambito.Subject + "\x00" + ambito.Product
 	casos := []struct {
 		nombre     string
@@ -1403,6 +1412,7 @@ func TestBovedaCancelaLosEnviosQueMatrixDejoRegistrados(t *testing.T) {
 // VISTO EN ROJO (2026-12-13), sin pasar EnviosSinTerminar al repositorio: «se preguntó
 // por [] (época …)».
 func TestBovedaPreguntaQueEnviosNoEstabanTerminados(t *testing.T) {
+	t.Parallel()
 	b := nuevoBanco(t)
 	b.correo.ponerEnvio("enviado", "sent", "")
 	b.correo.ponerEnvio("programado", "queued", "scheduled")

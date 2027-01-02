@@ -6,6 +6,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 )
@@ -45,6 +46,51 @@ func (d *Docs) Templates(ctx context.Context, locale string) (DocTemplates, erro
 		return p.DocumentTemplates(ctx, locale)
 	}
 	return JSON[DocTemplates](ctx, d.c, Request{Path: "/templates", Query: url.Values{"locale": {locale}}})
+}
+
+// DocOrgTemplate es lo que un documento es en la biblioteca de plantillas de la
+// organización: su ficha —nil, no es plantilla— y si quien mira administra la
+// organización, que es quien puede marcarlo o quitarlo.
+type DocOrgTemplate struct {
+	Template  *DocTemplate `json:"template"`
+	CanManage bool         `json:"can_manage"` //nolint:tagliatelle // el cable de la web
+}
+
+func rutaPlantillaOrg(id string) string { return "/org-templates/" + url.PathEscape(id) }
+
+// OrgTemplate pide la ficha de ese documento. Sin plantilla el servicio contesta 404 y no
+// dice si se administra la organización: se pregunta a la galería, que sí lo dice
+// (`puedeAdministrar` de PlantillaOrgItems.tsx).
+func (d *Docs) OrgTemplate(ctx context.Context, id, locale string) (DocOrgTemplate, error) {
+	if d == nil || d.privateMode || d.c == nil {
+		return DocOrgTemplate{}, ErrPrivateDataOnly
+	}
+	out, err := JSON[DocOrgTemplate](ctx, d.c, Request{Path: rutaPlantillaOrg(id)})
+	var e *Error
+	if errors.As(err, &e) && e.Status == http.StatusNotFound {
+		g, err := d.Templates(ctx, locale)
+		return DocOrgTemplate{CanManage: g.CanManage}, err
+	}
+	return out, err
+}
+
+// MarkOrgTemplate guarda el documento como plantilla de la organización o, con `bloque`,
+// como bloque para insertar: la misma marca con otro uso.
+func (d *Docs) MarkOrgTemplate(ctx context.Context, id string, bloque bool) error {
+	return d.sinCuerpo(ctx, http.MethodPut, rutaPlantillaOrg(id), struct {
+		Block bool `json:"block,omitempty"`
+	}{bloque})
+}
+
+// PublishOrgTemplate publica como versión vigente de la plantilla lo que el documento tiene
+// ahora en el servicio.
+func (d *Docs) PublishOrgTemplate(ctx context.Context, id string) error {
+	return d.sinCuerpo(ctx, http.MethodPost, rutaPlantillaOrg(id)+"/versions", struct{}{})
+}
+
+// UnmarkOrgTemplate lo quita de las plantillas: ni el documento ni sus versiones se borran.
+func (d *Docs) UnmarkOrgTemplate(ctx context.Context, id string) error {
+	return d.sinCuerpo(ctx, http.MethodDelete, rutaPlantillaOrg(id), nil)
 }
 
 // DocBrand es una versión de la marca de la organización.

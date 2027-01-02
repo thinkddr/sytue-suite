@@ -19,6 +19,7 @@ import (
 // de verdad entran como diseños de Sytue, con la geometría del esquema y el nombre de su
 // composición, y las diapositivas dicen cuál llevan. Los de folleto (AL0T26) no.
 func TestEsquemasDeLibreOfficeSeMapeanADisenos(t *testing.T) {
+	t.Parallel()
 	datos, err := os.ReadFile("testdata/odf/impress-7-1.odp")
 	if err != nil {
 		t.Fatal(err)
@@ -56,6 +57,7 @@ func TestEsquemasDeLibreOfficeSeMapeanADisenos(t *testing.T) {
 // TestUnDisenoNuncaRepiteNombre: dos esquemas de la misma composición (el contenido es
 // de otro tipo en cada uno) no salen con el mismo nombre.
 func TestUnDisenoNuncaRepiteNombre(t *testing.T) {
+	t.Parallel()
 	styles := `<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:presentation="urn:oasis:names:tc:opendocument:xmlns:presentation:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"><office:styles>` +
 		`<style:presentation-page-layout style:name="AL2T1"><presentation:placeholder presentation:object="title" svg:x="1cm" svg:y="1cm" svg:width="20cm" svg:height="3cm"/><presentation:placeholder presentation:object="outline" svg:x="1cm" svg:y="5cm" svg:width="20cm" svg:height="10cm"/></style:presentation-page-layout>` +
 		`<style:presentation-page-layout style:name="AL2T2"><presentation:placeholder presentation:object="title" svg:x="1cm" svg:y="1cm" svg:width="20cm" svg:height="3cm"/><presentation:placeholder presentation:object="chart" svg:x="1cm" svg:y="5cm" svg:width="20cm" svg:height="10cm"/></style:presentation-page-layout>` +
@@ -101,6 +103,7 @@ func comoPowerPoint(t *testing.T, data []byte, nombreVTT string) []byte {
 // importa aunque no lleve la extensión de Sytue. El idioma sale del nombre del fichero,
 // o del texto de la diapositiva y, si no hay, queda «und».
 func TestSubtitulosDePowerPointSinIdioma(t *testing.T) {
+	t.Parallel()
 	base := exportarPptx(t, jsonDe(t, modeloUnVideo()))
 	for nombre, c := range map[string]struct {
 		vtt, lang string
@@ -125,6 +128,7 @@ func TestSubtitulosDePowerPointSinIdioma(t *testing.T) {
 // TestSubtitulosJuntoAlMedio: el paquete que lleva `clip.es.vtt` junto a `clip.mp4`
 // (ODF no tiene pistas de texto) las da al medio.
 func TestSubtitulosJuntoAlMedio(t *testing.T) {
+	t.Parallel()
 	data := exportarOdp(t, jsonDe(t, modeloUnVideo()))
 	parts := zipParts(t, data)
 	parts["content.xml"] = regexp.MustCompile(`<sytue:track [^>]*/>`).ReplaceAllString(parts["content.xml"], "")
@@ -152,6 +156,7 @@ func TestSubtitulosJuntoAlMedio(t *testing.T) {
 // vídeo y las diapositivas; los diseños vuelven como esquemas de página de LibreOffice,
 // ya mapeados. Solo donde hay `soffice` (el contenedor de los agentes).
 func TestViajePorLibreOfficeConservaMedioYDisenos(t *testing.T) {
+	t.Parallel()
 	soffice, err := exec.LookPath("soffice")
 	if err != nil {
 		t.Skip("sin soffice")
@@ -201,6 +206,7 @@ func TestViajePorLibreOfficeConservaMedioYDisenos(t *testing.T) {
 // TestDiaposImportaGraficosYObjetosIncrustados comprueba que un gráfico y un objeto OLE
 // en .pptx y en .odp se importan como tabla de datos e imagen/caja en la diapositiva.
 func TestDiaposImportaGraficosYObjetosIncrustados(t *testing.T) {
+	t.Parallel()
 	basePptx := exportarPptx(t, jsonDe(t, slidesModel{Slides: []slideT{{ID: "s1"}}}))
 	partsPptx := zipParts(t, basePptx)
 	partsPptx["ppt/charts/chart1.xml"] = `<?xml version="1.0" encoding="UTF-8"?>` +

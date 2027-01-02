@@ -11,6 +11,7 @@ import (
 )
 
 func TestPipeReadStreamsOneChunkAndCloseJoinsItsCancelledWriter(t *testing.T) {
+	t.Parallel()
 	done := make(chan struct{})
 	body := PipeRead(t.Context(), func() { close(done) }, func(ctx context.Context, out io.Writer) error {
 		chunk := bytes.Repeat([]byte{7}, 4096)
@@ -39,6 +40,7 @@ func TestPipeReadStreamsOneChunkAndCloseJoinsItsCancelledWriter(t *testing.T) {
 }
 
 func TestPipeReadPropagatesProviderFailureAndParentCancellation(t *testing.T) {
+	t.Parallel()
 	failure := errors.New("authenticated provider is unavailable")
 	body := PipeRead(t.Context(), nil, func(_ context.Context, out io.Writer) error {
 		_, _ = io.WriteString(out, "verified chunk")

@@ -302,28 +302,28 @@ async function recorrerCatalogo(page, cdp, producto, cursores) {
 
 export async function pruebasDeInicio(
   navegador,
-  { BASE, OUT, SOLO, IDIOMA, falla, ok },
+  { BASE, OUT, SOLO, IDIOMA, falla, ok, soloCapturasError = false },
 ) {
-  for (const producto of PRODUCTOS.filter(
+  const productos = PRODUCTOS.filter(
     (p) =>
       !SOLO.length ||
       SOLO.includes(p.id) ||
       (p.id === "certipdf" && SOLO.includes("portada")),
-  )) {
-    for (const forma of ["marco", "carril"]) {
+  );
+  await Promise.all(
+    productos.map(async (producto) => {
       for (const width of [1280, 360]) {
         const movil = width === 360;
-        const id = `${producto.id}-inicio-${forma}-${width}`;
+        const id = `${producto.id}-inicio-${width}`;
         const contexto = await navegador.newContext({
           viewport: { width, height: 800 },
           hasTouch: movil,
           isMobile: movil,
           locale: IDIOMA,
         });
-        await contexto.addInitScript((forma) => {
-          localStorage.setItem("sytue-forma", forma);
+        await contexto.addInitScript(() => {
           localStorage.setItem("sytue-theme", "light");
-        }, forma);
+        });
         const page = await contexto.newPage();
         const cdp = movil ? await contexto.newCDPSession(page) : null;
         if (cdp) {
@@ -356,15 +356,17 @@ export async function pruebasDeInicio(
               "desplazar Recientes deja inmóviles la cabecera y Crear",
             );
           await recorrerCatalogo(page, cdp, producto, cursores);
-          await page.screenshot({ path: `${OUT}/${id}-final.png` });
-          if (movil && forma === "marco") {
+          if (!soloCapturasError)
+            await page.screenshot({ path: `${OUT}/${id}-final.png` });
+          if (movil) {
             await page.setViewportSize({ width: 800, height: 360 });
             await comprobarDocumento(page);
             await recorrerCatalogo(page, cdp, producto, cursores);
-            await page.screenshot({ path: `${OUT}/${id}-girado.png` });
+            if (!soloCapturasError)
+              await page.screenshot({ path: `${OUT}/${id}-girado.png` });
           }
           // Control negativo: la MISMA medición debe rechazar Recientes aislado.
-          if (producto.id === "docus" && forma === "marco" && !movil) {
+          if (producto.id === "docus" && !movil) {
             await page.locator("[data-inicio-scroll]").evaluate((el) => {
               el.scrollTop = 0;
             });
@@ -397,6 +399,6 @@ export async function pruebasDeInicio(
           await contexto.close();
         }
       }
-    }
-  }
+    }),
+  );
 }

@@ -8,10 +8,25 @@ import type { en } from './en.js';
 export const mt: AppCatalog<typeof en> = {
   'matrix.notYetEncrypted':
     'Għadu mhux disponibbli f’konversazzjonijiet kriptati minn tarf għal tarf.',
-  'external.title': 'Kanali esterni',
+  'external.title': 'Apps konnessi',
   'external.body':
-    'Aqra u wieġeb fi Slack, Teams u Google Chat. Il-fornitur jipproċessa dawn il-messaġġi; ma jużawx il-kriptaġġ minn tarf sa tarf ta’ Rooms.',
+    'Aqra u wieġeb fi Slack, Zoom, Teams u Google Chat. Il-fornitur jipproċessa dawn il-messaġġi; ma jużawx il-kriptaġġ minn tarf sa tarf ta’ Rooms.',
+  'external.linked': 'Kont illinkjat',
+  'external.chatUnavailable':
+    'Ma setgħux jitgħabbew il-konverżazzjonijiet. Iċċekkja li l-kont tiegħek għandu aċċess għal {provider} jew żid kont ieħor.',
   'external.addAccount': 'Żid kont',
+  'external.readChannels': 'Ippermetti l-qari tal-kanali',
+  'external.allChannels': 'Il-kanali kollha',
+  'external.zoom.assistance': 'Għajnuna u appoġġ',
+  'external.zoom.help': 'Zoom f’Rooms',
+  'external.zoom.start':
+    'Għandek bżonn kont ta’ Zoom. Fl-apps konnessi, agħżel Zoom għal messaġġi diretti jew sejħiet bil-vidjo. Idħol u agħti aċċess lil Sytue One.',
+  'external.zoom.use':
+    'Iftaħ kuntatt jew kanal biex tibgħat messaġġ jew tehmeż fajls. Rooms turi ċ-chats tal-aħħar 28 jum. Zoom tipproċessa l-messaġġi u l-fajls.',
+  'external.zoom.support':
+    'Għidilna f’liema pass inqalgħet il-problema u liema apparat qed tuża. Ħalli barra l-passwords u l-messaġġi privati.',
+  'external.zoom.body': 'Oħloq link ta’ Zoom bil-kont Zoom tiegħek u aqsmu fejn trid.',
+  'external.zoom.unknown': 'Il-laqgħa setgħet inħolqot. Iċċekkja Zoom qabel toħloq oħra.',
   'external.unavailable': 'Il-konnessjoni ma’ {provider} għadha mhix ikkonfigurata.',
   'external.open': 'Iftaħ konversazzjoni',
   'external.protection': '{provider} · mingħajr kriptaġġ minn tarf sa tarf ta’ Rooms',

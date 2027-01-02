@@ -504,11 +504,21 @@ func vigilar(ctx context.Context, dir string) {
 		slog.Warn("nube: no se puede vigilar la carpeta de Drive", "error", err)
 		return
 	}
+	terminado := make(chan struct{})
+	cancelListo := make(chan struct{})
 	go func() {
-		<-ctx.Done()
-		_ = windows.CancelIoEx(h, nil)
+		defer close(cancelListo)
+		select {
+		case <-ctx.Done():
+			_ = windows.CancelIoEx(h, nil)
+		case <-terminado:
+		}
 	}()
-	defer func() { _ = windows.CloseHandle(h) }()
+	defer func() {
+		close(terminado)
+		<-cancelListo
+		_ = windows.CloseHandle(h)
+	}()
 	const tamanoBuf = 64 << 10
 	buf := make([]byte, tamanoBuf)
 	for ctx.Err() == nil {

@@ -16,7 +16,7 @@ import (
 
 	"git.wow.st/gmp/jni"
 
-	"git.sytue.eu/sytue/one/apps/fyne/llamada"
+	"git.sytue.eu/sytue/one/apps/fyne/llamada/comun"
 	"git.sytue.eu/sytue/one/apps/fyne/video"
 	puente "git.sytue.eu/sytue/one/apps/nucleo/sistema"
 )
@@ -26,7 +26,7 @@ import (
 // En Android el descodificador del sistema es `MediaExtractor` + `MediaCodec`, por el puente
 // Java de la APK (`eu.sytue.nativo.VideoSistema`, apps/fyne/android/java): cada fotograma
 // llega en I420 ya derecho (con el giro de la pista, el de los vídeos grabados en vertical) y
-// el sonido en PCM mono de 16 bits a llamada.Muestreo, cada cosa con su instante. Buscar es
+// el sonido en PCM mono de 16 bits a comun.Muestreo, cada cosa con su instante. Buscar es
 // `seekTo` al punto de acceso anterior y descartar en Java lo de antes. Si el teléfono no sabe
 // (no tiene descodificador para el formato, o no da ni un fotograma), abrir falla y se sigue
 // como sin descodificador: lo que no es WebM se abre con el reproductor del sistema.
@@ -42,6 +42,9 @@ func Registrar() bool {
 	video.RegistrarSistema(AbrirMediaCodec)
 	return true
 }
+
+// Abrir abre ruta con el descodificador del sistema, sin registrarlo.
+func Abrir(ruta string) (video.Sistema, error) { return AbrirMediaCodec(ruta) }
 
 func llamarVideo(f func(env jni.Env, cls jni.Class) error) error {
 	return puente.Java(func(env jni.Env, ctx jni.Object) error {
@@ -73,7 +76,7 @@ func AbrirMediaCodec(ruta string) (video.Sistema, error) {
 	err := llamarVideo(func(env jni.Env, cls jni.Class) error {
 		var err error
 		id, err = jni.CallStaticIntMethod(env, cls, jni.GetStaticMethodID(env, cls, "abrir", "(Ljava/lang/String;I)I"),
-			jni.Value(jni.JavaString(env, ruta)), jni.Value(llamada.Muestreo))
+			jni.Value(jni.JavaString(env, ruta)), jni.Value(comun.Muestreo))
 		if err != nil || id <= 0 {
 			return err
 		}

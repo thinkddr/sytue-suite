@@ -1,17 +1,21 @@
 Tjugofyra moduler och en dubbel bokföring som databasen inte låter hamna i obalans.
 
 • Tjugofyra moduler och trettiosex modeller: kontakter, försäljning, inköp, lager, tillverkning, fakturering, bokföring, projekt och HR.
-• Att lägga till en modul innebär att skriva en JSON-fil: ingen migrering, ingen ny route och inget gränssnittsarbete.
+• VERI*FACTU-kedjning, Facturae- och UBL-e-fakturor, Norma 43-bankimport och inbyggd kassa (POS).
 • Belopp lagras i hela cent, aldrig som flyttal, och databasen upprätthåller balansen.
 • Bokförda verifikationer är orörbara: de rättas med en ny verifikation, och det är det som skiljer en huvudbok från ett kalkylblad.
 • Tjugofyra moduler och trettiosex modeller i en tjänst och en databas.
 • Modellkatalogen är data: varje modul anger sina fält, sina tillstånd och sina listkolumner.
 • En ny modul är en enda JSON-fil — ingen DDL, ingen migrering och ingen tabellåsning.
-• Ett API för alla trettiosex modeller och ett gränssnitt som genereras från katalogen.
+• Ett API för alla trettiosex modeller och ett gränssnitt med sparade vyer, Kanban-tavlor, kalendervy och anpassade kolumner.
 • Dubbel bokföring med belopp i hela cent; inte ett enda flyttal.
 • Databasen kontrollerar balansen när transaktionen genomförs, inte applikationskoden.
-• Stängda verifikationer är oföränderliga: de kan inte redigeras, tas bort eller få nya rader.
+• Stängda verifikationer är oföränderliga: de kan inte redigeras, tas bort eller få nya rader, med periodavslut.
 • Ett underlag, en verifikation: ett nytt försök eller två öppna flikar kan inte dubbla intäkterna.
+• Spansk och europeisk fakturering: manipuleringssäker VERI*FACTU-kedja, Facturae- och UBL-e-fakturor, kreditfakturor, PDF-generering och utskick via e-post.
+• Kundfordringar, leverantörsskulder och rapporter: åldersanalys, påminnelser i klump, kassaflödesprognos, Norma 43-bankimport, huvudbok, råbalans, resultat- och balansräkning.
+• Inbyggd kassa (POS): katalog, varukorg, streckkodsläsare, kontant- och kortbetalning, parkerade köp och dagsavslut med kassaräkning.
+• Behörigheter per modul och åtgärd, godkännandeflöden, externa kopplingar (Odoo, Holded, Stripe, Salesforce, Business Central), Sytue Dashboards och valfri Sytue AI med bekräftelse.
 • Gemensamma benämningar finns på alla 26 språk, och ett oöversatt fält hindrar tjänsten från att starta.
 • Indexerade listor: första sidan av tjugotusen rader levereras på under en millisekund.
 

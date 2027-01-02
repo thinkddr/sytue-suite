@@ -333,7 +333,7 @@ export const sl: AppCatalog<typeof en> = {
   'activity.kind.signin_locked': 'Prijava blokirana po neuspelih poskusih',
   'activity.kind.password_changed': 'Geslo spremenjeno',
   'activity.kind.mfa_enabled': 'Preverjanje v dveh korakih vklopljeno',
-  'activity.kind.mfa_disabled': 'Preverjanje v dveh korakih izklopljeno',
+  'activity.kind.mfa_disabled': 'Aplikacija za preverjanje pristnosti odstranjena',
   'activity.kind.recovery_codes': 'Nove obnovitvene kode',
   'activity.kind.passkey_added': 'Ključ za dostop dodan',
   'activity.kind.passkey_removed': 'Ključ za dostop odstranjen',

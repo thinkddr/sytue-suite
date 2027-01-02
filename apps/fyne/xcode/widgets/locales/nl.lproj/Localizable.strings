@@ -27,10 +27,16 @@
 "widgets.recent" = "Recent";
 "widgets.albums" = "Albums";
 "widgets.noEventsToday" = "Niets op de agenda voor vandaag.";
+"widgets.noUpcoming" = "Geen komende afspraken";
+"widgets.events" = "Afspraken vandaag";
+"widgets.withEvents" = "Met afspraken";
+"widgets.toSign" = "Te ondertekenen";
 "widgets.greetingMorning" = "Goedemorgen";
 "widgets.greetingAfternoon" = "Goedemiddag";
 "widgets.greetingEvening" = "Goedenavond";
 "widgets.complete" = "Afronden";
+"widgets.sampleMeeting" = "Teamoverleg";
+"widgets.sampleLunch" = "Lunch";
 "app.bases.description" = "Gedeelde relationele tabellen";
 "app.sheets.description" = "Spreadsheets";
 "app.calendar.description" = "Afspraken, herinneringen en uitnodigingen";
@@ -47,7 +53,6 @@
 "app.photos.description" = "Foto's, albums en bewerking";
 "app.rooms.description" = "Kanalen, berichten en gesprekken";
 "dataflow.item.files" = "Bestanden";
-"dataflow.item.events" = "Agenda";
 "dataflow.item.documents" = "Documenten";
 "dataflow.item.contacts" = "Contacten";
 "widgets.updatedAgo" = "Bijgewerkt %@";

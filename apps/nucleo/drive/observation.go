@@ -112,21 +112,28 @@ func (r *Repository) temporaryObservation(ctx context.Context) (context.Context,
 	return context.WithValue(ctx, observationKey{r}, observedContext{admission: value.admission, view: view}), release, nil
 }
 
+// clearObservation detaches a retired observation's snapshot and child index.
+// LoadAtomicCatalogFrom shares immutable entry payloads and commit metadata across
+// successive snapshots, so backing slices are only zeroed by wipeSnapshot in Close
+// after all repository work has drained.
 func clearObservation(view *observation) {
-	for _, entry := range view.snapshot.Entries {
-		clear(entry.Record.Payload)
-	}
-	for _, entry := range view.snapshot.Pages {
-		clear(entry.Record.Payload)
-	}
-	for _, version := range view.snapshot.History {
-		clear(version.Commit.Metadata)
-	}
-	for _, version := range view.snapshot.Heads {
-		clear(version.Commit.Metadata)
-	}
 	view.snapshot = storage.AtomicCatalogSnapshot{}
 	view.hijos = nil
+}
+
+func wipeSnapshot(snapshot storage.AtomicCatalogSnapshot) {
+	for _, entry := range snapshot.Entries {
+		clear(entry.Record.Payload)
+	}
+	for _, entry := range snapshot.Pages {
+		clear(entry.Record.Payload)
+	}
+	for _, version := range snapshot.History {
+		clear(version.Commit.Metadata)
+	}
+	for _, version := range snapshot.Heads {
+		clear(version.Commit.Metadata)
+	}
 }
 
 func (r *Repository) currentObservation(ctx context.Context) (*observation, error) {

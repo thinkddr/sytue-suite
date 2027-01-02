@@ -4,6 +4,7 @@
 package editor
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -129,7 +130,7 @@ func TestAplicarTemaRecargaSoloSiCambia(t *testing.T) {
 	recargas, guardados := 0, 0
 	temas := &TemasDoc{
 		Svc: api.NewDocs(srv.URL, sesionFija{}, srv.Client()), Lanzar: func(f func()) { f() }, DocID: "d1",
-		Guardar: func() { guardados++ }, Recargar: func() { recargas++ },
+		Guardar: func() error { guardados++; return nil }, Recargar: func() { recargas++ },
 	}
 	temas.Aplicar(c, "carbon")
 	if recargas != 0 || guardados != 1 || len(*avisos) != 1 || (*avisos)[0] != "El documento ya tiene ese tema" {
@@ -142,6 +143,12 @@ func TestAplicarTemaRecargaSoloSiCambia(t *testing.T) {
 	}
 	if len(s.cuerpos) != 2 || s.cuerpos[1] != `{"theme":"marca"}` {
 		t.Errorf("cuerpos: %v", s.cuerpos)
+	}
+	// Si guardar lo pendiente falla, no se llama al servicio de temas ni se recarga.
+	temas.Guardar = func() error { return errors.New("sin conexión") }
+	temas.Aplicar(c, "carbon")
+	if len(s.cuerpos) != 2 || recargas != 1 {
+		t.Errorf("tras fallar Guardar aplicó el tema: cuerpos=%d recargas=%d", len(s.cuerpos), recargas)
 	}
 }
 

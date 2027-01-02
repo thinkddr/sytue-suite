@@ -54,10 +54,6 @@
   --editor-ref-fx-4: var(--editor-ref-4);
   --editor-ref-fx-5: var(--editor-ref-5);
   --editor-ref-fx-6: var(--editor-ref-6);
-  --editor-page-break: rgba(
-    var(--editor-folio-ink),
-    0.3
-  ); /* línea de salto de página sobre papel blanco */
 
   /* Métricas del cromo (§6). */
   --editor-header-h: 48px;
@@ -175,12 +171,27 @@
 .sytue-page p {
   margin: 0 0 0.5em;
 }
+/* El aire de un cuadro de texto lo pone su relleno. */
+.sytue-page [data-marco] > :last-child {
+  margin-bottom: 0;
+}
+/* Uno más abajo que su párrafo: los renglones de encima van de lado a lado, y no se arriman a menos aire
+   del que deja a los lados (canvas/cuadros.ts). */
+.sytue-page [data-marco][style*='margin-top'] {
+  shape-outside: border-box;
+  shape-margin: 16px;
+}
 .sytue-page blockquote {
   margin: 0 0 0.5em;
   padding: 2px 0 2px 12px;
   border-left: 3px solid var(--page-rule); /* contenido, no cromo: misma tinta que hr/td */
   color: #43555a;
   font-style: italic;
+}
+/* La sangría que ponía el navegador (canvas/sangria.ts) no es una cita. */
+.sytue-page blockquote[style*='border: none'] {
+  color: inherit;
+  font-style: inherit;
 }
 /* list-style: revert devuelve viñeta/número que el reset global (Preflight) anula. */
 .sytue-page ul,
@@ -239,6 +250,9 @@
   color: var(--sytue-primary-700);
   text-decoration: underline;
 }
+.sytue-page a[href] {
+  cursor: pointer;
+}
 .sytue-page hr {
   border: none;
   border-top: 1px solid var(--page-rule);
@@ -266,6 +280,17 @@
   border: 1px solid var(--page-rule);
   padding: 4px 8px;
   vertical-align: top;
+}
+/* Un sobre o una hoja de etiquetas (papeleria.ts): sin bordes en el papel; aquí, la guía de por
+   dónde va cada una. Perfilada y no con borde, que movería las medidas. */
+.sytue-page table[data-sytue-pieza] {
+  margin: 0;
+}
+.sytue-page table[data-sytue-pieza] td {
+  border: 0;
+  outline: 1px dashed var(--page-rule);
+  outline-offset: -0.5px;
+  overflow-wrap: anywhere;
 }
 /* Numeraciones con paréntesis (canvas/listas.ts): CSS solo trae las del punto. */
 @counter-style sytue-decimal-par {
@@ -323,6 +348,64 @@
   text-decoration: line-through;
   opacity: 0.75;
 }
+/* Lo que un <ins> no puede envolver: un párrafo, una fila o una imagen enteros
+   (data-track-nodo) y el bloque al que le ha cambiado el formato (data-track-antes). El color
+   va en su atributo porque el `style` es del elemento. Subrayado y tachado como el texto, y
+   una barra en el margen: continua si entra, doble si sale, de puntos si es solo el formato. */
+.sytue-page [data-track-color] {
+  --sytue-track: var(--sytue-avatar-1);
+}
+.sytue-page [data-track-color='2'] {
+  --sytue-track: var(--sytue-avatar-2);
+}
+.sytue-page [data-track-color='3'] {
+  --sytue-track: var(--sytue-avatar-3);
+}
+.sytue-page [data-track-color='4'] {
+  --sytue-track: var(--sytue-avatar-4);
+}
+.sytue-page [data-track-color='5'] {
+  --sytue-track: var(--sytue-avatar-5);
+}
+.sytue-page [data-track-color='6'] {
+  --sytue-track: var(--sytue-avatar-6);
+}
+.sytue-page [data-track-nodo] {
+  text-decoration: underline;
+  text-decoration-color: var(--sytue-track);
+  background: color-mix(in srgb, var(--sytue-track) 10%, transparent);
+  box-shadow: -6px 0 0 -3px var(--sytue-track);
+}
+.sytue-page [data-track-nodo='del'] {
+  text-decoration: line-through;
+  text-decoration-color: var(--sytue-track);
+  opacity: 0.75;
+}
+.sytue-page :is(hr, img, figure, table)[data-track-nodo] {
+  outline: 2px solid var(--sytue-track);
+  outline-offset: 2px;
+}
+.sytue-page :is(hr, img, figure, table)[data-track-nodo='del'] {
+  outline-style: double;
+  outline-width: 4px;
+}
+/* Una ecuación es una pieza de la línea: ni barra en el margen, que taparía la letra de al lado, ni
+   una raya de texto, que en ella no se pinta. */
+.sytue-page span[data-track-nodo] {
+  box-shadow: 0 2px 0 var(--sytue-track);
+}
+.sytue-page span[data-track-nodo='del'] {
+  background: linear-gradient(var(--sytue-track), var(--sytue-track)) center / 100% 1px no-repeat;
+  box-shadow: none;
+}
+/* Lo que ha cambiado de sitio, con la raya doble: donde estaba y donde está. */
+.sytue-page [data-track-movido] {
+  text-decoration-style: double;
+}
+.sytue-page [data-track-antes] {
+  outline: 1px dotted var(--sytue-track);
+  outline-offset: 2px;
+}
 
 /* ---- Fondo de página: capas de marca de agua y borde (embebidas en el folio). ----
    Las capas viven en el HTML del folio como <div> posicionados; TODO su aspecto va
@@ -337,7 +420,8 @@
 
 /* ---- «Copiar formato» armado (brocha.ts): el puntero dice que lo siguiente que se
    seleccione recibe el formato copiado. Sin color propio: es el cursor del sistema. ---- */
-.sytue-page[data-brocha] {
+.sytue-page[data-brocha],
+.sytue-page[data-brocha] a[href] {
   cursor: copy;
 }
 

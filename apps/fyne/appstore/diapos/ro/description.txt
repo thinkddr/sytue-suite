@@ -1,16 +1,20 @@
 Spuneți povestea; diapozitivul ține pasul.
 
-• Teme de prezentare cu identitatea organizației.
-• Vizualizare prezentator cu notițe și diapozitivul următor.
-• Imagini, forme, diagrame și SmartArt.
+• Teme, aspecte și modele principale de diapozitive proprii cu identitatea organizației.
+• Vizualizare prezentator cu notițe, indicator laser, creion live și difuzare prin Cast.
+• 62 de forme, combinare vectorială personalizată, efecte, diagrame, SmartArt și ecuații.
 • Export în ODP, PPTX și PDF; deschiderea fișierelor PowerPoint.
-• Teme și palete conforme cu marca organizației.
-• O pânză cu forme, imagini, diagrame, SmartArt și conectori.
-• Prezentare pe tot ecranul cu vizualizare prezentator și notițe.
-• Colaborare în timp real cu prezență și comentarii.
-• Diapozitive cu fundaluri, afișe și aspecte.
-• Export în ODP, PPTX și PDF.
-• Deschiderea fișierelor PowerPoint din Drive.
-• Salvare automată cu versiuni.
+• Teme și palete proprii cu marca organizației, aspecte personalizate, editarea modelului principal și avertizări de contrast.
+• 62 de forme Office cu mânere galbene, combinare personalizată și desen cu mâna liberă, gradienți, SmartArt, diagrame, conectori și ecuații.
+• Efecte vizuale pe forme, imagini și text: umbre exterioare și interioare, strălucire, margini moi, reflexie, teșire, efecte de text, decupare/înlocuire și luminozitate/contrast/recolorare.
+• Galerie cu 24 de stiluri de tabel, secțiuni cu nume în banda de diapozitive, vizualizare structură și reutilizarea diapozitivelor din alte prezentări cu secțiuni și comentarii.
+• Video și audio încorporate cu decupare în aplicație, subtitrări WebVTT multilingve și narațiune vocală pe diapozitiv.
+• Prezentări personalizate, repetiția duratelor, animații și tranziții (ștergere, acoperire, descoperire, divizare, casetă) cu durată și întârziere.
+• Prezentați în direct prin Sytue Cast, cu programarea transmisiunii și sincronizarea diapozitivului activ.
+• Colaborare în timp real cu prezență, comentarii ancorate pe diapozitiv, anulare/refacere globală și apeluri direct din prezentare.
+• Protejați diapozitivele, obiectele sau modelul principal împotriva modificărilor, cu sau fără parolă.
+• Verificator de accesibilitate pentru diapozitive și modelul principal, căutare și înlocuire în notițele prezentatorului și imprimare de materiale sau pagini cu notițe.
+• Export în ODP, PPTX și PDF; deschiderea fișierelor PowerPoint și Impress din Drive.
+• Salvare automată cu istoric complet al versiunilor.
 
 Criptare în tranzit (TLS 1.3). Infrastructura Sytue se află în UE. Locația serviciilor externe depinde de furnizorul lor.

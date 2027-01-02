@@ -13,7 +13,7 @@ import (
 )
 
 // abrirLocal abre el repositorio de Contacts, sin tocarlo, sobre el puerto en claro de
-// Sytue Office (apps/nucleo/local/almacen), como hace `cmd-local/contacts`.
+// Sytue Office (apps/nucleo/local/almacen), como hace `local/apps/contacts`.
 func abrirLocal(t *testing.T, dir string) (*contacts.Repository, func()) {
 	t.Helper()
 	rec, err := almacen.Abrir(context.Background(), dir, "contacts", "instalacion-1")

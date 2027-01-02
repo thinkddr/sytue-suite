@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
 // CampoFecha es `<Input type="date">` y CampoHora es `<Input type="time">`.
@@ -45,7 +46,7 @@ func EscribirHora(t time.Time) string { return t.Format("15:04") }
 // «12-10-2026» y «12 10 2026» son la misma fecha.
 var separadores = strings.NewReplacer(".", "/", "-", "/", " ", "/")
 
-// LeerFecha lee una fecha tecleada, a las 00:00 de `zona`.
+// LeerFecha lee una fecha tecleada, a las 00:00 de `zona` (i18n.StartOfDay).
 //
 // El día va DELANTE, como en los 26 idiomas de la suite, salvo que lo primero sean los
 // cuatro dígitos del año («2026-10-05», que es como se escribe en Suecia, Hungría o
@@ -69,8 +70,8 @@ func LeerFecha(s string, zona *time.Location) (t time.Time, vacia, ok bool) {
 	// `time.Parse` NO normaliza: el 31 de febrero es un error, no el 3 de marzo, que es
 	// justo lo que hay que decirle a quien lo teclea.
 	for _, formato := range []string{"2/1/2006", "2006/1/2"} {
-		if t, err := time.ParseInLocation(formato, s, zona); err == nil {
-			return t, false, true
+		if t, err := time.Parse(formato, s); err == nil {
+			return i18n.StartOfDay(t.Year(), t.Month(), t.Day(), zona), false, true
 		}
 	}
 	return time.Time{}, false, false

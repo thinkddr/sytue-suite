@@ -8,6 +8,7 @@ import "testing"
 // TestDestinoHyperlink: el valor de la celda es el nombre visible, pero el editor necesita
 // el destino para abrirlo; literal o calculado con las referencias de la celda.
 func TestDestinoHyperlink(t *testing.T) {
+	t.Parallel()
 	e := New(Options{Sheets: []string{"H"}})
 	e.SetCellAt("H", 0, 0, "https://ejemplo.org")
 	e.SetCellAt("H", 1, 0, `=HYPERLINK("https://ejemplo.org/precios";"Precios")`)

@@ -194,7 +194,7 @@ func (p *panelAsistente) cuerpo() fyne.CanvasObject {
 			b.Inerte = p.ctx.SinRed
 			out = append(out, b)
 		}
-		return container.New(&envuelta{hueco: tema.Espacio(1.5), ancho: anchoContenidoIA}, out...)
+		return container.New(editor.Envuelta{Hueco: tema.Espacio(1.5), Ancho: anchoContenidoIA}, out...)
 	}
 	ambito := "ai.scope.document"
 	if _, sel := p.d.ContextoIA(); sel {
@@ -315,7 +315,7 @@ func (p *panelAsistente) pintarRespuesta() {
 			container.New(layout.NewCustomPaddedLayout(tema.Espacio(2), tema.Espacio(2), tema.Espacio(2), tema.Espacio(2)), texto))
 		objs = []fyne.CanvasObject{
 			caja,
-			container.New(&envuelta{hueco: tema.Espacio(1.5), ancho: anchoContenidoIA}, insertar, reemplazar, copiar, descartar),
+			container.New(editor.Envuelta{Hueco: tema.Espacio(1.5), Ancho: anchoContenidoIA}, insertar, reemplazar, copiar, descartar),
 		}
 	default:
 		objs = []fyne.CanvasObject{ui.NuevoParrafo(t("ai.empty"), tema.TextoXS, ui.Normal, "text-muted", v)}

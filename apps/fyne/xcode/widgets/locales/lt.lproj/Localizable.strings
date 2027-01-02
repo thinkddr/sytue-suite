@@ -27,10 +27,16 @@
 "widgets.recent" = "Naujausi";
 "widgets.albums" = "Albumai";
 "widgets.noEventsToday" = "Šiandien darbotvarkėje nieko nėra.";
+"widgets.noUpcoming" = "Artėjančių įvykių nėra";
+"widgets.events" = "Šiandienos įvykiai";
+"widgets.withEvents" = "Yra įvykių";
+"widgets.toSign" = "Pasirašyti";
 "widgets.greetingMorning" = "Labas rytas";
 "widgets.greetingAfternoon" = "Laba diena";
 "widgets.greetingEvening" = "Labas vakaras";
 "widgets.complete" = "Atlikta";
+"widgets.sampleMeeting" = "Komandos susitikimas";
+"widgets.sampleLunch" = "Pietūs";
 "app.bases.description" = "Bendros reliacinės lentelės";
 "app.sheets.description" = "Skaičiuoklės";
 "app.calendar.description" = "Įvykiai, priminimai ir kvietimai";
@@ -47,7 +53,6 @@
 "app.photos.description" = "Nuotraukos, albumai ir redagavimas";
 "app.rooms.description" = "Kanalai, žinutės ir skambučiai";
 "dataflow.item.files" = "Failai";
-"dataflow.item.events" = "Kalendorius";
 "dataflow.item.documents" = "Dokumentai";
 "dataflow.item.contacts" = "Kontaktai";
 "widgets.updatedAgo" = "Atnaujinta %@";

@@ -1,0 +1,1 @@
+Galerija ir nedestrukcinė vaizdų rengyklė su sluoksniais ir vektoriais.

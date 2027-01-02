@@ -146,7 +146,7 @@ func (b *Buzon) engancharPeticion(x api.MailShared) {
 
 // ponerFranja deja en la pantalla la franja del buzón compartido abierto, o ninguna.
 func (b *Buzon) ponerFranja() {
-	if b.compartido == nil {
+	if b.compartido == nil || b.sinRed {
 		b.P.Franja = nil
 		return
 	}
@@ -166,9 +166,12 @@ func (b *Buzon) AtenderBuzon(cuenta string) {
 }
 
 // soloLectura es el `readOnly` de la web para el buzón compartido: la lista sin
-// casillas ni triaje y el lector sin las acciones que cambian nada.
+// casillas ni triaje y el lector sin las acciones que cambian nada. Sin red, siempre.
 func (b *Buzon) soloLectura(si bool) {
-	b.P.Bandeja.SoloLectura, b.P.Lector.SoloLectura = si, si
+	b.vistaSoloLectura = si
+	si = si || b.sinRed
+	b.P.Bandeja.SoloLectura = si
+	b.P.Lector.SoloLectura = si || b.sinAcciones(b.P.Lector.Conversacion.Ultimo.ID)
 	b.ponerAcciones()
 }
 
@@ -259,12 +262,13 @@ type dialogoCompartidos struct {
 	direccion, nombre *ui.Entrada
 	creando           bool
 	// El acceso a uno que gestiono: nil es la vista principal.
-	editando   *api.MailShared
-	accesos    []api.MailGrant
-	estadoACL  Estado
-	personaACL *ui.Entrada
-	permACL    string
-	dando      bool
+	editando    *api.MailShared
+	accesos     []api.MailGrant
+	estadoACL   Estado
+	personaACL  *ui.Entrada
+	permACL     string
+	dando       bool
+	aclCambiado bool
 }
 
 // verCompartidos abre «Buzones compartidos y delegación».
@@ -352,8 +356,7 @@ func (g *dialogoCompartidos) pintar() {
 	default:
 		dentro = container.New(ui.Columna{Hueco: tema.Espacio(8)}, g.seccionDelegar(v), g.seccionGestiono(v))
 	}
-	g.caja.Objects = []fyne.CanvasObject{dentro}
-	g.caja.Refresh()
+	rehacer(g.caja, dentro)
 	if g.d != nil {
 		g.d.Recolocar()
 	}
@@ -417,12 +420,12 @@ func botonDerecha(texto string, alPulsar func(), cargando, inerte bool) fyne.Can
 func filaAcceso(g api.MailGrant, rotulo, quitar string, alQuitar func(), telefono bool, v tema.Variante) fyne.CanvasObject {
 	x := ui.NuevoBoton(quitar, alQuitar).Con(ui.Fantasma, ui.TallaSM)
 	x.SoloIcono, x.Icono, x.TamIcono = true, iconos.Cerrar, 16
-	quien := textoRecortado(g.Grantee, tema.TextoSM, ui.Normal, "text", v)
-	puede := ui.NuevoRotulo(rotulo, tema.TextoXS, ui.Normal, "text-subtle")
+	quien := textoAjuste(g.Grantee, ui.Normal, v)
 	if telefono {
-		return filaAlias(container.New(ui.Columna{}, quien, puede), x)
+		return filaAlias(container.New(ui.Columna{}, quien, ui.NuevoParrafo(rotulo, tema.TextoXS, ui.Normal, "text-subtle", v)), x)
 	}
 	// `flex shrink-0 items-center gap-2`: el permiso centrado con el aspa.
+	puede := ui.NuevoRotulo(rotulo, tema.TextoXS, ui.Normal, "text-subtle")
 	return filaAlias(quien, container.New(extremosIzq{hueco: tema.Espacio(2)}, puede, x))
 }
 
@@ -515,7 +518,8 @@ func (g *dialogoCompartidos) seccionGestiono(v tema.Variante) fyne.CanvasObject 
 		filas := make([]fyne.CanvasObject, 0, len(gs))
 		for _, x := range gs {
 			gestionar := ui.NuevoBoton(t.T("shared.manageAccess", nil), func() { g.abrirACL(x) }).Con(ui.Secundario, ui.TallaSM)
-			filas = append(filas, filaAlias(textoRecortado(x.Address, tema.TextoSM, ui.Medio, "text", v), gestionar))
+			gestionar.Rotulo = gestionar.Texto + " · " + x.Address
+			filas = append(filas, filaAlias(textoAjuste(x.Address, ui.Medio, v), gestionar))
 		}
 		lista = enCajaConFiletes(filas)
 	} else {
@@ -574,7 +578,7 @@ func (g *dialogoCompartidos) crear() {
 // ---- El acceso a un buzón que gestiono (`AclEditor`) ----
 
 func (g *dialogoCompartidos) abrirACL(x api.MailShared) {
-	g.editando, g.accesos, g.permACL = &x, nil, "read"
+	g.editando, g.accesos, g.permACL, g.aclCambiado = &x, nil, "read", false
 	g.personaACL.PonerTexto("")
 	g.cargarACL()
 }
@@ -604,13 +608,21 @@ func (g *dialogoCompartidos) cargarACL() {
 func (g *dialogoCompartidos) vistaACL(v tema.Variante) fyne.CanvasObject {
 	t := g.b.P.T
 	// La cabecera: el «‹» fantasma pequeño y, al lado, «Acceso al buzón» en versalita
-	// con la dirección debajo.
-	atras := ui.NuevoBoton(t.T("common.back", nil), func() { g.editando = nil; g.pintar() }).Con(ui.Fantasma, ui.TallaSM)
+	// con la dirección debajo. Si cambió algún acceso, se recarga la lista al volver.
+	atras := ui.NuevoBoton(t.T("common.back", nil), func() {
+		recargar := g.aclCambiado
+		g.editando, g.aclCambiado = nil, false
+		if recargar {
+			g.cargar()
+			return
+		}
+		g.pintar()
+	}).Con(ui.Fantasma, ui.TallaSM)
 	atras.SoloIcono, atras.Icono, atras.TamIcono = true, iconos.ChevronIzquierda, 18
-	cabeza := container.New(extremosIzq{hueco: tema.Espacio(2)}, atras,
+	cabeza := container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Partir: true, Elastico: 2, Derecha: 2}, atras,
 		container.New(ui.Columna{},
 			ui.NuevoVersal(t.T("shared.aclHeading", nil), tema.TextoXS, ui.SemiNegrita, tema.Color("text-subtle", v)).Objeto(),
-			textoRecortado(g.editando.Address, tema.TextoSM, ui.Medio, "text", v)))
+			textoAjuste(g.editando.Address, ui.Medio, v)))
 
 	var lista fyne.CanvasObject
 	switch {
@@ -693,6 +705,7 @@ func (g *dialogoCompartidos) darAcceso() {
 		}
 		g.personaACL.PonerTexto("")
 		g.b.avisar(ui.AvisoExito, "shared.accessGranted", nil)
+		g.aclCambiado = true
 		g.cambiado()
 		g.cargarACL()
 	})
@@ -716,6 +729,7 @@ func (g *dialogoCompartidos) quitarAcceso(a api.MailGrant) {
 			g.pintar()
 			return
 		}
+		g.aclCambiado = true
 		g.cambiado()
 	})
 }

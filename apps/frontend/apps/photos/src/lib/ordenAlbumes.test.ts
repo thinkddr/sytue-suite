@@ -46,15 +46,17 @@ test('solo reconoce los tres órdenes', () => {
   expect(esOrdenAlbum(null)).toBe(false);
 });
 
-const original = globalThis.localStorage;
+const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
 afterEach(() => {
-  Object.defineProperty(globalThis, 'localStorage', { value: original, configurable: true });
+  if (original) Object.defineProperty(globalThis, 'localStorage', original);
+  else Reflect.deleteProperty(globalThis, 'localStorage');
 });
 
 function almacen(inicial: Record<string, string> = {}): Record<string, string> {
   const datos = { ...inicial };
   Object.defineProperty(globalThis, 'localStorage', {
     configurable: true,
+    writable: true,
     value: {
       getItem: (k: string) => datos[k] ?? null,
       setItem: (k: string, v: string) => {
@@ -78,6 +80,7 @@ test('recuerda el orden elegido y descarta lo que no reconoce', () => {
 test('un almacenamiento bloqueado no rompe nada', () => {
   Object.defineProperty(globalThis, 'localStorage', {
     configurable: true,
+    writable: true,
     value: {
       getItem: () => {
         throw new Error('bloqueado');

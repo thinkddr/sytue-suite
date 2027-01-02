@@ -8,4 +8,5 @@ package ajustes
 import "os"
 
 func estadoPlataforma(e Estado) Estado            { return e }
+func huboCuenta(e Estado) bool                    { return e.Sesion != "" }
 func abrirCerrojoSesion() (*os.File, bool, error) { return nil, false, nil }

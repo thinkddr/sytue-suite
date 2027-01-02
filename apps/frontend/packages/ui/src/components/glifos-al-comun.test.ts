@@ -90,6 +90,9 @@ test('ningún trazado tiene una forma cerrada que se quede sin relleno', () => {
   // Cadenas que son un `d` y nada más: empiezan por `M` y solo llevan órdenes y números.
   const TRAZADO = /(['"`])([Mm][\d\s.,+\-MmLlHhVvCcSsQqTtAaZz]{6,})\1/g;
   for (const [rel, codigo] of FUENTES) {
+    // Las formas de un documento no son iconos, y las que tienen ajustes escriben cuentas en
+    // vez de números («M 0+A 0»), que aquí se leerían como órdenes de arco.
+    if (rel.startsWith('packages/escena/')) continue;
     for (const [, , d = ''] of codigo.matchAll(TRAZADO)) {
       const cerrados = d.split(/(?=[Mm])/).filter((s) => /z\s*$/i.test(s)).length;
       const rellenos = subtrazosCerrados(d).split(/(?=M)/).filter(Boolean).length;

@@ -24,6 +24,7 @@ const rutaVectoresCalcus = "../../../frontend/packages/office/test/vectores/calc
 // VISTO EN ROJO sin proteccion_propia.go: los casos que reescriben fórmulas de la propia
 // hoja daban ErrProtegido.
 func TestVectoresDeLaWebEnLaPropiaHoja(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile(rutaVectoresCalcus)
 	if err != nil {
 		t.Fatalf("no se leen los vectores de la web: %v", err)

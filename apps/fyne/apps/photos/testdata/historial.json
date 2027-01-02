@@ -1,0 +1,137 @@
+{
+  "momentos": [
+    { "dice": "Punto de partida", "ahora": [{ "tipo": "invertir" }] },
+    {
+      "dice": "Añadir: Invertir",
+      "antes": [],
+      "ahora": [{ "tipo": "invertir", "params": { "opacidad": 1 } }]
+    },
+    {
+      "dice": "Añadir: Cielo",
+      "antes": [],
+      "ahora": [
+        { "tipo": "invertir", "nombre": "Cielo", "params": { "opacidad": 1 } }
+      ]
+    },
+    {
+      "dice": "Quitar: Hola",
+      "antes": [
+        { "tipo": "texto", "texto": "Hola", "params": { "opacidad": 1 } }
+      ],
+      "ahora": []
+    },
+    {
+      "dice": "Exposición",
+      "antes": [],
+      "ahora": [{ "tipo": "exposicion", "params": { "valor": 1 } }]
+    },
+    {
+      "dice": "Exposición",
+      "antes": [
+        { "tipo": "exposicion", "params": { "valor": 1, "opacidad": 1 } }
+      ],
+      "ahora": [
+        { "tipo": "exposicion", "params": { "valor": 2, "opacidad": 1 } }
+      ]
+    },
+    {
+      "dice": "Exposición · Opacidad",
+      "antes": [
+        { "tipo": "exposicion", "params": { "valor": 1, "opacidad": 1 } }
+      ],
+      "ahora": [
+        { "tipo": "exposicion", "params": { "valor": 1, "opacidad": 0.5 } }
+      ]
+    },
+    {
+      "dice": "Desenfoque · Radio",
+      "antes": [
+        { "tipo": "desenfoque", "params": { "radio": 0.01, "opacidad": 1 } }
+      ],
+      "ahora": [
+        { "tipo": "desenfoque", "params": { "radio": 0.02, "opacidad": 1 } }
+      ]
+    },
+    {
+      "dice": "Relleno de color · Color",
+      "antes": [
+        {
+          "tipo": "relleno",
+          "params": { "r": 1, "g": 0, "b": 0, "opacidad": 1 }
+        }
+      ],
+      "ahora": [
+        {
+          "tipo": "relleno",
+          "params": { "r": 1, "g": 1, "b": 0, "opacidad": 1 }
+        }
+      ]
+    },
+    {
+      "dice": "Invertir · Visibilidad",
+      "antes": [{ "tipo": "invertir", "params": { "opacidad": 1 } }],
+      "ahora": [
+        { "tipo": "invertir", "oculto": true, "params": { "opacidad": 1 } }
+      ]
+    },
+    {
+      "dice": "Forma · Posición",
+      "antes": [{ "tipo": "forma", "params": { "x": 0.5, "y": 0.5 } }],
+      "ahora": [{ "tipo": "forma", "params": { "x": 0.6, "y": 0.4 } }]
+    },
+    {
+      "dice": "Recortar",
+      "antes": [],
+      "ahora": [
+        {
+          "tipo": "recorte",
+          "params": { "x": 0, "y": 0, "ancho": 0.5, "alto": 1 }
+        }
+      ]
+    },
+    {
+      "dice": "Voltear en vertical",
+      "antes": [],
+      "ahora": [{ "tipo": "espejo", "eje": "v" }]
+    },
+    {
+      "dice": "Cambiar el orden",
+      "antes": [
+        { "tipo": "invertir", "params": { "opacidad": 1 } },
+        { "tipo": "invertir", "params": { "opacidad": 0.5 } }
+      ],
+      "ahora": [
+        { "tipo": "invertir", "params": { "opacidad": 0.5 } },
+        { "tipo": "invertir", "params": { "opacidad": 1 } }
+      ]
+    },
+    {
+      "dice": "Varios cambios",
+      "antes": [{ "tipo": "invertir", "params": { "opacidad": 1 } }],
+      "ahora": [
+        { "tipo": "exposicion", "params": { "valor": 1 } },
+        { "tipo": "contraste", "params": { "valor": 1 } }
+      ]
+    },
+    {
+      "dice": "Volver al original",
+      "antes": [
+        { "tipo": "exposicion", "params": { "valor": 1 } },
+        { "tipo": "contraste", "params": { "valor": 1 } }
+      ],
+      "ahora": []
+    },
+    {
+      "dice": "Selección",
+      "antes": [],
+      "ahora": [],
+      "seleccion": { "tipo": "luces" }
+    },
+    {
+      "dice": "Captura: Cálida",
+      "antes": [],
+      "ahora": [{ "tipo": "invertir" }],
+      "captura": "Cálida"
+    }
+  ]
+}

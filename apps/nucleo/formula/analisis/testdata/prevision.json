@@ -1,0 +1,323 @@
+{
+  "_": "Vectores COMPARTIDOS de la hoja de previsión: los leen test/sheets-prevision.test.tsx y prevision_test.go. `mal` es lo que falla: las fechas o los valores.",
+  "rotulos": {
+    "time": "Fecha",
+    "value": "Valor",
+    "forecast": "Previsión",
+    "low": "Límite inferior",
+    "high": "Límite superior",
+    "stat": "Medida"
+  },
+  "casos": [
+    {
+      "nombre": "meses con encabezado, límites y medidas",
+      "filas": [
+        ["Mes", "Ventas"],
+        ["45658", "100"],
+        ["45689", "120"],
+        ["45717", "90"],
+        ["45748", "130"],
+        ["45778", "150"],
+        ["45809", "120"],
+        ["45839", "160"],
+        ["45870", "180"],
+        ["45901", "150"]
+      ],
+      "orden": {
+        "time": "",
+        "values": "",
+        "confidence": 0.95,
+        "stats": true
+      },
+      "estacion": 4,
+      "hay": 9,
+      "sale": [
+        ["Mes", "Ventas", "Previsión", "Límite inferior", "Límite superior"],
+        ["45658", "100", "", "", ""],
+        ["45689", "120", "", "", ""],
+        ["45717", "90", "", "", ""],
+        ["45748", "130", "", "", ""],
+        ["45778", "150", "", "", ""],
+        ["45809", "120", "", "", ""],
+        ["45839", "160", "", "", ""],
+        ["45870", "180", "", "", ""],
+        ["45901", "150", "150", "150", "150"],
+        [
+          "45931",
+          "",
+          "=FORECAST.ETS(A11,$B$2:$B$10,$A$2:$A$10,1,1)",
+          "=C11-FORECAST.ETS.CONFINT(A11,$B$2:$B$10,$A$2:$A$10,0.95,1,1)",
+          "=C11+FORECAST.ETS.CONFINT(A11,$B$2:$B$10,$A$2:$A$10,0.95,1,1)"
+        ],
+        [
+          "45962",
+          "",
+          "=FORECAST.ETS(A12,$B$2:$B$10,$A$2:$A$10,1,1)",
+          "=C12-FORECAST.ETS.CONFINT(A12,$B$2:$B$10,$A$2:$A$10,0.95,1,1)",
+          "=C12+FORECAST.ETS.CONFINT(A12,$B$2:$B$10,$A$2:$A$10,0.95,1,1)"
+        ],
+        [
+          "45992",
+          "",
+          "=FORECAST.ETS(A13,$B$2:$B$10,$A$2:$A$10,1,1)",
+          "=C13-FORECAST.ETS.CONFINT(A13,$B$2:$B$10,$A$2:$A$10,0.95,1,1)",
+          "=C13+FORECAST.ETS.CONFINT(A13,$B$2:$B$10,$A$2:$A$10,0.95,1,1)"
+        ]
+      ],
+      "medidas": [
+        ["Medida", "Valor"],
+        ["α", "=FORECAST.ETS.STAT($B$2:$B$10,$A$2:$A$10,1,1,1)"],
+        ["β", "=FORECAST.ETS.STAT($B$2:$B$10,$A$2:$A$10,2,1,1)"],
+        ["γ", "=FORECAST.ETS.STAT($B$2:$B$10,$A$2:$A$10,3,1,1)"],
+        ["MASE", "=FORECAST.ETS.STAT($B$2:$B$10,$A$2:$A$10,4,1,1)"],
+        ["SMAPE", "=FORECAST.ETS.STAT($B$2:$B$10,$A$2:$A$10,5,1,1)"],
+        ["MAE", "=FORECAST.ETS.STAT($B$2:$B$10,$A$2:$A$10,6,1,1)"],
+        ["RMSE", "=FORECAST.ETS.STAT($B$2:$B$10,$A$2:$A$10,7,1,1)"]
+      ]
+    },
+    {
+      "nombre": "números sin encabezado, sin límites, con columnas",
+      "filas": [
+        ["1", "10"],
+        ["2", "12.5"],
+        ["3", "11"],
+        ["5", "14"]
+      ],
+      "orden": {
+        "time": "",
+        "values": "",
+        "periods": 2,
+        "bars": true,
+        "season": 0,
+        "zeros": true
+      },
+      "estacion": 2,
+      "hay": 4,
+      "sale": [
+        ["Fecha", "Valor", "Previsión"],
+        ["1", "10", ""],
+        ["2", "12.5", ""],
+        ["3", "11", ""],
+        ["5", "14", ""],
+        ["6", "", "=FORECAST.ETS(A6,$B$2:$B$5,$A$2:$A$5,0,0)"],
+        ["7", "", "=FORECAST.ETS(A7,$B$2:$B$5,$A$2:$A$5,0,0)"]
+      ],
+      "medidas": []
+    },
+    {
+      "nombre": "fechas repetidas y desordenadas que se suman, y fin de mes",
+      "filas": [
+        ["Día", "'2025"],
+        ["45747", "5"],
+        ["45688", "1"],
+        ["45716", "2"],
+        ["45716", "3"],
+        ["45777", "8"],
+        ["", ""]
+      ],
+      "orden": {
+        "time": "",
+        "values": "",
+        "agg": 7,
+        "confidence": 0.8,
+        "season": 2,
+        "periods": 3
+      },
+      "estacion": 2,
+      "hay": 4,
+      "sale": [
+        ["Día", "'2025", "Previsión", "Límite inferior", "Límite superior"],
+        ["45688", "1", "", "", ""],
+        ["45716", "5", "", "", ""],
+        ["45747", "5", "", "", ""],
+        ["45777", "8", "8", "8", "8"],
+        [
+          "45808",
+          "",
+          "=FORECAST.ETS(A6,$B$2:$B$5,$A$2:$A$5,2,1)",
+          "=C6-FORECAST.ETS.CONFINT(A6,$B$2:$B$5,$A$2:$A$5,0.8,2,1)",
+          "=C6+FORECAST.ETS.CONFINT(A6,$B$2:$B$5,$A$2:$A$5,0.8,2,1)"
+        ],
+        [
+          "45838",
+          "",
+          "=FORECAST.ETS(A7,$B$2:$B$5,$A$2:$A$5,2,1)",
+          "=C7-FORECAST.ETS.CONFINT(A7,$B$2:$B$5,$A$2:$A$5,0.8,2,1)",
+          "=C7+FORECAST.ETS.CONFINT(A7,$B$2:$B$5,$A$2:$A$5,0.8,2,1)"
+        ],
+        [
+          "45869",
+          "",
+          "=FORECAST.ETS(A8,$B$2:$B$5,$A$2:$A$5,2,1)",
+          "=C8-FORECAST.ETS.CONFINT(A8,$B$2:$B$5,$A$2:$A$5,0.8,2,1)",
+          "=C8+FORECAST.ETS.CONFINT(A8,$B$2:$B$5,$A$2:$A$5,0.8,2,1)"
+        ]
+      ],
+      "medidas": []
+    },
+    {
+      "nombre": "pasos de una décima",
+      "filas": [
+        ["0.1", "1"],
+        ["0.2", "2"],
+        ["0.3", "3"],
+        ["0.4", ""]
+      ],
+      "orden": {
+        "time": "",
+        "values": "",
+        "periods": 4
+      },
+      "estacion": 1,
+      "hay": 3,
+      "sale": [
+        ["Fecha", "Valor", "Previsión"],
+        ["0.1", "1", ""],
+        ["0.2", "2", ""],
+        ["0.3", "3", "3"],
+        ["0.4", "", "=FORECAST.ETS(A5,$B$2:$B$4,$A$2:$A$4,1,1)"],
+        ["0.5", "", "=FORECAST.ETS(A6,$B$2:$B$4,$A$2:$A$4,1,1)"],
+        ["0.6", "", "=FORECAST.ETS(A7,$B$2:$B$4,$A$2:$A$4,1,1)"],
+        ["0.7", "", "=FORECAST.ETS(A8,$B$2:$B$4,$A$2:$A$4,1,1)"]
+      ],
+      "medidas": []
+    },
+    {
+      "nombre": "una fecha que es texto",
+      "filas": [
+        ["Mes", "V"],
+        ["enero", "1"],
+        ["febrero", "2"],
+        ["marzo", "3"]
+      ],
+      "orden": {
+        "time": "",
+        "values": ""
+      },
+      "mal": "time"
+    },
+    {
+      "nombre": "un valor que es texto",
+      "filas": [
+        ["1", "1"],
+        ["2", "n/d"],
+        ["3", "2"],
+        ["4", "2"]
+      ],
+      "orden": {
+        "time": "",
+        "values": ""
+      },
+      "mal": "values"
+    },
+    {
+      "nombre": "solo dos fechas",
+      "filas": [
+        ["1", "1"],
+        ["2", "1"],
+        ["2", "3"]
+      ],
+      "orden": {
+        "time": "",
+        "values": ""
+      },
+      "mal": "time"
+    },
+    {
+      "nombre": "sin un paso constante",
+      "filas": [
+        ["1", "1"],
+        ["2.5", "1"],
+        ["7", "3"],
+        ["7.7", "3"]
+      ],
+      "orden": {
+        "time": "",
+        "values": ""
+      },
+      "mal": "time"
+    }
+  ],
+  "zonas": [
+    {
+      "hoja": [
+        ["Tienda", "Mes", "Ventas", "Nota"],
+        ["Norte", "45658", "10", "a"],
+        ["Sur", "45689", "12", "b"],
+        ["Este", "45717", "9", "c"]
+      ],
+      "es": [1, 2]
+    },
+    {
+      "hoja": [
+        ["1", "5"],
+        ["2", "6"],
+        ["3", "7"]
+      ],
+      "es": [0, 1]
+    },
+    {
+      "hoja": [
+        ["Mes", "Ventas"],
+        ["enero", "5"],
+        ["febrero", "6"],
+        ["marzo", "7"]
+      ],
+      "es": null
+    }
+  ],
+  "ordenes": [
+    {
+      "orden": {
+        "time": "A",
+        "values": "B",
+        "periods": 0,
+        "confidence": 1,
+        "season": 1,
+        "agg": 1
+      },
+      "queda": {
+        "time": "A",
+        "values": "B"
+      }
+    },
+    {
+      "orden": {
+        "time": "A",
+        "values": "B",
+        "periods": 1001,
+        "confidence": -1,
+        "season": 9000,
+        "agg": 8
+      },
+      "queda": {
+        "time": "A",
+        "values": "B"
+      }
+    },
+    {
+      "orden": {
+        "time": "A",
+        "values": "B",
+        "periods": 7,
+        "confidence": 0.5,
+        "season": 0,
+        "agg": 7,
+        "zeros": true,
+        "bars": true,
+        "stats": true
+      },
+      "queda": {
+        "time": "A",
+        "values": "B",
+        "periods": 7,
+        "confidence": 0.5,
+        "season": 0,
+        "zeros": true,
+        "agg": 7,
+        "bars": true,
+        "stats": true
+      }
+    }
+  ]
+}

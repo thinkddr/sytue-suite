@@ -6,6 +6,10 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const is: AppCatalog<typeof en> = {
+  'notebook.review': 'Yfirlit minnisbókar',
+  'notebook.titles': 'Tvöfaldir titlar',
+  'notebook.bodies': 'Endurtekinn texti',
+  'notebook.untagged': 'Án merkja',
   'tasks.title': 'Verkefni',
   'tasks.cancelled': 'Hætt við',
   'tasks.empty.open': 'Engin verkefni í bið',
@@ -144,8 +148,7 @@ export const is: AppCatalog<typeof en> = {
   'notebook.title': 'Heiti',
   'layout.label': 'Útlit',
   'layout.tree': 'Tré',
-  'layout.tree.hint':
-    'Minnispunktar sem tré vinstra megin, minnispunkturinn hægra megin. Sjálfgefið.',
+  'layout.tree.hint': 'Minnispunktar sem tré vinstra megin, minnispunkturinn hægra megin.',
   'tree.rename': 'Endurnefna',
   'tree.newInside': 'Nýr minnispunktur innan í',
   'tree.unnest': 'Taka út úr foreldri sínu',

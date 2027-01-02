@@ -13,6 +13,9 @@ import (
 	"unicode"
 
 	"fyne.io/fyne/v2"
+
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
 // Las marcas de tiempo de la web (apps/frontend/apps/cast/src/lib/marcas.ts), con los
@@ -202,6 +205,56 @@ func EnlaceEn(enlace string, momento time.Duration) string {
 		return ruta + "?" + c
 	}
 	return ruta
+}
+
+var (
+	soloSegundos = regexp.MustCompile(`^\d+s?$`)
+	horasMinutos = regexp.MustCompile(`^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$`)
+)
+
+// InicioDeEnlace lee el «?t=» de un enlace: «83», «83s», «1m23s», «1h2m3s» o «1:23». false
+// si no dice ninguno, o si es el principio.
+func InicioDeEnlace(valor string) (time.Duration, bool) {
+	v := strings.TrimSpace(valor)
+	var d time.Duration
+	if soloSegundos.MatchString(v) {
+		n, _ := strconv.Atoi(strings.TrimSuffix(v, "s"))
+		d = time.Duration(n) * time.Second
+	} else if m := horasMinutos.FindStringSubmatch(v); v != "" && m != nil {
+		hh, _ := strconv.Atoi(m[1])
+		mm, _ := strconv.Atoi(m[2])
+		ss, _ := strconv.Atoi(m[3])
+		d = time.Duration(hh)*time.Hour + time.Duration(mm)*time.Minute + time.Duration(ss)*time.Second
+	} else if ms := MarcasDe(v); len(ms) == 1 && ms[0].Desde == 0 && ms[0].Hasta == len(v) {
+		d = ms[0].En
+	}
+	// Un número disparatado se desborda, y no es ningún sitio del vídeo.
+	return max(d, 0), d > 0
+}
+
+// conMarcas hace pulsables las marcas de tiempo de un párrafo (ConMarcas.tsx): «a partir del
+// 12:05» salta allí. Sin `ir` —un directo, la página sin reproductor— se queda como texto.
+func conMarcas(v Vista, p *ui.Parrafo, ir func(time.Duration)) *ui.Parrafo {
+	if ir == nil || len(MarcasDe(p.Texto)) == 0 {
+		return p
+	}
+	p.Trozos = func(lineas []string) [][]ui.TrozoDeParrafo {
+		out := make([][]ui.TrozoDeParrafo, len(lineas))
+		for i, l := range lineas {
+			desde := 0
+			for _, m := range MarcasDe(l) {
+				texto := l[m.Desde:m.Hasta]
+				out[i] = append(out[i], ui.TrozoDeParrafo{Texto: l[desde:m.Desde]}, ui.TrozoDeParrafo{
+					Texto: texto, Peso: ui.Medio, Al: func() { ir(m.En) },
+					Rotulo: v.Traduce("watch.jumpTo", i18n.Vars{"time": texto}),
+				})
+				desde = m.Hasta
+			}
+			out[i] = append(out[i], ui.TrozoDeParrafo{Texto: l[desde:]})
+		}
+		return out
+	}
+	return p
 }
 
 // PasoLargo es lo que mueven J y L: el doble que las flechas.

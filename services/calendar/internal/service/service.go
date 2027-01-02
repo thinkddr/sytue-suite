@@ -678,14 +678,31 @@ func avisoAlResponder(ctx context.Context, msg, uid string, err error) {
 // --- Recordatorios in-app ---------------------------------------------------
 
 // DueReminders devuelve los recordatorios vencidos y no descartados del usuario
-// (entrega in-app), paginados por keyset. Fino passthrough al store.
-func (s *Service) DueReminders(ctx context.Context, ownerSub string, now time.Time, before *store.ReminderCursor, limit int) ([]store.DueReminder, error) {
-	return s.store.ListDueReminders(ctx, ownerSub, now, before, limit)
+// (entrega in-app), también los de lo que tiene compartido, paginados por keyset. Fino
+// passthrough al store.
+func (s *Service) DueReminders(ctx context.Context, quien store.Persona, now time.Time, before *store.ReminderCursor, limit int) ([]store.DueReminder, error) {
+	return s.store.ListDueReminders(ctx, quien, now, before, limit)
+}
+
+// Lo próximo que se puede pedir: 30 días y 100 recordatorios. Es lo que un dispositivo
+// llega a tener programado (iOS admite 64 avisos pendientes por app).
+const (
+	MaxDiasProximos          = 30
+	MaxRecordatoriosProximos = 100
+)
+
+// UpcomingReminders son los recordatorios que sonarán en los próximos `dias` días, con
+// cada repetición de las series.
+func (s *Service) UpcomingReminders(ctx context.Context, quien store.Persona, now time.Time, dias int) ([]store.DueReminder, error) {
+	if dias < 1 || dias > MaxDiasProximos {
+		return nil, domain.ErrInvalidRange
+	}
+	return s.store.ListUpcomingReminders(ctx, quien, now, now.AddDate(0, 0, dias), MaxRecordatoriosProximos)
 }
 
 // DismissReminder descarta un recordatorio in-app del usuario.
-func (s *Service) DismissReminder(ctx context.Context, ownerSub string, id uuid.UUID) error {
-	return s.store.DismissReminder(ctx, ownerSub, id)
+func (s *Service) DismissReminder(ctx context.Context, quien store.Persona, id uuid.UUID) error {
+	return s.store.DismissReminder(ctx, quien, id)
 }
 
 // Los minutos que se puede posponer un recordatorio: de uno a un día. Más allá no es
@@ -697,12 +714,12 @@ const (
 
 // SnoozeReminder pospone un recordatorio in-app del usuario `minutes` minutos desde
 // ahora: vuelve a la campana (y al aviso del sistema) cuando vencen.
-func (s *Service) SnoozeReminder(ctx context.Context, ownerSub string, id uuid.UUID, minutes int) (time.Time, error) {
+func (s *Service) SnoozeReminder(ctx context.Context, quien store.Persona, id uuid.UUID, minutes int) (time.Time, error) {
 	if minutes < MinPosponer || minutes > MaxPosponer {
 		return time.Time{}, domain.ErrInvalidRange
 	}
 	until := time.Now().Add(time.Duration(minutes) * time.Minute).UTC().Truncate(time.Second)
-	if err := s.store.SnoozeReminder(ctx, ownerSub, id, until); err != nil {
+	if err := s.store.SnoozeReminder(ctx, quien, id, until); err != nil {
 		return time.Time{}, err
 	}
 	return until, nil

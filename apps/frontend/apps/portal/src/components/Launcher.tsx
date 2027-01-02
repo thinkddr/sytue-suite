@@ -1,5 +1,5 @@
 /**
- * Launcher — cara del portal Sytue One. Saludo personalizado, rejilla de
+ * Launcher — cara del portal Sytue One. Título de la portada, rejilla de
  * lanzadores hacia TODOS los productos de la suite (tarjetas grandes con icono y
  * color de marca), accesos rápidos cross-app y actividad reciente del Hub
  * (búsqueda federada). Lenguaje visual Sytue, claro/oscuro.
@@ -30,24 +30,17 @@ import { PrimerosPasos } from './PrimerosPasos.js';
 import type { PasoPendiente } from '../lib/primeros-pasos.js';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import {
-  Button,
-  Dropdown,
-  MenuItem,
   Card,
   CardIcon,
   type CardTone,
-  cardTone,
   SectionHeader,
   Icon,
   type SuiteApp,
-  type ThemeForma,
-  cx,
   Glifo,
   ToastProvider,
 } from '@sytue/ui';
 import { alLlegarAviso, appsRecordadas, EVENTO_LEIDOS, recordarApps } from '@sytue/shell';
 import { appUrl, orgActual, suiteApex } from '@sytue/config';
-import { Saludo } from './Saludo.js';
 
 /**
  * Glifos de los accesos rápidos que aún no existen en el set de cromo de
@@ -138,51 +131,13 @@ function todayLabel(locale: Locale): string {
 }
 
 /**
- * La forma en vigor, leída de donde se APLICA: `data-forma` en `<html>` (ausente es
- * «Marco»). El lanzador es una isla aparte de la `Shell`, así que el `ThemeProvider` de
- * esta no lo envuelve y `useTheme()` aquí no existe; el atributo sí, y cambia en el
- * momento en que alguien elige otra forma en el menú de la cuenta.
+ * Las altas que siguen saliendo cuando la organización sirve ese producto con otra
+ * aplicación: abren la elegida, sin la ruta de Sytue. Las demás ahí no abrirían nada.
  */
-function useForma(): ThemeForma {
-  const [forma, setForma] = useState<ThemeForma>('marco');
-  useEffect(() => {
-    const raiz = document.documentElement;
-    const leer = (): void => setForma(raiz.dataset.forma === 'carril' ? 'carril' : 'marco');
-    leer();
-    const vigia = new MutationObserver(leer);
-    vigia.observe(raiz, { attributes: true, attributeFilter: ['data-forma'] });
-    return () => vigia.disconnect();
-  }, []);
-  return forma;
-}
-
-/** Las píldoras de la portada en «Marco», en su orden: la primera es la principal. */
 const ACCIONES_DEL_DIA = ['quick.compose', 'quick.newDoc', 'quick.upload', 'quick.newEvent'];
-/** Lo que queda bajo «Más». */
-const ACCIONES_EN_MAS = [
-  'quick.newContact',
-  'quick.newNote',
-  'quick.newChannel',
-  'quick.download',
-  'quick.devices',
-  'quick.data',
-];
-/** La píldora secundaria: superficie blanca con borde, del radio de control. */
-const PILDORA = cx(
-  'rounded-control border-border bg-surface text-text hover:bg-bg-subtle hover:border-border-strong active:bg-border sytue-focus-ring inline-flex h-8 items-center gap-1.5 border px-3 text-sm font-semibold shadow-[var(--shadow-xs)] transition-colors pointer-coarse:min-h-[max(44px,2.75rem)]',
-  // En el teléfono, de dos en dos: a su ancho natural «Más» caía sola en una tercera línea.
-  'justify-center whitespace-nowrap max-sm:grow max-sm:basis-2/5',
-);
-
-type Momento = 'morning' | 'afternoon' | 'evening';
-/** De 5 a 12, mañana; de 12 a 20, tarde; lo demás, noche. */
-export const momentoDelDia = (hora: number): Momento =>
-  hora >= 5 && hora < 12 ? 'morning' : hora >= 12 && hora < 20 ? 'afternoon' : 'evening';
 
 interface LauncherProps {
   locale: Locale;
-  /** El nombre de pila, para el saludo de la forma «Marco». Sin él, el saludo solo. */
-  nombre?: string | undefined;
   puedeAdmin: boolean;
   /** Resuelto en SSR contra Drive, para cuentas individuales y owner/admin. */
   puedeAlmacenamientoExterno?: boolean | undefined;
@@ -227,29 +182,17 @@ function Portada({
   desplegadasIniciales,
   cuentaPersonal = false,
   org = null,
-  nombre,
   primerosPasos,
   clavePasos,
   sujeto,
 }: LauncherProps) {
   const t = useT(locale);
-  // El saludo depende de la hora LOCAL de quien mira, que el servidor no conoce: se
-  // decide al montar. Hasta entonces el título reserva su línea, sin texto que cambie.
-  const [momento, setMomento] = useState<Momento | null>(null);
-  useEffect(() => setMomento(momentoDelDia(new Date().getHours())), []);
-  // El nombre va entero, sin partirlo con guion (ver `Saludo`).
-  const saludo = momento ? (
-    <Saludo texto={t(`launcher.greeting.${momento}`)} nombre={nombre} />
-  ) : (
-    '\u00a0'
-  );
   // Qué productos levanta esta instalación (BFF → Hub). Si SSR ya los resolvió,
   // se usan directamente (cero desfase de hidratación). Si no, arranca con lo que
   // el Hub dijo la última vez (localStorage) o undefined (suite entera).
   const [desplegadas, setDesplegadas] = useState<string[] | undefined>(
     desplegadasIniciales ?? appsRecordadas,
   );
-  const forma = useForma();
   const [connected, setConnected] = useState<AppConectada[]>([]);
   // Quién sirve cada producto en esta organización. Vacío ⇒ todo lo sirve Sytue, que es
   // la degradación correcta si la pasarela no contesta.
@@ -308,14 +251,6 @@ function Portada({
       }),
     [productMap, t, org, apps],
   );
-  // En «Marco», las acciones del día: cuatro píldoras y un «Más». Buscar no está: ya lo
-  // tiene la barra de la suite a cualquier ancho.
-  const delDia = ACCIONES_DEL_DIA.flatMap((c) => quickActions.filter((qa) => qa.clave === c));
-  const enMas = ACCIONES_EN_MAS.flatMap((c) => quickActions.filter((qa) => qa.clave === c));
-  // Con las apps en dos filas o menos (tres columnas), «Reciente» baja a la columna de
-  // las apps y al lado queda solo «Hoy». Lo sabe el servidor: no se mueve al hidratar.
-  const pocas = visibles.length <= 6;
-
   useEffect(() => {
     const controller = new AbortController();
     fetch('/api/product-map', { credentials: 'include', signal: controller.signal })
@@ -407,71 +342,16 @@ function Portada({
   }, []);
 
   return (
-    <div class="marco:py-5 mx-auto w-full max-w-[var(--container-content,1280px)] px-6 py-8">
-      {/* Saludo (sobrio, sin hero recargado) */}
-      {/* Un solo marcado para las dos formas (variantes `marco:` y `carril:` de
-          theme.css). En «Carril», la portada de siempre. En «Marco», «Bienvenida y
-          tablero»: saludo, las acciones del día en píldoras, las apps en teselas
-          compactas a dos tercios del ancho y, al lado, «Hoy» y «Reciente». */}
-      <header class="marco:lg:mb-3 mb-8">
+    <div class="mx-auto w-full max-w-[var(--container-content,1280px)] px-6 py-8">
+      {/* Cabecera (sobria, sin hero recargado) */}
+      <header class="mb-8">
         <p class="sytue-overline text-text-subtle">{todayLabel(locale)}</p>
         {/* El texto más grande de la portada ORIENTA: dice dónde estás. Antes saludaba
             por hora del día («Buenas tardes, Ana»), que es cordial pero no informa de
             nada y ocupa el sitio de más peso visual de la página. El nombre ya está en
             el menú de cuenta. */}
-        <h1 class="sytue-h1 text-text mt-1.5">
-          <span class="carril:hidden">{saludo}</span>
-          <span class="marco:hidden">{t('launcher.heading')}</span>
-        </h1>
+        <h1 class="sytue-h1 text-text mt-1.5">{t('launcher.heading')}</h1>
         <Relojes locale={locale} dueno={dueno} />
-        {/* Las acciones del día: los accesos rápidos de siempre, en su orden, con la
-            primera como principal. En «Carril» siguen en su tarjeta, más abajo. */}
-        <nav
-          aria-label={t('launcher.quickActions')}
-          class="carril:hidden mt-4 flex flex-wrap gap-2"
-        >
-          {delDia.map((qa, i) =>
-            i === 0 ? (
-              <Button
-                key={qa.clave}
-                href={qa.href}
-                size="sm"
-                leadingIcon={qa.icon()}
-                class="max-sm:w-full"
-              >
-                {qa.label}
-              </Button>
-            ) : (
-              <a key={qa.clave} href={qa.href} class={PILDORA}>
-                <span class="text-text-muted shrink-0" aria-hidden="true">
-                  {qa.icon()}
-                </span>
-                {qa.label}
-              </a>
-            ),
-          )}
-          {enMas.length > 0 ? (
-            <Dropdown
-              label={t('launcher.more')}
-              align="start"
-              class="grow max-sm:basis-2/5 sm:grow-0"
-              trigger={(p) => (
-                <button type="button" {...p} class={PILDORA}>
-                  {t('launcher.more')}
-                  <Icon name="chevronDown" size={14} />
-                </button>
-              )}
-            >
-              {(cerrar) =>
-                enMas.map((qa) => (
-                  <MenuItem key={qa.clave} href={qa.href} icon={qa.icon()} onClick={cerrar}>
-                    {qa.label}
-                  </MenuItem>
-                ))
-              }
-            </Dropdown>
-          ) : null}
-        </nav>
       </header>
 
       {/* Lo que a esta persona le queda por dejar listo, encima de las apps. */}
@@ -507,154 +387,124 @@ function Portada({
         </Card>
       ) : null}
 
-      {/* En «Marco», dos columnas desde 1024 px: lo principal y el lado. */}
-      <div class="marco:lg:grid marco:lg:grid-cols-[minmax(0,1.9fr)_minmax(260px,1fr)] marco:lg:items-start marco:lg:gap-4">
-        {/* Las flechas recorren las DOS rejillas, la propia y la de conectadas, como una
+      {/* Las flechas recorren las DOS rejillas, la propia y la de conectadas, como una
         sola galería: `navegarProducto` busca sus teselas desde aquí. */}
-        <div
-          data-hub-galeria
-          class={cx('min-w-0', pocas && 'marco:lg:col-start-1 marco:lg:row-start-1')}
-        >
-          {/* Lanzadores de producto */}
-          <section aria-labelledby="apps-heading" class="marco:lg:last:mb-0 mb-8">
-            <div class="mb-4 flex items-center justify-between gap-3">
-              <h2 id="apps-heading" class="sytue-overline text-text-muted">
-                {t('launcher.apps')}
-              </h2>
-              {/* Siempre a la vista y con cuántas hay ocultas: es la vuelta atrás. */}
-              <button
-                type="button"
-                onClick={() => setPersonalizando(true)}
-                class="text-primary-text sytue-focus-ring -my-1 rounded-sm py-1 text-sm font-medium hover:underline pointer-coarse:-my-3.25 pointer-coarse:min-h-[max(44px,2.75rem)]"
-              >
-                {ocultas > 0
-                  ? t('launcher.customizeHidden', { count: ocultas })
-                  : t('launcher.customize')}
-              </button>
-            </div>
-            {visibles.length === 0 ? (
-              <p class="text-text-muted text-sm">{t('launcher.allHidden')}</p>
-            ) : (
-              <ul class="marco:grid-cols-[repeat(auto-fill,minmax(160px,1fr))] marco:gap-2.5 marco:lg:grid-cols-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-                {visibles.map((app) => (
-                  <li key={app.key}>
-                    <TeselaProducto
-                      app={app}
-                      locale={locale}
-                      sinLeer={sinLeer.porProducto[app.key] ?? 0}
-                      hayMas={sinLeer.hayMas}
-                      onKeyDown={navegarProducto}
-                    />
-                  </li>
-                ))}
-              </ul>
-            )}
-            {personalizando ? (
-              <PersonalizarApps
-                locale={locale}
-                apps={apps}
-                orden={orden}
-                onChange={(o) => {
-                  setOrden(o);
-                  guardarOrden(dueno, o);
-                }}
-                onClose={() => setPersonalizando(false)}
-              />
-            ) : null}
-          </section>
-
-          {/* Apps conectadas (integraciones): productos de terceros dados de alta por el
-          admin, bajo las apps propias. Solo se muestra si hay alguna. */}
-          {connected.length > 0 ? (
-            <section aria-labelledby="connected-heading" class="marco:lg:last:mb-0 mb-8">
-              <h2 id="connected-heading" class="sytue-overline text-text-muted mb-4">
-                {t('launcher.connected')}
-              </h2>
-              <ul class="marco:grid-cols-[repeat(auto-fill,minmax(160px,1fr))] marco:gap-2.5 marco:lg:grid-cols-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-                {connected.map((app) => (
-                  <li key={app.key}>
-                    <TeselaConectada app={app} locale={locale} onKeyDown={navegarProducto} />
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
-        </div>
-        <div
-          class={cx(
-            'marco:gap-2.5 marco:lg:grid-cols-1 grid items-start gap-6 lg:grid-cols-3',
-            // Con pocas apps el lado se deshace: «Hoy» ocupa la columna derecha entera
-            // y «Reciente» baja a la de las apps. Solo en dos columnas (≥1024 px).
-            pocas && 'marco:lg:contents',
+      <div data-hub-galeria class="min-w-0">
+        {/* Lanzadores de producto */}
+        <section aria-labelledby="apps-heading" class="mb-8">
+          <div class="mb-4 flex items-center justify-between gap-3">
+            <h2 id="apps-heading" class="sytue-overline text-text-muted">
+              {t('launcher.apps')}
+            </h2>
+            {/* Siempre a la vista y con cuántas hay ocultas: es la vuelta atrás. */}
+            <button
+              type="button"
+              onClick={() => setPersonalizando(true)}
+              class="text-primary-text sytue-focus-ring -my-1 rounded-sm py-1 text-sm font-medium hover:underline pointer-coarse:-my-3.25 pointer-coarse:min-h-[max(44px,2.75rem)]"
+            >
+              {ocultas > 0
+                ? t('launcher.customizeHidden', { count: ocultas })
+                : t('launcher.customize')}
+            </button>
+          </div>
+          {visibles.length === 0 ? (
+            <p class="text-text-muted text-sm">{t('launcher.allHidden')}</p>
+          ) : (
+            <ul class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+              {visibles.map((app) => (
+                <li key={app.key}>
+                  <TeselaProducto
+                    app={app}
+                    locale={locale}
+                    sinLeer={sinLeer.porProducto[app.key] ?? 0}
+                    hayMas={sinLeer.hayMas}
+                    onKeyDown={navegarProducto}
+                  />
+                </li>
+              ))}
+            </ul>
           )}
-        >
-          {/* Hoy y Accesos rápidos, APILADAS en la primera columna, y lo reciente en las
+          {personalizando ? (
+            <PersonalizarApps
+              locale={locale}
+              apps={apps}
+              orden={orden}
+              onChange={(o) => {
+                setOrden(o);
+                guardarOrden(dueno, o);
+              }}
+              onClose={() => setPersonalizando(false)}
+            />
+          ) : null}
+        </section>
+
+        {/* Apps conectadas (integraciones): productos de terceros dados de alta por el
+          admin, bajo las apps propias. Solo se muestra si hay alguna. */}
+        {connected.length > 0 ? (
+          <section aria-labelledby="connected-heading" class="mb-8">
+            <h2 id="connected-heading" class="sytue-overline text-text-muted mb-4">
+              {t('launcher.connected')}
+            </h2>
+            <ul class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+              {connected.map((app) => (
+                <li key={app.key}>
+                  <TeselaConectada app={app} locale={locale} onKeyDown={navegarProducto} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+      </div>
+      <div class="grid items-start gap-6 lg:grid-cols-3">
+        {/* Hoy y Accesos rápidos, APILADAS en la primera columna, y lo reciente en las
             otras dos. Iban en fila, una columna cada una, con lo reciente debajo a lo
             ancho: la tercera columna quedaba vacía —un hueco de 420×433 px a 1280×800,
             medido contra producción el 2026-09-21— y «Reciente en toda la suite»
             empezaba en y=1045, fuera de la primera pantalla. Así era antes de que
             llegara «Hoy» (Accesos 1 + Reciente 2), y al añadirla se partió la fila.
             El orden del DOM no cambia: Hoy, Accesos, Reciente. */}
-          <div
-            class={cx(
-              'flex min-w-0 flex-col gap-6',
-              pocas && 'marco:lg:col-start-2 marco:lg:row-span-2 marco:lg:row-start-1',
-            )}
-          >
-            <Hoy
-              locale={locale}
-              org={orgTeselas}
-              sustitutas={productMap}
-              hrefCalendario={hrefDeApp('calendar')}
-              hrefCorreo={hrefDeApp('mail')}
-            />
+        <div class="flex min-w-0 flex-col gap-6">
+          <Hoy
+            locale={locale}
+            org={orgTeselas}
+            sustitutas={productMap}
+            hrefCalendario={hrefDeApp('calendar')}
+            hrefCorreo={hrefDeApp('mail')}
+          />
 
-            {/* Accesos rápidos */}
-            <section aria-label={t('launcher.quickActions')} class="marco:hidden min-w-0">
-              <Card class="overflow-hidden">
-                <SectionHeader title={t('launcher.quickActions')} />
-                {/* `sytue-tiles` y `cardTone`: filas con el color en el icono en la forma
-                  «Carril»; en «Marco», teselas de color pleno (tokens/appearance.css). */}
-                {/* Un `div` y no `CardBody`, por lo mismo que «Hoy»: aquí el relleno
+          {/* Accesos rápidos */}
+          <section aria-label={t('launcher.quickActions')} class="min-w-0">
+            <Card class="overflow-hidden">
+              <SectionHeader title={t('launcher.quickActions')} />
+              {/* Un `div` y no `CardBody`, por lo mismo que «Hoy»: aquí el relleno
                     es `p-2`, y con el `px-4 py-4` de `CardBody` no llegaba a aplicarse. */}
-                <div class="sytue-tiles flex flex-col gap-1 p-2">
-                  {quickActions.map((qa, i) => (
-                    <a
-                      // Por rótulo y no por destino: si la organización sirve dos productos
-                      // con la MISMA aplicación de terceros, dos accesos comparten href.
-                      key={qa.label}
-                      href={qa.href}
-                      class={cx(
-                        'text-text hover:bg-bg-subtle focus-visible:bg-bg-subtle active:bg-surface-sunken flex items-center gap-3 rounded-md px-3 py-2 text-base font-medium transition-colors',
-                        cardTone(TONOS_ACCESO[i % TONOS_ACCESO.length]!).class,
-                      )}
-                      style={cardTone(TONOS_ACCESO[i % TONOS_ACCESO.length]!).style}
-                    >
-                      {/* Icono sobre relleno sólido, un color de grupo por acceso: es lo
+              <div class="flex flex-col gap-1 p-2">
+                {quickActions.map((qa, i) => (
+                  <a
+                    // Por rótulo y no por destino: si la organización sirve dos productos
+                    // con la MISMA aplicación de terceros, dos accesos comparten href.
+                    key={qa.label}
+                    href={qa.href}
+                    class="text-text hover:bg-bg-subtle focus-visible:bg-bg-subtle active:bg-surface-sunken flex items-center gap-3 rounded-md px-3 py-2 text-base font-medium transition-colors"
+                  >
+                    {/* Icono sobre relleno sólido, un color de grupo por acceso: es lo
                         que los distingue de un vistazo, sin teñir la fila. */}
-                      <CardIcon tone={TONOS_ACCESO[i % TONOS_ACCESO.length]!}>{qa.icon()}</CardIcon>
-                      <span class="min-w-0 truncate">{qa.label}</span>
-                    </a>
-                  ))}
-                </div>
-              </Card>
-            </section>
-          </div>
-
-          {/* Actividad reciente (Hub) */}
-          <section
-            aria-label={t('launcher.recentAll')}
-            class={cx(
-              'marco:lg:col-span-1 min-w-0 lg:col-span-2',
-              pocas && 'marco:lg:col-start-1 marco:lg:row-start-2',
-            )}
-          >
-            <Reciente locale={locale} forma={forma} dueno={dueno} hrefDrive={hrefDeApp('drive')} />
-            <div class="marco:mt-2.5 mt-6">
-              <Almacenamiento locale={locale} href={hrefDeApp('drive')} />
-            </div>
+                    <CardIcon tone={TONOS_ACCESO[i % TONOS_ACCESO.length]!}>{qa.icon()}</CardIcon>
+                    <span class="min-w-0 truncate">{qa.label}</span>
+                  </a>
+                ))}
+              </div>
+            </Card>
           </section>
         </div>
+
+        {/* Actividad reciente (Hub) */}
+        <section aria-label={t('launcher.recentAll')} class="min-w-0 lg:col-span-2">
+          <Reciente locale={locale} dueno={dueno} hrefDrive={hrefDeApp('drive')} />
+          <div class="mt-6">
+            <Almacenamiento locale={locale} href={hrefDeApp('drive')} />
+          </div>
+        </section>
       </div>
     </div>
   );

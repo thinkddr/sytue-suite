@@ -167,3 +167,80 @@ func TestEditorDeliveryRequiresOriginalSessionLeaseBeforeIntent(t *testing.T) {
 		t.Fatal("revoked session wrote an intent", pending, err)
 	}
 }
+
+// A refused request must be forgettable, or it is replayed before every later save; an
+// accepted one must not, and neither may lose the text.
+func TestDropEditorDeliveryForgetsOnlyRefusedRequestsAndKeepsTheSource(t *testing.T) {
+	w := localWorkFixture(t)
+	id := "edicion:refused"
+	draft := editorDraftFixture("r1", "text")
+	if err := w.journal.Write(w.Owner(), EspacioBorradores, id, draft); err != nil {
+		t.Fatal(err)
+	}
+	delivery, err := w.BeginEditorDelivery(t.Context(), id, draft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.DropEditorDelivery(t.Context(), delivery); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := w.EditorDeliveries(t.Context(), id); err != nil || len(list) != 0 {
+		t.Fatal("the refused request stayed", len(list), err)
+	}
+	if kept, found, err := w.DurableEditor(t.Context(), id); err != nil || !found || kept.Revision != "r1" {
+		t.Fatal("the text was lost with the request", found, err)
+	}
+	if err := w.DropEditorDelivery(t.Context(), delivery); err != nil {
+		t.Fatal("dropping twice is not idempotent", err)
+	}
+	if delivery, err = w.BeginEditorDelivery(t.Context(), id, draft); err != nil {
+		t.Fatal(err)
+	}
+	accepted := api.Note{ID: draft.NoteID, NotebookID: draft.NotebookID, UpdatedAt: draft.ExpectedUpdatedAt.Add(time.Second)}
+	if err := w.MarkEditorDelivery(t.Context(), delivery, accepted); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.DropEditorDelivery(t.Context(), delivery); !errors.Is(err, ErrEditorDraft) {
+		t.Fatal("an accepted request was dropped", err)
+	}
+}
+
+// Discarding reaches the RAM queue, the durable drafts and the pending requests of that
+// note, and nothing of any other.
+func TestDiscardEditorRemovesEverySourceOfOneNote(t *testing.T) {
+	w := localWorkFixture(t)
+	old := editorDraftFixture("r1", "old")
+	other := editorDraftFixture("r1", "another note")
+	other.NoteID = "n2"
+	for id, draft := range map[string]EditorDraft{"edicion:old": old, "edicion:other": other} {
+		if err := w.journal.Write(w.Owner(), EspacioBorradores, id, draft); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := w.BeginEditorDelivery(t.Context(), "edicion:old", old); err != nil {
+		t.Fatal(err)
+	}
+	receipt, err := w.QueueEditor(t.Context(), "edicion:new", editorDraftFixture("r2", "new"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.DiscardEditor(t.Context(), old.NoteID, old.NotebookID); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-receipt.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("whoever waited for the discarded text waits forever")
+	}
+	if _, _, _, found := w.PendingEditor(old.NoteID, old.NotebookID); found {
+		t.Fatal("the discarded text is still queued")
+	}
+	// Its writer may have been running: it must not bring the text back.
+	if err := w.Drain(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := w.journal.List(w.Owner(), EspacioBorradores)
+	if err != nil || len(rows) != 1 || rows[0].ID != "edicion:other" {
+		t.Fatal("after discarding one note", len(rows), err)
+	}
+}

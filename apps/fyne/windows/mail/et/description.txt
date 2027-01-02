@@ -1,0 +1,23 @@
+Privaatne Euroopa e-post üle JMAP-i — ilma jälgijate ja reklaamideta.
+
+• Kiire postkast lõimede, siltide, filtrite, edasilükkamise ja salvestatud otsingutega.
+• Ühendage välised kontod (Gmail, Outlook, Yahoo, iCloud, IMAP ja POP3).
+• Valikuline postkvantkrüptitud hoidla, Drive’i manused ja Calendari lingid.
+• Krüpteeritud edastamisel (TLS 1.3). Sytue taristu asub ELis. Väliste teenuste asukoht sõltub nende pakkujast.
+• Vestluslõimed lugemise, vastamise, manusena edasisaatmise, lõimesisese otsingu ja täislõime printimisega.
+• Kaustad, värvilised sildid, VIP-saatjad, salvestatud ja hiljutised otsingud ning operaatorid (from:, has:attachment, is:unread…).
+• Automaatsed reeglid saabumisel või olemasolevate kirjade peal, edasilükkamine, lõimede vaigistamine, vestluste kinnitamine ja järelmeeldetuletused.
+• Ajastatud saatmine (sh kohe saatmine), „Saatmise tagasivõtmine“, saatmine koos arhiveerimisega ja võrguühenduseta koostamise järjekord.
+• Mitu allkirja, salvestatud vastusemallid, saatja aliased ja automaatne puhkusevastus.
+• Jagatud ja delegeeritud postkastid lugemis- ja saatmisõigustega.
+• Rikasteksti koostaja Drive’i manustega faile dubleerimata, fotode vähendamise, lohistamise ja väliste saajate hoiatustega.
+• Kaugmaterjal vaikimisi blokeeritud, jälgijate loendur, petlike linkide hoiatused ja ühe klõpsuga postiloendist lahkumine.
+• Saatja autentimine (SPF, DKIM, DMARC) ja allkirjastatud kirjad (PGP ja S/MIME) kontrollitud ja märgistatud; toorpäised ja algne .eml-vaade.
+• Valikuline postkast postkvantkrüptitud hoidlas koos kõigi otsinguoperaatorite, reeglite ja Drive’i integratsiooniga.
+• Välised kontod Maili sees: ühendage Gmail, Outlook, Yahoo, iCloud, IMAP ja POP3 oma Sytue postkasti kõrvale.
+• Juurdepääs ka Thunderbirdist, Outlookist, Apple Mailist või telefonist rakenduseparoolidega.
+• Manuste kohapealne eelvaade, kõigi manuste allalaadimine ZIP-ina ja kinnituskoodide ühe klõpsuga kopeerimine.
+• Saajate kiibid ühe klõpsu kaugusel Contactsist, automaatne pimekoopia paljude saajate korral ja hoiatus, kui mainite „manus“ ilma manustamata.
+• Postkasti korrastamine: ühe saatja kõigi kirjade eemaldamine, enim ruumi võtvate kirjade vaade ning hulgi teisaldamine või allalaadimine.
+
+Krüpteeritud edastamisel (TLS 1.3). Sytue taristu asub ELis. Väliste teenuste asukoht sõltub nende pakkujast.

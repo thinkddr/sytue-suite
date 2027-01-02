@@ -37,6 +37,7 @@ func findChannel(t *testing.T, list []domain.Channel, id uuid.UUID) domain.Chann
 // silenciado (punteros nil = sin cambio) y que ListChannels los refleja vía el
 // LEFT JOIN a la propia membresía.
 func TestChannelPrefsPersistAndList(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -88,6 +89,7 @@ func TestChannelPrefsPersistAndList(t *testing.T) {
 // TestListJoinableChannels verifica que explorar excluye los canales de los que ya
 // eres miembro, omite privados y filtra por nombre (ILIKE).
 func TestListJoinableChannels(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -144,6 +146,7 @@ func TestListJoinableChannels(t *testing.T) {
 // orden de los subs) devuelve el MISMO canal kind='direct', y que el nombre a
 // mostrar en ListChannels se resuelve al del OTRO participante (per-visor).
 func TestOpenDirectIdempotent(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")

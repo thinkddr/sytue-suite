@@ -27,6 +27,7 @@ import (
 	"git.sytue.eu/sytue/one/services/pages/internal/catalogo"
 	"git.sytue.eu/sytue/one/services/pages/internal/config"
 	"git.sytue.eu/sytue/one/services/pages/internal/mapa"
+	"git.sytue.eu/sytue/one/services/pages/internal/publicar"
 	"git.sytue.eu/sytue/one/services/pages/internal/textos"
 )
 
@@ -291,6 +292,17 @@ func (s *ServidorSitios) despacharContenido(w http.ResponseWriter, r *http.Reque
 // Los recursos live y preview comparten almacenamiento y las mismas cabeceras
 // de descarga segura. El llamador decide acceso y política de caché.
 func (s *ServidorSitios) servirRecurso(w http.ResponseWriter, r *http.Request, siteID, nombre string) {
+	if strings.HasPrefix(nombre, "islas-") && strings.HasSuffix(nombre, ".js") {
+		hash16 := strings.TrimSuffix(strings.TrimPrefix(nombre, "islas-"), ".js")
+		if contenido, ok := publicar.BuscarIsla(hash16); ok {
+			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+			w.WriteHeader(http.StatusOK)
+			if r.Method != http.MethodHead {
+				_, _ = w.Write(contenido)
+			}
+			return
+		}
+	}
 	if strings.HasSuffix(nombre, ".pdf") {
 		w.Header().Set("Content-Disposition", "attachment")
 		w.Header().Set("Content-Security-Policy", "sandbox")

@@ -99,7 +99,7 @@ func (p *programa) bundleDe(app string) string {
 
 // lasDeLaTienda son las apps que Apple ve: las de cmd/ menos las que van dentro
 // de otra como secciones (`conjunto_apple` de su FyneApp.toml: Sytue One lleva
-// Docus, Drive…; Mail, Contacts). Las de dentro siguen en ficha.json y en
+// Docus, Cast…; Mail, Contacts). Las de dentro siguen en ficha.json y en
 // appstore/ por si se nombran, pero ya no se publican por su cuenta.
 func (p *programa) lasDeLaTienda() []string {
 	entradas, err := os.ReadDir(p.cmd)
@@ -365,6 +365,12 @@ func (p *programa) validarComun(ficha map[string]any) {
 	}
 	if _, hay := ficha["ITSAppUsesNonExemptEncryption"]; (hay && ficha["ITSAppUsesNonExemptEncryption"] != nil) || strings.Contains(pyjson.Debe(ficha, false), "usesNonExemptEncryption") {
 		p.error("ficha.json: el cifrado no se declara desde aquí (apps/fyne/appstore/README.md, «Cifrado»)")
+	}
+	edades := appstore.Map(ficha["edades"])
+	for _, campo := range []string{"sharedLocation", "datingAndRelationships"} {
+		if _, esBool := edades[campo].(bool); !esBool {
+			p.error("ficha.json: edades.%s debe declararse como booleano (requisito App Store Connect)", campo)
+		}
 	}
 }
 

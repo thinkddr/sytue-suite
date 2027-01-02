@@ -61,6 +61,7 @@ func sourcePlanFixture(t *testing.T) (SourcePlan, *model.Snapshot, *pinAuthority
 }
 
 func TestSourcePlanPreservesExactBackendAndOriginalCountsAndPins(t *testing.T) {
+	t.Parallel()
 	plan, snapshot, authority := sourcePlanFixture(t)
 	rows, blobs, err := plan.Counts.Totals()
 	if err != nil || rows != 3 || blobs != 1 || authority.captures != 1 {
@@ -98,6 +99,7 @@ func TestSourcePlanPreservesExactBackendAndOriginalCountsAndPins(t *testing.T) {
 }
 
 func TestSourcePlanRejectsCountsScopePinAndBackendSubstitution(t *testing.T) {
+	t.Parallel()
 	for _, change := range []string{"backend count", "blob count", "original count", "overflow", "scope", "pin", "digest", "asset", "duplicate"} {
 		t.Run(change, func(t *testing.T) {
 			plan, _, authority := sourcePlanFixture(t)
@@ -147,6 +149,7 @@ func TestSourcePlanRejectsCountsScopePinAndBackendSubstitution(t *testing.T) {
 }
 
 func TestSourcePlanRejectsSharedSnapshotBeforePinCapture(t *testing.T) {
+	t.Parallel()
 	plan, snapshot, authority := sourcePlanFixture(t)
 	rows := snapshot.Rows()
 	var asset map[string]json.RawMessage

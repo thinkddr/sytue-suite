@@ -33,6 +33,7 @@ func resultadosPorID(t *testing.T, body map[string]any) map[string]map[string]an
 }
 
 func TestAdminBulk_SuspenderRespetaLosGuardas(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, admin := l.seedOrgAdmin(t, "acme")
 	adminTok := l.token(t, admin.ID, org.Slug, []string{"admin"})
@@ -94,6 +95,7 @@ func TestAdminBulk_SuspenderRespetaLosGuardas(t *testing.T) {
 }
 
 func TestAdminBulk_ElRolNoDejaLaOrgSinAdministradores(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, admin := l.seedOrgAdmin(t, "acme")
 	// Quien pide es owner: puede tocar a otros owners y asignar owner.
@@ -142,6 +144,7 @@ func TestAdminBulk_ElRolNoDejaLaOrgSinAdministradores(t *testing.T) {
 }
 
 func TestAdminBulk_LimitesDeLaPeticion(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, admin := l.seedOrgAdmin(t, "acme")
 	adminTok := l.token(t, admin.ID, org.Slug, []string{"admin"})

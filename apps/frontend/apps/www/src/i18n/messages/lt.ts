@@ -6,11 +6,15 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const lt: AppCatalog<typeof en> = {
+  // --- Cromo del sitio ---------------------------------------------------
   'skip.content': 'Pereiti prie turinio',
+  'nav.office': 'Biuras',
+  'nav.breadcrumb': 'Naršymo kelias',
   'nav.products': 'Produktai',
   'nav.sovereignty': 'Suverenumas',
   'nav.standards': 'Atvirieji standartai',
   'nav.pricing': 'Kainos',
+  'footer.office': 'Europos biuro paketas',
   'footer.pricing': 'Kainos',
   'home.pricing.title': 'Trys planai, visas rinkinys',
   'home.pricing.body':
@@ -53,6 +57,8 @@ export const lt: AppCatalog<typeof en> = {
   'cta.start': 'Pradėti nemokamai',
   'cta.signIn': 'Prisijungti',
   'cta.seeSuite': 'Peržiūrėti rinkinį',
+
+  // --- Portada -----------------------------------------------------------
   'meta.home.title': 'Sytue One — suverenus Europos produktyvumo rinkinys',
   'meta.home.description':
     'Sytue One: suverenus Europos produktyvumo rinkinys. Tapatybė, paštas, failai, dokumentai, kalendorius ir pokalbiai, 100 % ES ir sukurta remiantis atviraisiais standartais.',
@@ -95,7 +101,7 @@ export const lt: AppCatalog<typeof en> = {
     'Visa infrastruktūra ES: „Scaleway“ (fr-par / nl-ams) ir nuosava zona Madride. Asmens duomenims – jokių JAV paslaugų teikėjų.',
   'home.sovereignty.gdpr.title': 'BDAR atitiktis',
   'home.sovereignty.gdpr.body':
-    'Duomenų tvarkymo sutartis, tvarkymo veiklos įrašai, duomenų subjektų prašymų procedūra ir saugojimo terminai. Šifruojama perduodant (TLS 1.3) ir saugant.',
+    'DPA, duomenų tvarkymo veiklos įrašai, duomenų subjektų prašymų tvarka ir saugojimo terminai. Šifravimas perduodant (TLS 1.3), saugant ir pasirenkamas ištisinis pokvantinis seifas.',
   'home.sovereignty.lockin.title': 'Jokio susaistymo',
   'home.sovereignty.lockin.body':
     'Sukurta remiantis atviraisiais standartais: OIDC, JMAP, CalDAV, CardDAV ir WebDAV. Jūsų duomenys lieka perkeliami.',
@@ -108,23 +114,23 @@ export const lt: AppCatalog<typeof en> = {
     'Pradėkite su savo organizacija jau šiandien. Pagalba perkeliant iš Google Workspace arba Microsoft 365.',
   'home.cta.primary': 'Sukurti organizaciją',
   'home.cta.secondary': 'Susisiekti su pardavimų skyriumi',
+
+  // --- Rejilla de productos ----------------------------------------------
   'grid.discover': 'Sužinoti daugiau',
   'product.mail.blurb': 'Privatus europietiškas paštas per JMAP — be sekiklių ir be reklamų.',
   'product.drive.blurb': 'Failai ir bendradarbiavimas su jūsų prekių ženklu.',
-  'product.docs.blurb':
-    'Dokumentai, skaičiuoklės ir skaidrės su bendru redagavimu realiuoju laiku.',
+  'product.docs.blurb': 'Bendri dokumentai su stiliais, piešiniais, nuorodomis ir PDF eksportu.',
   'product.calendar.blurb': 'CalDAV kalendorius, susietas su visu rinkiniu.',
   'product.contacts.blurb': 'CardDAV kontaktai, bendrinami visoje organizacijoje.',
   'product.notes.blurb':
-    'Užrašų knygelės, talpinančios bet ką: tekstą, failus, įvykius, ištisus dokumentus.',
-  'product.photos.blurb':
-    'Nuotraukų galerija ir redaktorius: originalai Drive, pakeitimai – kaip receptas.',
-  'product.rooms.blurb': 'Kanalai, žinutės ir komandos vaizdo skambučiai vienoje vietoje.',
+    'Užrašų knygelės, dienoraštis, užduotys ir piešimas rašikliu — šifruota ir paruošta be ryšio.',
+  'product.photos.blurb': 'Galerija ir nedestrukcinė vaizdų rengyklė su sluoksniais ir vektoriais.',
+  'product.rooms.blurb': 'Šifruoti kanalai, žinutės ir komandos vaizdo skambučiai vienoje vietoje.',
   'product.cast.blurb':
     'Vaizdo įrašai pagal užklausą ir tiesioginės transliacijos: įkelkite, transliuokite ir dalykitės, ES.',
   'product.pages.blurb':
     'Svetainės ir internetinės parduotuvės jūsų verslui, sukurtos pagal jūsų poreikius ir paskelbtos ES.',
-  'product.bases.blurb': 'Bendros reliacinės lentelės klientams, užsakymams ar atsargoms, ES.',
+  'product.bases.blurb': 'Interaktyvios ataskaitos, išoriniai duomenys ir bendros lentelės, ES.',
   'product.cloud.blurb': 'Diegimo ir valdomų duomenų platforma ES.',
   'product.id.blurb': 'Viena tapatybė (SSO + MFA) su Sytue ID.',
   'product.one.blurb':
@@ -137,6 +143,8 @@ export const lt: AppCatalog<typeof en> = {
   'product.console.blurb': 'Organizacijos administravimas: žmonės, prieiga, atitiktis ir auditas.',
   'product.erp.blurb':
     'Dvidešimt keturi moduliai ir dvejybinė apskaita, kurios duomenų bazė neleidžia išbalansuoti.',
+
+  // --- Fichas de producto -------------------------------------------------
   'productPage.back': 'Visas rinkinys',
   'productPage.features': 'Viskas, ką daro {name}',
   'productPage.featuresPlanned': 'Ką darys {name}',
@@ -151,51 +159,63 @@ export const lt: AppCatalog<typeof en> = {
     'Įtraukta į Sytue One: viena tapatybė (Sytue ID) ir viena registracija suteikia prieigą prie visų produktų. Duomenys 100 % ES („Scaleway“) ir perkeliami naudojant atviruosius standartus.',
   'product.mail.tagline': 'Privatus europietiškas paštas be sekiklių ir be reklamų.',
   'product.mail.standard': 'JMAP (atvirasis standartas)',
-  'product.mail.p1': 'Greita pašto dėžutė su gijomis, žymomis, filtrais ir paieška.',
-  'product.mail.p2': 'Failų pridėjimas tiesiai iš Sytue Drive.',
-  'product.mail.p3': 'Laiško pavertimas Calendar įvykiu.',
+  'product.mail.p1':
+    'Greita pašto dėžutė su gijomis, žymomis, filtrais, atidėjimu ir išsaugotomis paieškomis.',
+  'product.mail.p2': 'Prijunkite išorines paskyras (Gmail, Outlook, Yahoo, iCloud, IMAP ir POP3).',
+  'product.mail.p3':
+    'Pasirenkamas pokvantinis šifruotas seifas, priedai iš Drive ir nuorodos į Calendar.',
   'product.mail.p4':
     'Šifruojama perduodant (TLS 1.3). „Sytue“ infrastruktūra yra ES. Išorinių paslaugų vieta priklauso nuo jų teikėjo.',
   'product.drive.tagline': 'Jūsų failai ir bendradarbiavimas su jūsų organizacijos prekių ženklu.',
   'product.drive.standard': 'WebDAV (atvirasis standartas)',
   'product.drive.p1':
     'Įkėlimas, tvarkymas ir bendrinimas kontroliuojamomis nuorodomis (teisės ir galiojimo pabaiga).',
-  'product.drive.p2': 'Dokumentų ir vaizdų peržiūra tiesiai puslapyje.',
-  'product.drive.p3': 'Pridėjimas programoje Mail, nesukuriant failo kopijos.',
-  'product.drive.p4': 'S3 pagrindu veikianti saugykla Europos regionuose.',
+  'product.drive.p2': 'Kliento pusės pokvantinis šifruotas seifas, atrakinamas su Sytue ID.',
+  'product.drive.p3':
+    'Prijunkite išorinę saugyklą: Google Drive, OneDrive, S3, WebDAV arba savo NAS.',
+  'product.drive.p4':
+    'S3 saugykla Europos regionuose, su įmontuotomis peržiūromis ir PDF įrankiais.',
   'product.docs.tagline':
-    'Dokumentai, skaičiuoklės ir skaidrės su bendru redagavimu realiuoju laiku.',
-  'product.docs.standard': 'Bendras redagavimas realiuoju laiku',
+    'Dokumentai su bendru redagavimu realiuoju laiku, pilnu maketavimu ir atviraisiais formatais.',
+  'product.docs.standard': 'ODF/OOXML formatai ir bendras redagavimas realiuoju laiku',
   'product.docs.p1':
-    'Rašykite kartu, matant tiesioginį buvimą ir akimirksniu atsirandančius pakeitimus.',
-  'product.docs.p2': 'Skaičiuoklės su formulėmis ir sąlyginiu formatavimu.',
-  'product.docs.p3': 'Pristatymai su jūsų prekių ženklu.',
-  'product.docs.p4': 'Viskas išsaugoma jūsų europietiškame Drive.',
+    'Rašykite kartu, matant buvimą realiuoju laiku, komentarų gijas ir pakeitimų sekimą.',
+  'product.docs.p2': 'Savi stiliai, puslapių skyriai, lygtys, piešiniai ir nuorodos.',
+  'product.docs.p3':
+    'Organizacijos šablonai, prekių ženklo temos ir prieinamas PDF/UA-1 eksportas.',
+  'product.docs.p4':
+    'Atidarykite Word ir OpenDocument failus; viskas saugoma jūsų europietiškame Drive.',
   'product.calendar.tagline': 'Jūsų kalendorius, susietas su visu rinkiniu.',
   'product.calendar.standard': 'CalDAV (atvirasis standartas)',
-  'product.calendar.p1': 'Dienos, savaitės ir mėnesio rodiniai.',
-  'product.calendar.p2': 'Pasikartojantys įvykiai ir priminimai.',
-  'product.calendar.p3': 'Įvykių kūrimas tiesiai iš laiško programoje Mail.',
+  'product.calendar.p1':
+    'Dienos, kelių dienų, savaitės, mėnesio ir darbotvarkės rodiniai su antra laiko juosta.',
+  'product.calendar.p2':
+    'Pasikartojantys įvykiai, persidengimo įspėjimai, bendras užimtumas ir sistemos priminimai.',
+  'product.calendar.p3': 'Kurkite įvykius tiesiai iš laiško programoje Mail arba iš užrašo.',
   'product.calendar.p4': 'Veikia su bet kuria CalDAV kliento programa.',
   'product.contacts.tagline': 'Jūsų organizacijos kontaktai, bendrinami ir perkeliami.',
   'product.contacts.standard': 'CardDAV (atvirasis standartas)',
-  'product.contacts.p1': 'Bendra adresų knyga visai organizacijai.',
-  'product.contacts.p2': 'Importavimas ir eksportavimas vCard formatu.',
-  'product.contacts.p3': 'Dublikatų suliejimas neprarandant duomenų.',
+  'product.contacts.p1':
+    'Bendra adresų knyga visoje jūsų organizacijoje su naujausiomis sąveikomis.',
+  'product.contacts.p2': 'Importavimas ir eksportavimas vCard ir CSV formatais.',
+  'product.contacts.p3':
+    'Dublikatų suliejimas neprarandant duomenų ir neišsamių kortelių aptikimas.',
   'product.contacts.p4': 'Veikia su bet kuria CardDAV kliento programa.',
   'product.notes.tagline': 'Viskas, ką norite išsaugoti, vienoje vietoje ir jūsų rankose.',
   'product.notes.standard': 'Nuosavas modelis ant atvirųjų standartų (nuosava REST API)',
-  'product.notes.p1': 'Įdėtinės užrašų knygelės laisvoje drobėje, stulpeliuose arba sąraše.',
+  'product.notes.p1':
+    'Įdėtinės užrašų knygelės, dienoraštis, bendras užduočių vaizdas ir laisvas, stulpelių arba sąrašo rodinys.',
   'product.notes.p2':
-    'Bet kokie užrašai: tekstas, užduotys, nuorodos, failai, Calendar įvykiai, Docs dokumentai.',
-  'product.notes.p3': 'Ištisinis šifravimas: slaptafrazė niekada nepalieka jūsų naršyklės.',
-  'product.notes.p4': 'Jūs sprendžiate, kas patenka į paiešką — ir kas niekada.',
+    'Blokų rengyklė, piešimas rašikliu ir nuorodos į Drive, Docus, Calendar, Rooms bei kitus užrašus.',
+  'product.notes.p3': 'Ištisinis šifravimas: jūsų raktas niekada nepalieka jūsų įrenginio.',
+  'product.notes.p4': 'Užrašymas be ryšio ir visiška kontrolė, kas patenka į rinkinio paiešką.',
   'product.rooms.tagline': 'Kanalai, žinutės ir komandos vaizdo skambučiai vienoje vietoje.',
-  'product.rooms.standard': 'Žinutės ir skambučiai realiuoju laiku',
-  'product.rooms.p1': 'Kanalai pagal komandą ar projektą.',
-  'product.rooms.p2': 'Vaizdo skambutis, įtaisytas kiekviename kanale.',
-  'product.rooms.p3': 'Paminėjimai ir pranešimai, suvienodinti visame rinkinyje.',
-  'product.rooms.p4': 'Istorija, kurioje galima ieškoti iš bet kurios Sytue One vietos.',
+  'product.rooms.standard': 'Ištisinio šifravimo žinutės (Matrix) ir WebRTC skambučiai (LiveKit)',
+  'product.rooms.p1':
+    'Ištisiniu šifravimu apsaugoti kanalai, tiesioginės žinutės ir pokalbiai tarp organizacijų.',
+  'product.rooms.p2': 'Vaizdo skambučiai ir balso žinutės, integruoti kiekviename kanale.',
+  'product.rooms.p3': 'Paminėjimai, priminimai, išsaugoti atsakymai ir bendri rinkinio pranešimai.',
+  'product.rooms.p4': 'Ieškoma istorija, skaitymas be ryšio ir Drive integracija visame Sytue One.',
   'product.cloud.p4': 'Nuosavi domenai su automatiniu TLS.',
   'product.cloud.p3': 'Valdoma S3 saugykla ir funkcijos.',
   'product.cloud.p2': 'Postgres duomenų bazė su automatine REST API.',
@@ -204,278 +224,449 @@ export const lt: AppCatalog<typeof en> = {
   'product.cloud.tagline': 'Jūsų kodas įdiegtas, o duomenys valdomi Europos Sąjungoje.',
   'product.id.tagline': 'Viena tapatybė visam rinkiniui. SSO + MFA.',
   'product.id.standard': 'OpenID Connect / OAuth 2.0 (atvirasis standartas)',
-  'product.id.p1': 'Vienkartinis prisijungimas prie visų produktų.',
-  'product.id.p2': 'MFA ir prieigos raktai (WebAuthn).',
-  'product.id.p3': 'Automatinis naudotojų teikimas (SCIM) iš jūsų katalogo.',
-  'product.id.p4': 'Profilis ir sauga vienoje vietoje.',
+  'product.id.p1': 'Vienkartinis prisijungimas prie visų produktų — atrakina ir šifruotą seifą.',
+  'product.id.p2': 'Prieigos raktai (WebAuthn), TOTP MFA ir patvirtintas prisijungimas mobiliuoju.',
+  'product.id.p3': 'Automatinis naudotojų teikimas (SCIM) ir SAML federacija iš jūsų katalogo.',
+  'product.id.p4':
+    'Profilis, seansai, savitarnos duomenų eksportas ir paskyros valdymas vienoje vietoje.',
   'product.one.tagline': 'Visas Sytue One vieno spustelėjimo atstumu, pro tas pačias duris.',
   'product.one.standard': 'Vienas prisijungimas (Sytue ID) visam rinkiniui',
   'product.one.p1':
-    'Paleidiklis su visomis jūsų programomis ir tomis, kurias prijungia jūsų organizacija.',
-  'product.one.p2': 'Paieška visame rinkinyje (⌘K) iš bet kurio ekrano.',
+    'Tinkinamas paleidiklis su jūsų programomis, neskaitytų skaitikliais ir prijungtais įrankiais.',
+  'product.one.p2': 'Paieška visame rinkinyje ir komandų paletė (⌘K) su filtrais ir skaičiuotuvu.',
   'product.one.p3':
-    'Šiandienos darbotvarkė ir neskaityti laiškai pradžios puslapyje, šalia naujausios rinkinio veiklos ir jūsų pranešimų.',
-  'product.one.p4': 'Prijunkite įrenginius ir atsisiųskite vietines programas.',
+    'Šiandienos susitikimai su prisijungimo nuorodomis, neskaitytas paštas, pasaulio laikrodžiai, kvota ir naujausi darbai.',
+  'product.one.p4':
+    'Vietinės kompiuterio ir mobiliosios programos, veikiančios ir be ryšio bei paskyros.',
   'product.sheets.tagline': 'Prasmingi skaičiai lentelėje, kuri dirba kartu su jumis.',
   'product.sheets.standard': 'ODF/OOXML formatai ir bendras redagavimas realiuoju laiku',
-  'product.sheets.p1': 'Formulės, sąlyginis formatavimas ir duomenų tikrinimas.',
-  'product.sheets.p2': 'Įkelkite išorinius duomenis ir teikite užklausas neišeinant iš lentelės.',
-  'product.sheets.p3': 'Diagramos, mini diagramos, filtravimo juostos ir duomenų lentelės.',
-  'product.sheets.p4': 'Eksportavimas į ODS ir XLSX; Excel failų atidarymas.',
+  'product.sheets.p1':
+    'Daugiau nei 850 formulių, pavadinimų tvarkytuvė, greitoji analizė ir formulių auditas.',
+  'product.sheets.p2':
+    'Įkelkite ir transformuokite išorinius duomenis iš SQL duomenų bazių, API ir Sytue Dashboards.',
+  'product.sheets.p3':
+    'Išplėstinės suvestinės lentelės, laiko juostos, filtravimo juostos ir per 15 diagramų tipų.',
+  'product.sheets.p4': 'Eksportavimas į ODS, XLSX ir PDF; Excel failų atidarymas.',
   'product.slides.tagline': 'Pasakokite istoriją; skaidrė neatsilieka.',
   'product.slides.standard': 'ODF/OOXML formatai ir bendras redagavimas realiuoju laiku',
-  'product.slides.p1': 'Pristatymų temos su jūsų organizacijos identitetu.',
-  'product.slides.p2': 'Pranešėjo rodinys su pastabomis ir kita skaidre.',
-  'product.slides.p3': 'Vaizdai, figūros, diagramos ir SmartArt.',
+  'product.slides.p1':
+    'Pasirinktinės temos, išdėstymai ir skaidrių ruošiniai su jūsų organizacijos prekių ženklu.',
+  'product.slides.p2':
+    'Pranešėjo rodinys su pastabomis, lazeriniu žymekliu, tiesioginiu rašikliu ir transliavimu per Cast.',
+  'product.slides.p3': '62 figūros, vektorinis suliejimas, efektai, diagramos, SmartArt ir lygtys.',
   'product.slides.p4': 'Eksportavimas į ODP, PPTX ir PDF; PowerPoint failų atidarymas.',
-  'product.pdf.tagline': 'PDF nuo pradžios iki galo, jūsų naršyklėje.',
-  'product.pdf.standard': 'PDF (ISO 32000) su standartinėmis anotacijomis ir formomis',
-  'product.pdf.p1': 'Žymėjimas, pabraukimas, komentarai ir piešimas dokumente.',
-  'product.pdf.p2': 'Formos: laukų pildymas arba savų formų kūrimas.',
-  'product.pdf.p3': 'Suliejimas, išskyrimas, pasukimas, numeravimas ir vandens ženklas.',
+  'product.pdf.tagline': 'PDF nuo pradžios iki galo jūsų naršyklėje ir vietinėse programose.',
+  'product.pdf.standard':
+    'PDF (ISO 32000) su standartinėmis anotacijomis, formomis ir eIDAS parašais',
+  'product.pdf.p1': 'Patogus skaitymas, žymėjimas, komentarai, piešimas, matavimas ir palyginimas.',
+  'product.pdf.p2':
+    'Pasirašykite savo sertifikatu, prašykite išorinių parašų ir tikrinkite atšaukimą.',
+  'product.pdf.p3':
+    'Vaizdinis puslapių tvarkymas: suliejimas, skaidymas, įterpimas, lankstinukas, apkarpymas ir vandens ženklas.',
   'product.pdf.p4':
-    'Parašų skydelis, negrįžtamas užtušavimas ir slaptažodžiu apsaugoti dokumentai.',
+    'Formos, negrįžtamas užtušavimas, OCR, slaptažodžiai ir visiškas seifo palaikymas įrenginyje.',
   'product.console.tagline': 'Valdykite rinkinį iš vieno ekrano.',
   'product.console.standard': 'SCIM, SAML ir OpenID Connect (atvirieji standartai)',
-  'product.console.p1': 'Žmonės, grupės (taip pat dinaminės) ir vaidmenys.',
-  'product.console.p2': 'SSO su jūsų paslaugų teikėju ir naudotojų teikimas per SCIM.',
+  'product.console.p1':
+    'Naudotojai, statinės ir dinaminės grupės, vaidmenys ir leidimai pagal ERP modulį.',
+  'product.console.p2':
+    'SSO su jūsų paslaugų teikėju, SCIM teikimas ir išorinės prieigos taisyklės.',
   'product.console.p3':
-    'Sąlyginės prieigos taisyklės, įrenginiai ir privilegijuota prieiga su patvirtinimu.',
+    'Sąlyginės prieigos taisyklės, patikimi įrenginiai ir privilegijuota prieiga su patvirtinimu.',
   'product.console.p4':
-    'Audito žurnalas, kurį galima eksportuoti į jūsų SIEM, ir teisinis sulaikymas.',
+    'BDAR privatumo įrašai, teisinis sulaikymas ir audito žurnalas, eksportuojamas į jūsų SIEM.',
   'product.erp.tagline': 'Visas ERP, kurio modelių katalogas – duomenų failas.',
   'product.erp.standard': 'Dvejybinė apskaita, JSON modelių katalogas ir viena REST API',
   'product.erp.p1':
     'Dvidešimt keturi moduliai ir trisdešimt šeši modeliai: kontaktai, pardavimas, pirkimas, atsargos, gamyba, sąskaitų išrašymas, apskaita, projektai ir personalas.',
   'product.erp.p2':
-    'Pridėti modulį reiškia parašyti JSON failą: be migracijos, be naujo maršruto ir be sąsajos darbų.',
+    'VERI*FACTU grandinė, Facturae ir UBL e. sąskaitos, Norma 43 bankininkystė ir integruota kasos sistema (POS).',
   'product.erp.p3':
     'Pinigai saugomi sveikaisiais centais, niekada slankiuoju kableliu, o balansą užtikrina duomenų bazė.',
   'product.erp.p4':
     'Užregistruoti įrašai neliečiami: jie taisomi kitu įrašu, ir būtent tai skiria didžiąją knygą nuo skaičiuoklės.',
   'product.one.f1':
-    'Paleidiklis su rinkinio programomis ir trečiųjų šalių programomis, kurias prijungia jūsų organizacija.',
+    'Tinkinamas paleidiklis su visomis rinkinio programomis (rikiavimas, slėpimas, neskaitytų ženkleliai) ir trečiųjų šalių įrankiais, kuriuos prijungia jūsų organizacija.',
   'product.one.f2':
-    'Greitieji veiksmai: rašyti laišką, naujas dokumentas, įkelti į Drive, sukurti įvykį.',
-  'product.one.f3': 'Naujausi rinkinyje: paskutiniai elementai iš Drive, Docus, Mail ar Rooms.',
-  'product.one.f4': 'Visuotinė paieška klavišais ⌘K arba Ctrl K, su rezultatais iš visų programų.',
-  'product.one.f5': 'Pranešimų centras ir buvimo būsena, bendri visam rinkiniui.',
+    'Greitieji veiksmai: rašyti laišką, naujas dokumentas, įkelti į Drive, sukurti įvykį, kontaktą, užrašą ar kanalą.',
+  'product.one.f3':
+    'Pradžios puslapis su susitikimų nuorodomis, atgaline atskaita, rytojaus ir savaitės darbotvarke, neskaitytu paštu, pasaulio laikrodžiais ir saugyklos užimtumu.',
+  'product.one.f4':
+    'Visuotinė paieška ir komandų paletė (⌘K / Ctrl+K) su programos ir datos filtrais, naujausiomis paieškomis, portalo komandomis ir integruotu skaičiuotuvu.',
+  'product.one.f5':
+    'Naujausia veikla visame rinkinyje su prisegimo ir pašalinimo galimybe bei paieška ir filtravimu skyriuje Veikla.',
   'product.one.f6':
-    'Įrenginių prijungimas: profilis iPhone ir Mac, Android ir kompiuteriui, dviem žingsniais.',
-  'product.one.f7': 'Vietinių kompiuterio ir mobiliųjų programų atsisiuntimai.',
-  'product.one.f8': 'Pasveikinimo vedlys, kuris paruošia organizaciją be vadovų.',
-  'product.mail.f1': 'Pokalbių gijos su skaitymu, atsakymu ir persiuntimu vienu spustelėjimu.',
+    'Pranešimų centras bendras visoms jūsų organizacijoms, su paieška, pasikartojimų grupavimu, masiniu žymėjimu ir būsena su galiojimo pabaiga.',
+  'product.one.f7':
+    'Savitarnos vedlys „Atsineškite savo duomenis“ paštui, failams, kalendoriui ir kontaktams importuoti iš Google Workspace arba Microsoft 365.',
+  'product.one.f8':
+    'Vienas prisijungimas atrakina pokvantinį šifruotą seifą Drive, Mail, Photos, Notepads ir Rooms programose.',
+  'product.one.f9':
+    'Prijunkite savo įrenginius: profilis iPhone ir Mac, Android ir kompiuteriui per du žingsnius.',
+  'product.one.f10':
+    'Vietinės kompiuterio ir mobiliosios programos su interaktyviais sistemos valdikliais, automatiniais atnaujinimais ir visišku darbu be ryšio bei paskyros.',
+  'product.one.f11': 'Pasveikinimo vedlys, kuris paruošia organizaciją be vadovų.',
+  'product.mail.f1':
+    'Pokalbių gijos su skaitymu, atsakymu, persiuntimu kaip priedu, paieška gijoje ir visos gijos spausdinimu.',
   'product.mail.f2':
-    'Aplankai, spalvotos žymos ir paieška su operatoriais (from:, has:attachment, is:unread…).',
+    'Aplankai, spalvotos žymos, svarbūs adresai, išsaugotos bei naujausios paieškos ir operatoriai (from:, has:attachment, is:unread…).',
   'product.mail.f3':
-    'Automatinės taisyklės, kurios gaunamus laiškus archyvuoja, pažymi arba perkelia.',
-  'product.mail.f4': 'Suplanuotas siuntimas ir „Atšaukti siuntimą“.',
-  'product.mail.f5': 'Parašai, adresų slapyvardžiai ir automatinis atsakymas atostogų metu.',
+    'Automatinės taisyklės gaunamiems ar esamiems laiškams, atidėjimas, gijų nutildymas, pokalbių prisegimas ir priminimai apie atsakymą.',
+  'product.mail.f4':
+    'Suplanuotas siuntimas (įskaitant siuntimą dabar), „Atšaukti siuntimą“, siuntimas su archyvavimu ir rašymo eilė be ryšio.',
+  'product.mail.f5':
+    'Keli parašai, išsaugoti atsakymų šablonai, adreso slapyvardžiai ir automatinis atostogų atsakymas.',
   'product.mail.f6': 'Bendrinamos ir deleguotos pašto dėžutės su skaitymo ir siuntimo teisėmis.',
   'product.mail.f7':
-    'Formatuoto teksto rengyklė su priedais iš Sytue Drive, nesukuriant failų kopijų.',
+    'Raiškiojo teksto rengyklė su priedais iš Drive nedubliuojant failų, nuotraukų mažinimu, nuvilkimu ir įspėjimu dėl išorinių adresų.',
   'product.mail.f8':
-    'Nuotolinis turinys pagal numatytuosius nustatymus blokuojamas: niekas nesužino, kada atidarote laišką.',
-  'product.mail.f9': 'Pasirašyti laiškai (PGP ir S/MIME) atpažįstami ir pažymimi; TLS perduodant.',
+    'Išorinis turinys blokuojamas pagal numatytuosius nustatymus, sekiklių skaitiklis, įspėjimai apie apgaulingas nuorodas ir vieno spustelėjimo atsisakymas iš sąrašų.',
+  'product.mail.f9':
+    'Siuntimo adreso patvirtinimas (SPF, DKIM, DMARC) ir pasirašyti laiškai (PGP bei S/MIME) tikrinami ir pažymimi; neapdorotos antraštės ir originalus .eml rodinys.',
   'product.mail.f10':
-    'Prieiga ir iš Thunderbird, Outlook, Apple Mail ar telefono, naudojant programų slaptažodžius.',
+    'Pasirenkama pašto dėžutė pokvantiniame šifruotame seife su visais paieškos operatoriais, taisyklėmis ir Drive integracija.',
   'product.mail.f11':
-    'Adresai kaip žymos, Contacts adresų knyga vienu spustelėjimu ir įspėjimas, jei parašote „prisegta“, bet nieko neprisegate.',
+    'Išorinės paskyros Mail viduje: prijunkite Gmail, Outlook, Yahoo, iCloud, IMAP ir POP3 šalia savo Sytue dėžutės.',
   'product.mail.f12':
-    'Taisyklės tiesiai iš atidaryto laiško, šiukšlinės išvalymas vienu kartu ir spartieji klavišai su „?“.',
+    'Prieiga taip pat iš Thunderbird, Outlook, Apple Mail ar telefono su programų slaptažodžiais.',
+  'product.mail.f13':
+    'Integruota priedų peržiūra, visų priedų atsisiuntimas ZIP archyve ir patvirtinimo kodų kopijavimas vienu spustelėjimu.',
+  'product.mail.f14':
+    'Adresų kortelės su Contacts vienu spustelėjimu, automatinė slaptoji kopija esant daug asmenų ir įspėjimas, jei parašote „prisegta“ nepridėjus failo.',
+  'product.mail.f15':
+    'Tvarka pašto dėžutėje: visų laiškų iš vieno adreso išvalymas, vietos užimtumo peržiūra ir masinis perkėlimas ar atsisiuntimas.',
+  'product.mail.f16':
+    'Taisyklės tiesiai iš atidaryto laiško, šiukšlinės ištuštinimas vienu veiksmu, kompaktiškas sąrašas ir spartieji klavišai su „?“.',
   'product.drive.f1':
-    'Mano diskas, komandos diskai, bendrinama su manimi, naujausi, mėgstamiausi ir šiukšlinė.',
+    'Mano diskas, komandos diskai, bendrinta su manimi, prisegti aplankai, naujausi, mėgstamiausi ir ieškoma šiukšlinė su masiniu atkūrimu.',
   'product.drive.f2':
-    'Įkėlimas nutempiant; aplankai, perkėlimas, kopijavimas, pervardijimas ir kelių elementų pasirinkimas.',
+    'Įkėlimas nuvelkant arba įklijuojant, įspėjimai apie sutampančius vardus, įkėlimų atšaukimas, perkėlimo/pervardijimo atšaukimas ir masinis pervardijimas, žymėjimas ar aplankų kūrimas.',
   'product.drive.f3':
-    'Bendrinimo nuorodos su dviem lygiais (peržiūra arba redagavimas), slaptažodžiu ir galiojimo pabaiga.',
-  'product.drive.f4': 'Versijų istorija su atkūrimu.',
-  'product.drive.f5': 'Dokumentų, vaizdų ir PDF peržiūra neatsisiunčiant.',
+    'Bendrinimo nuorodos su dviem lygiais (peržiūra arba redagavimas), slaptažodžiu ir galiojimo pabaiga, taip pat konfidencialumo žymos, blokuojančios viešas nuorodas.',
+  'product.drive.f4': 'Versijų istorija su atkūrimu ir gretiniu versijų palyginimu.',
+  'product.drive.f5':
+    'Integruotos peržiūros neatsisiunčiant: vaizdai su mastelio keitimu, pasukimu ir skaidrių rodymu, formatuotas Markdown, CSV lentelės, PDF ir ZIP peržiūra bei išskleidimas.',
   'product.drive.f6':
-    'Biuro dokumentų atidarymas ir redagavimas Docus, Calcus ir Diapos; PDF – CertiPDF.',
+    'Paprastojo teksto failų kūrimas ir redagavimas vietoje arba biuro dokumentų atidarymas su Docus, Calcus, Diapos ir CertiPDF.',
   'product.drive.f7':
-    'Konfidencialumo žymos, blokuojančios viešas nuorodas ten, kur joms ne vieta.',
+    'PDF puslapių tvarkymas tiesiai iš Drive: pasirinkimas, rikiavimas, šalinimas, pasukimas, numeravimas, vandens ženklas, antraštės ir poraštės.',
   'product.drive.f8':
-    'Bendrinimas Rooms kanale arba pridėjimas programoje Mail, nesukuriant failo kopijos.',
-  'product.drive.f9': 'WebDAV prieiga ir kompiuterio kliento programa failams matyti kompiuteryje.',
-  'product.drive.f10': 'S3 saugykla Europos regionuose, kvota visada matoma.',
+    'Kliento pusės pokvantinis šifruotas seifas (age-MLKEM768-X25519), atrakinamas vieną kartą su Sytue ID ir bendras visam rinkiniui.',
+  'product.drive.f9':
+    'Prijunkite nuosavą saugyklą: Google Drive, Microsoft OneDrive, S3 talpyklas, WebDAV arba vietinį NAS per Sytue tunelį.',
+  'product.drive.f10':
+    'Saugyklos įrankiai: filtravimas pagal failo tipą, aplankų dydžiai, dublikatų paieška, daugiausia vietos užimantys failai ir aplanko sąrašo CSV eksportas.',
+  'product.drive.f11':
+    'Bendrinimas į Rooms kanalą, pridėjimas prie Mail nedubliuojant failo arba vaizdo įrašo kopijavimas tiesiai į Sytue Cast.',
+  'product.drive.f12':
+    'WebDAV prieiga ir vietinė kompiuterio programa, integruota į jūsų sistemos failų tvarkyklę.',
+  'product.drive.f13': 'S3 saugykla Europos regionuose, su visada matoma jūsų kvota.',
+  'product.drive.f14': 'Eilė be ryšio vietinėje programoje ir paieška visame rinkinyje.',
   'product.docs.f1':
-    'Bendras redagavimas realiuoju laiku, matant buvimą ir netrukdant vieni kitiems.',
+    'Bendras redagavimas realiuoju laiku su tiesioginiu buvimu, Veiklos skydeliu ir balso ar vaizdo skambučiais tiesiai iš dokumento.',
   'product.docs.f2':
-    'Juostelė su skirtukais: Pagrindinis, Įterpimas, Nuorodos, Laiškai ir Peržiūra.',
+    'Juostelė su kortelėmis: Pradžia, Įterpti, Maketas, Nuorodos, Siuntimai ir Peržiūra.',
   'product.docs.f3':
-    'Lentelės, vaizdai, figūros, SmartArt, diagramos, simboliai ir vandens ženklai.',
-  'product.docs.f4': 'Nuorodos: turinys, išnašos, citatos ir bibliografija.',
-  'product.docs.f5': 'Laiškai: duomenų suliejimas laiškams ir etiketėms.',
-  'product.docs.f6': 'Komentarų gijos, keitimų peržiūra ir versijos.',
+    'Savi pastraipų ir simbolių stiliai, mažosios didžiosios raidės, tarpai tarp raidžių, kraštinės ir šešėliavimas, pabraukimo stiliai, dvigubas perbraukimas ir teksto efektai.',
+  'product.docs.f4':
+    'Visapusiškas maketavimas: keli skyriai su pasirinktiniais dydžiais ir paraštėmis, pirmo/lyginio puslapio antraštės ir poraštės, viršeliai, inicialai, eilučių numeravimas, automatinis skiemenavimas ir nematomi ženklai (¶).',
+  'product.docs.f5':
+    'Vektorinių piešinių rengyklė, 62 Office figūros (28 su geltonomis koregavimo rankenėlėmis ir gradientais), SmartArt, diagramos, teksto laukai su apgaubimu ir vaizdų ryškumas/kontrastas/perspalvinimas.',
+  'product.docs.f6':
+    'Lentelės su 24 stilių galerija, rikiavimu, teksto konvertavimu į lentelę ir atvirkščiai bei įterptomis Power BI ataskaitomis.',
   'product.docs.f7':
-    'Pasirenkamas DI asistentas perrašymui, vertimui ar santraukai, tik jei jūsų organizacija jį įjungia.',
-  'product.docs.f8': 'Eksportavimas į ODT, DOCX ir PDF; Word failų atidarymas iš Drive.',
-  'product.docs.f9': 'Antraštės, poraštės, puslapių numeravimas ir pakartotinai naudojami blokai.',
-  'product.docs.f10': 'Automatinis išsaugojimas jūsų europietiškame Drive su istorija.',
+    'Lygčių rengyklė, žymės, vidinės nuorodos, sutraukiama struktūra, turinio, iliustracijų ir lentelių rodyklės, išnašos ir citavimas MLA, Chicago, ISO 690 bei IEEE stiliais.',
+  'product.docs.f8': 'Siuntimai: duomenų suliejimas laiškams, vokams ir etiketėms.',
+  'product.docs.f9':
+    'Komentarų gijos, pakeitimų sekimas, gretinis versijų palyginimas ir pagal asmenį apsaugoti skyriai.',
+  'product.docs.f10':
+    'Rašymo ir prieinamumo įrankiai: paieška ir keitimas reguliariosiomis išraiškomis, automatinis taisymas, žodžių tikslas, skaitomumo balas, susikaupimo režimas, skaitymas balsu ir prieinamumo tikrintuvas.',
   'product.docs.f11':
-    'Atsisiuntimas iš pradžios puslapio PDF, HTML, Markdown, OpenDocument arba Microsoft Office formatu.',
-  'product.sheets.f1': 'Formulės su kontekstine pagalba ir akimirksnio perskaičiavimu.',
+    'Organizacijos šablonai su versijomis, pakartotinio naudojimo blokai, vienu spustelėjimu atnaujinamos prekių ženklo temos ir viešos nuorodos su slaptažodžiu bei galiojimo pabaiga.',
+  'product.docs.f12':
+    'Pasirenkamas DI asistentas perrašymui, vertimui ar santraukai — tik jei jūsų organizacija jį įjungia.',
+  'product.docs.f13':
+    'Eksportavimas į ODT, DOCX, prieinamą PDF/UA-1, HTML ir Markdown; Word ir OpenDocument failų atidarymas iš Drive.',
+  'product.docs.f14':
+    'Antraštės, poraštės, pasirinktinis puslapių numeravimas, simboliai ir vandens ženklai.',
+  'product.docs.f15':
+    'Automatinis išsaugojimas jūsų europietiškame Drive su visa versijų istorija.',
+  'product.sheets.f1':
+    'Daugiau nei 850 formulių su kontekstine pagalba, akimirksnio perskaičiavimu ir pavadinimų tvarkytuve (darbaknygės arba lapo lygiu).',
   'product.sheets.f2':
-    'Sąlyginis formatavimas, duomenų tikrinimas ir skaičių formatai pagal lokalę.',
-  'product.sheets.f3': 'Įvairių tipų diagramos, mini diagramos ir filtravimo juostos.',
-  'product.sheets.f4': 'Duomenų lentelės su sumomis ir rikiavimu; suvestinės lentelė.',
-  'product.sheets.f5': 'Išoriniai duomenys: prijunkite šaltinį ir teikite užklausas iš lentelės.',
-  'product.sheets.f6': 'Sprendiklis vertei, atitinkančiai tikslą, rasti.',
-  'product.sheets.f7': 'Makrokomandos pasikartojančioms užduotims automatizuoti.',
-  'product.sheets.f8': 'Bendradarbiavimas realiuoju laiku su buvimo būsena ir komentarais.',
-  'product.sheets.f9': 'Filtrai, filtravimo juostos ir paieška lentelėje.',
-  'product.sheets.f10': 'Eksportavimas į ODS, XLSX ir PDF; Excel failų atidarymas iš Drive.',
-  'product.slides.f1': 'Temos ir paletės pagal jūsų organizacijos prekių ženklą.',
-  'product.slides.f2': 'Drobė su figūromis, vaizdais, diagramomis, SmartArt ir jungtimis.',
-  'product.slides.f3': 'Pristatymas visame ekrane su pranešėjo rodiniu ir pastabomis.',
-  'product.slides.f4': 'Bendradarbiavimas realiuoju laiku su buvimo būsena ir komentarais.',
-  'product.slides.f5': 'Skaidrės su fonais, plakatais ir maketais.',
-  'product.slides.f6': 'Eksportavimas į ODP, PPTX ir PDF.',
-  'product.slides.f7': 'PowerPoint failų atidarymas iš Drive.',
-  'product.slides.f8': 'Automatinis išsaugojimas su versijomis.',
+    'Formulių auditas: formulių rodymas, pirmtakų ir priklausomų langelių sekimas, žingsninis skaičiavimas, stebėjimo langas, padalytos sritys ir Specialusis perėjimas.',
+  'product.sheets.f3':
+    'Formatavimas: langelių stiliai, sąlyginis formatavimas (vidurkiai, datos, piktogramos, juostos), dvigubas ir buhalterinis pabraukimas, teksto pasukimas, talpinimas į langelį ir regioniniai skaičių formatai.',
+  'product.sheets.f4':
+    'Duomenų įrankiai: Greitoji analizė (Ctrl+Q), Greitasis užpildymas pagal pavyzdį, sekų pildymas, Prognozės lapas, Konsolidavimas, stulpelių statistika, žymimieji langeliai ir duomenų tikrinimas.',
+  'product.sheets.f5':
+    'Asmeniniai pavadinti filtrų rodiniai, išplėstinis kriterijų filtras, kelių stulpelių rikiavimas ir rikiavimas ar filtravimas pagal spalvą ar piktogramą.',
+  'product.sheets.f6':
+    'Diagramos ir vizualizacijos: krioklio, histograma, Pareto, piltuvėlio, stačiakampė, medžio žemėlapio, saulės spindulių, burbulinė, biržos, suvestinės diagramos, mini diagramos, tendencijų linijos, paklaidų juostos ir antrinės ašys.',
+  'product.sheets.f7':
+    'Suvestinės lentelės su apskaičiuotais laukais ir elementais, grupavimu, skirtumais, reitingais, laiko juostomis, filtravimo juostomis ir detalizavimu.',
+  'product.sheets.f8':
+    'Išoriniai duomenys: gavimas, nuoseklus transformavimas ir atnaujinimas iš PostgreSQL, MySQL, MariaDB, SQL Server, REST API ir Sytue Dashboards.',
+  'product.sheets.f9':
+    'Sprendiklis tikslinę reikšmę atitinkančiam rezultatui rasti, taip pat naudotojų scenarijai ir makrokomandos.',
+  'product.sheets.f10':
+    'Figūros ir vaizdai lape: 62 Office figūros su geltonomis rankenėlėmis, gradientais, atspindžiu, švytėjimu, nuožulna ir vaizdo korekcijomis.',
+  'product.sheets.f11':
+    'Apsaugoti lapai su redaguojamais diapazonais pagal naudotoją, prie langelių prisegti komentarai ir bendradarbiavimas realiuoju laiku su buvimu.',
+  'product.sheets.f12':
+    'Spausdinimo sąranka: spausdinimo sritis, pasikartojančios antraštės eilutės ir stulpeliai, paraštės, popieriaus dydis ir mastelio pritaikymas puslapiams.',
+  'product.sheets.f13':
+    'Paieška visoje darbaknygėje, aktyvios eilutės ir stulpelio paryškinimas bei lapų slėpimas ir rodymas.',
+  'product.sheets.f14':
+    'Eksportavimas į ODS, XLSX ir PDF; Excel ir Calc failų atidarymas iš Drive.',
+  'product.slides.f1':
+    'Pasirinktinės temos ir paletės su jūsų organizacijos prekių ženklu, pasirinktiniai skaidrių išdėstymai, ruošinio redagavimas ir kontrasto įspėjimai.',
+  'product.slides.f2':
+    '62 Office figūros su geltonomis rankenėlėmis, figūrų suliejimas ir piešimas ranka, gradientai, SmartArt, diagramos, jungtys ir lygtys.',
+  'product.slides.f3':
+    'Vaizdo efektai figūroms, vaizdams ir tekstui: išoriniai ir vidiniai šešėliai, švytėjimas, minkšti kraštai, atspindys, nuožulna, teksto efektai, apkarpymas/keitimas ir ryškumas/kontrastas/perspalvinimas.',
+  'product.slides.f4':
+    '24 stilių lentelių galerija, pavadinti skyriai skaidrių juostoje, struktūros rodinys ir skaidrių pakartotinis naudojimas iš kitų pristatymų su skyriais ir komentarais.',
+  'product.slides.f5':
+    'Įterptas vaizdas ir garsas su apkarpymu programoje, daugiakalbiai WebVTT subtitrai ir įgarsinimas kiekvienai skaidrei.',
+  'product.slides.f6':
+    'Viso ekrano pristatymas su pranešėjo rodiniu, laikmačio pauze, lazeriniu žymekliu (L), tiesioginiu rašikliu ir trintuku (D/E) bei skaidrių tinkleliu (G).',
+  'product.slides.f7':
+    'Pasirinktiniai pristatymai, laiko repeticija, animacijos ir perėjimai (nuvalymas, uždengimas, atidengimas, padalijimas, langelis) su trukme ir delsa.',
+  'product.slides.f8':
+    'Tiesioginis pristatymas per Sytue Cast, suplanuojant transliaciją ir sinchronizuojant aktyvią skaidrę.',
+  'product.slides.f9':
+    'Bendradarbiavimas realiuoju laiku su buvimu, prie skaidrės prisegti komentarai, viso pristatymo atšaukimas/pakartojimas ir skambučiai tiesiai iš pristatymo.',
+  'product.slides.f10':
+    'Skaidrių, objektų arba ruošinio apsauga nuo keitimų su slaptažodžiu arba be jo.',
+  'product.slides.f11':
+    'Prieinamumo tikrintuvas skaidrėse ir ruošinyje, paieška ir keitimas pranešėjo pastabose bei dalomosios medžiagos ar pastabų puslapių spausdinimas.',
+  'product.slides.f12':
+    'Eksportavimas į ODP, PPTX ir PDF; PowerPoint ir Impress failų atidarymas iš Drive.',
+  'product.slides.f13': 'Automatinis išsaugojimas su visa versijų istorija.',
   'product.pdf.f1':
-    'Greita peržiūros programa su struktūra, miniatiūromis, paieška ir mastelio keitimu pagal puslapį ar plotį.',
+    'Greita peržiūra su struktūra, miniatiūromis, paryškinta paieška, grįžimu į ankstesnę vietą, tęsimu nuo ten, kur baigėte, tamsiu ir sepijos popieriumi, automatiniu slinkimu ir pristatymo režimu.',
   'product.pdf.f2':
-    'Anotacijos: žymėjimas, pabraukimas, perbraukimas, komentarai, piešimas, figūros, rodyklės ir antspaudai.',
-  'product.pdf.f3': 'Teksto laukai, matavimai ir srities momentinės kopijos.',
-  'product.pdf.f4': 'Formos: esamų laukų pildymas arba savų laukų pridėjimas.',
-  'product.pdf.f5': 'Dokumentų pasirašymo skydelis.',
+    'Anotacijos: žymėjimas, pabraukimas, perbraukimas, komentarų gijos, piešimas ranka, figūros, rodyklės, savi antspaudai ir kontūro, užpildo bei nepermatomumo valdikliai.',
+  'product.pdf.f3':
+    'Teksto laukai, atstumo ir ploto matavimas, srities iškarpų kūrimas ir vaizdų išskyrimas.',
+  'product.pdf.f4': 'Formos: esamų laukų pildymas arba savų formų kūrimas ir redagavimas.',
+  'product.pdf.f5':
+    'Skaitmeniniai parašai: pasirašymas jūsų sistemos sertifikatu (įskaitant kvalifikuotus spaudus) ir parašų prašymas iš asmenų jūsų organizacijoje ar už jos ribų.',
   'product.pdf.f6':
-    'Negrįžtamas užtušavimas: tai, ką pažymite, dingsta iš failo, o ne tik iš rodinio.',
+    'Parašų tikrinimo skydelis su pasirenkama OCSP/CRL atšaukimo patikra ir ES patikimų sąrašų palaikymu.',
   'product.pdf.f7':
-    'Puslapiai: suliejimas, išskyrimas, šalinimas, pasukimas, numeravimas (taip pat Bates), antraštės ir poraštės.',
-  'product.pdf.f8': 'Vandens ženklas, fonas ir redaguojami metaduomenys.',
-  'product.pdf.f9': 'Slaptažodžiu apsaugoti dokumentai ir teisės.',
-  'product.pdf.f10': 'Skaitymas balsu ir komentarų gijos.',
+    'Negrįžtamas užtušavimas: pažymėtas turinys pašalinamas iš paties failo, o ne tik paslepiamas vaizde.',
+  'product.pdf.f8':
+    'Vaizdinis puslapių tvarkymas: suliejimas, skaidymas į failus, išskyrimas, šalinimas, rikiavimas, pasukimas, įterpimas, dvigubų puslapių dalijimas, keli puslapiai lape ir lankstinuko maketas.',
+  'product.pdf.f9':
+    'Vaizdinis apkarpymas arba automatinis baltų paraščių pašalinimas, puslapių numeravimas (įskaitant Bates), antraštės, poraštės, vandens ženklai, fonai ir redaguojami metaduomenys.',
+  'product.pdf.f10':
+    'Dviejų PDF failų gretinis palyginimas ir pasirinktų puslapių atrankinis spausdinimas.',
+  'product.pdf.f11':
+    'OCR teksto sluoksnis paieškai nuskaitytuose PDF failuose (kai jūsų organizacija įjungia Sytue AI).',
+  'product.pdf.f12': 'Slaptažodžiu apsaugoti dokumentai ir detalios teisės.',
+  'product.pdf.f13': 'Skaitymas balsu su balso valdikliais ir naujausių pakeitimų atšaukimas.',
+  'product.pdf.f14':
+    'Visiškas palaikymas įrenginyje PDF failams iš jūsų šifruoto Drive seifo: apsauga, užtušavimas, pasirašymas, palyginimas ir sertifikavimas neišeinant iš įrenginio.',
   'product.calendar.f1':
-    'Mėnesio, savaitės, dienos ir darbotvarkės rodiniai su mažu kalendoriumi ir „Šiandien“.',
-  'product.calendar.f2':
-    'Kasdienis, kassavaitinis ar kasmėnesinis kartojimas su pabaiga; redaguoti tik šį, šį ir paskesnius arba visus.',
-  'product.calendar.f3': 'Priminimai kiekvienam įvykiui ir pranešimai rinkinyje.',
-  'product.calendar.f4': 'Kvietimai su atsakymu (dalyvausiu, galbūt, ne) ir stebėsena.',
-  'product.calendar.f5': '„Rasti laiką“, laisvą visiems pakviestiems asmenims.',
-  'product.calendar.f6': 'Rezervuojamos patalpos ir ištekliai su užimtumu.',
-  'product.calendar.f7': 'Bendrinami kalendoriai su teisėmis ir su jumis bendrinami kalendoriai.',
+    'Mėnesio, savaitės, pasirinktinis 2–6 dienų, dienos ir darbotvarkės rodiniai su mini mėnesio taškais, „Šiandien“, 12/24 val. formatu, pasirenkama pirmąja savaitės diena ir automatiniu atnaujinimu.',
+  'product.calendar.f2': 'Antroji laiko juosta, rodoma greta jūsų pagrindinės darbotvarkės.',
+  'product.calendar.f3':
+    'Lankstus kartojimasis (kasdien, kas savaitę, kas mėnesį kas N arba pagal vietą mėnesyje); redaguokite tik šį, šį ir vėlesnius arba visus.',
+  'product.calendar.f4':
+    'Įvykių priminimai su atidėjimu, tiesioginis mygtukas „Prisijungti prie susitikimo“ ir sistemos įspėjimai net uždarius programą (taip pat bendrintuose kalendoriuose).',
+  'product.calendar.f5':
+    'Kvietimai su atsakymais (dalyvausiu, galbūt, ne), kelių pakviestų asmenų įklijavimas su Contacts automatiniu užbaigimu ir atmestų įvykių slėpimas.',
+  'product.calendar.f6':
+    '„Rasti laisvą laiką“ tarp pakviestų asmenų, laisvas/užimtas būsena, persidengimo įspėjimai ir bendrinamas užimtumas.',
+  'product.calendar.f7': 'Rezervuojamos salės ir ištekliai su užimtumu realiuoju laiku.',
   'product.calendar.f8':
-    'Išorinių kalendorių (ICS) prenumerata ir keli spalvomis pažymėti kalendoriai.',
-  'product.calendar.f9': 'Įvykio kūrimas iš Mail laiško arba iš užrašo.',
+    'Bendrinami kalendoriai su leidimais, kalendorių rinkiniai, numatytasis kalendorius ir su jumis bendrinti kalendoriai.',
+  'product.calendar.f9':
+    'Išorinių kalendorių prenumerata (ICS), .ics failų importavimas, keli spalvomis pažymėti kalendoriai ir atskirų įvykių spalvos.',
   'product.calendar.f10':
-    'Veikia su bet kuria CalDAV kliento programa: Apple Calendar, Thunderbird ir kitomis.',
+    'Įvykių šablonai, greitas kūrimas, trukmės parinktys, spustelėjamos nuorodos ir įvykių kūrimas tiesiai iš Mail ar Notepads.',
   'product.calendar.f11':
-    'Įvykio dubliavimas arba kopijavimas į jūsų kalendorių ir atsisiuntimas .ics formatu asmenims už Sytue ribų.',
-  'product.contacts.f1': 'Adresų knygos, įskaitant bendrą jūsų organizacijos adresų knygą.',
+    'Įvykio dubliavimas arba kopijavimas į kitą dieną ar kalendorių ir eksportavimas kaip .ics arba į sistemos kalendorių.',
+  'product.calendar.f12': 'Spausdinkite savo darbotvarkę arba išsaugokite ją kaip PDF.',
+  'product.calendar.f13':
+    'Veikia su bet kuria CalDAV programa: Apple Calendar, Thunderbird ir kitomis.',
+  'product.calendar.f14':
+    'Eilė be ryšio ir sistemos kalendoriaus valdikliai kompiuteryje ir mobiliuosiuose įrenginiuose.',
+  'product.contacts.f1':
+    'Adresų knygos, įskaitant bendrą jūsų organizacijos katalogą ir grupavimą pagal organizaciją.',
   'product.contacts.f2':
-    'Išsami kortelė: telefonai, el. pašto adresai, adresai, organizacija, gimtadienis, pastabos ir nuotrauka.',
-  'product.contacts.f3': 'Žymos ir mėgstamiausi grupavimui ir paieškai.',
-  'product.contacts.f4': 'Dublikatų aptikimas ir suliejimas neprarandant duomenų.',
+    'Išsami kortelė: telefonai, el. paštas, adresai, organizacija, gimtadienis, sukaktys, greitieji užrašai su data, ryšiai ir nuotrauka.',
+  'product.contacts.f3':
+    'Naujausių sąveikų skydelis su paskutiniais laiškais ir Calendar įvykiais su tuo asmeniu bei asmenimis iš tos pačios organizacijos.',
+  'product.contacts.f4':
+    'Žymos (kuriamos iš karto žymint), mėgstamiausi ir neseniai peržiūrėti kontaktai.',
   'product.contacts.f5':
-    'vCard ir CSV importavimas ir eksportavimas; vieno kontakto eksportavimas.',
-  'product.contacts.f6': 'Masiniai veiksmai ir šiukšlinė su atkūrimu.',
-  'product.contacts.f7': 'Akimirksnio paieška ir automatinis užbaigimas rašant Mail.',
-  'product.contacts.f8': 'Veikia su bet kuria CardDAV kliento programa.',
-  'product.contacts.f9': 'Artėjantys gimtadieniai iš adresų knygos, pažymint šio mėnesio.',
+    'Dublikatų aptikimas ir suliejimas neprarandant duomenų, įspėjimas kuriant, jei asmuo jau yra, ir neišsamių kortelių filtras.',
+  'product.contacts.f6':
+    'vCard ir CSV importavimas bei eksportavimas; kortelės ar nuorodos kopijavimas, dubliavimas, bendrinimas el. paštu arba vieno kontakto eksportavimas.',
+  'product.contacts.f7':
+    'Masiniai veiksmai: atrinktų el. pašto adresų kopijavimas, telefonų peržiūra ar susitikimo planavimas, taip pat šiukšlinė su visišku atkūrimu.',
+  'product.contacts.f8':
+    'Akimirksnio paieška su operatoriais, rikiavimas pagal pavardę ir automatinis užbaigimas rašant Mail bei Calendar.',
+  'product.contacts.f9': 'Veikia su bet kuria CardDAV programa.',
   'product.contacts.f10':
-    'Susitikimo su kontaktu sukūrimas arba kontakto el. pašto adreso kopijavimas neišeinant iš kortelės.',
+    'Artėjantys gimtadieniai ir sukaktys iš jūsų adresų knygos su pridėjimu į Calendar vienu spustelėjimu.',
+  'product.contacts.f11':
+    'Pradėkite susitikimą, siųskite SMS arba kopijuokite el. pašto adresą neišeidami iš kortelės.',
+  'product.contacts.f12': 'Spustelėjami ryšiai, tiesiogiai atidarantys susietą kontaktą.',
+  'product.contacts.f13':
+    'Pasiekiama be ryšio kompiuteryje ir mobiliuosiuose įrenginiuose, su pasirenkamu sinchronizavimu su Sytue.',
   'product.notes.f1':
-    'Įdėtinės užrašų knygelės su piktograma ir spalva; trys išdėstymai: laisvas, stulpeliai ir sąrašas.',
+    'Įdėtinės užrašų knygelės su piktograma, spalva, mėgstamiausiais ir archyvu; keturi rodiniai: laisva drobė, stulpeliai, sąrašas ir žymų lenta.',
   'product.notes.f2':
-    'Dvylika užrašų tipų: tekstas, užduotys, nuorodos, spalva, vaizdas ir nuorodos į Drive, Docus, Calendar, Rooms bei kitus užrašus.',
+    'Dienoraštis su dienos, savaitės ir mėnesio rodiniais, „Šią dieną“ iš ankstesnių metų, integruota Calendar darbotvarke ir greitojo užrašymo sintakse.',
   'product.notes.f3':
-    'Rengyklė su formatavimu (paryškinimas, sąrašai, nuorodos), išsauganti išeinant.',
+    'Bendras užduočių rodinys iš visų knygelių (laukiančios, atliktos, atšauktos, atidėjimas, perkėlimas su použduotimis) ir pasikartojantys priminimai net uždarius programą.',
   'product.notes.f4':
-    'Žymos, prisegimas, dubliavimas, perkėlimas tarp užrašų knygelių, grupavimas ir tempimas drobėje.',
+    'Blokų rengyklė su „/“ ir „+“ meniu: išnašų skydeliai, sutraukiami skyriai, būsenos ženkleliai, sprendimai, datos, stulpeliai, spalvintas kodas, vaizdai ir failai.',
   'product.notes.f5':
-    'Matomumas kiekvienai užrašų knygelei: privati, asmeninė, organizacijos arba vieša nuoroda.',
+    'Piešimas ranka bet kuriame užraše su Apple Pencil, S Pen ir kitais rašikliais (spaudimas, trintukas ir dvigubas bakstelėjimas), išsaugomas PNG formatu su redaguojamais potėpiais.',
   'product.notes.f6':
-    'Šifravimas naršyklėje jautrioms užrašų knygelėms: Sytue negali jų perskaityti.',
-  'product.notes.f7': 'Jūs sprendžiate, kurios užrašų knygelės patenka į rinkinio paiešką.',
-  'product.notes.f8': 'Atgalinės nuorodos: kurie užrašai nurodo į šį.',
+    'Dvylika užrašų tipų: tekstas, užduotys, nuorodos, spalva, vaizdas ir gyvos nuorodos į Drive, Docus, Calendar, Rooms bei kitus užrašus.',
+  'product.notes.f7':
+    'Viki stiliaus nuorodos „[[“, paminėjimai „@“, atgalinės nuorodos, integruotas Markdown, greitasis skaičiavimas „=“, jaustukų parinkiklis („:“) ir rankenėlės blokams pertvarkyti ar keisti.',
+  'product.notes.f8':
+    'Rikiuojamos lentelės su antraštės eilutėmis, sumomis, sujungtais langeliais ir CSV kopijavimu/įklijavimu bei žymimieji langeliai, pažymimi neatidarant rengyklės.',
   'product.notes.f9':
-    'Visos užrašų knygelės eksportavimas į HTML, PDF, Markdown ir kitus formatus; kopijų importavimas.',
-  'product.notes.f10': 'Užrašo bendrinimas Rooms kanale; užrašų kūrimas numetant arba įklijuojant.',
+    'Susikaupimas rašant: skaitymo pločio perjungimas, susikaupimo režimas, žodžių tikslas, turinys, skaitymo trukmė, paieška ir keitimas užraše ar knygelėje ir savi šablonai.',
+  'product.notes.f10':
+    'Užrašų įrankiai: užrašų sujungimas, padalijimas pagal antraštes, žymimųjų langelių pavertimas užduotimis, versijų palyginimas, užrašų apsauga ir kopijavimas kaip Markdown.',
   'product.notes.f11':
-    'Lentelės rengyklėje ir Markdown spartieji keliai rašant: „- “, „# “, „> “ ir „```“.',
+    'Matomumas pagal užrašų knygelę: privatus, asmeninis, organizacijos arba vieša nuoroda.',
   'product.notes.f12':
-    'Užrašo perkėlimas į kitą užrašų knygelę, vieno užrašo eksportavimas ir užrašų knygelės rikiavimas pagal poreikį.',
+    'Ištisinis šifravimas jautrioms užrašų knygelėms, atrakinamas prisijungus su Sytue ID, ir neaktyvumo užraktas: Sytue negali jų perskaityti.',
+  'product.notes.f13':
+    'Jūs sprendžiate, kurios užrašų knygelės patenka į rinkinio paiešką, su filtrais ir naujausiomis paieškomis.',
+  'product.notes.f14':
+    'Visos užrašų knygelės arba vieno užrašo eksportavimas į HTML, PDF, Markdown ir kitus formatus; atsarginių kopijų importavimas.',
+  'product.notes.f15':
+    'Užrašo bendrinimas į Rooms kanalą, nuvilkimas arba įklijavimas užrašams kurti ir knygelių perkėlimas ar dubliavimas.',
+  'product.notes.f16': 'Visavertė užrašymo be ryšio eilė ir atidarytų knygelių skaitymas.',
   'product.photos.tagline':
-    'Jūsų nuotraukos tvarkingos ir pagal jūsų skonį, neišvykstant iš Europos.',
-  'product.photos.standard': 'Originalai Sytue Drive; redagavimo variklis jūsų naršyklėje',
-  'product.photos.p1': 'Laiko juosta pagal mėnesius su paieška pagal pavadinimą.',
-  'product.photos.p2': 'Albumai su viršeliu; peržiūra visame ekrane.',
+    'Jūsų nuotraukos ir visavertė nedestrukcinė vaizdų rengyklė, neišvykstant iš Europos.',
+  'product.photos.standard':
+    'Originalai Sytue Drive; vieningas redagavimo variklis naršyklėje ir vietinėse programose',
+  'product.photos.p1':
+    'Laiko juosta pagal dieną, mėnesį ar metus, albumai, gretinis palyginimas ir ištisiniu šifravimu apsaugota galerija.',
+  'product.photos.p2':
+    'Nedestrukciniai sluoksniai, grupės, kaukės, maišymo režimai, sluoksnių efektai, korekcijos ir gyvi filtrai.',
   'product.photos.p3':
-    'Šviesos, spalvų, pasukimo, veidrodinio atvaizdo ir apkarpymo redaktorius realiuoju laiku.',
-  'product.photos.p4': 'Kiekvienas pakeitimas yra receptas: originalas niekada neliečiamas.',
+    'Visapusiškas retušavimas, Plastika, tapyba savais ir ABR teptukais, tinklelio iškraipymas, 360° projekcija ir vektorinė plunksna.',
+  'product.photos.p4':
+    'Kiekvienas pakeitimas yra receptas: originalas Drive niekada neliečiamas, su išsišakojančia istorija ir momentinėmis kopijomis.',
   'product.photos.f1':
-    'Laiko juosta, sugrupuota pagal mėnesius, su paieška pagal pavadinimą ir ryškiomis miniatiūromis.',
+    'Laiko juosta pagal dieną, mėnesį ar metus su šuoliu į datą, išlygiuotu tinkleliu, kelių pasirinkimu, prisiminimais, dublikatų paieška ir 2–10 nuotraukų gretiniu palyginimu.',
   'product.photos.f2':
-    'Albumai: kūrimas, pervardijimas, viršelio pasirinkimas, pridėjimas iš peržiūros ir šalinimas.',
-  'product.photos.f3': 'Peržiūra visame ekrane su naršymu klaviatūra.',
+    'Albumai (kūrimas, pervardijimas, prisegimas, paieška, rikiavimas, viršelis), viso ekrano peržiūra su skaidrių rodymu, pasirenkami DI alternatyvieji tekstai bei albumų pasiūlymai ir šiukšlinė su atkūrimu.',
+  'product.photos.f3':
+    'Originalai saugomi jūsų Sytue Drive, EXIF duomenys skaitomi vietoje, ištisiniu šifravimu apsaugotos nuotraukos ir albumai veikia sklandžiai, o eksportas vyksta visa raiška.',
   'product.photos.f4':
-    'Redaktorius su keturiais slankikliais (ekspozicija, kontrastas, sodrumas, temperatūra), pasukimu ir veidrodiniu atvaizdu.',
+    'Nedestrukcinis receptų variklis, vieną kartą sukompiliuotas Go kalba identiškiems pikseliams naršyklėje, vietinėse programose ir serverio eksporte visa raiška.',
   'product.photos.f5':
-    'Apkarpymas tempiant ir spartieji klavišai; GPU peržiūra su CPU atsarginiu variantu.',
+    'Visavertis sluoksnių rinkinys: įdėtinės grupės, apkarpymo kaukės, nepermatomumas, visi maišymo režimai, toniniai maišymo diapazonai, užrakinimas, susiejimas, spalvų žymos, paieška, izoliavimas, sluoksnių būsenos ir 10 sluoksnių efektų.',
   'product.photos.f6':
-    'Kiekvienas pakeitimas yra atskirai saugomas receptas: originalas Drive niekada nekeičiamas.',
+    'Įdėkite kitą galerijos nuotrauką kaip sluoksnį su jos pačios redagavimu: perkėlimas, mastelio keitimas, posvyris, pasukimas, apvertimas, kartojimas kaip rašto, užpildas arba poslinkio žemėlapis.',
   'product.photos.f7':
-    'Eksportavimas visa raiška, atvaizduojamas serveryje tomis pačiomis formulėmis kaip peržiūroje.',
-  'product.photos.f8': 'Šiukšlinė su atkūrimu.',
+    'Visapusiškas žymėjimas: rėmeliai, laisvasis/daugiakampis/magnetinis lasas, stebuklinga lazdelė, žymėjimo teptukas, objekto parinkimas įrenginyje, pagal spalvą, šviesą, kanalą ar sluoksnį, tikslinimo teptukas, išsaugojimas ir eksportas.',
+  'product.photos.f8':
+    'Nedestrukcinės kaukės: teptukas, daugiapakopiai gradientai, skaistis, spalva, kanalas, dažnių juosta, sluoksnio forma ir sudėtinės kaukės — perkeliamos, pasukamos ir tikslinamos.',
   'product.photos.f9':
-    'Originalai saugomi jūsų Sytue Drive; išvestinės versijos yra atkuriama talpykla.',
-  'product.photos.f10': 'EXIF duomenys skaitomi iš paties failo; viskas Europos Sąjungoje.',
+    'Šviesos ir spalvų korekcijos: ekspozicija, lygiai, kreivės, HSL pagal spalvą, perspalvinimas, kanalų maišytuvas, pasirinktinė spalva, gradiento žemėlapis, dvigubas tonavimas, pilkas taškas, objektyvo korekcija, normalių žemėlapis, išankstiniai nustatymai ir 3D LUT (.cube, .3dl, .csp, .look importas ir eksportas).',
+  'product.photos.f10':
+    'Gyvi filtrai: Gauso, medianos, dvikryptis, taškinis ir lauko gylio suliejimas, ryškinimas, detalės ir triukšmas, dulkės ir įbrėžimai, spektrinių raštų šalinimas, apšvietimas, reljefas, pustoniai, iškraipymas, Voronoi, poslinkis ir savitos lygtys.',
   'product.photos.f11':
-    'Kelių nuotraukų pasirinkimas pagal mėnesį: į naują albumą, į šiukšlinę arba atsisiuntimas vienu kartu.',
+    'Visapusiškas retušavimas: kontekstinis užpildymas įrenginyje, dėmelių šalinimas, lopymas, klonavimas ir gydymas (su masteliu, pasukimu, apvertimu ar šaltiniu iš kitos nuotraukos), tepimas, toninis šviesinimas/tamsinimas, raudonos akys, atskiri retušavimo sluoksniai ir dažnių atskyrimas.',
   'product.photos.f12':
-    'Skaidrių peržiūra, visas dydis, pasukimas iš peržiūros ir apkarpymas fiksuotu santykiu.',
-  'product.rooms.f1': 'Vieši ir privatūs kanalai kategorijose; tiesioginės žinutės ir grupės.',
+    'Tinklelio Plastika: stūmimas, pūtimas, suspaudimas, sukimas, turbulencija, klonavimas, atkūrimas ir sričių užšaldymas su reguliuojamu stiprumu ir teptuko profiliu.',
+  'product.photos.f13':
+    'Tapybos sluoksniai su 32 integruotais teptukais, pikselių teptuku, šviesos ar pigmento maišymo teptuku, spalvos keitimu, užpildymu, fono ir spalvos trintukais, atšaukimo teptuku, simetrija, stabilizatoriumi ir dviem spalvomis.',
+  'product.photos.f14':
+    'Savų teptukų rengyklė ir kategorijos: kurkite teptukus nuo nulio, iš vaizdo ar žymėjimo, importuokite ir eksportuokite .abr rinkinius ir pieškite su spaudimu, trintuku bei dvigubu bakstelėjimu naudojant Apple Pencil, S Pen ir kitus rašiklius.',
+  'product.photos.f15':
+    'Vaizdo dydžio keitimas (7 perskaičiavimo algoritmai, įskaitant xBR ir EPX pikselių menui, su DPI) ir drobės dydis; apkarpymas pagal tikslų dydį, santykį, žymėjimą ar už rėmo su kreiptuvais, apkarpytos srities rodymu ir ištiesinimu pagal liniją.',
+  'product.photos.f16':
+    'Nedestrukciniai geometrijos sluoksniai: Bézier tinklelio iškraipymas, vienos ir dviejų plokštumų perspektyva, inkariniai taškai ir gyva projekcija pasvirusiems paviršiams ar 360° nuotraukoms redaguoti tiesiai.',
+  'product.photos.f17':
+    '25 parametrinės vektorinės figūros su redaguojamais matmenimis, gyvi QR kodai, vientisi ir gradientiniai užpildai bei kontūrai, punktyrinės linijos, galai, rodyklės, spaudimo profiliai ir teksto blokai.',
+  'product.photos.f18':
+    'Plunksnos įrankis ir Bézier mazgų redagavimas (aštrūs, sklandūs ir automatiniai mazgai), taip pat nedestrukcinės sudėtinės figūros ir Būlio operacijos (sudėtis, atimtis, sankirta, pašalinimas, padalijimas ir sujungimas).',
+  'product.photos.f19':
+    'Liniuotės (su tikruoju masteliu), kreiptuvai, stulpeliai, paraštės, įprasti ir izometriniai tinkleliai, visuotinis pritraukimas, atstumo/kampo/ploto matavimas, žymeklio informacija, spalvos mėginiai ir gyvi analizatoriai (histograma, bangos forma, paradas, vektorskopas, spektrinis tankis).',
+  'product.photos.f20':
+    'Sklandus mastelio keitimas, slinkimas ir drobės sukimas su didinamuoju stiklu, navigatoriumi, išsaugotais rodiniais, antruoju rodiniu, pikselių tinkleliu ir prieš/po uždanga, taip pat išsišakojančios istorijos medis (pasirenkamai saugomas su nuotrauka) ir momentinės kopijos.',
+  'product.rooms.f1':
+    'Vieši ir privatūs kanalai kategorijose, tiesioginės žinutės, grupės ir pokalbiai tarp organizacijų per visuotinį @naudotojovardą.',
   'product.rooms.f2':
-    'Gijos, reakcijos, paminėjimai, prisegtos ir išsaugotos žinutės bei juodraščiai.',
+    'Ištisinio šifravimo žinutės įrenginiuose per Matrix, automatiškai atrakinamos su Sytue ID, su automatiniu raktų atkūrimu ir skaitymu be ryšio prisijungiant iš naujo.',
   'product.rooms.f3':
-    'Formatavimas su „Aa“ juosta ir sparčiaisiais klavišais: paryškinimas, kursyvas, kodas, citatos, sąrašai ir nuorodos.',
-  'product.rooms.f4': 'Priedai, vaizdai, GIF ir nuosavi jaustukai; failai iš Drive.',
-  'product.rooms.f5': 'Suplanuotas siuntimas, prioritetas, perskaitymo patvirtinimas ir „matė“.',
+    'Gijos, reakcijos, citatos, paminėjimai, prisegimai, išsaugotos žinutės, išsaugoti atsakymai, juodraščiai, priminimai, kelių pasirinkimas ir ištrynimo atšaukimas.',
+  'product.rooms.f4':
+    'Formatavimas su „Aa“ juosta ir sparčiaisiais klavišais: paryškinimas, kursyvas, kodas, citatos, sąrašai, #kanalų nuorodos ir URL.',
+  'product.rooms.f5':
+    'Priedai, vaizdai su mastelio peržiūra, GIF ir savi jaustukai; failų bendrinimas iš Drive arba šifruotų priedų išsaugojimas tiesiai į Drive.',
   'product.rooms.f6':
-    'Pasvirojo brūkšnio komandos ir kortelės: apklausos ir priskiriamos užduotys.',
-  'product.rooms.f7':
-    'Vaizdo skambučiai kanale: kamera, ekranas, pakelta ranka, pokalbis ir įrašymas.',
-  'product.rooms.f8': 'Suplanuoti susitikimai ir kvietimo nuorodos.',
-  'product.rooms.f9': 'Robotai, žiniatinklio kabliukai ir integracijos su kitais įrankiais.',
-  'product.rooms.f10':
-    'Buvimo būsena ir pasirinktinė būsena; pranešimų nustatymai kiekvienam kanalui.',
-  'product.rooms.f11': 'Paieška istorijoje, taip pat iš viso rinkinio.',
+    'Balso žinutės, suplanuotas siuntimas, prioritetas, skaitymo patvirtinimas, „matė“ ir sutraukiamos ilgos žinutės.',
+  'product.rooms.f7': 'Komandos su „/“ ir kortelės: apklausos ir priskiriamos užduotys.',
+  'product.rooms.f8':
+    'Vaizdo skambučiai kanale: kamera, ekranas, pakelta ranka, pokalbis, įrašymas, kalbėjimas paspaudus, nutildyto mikrofono įspėjimas, spartieji klavišai ir skambučio trukmė.',
+  'product.rooms.f9':
+    'Suplanuoti susitikimai, kvietimo nuorodos ir išoriniai ryšiai (įskaitant Google Meet nuorodas).',
+  'product.rooms.f10': 'Botai, webhookai ir integracijos su kitais įrankiais.',
+  'product.rooms.f11':
+    'Asmenų kortelės (būsena, el. paštas, vietos laikas, žinutė, skambutis), buvimas, pasirinktinė būsena, pranešimai pagal kanalą, paslėptos peržiūros ir garso nustatymai pagal įrenginį.',
   'product.rooms.f12':
-    'Realusis laikas per WebSocket, su pakartotiniu prisijungimu ir be prarastų žinučių.',
-  'product.rooms.f13':
-    'Greitas kanalų perjungimas Ctrl+G, visko pažymėjimas kaip perskaityto ir spartieji klavišai su „?“.',
+    'Tik neskaitytų kanalų filtras, atskiras Paminėjimų rodinys ir perėjimas prie pasirinktos datos.',
+  'product.rooms.f13': 'Paieška istorijoje ir iš viso rinkinio.',
+  'product.rooms.f14':
+    'Realusis laikas per WebSocket, su greitu prisijungimu iš naujo be prarastų žinučių.',
+  'product.rooms.f15':
+    'Greitas kanalų perjungiklis su Ctrl+G, visko pažymėjimas kaip skaityto ir spartieji klavišai su „?“.',
+  'product.rooms.f16':
+    'Visavertės vietinės kompiuterio ir mobiliosios programos su sistemos pranešimais.',
   'product.cast.tagline':
     'Jūsų vaizdo įrašai ir tiesioginės transliacijos, pagal užklausą ir realiuoju laiku, neišvykstant iš Europos.',
   'product.cast.standard':
     'HLS atkūrimas naršyklėje; RTMP įvestis iš bet kurios transliavimo programos',
-  'product.cast.p1':
-    'Įkelkite vaizdo įrašą ir jis perkoduojamas keliomis kokybėmis bet kokiam ekranui.',
+  'product.cast.p1': 'Įkelkite vaizdo įrašą, pasirinkite kokybę ir konvertuokite į 8 formatus.',
   'product.cast.p2':
-    'Transliuokite tiesiogiai iš transliavimo programos, naršyklės ar programėlės.',
+    'Transliuokite tiesiogiai iš transliavimo programos, naršyklės ar programėlės — arba įrašykite ir apkarpykite be ryšio.',
   'product.cast.p3':
     'Keturi matomumo lygiai: viešas, neįtrauktas į sąrašą, organizacija arba konkretūs asmenys.',
-  'product.cast.p4': 'Tiesioginis pokalbis ir komentarai, su pagrindiniu paskelbusiojo moderavimu.',
-  'product.cast.f1': 'Įkelkite iki 8 GiB vaizdo įrašus; originalas išsaugomas.',
-  'product.cast.f2': 'Adaptyvus atkūrimas trimis kokybėmis; naršyklė pasirenka geriausią.',
+  'product.cast.p4':
+    'Skyriai, subtitrai, pastabos su laiko žyma, tiesioginis pokalbis ir moderuojami komentarai.',
+  'product.cast.f1':
+    'Vaizdo įrašų iki 8 GiB įkėlimas su eile ir eiga, renkantis perkodavimo kokybę ir vietos sąmatą bei išsaugant originalą.',
+  'product.cast.f2':
+    'Originalo atsisiuntimas arba vaizdo įrašų konvertavimas į MP4, WebM, MOV, MKV, GIF, MP3, M4A arba Opus.',
   'product.cast.f3':
-    'Tiesioginė transliacija iš transliavimo programos per RTMP, su srauto raktu kiekvienam asmeniui.',
+    'Adaptyvus atkūrimas su įsimenama kokybe, garsumu ir greičiu (0,5× iki 2×), vaizdas vaizde, kino režimas, miego laikmatis ir savi subtitrai.',
   'product.cast.f4':
-    'Tiesiogiai iš naršyklės ar programėlės: kamera ir mikrofonas. Ekrano bendrinimas palaikomose naršyklėse, kompiuterių sistemose ir Android; iOS/iPadOS programėlėje nepasiekiamas.',
+    'Skyriai slankiklio juostoje, spustelėjamos laiko žymos, žingsnis po kadro, atkarpos kartojimas, kadro išsaugojimas ar kopijavimas ir bendrinimas nuo pasirinktos akimirkos.',
   'product.cast.f5':
-    'Tiesioginių transliacijų įrašai automatiškai tampa vaizdo įrašais pagal užklausą.',
-  'product.cast.f6': 'Viešas pradinis puslapis ir kanalas kiekvienai organizacijai, indeksuojami.',
+    'Tiesioginė transliacija iš transliavimo programos per RTMP su asmeniniu srauto raktu, kurį galima bet kada atnaujinti.',
+  'product.cast.f6':
+    'Tiesioginė transliacija iš naršyklės ar programėlės su kameros/mikrofono parinkikliu ir lygio matuokliu, arba įrašymas netransliuojant ir apkarpymas prieš skelbiant.',
   'product.cast.f7':
-    'Neįtrauktos į sąrašą nuorodos, vaizdo įrašai tik organizacijai arba prieiga konkretiems asmenims pagal @naudotoją.',
-  'product.cast.f8':
-    'Tiesioginis pokalbis ir komentarai gijomis, moderuojami paskelbusiojo ir organizacijos administracijos.',
+    'Ekrano bendrinimas palaikomose naršyklėse, kompiuteriuose ir Android; tiesioginių transliacijų įrašai automatiškai tampa vaizdo įrašais pagal užklausą.',
+  'product.cast.f8': 'Viešas pradžios puslapis ir indeksuojamas kanalas kiekvienai organizacijai.',
   'product.cast.f9':
-    'Įterpiamas grotuvas ir „oEmbed“ viešiems ir neįtrauktiems į sąrašą vaizdo įrašams.',
-  'product.cast.f10': 'Saugykla skaičiuojama į jūsų „Sytue Drive“ kvotą; viskas Europos Sąjungoje.',
+    'Neįtrauktos į sąrašą nuorodos, tik organizacijai skirti įrašai arba prieiga konkretiems asmenims pagal @naudotojovardą.',
+  'product.cast.f10':
+    'Tiesioginis pokalbis ir komentarų gijos su laiko žymomis (ieškomi ir rikiuojami), moderuojami savininko ir organizacijos administracijos.',
   'product.cast.f11':
-    '„Įkelti į Cast“ iš „Sytue Drive“: vaizdo įrašo kopija perkeliama į „Cast“, o failas lieka „Drive“.',
+    'Asmeninės bibliotekos įrankiai: žiūrėjimo tęsimas, sąrašas „Žiūrėti vėliau“, privačios pastabos su laiko žyma, skyrių rengyklė ir masinis vaizdo įrašų valdymas.',
+  'product.cast.f12':
+    'Tinkinamas įterpiamas grotuvas ir oEmbed viešiems ir neįtrauktiems vaizdo įrašams.',
+  'product.cast.f13': 'Saugykla skaičiuojama iš jūsų Sytue Drive kvotos; viskas Europos Sąjungoje.',
+  'product.cast.f14':
+    '„Įkelti į Cast“ iš Sytue Drive: vaizdo įrašo kopija nukeliauja į Cast, o failas lieka Drive.',
   'product.pages.tagline':
     'Jūsų įmonės svetainė ir jos parduotuvė, sukurtos vaizdiniame redaktoriuje ir paskelbtos nepaliekant Europos.',
   'product.pages.standard':
@@ -483,7 +674,7 @@ export const lt: AppCatalog<typeof en> = {
   'product.pages.p1':
     'Vaizdinis redaktorius su rėmeliais, kurie patys prisitaiko prie kompiuterio, planšetės ir telefono.',
   'product.pages.p2':
-    'Dešimt šablonų pagal sektorių, su tikrais tekstais ir viešojo naudojimo nuotraukomis.',
+    'Daugiau nei 140 šablonų pagal sektorių su tikrais tekstais ir viešojo domeno nuotraukomis.',
   'product.pages.p3': 'Parduotuvė su katalogu, krepšeliu ir mokėjimais į jūsų įmonės sąskaitą.',
   'product.pages.p4': 'Jūsų pačių domenas su automatiniu sertifikatu arba adresas sites.sytue.eu.',
   'product.pages.f1':
@@ -505,24 +696,44 @@ export const lt: AppCatalog<typeof en> = {
     'Pavadintos versijos, peržiūra už slaptos nuorodos ir grįžimas prie bet kurio ankstesnio paskelbimo.',
   'product.pages.f10':
     'Kodo eksportas į Astro, React, Next.js ir savąsias programėles, o katalogo – į Shopify, WooCommerce ir kitas platformas.',
+  'product.pages.f11':
+    'Įterpkite tik skaitymui skirtas gyvas lenteles tiesiai iš Sytue Dashboards naudodami atšaukiamus prieigos raktus.',
   'product.bases.tagline':
-    'Susietos lentelės klientams, užsakymams ar atsargoms tvarkyti, su leidimais ir kiekvieno pakeitimo žurnalu.',
-  'product.bases.standard': 'Atviri CSV ir JSON; schemą ir ryšius užtikrina pati duomenų bazė',
+    'Išoriniai duomenys, susietos lentelės ir interaktyvios ataskaitos su leidimais ir visu pakeitimų žurnalu.',
+  'product.bases.standard':
+    'Atviros SQL, CSV ir JSON jungtys; schemą ir ryšius užtikrina pati duomenų bazė',
   'product.bases.p1':
-    'Klientai, užsakymai ar atsargos susietose lentelėse, nieko neišmanant apie duomenų bazes.',
-  'product.bases.p2': 'Bendrinkite su organizacija pasirinktu vaidmeniu.',
-  'product.bases.p3': 'Kiekvienas pakeitimas užfiksuojamas: kas jį atliko ir kas buvo anksčiau.',
-  'product.bases.p4': 'Jūsų duomenys lieka ES, o eksportuoti galite, kada norite.',
+    'Interaktyvios ataskaitos 16:9 drobėje: diagramos, kortelės, lentelės, matricos, filtravimo juostos ir kryžminis filtravimas.',
+  'product.bases.p2':
+    'Pildykite lenteles iš PostgreSQL, MySQL, MariaDB, SQL Server arba REST API su rankiniu ar suplanuotu atnaujinimu.',
+  'product.bases.p3':
+    'Klientai, užsakymai ar atsargos susietose lentelėse su apskaičiuotais laukais, rodiniais, formomis ir naudotojų scenarijais.',
+  'product.bases.p4':
+    'Leidimai pagal vaidmenį, visas pakeitimų pėdsakas ir atviras eksportas — jūsų duomenys lieka ES.',
   'product.bases.f1':
-    'Lentelės su teksto, skaičiaus, datos, žymimojo langelio, vieno ir kelių pasirinkimų laukais.',
+    'Lentelės su tipizuotais laukais (tekstas, skaičius, data, žymimasis langelis, vienas/keli pasirinkimai, priedas, įvertinimas) ir formulėmis skaičiuojamais laukais.',
   'product.bases.f2':
     'Ryšiai tarp lentelių: susiekite užsakymą su klientu, o duomenų bazė neleis nutraukti ryšio.',
   'product.bases.f3':
-    'Klaviatūra redaguojamas tinklelis, skaitomas ekrano skaitytuvais ir tinkamas telefone.',
+    'Kelių puslapių interaktyvios ataskaitos 16:9 drobėje su nuvilkimu: stulpelinės, juostinės, linijinės, ploto, skritulinės, žiedinės ir sklaidos diagramos, KPI kortelės, lentelės, matricos, filtravimo juostos ir tekstas.',
   'product.bases.f4':
+    'Serverio agregavimas visoje lentelėje su kryžminiu filtravimu: spustelėkite bet kurią juostą ar sektorių, kad išfiltruotumėte likusią ataskaitą.',
+  'product.bases.f5':
+    'Išoriniai duomenų šaltiniai: tik skaitymui skirtų lentelių pildymas iš PostgreSQL, MySQL, MariaDB, SQL Server arba REST API su peržiūra ir rankiniu ar suplanuotu atnaujinimu.',
+  'product.bases.f6':
+    'Išsaugoti rodiniai tinklelio, lentos, galerijos ir diagramos išdėstymuose su kelių stulpelių rikiavimu, santykiniais datos filtrais, sutraukiamomis grupėmis, eilučių spalvomis ir stulpelių suvestinėmis.',
+  'product.bases.f7':
+    'Viešos formos su privalomais laukais įrašams rinkti ir izoliuoti naudotojų scenarijai darbui su lentelėmis automatizuoti.',
+  'product.bases.f8':
+    'Klaviatūra redaguojamas tinklelis su masiniais kelių eilučių veiksmais, langelių diapazonų kopijavimu/pildymu, atšaukimu ir pakartojimu bei kiekvieno įrašo komentarais su atsakymais.',
+  'product.bases.f9':
+    'Tik skaitymui skirtos jungtys su atšaukiamais raktais užklausoms į lenteles ir rodinius tiesiai iš Sytue Calcus ir Sytue Webs.',
+  'product.bases.f10':
     'Leidimai pagal duomenų bazę ir lentelę: savininkas, redaktorius, komentatorius ir skaitytojas.',
-  'product.bases.f5': 'Importuokite CSV failą kaip naują lentelę ir eksportuokite į CSV ar JSON.',
-  'product.bases.f6': 'Kiekvieno pakeitimo žurnalas: kas, kuris įrašas ir laukas, prieš ir po.',
+  'product.bases.f11':
+    'Bazių šablonai, lentelių dubliavimas, CSV importavimas ar papildymas suderinant stulpelius ir eksportavimas į CSV ar JSON.',
+  'product.bases.f12':
+    'Kiekvieno pakeitimo audito žurnalas: kas, kuris įrašas ir laukas, prieš ir po.',
   'product.cloud.f12':
     'Naudojimas, išlaidos ir europietiškas sąskaitų išrašymas toje pačioje konsolėje.',
   'product.cloud.f11': 'Žmonės, API prieigos raktai ir eksportuojamas audito žurnalas.',
@@ -549,24 +760,33 @@ export const lt: AppCatalog<typeof en> = {
   'product.console.f7':
     'Integracijos: OIDC klientai, SAML ir trečiųjų šalių ryšiai; produktų pakeitimas.',
   'product.console.f8': 'Turinio perkėlimas: migracija iš kitų paslaugų teikėjų.',
-  'product.console.f9': 'Dokumentų rengyklė ir administruojami Rooms kanalai.',
+  'product.console.f9':
+    'Dokumentų rengyklė, Rooms kanalai, tarporganizacinės Rooms taisyklės ir išorinių parašo prašymų politika.',
   'product.console.f10':
-    'Valdysena: teisinis sulaikymas, konfidencialumo žymos ir slaptažodžių politika.',
-  'product.console.f11':
-    'Audito žurnalas su eksportavimu į CSV ir persiuntimu į jūsų SIEM; paslaugų žurnalai.',
+    'Valdysena: teisinis sulaikymas, konfidencialumo žymos, BDAR privatumo ir DSR įrašai, turinio moderavimas ir slaptažodžių politika.',
+  'product.console.f11': 'Sytue ERP prieigos valdymas pagal modulį visoje jūsų organizacijoje.',
   'product.console.f12':
-    'Nuosavas domenas ir prekių ženklas: organizacijos logotipas ir pašto domenas.',
+    'Audito žurnalas su CSV eksportu ir persiuntimu į jūsų SIEM; paslaugų žurnalai.',
+  'product.console.f13':
+    'Jūsų domenas ir prekių ženklas: organizacijos logotipas, akcento spalva ir pašto domenas.',
+  'product.console.f14':
+    'Faktinės prieigos peržiūra, išėjimo procesai ir masiniai paskyrų įrankiai.',
   'product.id.f1':
     'Vienkartinis prisijungimas (OpenID Connect ir OAuth 2.0 su PKCE) rinkiniui ir jūsų programoms.',
-  'product.id.f2': 'Prieigos raktai (WebAuthn) ir TOTP MFA su atkūrimo kodais.',
-  'product.id.f3': 'Programų slaptažodžiai IMAP ir OIDC nepalaikančioms kliento programoms.',
-  'product.id.f4': 'Seansai ir įrenginiai: atšaukite vieną arba visus kitus.',
-  'product.id.f5': 'SAML federacija su jūsų IdP ir Sytue kaip SAML IdP kitoms programoms.',
-  'product.id.f6': 'Naudotojų teikimas per SCIM iš jūsų katalogo.',
-  'product.id.f7': 'Kvietimai, el. pašto patvirtinimas ir slaptažodžio atkūrimas.',
-  'product.id.f8': 'Profilis iPhone ir Mac (.mobileconfig) vienu palietimu.',
-  'product.id.f9': 'Organizacijos nustatytos slaptažodžių politikos ir prieigos taisyklės.',
-  'product.id.f10': 'Dinaminė klientų registracija (DCR) ir standartinis aptikimas.',
+  'product.id.f2':
+    'Prisijungus atrakinamas pokvantinis šifruotas seifas Drive, Mail, Photos, Notepads ir Rooms programose — jūsų raktas niekada nepalieka įrenginio nešifruotu tekstu.',
+  'product.id.f3': 'Prieigos raktai (WebAuthn) ir TOTP MFA su atkūrimo kodais.',
+  'product.id.f4':
+    'Prisijungimas el. paštu, visuotiniu @naudotojovardu arba patvirtintu mobiliojo numeriu ir asmeninio adreso keitimas, paliekant senąjį rezervuotą kaip slapyvardį.',
+  'product.id.f5': 'Programų slaptažodžiai IMAP ir klientams, kurie nepalaiko OIDC.',
+  'product.id.f6': 'Seansai ir įrenginiai: atšaukite vieną arba visus likusius.',
+  'product.id.f7': 'SAML federacija su jūsų IdP, ir Sytue kaip SAML IdP kitoms programoms.',
+  'product.id.f8': 'SCIM naudotojų teikimas iš jūsų katalogo.',
+  'product.id.f9': 'Kvietimai, el. pašto ir SMS patvirtinimas bei slaptažodžio atkūrimas.',
+  'product.id.f10': 'Profilis iPhone ir Mac (.mobileconfig) vienu bakstelėjimu.',
+  'product.id.f11': 'Organizacijos nustatytos slaptažodžių politikos ir prieigos taisyklės.',
+  'product.id.f12':
+    'Savitarnos BDAR duomenų eksportas, paskyros ištrynimas su 30 dienų atšaukimo langu, dinaminė klientų registracija (DCR) ir standartinis aptikimas.',
   'product.erp.f1':
     'Dvidešimt keturi moduliai ir trisdešimt šeši modeliai vienoje paslaugoje ir vienoje duomenų bazėje.',
   'product.erp.f2':
@@ -574,40 +794,52 @@ export const lt: AppCatalog<typeof en> = {
   'product.erp.f3':
     'Naujas modulis – tai vienas JSON failas — be DDL, be migracijos ir be lentelių užrakinimo.',
   'product.erp.f4':
-    'Viena API visiems trisdešimt šešiems modeliams ir viena iš katalogo sugeneruota sąsaja.',
+    'Viena API visiems trisdešimt šešiems modeliams ir viena sąsaja su išsaugotais rodiniais, Kanban lentomis, kalendoriaus rodiniu ir pasirinktiniais stulpeliais.',
   'product.erp.f5':
     'Dvejybinė apskaita su sumomis sveikaisiais centais; nė vieno skaičiaus slankiuoju kableliu.',
   'product.erp.f6': 'Balansą tikrina duomenų bazė patvirtinant operaciją, o ne programos kodas.',
   'product.erp.f7':
-    'Uždaryti įrašai nekeičiami: jų negalima redaguoti, šalinti ar papildyti naujomis eilutėmis.',
+    'Uždaryti įrašai yra nekintami: jų negalima keisti, ištrinti ar papildyti naujomis eilutėmis, su apskaitos laikotarpio uždarymu.',
   'product.erp.f8':
     'Vienas dokumentas, vienas įrašas: pakartotinis bandymas ar dvi atviros kortelės negali padvigubinti pajamų.',
   'product.erp.f9':
-    'Bendri pavadinimai pateikiami visomis 26 kalbomis, o neišverstas laukas neleidžia paslaugai pasileisti.',
+    'Ispanijos ir Europos sąskaitų išrašymas: klastojimui atspari VERI*FACTU grandinė, Facturae ir UBL e. sąskaitos, kreditinės sąskaitos, PDF generavimas ir siuntimas el. paštu.',
   'product.erp.f10':
-    'Indeksuoti sąrašai: pirmasis dvidešimties tūkstančių eilučių puslapis pateikiamas greičiau nei per milisekundę.',
+    'Gautinos, mokėtinos sumos ir ataskaitos: skolos senaties grupės, masiniai mokėjimo priminimai, pinigų srautų prognozė, Norma 43 banko importas, didžioji knyga, bandomasis balansas, pelno ataskaita ir balansas.',
+  'product.erp.f11':
+    'Integruota kasos sistema (POS): katalogas, krepšelis, brūkšninių kodų skaitytuvas, atsiskaitymas grynaisiais ir kortele, atidėti pardavimai ir kasos uždarymo perskaičiavimas.',
+  'product.erp.f12':
+    'Leidimai pagal modulį ir veiksmą, tvirtinimo eigos, išorinės jungtys (Odoo, Holded, Stripe, Salesforce, Business Central), Sytue Dashboards ir pasirenkamas Sytue AI su patvirtinimu.',
+  'product.erp.f13':
+    'Bendros etiketės pateikiamos visomis 26 kalbomis, o neišverstas laukas sustabdo paslaugos paleidimą.',
+  'product.erp.f14':
+    'Indeksais pagrįsti sąrašai: pirmasis dvidešimties tūkstančių eilučių puslapis pateikiamas greičiau nei per milisekundę.',
+
+  // --- Descargas ----------------------------------------------------------
   'meta.downloads.title': 'Atsisiuntimai — Sytue One kompiuteriui ir mobiliesiems',
   'meta.downloads.description':
     'Vietinės Sytue One programos macOS, Windows, Linux, iOS ir Android sistemoms. Visas rinkinys jūsų įrenginyje, su kiekvienos sistemos integracijomis.',
   'downloads.overline': 'Programos',
   'downloads.h1': 'Sytue One jūsų įrenginyje',
   'downloads.intro':
-    'Tikros kompiuterio ir mobiliosios programos: jos įdiegiamos, laikomos Dock arba meniu Pradžia, praneša sistemos pranešimais ir atidaro failus iš jūsų įrenginio.',
+    'Tikros kompiuterio ir mobiliosios programos: jos įdiegiamos, veikia 100 % be ryšio ir be paskyros (prisijungimas prie Sytue pasirenkamas, su vedlio padedamu vietinių duomenų įkėlimu), praneša per jūsų OS ir atidaro failus tiesiai iš jūsų kompiuterio.',
   'downloads.desktop.title': 'Kompiuteris',
   'downloads.desktop.body':
-    'Kiekvienam produktui – atskira vietinė programa, kuri pati piešia savo sąsają vaizdo plokšte: viduje nėra naršyklės, todėl ji greitai pasileidžia ir naudoja išteklius kaip sistemos programa.',
+    'Vietinės programos, piešiamos tiesiai vaizdo plokšte — be įterptos naršyklės, su greitu paleidimu, pasirašytais automatiniais atnaujinimais, interaktyviais sistemos valdikliais ir visišku darbu be ryšio.',
   'downloads.apps.title': 'Tik tai, ko reikia',
   'downloads.apps.body':
     'Sytue One apima visą darbo dieną. Jei norite tik disko, Sytue Drive galima įdiegti atskirai.',
   'downloads.includes': 'Apima:',
   'downloads.mobile.title': 'Mobilieji',
   'downloads.mobile.body':
-    'Vietinės iOS ir Android programos su sistemos pranešimais, bendrinimu ir prieiga prie failų bei kameros.',
+    'Vietinės iOS ir Android programos su režimu be ryšio, interaktyviais pradžios ekrano valdikliais, sistemos pranešimais, Apple Pencil ir S Pen palaikymu bei planšetėms ir sulankstomiems įrenginiams prisitaikančiu išdėstymu.',
   'downloads.selfhost.title': 'Jūsų organizacija turi nuosavą domeną?',
   'downloads.selfhost.body':
     'Vietinės programos jungiasi prie sytue.eu. Jei jūsų organizacija turi nuosavą diegimą, prisijunkite naršyklėje jos domene: paketas žiniatinklyje veikia taip pat.',
   'downloads.yourSystem': 'Jūsų sistema',
   'downloads.signInToGet': 'Prisijunkite, kad atsisiųstumėte',
+  'downloads.direct': 'Atsisiųsti {format}',
+  'downloads.checksums': 'Patikrinti SHA-256 kontrolines sumas',
   'downloads.store': 'Žiūrėti: {format}',
   'downloads.soon': 'Netrukus: {format}',
   'downloads.browser.text':
@@ -615,9 +847,12 @@ export const lt: AppCatalog<typeof en> = {
   'downloads.browser.link': 'atidaryti Sytue One',
   'platform.macos.req': 'macOS 11 arba naujesnė · Apple Silicon ir Intel',
   'platform.windows.req': 'Windows 10 arba naujesnė · 64 bitų',
+  'platform.ubuntu.req': 'Ubuntu 22.04+ / Debian 12+ · 64 bitų (.deb)',
   'platform.linux.req': 'OpenGL 2.1 · 64 bitų',
   'platform.ios.req': 'iOS 14 arba naujesnė',
   'platform.android.req': 'Android 6.0 arba naujesnė',
+
+  // --- Pie ----------------------------------------------------------------
   'footer.tagline':
     'Kiekviena rinkinio programa yra mūsų pačių paslauga, sukurta remiantis atvirais, paskelbtais protokolais.',
   'footer.products': 'Produktai',
@@ -635,12 +870,16 @@ export const lt: AppCatalog<typeof en> = {
     '© {year} Sytue · Duomenys talpinami ES („Scaleway“ fr-par / nl-ams · nuosava zona Madride).',
   'footer.privacyNotice':
     'Mes neparduodame jūsų duomenų ir nesidalijame jais su trečiosiomis šalimis. Nenaudojame jų profiliavimui, reklamai ar savo arba kitų paslaugų mokymui ar tobulinimui. Jie šifruojami perduodant ir saugant, o mūsų Europos infrastruktūrą palieka tik tiek, kiek būtina sąskaitoms išrašyti, pranešimams siųsti, kai programa uždaryta (tiesioginių pranešimų paslauga mato tik jūsų įrenginį ir laiką, niekada – turinį), ir jūsų įjungtose integracijose, kuriose trečioji šalis paprašys jūsų sutikimo dėl naudojamų duomenų.',
+
+  // --- 404 ----------------------------------------------------------------
   'meta.notFound.title': 'Puslapis nerastas — Sytue One',
   'notFound.overline': 'Klaida 404',
   'notFound.title': 'Šis puslapis nerastas',
   'notFound.body':
     'Nuoroda galėjo pasikeisti. Grįžkite į pradžios puslapį arba susipažinkite su rinkiniu.',
   'notFound.home': 'Grįžti į pradžią',
+
+  // --- Legal: privacidad ---------------------------------------------------
   'meta.legal.title': 'Teisinis pranešimas — Sytue One',
   'meta.legal.description':
     'www.sytue.eu ir Sytue One paslaugos savininko identifikaciniai duomenys: Sytue Projects, S.L.',
@@ -772,6 +1011,8 @@ export const lt: AppCatalog<typeof en> = {
   'privacy.changes.title': 'Šios politikos pakeitimai',
   'privacy.changes.body':
     'Jei atnaujinsime šią politiką, pakeisime „paskutinio atnaujinimo“ datą, o esant esminiams pakeitimams, apie juos pranešime paslaugos kanalais prieš jiems įsigaliojant.',
+
+  // --- Legal: términos -----------------------------------------------------
   'meta.terms.title': 'Paslaugų teikimo sąlygos — Sytue One',
   'meta.terms.description':
     'Sytue One paslaugų teikimo sąlygos: teikėjas, apimtis, paskyros ir organizacijos, priimtinas naudojimas, pasiekiamumas, jūsų duomenys, intelektinė nuosavybė ir taikytina teisė.',
@@ -811,11 +1052,17 @@ export const lt: AppCatalog<typeof en> = {
   'terms.law.title': 'Taikytina teisė',
   'terms.law.body':
     'Paslaugai taikoma Europos Sąjungos teisė ir teikėjo šalies teisė. Konkreti ginčų sprendimo jurisdikcija nustatoma galutiniame tekste. Nepriklausomai nuo to, išlieka jūsų teisė pateikti skundą duomenų apsaugos priežiūros institucijai.',
+
+  // --- Datos estructurados (JSON-LD) --------------------------------------
   'seo.org.description':
     'Sytue One: suverenus Europos produktyvumo rinkinys. Tapatybė, paštas, failai, dokumentai, kalendorius, pokalbiai, vaizdo skambučiai ir PaaS, 100 % ES.',
   'seo.org.slogan': 'Jūsų produktyvumas, suverenus ir europietiškas.',
+  'seo.website.alternateName': 'Sytue One — Europos biuro paketas',
+  'seo.office.appName': 'Sytue One — Europos biuro paketas',
   'seo.software.description':
     'Suverenus Europos produktyvumo rinkinys: paštas (JMAP), failai (WebDAV), bendri dokumentai, kalendorius (CalDAV), kontaktai (CardDAV), pokalbiai, vaizdo skambučiai ir PaaS. SSO su Sytue ID.',
+  'seo.software.keywords':
+    'Europos office, Europos biuro paketas, tekstų rengyklė, skaičiuoklės, pristatymai, PDF rengyklė, BDAR, ODF, OOXML, DOCX, XLSX, PPTX',
   'seo.software.f1': 'Vienkartinis prisijungimas (SSO) + MFA/WebAuthn',
   'seo.software.f2':
     'Paštas, failai, dokumentai, kalendorius, kontaktai, pokalbiai ir vaizdo skambučiai',
@@ -824,19 +1071,21 @@ export const lt: AppCatalog<typeof en> = {
   'seo.offer.description': 'Nemokamas bandomasis laikotarpis, kortelės nereikia.',
   'seo.downloads.description':
     'Vietinės Sytue One rinkinio programos kompiuteriui (macOS, Windows, Linux) ir mobiliesiems (iOS, Android).',
+
+  // --- Precios: cuenta personal ---
   'home.pricing.personal.title': 'Nemokamas',
   'home.pricing.personal.freeStorage': '5 GB, vienam asmeniui',
   'home.pricing.personal.freeBody':
     'Paštas, failai, nuotraukos, dokumentai, kalendorius, kontaktai, užrašai ir kambariai. Be kortelės ir be laiko apribojimų.',
   'home.pricing.personal.note':
-    'Jūsų organizacija yra jūsų el. paštas: be organizacijos administravimo ir be ERP, o visa kita – įskaitant Sytue Admin jūsų integracijoms ir perkėlimams.',
+    'Jūsų organizacija yra jūsų el. paštas: be organizacijos administravimo, ERP ar Dashboards, o visa kita — įskaitant Sytue Admin jūsų integracijoms ir perkėlimams.',
   'home.pricing.personal.cta': 'Sukurti nemokamą paskyrą',
   'grid.orgOnly': 'Tik organizacijoms',
   'grid.enDesarrollo': 'Kuriama',
   'home.pricing.pro.title': 'Pro',
   'home.pricing.pro.storage': '200 GB vienam naudotojui',
   'home.pricing.paidBody':
-    'Organizacijoms, taip pat ir vienam asmeniui. Visas rinkinys su Sytue ERP ir Sytue Admin jūsų organizacijai valdyti.',
+    'Organizacijoms, taip pat ir vienam asmeniui. Visas rinkinys su Sytue ERP, Sytue Dashboards ir Sytue Admin jūsų organizacijai valdyti.',
   'home.pricing.thirdParty':
     'Kiekvienas planas leidžia prijungti nuosavą saugyklą: Google Drive, Microsoft OneDrive, S3 talpyklą (Scaleway, OVH, Hetzner, Wasabi, MinIO), WebDAV serverį, pvz., Nextcloud ar Internxt, arba jūsų NAS jūsų patalpose — be atvirų prievadų, per Sytue tunelį. Už prijungtose saugyklose laikomų duomenų atsargines kopijas ir atkūrimą atsako klientas (jūs), o Sytue® atleidžiama nuo bet kokios atsakomybės už duomenų praradimą su Sytue® sujungtose saugyklose.',
   'home.pricing.soon': 'Netrukus',
@@ -844,4 +1093,90 @@ export const lt: AppCatalog<typeof en> = {
   'home.pricing.enterprise.storage': '1 TB vienam naudotojui',
   'home.pricing.enterprise.support': 'Su „Premium“ pagalba.',
   'home.pricing.education': 'Švietimo įstaigoms: 50 % nuolaida Pro planui.',
+
+  // --- Ofimática europea (portada, fichas y página pilar `/office`) -------
+  'home.office.overline': 'Europos biuro paketas',
+  'home.office.title': 'Europos biuro paketas, parašytas nuo nulio',
+  'home.office.body':
+    'Docus, Calcus, Diapos ir CertiPDF veikia Sytue nuosavu biuro varikliu — be trečiųjų šalių variklių — su vietiniu DOCX, XLSX, PPTX, ODF ir PDF palaikymu naršyklėje ir kompiuterio programose.',
+  'home.office.cta': 'Atraskite Sytue Europos biuro paketą',
+  'productPage.officeSuite.title': 'Sytue Europos biuro paketo dalis',
+  'productPage.officeSuite.body':
+    'Dokumentai, skaičiuoklės, pristatymai ir PDF dalijasi tuo pačiu Europos varikliu, Drive saugykla ir redagavimu realiuoju laiku.',
+  'productPage.officeSuite.link': 'Peržiūrėti visą Europos biuro paketą',
+  'meta.office.title': 'Europos biuro paketas — Sytue One (100 % ES)',
+  'meta.office.description':
+    'Sytue One — suverenus Europos biuro paketas ES: dokumentai, skaičiuoklės, pristatymai, PDF, paštas ir Drive. Suderinamas su Word, Excel, PowerPoint ir ODF.',
+  'office.overline': 'Europos biuro paketas',
+  'office.h1': 'Europos biuro paketas, sukurtas nuo nulio ES',
+  'office.intro':
+    'Dokumentai, skaičiuoklės, pristatymai ir PDF viename suvereniame Europos biuro pakete kartu su paštu, debesies failais, kalendoriumi ir vaizdo skambučiais. Atidarykite ir saugokite Word, Excel, PowerPoint ir OpenDocument failus naršyklėje arba vietinėse programose.',
+  'office.note':
+    'Nemokamas asmeninis planas (5 GB, be kortelės). Nuosavas variklis. 100 % ES infrastruktūra.',
+  'office.apps.title': 'Keturi biuro redaktoriai ir visa darbo aplinka',
+  'office.apps.subtitle':
+    'Kiekvieną redaktorių nuo nulio parašė Sytue; failai automatiškai saugomi Europos Drive su versijų istorija ir redagavimu realiuoju laiku.',
+  'office.apps.docs.summary':
+    'Tekstų rengyklė su stiliais, lentelėmis, nuorodomis, laiškų sujungimu, pakeitimų sekimu ir eksportu į DOCX, ODT bei PDF.',
+  'office.apps.sheets.summary':
+    'Skaičiuoklės su formulėmis, suvestinėmis lentelėmis, diagramomis, sprendikliu, makrokomandomis ir XLSX, ODS bei PDF suderinamumu.',
+  'office.apps.slides.summary':
+    'Pristatymai su organizacijos temomis, SmartArt, pranešėjo rodiniu ir eksportu į PPTX, ODP bei PDF.',
+  'office.apps.pdf.summary':
+    'Vietinis PDF peržiūros įrankis ir rengyklė: pastabos, formos, parašai, negrįžtamas užtušavimas ir puslapių tvarkymas.',
+  'office.connected.title': 'Visa kita biuro aplinka — integruota iš karto',
+  'office.compat.title': 'Atviri formatai ir tikras biuro suderinamumas',
+  'office.compat.subtitle':
+    'Dirbkite sklandžiai su Microsoft Office ir OpenDocument failais neatsisakydami Europos duomenų suvereniteto ir atvirų standartų.',
+  'office.compat.colApp': 'Programa',
+  'office.compat.colRole': 'Biuro funkcija',
+  'office.compat.colFormats': 'Suderinami formatai ir standartai',
+  'office.compat.docsRole': 'Tekstiniai dokumentai',
+  'office.compat.docsFormats': 'DOCX (Word), ODT (OpenDocument), PDF, HTML, Markdown',
+  'office.compat.sheetsRole': 'Skaičiuoklės',
+  'office.compat.sheetsFormats': 'XLSX (Excel), ODS (OpenDocument), CSV, PDF',
+  'office.compat.slidesRole': 'Pristatymai',
+  'office.compat.slidesFormats': 'PPTX (PowerPoint), ODP (OpenDocument), PDF',
+  'office.compat.pdfRole': 'PDF dokumentai',
+  'office.compat.pdfFormats': 'PDF (ISO 32000), formos, pastabos, parašai, užtušavimas',
+  'office.compat.suiteRole': 'Paštas, failai, kalendorius ir kontaktai',
+  'office.compat.suiteFormats':
+    'JMAP, IMAP/SMTP, WebDAV, CalDAV, CardDAV, OIDC — perkėlimas iš Microsoft 365 ir Google Workspace',
+  'office.pillars.title': 'Kodėl Sytue kaip Europos biuro paketas',
+  'office.pillars.engine.title': 'Nuosavas Europos biuro variklis',
+  'office.pillars.engine.body':
+    'Docus, Calcus, Diapos ir CertiPDF yra originali programinė įranga, nuo nulio sukurta ES bendrovės Sytue Projects, S.L. — ne pervadinta trečiųjų šalių atšaka.',
+  'office.pillars.eu.title': '100 % talpinama Europos Sąjungoje',
+  'office.pillars.eu.body':
+    'Visi duomenys lieka Europos Scaleway regionuose (Paryžiuje ir Amsterdame) bei mūsų vietinėje zonoje Madride pagal BDAR, be subrangovų už EEE ribų ir be reklamos profilių.',
+  'office.pillars.native.title': 'Žiniatinklis ir tikros vietinės programos',
+  'office.pillars.native.body':
+    'Dirbkite bet kurioje naršyklėje arba įsidiekite vietines programas Windows, macOS, Ubuntu ir Linux kompiuteriams bei iOS ir Android įrenginiams.',
+  'office.pillars.migration.title': 'Padedamas perkėlimas ir nuosava saugykla',
+  'office.pillars.migration.body':
+    'Perkelkite paštą, failus, kalendorius ir kontaktus iš Microsoft 365 ar Google Workspace arba prijunkite Google Drive, Microsoft OneDrive, Nextcloud, S3 ar vietinį NAS.',
+  'office.faq.title': 'Dažniausi klausimai apie Sytue Europos biuro paketą',
+  'office.faq.q1': 'Kas įeina į Sytue One Europos biuro paketą?',
+  'office.faq.a1':
+    'Sytue One sujungia keturis nuo nulio sukurtus redaktorius — Sytue Docus, Sytue Calcus, Sytue Diapos ir Sytue CertiPDF — su Sytue Mail, Drive, Calendar, Contacts, Notepads, Rooms ir Sytue ID vienoje paskyroje.',
+  'office.faq.q2':
+    'Ar paketas suderinamas su Microsoft Office (Word, Excel, PowerPoint) ir OpenDocument?',
+  'office.faq.a2':
+    'Taip. Docus, Calcus ir Diapos atidaro, redaguoja ir eksportuoja Microsoft Office (DOCX, XLSX, PPTX), OpenDocument (ODT, ODS, ODP) ir PDF formatus. CertiPDF tiesiogiai palaiko ISO 32000 PDF.',
+  'office.faq.q3': 'Ar šis Europos biuro paketas nemokamas ir kiek jis kainuoja?',
+  'office.faq.a3':
+    'Vienam asmeniui siūlomas nuolat nemokamas planas su 5 GB saugykla be kortelės ir laiko ribojimo. Organizacijoms Pro kainuoja 5 € asmeniui per mėnesį (200 GB, 50 % nuolaida švietimui), o Enterprise — 25 € (1 TB), be PVM.',
+  'office.faq.q4': 'Kuo Sytue biuro variklis skiriasi nuo kitų Europos paketų?',
+  'office.faq.a4':
+    'Sytue neperpakuoja ir neatšakoja trečiųjų šalių biuro variklių. Kiekvienas redaktorius — Docus, Calcus, Diapos ir CertiPDF — ir kiekviena paslauga yra originali Europos programinė įranga atvirų standartų pagrindu.',
+  'office.faq.q5': 'Kur saugomi dokumentai ir kaip laikomasi BDAR?',
+  'office.faq.a5':
+    'Visa valdoma infrastruktūra veikia tik ES: Scaleway regionuose Paryžiuje (fr-par) ir Amsterdame (nl-ams) bei vietinėje zonoje Madride. Duomenys šifruojami perdavimo (TLS 1.3) ir saugojimo metu, niekada neparduodami ir nenaudojami reklamai ar DI mokymui.',
+  'office.faq.q6':
+    'Ar veikia naršyklėje ir kaip kompiuterio programa Windows, macOS bei Linux sistemose?',
+  'office.faq.a6':
+    'Taip. Visas paketas veikia šiuolaikinėse naršyklėse su redagavimu realiuoju laiku ir siūlo vietinius diegimo paketus Windows, macOS, Ubuntu/Debian ir Linux sistemoms bei iOS ir Android programėles.',
+  'office.faq.q7': 'Kaip organizacija gali pereiti iš Microsoft 365 arba Google Workspace?',
+  'office.faq.a7':
+    'Sytue Admin turi pašto, failų, kalendorių ir kontaktų perkėlimo įrankius iš Microsoft 365 ar Google Workspace, o kiekviename plane galima prijungti Google Drive, Microsoft OneDrive, Nextcloud/WebDAV, S3 ar vietinį NAS.',
 };

@@ -1,18 +1,21 @@
 Contacte CardDAV, partajate în toată organizația.
 
-• O agendă comună pentru toată organizația.
-• Import și export în vCard.
-• Îmbinarea duplicatelor fără pierdere de date.
+• O agendă comună în toată organizația, cu interacțiunile recente.
+• Import și export în vCard și CSV.
+• Îmbinați duplicatele fără pierdere de date și identificați fișele incomplete.
 • Funcționează cu orice client CardDAV.
-• Agende, inclusiv agenda comună a organizației.
-• Fișă completă: telefoane, e-mailuri, adrese, organizație, zi de naștere, notițe și fotografie.
-• Etichete și favorite pentru grupare și găsire.
-• Detectarea și îmbinarea duplicatelor fără pierdere de date.
-• Import și export vCard și CSV; exportul unui singur contact.
-• Acțiuni în masă și coș cu recuperare.
-• Căutare instantanee și completare automată în timp ce scrieți în Mail.
+• Agende, inclusiv directorul comun al organizației și gruparea pe organizație.
+• Fișă completă: telefoane, e-mailuri, adrese, organizație, zi de naștere, aniversări, notițe rapide cu dată, relații și fotografie.
+• Panou de interacțiuni recente cu ultimele e-mailuri și evenimente din Calendar cu acea persoană, plus colegi din aceeași organizație.
+• Etichete (create din mers la etichetare), favorite și contacte vizualizate recent.
+• Detectarea și îmbinarea duplicatelor fără pierdere de date, avertizare la creare dacă persoana există deja și filtru de fișe incomplete.
+• Import și export vCard și CSV; duplicare, copierea fișei sau a linkului, partajare prin e-mail sau exportul unui singur contact.
+• Acțiuni în lot: copierea e-mailurilor, vizualizarea telefoanelor sau programarea unei întâlniri pentru selecție, plus coș cu recuperare completă.
+• Căutare instantanee cu operatori, sortare după nume de familie și completare automată la scrierea în Mail și Calendar.
 • Funcționează cu orice client CardDAV.
-• Zile de naștere apropiate din agendă, cu cele din luna curentă evidențiate.
-• Crearea unei întâlniri cu un contact sau copierea adresei de e-mail a contactului fără a părăsi fișa.
+• Zile de naștere și aniversări apropiate din agendă, cu adăugare în Calendar dintr-un clic.
+• Porniți o întâlnire, trimiteți un SMS sau copiați o adresă de e-mail fără a părăsi fișa.
+• Relații clicabile care deschid direct contactul asociat.
+• Disponibil offline pe desktop și mobil, cu sincronizare opțională cu Sytue.
 
 Criptare în tranzit (TLS 1.3). Infrastructura Sytue se află în UE. Locația serviciilor externe depinde de furnizorul lor.

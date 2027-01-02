@@ -67,6 +67,9 @@ func (d *driveCifrado) Children(ctx context.Context, carpeta, cursor string) (ap
 // bajar es el fichero entero, descifrado en este dispositivo, como adjunto: con el tipo
 // que guardó Drive y, si no lo sabe, el de su extensión.
 func (d *driveCifrado) bajar(ctx context.Context, f api.File) (eml.Adjunto, error) {
+	if f.SizeBytes > topeAdjunto {
+		return eml.Adjunto{}, errAdjuntoMuyGrande
+	}
 	drive, err := d.abrir(ctx)
 	if err != nil {
 		return eml.Adjunto{}, err
@@ -76,15 +79,32 @@ func (d *driveCifrado) bajar(ctx context.Context, f api.File) (eml.Adjunto, erro
 		return eml.Adjunto{}, err
 	}
 	defer r.Close()
-	datos, err := io.ReadAll(r)
+	datos, err := io.ReadAll(io.LimitReader(r, topeAdjunto+1))
 	if err != nil {
 		return eml.Adjunto{}, err
+	}
+	if int64(len(datos)) > topeAdjunto {
+		return eml.Adjunto{}, errAdjuntoMuyGrande
 	}
 	tipo := f.ContentType
 	if tipo == "" {
 		tipo = tipoPorExtension(f.Name)
 	}
 	return eml.Adjunto{Nombre: f.Name, Tipo: tipo, Datos: datos}, nil
+}
+
+// bajarPorID resuelve el fichero por identificador en el Drive de la bóveda y lo descarga
+// descifrado como adjunto.
+func (d *driveCifrado) bajarPorID(ctx context.Context, id string) (eml.Adjunto, error) {
+	drive, err := d.abrir(ctx)
+	if err != nil {
+		return eml.Adjunto{}, err
+	}
+	f, err := drive.File(ctx, id)
+	if err != nil {
+		return eml.Adjunto{}, err
+	}
+	return d.bajar(ctx, f)
 }
 
 // ConDriveCifrado engancha el Drive de la bóveda (el buzón privado): «Guardar en Drive»

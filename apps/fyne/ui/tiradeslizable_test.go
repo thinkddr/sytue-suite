@@ -11,8 +11,10 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
+	"git.sytue.eu/sytue/one/apps/fyne/tema"
 )
 
 // TestLaTiraDeslizableAlcanzaLoQueNoCabe: seis botones de 21 en 100 px se recortan y
@@ -248,5 +250,91 @@ func TestArrastrarEnVerticalSobreLaTiraDesplazaLaPagina(t *testing.T) {
 	tira.DragEnd()
 	if tira.pagina != nil || tira.buscada {
 		t.Error("al soltar, la tira sigue apuntando a la página")
+	}
+}
+
+// cuentaRepintados cuenta sus Refresh.
+type cuentaRepintados struct {
+	widget.BaseWidget
+	veces int
+}
+
+func (c *cuentaRepintados) CreateRenderer() fyne.WidgetRenderer {
+	return widget.NewSimpleRenderer(canvas.NewRectangle(color.NRGBA{}))
+}
+func (c *cuentaRepintados) MinSize() fyne.Size { return fyne.NewSize(80, 32) }
+func (c *cuentaRepintados) Refresh()           { c.veces++ }
+
+// TestLaTiraRepintaASusBotones: refrescar la tira repinta a sus hijos, como en un
+// `fyne.Container`; correrla con el dedo solo los recoloca.
+//
+// VISTO EN ROJO (2026-12-28): la tira solo los colocaba, y los filtros rápidos de Mail se
+// quedaban apagados al ponerlos.
+func TestLaTiraRepintaASusBotones(t *testing.T) {
+	bs := make([]fyne.CanvasObject, 0, 8)
+	for range 8 {
+		c := &cuentaRepintados{}
+		c.ExtendBaseWidget(c)
+		bs = append(bs, c)
+	}
+	tira := NuevaTiraDeslizable(32, 4, bs...)
+	tira.AnchoPropio = true
+	w := test.NewTempWindow(t, tira)
+	w.Resize(fyne.NewSize(200, 60))
+	primero := bs[0].(*cuentaRepintados)
+	antes := primero.veces
+	tira.mover(20)
+	if primero.veces != antes || tira.Desplazamiento() != 20 {
+		t.Errorf("correr la tira a %v repinta los botones %d veces", tira.Desplazamiento(), primero.veces-antes)
+	}
+	tira.Refresh()
+	if primero.veces != antes+1 {
+		t.Errorf("al refrescar la tira sus botones se repintan %d veces", primero.veces-antes)
+	}
+}
+
+// TestLosContenedoresRepintanLoDeDentro: refrescar uno es «cambió lo de dentro», como en un
+// `fyne.Container`. Quien apaga un botón y refresca lo que lo contiene cuenta con que se vea.
+//
+// VISTO EN ROJO (2026-12-28): ninguno de estos lo hacía, y el «Enviar» de una factura del
+// ERP seguía con pinta de apagado después de un fallo.
+func TestLosContenedoresRepintanLoDeDentro(t *testing.T) {
+	for nombre, montar := range map[string]func(fyne.CanvasObject) fyne.CanvasObject{
+		"el pie del diálogo":      func(o fyne.CanvasObject) fyne.CanvasObject { return NuevoDialogo("x", nil).Con(DialogoMD, o) },
+		"el cuerpo de la tarjeta": func(o fyne.CanvasObject) fyne.CanvasObject { return NuevaTarjeta("x", o) },
+		"el cuerpo de la sección": func(o fyne.CanvasObject) fyne.CanvasObject { return NuevaSeccionAjustes("x", "", o) },
+		"las acciones de la sección": func(o fyne.CanvasObject) fyne.CanvasObject {
+			s := NuevaSeccionAjustes("x", "", nil)
+			s.Acciones = []fyne.CanvasObject{o}
+			return s
+		},
+		"las secciones de los ajustes": func(o fyne.CanvasObject) fyne.CanvasObject {
+			return NuevoMarcoAjustes("x", "", NuevaSeccionAjustes("y", "", o))
+		},
+	} {
+		c := &cuentaRepintados{}
+		c.ExtendBaseWidget(c)
+		fuera := montar(c)
+		w := test.NewTempWindow(t, fuera)
+		w.Resize(fyne.NewSize(600, 400))
+		antes := c.veces
+		fuera.Refresh()
+		if c.veces == antes {
+			t.Errorf("%s no se repinta con lo que lo contiene", nombre)
+		}
+	}
+}
+
+// TestLaMigaActualNaceConSuTinta: la carpeta en la que se está va en `text`, no atenuada
+// como las que llevan a otra.
+//
+// VISTO EN ROJO (2026-12-28, con el recorrido): salía atenuada hasta pasar el ratón.
+func TestLaMigaActualNaceConSuTinta(t *testing.T) {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	m := NuevaMiga("Actas", nil)
+	m.Actual = true
+	r, _ := test.WidgetRenderer(m).(*migaRenderer)
+	if r.rotulo.Color != color.Color(tema.Color("text", v)) {
+		t.Errorf("la miga actual nace en %v", r.rotulo.Color)
 	}
 }

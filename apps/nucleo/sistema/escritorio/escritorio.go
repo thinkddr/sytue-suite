@@ -39,6 +39,10 @@ type Aviso struct {
 	// clic en Windows y en Android.
 	ID, Nombre, Esquema string
 	Titulo, Cuerpo      string
+	// Clave lo identifica ante el sistema ([ClaveDeAviso]): con ella se retira
+	// ([Retirar]) y ponerlo otra vez lo sustituye. Vacía, es un aviso suelto.
+	Clave string
+	Canal Canal
 	// Destino es a dónde lleva pulsarlo si la app que avisó ya no está viva: va escrito
 	// en el propio aviso (el enlace en Windows y Android, el `userInfo` en macOS).
 	Destino Destino
@@ -109,7 +113,11 @@ func DestinoDe(aviso, origen, direccion string) Destino {
 // D-Bus y le entrega el enlace ([RecibirAvisos]). Donde no hay ninguno de los dos (dunst,
 // un portal que no sabe de qué app es el aviso), el clic llega solo mientras vive el
 // proceso que avisó: freedesktop devuelve la acción a la conexión que puso el aviso.
-func Avisar(a Aviso) error { return avisar(a) }
+func Avisar(a Aviso) error {
+	a.Clave = etiquetaSegura(a.Clave)
+	a.Canal = a.Canal.conDefecto(a.Nombre)
+	return avisar(a)
+}
 
 // RecibirAvisos deja la app `id` lista para que un aviso pulsado con ella cerrada la
 // despierte. Solo hace algo en Linux (el `.service` de D-Bus y el nombre de bus de la
@@ -273,11 +281,19 @@ func destinoValido(d Destino) bool {
 	return true
 }
 
-// PrepararAvisos deja la app lista para avisar antes del primer aviso. Solo hace algo en
-// Android: crea el canal de avisos y, desde Android 13, pide el permiso
-// POST_NOTIFICATIONS, sin el cual el sistema se calla los avisos sin dar ningún error.
-// `nombre` es el de la app tal como se ve, que es como Android enseña el canal.
-func PrepararAvisos(nombre string) error { return prepararAvisos(nombre) }
+// PrepararAvisos deja la app lista para avisar antes del primer aviso: en Android crea los
+// canales y, desde Android 13, pide el permiso POST_NOTIFICATIONS, sin el cual el sistema
+// se calla los avisos sin dar ningún error; en iOS pide el suyo. `nombre` es el de la app
+// tal como se ve, que es como se llama el canal de lo que no dice cuál; `canales`, los demás.
+func PrepararAvisos(nombre string, canales ...Canal) error {
+	todos := []Canal{Canal{}.conDefecto(nombre)}
+	for _, c := range canales {
+		if c.ID != "" {
+			todos = append(todos, c.conDefecto(nombre))
+		}
+	}
+	return prepararAvisos(todos)
+}
 
 // Insignia deja `n` sobre el icono de la aplicación `id` (el identificador de paquete,
 // `eu.sytue.mail`). 0 lo quita. Donde el sistema no lo ofrece, no hace nada.

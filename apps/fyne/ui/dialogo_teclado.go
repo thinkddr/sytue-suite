@@ -47,30 +47,20 @@ func (d *Dialogo) tapadoPorTeclado(lienzo fyne.Size) float32 {
 		return 0
 	}
 	tapa := d.teclado
-	if c := lienzoDe(d.capa); c != nil {
-		debajo := c.Size().Height - d.capa.Position().Y - lienzo.Height
-		tapa -= max(debajo, 0)
+	if c := d.capa.lienzo; c != nil {
+		tapa -= margenInferior(c)
 	}
 	// Siempre queda sitio para la cabecera: un teclado que lo tapara todo dejaría la
 	// hoja sin aspa.
 	return min(max(tapa, 0), max(lienzo.Height-HuecoHoja-AltoCabeceraDialogo(), 0))
 }
 
-// tapadoEnCapa calcula cuánto pisa el teclado en pantalla dentro de la capa `cp` de
-// tamaño `lienzo`. En escritorio o sin teclado devuelve 0.
-func tapadoEnCapa(c fyne.Canvas, cp *capa, lienzo fyne.Size) float32 {
+// tapadoEnCapa descuenta sólo el teclado que pisa el área interactiva.
+func tapadoEnCapa(c fyne.Canvas) float32 {
 	if !esMovil() || c == nil || AltoTeclado == nil {
 		return 0
 	}
-	tapa := AltoTeclado(c)
-	if tapa <= 0 {
-		return 0
-	}
-	if cp != nil {
-		debajo := c.Size().Height - cp.Position().Y - lienzo.Height
-		tapa -= max(debajo, 0)
-	}
-	return max(tapa, 0)
+	return max(AltoTeclado(c)-margenInferior(c), 0)
 }
 
 // ponerTeclado apoya la hoja sobre un teclado que tapa `alto` y deja a la vista el campo
@@ -88,6 +78,9 @@ func (d *Dialogo) ponerTeclado(c fyne.Canvas, alto float32) {
 		MostrarFoco(d.Desplazador(), c, 0)
 	} else if cambio {
 		acotarDesplazamiento(d.Desplazador())
+	}
+	if d.AlTeclado != nil && (cambio || alto > 0) {
+		d.AlTeclado(alto)
 	}
 }
 
@@ -218,8 +211,13 @@ func acompanarTeclado(c fyne.Canvas, seg *seguimientoTeclado, medir func(fyne.Ca
 		close(seg.hecho)
 	}()
 	ultimo, ok := esperarSalidaTeclado(c, seg, medir, inicial)
-	if !ok || ultimo <= 0 {
-		return // se cerró el diálogo o no ha salido (solo lectura / teclado físico)
+	for ok && ultimo <= 0 {
+		if ok = esperarTecladoTardio(c, seg, medir); ok {
+			ultimo, ok = esperarSalidaTeclado(c, seg, medir, 0)
+		}
+	}
+	if !ok {
+		return // se cerró el diálogo o ya no se escribe
 	}
 	// Mientras siga fuera, atento a que cambie de alto (la fila de sugerencias, otro
 	// idioma) y, al irse, la hoja vuelve abajo y acota su desplazamiento.
@@ -261,6 +259,36 @@ func esperarSalidaTeclado(c fyne.Canvas, seg *seguimientoTeclado, medir func(fyn
 		}
 	}
 	return ultimo, true
+}
+
+// esperarTecladoTardio sigue atento, más despacio, a un teclado que no ha salido a la primera:
+// el redactor de Mail se abre con el cuerpo ya enfocado, en un teléfono lento el teclado tarda
+// más que esa primera espera, y nadie vuelve a pedir el foco. Con un teclado físico no sale
+// nunca, así que lo deja en cuanto no hay nada enfocado.
+func esperarTecladoTardio(c fyne.Canvas, seg *seguimientoTeclado, medir func(fyne.Canvas) float32) bool {
+	for i := 1; esperarPasoTeclado(seg.parar, 100*time.Millisecond); i++ {
+		if medir(c) > 0 {
+			return true
+		}
+		if i%10 == 0 {
+			fyne.Do(func() {
+				if c.Focused() == nil {
+					soltarSeguimientoTeclado(c, seg)
+				}
+			})
+		}
+	}
+	return false
+}
+
+// soltarSeguimientoTeclado lo deja sin esperar a que acabe; el siguiente foco empieza otro.
+func soltarSeguimientoTeclado(c fyne.Canvas, seg *seguimientoTeclado) {
+	tecladoMu.Lock()
+	if tecladoSeguimientos[c] == seg {
+		delete(tecladoSeguimientos, c)
+	}
+	tecladoMu.Unlock()
+	seg.cancelar()
 }
 
 func vigilarTecladoAbierto(c fyne.Canvas, seg *seguimientoTeclado, medir func(fyne.Canvas) float32, ultimo float32) {

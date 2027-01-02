@@ -177,6 +177,28 @@ func (e *EditorNota) mostrarMenu(disparador fyne.CanvasObject, rotulo string, op
 	m.Mostrar(disparador)
 }
 
+// desplegar abre algo desde la barra —un menú, una paleta, una herramienta— y hace que al
+// cerrarlo, se elija o no, se siga escribiendo donde se estaba. En el teléfono el teclado se
+// recoge mientras, que taparía lo que se abre.
+func (e *EditorNota) desplegar(abrir func()) {
+	c := fyne.CurrentApp().Driver().CanvasForObject(e.zona)
+	if ui.EsTactil() && c != nil && e.zona.enfocado {
+		ui.Enfocar(c, nil)
+	}
+	e.zona.pararSalidaMovil()
+	if c == nil {
+		abrir()
+		return
+	}
+	antes := c.Overlays().Top()
+	abrir()
+	if e.desplegado = c.Overlays().Top(); e.desplegado == antes {
+		e.desplegado = nil
+		return
+	}
+	ui.VolverA(c, e.zona)
+}
+
 // menuFormato es «⋯» del formato: lo que no es negrita ni cursiva.
 func (e *EditorNota) menuFormato(disparador fyne.CanvasObject) {
 	t := func(k string) string { return e.tr.T(k, nil) }
@@ -275,10 +297,7 @@ func (e *EditorNota) nuevaBarraEd(acciones []accionBarra) *barraEd {
 	b := &barraEd{e: e, seps: map[grupoBarra]*separadorEd{}}
 	b.fondo, b.filete = canvas.NewRectangle(color.NRGBA{}), canvas.NewRectangle(color.NRGBA{})
 	b.mas = nuevoBotonBarra("", iconos.Puntos, e.tr.T("editor.more", nil), nil)
-	b.mas.AlPulsar = func() {
-		e.zona.pararSalidaMovil()
-		b.menuMas()
-	}
+	b.mas.AlPulsar = func() { e.desplegar(b.menuMas) }
 	b.masObj = b.mas.conPista(b.mas.Rotulo)
 	for _, a := range acciones {
 		b.poner(a)
@@ -306,11 +325,13 @@ func (b *barraEd) poner(a accionBarra) {
 		bt = nuevoBotonBarra(a.glifo, a.icono, a.rotulo, nil)
 	}
 	bt.AlPulsar = func() {
-		if a.clave != "hecho" {
-			e.zona.pararSalidaMovil()
-		}
-		a.pulsar(bt)
-		if !a.abre {
+		switch {
+		case a.clave == "hecho":
+			a.pulsar(bt)
+		case a.abre:
+			e.desplegar(func() { a.pulsar(bt) })
+		default:
+			a.pulsar(bt)
 			e.reenfocar()
 		}
 	}
@@ -514,6 +535,10 @@ func (b *barraEd) menuMas() {
 			rotulo += ": " + e.bloqueBt.Texto
 		}
 		el := ui.NuevoElementoMenu(rotulo, iconos.Ninguno, func() {
+			if a.abre && a.clave != "hecho" {
+				e.desplegar(func() { a.pulsar(b.mas) })
+				return
+			}
 			a.pulsar(b.mas)
 			if !a.abre {
 				e.reenfocar()

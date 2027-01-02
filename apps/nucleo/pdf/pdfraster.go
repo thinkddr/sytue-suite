@@ -18,6 +18,7 @@
 package pdf
 
 import (
+	"encoding/binary"
 	"errors"
 	"image"
 	"image/color"
@@ -114,6 +115,10 @@ type rasterizador struct {
 	// enGlifoType3 cuenta los glifos Type 3 que se están pintando: dentro de
 	// uno, una imagen no se estira a los píxeles que toca (alPixelEntero).
 	enGlifoType3 int
+	// glifosType3 guarda el mapa de bits de cada glifo Type 3 ya pintado en la
+	// página, para no reinterpretar ni rasterizar cientos de veces el mismo carácter.
+	glifosType3  map[claveGlifoType3]glifoType3Pintado
+	pixelesType3 int
 
 	// capta, si no es nil, apunta el contorno de los glifos en vez de pintarlos
 	// (`pdfsvgletra.go`).
@@ -182,13 +187,41 @@ func (r *rasterizador) estirarAlMapa(m matriz) matriz {
 // sumar lo que falta hasta el opaco.
 func (r *rasterizador) sobrePapel() {
 	p := r.dst.Pix
-	for i := 0; i+3 < len(p); i += 4 {
+	// La mayor parte de una página PDF es papel en blanco (`0,0,0,0` -> `255,255,255,255`)
+	// o tinta opaca (`alpha==255`, sin cambios). Procesar dos píxeles por iteración en
+	// palabras de 64 bits evita millones de accesos byte a byte con idéntico resultado.
+	const (
+		todosBlancos = ^uint64(0)
+		mascaraAlfa  = uint64(0xff000000ff000000)
+	)
+	i := 0
+	for ; i+7 < len(p); i += 8 {
+		v := binary.LittleEndian.Uint64(p[i : i+8])
+		if v == 0 {
+			binary.LittleEndian.PutUint64(p[i:i+8], todosBlancos)
+			continue
+		}
+		if v&mascaraAlfa == mascaraAlfa {
+			continue
+		}
+		for j := i; j < i+8; j += 4 {
+			falta := 255 - p[j+3]
+			if falta == 0 {
+				continue
+			}
+			// Acotado: un canal mayor que su alfa no es premultiplicado válido, pero
+			// desbordar el byte lo volvería negro.
+			p[j] = sumarSaturado(p[j], falta)
+			p[j+1] = sumarSaturado(p[j+1], falta)
+			p[j+2] = sumarSaturado(p[j+2], falta)
+			p[j+3] = 255
+		}
+	}
+	for ; i+3 < len(p); i += 4 {
 		falta := 255 - p[i+3]
 		if falta == 0 {
 			continue
 		}
-		// Acotado: un canal mayor que su alfa no es premultiplicado válido, pero
-		// desbordar el byte lo volvería negro.
 		p[i] = sumarSaturado(p[i], falta)
 		p[i+1] = sumarSaturado(p[i+1], falta)
 		p[i+2] = sumarSaturado(p[i+2], falta)
@@ -2685,18 +2718,8 @@ func (e *ejecucion) pintarGlifoReservaExtendida(
 	if f.cjkSinIncrustar() && e.pintarGlifoCJK(f, f.coleccion, uni, g.ancho, trm, dx, dy, relleno) {
 		return
 	}
-	pila := pdffuente.Pila(f.negrita, f.italica)
-	for _, p := range slices.Backward(pila) {
-		caraExt := p.SFNT()
-		if caraExt == nil {
-			continue
-		}
-		if gid, err := caraExt.GlyphIndex(&r.buf, uni); err == nil && gid != 0 {
-			if subs := r.contorno(caraExt, gid, float64(caraExt.UnitsPerEm()), trm, dx, dy, e.estado.tamano); len(subs) > 0 {
-				e.pintarGlifo(subs, relleno)
-				return
-			}
-		}
+	if e.pintarGlifoEnPila(f, uni, trm, dx, dy, relleno) {
+		return
 	}
 	if esRunaCJK(uni) && e.pintarGlifoCJK(f, coleccionParaCJK(f, uni), uni, 0, trm, dx, dy, relleno) {
 		return
@@ -2709,8 +2732,33 @@ func (e *ejecucion) pintarGlifoReservaExtendida(
 		r.deSistema = true
 		if subs := r.contorno(cara, gid, float64(cara.UnitsPerEm()), trm, dx, dy, e.estado.tamano); len(subs) > 0 {
 			e.pintarGlifo(subs, relleno)
+			return
 		}
 	}
+	if e.l.soloRaster {
+		if subs := r.contornoSignoReserva(uni, trm, dx, dy, e.estado.tamano); len(subs) > 0 {
+			e.pintarGlifo(subs, relleno)
+		}
+	}
+}
+
+func (e *ejecucion) pintarGlifoEnPila(
+	f *fuentePDF, uni rune, trm matriz, dx, dy float64, relleno color.NRGBA,
+) bool {
+	r := e.l.r
+	for _, p := range slices.Backward(pdffuente.Pila(f.negrita, f.italica)) {
+		caraExt := p.SFNT()
+		if caraExt == nil {
+			continue
+		}
+		if gid, err := caraExt.GlyphIndex(&r.buf, uni); err == nil && gid != 0 {
+			if subs := r.contorno(caraExt, gid, float64(caraExt.UnitsPerEm()), trm, dx, dy, e.estado.tamano); len(subs) > 0 {
+				e.pintarGlifo(subs, relleno)
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // cjkSinIncrustar dice si es una compuesta de una colección de Adobe

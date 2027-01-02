@@ -5,7 +5,6 @@ package calendario
 
 import (
 	"cmp"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -13,6 +12,7 @@ import (
 	"fyne.io/fyne/v2/container"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
@@ -59,9 +59,9 @@ func invitadosOrdenados(l []api.Attendee) []api.Attendee {
 }
 
 var (
-	entreComillas = regexp.MustCompile(`"[^"]*"`)
-	separaCorreos = regexp.MustCompile(`[,;\t\r\n]+`)
-	entreAngulos  = regexp.MustCompile(`<([^<>]*)>`)
+	entreComillas = expresion.Perezosa(`"[^"]*"`)
+	separaCorreos = expresion.Perezosa(`[,;\t\r\n]+`)
+	entreAngulos  = expresion.Perezosa(`<([^<>]*)>`)
 )
 
 // CorreosDe son los correos de una lista pegada de un «Para:», de una hoja o de un chat, en

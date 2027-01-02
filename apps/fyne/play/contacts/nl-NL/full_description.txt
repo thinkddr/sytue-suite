@@ -1,18 +1,21 @@
 CardDAV-contacten, gedeeld binnen je hele organisatie.
 
-• Een gedeeld adresboek voor je hele organisatie.
-• Importeren en exporteren in vCard.
-• Dubbele contacten samenvoegen zonder gegevens te verliezen.
+• Een gedeeld adresboek voor je hele organisatie, met recente interacties.
+• Importeren en exporteren in vCard en CSV.
+• Dubbele contacten samenvoegen zonder gegevensverlies en onvolledige kaarten opsporen.
 • Werkt met elke CardDAV-client.
-• Adresboeken, waaronder het gedeelde adresboek van je organisatie.
-• Een volledige kaart: telefoonnummers, e-mails, adressen, organisatie, verjaardag, notities en foto.
-• Labels en favorieten om te groeperen en te vinden.
-• Dubbele contacten opsporen en samenvoegen zonder gegevens te verliezen.
-• vCard en CSV importeren en exporteren; één contact exporteren.
-• Bulkacties en een prullenbak met herstel.
-• Direct zoeken en automatisch aanvullen tijdens het typen in Mail.
+• Adresboeken, waaronder de gedeelde directory van je organisatie en groeperen per organisatie.
+• Een volledige kaart: telefoonnummers, e-mails, adressen, organisatie, verjaardag, jubilea, snelle notities met datum, relaties en foto.
+• Paneel met recente interacties: je laatste e-mails en Calendar-afspraken met die persoon, plus collega's uit dezelfde organisatie.
+• Labels (direct aan te maken bij het taggen), favorieten en recent bekeken contacten.
+• Dubbele contacten opsporen en samenvoegen zonder gegevensverlies, waarschuwing bij aanmaken als iemand al bestaat en filter voor onvolledige kaarten.
+• vCard en CSV importeren en exporteren; dupliceren, kaart of link kopiëren, delen per e-mail of één contact exporteren.
+• Bulkacties: e-mails kopiëren, telefoonnummers bekijken of een vergadering plannen voor een selectie, plus prullenbak met volledig herstel.
+• Direct zoeken met operatoren, sorteren op achternaam en automatisch aanvullen tijdens het typen in Mail en Calendar.
 • Werkt met elke CardDAV-client.
-• Aankomende verjaardagen uit je adresboek, met die van deze maand gemarkeerd.
-• Een vergadering plannen met een contact of het e-mailadres van het contact kopiëren zonder de kaart te verlaten.
+• Aankomende verjaardagen en jubilea uit je adresboek, met één klik toe te voegen aan Calendar.
+• Start een vergadering, stuur een sms of kopieer een e-mailadres zonder de kaart te verlaten.
+• Klikbare relaties die de gekoppelde contactkaart direct openen.
+• Offline beschikbaar op desktop en mobiel, met optionele synchronisatie met Sytue.
 
 Versleuteld tijdens transport (TLS 1.3). De infrastructuur van Sytue staat in de EU. De locatie van externe diensten hangt af van hun aanbieder.

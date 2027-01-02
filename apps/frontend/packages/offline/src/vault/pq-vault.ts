@@ -21,10 +21,18 @@ import {
   type MatrixStorageProduct,
   type MatrixStorageScope,
 } from '@sytue/config/matrix';
-import { codigoDeError } from '@sytue/api-clients/codigo-de-error';
 import { sessionOwnerHeader } from '@sytue/config/session-owner';
 import { EncryptedOfflineValues, type EncryptedOfflinePort } from '../encrypted-storage.js';
-import { VaultRecordMirror } from './record-mirror.js';
+import {
+  errorCode,
+  fetchPqVaultBootstrap,
+  normalizeBase,
+  PqVaultError,
+  pqVaultUnavailable,
+  type PqVaultExpect,
+} from './bootstrap.js';
+import { VaultRecordMirror, type MirrorServerHead } from './record-mirror.js';
+import { RememberedUnlock, type RememberedSigning } from './remembered-unlock.js';
 import { vaultCoreModule } from '@sytue/config/client-core';
 import { PqcRuntime, prewarmClientCore, type PqcIdentityMaterial } from '../pqc/runtime.js';
 import { StorageJobs } from '../matrix/storage-jobs.js';
@@ -43,6 +51,7 @@ import {
 } from '../matrix/storage.js';
 import { MatrixSecurityError, type MatrixReference } from '../matrix/types.js';
 import {
+  closeUnlockBridge,
   pqVaultProfile,
   unwrapVaultInBridge,
   wrapVaultInBridge,
@@ -51,55 +60,15 @@ import {
   type UnlockBridgeOptions,
 } from '../matrix/unlock-bridge.js';
 
-/**
- * `copy`: otro dispositivo está pasando el Drive de Matrix a la bóveda (tiene su
- * marca de copia en curso) y el servidor no deja publicar ni vaciar.
- * `changed`: se pidió vaciar la bóveda tal como se vio y ya no es esa; no se vació.
- */
-export type PqVaultReason =
-  | 'signin'
-  /**
-   * Sytue ID pide una identificación reciente (`vault_key_reauth`, ADR 0087): la
-   * clave de firma de esta bóveda sustituye a otra y eso solo vale tras volver a
-   * teclear la clave. Un inicio de sesión normal no basta: el relevo entrega el
-   * código con la sesión de antes y Sytue ID vuelve a contestar 403.
-   */
-  | 'reauth'
-  | 'wrong'
-  | 'identity'
-  | 'closed'
-  | 'account'
-  | 'busy'
-  | 'unavailable'
-  | 'copy'
-  | 'changed'
-  /**
-   * Vaciar que suelta la fuente (`release`, ADR 0091 D17) pide una identificación
-   * reciente (`insufficient_user_authentication`): no se soltó ni se vació nada. Se
-   * vuelve a entrar con `reauth=1` y se repite con la MISMA época.
-   */
-  | 'source_reauth'
-  /**
-   * La fuente ya no está en la época que se vio (`private_storage_release_stale`):
-   * otro dispositivo la soltó o empezó otra. No se soltó ni se vació nada.
-   */
-  | 'source_changed'
-  /**
-   * Una fusión tiene cerrada la organización (503 `private_storage_admission_closed`):
-   * el servicio no deja escribir en la bóveda. Al vaciar soltando la fuente (`release`,
-   * D17), no se soltó ni se vació nada; al publicar un registro, crear la bóveda,
-   * darle la clave de firma o retirar una marca de copia, no se escribió nada. La
-   * misma petición sirve cuando acabe. No es un fallo de nadie: antes salía como
-   * `unavailable` o `record.invalid` y la puerta enseñaba «no se pudieron abrir», en rojo.
-   */
-  | 'merging'
-  /**
-   * Eliminar definitivamente con la persona o su organización en retención legal
-   * (`legal_hold`): no se borró nada. El mensaje es el del servicio, para enseñarlo.
-   */
-  | 'held'
-  /** Con `existing`: la bóveda no existe todavía, y quien abre no puede crearla. */
-  | 'missing';
+export {
+  fetchPqVaultBootstrap,
+  PqVaultDisabledError,
+  PqVaultError,
+  pqVaultUnavailable,
+  type PqVaultBootstrap,
+  type PqVaultExpect,
+  type PqVaultReason,
+} from './bootstrap.js';
 
 /**
  * La fuente del Drive que suelta el mismo vaciado (ADR 0091, D17): la época que la
@@ -124,12 +93,6 @@ export interface PqVaultRelease {
   apart?: (signal?: AbortSignal) => Promise<'released' | 'reauth' | 'stale' | 'merging' | 'failed'>;
 }
 
-/** Lo que se vio de la bóveda: vaciarla solo vale si sigue así. */
-export interface PqVaultExpect {
-  vault_id: string;
-  version: number;
-}
-
 /**
  * La marca «copia en curso» de una bóveda (ADR 0086, «pasa Matrix a ella»): la
  * pone un cliente nativo mientras copia en ella el Drive de Matrix. Mientras está
@@ -145,59 +108,6 @@ export interface PqVaultCopyMarker {
   active: boolean;
 }
 
-export class PqVaultError extends Error {
-  /**
-   * Qué petición falló y cómo (`signing_put_403_vault_key_proof`), para «Más
-   * información» y la consola: sin él, todo fallo de red de la bóveda era el mismo
-   * `vault.unavailable`. Solo lleva lo fijo del código: la petición, el estado HTTP
-   * y el código de error del servicio; nunca datos de la persona.
-   */
-  check?: string;
-  constructor(
-    readonly reason: PqVaultReason,
-    message?: string,
-    /**
-     * Con `wrong`, y en un vaciado confirmado que no llegó a vaciar porque hay que
-     * volver a entrar (`signin`, `reauth`, `source_reauth`): la bóveda tal como se
-     * vio, para que el vaciado que se repita a la vuelta vacíe solo esa.
-     */
-    readonly expect?: PqVaultExpect,
-  ) {
-    super(message ?? `pq_vault_${reason}`);
-    this.name = 'PqVaultError';
-  }
-}
-
-const checkToken = /[^a-z0-9_]+/gu;
-
-/** `unavailable` con el detalle de la petición que falló (ver `PqVaultError.check`). */
-export function pqVaultUnavailable(...parts: Array<string | number | undefined>): PqVaultError {
-  const error = new PqVaultError('unavailable');
-  const check = parts
-    .filter((p) => p !== undefined && p !== '')
-    .map((p) => String(p).toLowerCase().replace(checkToken, '_'))
-    .join('_')
-    .slice(0, 64);
-  if (check) error.check = check;
-  return error;
-}
-
-/** Señal de despliegue con `SYTUE_CIFRADO_E2E=desactivado` (sin cifrado E2E). */
-export class PqVaultDisabledError extends Error {
-  constructor() {
-    super('pq_vault_disabled');
-    this.name = 'PqVaultDisabledError';
-  }
-}
-
-export interface PqVaultBootstrap {
-  actor: string;
-  tenant: string;
-  product: MatrixStorageProduct;
-  id_origin: string;
-  encryption: typeof pqVaultProfile;
-}
-
 export interface PqVaultStateResponse {
   vault_id: string;
   active_key_id: string;
@@ -205,6 +115,9 @@ export interface PqVaultStateResponse {
   /** Sube con cada registro y cada vaciado (servidores de antes: ausente). */
   version?: number;
   copy?: PqVaultCopyMarker;
+  /** Último registro de la bóveda (0 / "" si está vacía; servidores anteriores: ausente). */
+  head_seq?: number;
+  head_event_id?: string;
 }
 
 interface PqVaultRecordResponse {
@@ -217,6 +130,7 @@ interface PqVaultRecordResponse {
 interface PqVaultRecordPageResponse {
   entries: PqVaultRecordResponse[];
   next_cursor?: string;
+  version?: number;
 }
 
 interface PqOwnerProof {
@@ -313,14 +227,6 @@ function fromBase64(value: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-function normalizeBase(basePath: string | undefined): string {
-  if (!basePath || basePath === '/') return '';
-  // Sin regex: `/\/+$/` es cuadrático con muchas barras seguidas.
-  let end = basePath.length;
-  while (end > 0 && basePath.charCodeAt(end - 1) === 47) end--;
-  return basePath.slice(0, end);
-}
-
 async function computeRecordDigest(
   vaultId: string,
   input: StorageRecord,
@@ -360,46 +266,6 @@ async function importHmacKey(ownerKeyB64: string): Promise<CryptoKey> {
   }
 }
 
-/** Pide los metadatos de sesión + origen de Sytue ID al BFF de la app. */
-export async function fetchPqVaultBootstrap(options: {
-  basePath?: string | undefined;
-  product: MatrixStorageProduct;
-  actor: string;
-  tenant?: string | undefined;
-  signal?: AbortSignal | undefined;
-  fetchImpl?: typeof fetch | undefined;
-}): Promise<PqVaultBootstrap> {
-  const f = options.fetchImpl ?? fetch;
-  const base = normalizeBase(options.basePath);
-  const response = await f(`${base}/api/pq-vault/bootstrap`, {
-    method: 'GET',
-    credentials: 'same-origin',
-    ...(options.signal ? { signal: options.signal } : {}),
-  });
-  if (!response.ok)
-    throw pqVaultUnavailable('bootstrap', response.status, await errorCode(response));
-  const data = (await response.json()) as Record<string, unknown>;
-  if (data.cifrado === 'desactivado') throw new PqVaultDisabledError();
-  if (
-    typeof data.actor !== 'string' ||
-    typeof data.tenant !== 'string' ||
-    data.actor !== options.actor ||
-    (options.tenant !== undefined && data.tenant !== options.tenant) ||
-    data.product !== options.product ||
-    typeof data.id_origin !== 'string' ||
-    data.encryption !== pqVaultProfile
-  ) {
-    throw new PqVaultError('identity');
-  }
-  return {
-    actor: data.actor,
-    tenant: data.tenant,
-    product: options.product,
-    id_origin: data.id_origin,
-    encryption: pqVaultProfile,
-  };
-}
-
 /**
  * Lo visto de una bóveda que vuelve de fuera (la marca de un vaciado pendiente en
  * sessionStorage), si tiene la forma de `PqVaultExpect`; si no, `null`.
@@ -423,20 +289,6 @@ function copyMarker(state: PqVaultStateResponse): PqVaultCopyMarker | null {
   const copy = state.copy;
   if (!copy || typeof copy !== 'object' || typeof copy.id !== 'string' || !copy.id) return null;
   return copy;
-}
-
-/**
- * El código de error de una respuesta (el sobre de `platform/pkg/httpx` de
- * `services/drive` y Sytue ID, el `{"error":"…"}` del BFF o un `code` en la raíz), o "".
- * La regla es la de `codigoDeError`: aquí había una copia que tomaba el `error` de texto
- * antes que el `code` de la raíz, al revés que ella.
- */
-async function errorCode(res: Response): Promise<string> {
-  try {
-    return codigoDeError(await res.json()) ?? '';
-  } catch {
-    return '';
-  }
 }
 
 /** El texto con el que el servicio explica un rechazo (`{"error":{"message"}}`), si lo da. */
@@ -613,10 +465,21 @@ export function pqVaultUserID(scope: MatrixStorageScope): string {
 const ingressSecretName = /^org\.sytue\.ingress\.key\.v1\.([0-9a-f]{64})$/u;
 const maxIngressSecretBytes = 2048;
 
-function ingressSecretHex(name: string): string {
+/** Dónde vive un secreto con nombre dentro de la bóveda, y cuánto puede ocupar. */
+export interface VaultSecretRef {
+  transaction: string;
+  object: string;
+  maximum: number;
+}
+
+function ingressSecret(name: string): VaultSecretRef {
   const hex = ingressSecretName.exec(name)?.[1];
   if (!hex) throw new StorageRecordError();
-  return hex;
+  return {
+    transaction: `ingress_secret_${hex}`,
+    object: `ingress_${hex}`,
+    maximum: maxIngressSecretBytes,
+  };
 }
 
 function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
@@ -633,6 +496,10 @@ interface SigningKeyOutcome {
   status: PqVaultSigningKeyStatus;
   /** Ver `PqVaultError.check`: `signing_put_409_vault_key_stale`, `signing_get_502`… */
   check?: string | undefined;
+  /** Identificador público y raíz Ed25519 ya calculados (para no repetir `vault.signing.public`). */
+  signing?: RememberedSigning | undefined;
+  /** `true` si la comprobación se adelantó con lo recordado y debe confirmarse en segundo plano. */
+  verifyLater?: boolean | undefined;
 }
 
 type CoreInvoker = Pick<PqcRuntime, 'invoke'>;
@@ -712,6 +579,7 @@ async function registerSigningKey(o: {
   scope: MatrixStorageScope;
   signingKey: string;
   handover?: boolean | undefined;
+  rememberedSigning?: RememberedSigning | undefined;
   call: (method: 'GET' | 'PUT', body?: unknown) => Promise<Response>;
 }): Promise<SigningKeyOutcome> {
   if (o.handover && o.scope.product !== 'mail')
@@ -728,6 +596,7 @@ async function registerSigningKeyOnce(o: {
   scope: MatrixStorageScope;
   signingKey: string;
   handover?: boolean | undefined;
+  rememberedSigning?: RememberedSigning | undefined;
   call: (method: 'GET' | 'PUT', body?: unknown) => Promise<Response>;
 }): Promise<SigningKeyOutcome | 'stale'> {
   const listed = await o.call('GET');
@@ -738,6 +607,21 @@ async function registerSigningKeyOnce(o: {
     };
   const { keys } = (await listed.json()) as { keys?: SigningKeyView[] };
   const active = (Array.isArray(keys) ? keys : []).find((k) => !k.retired_at);
+  // Con clave de firma recordada en este equipo y ya activa en Sytue ID, la bóveda de
+  // Mail abre sin bloquear esperando a que compile el WASM (como `identity` en ADR 0105):
+  // se vuelve a verificar en segundo plano y, si no cuadra, se cierra y se olvida.
+  if (
+    active &&
+    o.rememberedSigning &&
+    active.key_id === o.rememberedSigning.keyID &&
+    (!o.handover || active.reason === 'traspaso')
+  ) {
+    return {
+      status: 'registered',
+      signing: o.rememberedSigning,
+      verifyLater: true,
+    };
+  }
   const raw = encoder.encode(o.signingKey);
   try {
     // Primero, de quién es la activa. Si es ESTA clave, no hay nada que registrar (con
@@ -747,12 +631,20 @@ async function registerSigningKeyOnce(o: {
     // `prepare/vault.unavailable.signing_failed` en cuanto se volvía a abrir una
     // bóveda ya registrada. Es lo que ya hacía el cliente nativo (`pqvault`).
     if (active) {
-      const own = await o.core.invoke<{ key_id: string }>({
+      const own = await o.core.invoke<{ key_id: string; ed25519?: unknown }>({
         operation: 'vault.signing.public',
         signing_key: raw.slice(),
       });
       if (own.key_id === active.key_id) {
-        if (!o.handover || active.reason === 'traspaso') return { status: 'registered' };
+        const rootKey =
+          own.ed25519 instanceof Uint8Array && own.ed25519.byteLength === 32
+            ? toBase64(own.ed25519).replace(/=+$/u, '')
+            : undefined;
+        if (!o.handover || active.reason === 'traspaso')
+          return {
+            status: 'registered',
+            ...(rootKey ? { signing: { keyID: own.key_id, rootKey } } : {}),
+          };
         return { status: 'unavailable', check: 'signing_handover_taken' };
       }
     }
@@ -782,7 +674,16 @@ async function registerSigningKeyOnce(o: {
       proof: toBase64(enroll.proof),
       ...(o.handover ? { handover: true } : {}),
     });
-    if (res.ok) return { status: 'registered' };
+    if (res.ok) {
+      const rootKey =
+        enroll.ed25519 instanceof Uint8Array && enroll.ed25519.byteLength === 32
+          ? toBase64(enroll.ed25519).replace(/=+$/u, '')
+          : undefined;
+      return {
+        status: 'registered',
+        ...(rootKey ? { signing: { keyID: enroll.key_id, rootKey } } : {}),
+      };
+    }
     const code = await errorCode(res);
     if (res.status === 403 && code === 'vault_key_reauth') return { status: 'reauth' };
     if (res.status === 409 && code === 'vault_key_stale') return 'stale';
@@ -835,11 +736,19 @@ export class PqVault {
   /** Lo ya visto de esta bóveda, en memoria y en el almacén cifrado del equipo. */
   private readonly mirrorStore: EncryptedOfflineValues;
   private mirror: VaultRecordMirror | undefined;
+  /** El secreto de esta bóveda, recordado en este equipo (ver `forgetUnlock`). */
+  private readonly remembered: RememberedUnlock;
   /** Registros abiertos del servidor y publicados en esta sesión (ver `activity`). */
   private readCount = 0;
   private writeCount = 0;
   /** La clave de firma (ADR 0087), en la forma del secreto; se borra al cerrar. */
   private readonly signingKey: Uint8Array<ArrayBuffer> | undefined;
+  /** Raíz Ed25519 ya calculada/verificada de la clave de firma (evita repetir `vault.signing.public`). */
+  private cachedIngressRootKey: string | undefined;
+  /** Marca de copia en curso leída en `GET /keys` al abrir (evita re-pedir `/keys`). */
+  private initialCopy: PqVaultCopyMarker | null | undefined;
+  /** Versión y cabeza leídas en `GET /keys` al abrir (para saltar o acotar el espejo). */
+  private readonly initialServerHead: MirrorServerHead | undefined;
   private exclusiveQueue: Promise<void> = Promise.resolve();
   private closed = false;
 
@@ -859,11 +768,19 @@ export class PqVault {
     signingKeyStatus?: PqVaultSigningKeyStatus | undefined;
     signingKeyCheck?: string | undefined;
     signingKey?: string | undefined;
+    ingressRootKey?: string | undefined;
+    initialCopy?: PqVaultCopyMarker | null | undefined;
+    initialServerHead?: MirrorServerHead | undefined;
+    remembered: RememberedUnlock;
   }) {
     this.signingKeyStatus = params.signingKeyStatus ?? 'missing';
     this.signingKeyCheck =
       this.signingKeyStatus === 'registered' ? undefined : params.signingKeyCheck;
     this.signingKey = params.signingKey ? encoder.encode(params.signingKey) : undefined;
+    this.cachedIngressRootKey = params.ingressRootKey;
+    this.initialCopy = params.initialCopy;
+    this.initialServerHead = params.initialServerHead;
+    this.remembered = params.remembered;
     this.scope = Object.freeze({ ...params.scope });
     this.idOrigin = params.idOrigin;
     this.vaultId = params.vaultId;
@@ -937,6 +854,25 @@ export class PqVault {
     return { read: this.readCount, written: this.writeCount };
   }
 
+  /**
+   * Olvida el desbloqueo recordado en este equipo (ADR 0098): la siguiente apertura
+   * vuelve a pasar por Sytue ID. Es para cerrar sesión; cerrar la bóveda no olvida
+   * nada, que si no cada carga de página volvería a pedirlo.
+   */
+  forgetUnlock(): Promise<void> {
+    closeUnlockBridge();
+    return this.remembered.forget();
+  }
+
+  /**
+   * Empieza a leer lo que este equipo guarda de la bóveda y a preguntar qué hay de nuevo,
+   * sin esperar a que lo pida la app: lo primero que hace todo repositorio es recorrerla.
+   */
+  private warm(): void {
+    this.recordTransport();
+    this.mirror?.warm();
+  }
+
   /** Abre la bóveda PQ del usuario, creando e inscribiendo su identidad en el primer uso. */
   static async open(options: PqVaultOpenOptions): Promise<PqVault> {
     return PqVault.openInternal(options, false);
@@ -977,6 +913,48 @@ export class PqVault {
       wrap: wrapVaultInBridge,
     };
     options.signal?.throwIfAborted();
+    const readKeys = (header: string): Promise<Response> =>
+      f(`${base}/api/pq-vault/keys`, {
+        method: 'GET',
+        credentials: 'same-origin',
+        headers: { [storageScopeHeader]: header },
+        ...(options.signal ? { signal: options.signal } : {}),
+      });
+    // Con la organización ya sabida, los envoltorios se piden a la vez que el bootstrap y
+    // no detrás: es un viaje menos al abrir. El BFF contrasta el ámbito con la sesión, y
+    // abajo solo se usan si el bootstrap confirma ese mismo.
+    const early =
+      options.tenant === undefined
+        ? undefined
+        : {
+            header: encodeStorageScopeHeader({
+              tenant: options.tenant,
+              subject: options.actor,
+              product: options.product,
+            }),
+            response: undefined as Promise<Response> | undefined,
+          };
+    const callSigningKey = (method: 'GET' | 'PUT', body?: unknown): Promise<Response> =>
+      f(`${base}/api/pq-vault/signing-key`, {
+        method,
+        credentials: 'same-origin',
+        ...(body
+          ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
+          : {}),
+        ...(options.signal ? { signal: options.signal } : {}),
+      });
+    // Quien firma (Mail) pregunta en cada apertura si su clave sigue siendo la activa: a la
+    // vez que lo demás, y no al final. Si entretanto cambió, el registro da 409 y se relee.
+    let signingKeys: Promise<Response> | undefined;
+    if (early) {
+      early.response = readKeys(early.header);
+      // Si el bootstrap falla antes, nadie la espera.
+      early.response.catch(() => {});
+      if (options.registerSigningKey === true && !options.existing && !forceReset) {
+        signingKeys = callSigningKey('GET');
+        signingKeys.catch(() => {});
+      }
+    }
     const bootstrap = await fetchPqVaultBootstrap({
       basePath: base,
       product: options.product,
@@ -1008,6 +986,28 @@ export class PqVault {
           },
         });
 
+    const remembered = new RememberedUnlock(
+      scope,
+      base,
+      bootstrap.session_seal,
+      options.offlinePort,
+    );
+    /** El secreto es el que dice ser: el núcleo saca de él la clave y el destinatario. */
+    const matches = async (
+      identity: Uint8Array,
+      found: { keyID: string; recipient: string },
+    ): Promise<boolean> => {
+      const pub = await core.invoke<{ profile: string; recipient: string; key_id: string }>({
+        operation: 'identity.public',
+        identity: identity.slice(),
+      });
+      return (
+        pub.profile === pqVaultProfile &&
+        pub.key_id === found.keyID &&
+        pub.recipient === found.recipient
+      );
+    };
+
     let identityBytes: Uint8Array | undefined;
     try {
       const bridgeOpts: UnlockBridgeOptions = {
@@ -1015,12 +1015,9 @@ export class PqVault {
         idOrigin: bootstrap.id_origin,
         subject: scope.subject,
       };
-      const keysRes = await f(`${base}/api/pq-vault/keys`, {
-        method: 'GET',
-        credentials: 'same-origin',
-        headers: { [storageScopeHeader]: scopeHeader },
-        ...(options.signal ? { signal: options.signal } : {}),
-      });
+      const keysRes = await (early?.response && early.header === scopeHeader
+        ? early.response
+        : readKeys(scopeHeader));
       if (!keysRes.ok)
         throw pqVaultUnavailable('keys_get', keysRes.status, await errorCode(keysRes));
       const state = (await keysRes.json()) as PqVaultStateResponse;
@@ -1039,10 +1036,30 @@ export class PqVault {
       let keyId: string;
       let recipient: string;
       let secret: PqVaultSecret;
+      let currentState: PqVaultStateResponse = state;
 
       let reset = forceReset;
       let opened: Awaited<ReturnType<PqVaultBridgePort['unwrap']>> | null = null;
-      if (!reset && Array.isArray(state.keys) && state.keys.length > 0 && state.vault_id) {
+      // Lo que recuerda este equipo, antes que el puente (ADR 0098): sin iframe y sin
+      // volver a Sytue ID. Vale solo para el envoltorio que hay ahora en el servidor.
+      const known = reset ? null : await remembered.read(state);
+      options.signal?.throwIfAborted();
+      if (known) {
+        // Sin esperar al núcleo (ADR 0105): solo se recuerda un secreto que el núcleo ya
+        // comprobó, y lo guardado va autenticado con la clave, el destinatario y el
+        // envoltorio exactos. Se vuelve a comprobar detrás, con la bóveda ya abierta.
+        identityBytes = encoder.encode(known.secret.identity);
+        opened = { ok: true, profile: pqVaultProfile, ...known };
+      }
+      // El estado del servidor con el que se recordará lo que abra el puente.
+      let remember: PqVaultStateResponse | null = null;
+      if (
+        !opened &&
+        !reset &&
+        Array.isArray(state.keys) &&
+        state.keys.length > 0 &&
+        state.vault_id
+      ) {
         // Priorizar la clave activa si aparece en la lista.
         const ordered = [...state.keys].sort((a, b) =>
           a.key_id === state.active_key_id ? -1 : b.key_id === state.active_key_id ? 1 : 0,
@@ -1072,21 +1089,14 @@ export class PqVault {
             opened.error === 'wrong' ? seen : undefined,
           );
         secret = opened.secret;
-        identityBytes = encoder.encode(secret.identity);
-        // Verificar en el núcleo Go/Wasm que la identidad privada coincide con key_id y recipient.
-        const pub = await core.invoke<{ profile: string; recipient: string; key_id: string }>({
-          operation: 'identity.public',
-          identity: identityBytes.slice(),
-        });
-        if (
-          pub.profile !== pqVaultProfile ||
-          pub.key_id !== opened.keyID ||
-          pub.recipient !== opened.recipient
-        ) {
-          throw new PqVaultError('identity');
+        if (!identityBytes) {
+          identityBytes = encoder.encode(secret.identity);
+          // Verificar en el núcleo Go/Wasm que la identidad privada coincide con key_id y recipient.
+          if (!(await matches(identityBytes, opened))) throw new PqVaultError('identity');
+          remember = state;
         }
-        keyId = pub.key_id;
-        recipient = pub.recipient;
+        keyId = opened.keyID;
+        recipient = opened.recipient;
       } else if (options.existing) {
         throw new PqVaultError('missing');
       } else {
@@ -1189,6 +1199,8 @@ export class PqVault {
           )
             .destroy()
             .catch(() => {});
+        remember = saved;
+        currentState = saved;
         vaultId = saved.vault_id;
         keyId = created.key_id;
         recipient = created.recipient;
@@ -1201,6 +1213,8 @@ export class PqVault {
       // petición a Sytue ID ni trabajo ML-DSA-65 en el núcleo.
       const wantSigningKey = options.registerSigningKey !== false && !options.existing;
       if (!secret.signing_key && wantSigningKey) {
+        // El envoltorio cambia: lo de antes ya no vale, y se recuerda en la siguiente.
+        remember = null;
         secret = await addSigningKey({
           core,
           bridge,
@@ -1230,18 +1244,14 @@ export class PqVault {
                 scope,
                 signingKey: secret.signing_key,
                 handover: options.handover,
-                call: (method, body) =>
-                  f(`${base}/api/pq-vault/signing-key`, {
-                    method,
-                    credentials: 'same-origin',
-                    ...(body
-                      ? {
-                          headers: { 'content-type': 'application/json' },
-                          body: JSON.stringify(body),
-                        }
-                      : {}),
-                    ...(options.signal ? { signal: options.signal } : {}),
-                  }),
+                rememberedSigning: known?.signing,
+                call: (method, body) => {
+                  const listed = method === 'GET' ? signingKeys : undefined;
+                  if (!listed) return callSigningKey(method, body);
+                  // Una sola vez: releer es preguntar de nuevo.
+                  signingKeys = undefined;
+                  return listed;
+                },
               }).catch((error: unknown): SigningKeyOutcome => ({
                 status: 'unavailable',
                 // Con el código fijo del fallo cuando lo hay (`signing_failed_crypto_rejected`):
@@ -1260,7 +1270,20 @@ export class PqVault {
       options.signal?.throwIfAborted();
       const keptIdentity = identityBytes;
       identityBytes = undefined;
-      return new PqVault({
+      // Recordamos también la clave pública de firma si acaba de calcularse para una
+      // bóveda recordada sin ella, así la siguiente apertura de Mail no bloquea en WASM.
+      const toRememberState =
+        remember ?? (known && signing.signing && !known.signing ? currentState : null);
+      if (toRememberState) void remembered.write(toRememberState, keyId, secret, signing.signing);
+      const initialServerHead: MirrorServerHead | undefined =
+        typeof currentState.version === 'number'
+          ? {
+              version: currentState.version,
+              headSeq: currentState.head_seq,
+              headEventId: currentState.head_event_id,
+            }
+          : undefined;
+      const vault = new PqVault({
         scope,
         idOrigin: bootstrap.id_origin,
         vaultId,
@@ -1276,7 +1299,51 @@ export class PqVault {
         signingKeyStatus: signing.status,
         signingKeyCheck: signing.check,
         signingKey: secret.signing_key,
+        ingressRootKey: signing.signing?.rootKey,
+        initialCopy: currentState.copy ?? null,
+        initialServerHead,
+        remembered,
       });
+      const hasRecords = typeof currentState.head_seq === 'number' && currentState.head_seq > 0;
+      if (scope.product !== 'notes' && (known || (!reset && !!state.vault_id && hasRecords))) {
+        vault.warm();
+      }
+      if (known) {
+        // Pedirlo arranca además el núcleo, que hará falta para lo primero que no esté ya
+        // en este equipo. Un «no» no debería poder darse: si se da, ni se usa ni se guarda.
+        void matches(keptIdentity, known).then(
+          async (ok) => {
+            if (ok) return;
+            vault.close();
+            await remembered.forget();
+          },
+          () => {}, // Se cerró antes, o el núcleo no arrancó: lo dirá quien lo use.
+        );
+        if (signing.verifyLater && signing.signing && secret.signing_key) {
+          const expectedSigning = signing.signing;
+          const rawSigning = encoder.encode(secret.signing_key);
+          void core
+            .invoke<{ key_id: string; ed25519?: unknown }>({
+              operation: 'vault.signing.public',
+              signing_key: rawSigning,
+            })
+            .then(
+              async (own) => {
+                const rootKey =
+                  own?.ed25519 instanceof Uint8Array && own.ed25519.byteLength === 32
+                    ? toBase64(own.ed25519).replace(/=+$/u, '')
+                    : '';
+                if (own?.key_id === expectedSigning.keyID && rootKey === expectedSigning.rootKey)
+                  return;
+                vault.close();
+                await remembered.forget();
+              },
+              () => {},
+            )
+            .finally(() => rawSigning.fill(0));
+        }
+      }
+      return vault;
     } catch (error) {
       identityBytes?.fill(0);
       lifetime.abort();
@@ -1303,18 +1370,31 @@ export class PqVault {
     return Object.freeze({ room_id: this.vaultId, device_id: `pq-${this.keyId.slice(0, 24)}` });
   }
 
+  /** La marca de copia en curso leída al abrir la bóveda (sin repetir `GET /keys`). */
+  initialCopyMarker(): PqVaultCopyMarker | null | undefined {
+    if (this.closed || this.lifetime.signal.aborted) throw new MatrixSecurityError('device');
+    return this.initialCopy;
+  }
+
   /** La marca de copia en curso de esta bóveda, o `null` (ADR 0086). */
   async copyMarker(signal?: AbortSignal): Promise<PqVaultCopyMarker | null> {
     if (this.closed || this.lifetime.signal.aborted) throw new MatrixSecurityError('device');
-    return readCopy(this.fetchImpl, this.base, encodeStorageScopeHeader(this.scope), signal);
+    const marker = await readCopy(
+      this.fetchImpl,
+      this.base,
+      encodeStorageScopeHeader(this.scope),
+      signal,
+    );
+    this.initialCopy = marker;
+    return marker;
   }
 
   /**
    * Retira una marca de copia ya caducada. Solo después de abrir la bóveda con
    * su recibo: la copia que la puso terminó o se paró, y la marca ya no dice nada.
    */
-  async clearStaleCopy(signal?: AbortSignal): Promise<void> {
-    const marker = await this.copyMarker(signal);
+  async clearStaleCopy(signal?: AbortSignal, known?: PqVaultCopyMarker | null): Promise<void> {
+    const marker = known !== undefined ? known : await this.copyMarker(signal);
     if (!marker || marker.active) return;
     await releaseCopy(
       this.fetchImpl,
@@ -1323,6 +1403,7 @@ export class PqVault {
       marker.id,
       signal,
     );
+    this.initialCopy = null;
   }
 
   /** Se aborta al cerrar la bóveda: lo que dependa de ella se retira con ella. */
@@ -1337,13 +1418,16 @@ export class PqVault {
   async ingressRootKey(signal?: AbortSignal): Promise<string> {
     if (this.closed || this.lifetime.signal.aborted) throw new MatrixSecurityError('device');
     if (!this.signingKey) throw new MatrixSecurityError('recovery');
+    if (this.cachedIngressRootKey) return this.cachedIngressRootKey;
     const out = await this.core.invoke<{ ed25519: unknown }>(
       { operation: 'vault.signing.public', signing_key: this.signingKey.slice() },
       signal,
     );
     if (!(out?.ed25519 instanceof Uint8Array) || out.ed25519.byteLength !== 32)
       throw new MatrixSecurityError('unverified');
-    return toBase64(out.ed25519).replace(/=+$/u, '');
+    const rootKey = toBase64(out.ed25519).replace(/=+$/u, '');
+    this.cachedIngressRootKey = rootKey;
+    return rootKey;
   }
 
   /** La identidad de la bóveda ante el correo (Go `vaultproof.UserID`). */
@@ -1383,48 +1467,60 @@ export class PqVault {
   }
 
   /**
-   * Lee un secreto de entrada del correo guardado en la bóveda (ADR 0087): un
-   * registro `content` cifrado como los demás, escrito una sola vez con el
-   * identificador `ingress_secret_<id>`. `null` si no existe.
+   * Lee un secreto con nombre: un registro `content` cifrado como los demás, escrito una
+   * sola vez. `null` si no existe. Es Go `pqvault.leerSecreto`.
    */
-  async readIngressSecret(
-    name: string,
+  async readSecret(
+    ref: VaultSecretRef,
     signal?: AbortSignal,
   ): Promise<Uint8Array<ArrayBuffer> | null> {
-    const hex = ingressSecretHex(name);
-    const record = await this.recordTransport().find(`ingress_secret_${hex}`, signal);
+    const record = await this.recordTransport().find(ref.transaction, signal);
     if (!record) return null;
     if (
-      record.object_id !== `ingress_${hex}` ||
+      record.object_id !== ref.object ||
       record.revision_id !== 'v1' ||
       record.role !== 'content' ||
       (record.previous ?? []).length
     )
       throw new MatrixSecurityError('unverified');
-    return storageJSONBytes(record.payload, maxIngressSecretBytes);
+    return storageJSONBytes(record.payload, ref.maximum);
   }
 
   /**
-   * Guarda un secreto de entrada del correo. Es de una sola escritura: repetirla
-   * con los mismos bytes no hace nada; con otros, falla (nunca se sustituye una
-   * clave con la que ya se ha podido cifrar correo).
+   * Guarda un secreto con nombre. Es de una sola escritura: repetirla con los mismos
+   * bytes no hace nada; con otros, falla.
    */
-  async writeIngressSecret(name: string, value: Uint8Array, signal?: AbortSignal): Promise<void> {
-    const hex = ingressSecretHex(name);
-    if (value.byteLength > maxIngressSecretBytes) throw new StorageRecordError();
+  async writeSecret(ref: VaultSecretRef, value: Uint8Array, signal?: AbortSignal): Promise<void> {
+    if (value.byteLength > ref.maximum) throw new StorageRecordError();
     const records = this.recordTransport();
-    const record = createStorageRecord(this.scope, `ingress_${hex}`, 'v1', 'content', value);
+    const record = createStorageRecord(this.scope, ref.object, 'v1', 'content', value);
     try {
-      await records.transport.put(`ingress_secret_${hex}`, record, this.publicationTarget, signal);
+      await records.transport.put(ref.transaction, record, this.publicationTarget, signal);
     } catch (error) {
       // Un reintento tras una escritura que sí llegó choca con su propio cifrado:
       // vale si lo guardado es lo mismo.
-      const saved = await this.readIngressSecret(name, signal).catch(() => null);
+      const saved = await this.readSecret(ref, signal).catch(() => null);
       if (!saved) throw error;
       const same = sameBytes(saved, value);
       saved.fill(0);
       if (!same) throw error;
     }
+  }
+
+  /** Un secreto de entrada del correo (ADR 0087), o `null` si no existe. */
+  async readIngressSecret(
+    name: string,
+    signal?: AbortSignal,
+  ): Promise<Uint8Array<ArrayBuffer> | null> {
+    return this.readSecret(ingressSecret(name), signal);
+  }
+
+  /**
+   * Guarda un secreto de entrada del correo: nunca se sustituye una clave con la que ya
+   * se ha podido cifrar correo.
+   */
+  async writeIngressSecret(name: string, value: Uint8Array, signal?: AbortSignal): Promise<void> {
+    await this.writeSecret(ingressSecret(name), value, signal);
   }
 
   private recordTransport(): {
@@ -1484,6 +1580,8 @@ export class PqVault {
       signal?: AbortSignal,
     ): Promise<MatrixReference> => {
       assertOpen();
+      // Lo que se preguntó antes de publicar ya no es lo último.
+      this.mirror?.dropWarm();
       const res = await this.fetchImpl(`${this.base}/api/pq-vault/records`, {
         method: 'POST',
         credentials: 'same-origin',
@@ -1566,10 +1664,12 @@ export class PqVault {
       vaultId: this.vaultId,
       scope: this.scope,
       store: this.mirrorStore,
-      fetchPage: async (cursor, limit) => {
+      serverHead: this.initialServerHead,
+      fetchPage: async (cursor, limit, minSeq) => {
         assertOpen();
         const params = new URLSearchParams({ vault_id: this.vaultId, limit: String(limit) });
         if (cursor) params.set('cursor', cursor);
+        if (minSeq !== undefined && minSeq > 0) params.set('min_seq', String(minSeq));
         const res = await this.fetchImpl(`${this.base}/api/pq-vault/records?${params.toString()}`, {
           method: 'GET',
           credentials: 'same-origin',
@@ -1580,6 +1680,7 @@ export class PqVault {
         return {
           entries: Array.isArray(page.entries) ? page.entries : [],
           next: page.next_cursor || null,
+          ...(typeof page.version === 'number' ? { version: page.version } : {}),
         };
       },
       open: async (raw, sibling) => {
@@ -1684,6 +1785,7 @@ export class PqVault {
           }
         }
         signal.throwIfAborted();
+        mirror.dropWarm();
         const res = await this.fetchImpl(`${this.base}/api/pq-vault/erase`, {
           method: 'POST',
           credentials: 'same-origin',
@@ -1699,15 +1801,24 @@ export class PqVault {
           signal,
         });
         if (!res.ok) throw await pqVaultFailure(res, 'erase');
-        const done = (await res.json()) as { version?: unknown; commits?: unknown };
+        const done = (await res.json()) as {
+          version?: unknown;
+          commits?: unknown;
+          source_retained?: unknown;
+        };
         if (
           typeof done.version !== 'number' ||
           !Array.isArray(done.commits) ||
-          done.commits.length !== commits.length
+          done.commits.length !== commits.length ||
+          (done.source_retained !== undefined &&
+            (typeof done.source_retained !== 'number' ||
+              !Number.isSafeInteger(done.source_retained) ||
+              done.source_retained < 0))
         )
           throw pqVaultUnavailable('erase', 'answer');
         this.writeCount += commits.length;
-        return done.version;
+        const sourceRetained = typeof done.source_retained === 'number' ? done.source_retained : 0;
+        return { version: done.version, ...(sourceRetained > 0 ? { sourceRetained } : {}) };
       },
       forget: (events) => mirror.erase(events),
     };

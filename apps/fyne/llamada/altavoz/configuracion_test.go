@@ -26,3 +26,14 @@ func TestVerUnVideoNoAbreElMicrofono(t *testing.T) {
 		t.Errorf("la llamada ya no es de voz: uso %v, sesión %v", cfg.AAudio.Usage, ctx.CoreAudio.SessionCategory)
 	}
 }
+
+// El sonido de un mensaje no es un vídeo: en iOS va en la categoría «ambiente», que calla con
+// el interruptor de silencio y se mezcla con la música, y en Android por el volumen de las
+// notificaciones.
+func TestUnAvisoObedeceAlSilencioDelTelefono(t *testing.T) {
+	ctx, cfg := configMiniaudio(Sistema{Aviso: true}, malgo.Playback)
+	if cfg.DeviceType != malgo.Playback || cfg.AAudio.Usage != malgo.AAudioUsageNotification ||
+		ctx.CoreAudio.SessionCategory != malgo.IOSSessionCategoryAmbient {
+		t.Errorf("el aviso abre %v con uso %v y sesión %v", cfg.DeviceType, cfg.AAudio.Usage, ctx.CoreAudio.SessionCategory)
+	}
+}

@@ -115,8 +115,12 @@ func TestToqueTecladoYVistasDelAsa(t *testing.T) {
 		}
 	}
 	// D3 vistas
-	if _, hay := PosicionDeVista(VistaDia); hay {
-		t.Error("D3: el día no tiene asa")
+	// El día es la hoja plegada a la semana, con sus horas debajo; los varios días, no.
+	if got, hay := PosicionDeVista(VistaDia); !hay || got != PosSemana {
+		t.Errorf("D3: el día es la posición %d (%v) y es la semana", got, hay)
+	}
+	if _, hay := PosicionDeVista(VistaDias); hay {
+		t.Error("D3: los varios días no tienen asa")
 	}
 	for _, p := range Posiciones {
 		if got, hay := PosicionDeVista(VistaDePosicion(p)); !hay || got != p {

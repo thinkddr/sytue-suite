@@ -143,6 +143,7 @@ func archivePublishFixture(t *testing.T) (*SourcePlanStore, *archivePublisherFix
 }
 
 func TestSourceArchivePublicationResumesLostAcceptAndAckWithoutRecapture(t *testing.T) {
+	t.Parallel()
 	for _, lost := range []string{"accept response", "upload ack"} {
 		t.Run(lost, func(t *testing.T) {
 			store, publisher, control, pins := archivePublishFixture(t)
@@ -179,6 +180,7 @@ func TestSourceArchivePublicationResumesLostAcceptAndAckWithoutRecapture(t *test
 }
 
 func TestSourceArchivePublicationNeverAcceptsUnavailableIncompleteOrRevokedPlan(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"missing page", "SDK download", "revoked pin", "stale target", "CAS changed"} {
 		t.Run(failure, func(t *testing.T) {
 			store, publisher, control, pins := archivePublishFixture(t)
@@ -223,6 +225,7 @@ func TestSourceArchivePublicationNeverAcceptsUnavailableIncompleteOrRevokedPlan(
 }
 
 func TestSourceArchiveUpgradeFinishesExistingV1CaptureWithoutRepinning(t *testing.T) {
+	t.Parallel()
 	store, publisher, control, pins := archivePublishFixture(t)
 	plan, _, _ := sourcePlanFixture(t)
 	plan.Epoch = control.info.Epoch
@@ -250,6 +253,7 @@ func TestSourceArchiveUpgradeFinishesExistingV1CaptureWithoutRepinning(t *testin
 }
 
 func TestSourceArchiveRetryUsesCapturedPinsAfterReadbackFailure(t *testing.T) {
+	t.Parallel()
 	store, publisher, control, pins := archivePublishFixture(t)
 	publisher.downloadErr = io.ErrUnexpectedEOF
 	if _, err := store.PublishPagedSourcePlan(t.Context(), control.info.Epoch, control); err == nil || control.accepts != 0 || pins.captures != 1 {
@@ -262,6 +266,7 @@ func TestSourceArchiveRetryUsesCapturedPinsAfterReadbackFailure(t *testing.T) {
 }
 
 func TestSourceArchiveCleanupResumesAtDurableCrashBoundaries(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{"row deletion before checkpoint", "index retired", "graph retired"} {
 		t.Run(phase, func(t *testing.T) {
 			store, publisher, control, pins := archivePublishFixture(t)
@@ -312,6 +317,7 @@ func TestSourceArchiveCleanupResumesAtDurableCrashBoundaries(t *testing.T) {
 }
 
 func TestSourceArchiveDoesNotAcknowledgeAfterOriginalAuthorizationChanges(t *testing.T) {
+	t.Parallel()
 	store, publisher, control, pins := archivePublishFixture(t)
 	control.afterAccept = func() { pins.denied = true }
 	if _, err := store.PublishPagedSourcePlan(t.Context(), control.info.Epoch, control); err == nil || control.routing.Plan == nil || publisher.acks != 0 {
@@ -325,6 +331,7 @@ func TestSourceArchiveDoesNotAcknowledgeAfterOriginalAuthorizationChanges(t *tes
 }
 
 func TestSourceRefreshStateDoesNotAcknowledgeAcceptedSidecarWork(t *testing.T) {
+	t.Parallel()
 	store, publisher, control, _ := archivePublishFixture(t)
 	control.lostAck = true
 	if _, err := store.PublishPagedSourcePlan(t.Context(), control.info.Epoch, control); err == nil || control.routing.Plan == nil {

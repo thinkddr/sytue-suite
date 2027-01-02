@@ -68,6 +68,7 @@ func GenerarCompartidosReact(irSitio *ir.Sitio, baseURL string) (map[string][]by
     "isolatedModules": true,
     "noEmit": true,
     "jsx": "react-jsx",
+    "types": ["node", "vite/client"],
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
@@ -156,9 +157,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
 `)
 
 	// 8. src/App.tsx
-	archivos["src/App.tsx"] = []byte(fmt.Sprintf(`import React from 'react';
-
-export default function App() {
+	archivos["src/App.tsx"] = []byte(fmt.Sprintf(`export default function App() {
   return (
     <main style={{ padding: '2rem', maxWidth: '800px', margin: '0 auto' }}>
       <h1>%s</h1>
@@ -248,7 +247,7 @@ export function Formulario({ formId, language = 'es' }: FormularioProps) {
 `)
 
 	// 11. src/components/BotonComprar.tsx
-	archivos["src/components/BotonComprar.tsx"] = []byte(`import React, { useState } from 'react';
+	archivos["src/components/BotonComprar.tsx"] = []byte(`import { useState } from 'react';
 import { pagesApi, resolverAltcha, type CheckoutRequest } from '../api/pages-api';
 
 interface BotonComprarProps {

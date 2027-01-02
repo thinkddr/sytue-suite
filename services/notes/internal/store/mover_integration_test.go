@@ -20,6 +20,7 @@ import (
 // Mover una nota de cuaderno: se lleva a las agrupadas, aterriza suelta al final
 // de la primera columna del destino, y no cruza a cuadernos de otra persona.
 func TestMoverNotaDeCuaderno(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

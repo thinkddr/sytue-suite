@@ -349,6 +349,9 @@ func (p *Portada) selectorTema(t func(string, i18n.Vars) string, bloqueado bool)
 	sel.Inerte(bloqueado)
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	etiqueta := ui.Texto(t("list.themes.label", nil), tema.TextoXS, ui.Normal, tema.Color("text-muted", v))
+	if ui.EsTactil() {
+		return container.NewVBox(etiqueta, sel)
+	}
 	return container.NewHBox(etiqueta, sel)
 }
 

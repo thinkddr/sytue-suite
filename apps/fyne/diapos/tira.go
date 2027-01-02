@@ -50,6 +50,9 @@ type Miniatura struct {
 	// AlMover recibe el índice de destino con Ctrl/⌘+Mayús+↑/↓: reordenar sin ratón.
 	// nil = el carril no se deja reordenar (solo lectura).
 	AlMover func(hasta int)
+	// Destino dice a qué puesto va al soltarla `delta` más allá, con lo que haya de por medio en
+	// el carril. nil = solo miniaturas seguidas.
+	Destino func(delta float32) int
 	// AlAtajo recibe antes que nada los atajos con modificador y dice si eran suyos: los
 	// del marco (Ctrl/⌘+P y el zoom), que con el foco aquí no le llegarían a la ventana.
 	AlAtajo func(*desktop.CustomShortcut) bool
@@ -144,21 +147,26 @@ func (t *Miniatura) TypedShortcut(s fyne.Shortcut) {
 		}
 		return
 	}
-	if !ok || t.AlMover == nil || c.Modifier&fyne.KeyModifierShift == 0 ||
-		c.Modifier&(fyne.KeyModifierControl|fyne.KeyModifierSuper) == 0 {
-		return
+	if hasta := t.Indice + pasoDeDiapo(s); t.AlMover != nil && hasta != t.Indice && t.M.valida(hasta) {
+		t.AlMover(hasta)
 	}
-	var hasta int
+}
+
+// pasoDeDiapo es cuántos puestos pide mover la diapositiva esa combinación: Ctrl/⌘+Mayús y ↑
+// (-1) o ↓ (1); 0 si es otra.
+func pasoDeDiapo(s fyne.Shortcut) int {
+	c, ok := s.(*desktop.CustomShortcut)
+	if !ok || c.Modifier&fyne.KeyModifierShift == 0 ||
+		c.Modifier&(fyne.KeyModifierControl|fyne.KeyModifierSuper) == 0 {
+		return 0
+	}
 	switch c.KeyName {
 	case fyne.KeyUp:
-		hasta = t.Indice - 1
+		return -1
 	case fyne.KeyDown:
-		hasta = t.Indice + 1
+		return 1
 	default:
-		return
-	}
-	if hasta >= 0 && hasta < len(t.M.Diapos) {
-		t.AlMover(hasta)
+		return 0
 	}
 }
 
@@ -172,7 +180,20 @@ func (t *Miniatura) AccessibilityLabel() string {
 	if t.Rotulo == nil {
 		return clave
 	}
-	return t.Rotulo(clave, t.Indice+1, len(t.M.Diapos))
+	s := t.Rotulo(clave, t.Indice+1, len(t.M.Diapos))
+	if t.conVoz() {
+		s += ". " + t.Rotulo("slides.narration.has", t.Indice+1, len(t.M.Diapos))
+	}
+	return s
+}
+
+// conVoz dice si su diapositiva lleva narración.
+func (t *Miniatura) conVoz() bool {
+	if t.Indice < 0 || t.Indice >= len(t.M.Diapos) {
+		return false
+	}
+	_, ok := NarracionDe(t.M.Diapos[t.Indice])
+	return ok
 }
 
 // oculta dice si su diapositiva se salta al presentar (la marca, no `Saltables`: en el
@@ -229,13 +250,17 @@ func (t *Miniatura) CreateRenderer() fyne.WidgetRenderer {
 		num:      num,
 		// `line-through` del número de una oculta: una raya de 1 px a media altura.
 		tachon: canvas.NewRectangle(tema.Color("text-muted", v)),
+		// Lleva voz: un altavoz en la esquina de abajo que deja libre el número.
+		placaVoz: canvas.NewRectangle(tema.Color("surface", v)),
+		altavoz:  iconos.TrazoEd(iconos.EdVolumen, LadoIconoAsaDiapo, "text-muted", v),
 	}
+	r.placaVoz.CornerRadius = tema.RadioSM
 	// El aro va al PRINCIPIO: `foco.go` lo dice y aquí se ve — puesto detrás del
 	// lienzo se ve el anillo de 2 px que sobresale; puesto delante, el rectángulo del
 	// anillo TAPA la miniatura entera, que es lo que pasó la primera vez. El velo va
 	// sobre el lienzo y bajo el número, que en la web no se atenúa.
 	r.contorno.CornerRadius = tema.RadioSM + 1 // el radio de una sombra crece con su extensión
-	r.objetos = append(append([]fyne.CanvasObject{r.contorno}, r.aro.Objetos()...), l, r.velo, placa, num, r.tachon)
+	r.objetos = append(append([]fyne.CanvasObject{r.contorno}, r.aro.Objetos()...), l, r.velo, placa, num, r.tachon, r.placaVoz, r.altavoz.Objeto())
 	if t.asa != nil {
 		r.objetos = append(r.objetos, t.asa)
 	}
@@ -252,6 +277,8 @@ type miniaturaRenderer struct {
 	placa    *canvas.Rectangle
 	num      *canvas.Text
 	tachon   *canvas.Rectangle
+	placaVoz *canvas.Rectangle
+	altavoz  *iconos.Dibujo
 	objetos  []fyne.CanvasObject
 }
 
@@ -284,6 +311,14 @@ func (r *miniaturaRenderer) Layout(t fyne.Size) {
 	r.tachon.Resize(fyne.NewSize(m.Width, 1))
 	r.tachon.Move(fyne.NewPos(x+tema.Espacio(1), y+alto/2))
 
+	// `bottom-1 left-1 h-5 w-5`, con el glifo de 14 centrado.
+	lado := tema.Espacio(5)
+	r.placaVoz.Hidden = !r.t.conVoz()
+	r.altavoz.Ver(r.t.conVoz())
+	r.placaVoz.Resize(fyne.NewSquareSize(lado))
+	r.placaVoz.Move(fyne.NewPos(tema.Espacio(1), t.Height-tema.Espacio(1)-lado))
+	r.altavoz.Colocar(tema.Espacio(1)+(lado-LadoIconoAsaDiapo)/2, t.Height-tema.Espacio(1)-(lado+LadoIconoAsaDiapo)/2, LadoIconoAsaDiapo)
+
 	if r.t.asa != nil {
 		mostrarAsa := len(r.t.M.Diapos) > 1 && r.t.AlMover != nil
 		if mostrarAsa {
@@ -315,6 +350,8 @@ func (r *miniaturaRenderer) Refresh() {
 	r.num.Color = tema.Color("text-muted", v)
 	r.velo.FillColor = tokens.ConAlfa(tema.Color("surface", v), atenuadoOculta)
 	r.tachon.FillColor = r.num.Color
+	r.placaVoz.FillColor = tema.Color("surface", v)
+	r.altavoz.Tenir("text-muted", v)
 	if r.t.asa != nil {
 		r.t.asa.Refresh()
 	}
@@ -418,6 +455,9 @@ func (a *asaMiniatura) DragEnd() {
 	}
 	pasos := int(math.Round(float64(delta / paso)))
 	hasta := min(max(a.t.Indice+pasos, 0), len(a.t.M.Diapos)-1)
+	if a.t.Destino != nil {
+		hasta = a.t.Destino(delta)
+	}
 	if hasta != a.t.Indice {
 		a.t.AlMover(hasta)
 	}
@@ -502,34 +542,46 @@ type pila struct {
 
 func (p pila) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	largo := 2 * tema.Espacio(2)
-	paso := p.tam.Height
-	if p.horizontal {
-		paso = p.tam.Width
+	for _, o := range objs {
+		if p.horizontal {
+			largo += p.medida(o).Width
+		} else {
+			largo += p.medida(o).Height
+		}
 	}
-	if n := len(objs); n > 0 {
-		largo += float32(n)*paso + float32(n-1)*tema.Espacio(2)
-	}
+	largo += float32(max(len(objs)-1, 0)) * tema.Espacio(2)
 	if p.horizontal {
 		return fyne.NewSize(largo, p.tam.Height+2*tema.Espacio(2))
 	}
 	return fyne.NewSize(p.tam.Width+2*tema.Espacio(2), largo)
 }
 
-func (p pila) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	if p.horizontal {
-		// Arriba, tras el `py-2`: lo que sobre por debajo es el sitio de la pista.
-		x, y := tema.Espacio(2), tema.Espacio(2)
-		for _, o := range objs {
-			o.Resize(p.tam)
-			o.Move(fyne.NewPos(x, y))
-			x += p.tam.Width + tema.Espacio(2)
-		}
-		return
+// medida es la de una miniatura, y la de la cabecera de una sección (secciones.go): del ancho
+// de las miniaturas en la columna y de su alto en la tira.
+func (p pila) medida(o fyne.CanvasObject) fyne.Size {
+	if _, ok := o.(*cabeceraSeccion); !ok {
+		return p.tam
 	}
-	x, y := (t.Width-p.tam.Width)/2, tema.Espacio(2)
+	if p.horizontal {
+		return fyne.NewSize(anchoSeccionTira, p.tam.Height)
+	}
+	return fyne.NewSize(p.tam.Width, o.MinSize().Height)
+}
+
+func (p pila) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	// En la tira, arriba tras el `py-2`: lo que sobre por debajo es el sitio de la pista.
+	x, y := tema.Espacio(2), tema.Espacio(2)
+	if !p.horizontal {
+		x = (t.Width - p.tam.Width) / 2
+	}
 	for _, o := range objs {
-		o.Resize(p.tam)
+		m := p.medida(o)
+		o.Resize(m)
 		o.Move(fyne.NewPos(x, y))
-		y += p.tam.Height + tema.Espacio(2)
+		if p.horizontal {
+			x += m.Width + tema.Espacio(2)
+		} else {
+			y += m.Height + tema.Espacio(2)
+		}
 	}
 }

@@ -336,7 +336,7 @@ test('al abrir se dice lo que el fichero traía y aquí no se guarda, y no se ol
     sheets: [{ name: 'H', cells: { A1: '1' } }],
   });
   const avisos = (): number =>
-    document.body.textContent.split('las macros y los ajustes de impresión').length - 1;
+    document.body.textContent.split('las macros y los saltos de página puestos a mano').length - 1;
   const dichos = avisos();
   expect(dichos).toBeGreaterThan(0);
   l.recibir({
@@ -349,6 +349,27 @@ test('al abrir se dice lo que el fichero traía y aquí no se guarda, y no se ol
   l.tecla('x');
   l.teclaEnCelda('Enter');
   expect(l.guardado()!.lost).toEqual(['macros', 'print']);
+});
+
+test('de un .xlsm se dice que sus macros no se ejecutan, y lo que las ata a sus hojas no se pierde', () => {
+  l = montarHoja({});
+  l.recibir({
+    active: 0,
+    macros: true,
+    codeName: 'EsteLibro',
+    sheets: [{ name: 'H', codeName: 'Hoja1', cells: { A1: '1' } }],
+  });
+  expect(document.body.textContent).toContain('Aquí no se ejecutan');
+  act(() =>
+    document.querySelector<HTMLButtonElement>('button[aria-label="Duplicar hoja"]')!.click(),
+  );
+  l.pulsar('B1');
+  l.tecla('x');
+  l.teclaEnCelda('Enter');
+  const g = l.guardado()!;
+  expect([g.macros, g.codeName, g.lost]).toEqual([true, 'EsteLibro', undefined]);
+  // El código es de la hoja de la que sale la copia, no de la copia.
+  expect(g.sheets.map((s) => s.codeName)).toEqual(['Hoja1', undefined]);
 });
 
 /* ---------- Lo que no se podría guardar ---------- */
@@ -386,6 +407,28 @@ const ORIGENES = {
     <tr><td align=center>VERDADERO</td><td align=right>15/3/2024</td></tr>
     <tr><td colspan=2>junta</td></tr><!--EndFragment--></table></body></html>`,
 };
+
+test('de Excel vienen los cuatro subrayados', async () => {
+  l = montarHoja({});
+  const clases = ['', 'double', 'single-accounting', 'double-accounting'];
+  const css = clases.map(
+    (c, i) => `.x${i} {text-decoration:underline; text-underline-style:${c || 'single'};}`,
+  );
+  enPortapapeles(
+    'a\nb\nc\nd\n',
+    `<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><style><!--${css.join('\n')}--></style></head><body><table>${clases
+      .map((_, i) => `<tr><td class=x${i}>${'abcd'[i]}</td></tr>`)
+      .join('')}</table></body></html>`,
+  );
+  l.pulsar('A1');
+  await manda('paste');
+  expect(l.guardado()!.sheets[0]!.styles).toEqual({
+    A1: { u: true },
+    A2: { u: true, ul: 'double' },
+    A3: { u: true, ul: 'singleAccounting' },
+    A4: { u: true, ul: 'doubleAccounting' },
+  });
+});
 
 for (const [origen, html] of Object.entries(ORIGENES)) {
   test(`lo pegado de otra hoja trae el número entero, los textos y el formato (${origen})`, async () => {

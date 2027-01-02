@@ -80,7 +80,7 @@ func TestLaTeselaDeshabilitadaMantieneContrasteInsigniaConBordeYEnlace44(t *test
 
 	// En táctil el enlace «Más información» alcanza los 44 px y abre su acción al pulsarlo.
 	t.Cleanup(ui.TactilDePrueba(true))
-	alto := ts.AltoEn(240, true)
+	alto := ts.AltoEn(240)
 	w := test.NewTempWindow(t, ts)
 	w.SetPadded(false)
 	w.Resize(fyne.NewSize(240, alto))
@@ -100,6 +100,9 @@ func TestLaTeselaDeshabilitadaMantieneContrasteInsigniaConBordeYEnlace44(t *test
 	}
 	if got := AyudaSoloOrganizaciones("pages", i18n.Locale("es")); got != "https://www.sytue.eu/es/product/web" {
 		t.Errorf("AyudaSoloOrganizaciones(pages, es) = %q", got)
+	}
+	if got := AyudaSoloOrganizaciones("bases", i18n.Locale("es")); got != "https://www.sytue.eu/es/product/dashboards" {
+		t.Errorf("AyudaSoloOrganizaciones(bases, es) = %q", got)
 	}
 	if got := AyudaSoloOrganizaciones("erp", i18n.Default); got != "https://www.sytue.eu/product/erp" {
 		t.Errorf("AyudaSoloOrganizaciones(erp, en) = %q", got)

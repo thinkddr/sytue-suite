@@ -38,7 +38,7 @@ import (
 // pantalla usa por `api.Bases`— sobre los dos puertos del motor de registros: el de las
 // pruebas en memoria (`storagetest.Memoria`, el publicador de la conectada sin red) y el
 // almacén en claro de Sytue Office en disco (`local/almacen`, como lo abre
-// `cmd-local/bases`: con la actividad local junto al almacén y SoltarAdjuntos). Cada
+// `local/apps/bases`: con la actividad local junto al almacén y SoltarAdjuntos). Cada
 // prueba corre en los dos (porCadaPuerto); TestContratoDeBasesVenLoMismo hace lo mismo
 // en los dos y compara lo que enseña la pantalla.
 //
@@ -151,7 +151,7 @@ func (m *memoriaDeBasesConCorte) PutStorageObjectAt(ctx context.Context, t stora
 	return v, err
 }
 
-// fachadaDeBases es el repositorio sobre cfg, como lo abre cmd-local/bases (o como la
+// fachadaDeBases es el repositorio sobre cfg, como lo abre local/apps/bases (o como la
 // conectada), preparado, con la fachada de las pantallas delante.
 func fachadaDeBases(t *testing.T, cfg records.Config, actividad string, o aperturaDeBases) (*api.Bases, func()) {
 	t.Helper()

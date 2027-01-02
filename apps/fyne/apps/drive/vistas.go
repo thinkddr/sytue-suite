@@ -19,13 +19,10 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
-// # Las vistas planas: «Recientes» y «Destacados»
+// # Lo común de las secciones
 //
-// `ResourceListView` de FileBrowser.tsx: la cabecera de sección con su glifo, y la lista
-// de lo que el servicio devuelve con la ruta ya resuelta. Se abre, se descarga, se
-// comparte y se pone o quita la estrella; renombrar, mover y borrar viven en «Mi
-// unidad», con sus diálogos, y aquí no se ofrecen. «Recientes» pagina; «Destacados»
-// llega entero.
+// La cabecera, los estados de error y el pie de carga de lo que no es una carpeta de «Mi
+// unidad». «Recientes» y «Favoritos» van en el explorador (plana.go).
 
 // metaSeccion son el glifo y las CLAVES de cada vista plana (`SECTION_META`).
 type metaSeccion struct {
@@ -44,43 +41,6 @@ var metaSecciones = map[Seccion]metaSeccion{
 		error: "favorites.errorTitle", vacioTitulo: "favorites.emptyTitle", vacioDescripcion: "favorites.emptyBody",
 	},
 }
-
-// VistaPlana es «Recientes» o «Destacados».
-type VistaPlana struct {
-	tr  *i18n.Translator
-	loc i18n.Locale
-
-	Seccion   Seccion
-	Fase      Fase
-	Elementos []Elemento
-	// Favoritos son los ids con estrella; es el MISMO mapa de la pantalla.
-	Favoritos map[string]bool
-	// HayMas y CargandoMas: la paginación de «Recientes».
-	HayMas, CargandoMas bool
-	Desconectado        bool
-	Ventana             float32
-	// Ahora es desde cuándo se cuentan los tramos de «Recientes»; se inyecta en los
-	// tests y en las capturas. Cero es la hora del sistema.
-	Ahora time.Time
-
-	AlAbrir      func(Elemento)
-	AlEstrella   func(el Elemento, quiere bool)
-	AlMenu       func(el Elemento, disparador fyne.CanvasObject)
-	AlReintentar func()
-	AlCargarMas  func()
-
-	desplazable *container.Scroll
-}
-
-// NuevaVistaPlana crea la vista de una sección en su estado inicial: cargando.
-func NuevaVistaPlana(tr *i18n.Translator, s Seccion, favoritos map[string]bool) *VistaPlana {
-	return &VistaPlana{tr: tr, loc: tr.Locale(), Seccion: s, Favoritos: favoritos}
-}
-
-func (p *VistaPlana) t(clave string) string { return p.tr.T(clave, nil) }
-
-// SinRed apaga la estrella y el «⋯» se queda con la descarga, como el `offline` de la web.
-func (p *VistaPlana) SinRed() bool { return p.Fase == SinConexion || p.Desconectado }
 
 // cabeceraSeccion es el `SectionHeader` con el glifo de 18 de la sección.
 func cabeceraSeccion(tr *i18n.Translator, titulo, subtitulo string, glifo *iconos.Dibujo) *ui.CabeceraApp {
@@ -110,124 +70,15 @@ func glifoSeccion(cuerpo string, icono iconos.Icono, v tema.Variante) *iconos.Di
 	return iconos.Trazo(icono, ui.GlifoMenu, "text-muted", v)
 }
 
-// Objeto arma la vista.
-func (p *VistaPlana) Objeto(v tema.Variante) fyne.CanvasObject {
-	m := metaSecciones[p.Seccion]
-	cab := cabeceraSeccion(p.tr, m.titulo, m.subtitulo, glifoSeccion(m.glifo, m.icono, v))
-	cab.Subtitulo = subtituloDeSeccion(p.Ventana, cab.Subtitulo)
-	return container.New(Pila{Elastico: 1}, cab, p.cuerpo(v, m))
-}
-
-func (p *VistaPlana) cuerpo(v tema.Variante, m metaSeccion) fyne.CanvasObject {
-	switch p.Fase {
-	case Cargando:
-		return (&Explorador{tr: p.tr, loc: p.loc, Ventana: p.Ventana}).esqueletoCuerpo(v)
-	case Vacia:
-		x := ui.NuevoVacio(p.t(m.vacioTitulo), p.t(m.vacioDescripcion))
-		x.Ilustracion = ilustracion(iconos.VacioDrive, v)
-		return centrar(x, v)
-	case Fallo, SinSesion, Prohibida, SinConexion:
-		return centrar(problemaVista(p.tr, p.Fase, m.error, p.AlReintentar, v), v)
-	case Exito:
-	}
-	filas := make([]fyne.CanvasObject, 0, len(p.Elementos)+5)
-	if p.Seccion == Recientes {
-		// «Recientes» va en tramos con su rótulo; «Destacados» no tiene orden de fecha
-		// que partir y va de un tirón.
-		ahora := p.Ahora
-		if ahora.IsZero() {
-			ahora = time.Now()
-		}
-		for _, tramo := range AgruparPorFecha(p.Elementos, ahora) {
-			filas = append(filas, rotuloTramo(p.t(claveGrupo[tramo.Grupo]), v))
-			for _, el := range tramo.Elementos {
-				filas = append(filas, p.fila(el))
-			}
-		}
-	} else {
-		for _, el := range p.Elementos {
-			filas = append(filas, p.fila(el))
-		}
-	}
-	if p.HayMas {
-		filas = append(filas, pieCargarMas(p.tr, p.CargandoMas, p.AlCargarMas, v))
-	}
-	return p.lista(v, filas)
-}
-
-// lista mete las filas en el `px-3 pb-6` desplazable, y pide la página siguiente al
-// acercarse al final: el `IntersectionObserver` de la web con su `rootMargin: 200px`.
-func (p *VistaPlana) lista(v tema.Variante, filas []fyne.CanvasObject) fyne.CanvasObject {
-	contenido := container.New(listaPlana{ventana: p.Ventana}, filas...)
-	if p.desplazable == nil {
-		p.desplazable = container.NewVScroll(contenido)
-		p.desplazable.OnScrolled = func(pos fyne.Position) {
-			if !p.HayMas || p.CargandoMas || p.AlCargarMas == nil {
-				return
-			}
-			if pos.Y+p.desplazable.Size().Height >= p.desplazable.Content.MinSize().Height-MargenCargarMas {
-				p.AlCargarMas()
-			}
-		}
-	} else {
-		p.desplazable.Content = contenido
-		p.desplazable.Refresh()
-	}
-	return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), p.desplazable)
-}
-
-// MargenCargarMas es el `rootMargin: '200px'` del observador de «Recientes».
-const MargenCargarMas float32 = 200
-
-// fila es una fila de «Recientes» o «Destacados»: la estrella y el «⋯» siempre a la vista.
-func (p *VistaPlana) fila(el Elemento) *FilaPlana {
-	f := NuevaFilaPlana(el.Nombre)
-	f.Extension, f.Carpeta = Extension(el.Nombre), el.Carpeta
-	f.Meta = metaPlana(p.tr, p.loc, el, true)
-	elemento := el
-	// Una carpeta también abre: era texto muerto, y se veía igual que algo que se pulsa.
-	if p.AlAbrir != nil {
-		f.AlAbrir = func() { p.AlAbrir(elemento) }
-	}
-	marcada := p.Favoritos[el.ID]
-	estrella := BotonFila{Icono: iconos.DriveEstrella, Tinta: "text-subtle", Inerte: p.SinRed() || el.ID == ""}
-	estrella.Rotulo = p.tr.T("files.star.add", i18n.Vars{"name": el.Nombre})
-	if marcada {
-		// Y RELLENA (`filled={starred}`): con el mismo dibujo, la marcada y las apagadas
-		// solo se distinguían por el tono del filete.
-		estrella.Tinta, estrella.Lleno = "primary-text", true
-		estrella.Rotulo = p.tr.T("files.star.remove", i18n.Vars{"name": el.Nombre})
-	}
-	estrella.AlPulsar = func(fyne.CanvasObject) {
-		if p.AlEstrella != nil {
-			p.AlEstrella(elemento, !marcada)
-		}
-	}
-	mas := BotonFila{
-		Cuerpo: glifoMas, Tinta: "text-muted", TintaEncima: "text", Menu: true,
-		Rotulo: p.tr.T("action.menu", i18n.Vars{"name": el.Nombre}),
-	}
-	mas.AlPulsar = func(d fyne.CanvasObject) {
-		if p.AlMenu != nil {
-			p.AlMenu(elemento, d)
-		}
-	}
-	f.Botones = []BotonFila{estrella, mas}
-	return f
-}
-
 // metaPlana es la línea de debajo del nombre: «Carpeta» o el tamaño, la fecha si la
-// hay y, si se pide, la carpeta donde vive (`locationOf`).
-func metaPlana(tr *i18n.Translator, l i18n.Locale, el Elemento, conUbicacion bool) string {
+// hay.
+func metaPlana(tr *i18n.Translator, l i18n.Locale, el Elemento) string {
 	meta := Tamano(l, el.Tamano)
 	if el.Carpeta {
 		meta = tr.T("files.folder", nil)
 	}
 	if f := Fecha(l, el.Modificado); f != "" {
 		meta += " · " + f
-	}
-	if conUbicacion {
-		meta += " · " + UbicacionDe(tr, el.Ruta)
 	}
 	return meta
 }
@@ -521,10 +372,9 @@ func (d *VistaDocumentos) cuerpo(v tema.Variante) fyne.CanvasObject {
 	if d.desplazable == nil {
 		d.desplazable = container.NewVScroll(contenido)
 	} else {
-		d.desplazable.Content = contenido
-		d.desplazable.Refresh()
+		ui.Reponer(d.desplazable, contenido)
 	}
-	return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), d.desplazable)
+	return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja, v)), d.desplazable)
 }
 
 // esqueleto son las cinco filas de carga, las comunes (`SkeletonRows`): la tesela de 36
@@ -533,5 +383,5 @@ func (d *VistaDocumentos) cuerpo(v tema.Variante) fyne.CanvasObject {
 func (d *VistaDocumentos) esqueleto(v tema.Variante) fyne.CanvasObject {
 	filas := ui.NuevasFilasEsqueleto(FilasEsqueletoDocs, ui.DelanteroTesela, 1)
 	filas.Margen, filas.Filete = canalonLista(d.Ventana), true
-	return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), container.NewVScroll(filas))
+	return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja, v)), container.NewVScroll(filas))
 }

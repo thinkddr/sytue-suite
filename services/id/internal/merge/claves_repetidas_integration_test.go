@@ -68,6 +68,7 @@ func ensayoDeClaves(t *testing.T, pool *pg.Pool) (out []pg.ScopeBoundBlocker, si
 // cuenta con su índice y con quién hay detrás, sin mover nada. Y lo que predice es
 // cierto: MoveService falla con 23505.
 func TestClaveRepetidaSeDiceAntesDeMover(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, notesdb.Migrations, notesdb.MigrationsDir)
 	ctx := t.Context()
 	admin := h.PoolSinRLS(t)
@@ -107,6 +108,7 @@ func TestClaveRepetidaSeDiceAntesDeMover(t *testing.T) {
 // Lo que el gancho platform_merge_prepare de la base resuelve no bloquea: el ensayo
 // lo ejecuta antes de contar. Y lo que el gancho borra se deshace con el ensayo.
 func TestElGanchoQueResuelveElChoqueNoBloqueaNiSeQueda(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, notesdb.Migrations, notesdb.MigrationsDir)
 	ctx := t.Context()
 	admin := h.PoolSinRLS(t)
@@ -130,6 +132,7 @@ func TestElGanchoQueResuelveElChoqueNoBloqueaNiSeQueda(t *testing.T) {
 // regla de «lo muerto no bloquea» (0024): soltada, la fuente deja de bloquear en las
 // dos organizaciones. El informe se lo dice así al operador.
 func TestLaFuenteDeNotesSeDesbloqueaAlSoltar(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, notesdb.Migrations, notesdb.MigrationsDir)
 	inventory, err := pg.ConsultaInventarioDeFusion(t.Context(), h.Pool)
 	if err != nil {
@@ -147,6 +150,7 @@ func TestLaFuenteDeNotesSeDesbloqueaAlSoltar(t *testing.T) {
 // con el rechazo las claves que ya chocaban antes del gancho y los índices que no se
 // saben comprobar, y el informe enseña las tres cosas.
 func TestUnGanchoQueSeNiegaDevuelveTambienLoQueChocabaYLoNoComprobable(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, notesdb.Migrations, notesdb.MigrationsDir)
 	ctx := t.Context()
 	admin := h.PoolSinRLS(t)

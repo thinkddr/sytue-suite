@@ -25,13 +25,14 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	ventanas "git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
 func TestMain(m *testing.M) {
 	test.NewApp().Settings().SetTheme(tema.Sytue{})
-	tema.FormaDeLosGuardianes()
+	tema.SistemaDeLosGuardianes()
 	os.Exit(m.Run())
 }
 
@@ -587,27 +588,21 @@ func TestLasPestanasDelTelefono(t *testing.T) {
 	}
 }
 
-// TestElCarrilEnMarco: en la forma Marco, con el cromo «papel» de Ejecutar, el carril es
-// parte del marco y la hoja empieza en su borde, separada del de la derecha y del de
-// abajo como la de un armazón con carril.
-func TestElCarrilEnMarco(t *testing.T) {
+// TestElContenidoVaASangreJuntoAlCarril: con el cromo «papel» de Ejecutar, el contenido
+// empieza en el borde del carril y llega al de la ventana.
+func TestElContenidoVaASangreJuntoAlCarril(t *testing.T) {
 	var diario []string
 	fs := suite(&diario)
 	h := armarDePrueba(t, fs[0], fs[1:]...)
-	tema.ElegirForma("marco")
 	tema.ElegirCromo(tema.CromoPapel)
-	t.Cleanup(func() {
-		tema.ElegirCromo("")
-		tema.FormaDeLosGuardianes()
-	})
+	t.Cleanup(func() { tema.ElegirCromo("") })
 	h.irA("docs")
 	h.a.Settings().SetTheme(tema.Sytue{})
 	h.w.Canvas().Capture()
-	c, separa := montado(h), tema.Forma("sheet-gap")
-	if c.Position().X != anchoCarril || c.Size().Width != anchoInicial-anchoCarril-separa {
-		t.Fatalf("la hoja va en %v con %v, no del borde del carril a %v del de la derecha", c.Position(), c.Size(), separa)
+	if c := montado(h); c.Position().X != anchoCarril || c.Size().Width != anchoInicial-anchoCarril {
+		t.Fatalf("el contenido va en %v con %v; empieza en el carril (%v) y llega al borde", c.Position(), c.Size(), anchoCarril)
 	}
-	guardar(t, h, "carril-marco-papel-1280.png")
+	guardar(t, h, "carril-papel-1280.png")
 }
 
 // TestSelectorSuperiorMailYContacts: con Config.SelectorSuperior (Sytue Mail con
@@ -749,6 +744,37 @@ func TestSelectorSuperiorMailYContacts(t *testing.T) {
 	test.Tap(items[0])
 	if h.frente != h.por["mail"] || h.barra.Producto() != iconos.Mail || h.w.Canvas().Overlays().Top() != nil {
 		t.Fatalf("a 390 al volver a Mail: frente=%s producto=%v", h.frente.sec.Producto, h.barra.Producto())
+	}
+}
+
+func TestCambiarSeccionDescartaCapasYSalidaRespetaAntesDeCerrar(t *testing.T) {
+	var diario []string
+	one, docs := nuevaFalsa("one", &diario), nuevaFalsa("docs", &diario)
+	h := armarDePrueba(t, one, docs)
+	t.Cleanup(func() { ventanas.AntesDeSalir(nil) })
+
+	// Una capa abierta en Inicio se descarta al pasar a Docus.
+	ui.NuevoDialogo("Aviso", widget.NewLabel("cuerpo")).Mostrar(h.w.Canvas())
+	if h.w.Canvas().Overlays().Top() == nil {
+		t.Fatal("no se abrió el diálogo")
+	}
+	h.irA("docs")
+	if h.w.Canvas().Overlays().Top() != nil {
+		t.Fatal("al cambiar de sección quedó abierto un diálogo de la anterior")
+	}
+
+	// ventana.AntesDeSalir difiere el cierre y Contexto.Cerrar retoma la continuación.
+	listo := false
+	docs.listo = func() bool { return listo }
+	salio := 0
+	ventanas.Saliendo()(func() { salio++ })
+	if salio != 0 {
+		t.Fatal("salió con una sección pendiente")
+	}
+	listo = true
+	docs.ctx.Cerrar()
+	if salio != 1 {
+		t.Fatalf("tras quedar lista, salió %d veces; quiero 1", salio)
 	}
 }
 

@@ -1,0 +1,23 @@
+Zasebna, evropska e-pošta prek JMAP — brez sledilnikov in brez oglasov.
+
+• Hiter nabiralnik z nitmi, oznakami, filtri, preložitvijo in shranjenimi iskanji.
+• Povežite zunanje račune (Gmail, Outlook, Yahoo, iCloud, IMAP in POP3).
+• Izbirni postkvantni šifrirani trezor, priloge iz Drive in povezave s Calendar.
+• Šifrirano med prenosom (TLS 1.3). Infrastruktura Sytue je v EU. Lokacija zunanjih storitev je odvisna od njihovega ponudnika.
+• Niti pogovorov z branjem, odgovorom, posredovanjem kot priloge, iskanjem v niti in tiskanjem celotne niti.
+• Mape, barvne oznake, pomembni stiki, shranjena in nedavna iskanja ter operatorji (from:, has:attachment, is:unread…).
+• Samodejna pravila ob prejemu ali za obstoječo pošto, preložitev, utišanje niti, pripenjanje pogovorov in opomniki za nadaljnje ukrepanje.
+• Načrtovano pošiljanje (tudi takojšnje pošiljanje), »Razveljavi pošiljanje«, pošiljanje z arhiviranjem in čakalna vrsta za pisanje brez povezave.
+• Več podpisov, shranjene predloge odgovorov, vzdevki naslovov in samodejni odgovor v času dopusta.
+• Nabiralniki v skupni rabi in pooblaščeni nabiralniki z dovoljenji za branje in pošiljanje.
+• Urejevalnik oblikovanega besedila s prilogami iz Drive brez podvajanja datotek, pomanjšanjem fotografij, vlečenjem in opozorilom za zunanje naslove.
+• Oddaljena vsebina je privzeto blokirana, števec sledilnikov, opozorila o zavajajočih povezavah in odjava s seznamov z enim klikom.
+• Preverjanje pristnosti izvora (SPF, DKIM, DMARC) in podpisana pošta (PGP in S/MIME) sta preverjeni in označeni; surove glave in izvirni pogled .eml.
+• Izbirni nabiralnik v postkvantnem šifriranem trezorju z iskalnimi operatorji, pravili in integracijo z Drive.
+• Zunanji računi v Mail: povežite Gmail, Outlook, Yahoo, iCloud, IMAP in POP3 poleg vašega nabiralnika Sytue.
+• Dostop tudi iz Thunderbirda, Outlooka, Apple Mail ali telefona, z gesli za aplikacije.
+• Predogled prilog brez prenosa, prenos vseh prilog kot ZIP in kopiranje potrditvenih kod z enim klikom.
+• Naslovi kot oznake s Contacts na en klik, samodejni SKP (BCC) za veliko oseb in opozorilo, če napišete »v prilogi« brez priloge.
+• Čiščenje nabiralnika: počistite vso pošto z enega naslova, preverite, kaj zavzame največ prostora, ter množično premikajte ali prenašajte.
+
+Šifrirano med prenosom (TLS 1.3). Infrastruktura Sytue je v EU. Lokacija zunanjih storitev je odvisna od njihovega ponudnika.

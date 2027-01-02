@@ -17,6 +17,7 @@ import (
 // catálogo (products.txt)» y «ProductosConMatrix() = [mail rooms drive]; quiero
 // [mail rooms]».
 func TestProductosConMatrixSonDelCatalogo(t *testing.T) {
+	t.Parallel()
 	lista := ProductosConMatrix()
 	vistos := map[string]bool{}
 	for _, product := range lista {

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -20,6 +21,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ui/recorrido"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -220,6 +222,41 @@ func TestMasDespliegaLaBandaYUnaAccionLaPliega(t *testing.T) {
 	c.Reconstruir()
 	if c.desplegada != nil || c.mas.Abierto {
 		t.Error("pulsar una acción no pliega la banda desplegada")
+	}
+}
+
+// TestGuardarNoPliegaLaCinta: el autoguardado cambia el chip él solo, un segundo después de cada
+// edición. Al rehacer el marco entero plegaba la cinta desplegada y, con ella, cerraba la paleta
+// o el menú que se acabara de abrir.
+func TestGuardarNoPliegaLaCinta(t *testing.T) {
+	c, w := cintaAncha(t, 1280)
+	m := w.Content().(*Marco)
+	c.mas.Tapped(nil)
+	for _, g := range []Guardado{Sucio, Guardando, FalloAlGuardar, Limpio} {
+		m.PonerGuardado(g)
+		// Sin hora de guardado el chip dice «Guardado» y no pasa solo a «hace 5 s»: en una máquina
+		// lenta el salto caía entre las dos capturas y parecía algo sin repintar (v4.5.0 en el CI).
+		m.cabecera.guardadoEn = time.Time{}
+		if c.desplegada == nil || !c.desplegada.Abierto() {
+			t.Fatalf("al pasar a %v se pliega la cinta", g)
+		}
+		if got := recorrido.SinRepintar(w.Canvas()); len(got) > 0 {
+			t.Errorf("al pasar a %v cambia sin repintarse: %v", g, got)
+		}
+	}
+}
+
+// TestLosControlesNacenConSuEstado: la cinta se rehace a cada cambio, así que un control que solo
+// pinta su estado al repintarse no lo enseña nunca. «Actividad» salía sin marcar con su panel
+// abierto.
+func TestLosControlesNacenConSuEstado(t *testing.T) {
+	chip := NuevoChipCinta("Actividad", "Actividad", nil)
+	chip.Abierto = true
+	apagado := NuevoChipCinta("Historial", "Historial", nil)
+	apagado.Inerte = true
+	w := test.NewTempWindow(t, container.NewVBox(chip, apagado))
+	if got := recorrido.SinRepintar(w.Canvas()); len(got) > 0 {
+		t.Errorf("nacen sin su estado: %v", got)
 	}
 }
 

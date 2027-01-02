@@ -25,6 +25,7 @@ func ruta(t *testing.T, segs ...any) []json.RawMessage {
 func id(x string) map[string]string { return map[string]string{"id": x} }
 
 func TestAplicarCambios(t *testing.T) {
+	t.Parallel()
 	libro := `{"active":0,"sheets":[{"id":"h1","name":"A","cells":{"A1":"1"},"w":1.50}]}`
 	casos := []struct {
 		nombre string
@@ -73,6 +74,7 @@ func libro2() string {
 }
 
 func TestParcheValidacion(t *testing.T) {
+	t.Parallel()
 	ok := Op{Kind: OpPatch, Key: ClaveHoja, OpID: "o1", Cambios: []Cambio{{Path: ruta(t, "sheets"), Del: true}}}
 	if err := ok.Validate(); err != nil {
 		t.Fatal(err)

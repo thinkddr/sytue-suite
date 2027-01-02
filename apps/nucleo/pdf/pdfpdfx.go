@@ -15,11 +15,12 @@ import (
 	"io"
 	"math"
 	"path"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // PDF/X-4 (ISO 15930-7): la copia que se manda a la imprenta. Dice para qué impresión está
@@ -94,7 +95,7 @@ var (
 	}
 )
 
-var rePDFX = regexp.MustCompile(`GTS_PDFXVersion\s*(?:=\s*["']|>)\s*(PDF/X-\d[^<"']{0,20})`)
+var rePDFX = expresion.Perezosa(`GTS_PDFXVersion\s*(?:=\s*["']|>)\s*(PDF/X-\d[^<"']{0,20})`)
 
 // DeclaraPDFX es la versión de PDF/X que el documento dice cumplir («PDF/X-4»), o "".
 func (d *PDFDoc) DeclaraPDFX() string {
@@ -286,10 +287,20 @@ func PrepararImprentaPDF(doc *PDFDoc, o OpcionesDePDFX) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	titulo := o.queTitulo(doc)
+	xmp := xmpPDFX(titulo, doc.huellaDeBytes(), o.Fecha)
+	if q := doc.quedan(); q.Productor != "" {
+		// Lo corregido en Propiedades también va a la imprenta; el título pedido aquí manda.
+		q.Titulo = titulo
+		if xmp, err = q.enXMP(xmp); err != nil {
+			return nil, err
+		}
+		e.propiedades = q
+	}
 	raiz, _ := doc.resolver(doc.trailer["Root"]).(pdfDict)
 	e.extrasCatalogo = pdfDict{
 		"OutputIntents": pdfArray{intencion},
-		"Metadata":      e.flujoXMP(xmpPDFX(o.queTitulo(doc), doc.huellaDeBytes(), o.Fecha)),
+		"Metadata":      e.flujoXMP(xmp),
 	}
 	praiz, _ := plano.resolver(plano.trailer["Root"]).(pdfDict)
 	if capas := e.capasDeArchivo(plano, praiz["OCProperties"]); capas != nil {
@@ -306,13 +317,12 @@ func PrepararImprentaPDF(doc *PDFDoc, o OpcionesDePDFX) ([]byte, error) {
 
 // queTitulo es el de la copia, que la norma no deja vacío.
 func (o OpcionesDePDFX) queTitulo(doc *PDFDoc) string {
-	info, _ := doc.resolver(doc.trailer["Info"]).(pdfDict)
 	nombre := UploadedDocumentName(o.Nombre)
 	// Solo esa: la de «Contrato 1.2» no lo es.
 	if ext := path.Ext(nombre); strings.EqualFold(ext, ".pdf") {
 		nombre = strings.TrimSuffix(nombre, ext)
 	}
-	return cmp.Or(recortarMetadato(o.Titulo), recortarMetadato(textoDeObjeto(doc, info["Title"])), recortarMetadato(nombre), "PDF")
+	return cmp.Or(recortarMetadato(o.Titulo), recortarMetadato(doc.huellaEntera().Titulo), recortarMetadato(nombre), "PDF")
 }
 
 // listoParaImprenta falla si le falta alguna fuente que no se puede completar o hay algo que no se puede leer.
@@ -399,14 +409,20 @@ func (e *PDFEnsamblador) paraCortar(o OpcionesDePDFX) {
 	for _, k := range noVaALaImprenta {
 		delete(pp.dict, k)
 	}
+	e.aplicarCajasYMarcas(pp, o.Marcas, o.Sangre)
+}
+
+// aplicarCajasYMarcas fija /TrimBox y /BleedBox en pp y, si marcas es cierto, amplía /MediaBox,
+// recorta el contenido a la sangre y dibuja marcas de corte, sangrado, registro y color.
+func (e *PDFEnsamblador) aplicarCajasYMarcas(pp *paginaPendiente, marcas bool, sangradoMM float64) {
 	corte, _ := pp.origen.cajaDeCorte(pp.p)
 	unidad := cmp.Or(max(comoReal(pp.origen.resolver(pp.p.dict["UserUnit"])), 0), 1)
-	mas := o.Sangre * puntosPorMilimetro / unidad
+	mas := sangradoMM * puntosPorMilimetro / unidad
 	sangre := [4]float64{corte[0] - mas, corte[1] - mas, corte[2] + mas, corte[3] + mas}
 	if b, ok := pp.origen.cajaDe(pp.p.dict["BleedBox"]); ok && mas == 0 {
 		sangre = cajaQueJunta(corte, cajaComun(b, pp.p.media))
 	}
-	if o.Marcas {
+	if marcas {
 		orilla := orillaDeMarcas / unidad
 		papel := [4]float64{sangre[0] - orilla, sangre[1] - orilla, sangre[2] + orilla, sangre[3] + orilla}
 		pp.dict["MediaBox"] = arrayDeCaja(papel)
@@ -433,14 +449,14 @@ func enRe(c [4]float64) string {
 	return fmt.Sprintf("%.3f %.3f %.3f %.3f", c[0], c[1], c[2]-c[0], c[3]-c[1])
 }
 
-// ponerMarcasDeImprenta dibuja en la orilla las líneas de corte, las cruces de registro, que
-// van en todas las planchas, y una tira con cada tinta.
+// ponerMarcasDeImprenta dibuja en la orilla las líneas de corte, las de sangrado (si la sangre
+// pasa del corte), las cruces de registro, que van en todas las planchas, y una tira con cada tinta.
 func (e *PDFEnsamblador) ponerMarcasDeImprenta(pp *paginaPendiente, corte, sangre [4]float64, unidad float64) {
 	u := func(v float64) float64 { return v / unidad }
 	var b strings.Builder
 	fmt.Fprintf(&b, "/SytueRegistro CS 1 SCN %.3f w\n", u(0.25))
 	raya := func(x0, y0, x1, y1 float64) { fmt.Fprintf(&b, "%.3f %.3f m %.3f %.3f l S\n", x0, y0, x1, y1) }
-	lejos, largo := u(3), u(largoDeMarca)
+	lejos, largo, largoSangre := u(3), u(largoDeMarca), u(10)
 	for _, x := range []float64{corte[0], corte[2]} {
 		raya(x, sangre[1]-lejos, x, sangre[1]-lejos-largo)
 		raya(x, sangre[3]+lejos, x, sangre[3]+lejos+largo)
@@ -448,6 +464,23 @@ func (e *PDFEnsamblador) ponerMarcasDeImprenta(pp *paginaPendiente, corte, sangr
 	for _, y := range []float64{corte[1], corte[3]} {
 		raya(sangre[0]-lejos, y, sangre[0]-lejos-largo, y)
 		raya(sangre[2]+lejos, y, sangre[2]+lejos+largo, y)
+	}
+	// Marcas de sangrado en las esquinas de /BleedBox cuando la sangre sobresale del corte.
+	if corte[0]-sangre[0] > 0.1 {
+		raya(sangre[0], sangre[1]-lejos, sangre[0], sangre[1]-lejos-largoSangre)
+		raya(sangre[0], sangre[3]+lejos, sangre[0], sangre[3]+lejos+largoSangre)
+	}
+	if sangre[2]-corte[2] > 0.1 {
+		raya(sangre[2], sangre[1]-lejos, sangre[2], sangre[1]-lejos-largoSangre)
+		raya(sangre[2], sangre[3]+lejos, sangre[2], sangre[3]+lejos+largoSangre)
+	}
+	if corte[1]-sangre[1] > 0.1 {
+		raya(sangre[0]-lejos, sangre[1], sangre[0]-lejos-largoSangre, sangre[1])
+		raya(sangre[2]+lejos, sangre[1], sangre[2]+lejos+largoSangre, sangre[1])
+	}
+	if sangre[3]-corte[3] > 0.1 {
+		raya(sangre[0]-lejos, sangre[3], sangre[0]-lejos-largoSangre, sangre[3])
+		raya(sangre[2]+lejos, sangre[3], sangre[2]+lejos+largoSangre, sangre[3])
 	}
 	cx, cy, medio, r := (corte[0]+corte[2])/2, (corte[1]+corte[3])/2, u(orillaDeMarcas/2), u(4)
 	for _, c := range [][2]float64{{cx, sangre[1] - medio}, {cx, sangre[3] + medio}, {sangre[0] - medio, cy}, {sangre[2] + medio, cy}} {

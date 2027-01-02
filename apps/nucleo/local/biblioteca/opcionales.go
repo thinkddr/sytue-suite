@@ -111,6 +111,7 @@ func (b *Biblioteca) purgar(id string) error {
 		return err
 	}
 	_ = os.RemoveAll(b.rutaVersiones(id))
+	_ = os.RemoveAll(b.rutaMedios(id))
 	delete(b.docs, id)
 	delete(b.ops, id)
 	return nil
@@ -144,7 +145,7 @@ func (b *Biblioteca) CopyDocument(_ context.Context, original api.Document, titu
 	if err != nil {
 		return api.Document{}, err
 	}
-	st, err := r.cargarEstado()
+	st, err := b.estadoDe(r)
 	if err != nil {
 		return api.Document{}, err
 	}
@@ -153,7 +154,15 @@ func (b *Biblioteca) CopyDocument(_ context.Context, original api.Document, titu
 		return api.Document{}, err
 	}
 	ops := model.NewState().Diff(st, "copia:"+tok[:16], 0, 0)
-	return b.nuevoCon(r.Documento.Kind, cmp.Or(strings.TrimSpace(titulo), r.Documento.Title), "", ops)
+	doc, err := b.nuevoCon(r.Documento.Kind, cmp.Or(strings.TrimSpace(titulo), r.Documento.Title), "", ops)
+	if err != nil {
+		return api.Document{}, err
+	}
+	if err := b.copiarMedios(st, original.ID, doc.ID); err != nil {
+		_ = b.purgar(doc.ID)
+		return api.Document{}, err
+	}
+	return doc, nil
 }
 
 // nuevoCon crea un documento con esas operaciones ya aplicadas. Con b.mu.
@@ -167,8 +176,9 @@ func (b *Biblioteca) nuevoCon(kind api.DocKind, titulo, fuente string, ops []mod
 		CreatedAt: ahora, UpdatedAt: ahora, SourceRef: fuente,
 	}, estado: model.NewState()}
 	seq := int64(0)
+	lote := r.estado.EnLote()
 	for _, op := range ops {
-		if _, err := r.estado.Apply(op); err != nil {
+		if _, err := lote.Apply(op); err != nil {
 			return api.Document{}, err
 		}
 		seq++
@@ -179,6 +189,7 @@ func (b *Biblioteca) nuevoCon(kind api.DocKind, titulo, fuente string, ops []mod
 		return api.Document{}, err
 	}
 	b.docs[r.Documento.ID] = r
+	b.soloCargado(r)
 	return r.Documento, nil
 }
 
@@ -277,7 +288,7 @@ func (b *Biblioteca) PreviewDocumentTheme(_ context.Context, id, tema string, _ 
 	kind := b.tipo
 	if err == nil {
 		var st *model.State
-		if st, err = r.cargarEstado(); err == nil {
+		if st, err = b.estadoDe(r); err == nil {
 			kind = r.Documento.Kind
 			contenido = st.Contenido(model.Kind(kind))
 		}
@@ -310,7 +321,7 @@ func (b *Biblioteca) ApplyDocumentTheme(ctx context.Context, id, tema string, _ 
 		b.mu.Unlock()
 		return false, err
 	}
-	st, err := r.cargarEstado()
+	st, err := b.estadoDe(r)
 	if err != nil {
 		b.mu.Unlock()
 		return false, err

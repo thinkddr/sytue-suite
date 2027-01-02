@@ -230,7 +230,7 @@ type t1JPX struct {
 	clase  int
 	causal bool
 	cx     [numContextosT1]contextoMQ
-	mq     *decodificadorMQ
+	mq     decodificadorMQ
 	crudo  lectorCrudoT1
 }
 
@@ -282,7 +282,8 @@ func (t *t1JPX) decodificar(segs []segmentoCB, ancho, alto, planos, banda int, e
 		if crudo {
 			t.crudo = lectorCrudoT1{datos: s.datos}
 		} else {
-			t.mq = nuevoMQ(s.datos)
+			t.mq = decodificadorMQ{datos: s.datos}
+			t.mq.init()
 		}
 		for k := 0; k < s.pasadas && plano >= 0; k++ {
 			t.pasada(tipo, plano, crudo, estilo)
@@ -377,30 +378,61 @@ func (t *t1JPX) leerSigno(i, y, plano int) {
 // pasadaSignificancia (§D.3.1): los que aún son cero pero tienen vecinos.
 func (t *t1JPX) pasadaSignificancia(plano int, crudo bool) {
 	zc := &tablaZC[t.clase]
-	for y0 := 0; y0 < t.alto; y0 += 4 {
-		for x := 0; x < t.ancho; x++ {
-			for y := y0; y < y0+4 && y < t.alto; y++ {
-				i := (y+1)*t.paso + x + 1
-				f := t.flags[i]
-				if f&fSig != 0 {
-					continue
-				}
-				nb := t.vecinos(f, y) & fVecinos
-				if nb == 0 {
-					// Sin vecinos significativos no entra en esta pasada: le toca
-					// a la de limpieza.
-					continue
-				}
-				if crudo {
-					if t.crudo.bit() == 1 {
-						t.marcar(i, t.crudo.bit() == 1, plano)
-					}
-				} else if t.mq.decodificar(&t.cx[zc[nb]]) == 1 {
-					t.leerSigno(i, y, plano)
-				}
-				// Visitado tanto si despertó como si no: la limpieza no debe volver
-				// a mirarlo en este plano.
-				t.flags[i] |= fVisitado
+	paso, alto, causal := t.paso, t.alto, t.causal
+	for y0 := 0; y0 < alto; y0 += 4 {
+		base := (y0+1)*paso + 1
+		if !causal && y0+3 < alto {
+			t.significanciaFranjaRapida(y0, base, plano, crudo, zc)
+			continue
+		}
+		t.significanciaFranja(y0, base, plano, crudo, zc)
+	}
+}
+
+func (t *t1JPX) significanciaCelda(idx, y, plano int, nb uint32, crudo bool, zc *[256]uint8) {
+	if crudo {
+		if t.crudo.bit() == 1 {
+			t.marcar(idx, t.crudo.bit() == 1, plano)
+		}
+	} else if t.mq.decodificar(&t.cx[zc[nb]]) == 1 {
+		t.leerSigno(idx, y, plano)
+	}
+	// Visitado tanto si despertó como si no: la limpieza no debe volver
+	// a mirarlo en este plano.
+	t.flags[idx] |= fVisitado
+}
+
+func (t *t1JPX) significanciaFranjaRapida(y0, base, plano int, crudo bool, zc *[256]uint8) {
+	flags, paso, ancho := t.flags, t.paso, t.ancho
+	for x := 0; x < ancho; x++ {
+		i := base + x
+		if (flags[i]|flags[i+paso]|flags[i+2*paso]|flags[i+3*paso])&fVecinos == 0 {
+			continue
+		}
+		for k := range 4 {
+			idx := i + k*paso
+			f := flags[idx]
+			if f&fSig != 0 {
+				continue
+			}
+			if nb := f & fVecinos; nb != 0 {
+				t.significanciaCelda(idx, y0+k, plano, nb, crudo, zc)
+			}
+		}
+	}
+}
+
+func (t *t1JPX) significanciaFranja(y0, base, plano int, crudo bool, zc *[256]uint8) {
+	flags, paso, ancho, yFin := t.flags, t.paso, t.ancho, min(y0+4, t.alto)
+	for x := 0; x < ancho; x++ {
+		for y, i := y0, base+x; y < yFin; y, i = y+1, i+paso {
+			f := flags[i]
+			if f&fSig != 0 {
+				continue
+			}
+			// Sin vecinos significativos no entra en esta pasada: le toca a la de limpieza.
+			if nb := t.vecinos(f, y) & fVecinos; nb != 0 {
+				t.significanciaCelda(i, y, plano, nb, crudo, zc)
 			}
 		}
 	}
@@ -409,36 +441,69 @@ func (t *t1JPX) pasadaSignificancia(plano int, crudo bool) {
 // pasadaRefinamiento (§D.3.3): un bit más para los que ya eran significativos.
 func (t *t1JPX) pasadaRefinamiento(plano int, crudo bool) {
 	medio := int32(1) << uint(plano)
-	for y0 := 0; y0 < t.alto; y0 += 4 {
-		for x := 0; x < t.ancho; x++ {
-			for y := y0; y < y0+4 && y < t.alto; y++ {
-				i := (y+1)*t.paso + x + 1
-				f := t.flags[i]
-				if f&(fSig|fVisitado) != fSig {
-					continue
-				}
-				var bit uint32
-				if crudo {
-					bit = t.crudo.bit()
-				} else {
-					ctx := 14
-					switch {
-					case f&fRefinado != 0:
-						ctx = 16
-					case t.vecinos(f, y)&fVecinos != 0:
-						ctx = 15
-					}
-					bit = uint32(t.mq.decodificar(&t.cx[ctx]))
-				}
-				// El punto medio del plano anterior se mueve medio escalón arriba o
-				// abajo según el bit.
-				if bit == 1 {
-					t.mag[i] += medio
-				} else {
-					t.mag[i] -= medio
-				}
-				t.flags[i] |= fRefinado
+	paso, alto := t.paso, t.alto
+	for y0 := 0; y0 < alto; y0 += 4 {
+		base := (y0+1)*paso + 1
+		if y0+3 < alto {
+			t.refinamientoFranjaRapida(base, medio, crudo)
+			continue
+		}
+		t.refinamientoFranja(y0, base, medio, crudo)
+	}
+}
+
+func (t *t1JPX) refinarCelda(idx int, f uint32, tieneVecino bool, medio int32, crudo bool) {
+	var bit uint32
+	if crudo {
+		bit = t.crudo.bit()
+	} else {
+		ctx := 14
+		switch {
+		case f&fRefinado != 0:
+			ctx = 16
+		case tieneVecino:
+			ctx = 15
+		}
+		bit = uint32(t.mq.decodificar(&t.cx[ctx]))
+	}
+	// El punto medio del plano anterior se mueve medio escalón arriba o
+	// abajo según el bit.
+	if bit == 1 {
+		t.mag[idx] += medio
+	} else {
+		t.mag[idx] -= medio
+	}
+	t.flags[idx] |= fRefinado
+}
+
+func (t *t1JPX) refinamientoFranjaRapida(base int, medio int32, crudo bool) {
+	flags, paso, ancho, causal := t.flags, t.paso, t.ancho, t.causal
+	for x := 0; x < ancho; x++ {
+		i := base + x
+		if (flags[i]|flags[i+paso]|flags[i+2*paso]|flags[i+3*paso])&fSig == 0 {
+			continue
+		}
+		for k := range 4 {
+			idx := i + k*paso
+			f := flags[idx]
+			if f&(fSig|fVisitado) != fSig {
+				continue
 			}
+			tieneVecino := (!causal || k < 3) && f&fVecinos != 0 || causal && k == 3 && f&^fDelSur&fVecinos != 0
+			t.refinarCelda(idx, f, tieneVecino, medio, crudo)
+		}
+	}
+}
+
+func (t *t1JPX) refinamientoFranja(y0, base int, medio int32, crudo bool) {
+	flags, paso, ancho, yFin := t.flags, t.paso, t.ancho, min(y0+4, t.alto)
+	for x := 0; x < ancho; x++ {
+		for y, i := y0, base+x; y < yFin; y, i = y+1, i+paso {
+			f := flags[i]
+			if f&(fSig|fVisitado) != fSig {
+				continue
+			}
+			t.refinarCelda(i, f, t.vecinos(f, y)&fVecinos != 0, medio, crudo)
 		}
 	}
 }
@@ -450,31 +515,51 @@ func (t *t1JPX) pasadaRefinamiento(plano int, crudo bool) {
 // con cuatro.
 func (t *t1JPX) pasadaLimpieza(plano int) {
 	zc := &tablaZC[t.clase]
-	for y0 := 0; y0 < t.alto; y0 += 4 {
-		for x := 0; x < t.ancho; x++ {
+	flags, paso, ancho, alto, causal := t.flags, t.paso, t.ancho, t.alto, t.causal
+	for y0 := 0; y0 < alto; y0 += 4 {
+		base := (y0+1)*paso + 1
+		yFin := min(y0+4, alto)
+		llena := y0+3 < alto
+		for x := 0; x < ancho; x++ {
 			y := y0
-			if y0+3 < t.alto && t.columnaLimpia(x, y0) {
+			i0 := base + x
+			if llena && t.esColumnaLimpia(x, y0, i0) {
 				if t.mq.decodificar(&t.cx[ctxRacha]) == 0 {
 					continue // las cuatro siguen a cero
 				}
 				// Dos bits en el contexto uniforme dicen CUÁL de las cuatro
 				// despierta; las de encima siguen a cero.
-				y = y0 + int(t.mq.decodificar(&t.cx[ctxUniforme]))<<1
-				y += int(t.mq.decodificar(&t.cx[ctxUniforme]))
-				t.leerSigno((y+1)*t.paso+x+1, y, plano)
+				k := int(t.mq.decodificar(&t.cx[ctxUniforme]))<<1 | int(t.mq.decodificar(&t.cx[ctxUniforme]))
+				y = y0 + k
+				t.leerSigno(i0+k*paso, y, plano)
 				y++
 			}
-			for ; y < y0+4 && y < t.alto; y++ {
-				i := (y+1)*t.paso + x + 1
-				f := t.flags[i]
-				if f&(fSig|fVisitado) == 0 {
-					if t.mq.decodificar(&t.cx[zc[t.vecinos(f, y)&fVecinos]]) == 1 {
-						t.leerSigno(i, y, plano)
-					}
-				}
-				t.flags[i] &^= fVisitado
+			t.limpiarColumna(y, yFin, i0+(y-y0)*paso, plano, causal, flags, paso, zc)
+		}
+	}
+}
+
+func (t *t1JPX) esColumnaLimpia(x, y0, i0 int) bool {
+	if t.causal {
+		return t.columnaLimpia(x, y0)
+	}
+	f, p := t.flags, t.paso
+	return (f[i0]|f[i0+p]|f[i0+2*p]|f[i0+3*p])&(fSig|fVisitado|fVecinos) == 0
+}
+
+func (t *t1JPX) limpiarColumna(y, yFin, i, plano int, causal bool, flags []uint32, paso int, zc *[256]uint8) {
+	for ; y < yFin; y, i = y+1, i+paso {
+		f := flags[i]
+		if f&(fSig|fVisitado) == 0 {
+			nb := f & fVecinos
+			if causal && y&3 == 3 {
+				nb = f &^ fDelSur & fVecinos
+			}
+			if t.mq.decodificar(&t.cx[zc[nb]]) == 1 {
+				t.leerSigno(i, y, plano)
 			}
 		}
+		flags[i] &^= fVisitado
 	}
 }
 

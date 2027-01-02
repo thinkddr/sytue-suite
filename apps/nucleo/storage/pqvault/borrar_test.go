@@ -150,6 +150,7 @@ func (b *bancoBorrado) borra(objetos ...string) error {
 // manifiestos, páginas y trozos— y no se va ni un índice: otro dispositivo sin nada en
 // memoria abre la historia completa.
 func TestEraseObjectsBorraTodoElContenidoYNingunIndice(t *testing.T) {
+	t.Parallel()
 	b := nuevoBancoBorrado(t)
 	b.documento("nota", "n1", 10)
 	antes := b.fake.RecordCount()
@@ -190,6 +191,7 @@ func TestEraseObjectsBorraTodoElContenidoYNingunIndice(t *testing.T) {
 // Un commit de índice no se puede borrar ni aunque el catálogo que llega diga que es el
 // contenido de algo, y tampoco el contenido de un objeto que se queda.
 func TestEraseObjectsNoAceptaUnIndice(t *testing.T) {
+	t.Parallel()
 	b := nuevoBancoBorrado(t)
 	nota := b.documento("nota", "n1", 10)
 	otra := b.documento("otra", "o1", 10)
@@ -225,6 +227,7 @@ func TestEraseObjectsNoAceptaUnIndice(t *testing.T) {
 }
 
 func TestEraseObjectsSiLaBovedaCambioNoBorraNada(t *testing.T) {
+	t.Parallel()
 	b := nuevoBancoBorrado(t)
 	b.fichero("cuerpo", "c1", 1)
 	otro := b.otra()
@@ -248,6 +251,7 @@ func TestEraseObjectsSiLaBovedaCambioNoBorraNada(t *testing.T) {
 // Lo que ya estaba marcado como eliminado (el correo de antes) pierde su contenido sin
 // publicar otro commit, y repetirlo no pide nada.
 func TestEraseObjectsDeLoYaMarcadoComoEliminado(t *testing.T) {
+	t.Parallel()
 	b := nuevoBancoBorrado(t)
 	nota := b.documento("nota", "n1", 10)
 	b.publica(b.vault, "nota", "n2", "deleted", nil, nota.Reference)
@@ -269,6 +273,7 @@ func TestEraseObjectsDeLoYaMarcadoComoEliminado(t *testing.T) {
 
 // Republish deja escrito que de lo ya marcado como eliminado no queda contenido.
 func TestEraseObjectsVuelveAPublicarLoYaMarcado(t *testing.T) {
+	t.Parallel()
 	b := nuevoBancoBorrado(t)
 	nota := b.documento("nota", "n1", 10)
 	b.publica(b.vault, "nota", "n2_index", "deleted", nil, nota.Reference)
@@ -287,6 +292,7 @@ func TestEraseObjectsVuelveAPublicarLoYaMarcado(t *testing.T) {
 
 // Superseded se lleva las versiones viejas de algo que sigue vivo, y nada de la actual.
 func TestEraseObjectsSoloLasVersionesAnteriores(t *testing.T) {
+	t.Parallel()
 	b := nuevoBancoBorrado(t)
 	v1 := b.documento("plantillas", "p1", 10)
 	v2 := b.documento("plantillas", "p2", 10, v1.Reference)
@@ -325,6 +331,7 @@ func TestEraseObjectsSoloLasVersionesAnteriores(t *testing.T) {
 
 // Lo que el historial entero ya no trae no se pide uno a uno al servidor.
 func TestEraseObjectsNoPreguntaPorLoQueYaNoEsta(t *testing.T) {
+	t.Parallel()
 	b := nuevoBancoBorrado(t)
 	nota := b.documento("nota", "n1", 10)
 	otro := b.otra()
@@ -351,6 +358,7 @@ func TestEraseObjectsNoPreguntaPorLoQueYaNoEsta(t *testing.T) {
 }
 
 func TestEraseBatchesCabenEnLosTopes(t *testing.T) {
+	t.Parallel()
 	muchos := func(n int) []string { return slices.Repeat([]string{"x"}, n) }
 	commit := &api.PQVaultEraseCommit{TransactionID: "t"}
 	piezas := slices.Repeat([]erasePiece{{commit: commit, records: muchos(1)}}, api.MaxPQVaultEraseCommits+1)
@@ -376,6 +384,7 @@ func TestEraseBatchesCabenEnLosTopes(t *testing.T) {
 // Un resto que choca con otra publicación se vuelve a mandar: su objeto ya está eliminado
 // y sin él esos trozos no se sabrían nunca.
 func TestEraseBatchRepiteElResto(t *testing.T) {
+	t.Parallel()
 	b := nuevoBancoBorrado(t)
 	b.fichero("cuerpo", "c1", 1)
 	version, _ := b.leer(b.vault)
@@ -387,5 +396,26 @@ func TestEraseBatchRepiteElResto(t *testing.T) {
 	tanda.Blobs = []string{id}
 	if _, err := b.vault.eraseBatch(t.Context(), version, tanda); err != nil || len(b.fake.Blobs.Data) != 0 {
 		t.Fatal("el resto no se borró:", err)
+	}
+}
+
+func TestEraseObjectsAnotaSourceRetained(t *testing.T) {
+	t.Parallel()
+	b := nuevoBancoBorrado(t)
+	b.documento("nota", "n1", 10)
+	b.fake.SourceRetained = 2
+	version, catalogo := b.leer(b.vault)
+	var resumen storage.EraseSummary
+	ctx := storage.WithEraseSummary(t.Context(), &resumen)
+	err := b.vault.EraseObjects(ctx, version, catalogo, []EraseObject{{
+		ObjectID: "nota",
+		Metadata: eliminado,
+		Source:   &storage.EraseSource{Kind: "file", ID: "f1"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resumen.SourceRetained() != 2 {
+		t.Fatalf("SourceRetained() = %d; quiero 2", resumen.SourceRetained())
 	}
 }

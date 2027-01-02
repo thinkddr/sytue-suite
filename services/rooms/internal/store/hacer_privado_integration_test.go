@@ -26,6 +26,7 @@ import (
 // leía por ser del equipo, deja de verlo, de encontrarlo en «explorar» y de poder
 // unirse, y sale de la sala de Matrix. Un fallo de Matrix deshace la conversión.
 func TestHacerPrivadoDejaFueraAQuienNoEsMiembro(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -115,6 +116,7 @@ func TestHacerPrivadoDejaFueraAQuienNoEsMiembro(t *testing.T) {
 // siguen públicos (todo el que llega entra en ellos), un directo ya es de dos y un
 // canal que no existe es un 404.
 func TestHacerPrivadoNoTocaPorDefectoNiDirectos(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")

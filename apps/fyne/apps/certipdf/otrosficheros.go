@@ -137,7 +137,7 @@ func (o *otrosFicheros) pegar() {
 	go func() {
 		ctx, parar := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer parar()
-		datos, completo, err := deLoCopiado(ctx, pdf, copiado)
+		nombre, datos, completo, err := deLoCopiado(ctx, pdf, copiado)
 		fyne.Do(func() {
 			o.pegando = false
 			switch {
@@ -146,7 +146,7 @@ func (o *otrosFicheros) pegar() {
 			case len(datos) == 0:
 				o.aviso, o.tono = a.t("pdf.open.clipboardEmpty"), ui.AyudaPeligro
 			default:
-				o.anadir(datos)
+				o.anadir(nombre, datos)
 				if !completo {
 					o.aviso, o.tono = a.t("pdf.open.clipboardLetters"), ui.AyudaNeutra
 				}
@@ -159,11 +159,15 @@ func (o *otrosFicheros) pegar() {
 }
 
 // anadir lo pone en una línea nueva; el segundo con el mismo nombre lleva su número.
-func (o *otrosFicheros) anadir(datos []byte) {
-	hay, nombre := o.lineas(), o.a.t("pdf.open.clipboardName")
-	linea := nombre
+func (o *otrosFicheros) anadir(nombre string, datos []byte) {
+	base := strings.TrimSpace(strings.TrimSuffix(nombre, path.Ext(nombre)))
+	if base == "" {
+		base = o.a.t("pdf.open.clipboardName")
+	}
+	hay := o.lineas()
+	linea := base
 	for n := 2; slices.Contains(hay, linea); n++ {
-		linea = nombre + " " + strconv.Itoa(n)
+		linea = base + " " + strconv.Itoa(n)
 	}
 	o.pegados[linea] = datos
 	o.texto.PonerTexto(strings.Join(append(hay, linea), "\n"))

@@ -87,9 +87,9 @@ func hoyDePrueba(t *testing.T, ahora time.Time) string {
 	falla(err)
 	llamar, err := n.CreateNote(ctx, libro.ID, api.NoteInput{Title: "Llamar al banco", Kind: "text"})
 	falla(err)
-	_, err = n.SetReminder(ctx, pan.ID, api.NoteReminderInput{DueAt: hoy9.Add(8 * time.Hour), TZID: "UTC"})
+	_, err = n.SetReminder(ctx, pan.ID, api.NoteReminderInput{DueAt: hoy9.Add(8 * time.Hour), RRule: "FREQ=DAILY", TZID: "UTC"})
 	falla(err)
-	_, err = n.SetReminder(ctx, llamar.ID, api.NoteReminderInput{DueAt: hoy9.Add(2 * time.Hour), TZID: "UTC"})
+	_, err = n.SetReminder(ctx, llamar.ID, api.NoteReminderInput{DueAt: hoy9.Add(2 * time.Hour), RRule: "FREQ=WEEKLY", TZID: "UTC"})
 	falla(err)
 
 	// Mail abierto: su índice lo crea él; los sobres se escriben como los dejaría su
@@ -210,7 +210,7 @@ func TestHoyJuntaAgendaTareasRecordatoriosYCorreo(t *testing.T) {
 }
 
 // HU-06: los recordatorios que el Hub avisa con las apps cerradas son los mismos que
-// programan ellas: cada repetición del evento con su VALARM, y el de cada nota.
+// programan ellas: cada repetición del evento con su VALARM, y cada una de cada nota.
 func TestLosAvisosSonLosDeCalendarYNotepads(t *testing.T) {
 	ahora := time.Date(2026, 11, 24, 7, 30, 0, 0, time.UTC)
 	por, fallos := indice.Avisos(hoyDePrueba(t, ahora), ahora)
@@ -230,7 +230,9 @@ func TestLosAvisosSonLosDeCalendarYNotepads(t *testing.T) {
 	for _, a := range por["notes"] {
 		notas = append(notas, a.Titulo)
 	}
-	if !slices.Equal(notas, []string{"Llamar al banco", "Comprar pan"}) {
+	// La nota, cada semana de los próximos treinta días; la tarea, solo la vez que toca: la
+	// siguiente no existe hasta que se complete.
+	if !slices.Equal(notas, []string{"Llamar al banco", "Llamar al banco", "Llamar al banco", "Llamar al banco", "Llamar al banco", "Comprar pan"}) {
 		t.Errorf("avisos de Notepads = %q", notas)
 	}
 }

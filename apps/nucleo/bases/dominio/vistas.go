@@ -57,6 +57,8 @@ type ConfigVista struct {
 	// («hoy», «últimos 7 días»). Tampoco se guarda: es de la lectura, y sin él vale el
 	// día del servidor, que en UTC va por detrás de Madrid una o dos horas cada noche.
 	Today string `json:"-"`
+	// EnLista: los `in` de un informe (informe.go). Son de la pregunta, no de una vista.
+	EnLista []FiltroEnLista `json:"-"`
 }
 
 // Operadores de fecha relativos a hoy: no comparan con un día fijo sino con el de la

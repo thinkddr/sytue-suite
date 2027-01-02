@@ -257,7 +257,7 @@
     "other": "Nie udało się dokończyć przenoszenia; {count} elementu było już przeniesionych."
   },
   "files.new": "Nowy",
-  "files.new.bases": "Widok Sytue Bases",
+  "files.new.bases": "Widok Sytue Dashboards",
   "files.new.document": "Dokument",
   "files.new.folder": "Folder",
   "files.new.presentation": "Prezentacja",
@@ -894,6 +894,7 @@
   "trash.purgeBodyFolder": "Zawartość „{name}” i wszystkiego, co jest w środku, zostanie wymazana z serwerów Sytue razem z historią wersji. Potem nie da się jej odzyskać ani stąd, ani przez pomoc techniczną. W zamian zwalniasz zajmowane miejsce.",
   "trash.purgeDenied": "Nie można usunąć „{name}”",
   "trash.purgeFailed": "Nie udało się usunąć.",
+  "trash.purgeSourceRetained": "Serwer nadal przechowuje część starej kopii (na przykład jeśli jest udostępniana lub zmieniła się po zaszyfrowaniu).",
   "trash.purgeTitle": "Usunąć na stałe?",
   "trash.purged": "„{name}” usunięto na stałe.",
   "trash.restore": "Przywróć",

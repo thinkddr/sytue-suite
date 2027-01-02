@@ -14,22 +14,28 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"fyne.io/fyne/v2"
 
 	"git.sytue.eu/sytue/one/apps/fyne/portapapeles"
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 )
 
 // conPortapapeles cambia las puertas al del sistema durante la prueba.
 func conPortapapeles(t *testing.T, hay []string, poner func([]string)) {
 	t.Helper()
-	t.Cleanup(func() { ficherosCopiados, ponerFicheros = portapapeles.Ficheros, portapapeles.PonerFicheros })
+	t.Cleanup(func() {
+		ficherosCopiados, imagenCopiada, ponerFicheros = portapapeles.Ficheros, portapapeles.ImagenPNG, portapapeles.PonerFicheros
+	})
 	ficherosCopiados = func(context.Context) []string { return hay }
+	imagenCopiada = func(context.Context) ([]byte, error) { return nil, portapapeles.ErrSinImagen }
+	fyne.CurrentApp().Clipboard().SetContent("") // lo que copiara otra prueba
 	ponerFicheros = func(_ context.Context, rutas []string) error { poner(rutas); return nil }
 }
 
 // Ctrl/⌘+V con ficheros copiados los sube a la carpeta abierta, y una carpeta, con lo de
-// dentro; con un texto copiado no pasa nada, y con un diálogo encima tampoco.
+// dentro; sin nada copiado no pasa nada, y con un diálogo encima tampoco.
 //
 // VISTO EN ROJO (24-12-2026) sin el atajo en el lienzo y sin mirar si hay algo encima.
 func TestPegarFicherosLosSube(t *testing.T) {
@@ -78,7 +84,7 @@ func TestPegarFicherosLosSube(t *testing.T) {
 	_ = os.Mkdir(viaje, 0o700)
 	_ = os.WriteFile(filepath.Join(viaje, "foto.txt"), []byte("f"), 0o600)
 	if got := pegar(); len(got) != 0 {
-		t.Errorf("con un texto copiado se sube %q", got)
+		t.Errorf("sin nada copiado se sube %q", got)
 	}
 	if got := pegar(acta, viaje); !slices.Equal(got, []string{"Viaje", "acta.txt", "foto.txt"}) {
 		t.Errorf("se sube %q", got)
@@ -87,6 +93,77 @@ func TestPegarFicherosLosSube(t *testing.T) {
 	if got := pegar(acta); len(got) != 0 {
 		t.Errorf("con un diálogo encima se sube %q", got)
 	}
+}
+
+// Sin ficheros copiados, ⌘/Ctrl+V sube la captura con su hora en el nombre, y un texto abre
+// el editor con él, sin subir nada; con los dos, manda la captura.
+//
+// VISTO EN ROJO (27-12-2026) sin leer la imagen y sin mirar el texto.
+func TestPegarUnaCapturaOUnTexto(t *testing.T) {
+	var mu sync.Mutex
+	var subido []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/folders/root":
+			_, _ = io.WriteString(w, `{"id":"raiz","is_root":true}`)
+		case r.Method == http.MethodGet:
+			_, _ = io.WriteString(w, `{"folders":[],"files":[]}`)
+		default:
+			cuerpo, _ := io.ReadAll(r.Body)
+			mu.Lock()
+			subido = append(subido, r.URL.String()+"\n"+string(cuerpo))
+			mu.Unlock()
+			_, _ = io.WriteString(w, `{"id":"nuevo","name":"x"}`)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	p := pantallaDePrueba(t, srv)
+	p.explor.Fase = Exito
+	p.win.SetContent(p.Objeto())
+	p.aparte = func(f func()) { f() }
+	conPortapapeles(t, nil, nil)
+	copiado := fyne.CurrentApp().Clipboard()
+	t.Cleanup(func() { copiado.SetContent("") })
+
+	copiado.SetContent("una lista\r\nde la compra")
+	imagenCopiada = func(context.Context) ([]byte, error) { return []byte("PNG-de-la-captura"), nil }
+	p.PegarFicheros()
+	mu.Lock()
+	todo := strings.Join(subido, "\n")
+	subido = nil
+	mu.Unlock()
+	if !strings.Contains(todo, "PNG-de-la-captura") {
+		t.Errorf("la captura no sube: %q", todo)
+	}
+	if p.hayCapa() {
+		t.Error("con una captura copiada se abre el editor de texto")
+	}
+	if got := p.nombreDeCaptura(time.Date(2026, 12, 27, 9, 5, 7, 0, time.UTC)); got != "Captura 2026-12-27 09.05.07.png" {
+		t.Errorf("la captura se llama %q", got)
+	}
+
+	imagenCopiada = func(context.Context) ([]byte, error) { return nil, portapapeles.ErrSinImagen }
+	p.PegarFicheros()
+	if !p.hayCapa() {
+		t.Fatal("con un texto copiado no se abre el editor")
+	}
+	if !hayAreaCon(p.win.Canvas().Overlays().Top(), "una lista\nde la compra") {
+		t.Error("el editor no empieza con lo copiado")
+	}
+	if len(subido) != 0 {
+		t.Errorf("pegar un texto sube algo sin guardarlo: %q", subido)
+	}
+}
+
+// hayAreaCon dice si debajo de `o` hay un área de texto con ese contenido.
+func hayAreaCon(o fyne.CanvasObject, texto string) bool {
+	hay := false
+	recorrer(o, func(x fyne.CanvasObject) {
+		if a, ok := x.(*ui.AreaTexto); ok && a.Texto() == texto {
+			hay = true
+		}
+	})
+	return hay
 }
 
 // Copiar solo lo ofrece Sytue Office, y solo de lo que está en su disco: con algo de la nube en

@@ -5,13 +5,13 @@ package calcus
 
 import (
 	"encoding/json"
-	"regexp"
 	"slices"
 	"strconv"
 
 	"github.com/google/uuid"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // IDENTIDAD de las hojas, de sus filas y de sus columnas, y los comentarios anclados a una
@@ -27,10 +27,10 @@ import (
 
 // reIDAncla es lo que admite el servicio en el id de una fila o una columna (`reIDAncla` de
 // services/docs) y lo que la web deja pasar al cargar (`ID_ANCLA`).
-var reIDAncla = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+var reIDAncla = expresion.Perezosa(`^[A-Za-z0-9_-]{1,64}$`)
 
 // reImplicita es el nombre de una posición implícita, con el tope de `indiceDe`.
-var reImplicita = regexp.MustCompile(`^t(\d{1,7})$`)
+var reImplicita = expresion.Perezosa(`^t(\d{1,7})$`)
 
 // maxAnclasHoja es el tope de la lista materializada de un eje (`MAX_ANCLAS_HOJA`).
 const maxAnclasHoja = 20_000

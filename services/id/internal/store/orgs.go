@@ -18,11 +18,11 @@ import (
 
 func itoa(n int) string { return strconv.Itoa(n) }
 
-const orgCols = `id, slug, name, status, kind, education, color, forma, created_at, updated_at`
+const orgCols = `id, slug, name, status, kind, education, color, created_at, updated_at`
 
 func scanOrg(row pgx.Row) (domain.Organization, error) {
 	var o domain.Organization
-	err := row.Scan(&o.ID, &o.Slug, &o.Name, &o.Status, &o.Kind, &o.Education, &o.Color, &o.Forma, &o.CreatedAt, &o.UpdatedAt)
+	err := row.Scan(&o.ID, &o.Slug, &o.Name, &o.Status, &o.Kind, &o.Education, &o.Color, &o.CreatedAt, &o.UpdatedAt)
 	return o, err
 }
 

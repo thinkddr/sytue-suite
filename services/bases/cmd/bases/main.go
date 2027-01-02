@@ -23,6 +23,7 @@ import (
 
 	"git.sytue.eu/sytue/one/platform/pkg/altcha"
 	"git.sytue.eu/sytue/one/platform/pkg/authn"
+	"git.sytue.eu/sytue/one/platform/pkg/connectors"
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
 	"git.sytue.eu/sytue/one/platform/pkg/hubnotify"
 	"git.sytue.eu/sytue/one/platform/pkg/log"
@@ -34,6 +35,7 @@ import (
 	basesdb "git.sytue.eu/sytue/one/services/bases/db"
 	"git.sytue.eu/sytue/one/services/bases/internal/config"
 	baseshttp "git.sytue.eu/sytue/one/services/bases/internal/http"
+	"git.sytue.eu/sytue/one/services/bases/internal/origenes"
 	"git.sytue.eu/sytue/one/services/bases/internal/store"
 )
 
@@ -94,6 +96,18 @@ func runAPI() error {
 	// Los recálculos de fórmulas que no caben en la petición que los provoca.
 	go store.Bucle(ctx, 2*time.Second, st.RecalcularPendientes, func(err error) { logger.Error("recálculo de fórmulas", "err", err) })
 
+	// Orígenes de datos externos (ADR 0103). Opcional: sin clave, los que lleven credencial
+	// no se pueden guardar.
+	sellador, err := connectors.NewSealer(cfg.SecretEncKey)
+	if err != nil {
+		return fmt.Errorf("SECRET_ENC_KEY: %w", err)
+	}
+	if !sellador.Enabled() {
+		logger.Warn("sin SECRET_ENC_KEY: los orígenes de datos con credencial se rechazan")
+	}
+	origen := origenes.Nuevo(st, sellador, cfg.IntegrationsURL)
+	go store.Bucle(ctx, 30*time.Second, origen.RefrescarPendientes, func(err error) { logger.Error("refresco de tablas", "err", err) })
+
 	// Almacén de objetos de los adjuntos. Opcional: sin él, los adjuntos responden 503.
 	var objetos *objectstore.Client
 	if cfg.S3Configurado() {
@@ -138,6 +152,7 @@ func runAPI() error {
 			Cfg: cfg, Store: st, Verifier: verifier, Altcha: verificador,
 			Hub:           hubnotify.New(cfg.HubBaseURL, cfg.HubInternalSecret),
 			Objetos:       baseshttp.AlmacenDe(objetos),
+			Origenes:      origen,
 			ReadyCheckers: []httpx.Checker{httpx.CheckerFunc{Label: "postgres", Fn: st.Healthz}},
 		}),
 		ShutdownTimeout: cfg.ShutdownTimeout,

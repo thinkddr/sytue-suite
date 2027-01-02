@@ -1,18 +1,22 @@
-Myndirnar þínar, í röð og reglu og eftir þínum smekk, án þess að fara frá Evrópu.
+Myndasafn og óeyðandi myndvinnsla með lögum og vektorum.
 
-• Tímalína eftir mánuðum með leit eftir nafni.
-• Albúm með forsíðumynd; skoðun á öllum skjánum.
-• Ritill fyrir birtu, lit, snúning, speglun og skurð, í rauntíma.
-• Hver breyting er uppskrift: frumritið er aldrei snert.
-• Tímalína flokkuð eftir mánuðum, með leit eftir nafni og skörpum smámyndum.
-• Albúm: búa til, endurnefna, velja forsíðumynd, bæta við úr skoðaranum og fjarlægja.
-• Ritill með fjórum sleðum (lýsing, birtuskil, litmettun, litahiti), snúningi og speglun.
-• Hver breyting er uppskrift sem geymd er sér: frumritinu í Drive er aldrei breytt.
-• Útflutningur í fullri upplausn, unninn á þjóninum með sömu formúlum og í forskoðuninni.
-• Rusl með endurheimt.
-• Frumritin eru í Sytue Drive-inu þínu; afleiddar útgáfur eru skyndiminni sem hægt er að endurgera.
-• EXIF-gögn lesin úr skránni sjálfri; allt innan Evrópusambandsins.
-• Val á mörgum eftir mánuðum: í nýtt albúm, í ruslið eða niðurhal í einu.
-• Skyggnusýning, full stærð, snúningur úr skoðaranum og skurður með föstu hlutfalli.
+• Tímalína eftir degi, mánuði eða ári, albúm, samanburður hlið við hlið og enda-til-enda dulkóðað safn.
+• Óeyðandi lög, hópar, grímur, blöndunarhamir, lagáhrif, stillingar og lifandi síur.
+• Full lagfæring, Fljótandi mótun, málun með eigin og ABR-penslum, netbeyging, 360°-vörpun og vektorpenni.
+• Hver breyting er uppskrift: frumritið í Drive er aldrei snert, með greinóttri sögu og skyndimyndum.
+• Frumritin búa í Sytue Drive-inu þínu, EXIF-gögn eru lesin á staðnum, enda-til-enda dulkóðaðar myndir og albúm virka hnökralaust og útflutningur er í fullri upplausn.
+• Fullur lagastafli: hreiðraðir hópar, klippigrímur, gagnsæi, allir blöndunarhamir, tónblöndun, læsing, tenging, litamerki, leit, einangrun, lagastöður og 10 lagáhrif.
+• Heildstætt val: rétthyrningur/sporaskja, frjáls/marghyrnd/segulsnara, töfrasproti, valpensill, staðbundið viðfangs- og hlutaval, eftir lit, birtu, rás eða lagi, fínstillipensill, vistun og útflutningur.
+• Óeyðandi grímur: pensill, marglita litbrigði, birta, litur, rás, tíðnisvið, lagaform og samsettar grímur — færanlegar, snúanlegar og fínstillanlegar.
+• Ljós- og litastillingar: lýsing, stig, ferlar, HSL á hvern lit, endurlitun, rásablöndun, valinn litur, litbrigðakort, tvítónun, grápunktur, linsuleiðrétting, normalkort, forstillingar og 3D LUT (.cube, .3dl, .csp, .look).
+• Lifandi síur: Gauss-, miðgildis-, tvíhliða-, punkta- og dýptarskerpumóða, skerpa, smáatriði og suð, ryk og rispur, litrófsfjarlæging mynstra, lýsing, upphleyping, rastrun, bjögun, Voronoi, hliðrun og eigin jöfnur.
+• Full lagfæring: staðbundin efnisvitundarfylling, blettahreinsun, bót, klónun og lækning (með kvörðun, snúningi, speglun eða uppruna úr annarri mynd), klessa, lýsa/dekkja tóna, rauð augu, lagfæringarlög og tíðniaðskilnaður.
+• Netbundin Fljótandi mótun: ýta, þenja, klípa, snúa, ókyrrð, klóna, endurgera og frysta svæði með stillanlegum styrk og pensilsniði.
+• Málunarlög með 32 innbyggðum penslum, pixlapensli, ljós- eða litarefnisblöndunarpensli, litaskiptum, fyllingu, bakgrunns- og litastrokleðri, afturköllunarpensli, samhverfu, stöðugleika og tvílitum.
+• Eigin penslaritill og flokkar: smíðaðu pensla frá grunni, úr mynd eða vali, flyttu inn/út .abr-penslapakka og teiknaðu með þrýstingi, strokleðri og tvísmelli á Apple Pencil, S Pen og pennum.
+• Myndstærð (7 endursýnatökuaðferðir, m.a. xBR og EPX fyrir pixlalist, með DPI) og strigastærð; skurður eftir nákvæmri stærð, hlutfalli, vali eða utan ramma með leiðarlínum, sýna skorið og rétta eftir línu.
+• Óeyðandi rúmfræðilög: Bézier-netbeyging, eins og tveggja flata fjarvídd, festipunktar og lifandi vörpun til að breyta hallandi flötum eða 360°-myndum beint framan frá.
+• 25 stikuð vektorform með breytanlegum málum, lifandi QR-kóðar, heilar og litbrigðafyllingar og línur, punktalínur, endar, örvaroddar, þrýstisnið og textablokkir.
+• Pennatól og Bézier-hnútavinnsla (oddhvassir, mjúkir og sjálfvirkir hnútar), auk óeyðandi samsettra forma og Boole-aðgerða (leggja saman, draga frá, skera, útiloka, deila og sameina).
 
 Dulkóðað í flutningi (TLS 1.3). Innviðir Sytue eru innan ESB. Staðsetning ytri þjónustu fer eftir þjónustuveitanda hennar.

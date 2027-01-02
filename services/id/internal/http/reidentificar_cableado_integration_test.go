@@ -30,6 +30,7 @@ import (
 // otra vuelta, sin fin—: la página explica qué falta. Los cableados se prueban sin
 // base de datos en TestBorrarLaCuentaConLlaveSinPINExplicaQueFaltaYNoVaAlPaso.
 func TestBorrarMiCuentaLlaveSinPINYSinCodigoExplicaQueFalta(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "acme-llave-sin-codigo", Name: "Acme"})
 	if err != nil {
@@ -56,6 +57,7 @@ func TestBorrarMiCuentaLlaveSinPINYSinCodigoExplicaQueFalta(t *testing.T) {
 // de hace un minuto, la crea. Los caminos de la API se prueban sin base de datos en
 // TestCrearContrasenaDeAplicacionPideIdentificacionReciente.
 func TestCrearContrasenaDeAplicacionDesdeMiCuentaPideIdentificacionReciente(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "acme-ap-reauth", Name: "Acme"})
 	if err != nil {
@@ -85,6 +87,7 @@ func TestCrearContrasenaDeAplicacionDesdeMiCuentaPideIdentificacionReciente(t *t
 // no en la primera de sus membresías. orgDeLaContinuacion se prueba sin base de
 // datos en TestElPasoConPasskeyConservaLaOrganizacion.
 func TestElPasoConPasskeySaleEnLaOrganizacionDeLaContinuacion(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	a, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "paso-org-a", Name: "A"})
 	if err != nil {

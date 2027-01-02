@@ -78,6 +78,7 @@ type Deslizador struct {
 	Bipolar bool
 
 	enfocado    bool
+	arrastrando bool
 	ultimoToque time.Time
 }
 
@@ -141,6 +142,7 @@ func (d *Deslizador) FocusGained() { d.enfocado = true; d.Refresh() }
 func (d *Deslizador) FocusLost() { d.enfocado = false; d.Refresh(); d.soltar() }
 
 func (d *Deslizador) soltar() {
+	d.arrastrando = false
 	if d.AlSoltar != nil {
 		d.AlSoltar()
 	}
@@ -206,7 +208,14 @@ func (d *Deslizador) Tapped(e *fyne.PointEvent) {
 }
 
 // Dragged arrastra el pulgar.
-func (d *Deslizador) Dragged(e *fyne.DragEvent) { d.aX(e.Position.X) }
+func (d *Deslizador) Dragged(e *fyne.DragEvent) {
+	d.arrastrando = true
+	d.aX(e.Position.X)
+}
+
+// Arrastrando dice si el valor llega de un arrastre que sigue: lo que cueste pintar puede ir
+// a medias, porque AlSoltar avisará del final.
+func (d *Deslizador) Arrastrando() bool { return d.arrastrando }
 
 // SinAtras: en el mínimo, el pulgar puede caer en el borde de la pantalla.
 func (d *Deslizador) SinAtras() bool { return true }

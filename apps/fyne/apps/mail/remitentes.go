@@ -5,11 +5,10 @@ package mail
 
 import (
 	"encoding/base64"
-	"net/mail"
-	"regexp"
 	"strings"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // # El «De» del redactor (fase B, punto 6)
@@ -87,7 +86,7 @@ func remitenteElegido(valor string, lista []OpcionDe) (int, bool) {
 }
 
 // imagenCid es un `<img src="cid:…">`: una imagen metida en el texto.
-var imagenCid = regexp.MustCompile(`(?i)<img\b[^>]*?\bsrc\s*=\s*["']?cid:[^>]*>`)
+var imagenCid = expresion.Perezosa(`(?i)<img\b[^>]*?\bsrc\s*=\s*["']?cid:[^>]*>`)
 
 // sinImagenesCid quita del HTML las imágenes metidas en el texto: el envío de una
 // cuenta externa no lleva Content-ID, así que esas imágenes salen como adjuntos.
@@ -96,11 +95,8 @@ func sinImagenesCid(html string) string { return imagenCid.ReplaceAllString(html
 // direccionesExternas lee «Para», «CC» o «CCO»: direcciones separadas por comas (o
 // puntos y comas), con o sin nombre. Vacío no es un error.
 func direccionesExternas(text string) ([]api.ExternalMailAddress, error) {
-	if strings.TrimSpace(text) == "" {
-		return nil, nil
-	}
-	addresses, err := mail.ParseAddressList(strings.ReplaceAll(text, ";", ","))
-	if err != nil {
+	addresses, err := destinatariosDe(text)
+	if err != nil || len(addresses) == 0 {
 		return nil, err
 	}
 	out := make([]api.ExternalMailAddress, len(addresses))

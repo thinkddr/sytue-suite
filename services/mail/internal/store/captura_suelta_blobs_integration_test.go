@@ -88,6 +88,7 @@ func contabilidad(ctx context.Context, t *testing.T, admin *pg.Pool, key string)
 // mensaje de ana sigue contado (la supresión no borra su buzón legacy), y repetirla
 // no resta más.
 func TestLaSupresionRestaLoQueLaCapturaRetenia(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	admin := h.PoolSinRLS(t)
@@ -123,6 +124,7 @@ func TestLaSupresionRestaLoQueLaCapturaRetenia(t *testing.T) {
 
 // Dos capturas retienen el mismo .eml: lo pendiente espera a la última.
 func TestLoPendienteEsperaALaUltimaCaptura(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	admin := h.PoolSinRLS(t)
@@ -156,6 +158,7 @@ func TestLoPendienteEsperaALaUltimaCaptura(t *testing.T) {
 // el disparador al seguir. Sin el cerrojo antes de leer lo pendiente, se quedaría
 // anotada sin captura que la retuviera, para siempre.
 func TestLaSupresionEsperaALaPurgaQueMiraLaClave(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	admin := h.PoolSinRLS(t)
@@ -228,6 +231,7 @@ func (a *almacenDePrueba) Delete(_ context.Context, t tenancy.Tenant, key string
 // Los demás casos de la cola: sin referencias se borra con su fila; vuelto a usar
 // o sin fila, se deja.
 func TestElTrabajadorSoloBorraElEmlQueNadieUsa(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	admin := h.PoolSinRLS(t)
@@ -281,6 +285,7 @@ func TestElTrabajadorSoloBorraElEmlQueNadieUsa(t *testing.T) {
 // Antes bajaba un solo paso desde la última, que desde la 0049 ya no era la 0048: se
 // deshacía la 0049 sin error y la prueba fallaba sin haber mirado la 0048.
 func TestLaBajadaDeLa0048SeNiegaConBajasPendientes(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	admin := h.PoolSinRLS(t)

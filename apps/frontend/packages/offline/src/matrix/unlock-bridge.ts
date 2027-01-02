@@ -122,9 +122,110 @@ export function bridgeHandoffKey(): string {
   return handoffKey;
 }
 
-/** Asks the bridge once, in an iframe of its own that is removed afterwards. */
+const bridgeIdleMs = 15_000;
+
+interface PooledBridge {
+  readonly idOrigin: string;
+  readonly frame: HTMLIFrameElement;
+  readonly win: Pick<Window, 'addEventListener' | 'removeEventListener' | 'location'>;
+  readonly listen: (event: MessageEvent) => void;
+  ready: boolean;
+  readonly waitingReady: Array<() => void>;
+  readonly pending: Map<string, (data: Record<string, unknown>) => void>;
+  idleTimer: ReturnType<typeof setTimeout> | undefined;
+}
+
+const pooledBridges = new Map<string, PooledBridge>();
+let pagehideBound = false;
+
+function teardownBridge(origin: string): void {
+  const entry = pooledBridges.get(origin);
+  if (!entry) return;
+  pooledBridges.delete(origin);
+  if (entry.idleTimer !== undefined) clearTimeout(entry.idleTimer);
+  entry.win.removeEventListener('message', entry.listen);
+  entry.frame.remove();
+  for (const finish of entry.pending.values()) finish({ ok: false, error: 'unavailable' });
+  entry.pending.clear();
+  entry.waitingReady.length = 0;
+}
+
+/** Cierra los iframes calientes del puente (p. ej. al cerrar sesión). */
+export function closeUnlockBridge(): void {
+  for (const origin of pooledBridges.keys()) teardownBridge(origin);
+}
+
+function scheduleBridgeIdle(entry: PooledBridge): void {
+  if (entry.idleTimer !== undefined) clearTimeout(entry.idleTimer);
+  entry.idleTimer = undefined;
+  if (entry.pending.size > 0) return;
+  entry.idleTimer = setTimeout(() => teardownBridge(entry.idOrigin), bridgeIdleMs);
+  (entry.idleTimer as { unref?: () => void }).unref?.();
+}
+
+function getOrCreateBridge(idOrigin: string): PooledBridge {
+  const existing = pooledBridges.get(idOrigin);
+  if (existing && existing.frame.isConnected && existing.frame.contentWindow) {
+    if (existing.idleTimer !== undefined) {
+      clearTimeout(existing.idleTimer);
+      existing.idleTimer = undefined;
+    }
+    return existing;
+  }
+  if (existing) teardownBridge(idOrigin);
+  if (!pagehideBound && typeof window !== 'undefined') {
+    pagehideBound = true;
+    window.addEventListener('pagehide', closeUnlockBridge);
+  }
+  const frame = document.createElement('iframe');
+  const entry: PooledBridge = {
+    idOrigin,
+    frame,
+    win: window,
+    listen: () => {},
+    ready: false,
+    waitingReady: [],
+    pending: new Map(),
+    idleTimer: undefined,
+  };
+  const listen = (event: MessageEvent) => {
+    if (event.origin !== idOrigin || event.source !== frame.contentWindow) return;
+    const data = event.data as Record<string, unknown> | null;
+    if (!data || typeof data !== 'object') return;
+    if (data.type === 'sytue-e2e-ready') {
+      if (data.v !== unlockBridgeVersion) {
+        teardownBridge(idOrigin);
+        return;
+      }
+      entry.ready = true;
+      const queued = entry.waitingReady.splice(0, entry.waitingReady.length);
+      for (const send of queued) send();
+    } else if (data.type === 'sytue-e2e-result' && typeof data.id === 'string') {
+      const resolve = entry.pending.get(data.id);
+      if (!resolve) return;
+      entry.pending.delete(data.id);
+      resolve(data);
+      scheduleBridgeIdle(entry);
+    }
+  };
+  (entry as { listen: (event: MessageEvent) => void }).listen = listen;
+  window.addEventListener('message', listen);
+  frame.hidden = true;
+  frame.setAttribute('aria-hidden', 'true');
+  frame.tabIndex = -1;
+  frame.src =
+    window.location.origin === idOrigin
+      ? `${idOrigin}/e2e/cuenta`
+      : `${idOrigin}/e2e/bridge?o=${encodeURIComponent(window.location.origin)}`;
+  document.body.appendChild(frame);
+  pooledBridges.set(idOrigin, entry);
+  return entry;
+}
+
+/** Asks the bridge, reusing a warm iframe in the real browser (tears down on idle/logout). */
 function ask(options: UnlockBridgeOptions, request: Record<string, unknown>): Promise<Answer> {
   const unavailable: Answer = { ok: false, error: 'unavailable' };
+  const useCustom = options.win !== undefined || options.doc !== undefined;
   const win = options.win ?? (typeof window !== 'undefined' ? window : undefined);
   const doc = options.doc ?? (typeof document !== 'undefined' ? document : undefined);
   if (!win || !doc?.body) return Promise.resolve(unavailable);
@@ -134,11 +235,49 @@ function ask(options: UnlockBridgeOptions, request: Record<string, unknown>): Pr
   } catch {
     return Promise.resolve(unavailable);
   }
-  // Only the operations that use the unlock key take the return of a sign-in with them:
-  // the Matrix wrappers AND the post-quantum vault (ADR 0086). Leaving the vault out
-  // brought back, for every app, the endless «sign in again» of Safari that the
-  // handoff exists to end: the bridge never received the key the relay sent it.
   const carries = keyOperations.has(request.type as string) ? handoff : null;
+  if (!useCustom) {
+    const entry = getOrCreateBridge(idOrigin);
+    return new Promise((resolve) => {
+      const id = crypto.randomUUID();
+      let done = false;
+      const finish = (value: Answer) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        entry.pending.delete(id);
+        scheduleBridgeIdle(entry);
+        resolve(value);
+      };
+      const handle = (data: Record<string, unknown>) => {
+        if (carries && handoff === carries && data.error !== 'busy') handoff = null;
+        if (typeof data.handoff_key === 'string' && handoffKeyShape.test(data.handoff_key))
+          handoffKey = data.handoff_key;
+        if (data.ok === true) finish({ ok: true, data });
+        else
+          finish({
+            ok: false,
+            error: errors.includes(data.error as UnlockBridgeError)
+              ? (data.error as UnlockBridgeError)
+              : 'unavailable',
+          });
+      };
+      const send = () => {
+        if (done) return;
+        entry.frame.contentWindow?.postMessage(
+          { ...request, ...(carries ? { handoff: carries } : {}), id, sub: options.subject },
+          idOrigin,
+        );
+      };
+      const timer = setTimeout(() => {
+        teardownBridge(idOrigin);
+        finish(unavailable);
+      }, options.timeoutMs ?? 8000);
+      entry.pending.set(id, handle);
+      if (entry.ready) send();
+      else entry.waitingReady.push(send);
+    });
+  }
   return new Promise((resolve) => {
     const frame = doc.createElement('iframe');
     const id = crypto.randomUUID();
@@ -342,7 +481,7 @@ export type VaultUnwrapResult =
 export type VaultWrapResult =
   { ok: true; wrapper: PqVaultWrapper } | { ok: false; error: UnlockBridgeError };
 
-function isPqVaultSecret(value: unknown): value is PqVaultSecret {
+export function isPqVaultSecret(value: unknown): value is PqVaultSecret {
   if (!value || typeof value !== 'object') return false;
   const s = value as Record<string, unknown>;
   return (

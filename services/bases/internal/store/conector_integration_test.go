@@ -16,6 +16,7 @@ import (
 )
 
 func TestConectorLeeLoQueAbarcaYNadaMas(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	pedidos, err := e.s.CrearTabla(e.ctx, ana, e.base.ID, "Pedidos")
 	e.ok(err)
@@ -69,6 +70,7 @@ func TestConectorLeeLoQueAbarcaYNadaMas(t *testing.T) {
 }
 
 func TestConectorRevocacionCaducidadYPermisos(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	_, err := e.s.ConcederPermiso(e.ctx, ana, e.base.ID, domain.Permiso{PrincipalKind: "user", PrincipalID: "bea", Role: domain.RolEditor})
 	e.ok(err)
@@ -133,6 +135,7 @@ func TestConectorRevocacionCaducidadYPermisos(t *testing.T) {
 // Una conexión es de UN consumidor, de UNA vista y de UNA organización. Cada comprobación de
 // aquí se ha visto fallar quitando la condición que vigila en LeerPorConector y CrearConexion.
 func TestConectorPorConsumidorVistaYOrganizacion(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	e.registro(ana, e.tabl.ID, dato(e.txt.ID, `"Aurora"`, e.num.ID, `10`))
 	e.registro(ana, e.tabl.ID, dato(e.txt.ID, `"Bea"`, e.num.ID, `99`))

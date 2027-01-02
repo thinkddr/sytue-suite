@@ -326,7 +326,7 @@ func (dv *dialogoVersiones) lista(v tema.Variante) fyne.CanvasObject {
 func (dv *dialogoVersiones) fila(ver api.DriveVersion, filete bool, v tema.Variante) fyne.CanvasObject {
 	fecha := "—"
 	if !ver.CreatedAt.IsZero() {
-		fecha = fechaHora(dv.p.tr.Locale(), ver.CreatedAt)
+		fecha = fechaHora(dv.p.tr.Locale(), ver.CreatedAt.Local())
 	}
 	resto := i18n.FormatBytes(dv.p.tr.Locale(), float64(ver.SizeBytes))
 	if ver.AuthorSub != "" {
@@ -399,7 +399,7 @@ func (dv *dialogoVersiones) confirmacion(ver api.DriveVersion, v tema.Variante) 
 	que := dv.t("versions.confirm", i18n.Vars{"name": dv.el.Nombre, "version": ver.Version})
 	if !ver.CreatedAt.IsZero() {
 		que = dv.t("versions.confirmDated", i18n.Vars{
-			"name": dv.el.Nombre, "version": ver.Version, "date": fechaHora(dv.p.tr.Locale(), ver.CreatedAt),
+			"name": dv.el.Nombre, "version": ver.Version, "date": fechaHora(dv.p.tr.Locale(), ver.CreatedAt.Local()),
 		})
 	}
 	queda := dv.t("versions.confirmKeep")

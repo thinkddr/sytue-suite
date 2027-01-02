@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -38,13 +39,17 @@ const (
 // iniciarCoedicion arma la secuencia desde el estado que se acaba de leer y echa a andar
 // el sondeo. Corre en el hilo de la interfaz.
 func (a *App) iniciarCoedicion(ab *abierto, cont api.DocContent) {
-	ab.co = coedicion.Nueva(a.actor, coedicion.ElementosDeEstado(cont.Elementos), cont.Value)
+	ab.co = nil
+	if a.Svc.Coedita() {
+		ab.co = coedicion.Nueva(a.actor, coedicion.ElementosDeEstado(cont.Elementos), cont.Value)
+		ab.co.FijarContador(ab.cuenta)
+	}
 	ab.lamport, ab.seq = cont.MaxLamport, cont.Seq
-	ab.co.FijarContador(ab.cuenta)
 	ab.folio.AlCursor = func(editado bool) { a.cursorMovido(ab, editado) }
 	a.sondear(ab) // ya: la presencia dice si se puede sembrar antes del primer guardado
 	a.programarSondeo(ab)
-	if a.EnVivo {
+	// Sin servicio no hay a quién llamar, y se reintentaba cada medio minuto con la CPU despierta.
+	if a.EnVivo && a.Svc.HayCanal() {
 		a.abrirCanal(ab)
 	}
 }
@@ -166,7 +171,8 @@ func (a *App) sondear(ab *abierto) {
 				return
 			}
 			if errP == nil {
-				ab.presentes = otrasPersonas(miembros, a.actor)
+				ab.otros = otrasPersonas(miembros, a.actor)
+				a.ponerPresentes(ab)
 			}
 			if err == nil {
 				a.recibir(ab, ops)
@@ -177,16 +183,31 @@ func (a *App) sondear(ab *abierto) {
 
 var errNoPedida = errors.New("no se ha pedido en esta ronda")
 
-// otrasPersonas cuenta a los demás presentes, una vez por persona: dos pestañas de la
-// misma son una, y la conexión propia no cuenta.
-func otrasPersonas(miembros []api.DocMiembro, conn string) int {
-	vistas := map[string]bool{}
+// otrasPersonas son los demás presentes, una vez por persona: dos pestañas de la misma son
+// una, y la conexión propia no cuenta.
+func otrasPersonas(miembros []api.DocMiembro, conn string) []string {
+	var out []string
 	for _, m := range miembros {
-		if m.Conn != conn {
-			vistas[m.Sub] = true
+		if m.Conn != conn && !slices.Contains(out, m.Sub) {
+			out = append(out, m.Sub)
 		}
 	}
-	return len(vistas)
+	return out
+}
+
+// ponerPresentes lleva a la cabecera quién está dentro, con el nombre que se conozca.
+func (a *App) ponerPresentes(ab *abierto) {
+	lista := make([]editor.Presente, len(ab.otros))
+	for i, sub := range ab.otros {
+		lista[i] = editor.Presente{ID: sub, Nombre: ab.nombres[sub]}
+	}
+	if slices.Equal(lista, ab.ctx.Presentes) {
+		return
+	}
+	ab.ctx.Presentes = lista
+	if ab.marco != nil {
+		ab.marco.RefrescarCabecera()
+	}
 }
 
 // recibir es el reparto de `collab.ts` para un lote: las ops de la secuencia van a la
@@ -228,11 +249,13 @@ func (a *App) recibir(ab *abierto, ops []api.DocOpSecuenciada) {
 			}
 		}
 	}
-	if anular {
-		ab.co.Anular()
+	if ab.co != nil {
+		if anular {
+			ab.co.Anular()
+		}
+		ab.co.Recibir(chars)
 	}
-	ab.co.Recibir(chars)
-	if !a.fusionar(ab) && registro != nil && !ab.co.Sincronizada() && a.sinNadaPropio(ab) && registro.Lamport > ab.base.Lamport {
+	if !a.fusionar(ab) && registro != nil && (ab.co == nil || !ab.co.Sincronizada()) && a.sinNadaPropio(ab) && registro.Lamport > ab.base.Lamport {
 		// LWW de toda la vida: lo del otro es más nuevo y aquí no hay nada que perder.
 		registro.MaxLamport = ab.lamport
 		ab.base, ab.conflicto = *registro, false
@@ -280,7 +303,7 @@ func (a *App) fusionar(ab *abierto) bool {
 func (a *App) loteCoedicion(ab *abierto, html string, n int) func() error {
 	co := ab.co
 	autoritativo := !co.Sincronizada()
-	nuevas := co.OpsLocales(html, ab.lamport, ab.presentes == 0)
+	nuevas := co.OpsLocales(html, ab.lamport, len(ab.otros) == 0)
 	ab.lamport += uint64(len(nuevas))
 	ab.pendientes = append(ab.pendientes, nuevas...)
 	ab.cuenta = max(ab.cuenta, co.Contador()) + 1
@@ -312,5 +335,5 @@ func (a *App) loteCoedicion(ab *abierto, html string, n int) func() error {
 // conCoedicion dice si este guardado va por la secuencia: con ella al día, o sin nadie
 // más para sembrarla. Si no, va por el registro con la comprobación de delante.
 func (ab *abierto) conCoedicion() bool {
-	return ab.co != nil && (ab.co.Sincronizada() || ab.presentes == 0)
+	return ab.co != nil && (ab.co.Sincronizada() || len(ab.otros) == 0)
 }

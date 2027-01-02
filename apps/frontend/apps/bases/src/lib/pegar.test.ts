@@ -5,6 +5,8 @@
  * PEGAR UN BLOQUE DE UNA HOJA: los mismos casos que `TestPegarUnBloqueDeUnaHoja` y
  * `TestSoltarFicherosLosAdjunta` de Fyne (`apps/fyne/apps/bases/ficheros_test.go`).
  */
+import { leerCsv } from '@sytue/config/csv';
+import { buscarPalabras } from './actividad.js';
 import { expect, test } from 'bun:test';
 import type { BasesField, BasesRecord } from '@sytue/api-clients/bases';
 import { bloque, campoDeAdjuntos, esCSV, leerFecha, planDePegado, valorPegado } from './pegar.js';
@@ -128,4 +130,27 @@ test('los adjuntos van a la columna sobre la que caen o a la primera de adjuntos
 test('un CSV se reconoce por su extensión', () => {
   expect(esCSV('Proveedores 2026.CSV')).toBe(true);
   expect(esCSV('factura.csv.pdf')).toBe(false);
+});
+
+test('respeta las celdas complejas y solo crea filas con valores', () => {
+  expect(bloque('\uFEFF"a\tb"\t"c""d\r\ne"\rf\tg\r')).toEqual([
+    ['a\tb', 'c"d\ne'],
+    ['f', 'g'],
+  ]);
+  expect(planDePegado([EDA], [], { fila: 0, col: 0 }, 'x\n\n3')).toEqual({
+    celdas: [],
+    nuevos: [{ eda: 3 }],
+    saltados: 1,
+  });
+  expect(valorPegado(campo('f', 'date'), '2026-02-31')).toBeUndefined();
+  expect(valorPegado(campo('m', 'multiselect', { choices: ['a', 'b'] }), 'a,b,a')).toEqual([
+    'a',
+    'b',
+  ]);
+  expect(valorPegado(campo('b', 'checkbox'), 'OFF')).toBeNull();
+});
+
+test('cabecera con comas y búsqueda en campos distintos', () => {
+  expect(leerCsv('\n"a,b,c";d\r1;2\r')?.cabecera).toEqual(['a,b,c', 'd']);
+  expect(buscarPalabras('CAFE pedidos')('Pedidos de ayer', 'Café')).toBe(true);
 });

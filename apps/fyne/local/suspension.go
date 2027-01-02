@@ -17,12 +17,15 @@ var alSucesoDelEquipo = escritorio.AlSuceso
 // lleva un reloj de la app (Linux), ese reloj se para mientras duerme, y el de las diez
 // sonaba tan tarde como hubiera durado la siesta.
 func (l *App) seguirSuspension() {
-	_, err := alSucesoDelEquipo(func(que escritorio.SucesoEquipo) {
+	parar, err := alSucesoDelEquipo(func(que escritorio.SucesoEquipo) {
 		if que == escritorio.Reanuda || que == escritorio.Desbloquea {
 			l.Avisos.Reajustar()
 		}
 	})
 	if err != nil && !errors.Is(err, escritorio.ErrNoDisponible) {
 		slog.Info("local: la app no sabrá cuándo se duerme el equipo", "error", err)
+	}
+	if err == nil && parar != nil {
+		l.AlCerrar(parar)
 	}
 }

@@ -42,7 +42,7 @@ const (
 var ErrSinHilosTeams = errors.New("chat: en los chats de Teams no hay hilos; escribe en el chat")
 
 // Avisos son los textos que una cuenta pone en la pantalla cuando el proveedor no deja
-// hacer algo, ya en el idioma de la app (los da `cmd-local/rooms`).
+// hacer algo, ya en el idioma de la app (los da `local/apps/rooms`).
 type Avisos struct {
 	// SinConsentimiento: leer los canales de Teams pide el consentimiento del
 	// administrador de la organización.

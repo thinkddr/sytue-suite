@@ -15,6 +15,7 @@ import (
 // transacción: no hay instante en que exista vacío. Y si el documento ya existía
 // (mismo fichero de origen), la semilla no se vuelve a escribir encima.
 func TestCrearConSemilla(t *testing.T) {
+	t.Parallel()
 	st := newStore(t)
 	ctx := tenantCtx("acme")
 

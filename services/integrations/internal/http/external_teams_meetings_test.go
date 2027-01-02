@@ -192,3 +192,25 @@ func TestTeamsGrantRecognizesOnlyEquivalentMicrosoftGraphScopeFormats(t *testing
 		t.Fatal("another resource impersonated a Graph permission")
 	}
 }
+
+func TestTeamsChannelsRequireAdditionalConsent(t *testing.T) {
+	basic, err := teamsConsentScopes(teamsChatService, nil, false)
+	if err != nil || slices.Contains(basic, teamsChannelScope) {
+		t.Fatal("personal chats unexpectedly request channel history")
+	}
+	cfg := map[string]string{}
+	if err := applyTeamsGrant(cfg, nil, basic, nil); err != nil || teamsServiceEnabled(cfg, teamsChannelService) {
+		t.Fatal("unexpected channel grant", err)
+	}
+	expanded, err := teamsConsentScopes(teamsChannelService, cfg, true)
+	if err != nil || !slices.Contains(expanded, teamsChannelScope) || !slices.Contains(expanded, "Chat.ReadWrite") || slices.Contains(expanded, teamsMeetScope) {
+		t.Fatal("missing or unrelated scopes", err)
+	}
+	if err := applyTeamsGrant(cfg, nil, expanded, nil); err != nil || !teamsServiceEnabled(cfg, teamsChannelService) {
+		t.Fatal("additional channel permission not recognized", err)
+	}
+	patch, err := narrowedTeamsServices(cfg, json.RawMessage(`"User.Read Team.ReadBasic.All Channel.ReadBasic.All ChannelMessage.Send Chat.ReadWrite"`))
+	if err != nil || teamsServiceEnabled(patch, teamsChannelService) || !teamsServiceEnabled(patch, teamsChatService) {
+		t.Fatal("channel revocation should preserve chats", err)
+	}
+}

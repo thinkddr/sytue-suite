@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/teambition/rrule-go"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/notes/model"
 )
@@ -25,8 +24,12 @@ type Reminder struct {
 	AfterDays int    `json:"after_days,omitempty"`
 	TZID      string `json:"tzid"`
 	// DTStart es el primer vencimiento, del que cuenta la RRULE; no cambia al avanzar
-	// DueAt. Cero: se cuenta desde DueAt.
-	DTStart time.Time `json:"-"`
+	// DueAt. Cero: se cuenta desde DueAt. Lo lee el dispositivo, que deja puestas en el
+	// sistema las próximas repeticiones.
+	DTStart time.Time `json:"dtstart,omitzero"`
+	// WaitsDone: es de una tarea sin hacer, y la siguiente vez no se sabe hasta que se
+	// complete.
+	WaitsDone bool `json:"waits_done,omitempty"`
 }
 
 // ReminderInput es lo que llega al poner un recordatorio.
@@ -53,51 +56,8 @@ func (in *ReminderInput) Normalize() error {
 func (r Reminder) Repite() bool { return r.RRule != "" || r.AfterDays > 0 }
 
 // Siguiente es el próximo vencimiento de un recordatorio que repite, estrictamente
-// después de `ahora` y del vencimiento actual. false: no repite, o su RRULE se agotó
-// (COUNT o UNTIL).
-//
-// Se calcula en la zona de quien lo puso: «cada lunes a las 9» son las 9 de su lunes
-// también al cambiar la hora. La flexible cuenta N días desde HOY en esa zona, a la
-// misma hora del reloj que tenía.
-//
-// «Cada mes» puesto un día que no todos los meses tienen (29, 30 o 31) cae el último
-// del mes que no lo tiene, y vuelve a su día en el siguiente: RFC 5545 se SALTA esos
-// meses, y quien eligió «cada mes» no se entera de que en cinco no le avisa.
+// después de `ahora` y del vencimiento actual (model.Repeticion). false: no repite, o su
+// RRULE se agotó.
 func Siguiente(r Reminder, ahora time.Time) (time.Time, bool) {
-	loc, err := time.LoadLocation(r.TZID)
-	if err != nil {
-		loc = time.UTC
-	}
-	due := r.DueAt.In(loc)
-	switch {
-	case r.AfterDays > 0:
-		hoy := ahora.In(loc)
-		return time.Date(hoy.Year(), hoy.Month(), hoy.Day()+r.AfterDays, due.Hour(), due.Minute(), 0, 0, loc).UTC(), true
-	case r.RRule != "":
-		opt, err := rrule.StrToROption(r.RRule)
-		if err != nil {
-			return time.Time{}, false
-		}
-		inicio := r.DTStart
-		if inicio.IsZero() {
-			inicio = r.DueAt
-		}
-		opt.Dtstart = inicio.In(loc)
-		if dia := opt.Dtstart.Day(); dia > 28 && opt.Freq == rrule.MONTHLY && len(opt.Bymonthday) == 0 &&
-			len(opt.Byweekday) == 0 && len(opt.Bysetpos) == 0 && len(opt.Bymonth) == 0 &&
-			len(opt.Byyearday) == 0 && len(opt.Byweekno) == 0 {
-			opt.Bymonthday, opt.Bysetpos = []int{dia, -1}, []int{1}
-		}
-		rr, err := rrule.NewRRule(*opt)
-		if err != nil {
-			return time.Time{}, false
-		}
-		desde := due
-		if ahora.After(desde) {
-			desde = ahora
-		}
-		sig := rr.After(desde, false)
-		return sig.UTC(), !sig.IsZero()
-	}
-	return time.Time{}, false
+	return model.Repeticion{Vence: r.DueAt, Inicio: r.DTStart, Regla: r.RRule, Zona: r.TZID, DespuesDias: r.AfterDays}.Siguiente(ahora)
 }

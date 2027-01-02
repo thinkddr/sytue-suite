@@ -4,18 +4,20 @@
 package model
 
 import (
+	"cmp"
 	"crypto/rand"
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
 	"math"
 	"path"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula/analisis"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/aspecto"
 )
 
 // Importación de los objetos de una hoja OOXML: el reverso de export_sheet_objetos.go,
@@ -38,11 +40,11 @@ func relsDe(files map[string][]byte, parte string) map[string]string {
 // objetosDeHojaXlsx lee las tablas, los gráficos, los minigráficos y las segmentaciones
 // de la hoja `parte` y quita de sus celdas las de las filas de totales (las fórmulas
 // SUBTOTAL que el editor calcula al pintar).
-func objetosDeHojaXlsx(files map[string][]byte, parte string, sd *sheetData, ws objetosLeidosXlsx) {
+func objetosDeHojaXlsx(files map[string][]byte, parte string, sd *sheetData, ws objetosLeidosXlsx, e *xlsxEstilos) {
 	rels := relsDe(files, parte)
 	filtroHasta := -1         // última fila (0-based) del rango del autofiltro
 	if ws.AutoFilter != nil { // el de la hoja; el de una tabla va con la tabla (abajo)
-		sd.AutoFilter = autoFilterDeXlsx(*ws.AutoFilter, sd.Cells)
+		sd.AutoFilter = autoFilterDeXlsx(*ws.AutoFilter, sd.Cells, e)
 		if r, ok := leerRango(ws.AutoFilter.Ref); ok {
 			filtroHasta = r.r2 - 1
 		}
@@ -50,7 +52,7 @@ func objetosDeHojaXlsx(files map[string][]byte, parte string, sd *sheetData, ws 
 	for _, t := range ws.Tablas {
 		if tabla, ok := tablaDeXlsx(files[destinoRel(parte, rels[t.ID])]); ok {
 			sd.Tables = append(sd.Tables, tabla)
-			if af := autoFilterDeTabla(files[destinoRel(parte, rels[t.ID])], sd.Cells); af != nil && sd.AutoFilter == nil {
+			if af := autoFilterDeTabla(files[destinoRel(parte, rels[t.ID])], sd.Cells, e); af != nil && sd.AutoFilter == nil {
 				sd.AutoFilter = af
 				if r, ok := leerRango(tabla.Range); ok {
 					filtroHasta = r.r2 - 1
@@ -67,7 +69,10 @@ func objetosDeHojaXlsx(files map[string][]byte, parte string, sd *sheetData, ws 
 	quitarFiltradas(sd, filtroHasta)
 	if ws.Drawing.ID != "" {
 		dibujo := destinoRel(parte, rels[ws.Drawing.ID])
-		sd.Charts = graficosDeDibujo(files, dibujo)
+		sd.Charts = graficosDeDibujo(files, dibujo, ws.nombresGrafico, *sd)
+		var faltan bool
+		sd.Figures, faltan = figurasDeDibujo(files, dibujo, *sd)
+		sd.sinFiguras = sd.sinFiguras || faltan
 	}
 	for _, e := range ws.Ext {
 		switch e.URI {
@@ -146,6 +151,11 @@ func sinHoja(ref string) string {
 	return strings.ReplaceAll(ref, "$", "")
 }
 
+// hojaDeRef es la hoja de una referencia de Excel, sin comillas; "" si no la dice.
+func hojaDeRef(ref string) string {
+	return sinComillas(ref[:max(strings.LastIndexByte(ref, '!'), 0)])
+}
+
 // hexDeARGB pasa «FF2563EB» a «#2563EB»; "" si no lo es.
 func hexDeARGB(v string) string {
 	if len(v) == 8 {
@@ -211,41 +221,24 @@ func segmentacionesDeXlsx(inner []byte) []sheetSlicer {
 
 // ---- gráficos ----
 
-// anclaXlsx es un ancla de DrawingML: una celda con su desfase (y otra, o un tamaño).
-type anclaXlsx struct {
-	Col    int   `xml:"col"`
-	ColOff int64 `xml:"colOff"`
-	Row    int   `xml:"row"`
-	RowOff int64 `xml:"rowOff"`
-}
-
-func (a anclaXlsx) px() (x, y float64) {
-	return float64(a.Col*anchoCeldaPx) + emuAPx(a.ColOff), float64(a.Row*altoCeldaPx) + emuAPx(a.RowOff)
-}
-
 type marcoGrafico struct {
-	From anclaXlsx  `xml:"from"`
-	To   *anclaXlsx `xml:"to"`
-	Pos  *struct {
-		X int64 `xml:"x,attr"`
-		Y int64 `xml:"y,attr"`
-	} `xml:"pos"`
-	Ext *struct {
+	anclaDibujo
+	Marco marcoInterior `xml:"graphicFrame"`
+	// Nuevo es el de un gráfico que Office no garantiza a quien lo abre (sheet_graficos_ex.go).
+	Nuevo marcoInterior `xml:"AlternateContent>Choice>graphicFrame"`
+}
+
+type marcoInterior struct {
+	Nv struct {
+		Desc string `xml:"descr,attr"`
+	} `xml:"nvGraphicFramePr>cNvPr"`
+	Chart struct {
+		ID string `xml:"http://schemas.openxmlformats.org/officeDocument/2006/relationships id,attr"`
+	} `xml:"graphic>graphicData>chart"`
+	Xfrm struct {
 		Cx int64 `xml:"cx,attr"`
 		Cy int64 `xml:"cy,attr"`
-	} `xml:"ext"`
-	Marco struct {
-		Nv struct {
-			Desc string `xml:"descr,attr"`
-		} `xml:"nvGraphicFramePr>cNvPr"`
-		Chart struct {
-			ID string `xml:"http://schemas.openxmlformats.org/officeDocument/2006/relationships id,attr"`
-		} `xml:"graphic>graphicData>chart"`
-		Xfrm struct {
-			Cx int64 `xml:"cx,attr"`
-			Cy int64 `xml:"cy,attr"`
-		} `xml:"xfrm>ext"`
-	} `xml:"graphicFrame"`
+	} `xml:"xfrm>ext"`
 }
 
 // Las medidas por defecto de una celda de Excel y de Calc: 64 × 20 px.
@@ -266,7 +259,7 @@ func ponerMedidas(g *sheetChart, x, y, w, h float64) {
 	g.W, g.H = &w, &h
 }
 
-var reUUID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+var reUUID = expresion.Perezosa(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 func idNuevo() string {
 	var b [16]byte
@@ -276,7 +269,7 @@ func idNuevo() string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }
 
-func graficosDeDibujo(files map[string][]byte, dibujo string) []sheetChart {
+func graficosDeDibujo(files map[string][]byte, dibujo string, nombres map[string]string, sd sheetData) []sheetChart {
 	var d struct {
 		Uno  []marcoGrafico `xml:"oneCellAnchor"`
 		Dos  []marcoGrafico `xml:"twoCellAnchor"`
@@ -285,39 +278,34 @@ func graficosDeDibujo(files map[string][]byte, dibujo string) []sheetChart {
 	if xml.Unmarshal(files[dibujo], &d) != nil {
 		return nil
 	}
-	rels := relsDe(files, dibujo)
+	rels, rejilla := relsDe(files, dibujo), geometriaDe(sd)
 	var out []sheetChart
-	for tipo, lista := range [][]marcoGrafico{d.Uno, d.Dos, d.Abso} {
+	vistos := map[string]bool{}
+	for _, lista := range [][]marcoGrafico{d.Uno, d.Dos, d.Abso} {
 		for _, m := range lista {
+			if m.Marco.Chart.ID == "" {
+				m.Marco = m.Nuevo
+			}
 			if m.Marco.Chart.ID == "" {
 				continue // una imagen o una forma, no un gráfico
 			}
-			g, ok := graficoDeXlsx(files[destinoRel(dibujo, rels[m.Marco.Chart.ID])])
+			raw := files[destinoRel(dibujo, rels[m.Marco.Chart.ID])]
+			g, ok := graficoDeXlsx(raw)
+			if esChartex(raw) {
+				g, ok = graficoDeChartex(raw, nombres)
+			}
 			if !ok {
 				continue
 			}
 			g.ID = m.Marco.Nv.Desc
-			if !reUUID.MatchString(g.ID) {
+			if !reUUID.MatchString(g.ID) || vistos[g.ID] { // uno copiado en Excel repite el suyo
 				g.ID = idNuevo()
 			}
-			var x, y, w, h float64
-			switch {
-			case tipo == 2 && m.Pos != nil:
-				x, y = emuAPx(m.Pos.X), emuAPx(m.Pos.Y)
-			default:
-				x, y = m.From.px()
-			}
-			switch {
-			case m.Ext != nil:
-				w, h = emuAPx(m.Ext.Cx), emuAPx(m.Ext.Cy)
-			case m.Marco.Xfrm.Cx > 0 && m.Marco.Xfrm.Cy > 0:
-				// Calc anota el tamaño en el `xfrm` del marco.
-				w, h = emuAPx(m.Marco.Xfrm.Cx), emuAPx(m.Marco.Xfrm.Cy)
-			case m.To != nil:
-				// Excel deja el `xfrm` a cero: el tamaño sale de las dos celdas, con SUS
-				// medidas por defecto (64 × 20 px), no con las de esta rejilla.
-				w = float64((m.To.Col-m.From.Col)*anchoCeldaExcelPx) + emuAPx(m.To.ColOff-m.From.ColOff)
-				h = float64((m.To.Row-m.From.Row)*altoCeldaExcelPx) + emuAPx(m.To.RowOff-m.From.RowOff)
+			vistos[g.ID] = true
+			x, y := m.sitio(rejilla)
+			w, h := m.tamano(sd)
+			if m.Ext == nil && m.Marco.Xfrm.Cx > 0 && m.Marco.Xfrm.Cy > 0 {
+				w, h = emuAPx(m.Marco.Xfrm.Cx), emuAPx(m.Marco.Xfrm.Cy) // Calc lo anota en el marco
 			}
 			ponerMedidas(&g, x, y, w, h)
 			out = append(out, g)
@@ -352,41 +340,50 @@ type serieLeida struct {
 		Idx  valXlsx     `xml:"idx"`
 		SpPr rellenoXlsx `xml:"spPr"`
 	} `xml:"dPt"`
-	Etiq *struct {
-		Val valXlsx `xml:"showVal"`
-		Pct valXlsx `xml:"showPercent"`
-	} `xml:"dLbls"`
-	Tend *struct {
-		Tipo    valXlsx `xml:"trendlineType"`
-		Periodo valXlsx `xml:"period"`
-	} `xml:"trendline"`
-	Cat  string `xml:"cat>strRef>f"`
-	CatN string `xml:"cat>numRef>f"`
-	Val  string `xml:"val>numRef>f"`
-	XVal string `xml:"xVal>numRef>f"`
-	XStr string `xml:"xVal>strRef>f"`
-	YVal string `xml:"yVal>numRef>f"`
+	Etiq    *etiquetasLeidas `xml:"dLbls"`
+	Marca   rellenoXlsx      `xml:"marker>spPr"`
+	Tend    *tendenciaLeida  `xml:"trendline"`
+	Errores []erroresLeidos  `xml:"errBars"`
+	Cat     string           `xml:"cat>strRef>f"`
+	CatN    string           `xml:"cat>numRef>f"`
+	CatM    string           `xml:"cat>multiLvlStrRef>f"`
+	Val     string           `xml:"val>numRef>f"`
+	XVal    string           `xml:"xVal>numRef>f"`
+	XStr    string           `xml:"xVal>strRef>f"`
+	YVal    string           `xml:"yVal>numRef>f"`
+	Tam     string           `xml:"bubbleSize>numRef>f"`
+}
+
+type etiquetasLeidas struct {
+	Val valXlsx `xml:"showVal"`
+	Pct valXlsx `xml:"showPercent"`
+	Tam valXlsx `xml:"showBubbleSize"`
+}
+
+func (e *etiquetasLeidas) alguna() bool {
+	return e != nil && (e.Val.Val == "1" || e.Pct.Val == "1" || e.Tam.Val == "1")
 }
 
 type grupoXlsx struct {
 	XMLName  xml.Name
-	BarDir   valXlsx      `xml:"barDir"`
-	Grouping valXlsx      `xml:"grouping"`
-	Series   []serieLeida `xml:"ser"`
-	Etiq     *struct {
-		Val valXlsx `xml:"showVal"`
-		Pct valXlsx `xml:"showPercent"`
-	} `xml:"dLbls"`
-	Ejes []valXlsx `xml:"axId"`
+	BarDir   valXlsx          `xml:"barDir"`
+	Grouping valXlsx          `xml:"grouping"`
+	Series   []serieLeida     `xml:"ser"`
+	Etiq     *etiquetasLeidas `xml:"dLbls"`
+	Ejes     []valXlsx        `xml:"axId"`
+	// Las velas de unas cotizaciones.
+	Sube rellenoXlsx `xml:"upDownBars>upBars>spPr"`
+	Baja rellenoXlsx `xml:"upDownBars>downBars>spPr"`
 }
 
 type ejeXlsx struct {
 	XMLName  xml.Name
-	ID       valXlsx   `xml:"axId"`
-	Pos      valXlsx   `xml:"axPos"`
-	Borrado  valXlsx   `xml:"delete"`
-	Reticula *struct{} `xml:"majorGridlines"`
-	Titulo   textoXlsx `xml:"title"`
+	ID       valXlsx     `xml:"axId"`
+	Pos      valXlsx     `xml:"axPos"`
+	Borrado  valXlsx     `xml:"delete"`
+	Escala   escalaLeida `xml:"scaling"`
+	Reticula *struct{}   `xml:"majorGridlines"`
+	Titulo   textoXlsx   `xml:"title"`
 }
 
 func (e ejeXlsx) visible() bool { return e.Borrado.Val != "1" && e.Borrado.Val != "true" }
@@ -394,7 +391,8 @@ func (e ejeXlsx) visible() bool { return e.Borrado.Val != "1" && e.Borrado.Val !
 //nolint:gocognit,gocyclo // una rama por pieza de DrawingML que se lee
 func graficoDeXlsx(raw []byte) (sheetChart, bool) {
 	var cs struct {
-		Chart struct {
+		Dinamica string `xml:"pivotSource>name"`
+		Chart    struct {
 			Titulo *textoXlsx `xml:"title"`
 			Area   struct {
 				Todo []byte `xml:",innerxml"`
@@ -402,6 +400,7 @@ func graficoDeXlsx(raw []byte) (sheetChart, bool) {
 			Leyenda *struct {
 				Pos valXlsx `xml:"legendPos"`
 			} `xml:"legend"`
+			Vacias valXlsx `xml:"dispBlanksAs"`
 		} `xml:"chart"`
 	}
 	if len(raw) == 0 || xml.Unmarshal(raw, &cs) != nil {
@@ -416,7 +415,7 @@ func graficoDeXlsx(raw []byte) (sheetChart, bool) {
 	for _, gr := range area.Grupos {
 		switch gr.XMLName.Local {
 		case "barChart", "bar3DChart", "lineChart", "line3DChart", "areaChart", "area3DChart", "pieChart", "pie3DChart",
-			"doughnutChart", "scatterChart", "radarChart":
+			"doughnutChart", "scatterChart", "radarChart", "bubbleChart", "stockChart":
 			grupos = append(grupos, gr)
 		}
 	}
@@ -436,26 +435,30 @@ func graficoDeXlsx(raw []byte) (sheetChart, bool) {
 	var series []serieLeida
 	for _, gr := range grupos {
 		series = append(series, gr.Series...)
-		if gr.Etiq != nil && (gr.Etiq.Val.Val == "1" || gr.Etiq.Pct.Val == "1") {
-			g.Labels = true
-		}
+		g.Labels = g.Labels || gr.Etiq.alguna()
 	}
 	slices.SortStableFunc(series, func(a, b serieLeida) int { return a.Idx.entero() - b.Idx.entero() })
-	for _, s := range series { // Calc las escribe por serie
-		if s.Etiq != nil && (s.Etiq.Val.Val == "1" || s.Etiq.Pct.Val == "1") {
-			g.Labels = true
-		}
-		// La tendencia es del gráfico entero: la de la primera serie que lleve una. Las que el
-		// editor no pinta (logarítmica, potencial, polinómica) se quedan sin línea.
-		if s.Tend != nil && g.Trend == "" {
-			g.Trend = tendenciasDeXlsx[s.Tend.Tipo.Val]
-			if g.Trend == "avg" {
-				g.TrendPeriod = min(max(s.Tend.Periodo.entero(), minPeriodo), maxPeriodo)
-			}
-		}
+	analizadas := make([]serieAnalizada, len(series))
+	for k, s := range series { // Calc las escribe por serie
+		g.Labels = g.Labels || s.Etiq.alguna()
+		analizadas[k].deXlsx(s)
 	}
 	rangoYSentido(&g, series)
+	g.analizar(analizadas, func(ref string) (rango, bool) {
+		if h := hojaDeRef(ref); h != "" && h != g.Sheet {
+			return rango{}, false
+		}
+		return leerRango(sinHoja(ref))
+	})
 	g.Colors = coloresDeSeries(g.Type, series)
+	if g.Type == "stock" { // los de las velas o, con tres series, el del cierre
+		g.Colors = ponerColorEx(ponerColorEx(nil, 0, grupos[0].Sube.Fill), 1, grupos[0].Baja.Fill)
+		if len(series) == 3 {
+			g.Colors = ponerColorEx(nil, 0, series[2].Marca.Fill)
+		}
+	}
+	// `[libro.xlsx]Hoja!Tabla`: el nombre de la tabla; si no está en la hoja se quita después.
+	g.Pivot = strings.Trim(cs.Dinamica[strings.LastIndex(cs.Dinamica, "!")+1:], "'")
 	switch {
 	case cs.Chart.Leyenda == nil:
 		g.Legend = "none"
@@ -470,6 +473,11 @@ func graficoDeXlsx(raw []byte) (sheetChart, bool) {
 		case "catAx", "valAx", "dateAx":
 		default:
 			continue
+		}
+		if e.XMLName.Local == "valAx" && len(grupos[0].Ejes) > 1 && e.ID.Val == grupos[0].Ejes[1].Val {
+			g.Min, g.Max, g.Log = e.Escala.Min.numero(), e.Escala.Max.numero(), e.Escala.Log.Val != ""
+		} else if e.XMLName.Local == "valAx" && len(g.SecondaryAxis) > 0 {
+			g.SecMin, g.SecMax, g.SecLog = e.Escala.Min.numero(), e.Escala.Max.numero(), e.Escala.Log.Val != ""
 		}
 		if !e.visible() {
 			continue
@@ -493,6 +501,11 @@ func graficoDeXlsx(raw []byte) (sheetChart, bool) {
 		no := false
 		g.Grid = &no
 	}
+	g.Percent = grupos[0].Grouping.Val == "percentStacked"
+	if v := cs.Chart.Vacias.Val; slices.Contains(aspecto.Huecos, v) {
+		g.Blanks = v
+	}
+	g.ajustarAlTipo()
 	return g, g.Range != ""
 }
 
@@ -519,6 +532,13 @@ func tipoDeGrupos(grupos []grupoXlsx) (tipo string, apilado bool, lineas, secund
 			return "donut"
 		case "scatter":
 			return "scatter"
+		case "bubble":
+			return "bubble"
+		case "stock":
+			if len(grupos) > 1 || len(g.Series) < 3 {
+				return "line" // con el volumen debajo es un combinado
+			}
+			return "stock"
 		}
 		return "radar"
 	}
@@ -558,11 +578,17 @@ func tipoDeGrupos(grupos []grupoXlsx) (tipo string, apilado bool, lineas, secund
 }
 
 // rangoYSentido reconstruye el rango de datos (la caja de todas las referencias de la
-// misma hoja) y si las series van por filas (sus valores son horizontales).
+// misma hoja que los primeros valores), esa hoja y si las series van por filas (sus valores
+// son horizontales).
 func rangoYSentido(g *sheetChart, series []serieLeida) {
 	var caja *rango
+	for _, s := range series {
+		if g.Sheet = hojaDeRef(cmp.Or(s.Val, s.YVal)); g.Sheet != "" {
+			break
+		}
+	}
 	sumar := func(ref string) {
-		if ref == "" {
+		if h := hojaDeRef(ref); ref == "" || h != "" && h != g.Sheet {
 			return
 		}
 		r, ok := leerRango(sinHoja(ref))
@@ -577,7 +603,7 @@ func rangoYSentido(g *sheetChart, series []serieLeida) {
 		caja.c2, caja.r2 = max(caja.c2, r.c2), max(caja.r2, r.r2)
 	}
 	for _, s := range series {
-		for _, ref := range []string{s.Tx, s.Cat, s.CatN, s.Val, s.XVal, s.XStr, s.YVal} {
+		for _, ref := range []string{s.Tx, s.Cat, s.CatN, s.CatM, s.Val, s.XVal, s.XStr, s.YVal, s.Tam} {
 			sumar(ref)
 		}
 		vals := s.Val
@@ -655,6 +681,7 @@ func quitarFiltradas(sd *sheetData, hasta int) {
 		for r := max(t.Start, af.Row+1); r <= min(t.End, hasta) && len(deFiltro) < maxFilasEsquema; r++ {
 			if filtrada(r) {
 				deFiltro = append(deFiltro, analisis.Tramo{Start: r, End: r})
+				sd.filtrar(r)
 			}
 		}
 	}

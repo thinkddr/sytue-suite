@@ -27,16 +27,21 @@ import (
 	"fyne.io/fyne/v2"
 
 	"git.sytue.eu/sytue/one/apps/fyne/apps/photos"
+	"git.sytue.eu/sytue/one/apps/fyne/catalogos"
 	"git.sytue.eu/sytue/one/apps/fyne/conjunto"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
+	enlocal "git.sytue.eu/sytue/one/apps/fyne/local/apps/photos"
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/fyne/soltar"
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
 // anchoInicial es el ancho con el que la galería calcula su primera rejilla: el de la
 // ventana que abre conjunto.Solo, el mismo con el que se midió la web (1280×800).
 const anchoInicial = 1280
+
+func init() { catalogos.Registrar("photos", catalogos.Photos) }
 
 // Seccion es Sytue Photos.
 var Seccion = conjunto.Seccion{
@@ -48,7 +53,8 @@ var Seccion = conjunto.Seccion{
 		// vuelve a publicar tras cada escritura del cliente de arriba (ClienteConAviso).
 		s.PublicadorWidget(s.FuenteWidget(t))
 	},
-	Montar: montar,
+	Montar:    montar,
+	SinCuenta: enlocal.Ejecutar,
 }
 
 // montar es el `main` de Sytue Photos entre la ventana y la barra.
@@ -59,8 +65,9 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	if err != nil {
 		return nil, err
 	}
+	host.alFrente = c.Activa
 	s.RutaPropiaDe(c.Producto, func(u *url.URL) bool {
-		return photos.TokenDeEnlace(u) != "" || photos.AlbumDeEnlace(u) != "" || photos.AlbumPropioDeEnlace(u) != ""
+		return photos.TokenDeEnlace(u) != "" || photos.AlbumDeEnlace(u) != "" || photos.AlbumPropioDeEnlace(u) != "" || api.LeerAccion("photos", u) == "upload"
 	})
 	// Un álbum (también la fila de un widget) o «Añadir fotos» del widget; si llega
 	// con la app arrancando, al montar la galería.
@@ -81,13 +88,17 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			current.app.AlVolver()
 		}
 	})
-	return &conjunto.Montada{
+	montada := &conjunto.Montada{
 		Objeto: host.slot,
 		// Con interfaz: lanzada por iOS solo para el widget no se pide la fototeca, ni se
 		// toca la galería del sistema.
 		Arrancar: host.photos.Start,
 		Cerrar:   host.Close,
-	}, nil
+	}
+	if necesitaResidente(a.Metadata().ID) {
+		montada.Bucle = func() { ejecutarPhotosResidente(a, w, s, host) }
+	}
+	return montada, nil
 }
 
 // guardarEnGaleria deja los bytes en un fichero temporal y de ahí en la galería del

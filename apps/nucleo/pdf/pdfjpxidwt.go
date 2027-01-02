@@ -49,31 +49,31 @@ func idwt53Linea(y []int32, i0 int) {
 		return
 	}
 	par := i0 & 1 // índice de la primera muestra de baja frecuencia
-	// Paso 1: las bajas se corrigen con sus altas vecinas.
-	for i := par; i < n; i += 2 {
-		y[i] -= pisoDiv(vecinoIzq(y, i)+vecinoDer(y, i)+2, 4)
+	// Paso 1: las bajas se corrigen con sus altas vecinas (desplazamiento
+	// aritmético = piso de dividir por potencia de dos).
+	i := par
+	if i == 0 {
+		y[0] -= (y[1] + y[1] + 2) >> 2
+		i = 2
+	}
+	for ; i < n-1; i += 2 {
+		y[i] -= (y[i-1] + y[i+1] + 2) >> 2
+	}
+	if i == n-1 {
+		y[i] -= (y[i-1] + y[i-1] + 2) >> 2
 	}
 	// Paso 2: las altas se corrigen con las bajas YA corregidas.
-	for i := 1 - par; i < n; i += 2 {
-		y[i] += pisoDiv(vecinoIzq(y, i)+vecinoDer(y, i), 2)
-	}
-}
-
-// vecinoIzq y vecinoDer leen con extensión SIMÉTRICA: el borde se refleja, que
-// es continuar la señal como si estuviera espejada. Extenderlo con ceros deja
-// una línea oscura en cada borde de cada tile, o sea una cuadrícula.
-func vecinoIzq[T int32 | float32](y []T, i int) T {
+	i = 1 - par
 	if i == 0 {
-		return y[1]
+		y[0] += (y[1] + y[1]) >> 1
+		i = 2
 	}
-	return y[i-1]
-}
-
-func vecinoDer[T int32 | float32](y []T, i int) T {
-	if i == len(y)-1 {
-		return y[i-1]
+	for ; i < n-1; i += 2 {
+		y[i] += (y[i-1] + y[i+1]) >> 1
 	}
-	return y[i+1]
+	if i == n-1 {
+		y[i] += (y[i-1] + y[i-1]) >> 1
+	}
 }
 
 /*
@@ -123,8 +123,17 @@ func idwt97Linea(y []float32, i0 int) {
 
 // liftingInverso resta k·(vecinos) a las muestras que empiezan en `desde`.
 func liftingInverso(y []float32, desde int, k float32) {
-	for i := desde; i < len(y); i += 2 {
-		y[i] -= k * (vecinoIzq(y, i) + vecinoDer(y, i))
+	n := len(y)
+	i := desde
+	if i == 0 {
+		y[0] -= k * (y[1] + y[1])
+		i = 2
+	}
+	for ; i < n-1; i += 2 {
+		y[i] -= k * (y[i-1] + y[i+1])
+	}
+	if i == n-1 {
+		y[i] -= k * (y[i-1] + y[i-1])
 	}
 }
 
@@ -156,25 +165,49 @@ primero las filas (2D_SR, §F.3.2): con la 5/3 el redondeo hace que el orden
 importe.
 */
 func idwtNivel[T int32 | float32](buf []T, paso, ancho, alto, bajasX, bajasY, x0, y0 int, linea func([]T, int)) {
-	tmp := make([]T, max(ancho, alto))
 	if ancho > 1 || x0&1 != 0 {
+		tmp := make([]T, ancho)
 		for y := 0; y < alto; y++ {
 			fila := buf[y*paso : y*paso+ancho]
-			entrelazar(tmp[:ancho], fila, bajasX, x0)
-			linea(tmp[:ancho], x0)
-			copy(fila, tmp[:ancho])
+			entrelazar(tmp, fila, bajasX, x0)
+			linea(tmp, x0)
+			copy(fila, tmp)
 		}
 	}
 	if alto > 1 || y0&1 != 0 {
-		col := make([]T, alto)
-		for x := 0; x < ancho; x++ {
-			for y := 0; y < alto; y++ {
-				col[y] = buf[y*paso+x]
+		idwtColumnas(buf, paso, ancho, alto, bajasY, y0, linea)
+	}
+}
+
+func idwtColumnas[T int32 | float32](buf []T, paso, ancho, alto, bajasY, y0 int, linea func([]T, int)) {
+	const bloque = 8
+	par := y0 & 1
+	cols := make([]T, bloque*alto)
+	for x0b := 0; x0b < ancho; x0b += bloque {
+		w := min(bloque, ancho-x0b)
+		// Reunir w columnas a la vez, ya entrelazadas, mejora la localidad
+		// de caché frente a saltar `paso` muestras por cada columna.
+		for y := 0; y < bajasY; y++ {
+			fila := buf[y*paso+x0b : y*paso+x0b+w]
+			dst := par + 2*y
+			for k := range w {
+				cols[k*alto+dst] = fila[k]
 			}
-			entrelazar(tmp[:alto], col, bajasY, y0)
-			linea(tmp[:alto], y0)
-			for y := 0; y < alto; y++ {
-				buf[y*paso+x] = tmp[y]
+		}
+		for y := bajasY; y < alto; y++ {
+			fila := buf[y*paso+x0b : y*paso+x0b+w]
+			dst := 1 - par + 2*(y-bajasY)
+			for k := range w {
+				cols[k*alto+dst] = fila[k]
+			}
+		}
+		for k := range w {
+			linea(cols[k*alto:(k+1)*alto], y0)
+		}
+		for y := 0; y < alto; y++ {
+			fila := buf[y*paso+x0b : y*paso+x0b+w]
+			for k := range w {
+				fila[k] = cols[k*alto+y]
 			}
 		}
 	}
@@ -184,15 +217,11 @@ func idwtNivel[T int32 | float32](buf []T, paso, ancho, alto, bajasX, bajasY, x0
 // primer índice.
 func entrelazar[T int32 | float32](dst, src []T, bajas, i0 int) {
 	par := i0 & 1
-	b, a := 0, bajas
-	for i := range dst {
-		if i&1 == par {
-			dst[i] = src[b]
-			b++
-		} else {
-			dst[i] = src[a]
-			a++
-		}
+	for b := 0; b < bajas; b++ {
+		dst[par+2*b] = src[b]
+	}
+	for a := bajas; a < len(src); a++ {
+		dst[1-par+2*(a-bajas)] = src[a]
 	}
 }
 
@@ -204,9 +233,8 @@ reversible del códec de vuelta a RGB.
 */
 func rctInversa(y, u, v []int32) {
 	for i := range y {
-		// Piso, no truncado: las crominancias son negativas la mitad del tiempo y
-		// con la división de Go la transformada deja de ser exacta.
-		g := y[i] - pisoDiv(u[i]+v[i], 4)
+		// Desplazamiento aritmético = piso de dividir por 4, exacto con negativos.
+		g := y[i] - ((u[i] + v[i]) >> 2)
 		r := v[i] + g
 		b := u[i] + g
 		y[i], u[i], v[i] = r, g, b

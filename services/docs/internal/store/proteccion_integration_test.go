@@ -64,6 +64,7 @@ func (b *banco) escribe(quien string, m modeloT, p domain.Proteccion) error {
 }
 
 func TestProteccionDeHojaCumplidaEnElServidor(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	st := store.New(h.Pool)
 	b := &banco{t: t, ctx: tenantCtx("acme"), st: st, svc: domain.NewService(st)}
@@ -235,6 +236,7 @@ func TestProteccionDeHojaCumplidaEnElServidor(t *testing.T) {
 // historial. No se pierde la protección, no sale por ninguna lectura y, en cuanto se
 // escribe, el modelo vigente deja de tenerla.
 func TestProteccionMigraLaContrasenaEnClaroDeUnDocumentoExistente(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -302,6 +304,7 @@ func TestProteccionMigraLaContrasenaEnClaroDeUnDocumentoExistente(t *testing.T) 
 // camino de los clientes anteriores) y la que se pone como nueva: agotados, tampoco vale
 // la buena. Lo que no pide contraseña se sigue escribiendo, y a otra persona no le afecta.
 func TestLimiteDeIntentosDeClavePorCualquierVia(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	st := store.New(h.Pool)
 	b := &banco{t: t, ctx: tenantCtx("acme"), st: st, svc: domain.NewService(st)}

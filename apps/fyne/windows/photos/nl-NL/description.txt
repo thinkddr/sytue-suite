@@ -1,0 +1,22 @@
+Je foto's en een complete niet-destructieve afbeeldingseditor, zonder Europa te verlaten.
+
+• Tijdlijn per dag, maand of jaar, albums, zij-aan-zij vergelijken en end-to-end versleutelde galerij.
+• Niet-destructieve lagen, groepen, maskers, overvloeimodi, laageffecten, aanpassingen en live filters.
+• Volledige retouche, Vloeibaar maken, schilderen met eigen en ABR-penselen, gaasvervorming, 360°-projectie en vectorpen.
+• Elke bewerking is een recept: het origineel in Drive blijft onaangeroerd, met vertakte geschiedenis en snapshots.
+• Originelen staan in je Sytue Drive, EXIF-gegevens worden lokaal gelezen, end-to-end versleutelde foto's en albums werken naadloos en export draait op volledige resolutie.
+• Volledige lagenstapel: geneste groepen, uitknipmaskers, dekking, alle overvloeimodi, toonbereiken, vergrendelen, koppelen, kleurlabels, zoeken, isoleren, laagstatussen en 10 laageffecten.
+• Volledige selecties: kaders, vrije/veelhoek-/magnetische lasso, toverstaf, selectiepenseel, lokale onderwerp- en objectselectie, op kleur, licht, kanaal of laag, verfijnpenseel, opslaan en exporteren.
+• Niet-destructieve maskers: penseel, meerpuntsverlopen, helderheid, kleur, kanaal, frequentieband, laagvorm en samengestelde maskers — verplaatsbaar, draaibaar en verfijnbaar.
+• Licht- en kleuraanpassingen: belichting, niveaus, curven, HSL per kleur, herkleuren, kanaalmixer, selectieve kleur, verlooptoewijzing, split-toning, grijspunt, lenscorrectie, normaalkaart, voorinstellingen en 3D-LUT's (.cube, .3dl, .csp, .look).
+• Live filters: Gaussiaans, mediaan, bilateraal, punt- en scherptediepte-vervagen, verscherpen, detail en ruis, stof en krassen, spectrale patroonverwijdering, belichting, reliëf, halftoon, vervormen, Voronoi, verplaatsen en eigen formules.
+• Volledige retouche: lokaal inhoudsgericht vullen, vlekken verwijderen, repareren, klonen en retoucheren (met schaal, draaien, spiegelen of bron uit andere foto), uitsmeren, tegenhouden/doordrukken op toon, rode ogen, retouchelagen en frequentiescheiding.
+• Vloeibaar maken op gaas: duwen, opbollen, samentrekken, draaien, turbulentie, klonen, herstellen en gebieden bevriezen met instelbare sterkte en penseelprofiel.
+• Schilderlagen met 32 ingebouwde penselen, pixelpenseel, licht- of pigmentmengpenseel, kleurvervanging, vulemmer, achtergrond- en kleurgum, herstelpenseel, symmetrie, stabilisator en dubbele kleuren.
+• Eigen penseeleditor en categorieën: maak penselen vanaf nul, een afbeelding of selectie, importeer/exporteer .abr-sets en teken met druk, gum en dubbeltik op Apple Pencil, S Pen en stylussen.
+• Afbeeldingsgrootte (7 herschalingsalgoritmen, incl. pixel-art xBR en EPX, met DPI) en canvasgrootte; bijsnijden op exact formaat, verhouding, selectie of buiten het kader met hulplijnen, bijgesneden deel tonen en rechttrekken langs een lijn.
+• Niet-destructieve geometrielagen: Bézier-gaasvervorming, enkel- en dubbelvlaks perspectief, ankerpunten en live projectie om schuine vlakken of 360°-foto's recht van voren te bewerken.
+• 25 parametrische vectorvormen met bewerkbare maten, live QR-codes, effen en verloopvullingen en -lijnen, streepjes, uiteinden, pijlpunten, drukprofielen en tekstblokken.
+• Pen-tool en Bézier-knooppunten bewerken (scherp, vloeiend en automatisch), plus niet-destructieve samengestelde vormen en booleaanse bewerkingen (optellen, aftrekken, doorsnede, uitsluiten, delen en samenvoegen).
+
+Versleuteld tijdens transport (TLS 1.3). De infrastructuur van Sytue staat in de EU. De locatie van externe diensten hangt af van hun aanbieder.

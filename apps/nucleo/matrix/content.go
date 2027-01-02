@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync"
 
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -128,11 +129,20 @@ func DecodeMessage(value DecryptedEvent) (MessageContent, error) {
 func (c *Client) Read(ctx context.Context, reference EventRef) (DecryptedEvent, error) {
 	c.stateMu.RLock()
 	defer c.stateMu.RUnlock()
-	if err := c.requireEncrypted(ctx, reference.RoomID); err != nil {
+	if err := c.requireReadable(ctx, reference.RoomID); err != nil {
 		return DecryptedEvent{}, err
 	}
-	return c.readEncryptedEvent(ctx, reference)
+	encrypted, err := c.fetchEncryptedEvent(ctx, reference)
+	if err != nil {
+		return DecryptedEvent{}, err
+	}
+	results := make([]ReadResult, 1)
+	c.openPage(ctx, id.RoomID(reference.RoomID), []EventRef{reference}, []*event.Event{encrypted}, results)
+	return results[0].Event, results[0].Err
 }
+
+// parallelReads bounds the receipts of one page in flight at a time.
+const parallelReads = 8
 
 // ReadResult preserves the receipt order and isolates an unavailable or invalid
 // event from the rest of a page. An error never carries decrypted content.
@@ -143,40 +153,85 @@ type ReadResult struct {
 
 // ReadMany authenticates one bounded page in the same room. Like History, the
 // room's encryption state is fetched once while sync/binding changes are locked;
-// every receipt is still fetched, decrypted and device-verified independently.
-// No encryption state or trust decision is retained between calls.
+// every receipt is still decrypted and device-verified independently, and no
+// encryption state or trust decision is retained between calls.
+//
+// Receipts not read before (see receipts) are fetched in parallel: one request after
+// another made a page of 50 cost 50 round trips. Decryption keeps the page order, one
+// receipt at a time, as the SDK's ratchets and device store expect.
 func (c *Client) ReadMany(ctx context.Context, roomID string, references []EventRef) ([]ReadResult, error) {
 	if len(references) < 1 || len(references) > 100 {
 		return nil, errors.New("matrix: invalid receipt page size")
 	}
 	c.stateMu.RLock()
 	defer c.stateMu.RUnlock()
-	if err := c.requireEncrypted(ctx, roomID); err != nil {
+	if err := c.requireReadable(ctx, roomID); err != nil {
 		return nil, err
 	}
 	results := make([]ReadResult, len(references))
+	fetched := make([]*event.Event, len(references))
+	slots := make(chan struct{}, parallelReads)
+	var pending sync.WaitGroup
 	for i, reference := range references {
 		if reference.RoomID != roomID {
 			results[i].Err = ErrIdentity
 			continue
 		}
-		results[i].Event, results[i].Err = c.readEncryptedEvent(ctx, reference)
+		if fetched[i] = c.receipts.get(reference); fetched[i] != nil {
+			continue
+		}
+		slots <- struct{}{}
+		pending.Go(func() {
+			defer func() { <-slots }()
+			fetched[i], results[i].Err = c.fetchEncryptedEvent(ctx, reference)
+		})
+	}
+	pending.Wait()
+	c.openPage(ctx, id.RoomID(roomID), references, fetched, results)
+	for i, reference := range references {
+		if fetched[i] != nil && results[i].Err == nil {
+			c.receipts.put(reference, fetched[i])
+		}
 	}
 	return results, nil
 }
 
-// The caller holds stateMu and has authenticated this room's encryption state.
-func (c *Client) readEncryptedEvent(ctx context.Context, reference EventRef) (DecryptedEvent, error) {
+// openPage opens the fetched receipts in order. Those that lack their room key get a
+// second chance after looking for it in the key backup.
+func (c *Client) openPage(ctx context.Context, roomID id.RoomID, references []EventRef, fetched []*event.Event, results []ReadResult) {
+	open := func(i int, reference EventRef) {
+		results[i].Event, results[i].Err = c.openEncryptedEvent(ctx, reference, wireCopy(fetched[i]))
+	}
+	for i, reference := range references {
+		if fetched[i] != nil {
+			open(i, reference)
+		}
+	}
+	if !c.restoreMissing(ctx, roomID, results) {
+		return
+	}
+	for i, reference := range references {
+		var missing *missingKeyError
+		if errors.As(results[i].Err, &missing) {
+			open(i, reference)
+		}
+	}
+}
+
+// fetchEncryptedEvent only brings the opaque receipt; openEncryptedEvent decides
+// whether it is the one asked for. The caller holds stateMu.
+func (c *Client) fetchEncryptedEvent(ctx context.Context, reference EventRef) (*event.Event, error) {
 	if reference.EventID == "" {
-		return DecryptedEvent{}, ErrIdentity
+		return nil, ErrIdentity
 	}
 	if err := c.readReady(ctx); err != nil {
-		return DecryptedEvent{}, err
+		return nil, err
 	}
-	encrypted, err := c.cli.GetEvent(ctx, id.RoomID(reference.RoomID), id.EventID(reference.EventID))
-	if err != nil {
-		return DecryptedEvent{}, err
-	}
+	return c.cli.GetEvent(ctx, id.RoomID(reference.RoomID), id.EventID(reference.EventID))
+}
+
+// The caller holds stateMu and has authenticated this room's encryption state.
+func (c *Client) openEncryptedEvent(ctx context.Context, reference EventRef, encrypted *event.Event) (DecryptedEvent, error) {
 	if err := c.readReady(ctx); err != nil {
 		return DecryptedEvent{}, err
 	}
@@ -207,7 +262,7 @@ func (c *Client) readEncryptedEvent(ctx context.Context, reference EventRef) (De
 	}
 	clearEvent, err := c.crypto.Decrypt(ctx, encrypted)
 	if err != nil {
-		return DecryptedEvent{}, err
+		return DecryptedEvent{}, missingKey(wire.SessionID, err)
 	}
 	value, err := c.decryptedEvent(encryptedWireContext(ctx, encrypted), clearEvent)
 	if err == nil && wire != nil {
@@ -225,8 +280,34 @@ func (c *Client) readReady(ctx context.Context) error {
 	if c.closed.Load() {
 		return ErrClosed
 	}
-	if !c.ready.Load() {
+	if !c.readable() {
 		return ErrNotReady
 	}
 	return nil
+}
+
+// requireReadable is requireEncrypted for reading.
+func (c *Client) requireReadable(ctx context.Context, roomID string) error {
+	if err := c.readReady(ctx); err != nil {
+		return err
+	}
+	return c.checkEncryptedRoom(ctx, roomID)
+}
+
+// readable lets Rooms go on reading while sync reconnects. Only sending depends on the
+// membership and devices sync brings; every read asks the server for its receipt and
+// the room, and authenticates here. Private storage keeps waiting for sync.
+func (c *Client) readable() bool {
+	if c.ready.Load() {
+		return true
+	}
+	if c.cfg.ResourceProduct != "" || c.cfg.Bootstrap.StorageProduct != "" {
+		return false
+	}
+	select {
+	case <-c.firstSync:
+		return true
+	default:
+		return false
+	}
 }

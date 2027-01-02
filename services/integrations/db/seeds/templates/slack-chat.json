@@ -27,7 +27,12 @@
         "im:read",
         "im:history",
         "mpim:read",
-        "mpim:history"
+        "mpim:history",
+        "users:read",
+        "users:read.email",
+        "im:write",
+        "files:read",
+        "files:write"
       ],
       "revoke_url": "https://slack.com/api/auth.revoke",
       "scope_parameter": "user_scope"

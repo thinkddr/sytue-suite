@@ -4,18 +4,22 @@
 package docus
 
 import (
+	"image/color"
 	"strings"
 	"testing"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
 	"git.sytue.eu/sytue/one/apps/fyne/editor/docus/rico"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
+	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/office"
+	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
 // piezasDe recorre una banda de la cinta y devuelve sus controles, en orden.
@@ -51,26 +55,36 @@ func TestInicioEsElDeLaWeb(t *testing.T) {
 	piezas := piezasDe(in.cuerpo(f.ctx))
 	var selectores []*editor.SelectorCinta
 	var fichas []*fichaEstilo
+	var talla *editor.CampoTalla
 	muestras := 0
 	for _, p := range piezas {
 		switch x := p.(type) {
 		case *editor.SelectorCinta:
 			selectores = append(selectores, x)
+		case *editor.CampoTalla:
+			talla = x
 		case *fichaEstilo:
 			fichas = append(fichas, x)
 		case *editor.MuestraCinta:
 			muestras++
 		}
 	}
-	if len(selectores) != 3 || muestras != 2 || len(fichas) != 10 {
+	if len(selectores) != 2 || talla == nil || muestras != 2 || len(fichas) != 10 {
 		t.Fatalf("Inicio: %d selectores, %d muestras, %d fichas de estilo", len(selectores), muestras, len(fichas))
 	}
-	if selectores[0].Valor != "Georgia" || selectores[1].Valor != "5" || selectores[2].Valor != "1.5" {
-		t.Errorf("los selectores reflejan fuente %q, tamaño %q e interlineado %q", selectores[0].Valor, selectores[1].Valor, selectores[2].Valor)
+	if selectores[0].Valor != "Georgia" || talla.Texto() != "18" || selectores[1].Valor != "1.5" {
+		t.Errorf("los selectores reflejan fuente %q, tamaño %q e interlineado %q", selectores[0].Valor, talla.Texto(), selectores[1].Valor)
 	}
+	variante := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	for _, fe := range fichas {
 		if fe.activa != (fe.e.valor == "h2") {
 			t.Errorf("la ficha %q pulsada = %v con el cursor en un h2", fe.e.valor, fe.activa)
+		}
+		// La cinta se rehace a cada cambio: la ficha nace ya activa, y tiene que verse.
+		cajas := test.WidgetRenderer(fe).(*fichaRenderer).caja.Objetos()
+		pintada := cajas[len(cajas)-1].(*canvas.Rectangle).FillColor
+		if activa := tokens.SobreSRGB(tema.Color("selected", variante), tema.Color("surface", variante)); (pintada == color.Color(activa)) != fe.activa {
+			t.Errorf("la ficha %q, activa = %v, se pinta sobre %v", fe.e.valor, fe.activa, pintada)
 		}
 	}
 	// Pulsar «Título 1» cambia el bloque.
@@ -157,8 +171,8 @@ func TestElAjusteInicialSigueAlAncho(t *testing.T) {
 }
 
 // TestLaPestanaInsertarEsLaDeLaWeb: «Insertar» va entre «Inicio» y «Disposición», como
-// en la web, con Tabla, Imagen, Formas, Gráfico, SmartArt, Enlace, Elementos (regla, salto,
-// símbolo, fecha y hora), Encabezado y pie, y Comentario; y
+// en la web, con Tabla, Imagen, Formas, Gráfico, SmartArt, Dibujo, Enlace, Elementos (regla, salto,
+// símbolo, fecha y hora), Encabezado y pie, Formulario y Comentario; y
 // con el cursor en una tabla, las herramientas de celda detrás de «Tabla».
 func TestLaPestanaInsertarEsLaDeLaWeb(t *testing.T) {
 	vis := registroDocus("es").Visibles(editor.Documento)
@@ -194,15 +208,15 @@ func TestLaPestanaInsertarEsLaDeLaWeb(t *testing.T) {
 	}
 	f := folioCon(t, `<p>x</p><table><tbody><tr><td>a</td></tr></tbody></table>`)
 	f.mover(punto{0, 0}, false)
-	quiero := "insert.table table.fromText insert.image blocks.shapes blocks.chart smartart.insertOrEdit insert.link bookmark.title insert.horizontalRule insert.pageBreak insert.symbol insert.dateTime " +
-		"insert.header insert.footer insert.pageNumber pagenum.format insert.differentFirstPage form.fill form.responses insert.comment"
+	quiero := "insert.table table.fromText insert.image blocks.shapes slides.textBox blocks.chart smartart.insertOrEdit drawing.insertOrEdit insert.link bookmark.title cover.title insert.horizontalRule insert.pageBreak insert.symbol dropCap.title insert.equation insert.dateTime " +
+		"insert.header insert.footer insert.pageNumber pagenum.format insert.differentFirstPage sheet.hf.evenDiff form.textField form.checkbox form.dropdown form.fill form.responses insert.comment"
 	if got := strings.Join(botones(f), " "); got != quiero {
 		t.Errorf("Insertar fuera de una tabla:\n  hay     %s\n  quería  %s", got, quiero)
 	}
 	f.mover(punto{1, 0}, false)
-	quiero = "insert.table table.rowAbove table.rowBelow table.colLeft table.colRight sheet.merge table.splitCell " +
-		"table.cellColor selector table.header table.sortBy table.toText table.delete insert.image blocks.shapes blocks.chart smartart.insertOrEdit insert.link bookmark.title insert.horizontalRule insert.pageBreak insert.symbol insert.dateTime " +
-		"insert.header insert.footer insert.pageNumber pagenum.format insert.differentFirstPage form.fill form.responses insert.comment"
+	quiero = "insert.table table.rowAbove table.rowBelow table.colLeft table.colRight sheet.merge table.splitCell data.table.style " +
+		"table.cellColor selector table.header table.sortBy table.toText table.delete insert.image blocks.shapes slides.textBox blocks.chart smartart.insertOrEdit drawing.insertOrEdit insert.link bookmark.title cover.title insert.horizontalRule insert.pageBreak insert.symbol dropCap.title insert.equation insert.dateTime " +
+		"insert.header insert.footer insert.pageNumber pagenum.format insert.differentFirstPage sheet.hf.evenDiff form.textField form.checkbox form.dropdown form.fill form.responses insert.comment"
 	if got := strings.Join(botones(f), " "); got != quiero {
 		t.Errorf("Insertar dentro de una tabla:\n  hay     %s\n  quería  %s", got, quiero)
 	}
@@ -259,7 +273,7 @@ func TestLaPestanaReferencias(t *testing.T) {
 			rotulos = append(rotulos, b.Rotulo)
 		}
 	}
-	if got := strings.Join(rotulos, " "); got != "ref.tocInsert ref.tocUpdate ref.indexMark ref.indexBuild ref.captionTable ref.captionFigure ref.crossReference.insert ref.figureIndex ref.tableIndex ref.captionsUpdate ref.footnote ref.endnote ref.endnotesUpdate bib.sources bib.cite bib.update insert.link comments.add extdata.source mail.mergeField.insert merge.preview mail.finishMerge" {
+	if got := strings.Join(rotulos, " "); got != "ref.tocInsert ref.tocUpdate ref.indexMark ref.indexBuild ref.captionTable ref.captionFigure ref.crossReference.insert ref.figureIndex ref.tableIndex ref.captionsUpdate ref.footnote ref.endnote ref.endnotesUpdate bib.sources.manage bib.cite bib.update insert.link comments.add extdata.source mail.mergeField.insert merge.preview mail.finishMerge mail.envelopesLabels" {
 		t.Errorf("Referencias: %s", got)
 	}
 	f.mover(punto{1, 5}, false)

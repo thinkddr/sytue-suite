@@ -6,7 +6,6 @@ package mail
 import (
 	"context"
 	"errors"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -17,6 +16,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -37,7 +37,7 @@ type GestorAlias interface {
 var _ GestorAlias = (*api.Mail)(nil)
 
 // pareceCorreo es `EMAIL_RE`: solo evita llamadas obviamente inválidas.
-var pareceCorreo = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
+var pareceCorreo = expresion.Perezosa(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
 
 // PistaAlias es `draftHint`: el tono y la clave de la pista bajo la dirección.
 func PistaAlias(borrador, principal string, alias []api.MailAlias) (ui.TonoAyuda, string) {
@@ -143,14 +143,14 @@ func (g *gestorAlias) pintar() {
 	default:
 		var filas []fyne.CanvasObject
 		if g.principal != "" {
-			filas = append(filas, filaAlias(textoRecortado(g.principal, tema.TextoSM, ui.Medio, "text", v),
+			filas = append(filas, filaAlias(textoAjuste(g.principal, ui.Medio, v),
 				ui.NuevaInsignia(t.T("aliases.primary", nil), ui.InsigniaNeutra)))
 		}
 		for _, a := range g.alias {
 			x := ui.NuevoBoton(t.T("aliases.deleteAlias", i18n.Vars{"address": a.Address}), func() { g.borrar(a) }).
 				Con(ui.Fantasma, ui.TallaSM)
 			x.SoloIcono, x.Icono, x.TamIcono = true, iconos.Cerrar, 16
-			filas = append(filas, filaAlias(textoRecortado(a.Address, tema.TextoSM, ui.Normal, "text", v), x))
+			filas = append(filas, filaAlias(textoAjuste(a.Address, ui.Normal, v), x))
 		}
 		if len(g.alias) == 0 {
 			vacio := ui.NuevoVacio(t.T("aliases.emptyTitle", nil), t.T("aliases.emptyDescription", nil))
@@ -192,7 +192,7 @@ func (g *gestorAlias) pintar() {
 // filaAlias es `flex items-center justify-between gap-3 px-3 py-2.5`.
 func filaAlias(texto, fin fyne.CanvasObject) fyne.CanvasObject {
 	return container.New(ui.Margen{Izq: margenXFilaEtiqueta, Der: margenXFilaEtiqueta, Arr: margenYFilaEtiqueta, Abj: margenYFilaEtiqueta},
-		container.New(extremos{centro: true}, texto, fin))
+		container.New(ui.FilaAuto{Hueco: tema.Espacio(3), Partir: true, Elastico: 1, Derecha: 1}, texto, fin))
 }
 
 // anadir es `handleAdd`: el motivo de un rechazo del servicio va en la descripción.

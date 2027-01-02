@@ -29,8 +29,10 @@ import (
 func (f *Folio) ordenDeDocumento(c editor.Comando, valor string) bool {
 	a, b := f.orden()
 	switch c {
-	case editor.Versalitas, editor.TodoMayusculas:
-		marca := map[editor.Comando]rico.Marca{editor.Versalitas: rico.Versalitas, editor.TodoMayusculas: rico.TodoMayusculas}[c]
+	case editor.Versalitas, editor.TodoMayusculas, editor.TachadoDoble:
+		marca := map[editor.Comando]rico.Marca{
+			editor.Versalitas: rico.Versalitas, editor.TodoMayusculas: rico.TodoMayusculas, editor.TachadoDoble: rico.TachadoDoble,
+		}[c]
 		f.enPalabra(func() { f.marcar(marca) })
 	case editor.EspaciadoLetras:
 		px, err := strconv.ParseFloat(valor, 64)
@@ -38,18 +40,14 @@ func (f *Folio) ordenDeDocumento(c editor.Comando, valor string) bool {
 			return true
 		}
 		f.enPalabra(func() { f.porTramos(func(e *rico.Edicion, d, h int) { e.Espaciar(d, h, px) }) })
+	case editor.EfectoTexto:
+		f.ponerEfecto(valor)
+	case editor.EstiloSubrayado:
+		f.rayar(valor)
 	case editor.EstiloParrafo:
-		f.porBloques(a, b, func(_ rico.Bloque, e *rico.Edicion) bool { return e.CambiarTipo(valor) })
+		f.ponerEstilo(valor)
 	case editor.BordeParrafo:
-		f.probar(func() bool {
-			var es []*rico.Edicion
-			for i := a.b; i <= b.b; i++ {
-				if f.deTexto(i) {
-					es = append(es, f.bloques[i].Editar())
-				}
-			}
-			return rico.AlternarBorde(es, valor)
-		})
+		f.probar(func() bool { return f.alternarBorde(a.b, b.b, valor) })
 	case editor.SombreadoParrafo:
 		f.porBloques(a, b, func(_ rico.Bloque, e *rico.Edicion) bool { return e.Sombrear(colorCSS(valor)) })
 	case editor.EstiloLista:
@@ -67,6 +65,10 @@ func (f *Folio) ordenDeDocumento(c editor.Comando, valor string) bool {
 		}
 	case editor.TablaOrdenar, editor.TablaCabecera, editor.TablaATexto, editor.TextoATabla:
 		f.ordenDeTabla(c, valor, a, b)
+	case editor.TablaEstilo:
+		if celda := f.bloques[f.cur.b].Celda; celda != nil {
+			f.probar(func() bool { return celda.Tabla.PonerEstilo(valor) })
+		}
 	case editor.EditarEnlace:
 		href := editor.NormalizarEnlace(valor)
 		e := f.edicion(f.cur.b)
@@ -84,7 +86,21 @@ func (f *Folio) ordenDeDocumento(c editor.Comando, valor string) bool {
 	case editor.IndiceDeLeyendas:
 		f.ponerIndice(f.indiceDe(valor))
 	case editor.FormatoNumeroPagina:
-		f.probar(func() bool { return f.doc.PonerFormatoPagina(rico.LeerFormatoPagina(valor)) })
+		f.probar(func() bool { return f.doc.Numerar(f.seccionDelCursor(), valor) })
+	case editor.SinNumerosDeLinea:
+		f.alternarNumeros(a, b)
+	case editor.PonerPortada:
+		f.ponerPortada(valor)
+	case editor.LetraCapital:
+		f.ponerCapital(valor)
+	case editor.InsertarCuadroTexto:
+		f.insertarCuadro(a, b)
+	case editor.LadoDeCuadro, editor.AnchoDeCuadro, editor.FondoDeCuadro, editor.BordeDeCuadro:
+		f.probar(func() bool { return cambiarCuadro(f.doc.Bloques()[f.cur.b].Marco, c, valor) })
+	case editor.MoverCuadroTexto:
+		f.probar(func() bool { return f.doc.MoverCuadro(f.doc.Bloques()[f.cur.b].Marco, valor) })
+	case editor.QuitarCuadroTexto:
+		f.quitarCuadro()
 	case editor.EstiloCita:
 		if slices.Contains(rico.EstilosCita, valor) {
 			f.cambiarEstiloCita(valor)
@@ -92,6 +108,22 @@ func (f *Folio) ordenDeDocumento(c editor.Comando, valor string) bool {
 	default:
 		return false
 	}
+	return true
+}
+
+// alternarBorde pone o quita un borde en los párrafos de `desde` a `hasta`.
+func (f *Folio) alternarBorde(desde, hasta int, valor string) bool {
+	var es []*rico.Edicion
+	for i := desde; i <= hasta; i++ {
+		if f.deTexto(i) {
+			es = append(es, f.bloques[i].Editar())
+		}
+	}
+	marcar := f.vigilarFormato()
+	if !rico.AlternarBorde(es, valor) {
+		return false
+	}
+	marcar()
 	return true
 }
 
@@ -215,23 +247,103 @@ func (f *Folio) cambiarEstiloCita(estilo string) {
 // abrirDestino abre el destino de un enlace: un ancla del documento, dentro del folio; lo
 // demás, en el navegador o en el correo por la puerta de `api`, que vuelve a mirar el esquema.
 func (f *Folio) abrirDestino(href string) {
+	href = strings.TrimSpace(href)
 	if id, dentro := strings.CutPrefix(href, "#"); dentro {
 		if suelto, err := url.PathUnescape(id); err == nil {
 			id = suelto
 		}
-		if l, ok := f.doc.LugarDe(id); ok {
-			f.saltarA(l, 0)
+		if id == "" {
+			return
+		}
+		if l, p, ok := f.doc.PosicionDe(id); ok {
+			f.saltarA(l, p)
 		}
 		return
 	}
-	if u, err := url.Parse(href); err == nil && u.Scheme == "mailto" {
-		if para, err := url.PathUnescape(u.Opaque); err == nil {
-			q := u.Query()
-			_ = api.AbrirCorreo(fyne.CurrentApp(), para, q.Get("subject"), q.Get("body"))
-		}
+	if f.AbrirEnlace != nil {
+		_ = api.AbrirEnlace(abridorFuncion(func(u *url.URL) error { f.AbrirEnlace(u.String()); return nil }), href)
 		return
 	}
-	_ = api.AbrirFuera(fyne.CurrentApp(), href)
+	if a := fyne.CurrentApp(); a != nil {
+		_ = api.AbrirEnlace(a, href)
+	}
+}
+
+type abridorFuncion func(*url.URL) error
+
+func (fn abridorFuncion) OpenURL(u *url.URL) error { return fn(u) }
+
+// enlaceEn es el href del enlace bajo pos (px de página), o "" si no cae sobre ninguno.
+// Comprueba la caja real de cada pieza (no la runa más cercana), de modo que pulsar el
+// blanco a la derecha de una línea nunca dispara un enlace.
+func (f *Folio) enlaceEn(pos fyne.Position) string {
+	if f.caja != nil || len(f.cajas) == 0 {
+		return ""
+	}
+	z := f.escala()
+	if z <= 0 {
+		return ""
+	}
+	ox, oy := f.pag.origen()
+	mx, my := (pos.X-ox)/z, (pos.Y-oy)/z
+	if cuadro := f.cuadroEn(mx, my); cuadro != nil {
+		for _, c := range f.cajas {
+			if c.recuadro == cuadro {
+				if href := enlaceEnCaja(c, mx, my); href != "" {
+					return href
+				}
+			}
+		}
+		return ""
+	}
+	if len(f.hojas) > 0 {
+		pag := f.hojaEn(my)
+		for clase := range clasesDeRegion {
+			for _, c := range f.copiaDeBanda(pag, clase) {
+				if href := enlaceEnCaja(c, mx, my); href != "" {
+					return href
+				}
+			}
+		}
+	}
+	for _, c := range f.cajas {
+		if c.recuadro.flota() {
+			continue
+		}
+		if href := enlaceEnCaja(c, mx, my); href != "" {
+			return href
+		}
+	}
+	return ""
+}
+
+func enlaceEnCaja(c caja, mx, my float32) string {
+	if c.b.Oculta || len(c.lineas) == 0 {
+		return ""
+	}
+	for _, l := range c.lineas {
+		top := c.y + c.arribaTexto + l.y
+		lx := mx - c.izq - l.x0
+		for _, pz := range l.piezas {
+			if pz.est.Enlace == "" || lx < pz.x || lx >= pz.x+pz.ancho {
+				continue
+			}
+			var arriba, abajo float32
+			if pz.img != nil {
+				arriba = top + pz.arriba
+				abajo = arriba + pz.alto
+			} else {
+				base := top + l.base + desplazamientoVertical(pz.est)
+				alto := cuerpoDe(pz.est)
+				arriba = min(top, base-ascFuente*alto)
+				abajo = max(top+l.alto, base+(cajaFuente-ascFuente)*alto)
+			}
+			if my >= arriba && my < abajo {
+				return pz.est.Enlace
+			}
+		}
+	}
+	return ""
 }
 
 // saltarA lleva la vista y el cursor a un lugar del documento.
@@ -247,9 +359,10 @@ func (f *Folio) saltarA(l rico.Lugar, p int) {
 	f.enfocar()
 }
 
-// ---- la autocorrección al escribir ----
+// ---- el autoformato y la autocorrección al escribir ----
 
-// teclear es una tecla: escribe el carácter y, si toca, lo que la autocorrección pone en su
+// teclear es una tecla: si cierra una marca de Markdown, [Folio.autoformatear] se la queda; si
+// no, escribe el carácter y, si toca, lo que la autocorrección pone en su
 // lugar. Van en DOS pasos de deshacer: el primer Ctrl+Z devuelve lo tecleado. El texto de un
 // enlace es literal, y lo pegado no pasa por aquí. Las cajas de Diapos no corrigen.
 func (f *Folio) teclear(r rune) {
@@ -257,8 +370,11 @@ func (f *Folio) teclear(r rune) {
 	if f.anc.antes(q) {
 		q = f.anc
 	}
-	corrige := pref.Activa && f.ctx != nil && f.ctx.Tipo == editor.Documento && f.editable() && !f.rastreando()
-	if corrige {
+	corrige := f.ctx != nil && f.ctx.Tipo == editor.Documento && f.editable() && !f.rastreando()
+	if corrige && f.autoformatear(r) {
+		return
+	}
+	if corrige = corrige && pref.Activa; corrige {
 		_, _, _, enEnlace := f.edicion(q.b).Enlace(q.p)
 		corrige = !enEnlace
 	}
@@ -295,6 +411,15 @@ func (f *Folio) AlternarConcentracion() {
 	}
 }
 
+// AlternarMarcas enseña o esconde las marcas de lo que no se ve (marcas.go).
+func (f *Folio) AlternarMarcas() {
+	f.ctx.Marcas = !f.ctx.Marcas
+	f.pag.Refresh()
+	if f.ctx.Refrescar != nil {
+		f.ctx.Refrescar()
+	}
+}
+
 func (f *Folio) concentrado() bool {
 	return f.ctx != nil && f.ctx.Concentracion && f.caja == nil && f.conCursor && f.cur.b < len(f.cajas)
 }
@@ -323,21 +448,36 @@ func (f *Folio) atenuar(objs []fyne.CanvasObject, ox, oy, z, yMin, yMax float32)
 	}
 	velo.A = 166 // .65
 	arriba, abajo := f.bandaDelCursor()
+	tapar := func(x, ancho, desde, hasta float32) {
+		if desde = max(desde, yMin); min(hasta, yMax) <= desde {
+			return
+		}
+		r := canvas.NewRectangle(velo)
+		r.Move(fyne.NewPos(ox+x*z, oy+desde*z))
+		r.Resize(fyne.NewSize(ancho*z, (min(hasta, yMax)-desde)*z))
+		objs = append(objs, r)
+	}
+	if len(f.hojas) > 0 {
+		m0 := f.papeles[0].m[0]
+		desde, hasta := f.visibles(yMin+m0, yMax+m0)
+		for i := desde; i < hasta; i++ {
+			h := &f.hojas[i]
+			p := &f.papeles[h.Hoja]
+			y := float32(h.Y) - m0
+			fin := y + float32(h.Alto)
+			tapar(p.dx-p.m[3], p.ancho, y, min(arriba, fin))
+			tapar(p.dx-p.m[3], p.ancho, max(abajo, y), fin)
+		}
+		return objs
+	}
 	// Los rótulos de las listas cuelgan a la izquierda del texto: el velo llega al borde.
 	margen := f.pagina.margenes()
 	izq, ancho := margen[3], f.anchoTexto()+margen[3]+margen[1]
 	if f.enReflujo() {
 		izq, ancho = MargenReflujo, f.anchoReflujo
 	}
-	for _, tramo := range [][2]float32{{max(yMin, -izq), min(arriba, yMax)}, {max(abajo, yMin), min(f.alto, yMax)}} {
-		if tramo[1] <= tramo[0] {
-			continue
-		}
-		r := canvas.NewRectangle(velo)
-		r.Move(fyne.NewPos(ox-izq*z, oy+tramo[0]*z))
-		r.Resize(fyne.NewSize(ancho*z, (tramo[1]-tramo[0])*z))
-		objs = append(objs, r)
-	}
+	tapar(-izq, ancho, -izq, arriba)
+	tapar(-izq, ancho, abajo, f.alto)
 	return objs
 }
 

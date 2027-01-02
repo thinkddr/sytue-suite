@@ -56,11 +56,9 @@ type Emergente struct {
 	desplazable bool
 	// aSangre es el panel de borde a borde de MostrarEmergenteASangre: sin esquinas.
 	aSangre bool
-	// disparador es de quien cuelga un popover; sitio y mide, dónde estaba la última vez que se
-	// le vio.
+	// disparador es de quien cuelga un popover.
 	disparador  fyne.CanvasObject
-	sitio       fyne.Position
-	mide        fyne.Size
+	sitio       SitioAncla
 	recortado   bool
 	desplaza    *container.Scroll
 	fluido      *fyne.Container
@@ -113,9 +111,37 @@ func ColocarPopover(disparador fyne.Position, tamDisparador, panel, ventana fyne
 	return fyne.NewPos(tope(x, panel.Width, ventana.Width), tope(y, panel.Height, ventana.Height))
 }
 
+// SitioAncla recuerda dónde estaba el control del que cuelga un panel abierto. La pantalla de
+// debajo se rehace con el panel puesto —llega un correo, pasa el minuto— y el control de antes
+// deja de estar en la ventana: la siguiente vez que se coloca, el menú saltaba a la esquina.
+type SitioAncla struct {
+	pos  fyne.Position
+	mide fyne.Size
+}
+
+// De es dónde está `o` en la ventana y lo que mide; si ya no está, dónde estuvo.
+func (a *SitioAncla) De(o fyne.CanvasObject) (fyne.Position, fyne.Size) {
+	// El origen es también lo que se contesta de uno que no está.
+	if abs := fyne.CurrentApp().Driver().AbsolutePositionForObject(o); !abs.IsZero() || a.mide.IsZero() {
+		a.pos, a.mide = abs, o.Size()
+	}
+	return a.pos, a.mide
+}
+
+// AnchoEnPopover es el ancho para un contenido que quiere `quiere` y se abre en un popover
+// desde `disparador`: menos si la pantalla no lo da. El panel se encoge solo, pero un campo
+// con el ancho puesto a mano se quedaba cortado por la derecha.
+func AnchoEnPopover(disparador fyne.CanvasObject, quiere float32) float32 {
+	c := lienzoDe(disparador)
+	if c == nil {
+		return quiere
+	}
+	return max(min(quiere, AreaUtil(c).Width-2*(MargenVentana+tema.Borde+RellenoPopover)), 0)
+}
+
 // MostrarPopover despliega `contenido` como Popover.tsx. Ver el tipo.
 func MostrarPopover(disparador, contenido fyne.CanvasObject) *Emergente {
-	e := &Emergente{contenido: contenido, relleno: RellenoPopover, desplazable: true, disparador: disparador, mide: disparador.Size()}
+	e := &Emergente{contenido: contenido, relleno: RellenoPopover, desplazable: true, disparador: disparador}
 	e.ExtendBaseWidget(e)
 	c := lienzoDe(disparador)
 	if c == nil {
@@ -124,16 +150,13 @@ func MostrarPopover(disparador, contenido fyne.CanvasObject) *Emergente {
 	// El clic de fuera cierra SIN devolver el foco al disparador: se lo robaría a
 	// donde la persona acaba de pulsar (`restoreRef = false` de la web).
 	e.capa = nuevaCapa(nuevoVeloCruzado(func() { e.cerrar(false) }), e, func(ventana fyne.Size) (fyne.Position, fyne.Size) {
-		disponible := fyne.NewSize(ventana.Width, max(ventana.Height-tapadoEnCapa(c, e.capa, ventana), 0))
+		disponible := fyne.NewSize(ventana.Width, max(ventana.Height-tapadoEnCapa(c), 0))
 		tam := MedidaEmergente(contenido, e.relleno)
 		tam.Width = max(min(tam.Width, disponible.Width-2*MargenVentana), 0)
 		interior := max(tam.Width-2*(tema.Borde+e.relleno), 0)
 		tam.Height = min(AltoA(contenido, interior)+2*(tema.Borde+e.relleno), max(disponible.Height-2*MargenVentana, 0))
-		// El origen es también lo que se contesta de uno que no está en la ventana.
-		if abs := fyne.CurrentApp().Driver().AbsolutePositionForObject(e.disparador); !abs.IsZero() {
-			e.sitio, e.mide = abs, e.disparador.Size()
-		}
-		return ColocarPopover(e.sitio, e.mide, tam, disponible), tam
+		abs, mide := e.sitio.De(e.disparador)
+		return ColocarPopover(abs, mide, tam, disponible), tam
 	})
 	e.capa.sombra = NuevaSombra(tema.SombraMD, tema.RadioLG)
 	e.capa.alDescartar = e.Cerrar
@@ -200,7 +223,7 @@ func mostrarEmergenteEn(c fyne.Canvas, e *Emergente, coloca func(ventana, tam fy
 	return e
 }
 
-// radio es el `rounded-card` de la carcasa (12 en Marco, 8 en Carril), salvo a sangre.
+// radio es el `rounded-card` de la carcasa (8), salvo a sangre.
 func (e *Emergente) radio() float32 {
 	if e.aSangre {
 		return 0
@@ -254,7 +277,8 @@ func ColocarEmergente(disparador fyne.Position, tamDisparador, panel, ventana fy
 }
 
 // MostrarEmergente despliega `contenido` bajo `disparador`, que tiene que estar ya
-// montado. `relleno` es el `p-*` del panel.
+// montado. `relleno` es el `p-*` del panel. Uno más alto que la ventana se queda en ella y se
+// desplaza (`max-h overflow-y-auto`).
 func MostrarEmergente(disparador, contenido fyne.CanvasObject, relleno float32) *Emergente {
 	e := &Emergente{contenido: contenido, relleno: relleno}
 	e.ExtendBaseWidget(e)
@@ -264,8 +288,11 @@ func MostrarEmergente(disparador, contenido fyne.CanvasObject, relleno float32) 
 	}
 	e.capa = nuevaCapa(nuevoVeloCruzado(e.Cerrar), e, func(ventana fyne.Size) (fyne.Position, fyne.Size) {
 		tam := MedidaEmergente(contenido, relleno)
-		abs := fyne.CurrentApp().Driver().AbsolutePositionForObject(disparador)
-		return ColocarEmergente(abs, disparador.Size(), tam, ventana), tam
+		if alto := max(ventana.Height-2*MargenVentana, 0); tam.Height > alto {
+			tam.Height, e.desplazable = alto, true
+		}
+		abs, mide := e.sitio.De(disparador)
+		return ColocarEmergente(abs, mide, tam, ventana), tam
 	})
 	e.capa.sombra = NuevaSombra(tema.SombraMD, tema.RadioLG)
 	e.capa.alDescartar = e.Cerrar
@@ -281,6 +308,17 @@ func (e *Emergente) Recolocar() {
 	}
 }
 
+// Reajustar vuelve a pintar `o`, que ha cambiado de tamaño, y a medir y a colocar los paneles
+// abiertos en su ventana: es para el contenido que no sabe en cuál lo han puesto.
+func Reajustar(o fyne.CanvasObject) {
+	o.Refresh()
+	if c := lienzoDe(o); c != nil {
+		for _, capa := range c.Overlays().List() {
+			capa.Refresh()
+		}
+	}
+}
+
 // Abierto dice si el panel está puesto.
 func (e *Emergente) Abierto() bool { return e.capa != nil }
 
@@ -293,7 +331,7 @@ func (e *Emergente) cerrar(devolverFoco bool) {
 	}
 	previo := e.previo
 	if !devolverFoco {
-		previo = nil
+		previo, e.capa.vuelta = nil, nil
 	}
 	ocultar(lienzoDe(e.capa), e.capa, previo)
 	e.capa, e.previo = nil, nil
@@ -464,9 +502,10 @@ func (f *Flotante) MostrarEnHoja(coloca func(fyne.Size) (fyne.Position, fyne.Siz
 	f.capa.entrar(f.c, DuracionHoja, f.panel.Size().Height, 1, 1)
 }
 
-// ShowAtPosition lo enseña con su esquina en `p`, en coordenadas de la ventana.
-func (f *Flotante) ShowAtPosition(p fyne.Position) {
-	f.pos = p
+// MostrarEntera despliega el panel a toda la ventana, sin velo ni sombra, dentro de la
+// pila de capas de `ui`: Escape (aunque pierda el foco) y el «atrás» la cierran, y al
+// recogerla devuelve el foco a donde estaba.
+func (f *Flotante) MostrarEntera() {
 	if f.capa != nil || f.c == nil {
 		return
 	}
@@ -476,10 +515,45 @@ func (f *Flotante) ShowAtPosition(p fyne.Position) {
 			f.alCerrar()
 		}
 	}
-	f.capa = nuevaCapa(nuevoVeloCruzado(cerrar), f.panel, func(fyne.Size) (fyne.Position, fyne.Size) {
+	f.capa = nuevaCapa(NuevoVelo(false, nil), f.panel, func(ventana fyne.Size) (fyne.Position, fyne.Size) {
+		return fyne.Position{}, ventana
+	})
+	f.capa.alDescartar = cerrar
+	f.previo = mostrar(f.c, f.capa)
+}
+
+// ShowAtPosition lo enseña con su esquina en `p`, en coordenadas de la ventana.
+func (f *Flotante) ShowAtPosition(p fyne.Position) {
+	f.pos = p
+	f.mostrarAnclado(false, func(fyne.Size) (fyne.Position, fyne.Size) { return f.pos, f.tam })
+}
+
+// mostrarAnclado vuelve a consultar el ancla al cambiar de tamaño la capa.
+func (f *Flotante) mostrarAnclado(admiteHoja bool, coloca func(fyne.Size) (fyne.Position, fyne.Size)) {
+	if f.capa != nil || f.c == nil {
+		return
+	}
+	cerrar := func() {
+		f.Hide()
+		if f.alCerrar != nil {
+			f.alCerrar()
+		}
+	}
+	velo := nuevoVeloCruzado(cerrar)
+	f.capa = nuevaCapa(velo, f.panel, func(t fyne.Size) (fyne.Position, fyne.Size) {
+		if hoja := admiteHoja && enHoja(t); hoja != velo.Opaco {
+			velo.Opaco, velo.cruzado = hoja, !hoja
+			velo.Refresh()
+		}
+		f.pos, f.tam = coloca(t)
 		return f.pos, f.tam
 	})
-	f.capa.sombra = NuevaSombra(tema.SombraMD, tema.RadioLG)
+	sombra := NuevaSombra(tema.SombraMD, tema.RadioLG)
+	if admiteHoja {
+		f.capa.conHoja(cmp.Or(f.Fondo, "menu-surface"), sombra)
+	} else {
+		f.capa.sombra = sombra
+	}
 	f.capa.alDescartar = cerrar
 	f.previo = mostrar(f.c, f.capa)
 }

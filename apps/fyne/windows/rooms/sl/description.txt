@@ -1,0 +1,18 @@
+Šifrirani kanali, sporočila in videoklici ekipe na enem mestu.
+
+• Kanali s šifriranjem od konca do konca, neposredna sporočila in klepeti med organizacijami.
+• Videoklici in glasovna sporočila, vgrajeni v vsak kanal.
+• Omembe, opomniki, shranjeni odgovori in poenotena obvestila nabora.
+• Javni in zasebni kanali v kategorijah, neposredna sporočila, skupine in pogovori med organizacijami prek globalnega @uporabniškega imena.
+• Sporočila s šifriranjem od konca do konca v napravah prek Matrix, samodejno odklenjena s Sytue ID, s samodejno obnovitvijo ključev in branjem brez povezave ob ponovnem povezovanju.
+• Niti, odzivi, citati, omembe, pripeta in shranjena sporočila, shranjeni odgovori, osnutki, opomniki, večkratna izbira in razveljavitev brisanja.
+• Oblikovanje z vrstico »Aa« in bližnjicami: krepko, ležeče, koda, citati, seznami, povezave na #kanale in spletni naslovi.
+• Priloge, slike s povečavo, GIF-i in lastni čustvenčki; delite datoteke iz Drive ali shranite šifrirane priloge neposredno v Drive.
+• Načrtovani sestanki, povezave za povabilo in zunanje povezave (vključno s povezavami Google Meet).
+• Roboti, spletni kavlji in integracije z drugimi orodji.
+• Kartice oseb (stanje, e-pošta, krajevni čas, sporočilo, klic), prisotnost, stanje po meri, obvestila po kanalih, skriti predogledi in nastavitve zvoka po napravah.
+• Filter kanalov z neprebranimi sporočili, namenski pogled Omemb in skok na poljuben datum.
+• Realni čas prek WebSocket, s hitro ponovno povezavo in brez izgubljenih sporočil.
+• Popolne izvorne aplikacije za računalnik in mobilne naprave s sistemskimi obvestili.
+
+Šifrirano med prenosom (TLS 1.3). Infrastruktura Sytue je v EU. Lokacija zunanjih storitev je odvisna od njihovega ponudnika.

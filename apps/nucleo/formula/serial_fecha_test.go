@@ -8,6 +8,7 @@ import "testing"
 // TestSerialDeFechaEsElDeLaWeb: los mismos números que `serialDeHoy` de la web
 // (`sheets/atajosHoja.test.tsx`), día fantasma incluido.
 func TestSerialDeFechaEsElDeLaWeb(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ a, m, d, quiero int }{
 		{2026, 11, 13, 46339},
 		{1900, 3, 1, 61},

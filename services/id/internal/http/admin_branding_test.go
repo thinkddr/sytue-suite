@@ -14,26 +14,19 @@ import (
 	"git.sytue.eu/sytue/one/services/id/internal/domain"
 )
 
-// La lista de colores y la de formas viven cada una en dos sitios que nadie compila
-// juntos: el dominio, que valida lo que guarda el administrador, y la hoja de tokens,
-// que es quien pinta. Un valor aceptado aquí y sin bloque allí se guardaría bien y no
-// cambiaría nada en pantalla; uno pintable y no aceptado no se podría elegir.
-func TestLaAparienciaDeOrganizacionExisteEnLaHoja(t *testing.T) {
-	for _, eje := range []struct {
-		atributo, hoja, deLaCasa string
-		dominio                  []string
-	}{
-		{"data-color", coloresCSS, "petroleo", domain.OrgColors},
-		{"data-forma", appearanceCSS, domain.OrgFormaDefault, domain.OrgFormas},
-	} {
-		bloques := regexp.MustCompile(`(?m)^\[`+eje.atributo+`='([a-z]+)'\] \{`).FindAllStringSubmatch(eje.hoja, -1)
-		enLaHoja := []string{eje.deLaCasa} // el de la casa es la hoja sin atributo
-		for _, m := range bloques {
-			enLaHoja = append(enLaHoja, m[1])
-		}
-		if !slices.Equal(enLaHoja, eje.dominio) {
-			t.Errorf("%s: la hoja pinta %v y el dominio acepta %v", eje.atributo, enLaHoja, eje.dominio)
-		}
+// La lista de colores vive en dos sitios que nadie compila juntos: el dominio, que valida
+// lo que guarda el administrador, y la hoja de tokens, que es quien pinta. Un valor
+// aceptado aquí y sin bloque allí se guardaría bien y no cambiaría nada en pantalla; uno
+// pintable y no aceptado no se podría elegir.
+func TestElColorDeOrganizacionExisteEnLaHoja(t *testing.T) {
+	bloques := regexp.MustCompile(`(?m)^\[data-color='([a-z]+)'\] \{`).FindAllStringSubmatch(coloresCSS, -1)
+	enLaHoja := make([]string, 0, len(bloques)+1)
+	enLaHoja = append(enLaHoja, "petroleo") // el de la casa es la hoja sin atributo
+	for _, m := range bloques {
+		enLaHoja = append(enLaHoja, m[1])
+	}
+	if !slices.Equal(enLaHoja, domain.OrgColors) {
+		t.Errorf("la hoja pinta %v y el dominio acepta %v", enLaHoja, domain.OrgColors)
 	}
 }
 

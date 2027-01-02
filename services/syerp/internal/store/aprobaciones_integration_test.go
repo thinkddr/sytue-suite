@@ -21,6 +21,7 @@ import (
 // a partir de cierto importe hace falta una SEGUNDA persona, y que esa segunda
 // persona no puede ser la primera.
 func TestAprobacionPorUmbralYCuatroOjos(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

@@ -38,6 +38,7 @@ func aplicarT(t *testing.T, libro string, cambios ...Cambio) string {
 // TestLaMarcaDeFormaAlJuntarParches: los casos comunes con los editores
 // (`calcus-funciones.json`), con un parche que no toca nada de eso.
 func TestLaMarcaDeFormaAlJuntarParches(t *testing.T) {
+	t.Parallel()
 	crudo, err := os.ReadFile("../../../frontend/packages/office/test/vectores/calcus-funciones.json")
 	if err != nil {
 		t.Fatal(err)
@@ -67,7 +68,7 @@ func TestLaMarcaDeFormaAlJuntarParches(t *testing.T) {
 			t.Errorf("%s: forma %v, quiere %v", x.Nota, g, quiero)
 		}
 		// La que ya hay no se quita ni se baja: la puede haber puesto una versión posterior.
-		if g := formasDe(t, aplicarT(t, con(x.Hoja, `"forma":3,`), celda))[0]; g != 3.0 {
+		if g := formasDe(t, aplicarT(t, con(x.Hoja, `"forma":3,`), celda))[0]; g != max(3, x.Sale) {
 			t.Errorf("%s: la forma 3 pasa a %v", x.Nota, g)
 		}
 	}
@@ -76,6 +77,7 @@ func TestLaMarcaDeFormaAlJuntarParches(t *testing.T) {
 // TestDosPersonasNoDejanUnCampoSinSuMarca: una quita el último campo nuevo, y con él la
 // marca; la otra añade uno y no la manda, porque en su libro ya estaba.
 func TestDosPersonasNoDejanUnCampoSinSuMarca(t *testing.T) {
+	t.Parallel()
 	const base = `{"active":0,"sheets":[{"id":"h1","name":"H","cells":{},"styles":{"A1":{"rot":45}},"forma":2}]}`
 	quita := []Cambio{
 		{Path: ruta(t, "sheets", id("h1"), "styles"), Del: true},
@@ -103,6 +105,7 @@ func TestDosPersonasNoDejanUnCampoSinSuMarca(t *testing.T) {
 }
 
 func TestUnFicheroImportadoLlevaSuMarca(t *testing.T) {
+	t.Parallel()
 	for _, f := range []BlobFormat{FormatOOXML, FormatODF} {
 		data, ext := exportarHoja(t, libroConFunciones, f)
 		res, err := Import("x."+ext, data)
@@ -122,6 +125,7 @@ func TestUnFicheroImportadoLlevaSuMarca(t *testing.T) {
 // TestLaMarcaNoCuentaComoCambioDeLoProtegido: quien puede dar formato en una hoja protegida
 // pone y quita la marca, y con el libro protegido también.
 func TestLaMarcaNoCuentaComoCambioDeLoProtegido(t *testing.T) {
+	t.Parallel()
 	hoja := func(protect, estilos mj, forma any) mj {
 		h := hojaT("H", mj{"A1": "10"}, mj{"styles": estilos, "protect": protect})
 		if forma != nil {

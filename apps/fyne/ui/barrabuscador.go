@@ -98,6 +98,7 @@ type buscadorBarra struct {
 	// estrecho es la ventana por debajo de `md:` o un teléfono: sin pista del atajo.
 	estrecho bool
 	espera   *time.Timer
+	cancelar context.CancelFunc
 	atajoUna sync.Once
 	// alAtajoSi es la app que se queda ⌘K cuando quiere (`BarraSuite.CederAtajoSi`): si
 	// devuelve false, ⌘K abre la paleta como siempre.
@@ -200,12 +201,13 @@ func (b *buscadorBarra) colocarPanel() {
 	}
 	tope := AltoMaximoPanelBarra
 	if c := lienzoDe(b.campo); c != nil {
-		if ventana.Width > 0 && ventana.Width < Estrecho {
+		_, util := c.InteractiveArea()
+		if enHoja(ventana) {
 			// `max-md:max-h-[calc(100dvh-8rem)]` de GlobalSearch.tsx.
-			tope = max(120, c.Size().Height-8*tema.Rem)
-		} else if c.Size().Height > yPanel+tema.Espacio(4) {
-			tope = min(tope, c.Size().Height-yPanel-tema.Espacio(2))
+			tope = max(120, util.Height-8*tema.Rem)
 		}
+		// El teclado puede dejar menos que el mínimo habitual, incluso en apaisado.
+		tope = min(tope, max(util.Height-yPanel-tema.Espacio(2), 0))
 	}
 	if alto > tope {
 		alto = tope
@@ -252,6 +254,15 @@ func (b *buscadorBarra) verAtajo() {
 func (b *buscadorBarra) parar() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	b.cancelarBusqueda()
+}
+
+// Con mu tomado. También invalida una consulta anterior con el mismo texto.
+func (b *buscadorBarra) cancelarBusqueda() {
+	if b.cancelar != nil {
+		b.cancelar()
+		b.cancelar = nil
+	}
 	if b.espera != nil {
 		b.espera.Stop()
 		b.espera = nil
@@ -323,28 +334,36 @@ func (b *buscadorBarra) alEnfocar(enfocado bool) {
 func (b *buscadorBarra) alEscribir(texto string) {
 	b.verAtajo()
 	b.mu.Lock()
-	if b.espera != nil {
-		b.espera.Stop()
-	}
 	b.termino = texto
-	corto := len([]rune(strings.TrimSpace(texto))) < MinimoBuscador
-	if corto {
-		b.estado, b.hits, b.fallidos, b.activa = enReposo, nil, nil, -1
-		b.mu.Unlock()
-		b.pintar()
+	b.preparar(EsperaBuscador)
+	b.mu.Unlock()
+	b.pintar()
+}
+
+// preparar se llama con mu tomado, también al reintentar.
+func (b *buscadorBarra) preparar(espera time.Duration) {
+	b.cancelarBusqueda()
+	b.estado, b.hits, b.fallidos, b.activa = enReposo, nil, nil, -1
+	q := strings.TrimSpace(b.termino)
+	if len([]rune(q)) < MinimoBuscador {
 		return
 	}
 	b.estado = cargando
-	q := strings.TrimSpace(texto)
-	b.espera = time.AfterFunc(EsperaBuscador, func() { b.buscar(q) })
-	b.mu.Unlock()
-	b.pintar()
+	ctx, cancelar := context.WithCancel(context.Background())
+	b.cancelar = cancelar
+	b.espera = time.AfterFunc(espera, func() {
+		defer cancelar()
+		b.buscar(ctx, q)
+	})
 }
 
 // buscar pregunta al Hub. Sin Hub no hay búsqueda posible y se dice: el panel enseña
 // el fallo con su reintento, que es lo mismo que enseña la web cuando el Hub no
 // contesta.
-func (b *buscadorBarra) buscar(q string) {
+func (b *buscadorBarra) buscar(consulta context.Context, q string) {
+	if consulta.Err() != nil {
+		return
+	}
 	var cuenta estadoSesion
 	if b.s != nil {
 		cuenta = b.s.Estado()
@@ -354,7 +373,7 @@ func (b *buscadorBarra) buscar(q string) {
 	}
 	if b.hub == nil {
 		b.mu.Lock()
-		if strings.TrimSpace(b.termino) != q {
+		if consulta.Err() != nil || strings.TrimSpace(b.termino) != q {
 			b.mu.Unlock()
 			return
 		}
@@ -363,7 +382,7 @@ func (b *buscadorBarra) buscar(q string) {
 		b.pintar()
 		return
 	}
-	ctx, cancelar := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancelar := context.WithTimeout(consulta, 20*time.Second)
 	defer cancelar()
 	res, err := b.hub.Search(ctx, q, MaxResultadosBarra)
 	if b.s != nil {
@@ -374,7 +393,7 @@ func (b *buscadorBarra) buscar(q string) {
 	}
 
 	b.mu.Lock()
-	if strings.TrimSpace(b.termino) != q { // ha seguido escribiendo: esta respuesta ya no vale
+	if consulta.Err() != nil || strings.TrimSpace(b.termino) != q { // ha seguido escribiendo: esta respuesta ya no vale
 		b.mu.Unlock()
 		return
 	}
@@ -393,8 +412,7 @@ func (b *buscadorBarra) buscar(q string) {
 // campo no la ve y el cursor no se mueve.
 func (b *buscadorBarra) alTeclear(k *fyne.KeyEvent) bool {
 	b.mu.Lock()
-	n := len(b.hits)
-	abierto := b.panel.Visible()
+	abierto := b.panel.Visible() && b.estado != enReposo
 	b.mu.Unlock()
 
 	switch k.Name {
@@ -408,7 +426,7 @@ func (b *buscadorBarra) alTeclear(k *fyne.KeyEvent) bool {
 		b.mu.Lock()
 		i := b.activa
 		var hit api.HubHit
-		if i >= 0 && i < len(b.hits) {
+		if abierto && b.estado == listo && i >= 0 && i < len(b.hits) {
 			hit = b.hits[i]
 		}
 		b.mu.Unlock()
@@ -418,17 +436,20 @@ func (b *buscadorBarra) alTeclear(k *fyne.KeyEvent) bool {
 		b.abrir(hit)
 		return true
 	case fyne.KeyDown, fyne.KeyUp:
-		if n == 0 {
+		b.mu.Lock()
+		n := len(b.hits)
+		if !abierto || b.estado != listo || n == 0 {
+			b.mu.Unlock()
 			return false
 		}
 		paso := 1
 		if k.Name == fyne.KeyUp {
 			paso = -1
 		}
-		b.mu.Lock()
 		b.activa = (b.activa + paso + n) % n
+		activa := b.activa
 		b.mu.Unlock()
-		b.pintar()
+		b.panel.marcar(activa)
 		return true
 	default: // las demás son del editor: escribir, borrar, mover el cursor
 		return false
@@ -452,7 +473,8 @@ func (b *buscadorBarra) abrir(h api.HubHit) {
 
 func (b *buscadorBarra) cerrar() {
 	b.mu.Lock()
-	b.estado, b.activa = enReposo, -1
+	b.cancelarBusqueda()
+	b.estado, b.hits, b.fallidos, b.activa = enReposo, nil, nil, -1
 	b.mu.Unlock()
 	b.pintar()
 }
@@ -631,11 +653,7 @@ func nuevaFilaResultado(titulo, fragmento string, alPulsar func()) *filaResultad
 	f := &filaResultado{titulo: titulo, fragmento: fragmento}
 	// El nombre es lo que se ve, título Y detalle, como el texto del `<a>` de la web: con
 	// el título solo, dos «Informe» de Drive (un PDF y una hoja) se oían iguales.
-	nombre := titulo
-	if fragmento != "" {
-		nombre += ", " + fragmento
-	}
-	f.Nombre, f.AlPulsar = nombre, alPulsar
+	f.Nombre, f.AlPulsar = nombreConDetalle(titulo, fragmento), alPulsar
 	f.ExtendBaseWidget(f)
 	return f
 }
@@ -669,13 +687,9 @@ func (f *filaResultado) fondo(v tema.Variante) color.NRGBA {
 
 func (f *filaResultado) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	radio := tema.RadioMD
-	if tema.EsMarco() {
-		radio = tema.Forma("radius-row")
-	}
 	r := &filaResultadoRenderer{
 		f:         f,
-		caja:      NuevaCaja(f.fondo(v), color.NRGBA{}, radio),
+		caja:      NuevaCaja(f.fondo(v), color.NRGBA{}, tema.RadioMD),
 		titulo:    Texto(f.titulo, tema.TextoBase, Medio, tema.Color("text", v)),
 		fragmento: Texto(f.fragmento, tema.TextoSM, Normal, tema.Color("text-muted", v)),
 	}
@@ -722,14 +736,22 @@ func (r *filaResultadoRenderer) Refresh() {
 func (b *buscadorBarra) vacio(titulo, descripcion string, conReintento bool) fyne.CanvasObject {
 	v := NuevoVacio(titulo, descripcion)
 	if conReintento {
-		v.Accion = NuevoBoton(b.t.T("action.retry", nil), func() {
-			b.mu.Lock()
-			q := strings.TrimSpace(b.termino)
-			b.mu.Unlock()
-			go b.buscar(q)
-		}).Con(Secundario, TallaSM)
+		v.Accion = NuevoBoton(b.t.T("action.retry", nil), b.reintentar).Con(Secundario, TallaSM)
 	}
 	return v
+}
+
+// reintentar arranca otra consulta por acción del usuario. La que mostró
+// el error ya ha terminado y su contexto se ha cancelado.
+func (b *buscadorBarra) reintentar() {
+	b.mu.Lock()
+	if b.estado != fallo {
+		b.mu.Unlock()
+		return
+	}
+	b.preparar(0)
+	b.mu.Unlock()
+	b.pintar()
 }
 
 // nombreDeOrigen es la marca del producto que manda ese resultado, con el nombre
@@ -796,6 +818,27 @@ func nuevoPanelBarra() *panelBarra {
 	return p
 }
 
+// marcar conserva las filas y el desplazamiento al navegar. Las cabeceras
+// y los avisos no forman parte del índice de resultados.
+func (p *panelBarra) marcar(activa int) {
+	i := 0
+	for _, h := range p.hijos {
+		f, ok := h.(*filaResultado)
+		if !ok {
+			continue
+		}
+		marcada := i == activa
+		if f.marcada != marcada {
+			f.marcada = marcada
+			f.Refresh()
+		}
+		if marcada && p.r != nil && p.r.conScroll {
+			revelarFila(p.r.desplaza, f)
+		}
+		i++
+	}
+}
+
 // Poner cambia el contenido del panel.
 func (p *panelBarra) Poner(hijos []fyne.CanvasObject) {
 	p.hijos = hijos
@@ -830,11 +873,12 @@ func (p *panelBarra) CreateRenderer() fyne.WidgetRenderer {
 }
 
 type panelBarraRenderer struct {
-	p        *panelBarra
-	sombra   *Sombra
-	caja     *Caja
-	desplaza *container.Scroll
-	objetos  []fyne.CanvasObject
+	p         *panelBarra
+	sombra    *Sombra
+	caja      *Caja
+	desplaza  *container.Scroll
+	conScroll bool
+	objetos   []fyne.CanvasObject
 }
 
 // IsClip recorta lo que se salga: el panel es una caja con esquinas y lo de dentro no
@@ -885,7 +929,8 @@ func (r *panelBarraRenderer) Layout(t fyne.Size) {
 		MoverCaja(r.caja, fyne.NewPos(0, 0), t)
 	}
 	dentro := MargenPanel + tema.Borde
-	if r.sincronizarObjetos(t) {
+	r.conScroll = r.sincronizarObjetos(t)
+	if r.conScroll {
 		r.desplaza.Move(fyne.NewPos(dentro, dentro))
 		r.desplaza.Resize(fyne.NewSize(max(t.Width-2*dentro, 0), max(t.Height-2*dentro, 0)))
 		return

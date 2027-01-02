@@ -37,6 +37,9 @@ static void sytueCompartir(uintptr_t ventana, _GoString_ json, double x, double 
 			[selector release];
 			selector = [[NSSharingServicePicker alloc] initWithItems:cosas];
 			NSView *v = [(NSWindow *)ventana contentView];
+			if (v == nil) {
+				return;
+			}
 			NSSize t = v.bounds.size;
 			[selector showRelativeToRect:NSMakeRect(x * t.width, y * t.height, ancho * t.width, alto * t.height)
 			                      ofView:v

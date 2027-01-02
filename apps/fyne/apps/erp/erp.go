@@ -16,7 +16,7 @@
 // pantallas medidas traen respuestas 403 del servicio. Eso NO invalida las medidas de
 // cromo —menú, cabecera, filtros, estado vacío, que es lo que se pinta igual—, pero
 // quiere decir que **no hay ni una fila de tabla real medida**: el alto de fila sale de
-// `ui.AltoFilaTabla()`, que es de hoja y ya tiene su propio guardián.
+// `ui.AltoFilaTabla`, que es de hoja y ya tiene su propio guardián.
 //
 // # NO HAY UNA PANTALLA POR MÓDULO
 //
@@ -176,7 +176,7 @@ func Celda(c Campo, valor any, l i18n.Locale, etiquetas map[string]string) strin
 		}
 	case api.ERPFechaHora:
 		if t, err := time.Parse(time.RFC3339, texto(valor)); err == nil {
-			return i18n.FormatDateTime(l, t)
+			return i18n.FormatDateTime(l, t.Local()) // en la hora de quien mira, como el campo que lo edita
 		}
 	case api.ERPBooleano:
 		if si, ok := valor.(bool); ok && si {

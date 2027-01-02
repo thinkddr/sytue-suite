@@ -110,6 +110,9 @@ type selectorDrive struct {
 	estado      Estado
 	sinSesion   bool
 	cargandoMas bool
+	// lista es la de la carpeta a la vista: la misma mientras no se cambie de carpeta, o
+	// «Cargar más» volvía arriba.
+	lista *container.Scroll
 	// motivo es, en el Drive de la bóveda, la clave del texto que dice por qué no
 	// abrió; vacía, el «comprueba tu conexión» de siempre.
 	motivo string
@@ -175,7 +178,7 @@ func (g *selectorDrive) abrir(hasta []api.Folder) {
 	if g.bajando {
 		return
 	}
-	g.ruta, g.carpetas, g.ficheros, g.cursor = hasta, nil, nil, ""
+	g.ruta, g.carpetas, g.ficheros, g.cursor, g.lista = hasta, nil, nil, "", nil
 	g.estado, g.sinSesion, g.motivo = Cargando, false, ""
 	g.pintar()
 	pedir(g.b, func(ctx context.Context) (paginaDrive, error) {
@@ -253,6 +256,10 @@ func (g *selectorDrive) bajar(f api.File) {
 	if d == nil || g.bajando {
 		return
 	}
+	if f.SizeBytes > topeAdjunto {
+		g.b.avisar(ui.AvisoPeligro, "compose.imageTooLarge", i18n.Vars{"max": topeAdjuntoMB()})
+		return
+	}
 	g.bajando, g.estado = true, Cargando
 	g.pintar()
 	pedir(g.b, func(ctx context.Context) (eml.Adjunto, error) {
@@ -265,6 +272,10 @@ func (g *selectorDrive) bajar(f api.File) {
 		if err != nil {
 			g.estado = Listo
 			g.pintar()
+			if errors.Is(err, errAdjuntoMuyGrande) {
+				g.b.avisar(ui.AvisoPeligro, "compose.imageTooLarge", i18n.Vars{"max": topeAdjuntoMB()})
+				return
+			}
 			t := g.b.P.T
 			desc := ""
 			if m := g.b.motivoDrive(err); m != "" {
@@ -349,7 +360,12 @@ func (g *selectorDrive) pintar() {
 			mas.Cargando = g.cargandoMas
 			filas = append(filas, container.New(ui.Margen{Arr: tema.Espacio(3), Abj: tema.Espacio(3)}, container.NewCenter(mas)))
 		}
-		dentro = container.NewVScroll(container.New(ui.Columna{}, filas...))
+		if g.lista == nil {
+			g.lista = container.NewVScroll(nil)
+		}
+		g.lista.Content = container.New(ui.Columna{}, filas...)
+		g.lista.Refresh()
+		dentro = g.lista
 	}
 	lista := enCajaDe(tema.Color("surface-raised", v), v, container.New(fijo{alto: altoListaDrive - 2*tema.Borde}, dentro))
 

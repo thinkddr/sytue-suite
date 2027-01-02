@@ -23,6 +23,7 @@ import (
 // hace el `ON CONFLICT (file_id) DO UPDATE ... WHERE` dentro del índice único. Un fake
 // siempre «funciona»; lo que puede fallar es la sentencia.
 func TestWopiLockExclusion(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -68,6 +69,7 @@ func TestWopiLockExclusion(t *testing.T) {
 // TestWopiLockCaducadoSeReclama: un editor puede morirse sin soltar el suyo. Sin
 // caducidad, ese fichero quedaría inmovilizado para siempre y sin forma de recuperarlo.
 func TestWopiLockCaducadoSeReclama(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -97,6 +99,7 @@ func TestWopiLockCaducadoSeReclama(t *testing.T) {
 // TestWopiLockAisladoPorOrganizacion: el id de fichero no basta para llegar a un bloqueo
 // de otra organización.
 func TestWopiLockAisladoPorOrganizacion(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

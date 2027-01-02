@@ -13,18 +13,18 @@ export const editor = {
   'editor.conflict.cancel': 'Anuluj',
   'editor.conflict.overwrite': 'Nadpisz',
   'editor.conflict.reload': 'Wczytaj ponownie wersję roboczą',
-  'editor.bases.insert': 'Tabela z Sytue Bases',
+  'editor.bases.insert': 'Tabela z Sytue Dashboards',
   'editor.bases.desc': 'Rekordy widoku w ich bieżącym stanie',
-  'editor.bases.title': 'Tabela z Sytue Bases',
+  'editor.bases.title': 'Tabela z Sytue Dashboards',
   'editor.bases.prompt':
     'Wklej token połączenia tylko do odczytu przyznanego dla Sytue Webs. Dane z tego widoku staną się częścią treści witryny i po opublikowaniu będą publicznie widoczne.',
   'editor.bases.confirm': 'Pobierz widok',
   'editor.bases.invalid':
     'To połączenie nie jest ważne dla Sytue Webs: mogło zostać odwołane, wygasło lub zostało przyznane innemu produktowi albo organizacji.',
   'editor.bases.large':
-    'Widok nie mieści się w tabeli witryny (maksymalnie 50 wierszy i 8 kolumn). Zawęź go w Sytue Bases.',
-  'editor.bases.forbidden': 'Tylko administracja może pobierać dane z Sytue Bases do witryny.',
-  'editor.bases.generic': 'Nie udało się odczytać danych z Sytue Bases. Spróbuj ponownie.',
+    'Widok nie mieści się w tabeli witryny (maksymalnie 50 wierszy i 8 kolumn). Zawęź go w Sytue Dashboards.',
+  'editor.bases.forbidden': 'Tylko administracja może pobierać dane z Sytue Dashboards do witryny.',
+  'editor.bases.generic': 'Nie udało się odczytać danych z Sytue Dashboards. Spróbuj ponownie.',
   'editor.pages.title': 'Strony witryny ({count})',
   'editor.pages.add': 'Dodaj',
   'editor.pages.new_title': 'Tytuł nowej strony',

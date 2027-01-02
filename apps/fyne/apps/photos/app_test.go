@@ -94,6 +94,14 @@ func (s *servicioFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	case r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/api/v1/assets/"):
 		w.WriteHeader(http.StatusNoContent)
+	// Drive copia un fichero, y ponerlo en la galería es otra foto.
+	case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/api/v1/files/") && strings.HasSuffix(r.URL.Path, "/copy"):
+		escribir(map[string]string{"id": "copia-de-" + strings.Split(r.URL.Path, "/")[4]})
+	case r.Method == http.MethodPost && r.URL.Path == "/api/v1/assets":
+		var c struct{ DriveFileID string }
+		_ = json.Unmarshal(cuerpo, &c)
+		s.fotos = append(s.fotos, api.Photo{ID: "otra", DriveFileID: c.DriveFileID})
+		escribir(s.fotos[len(s.fotos)-1])
 	case r.Method == http.MethodGet && r.URL.Path == "/api/v1/trash":
 		escribir(map[string]any{"items": s.papelera, "retentionDays": s.retencion})
 	case r.Method == http.MethodPost && r.URL.Path == "/api/v1/trash/restore":
@@ -135,7 +143,12 @@ func (s *servicioFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/variants/miniatura"):
 		_, _ = io.WriteString(w, "JPEG")
 	case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/variants/previa"):
-		_, _ = w.Write(pngDe(bandas(40, 20)))
+		id := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/v1/assets/"), "/")[0]
+		if b, ok := fotoMuestraReal(id); ok {
+			_, _ = w.Write(b)
+		} else {
+			_, _ = w.Write(pngDe(bandas(40, 20)))
+		}
 	case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/export"):
 		_, _ = w.Write(pngDe(bandas(80, 60)))
 	case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/recipe"):
@@ -249,7 +262,7 @@ func TestLaGaleriaPideLaLineaDeTiempoYPagina(t *testing.T) {
 	if len(a.g.fotos) < 20 {
 		t.Fatalf("con la ventana sin llenar se esperaban al menos 20 fotos; hay %d", len(a.g.fotos))
 	}
-	a.scroll.Offset.Y = 100
+	a.scroll.Offset.Y = a.scroll.Content.MinSize().Height - a.scroll.Size().Height
 	a.quizaMas()
 	if !a.g.fin || len(a.g.fotos) != 30 {
 		t.Errorf("tras desplazarse se esperaban las 30 fotos y el fin; hay %d (fin=%v)", len(a.g.fotos), a.g.fin)
@@ -581,7 +594,7 @@ func TestElEditorEditaYGuarda(t *testing.T) {
 	if valorDe(a.ed.receta, api.PasoContraste) != 0.25 || !a.ed.sucia() {
 		t.Fatalf("mover el contraste deja la receta en %v", a.ed.receta.Pasos)
 	}
-	a.anyadirPaso(api.PasoReceta{Tipo: api.PasoGiro, Params: map[string]float64{"grados": 90}})
+	a.girarMarco(90)
 	if g := a.ed.fuente.Rect; g.Dx() != 20 || g.Dy() != 40 {
 		t.Errorf("girar no rehízo la fuente: %v", g)
 	}
@@ -906,7 +919,7 @@ func TestCompartidoConmigo(t *testing.T) {
 	if !strings.HasPrefix(ultima, "GET /api/v1/shared/albums/a1/assets/"+s.fotos[0].ID+"/variants/miniatura") {
 		t.Errorf("la miniatura de un álbum compartido se pidió por %q", ultima)
 	}
-	if !contieneTextoApp(a.scroll.Content, a.v.Traduce("sharedWithMe.readOnly")) {
+	if !seLee(a.raiz, a.v.Traduce("sharedWithMe.readOnly")) {
 		t.Error("el álbum compartido no dice «Solo lectura»")
 	}
 }
@@ -1003,8 +1016,7 @@ func TestAlbumCompartidoParaEditar(t *testing.T) {
 	a.Directorio = api.NewDirectorio(srvDir.URL, nil, nil)
 	a.Arrancar()
 	a.AbrirCompartido("a2")
-	if !a.cmp.editable || !contieneTextoApp(a.scroll.Content, a.v.Traduce("sharePeople.write")) ||
-		!contieneTextoApp(a.scroll.Content, a.v.Traduce("sharedAlbum.rename")) {
+	if !a.cmp.editable || !seLee(a.raiz, a.v.Traduce("sharePeople.write")) || botonDeLaPantalla(cabeceraPuesta(a), a.v.Traduce("sharedAlbum.rename")) == nil {
 		t.Fatal("un álbum compartido para editar no se ofrece para editar")
 	}
 	a.renombrarCompartidoA("a2", "Boda en Getaria")
@@ -1057,7 +1069,7 @@ func TestElEditorComparaConElOriginal(t *testing.T) {
 
 	// Ajuste de color
 	a.ed.mandos[api.PasoContraste].Poner(0.5)
-	if !conAjusteDeColor(a.ed.receta) {
+	if !tieneCapas(a.ed.receta) {
 		t.Fatal("el contraste no cuenta como ajuste de color")
 	}
 
@@ -1093,8 +1105,8 @@ func TestExcluirOrganizacionDelLoteIA(t *testing.T) {
 		t.Fatalf("ajustes iniciales inesperados: %+v", a.aj)
 	}
 	a.cambiarExclusionLote(true)
-	if !a.aj.ExcludeAIBatch || !contieneTextoApp(a.scroll.Content, a.v.Traduce("aiBatch.excludedHint")) {
-		t.Fatalf("tras excluir debe quedar activo y mostrar el aviso: %+v", a.aj)
+	if !a.aj.ExcludeAIBatch || !pulsarOpcion(t, a, "aiBatch.excludeOrg") || a.aj.ExcludeAIBatch {
+		t.Fatalf("tras excluir debe quedar activo, y el «…» quitarlo: %+v", a.aj)
 	}
 }
 
@@ -1109,7 +1121,7 @@ func TestRenombrarElAlbumYElegirSuPortadaDesdeElVisor(t *testing.T) {
 	a, _ := appDePrueba(t, s)
 	a.Arrancar()
 	a.AbrirAlbum("m1")
-	if !contieneTextoApp(a.scroll.Content, a.v.Traduce("album.rename")) {
+	if !pulsarOpcion(t, a, "album.rename") {
 		t.Fatal("la cabecera del álbum no ofrece «Renombrar»")
 	}
 	antes := len(s.vistas())
@@ -1195,8 +1207,50 @@ func botonDeLaPantalla(o fyne.CanvasObject, rotulo string) *ui.Boton {
 		return botonDeLaPantalla(x.Content, rotulo)
 	case *container.ThemeOverride:
 		return botonDeLaPantalla(x.Content, rotulo)
+	case *ui.Armazon:
+		return botonDeLaPantalla(x.Contenido, rotulo)
+	case *ui.CabeceraApp:
+		return botonDeLaPantalla(container.NewWithoutLayout(x.Acciones...), rotulo)
 	}
 	return nil
+}
+
+// cabeceraPuesta es la de la página de ahora, o nil.
+func cabeceraPuesta(a *App) *ui.CabeceraApp {
+	if len(a.encima.Objects) == 0 {
+		return nil
+	}
+	return a.encima.Objects[0].(*ui.CabeceraApp)
+}
+
+// pulsarOpcion abre el «…» de la cabecera y pulsa una opción por su rótulo. false: no está.
+func pulsarOpcion(t *testing.T, a *App, clave string) bool {
+	t.Helper()
+	cab := cabeceraPuesta(a)
+	if cab == nil {
+		return false
+	}
+	for _, o := range cab.Acciones {
+		b, ok := o.(*ui.BotonIcono)
+		if !ok || b.Rotulo != a.v.Traduce("gallery.options") {
+			continue
+		}
+		test.Tap(b)
+		capas := a.w.Canvas().Overlays()
+		var opcion *ui.ElementoMenu
+		recorrer(capas.Top(), fyne.Position{}, func(o fyne.CanvasObject, _ fyne.Position) {
+			if e, es := o.(*ui.ElementoMenu); es && e.Texto == a.v.Traduce(clave) {
+				opcion = e
+			}
+		})
+		if opcion == nil {
+			capas.Remove(capas.Top())
+			return false
+		}
+		test.Tap(opcion)
+		return true
+	}
+	return false
 }
 
 // TestFavoritasDesdeLaBarraDeSeleccion: con alguna sin marcar, el corazón de la barra
@@ -1426,43 +1480,71 @@ func TestElVisorDiceDondeVaYSaltaConInicioYFin(t *testing.T) {
 	}
 }
 
-// TestLaBarraDeAnyosSaltaAUnaFecha: con fotos de varios años sale la barra, y pulsar uno
-// vuelve a pedir la línea desde ese año (`desde=`, como la web), arriba del todo. Buscar
-// la quita y olvida el año.
-func TestLaBarraDeAnyosSaltaAUnaFecha(t *testing.T) {
+// TestSaltarAUnaFechaVaEnSuDialogo: con fotos de varios años el «…» ofrece «Saltar a una
+// fecha». Un año vuelve a pedir la línea desde él (`desde=`, como la web), arriba del todo,
+// y el diálogo sigue con sus meses; un mes lo cierra. La cabecera enseña la vuelta a lo
+// último, y buscar olvida la fecha.
+func TestSaltarAUnaFechaVaEnSuDialogo(t *testing.T) {
 	s := &servicioFalso{
 		fotos: fotosDelServicio(30), porPagina: 10,
 		anyos: []api.TimelineYear{{Year: 2024, Count: 20}, {Year: 2019, Count: 10}},
 	}
 	a, w := appDePrueba(t, s)
 	a.Arrancar()
-	b2019 := botonDeLaPantalla(w.Canvas().Content(), "2019")
-	if b2019 == nil {
-		t.Fatal("con dos años la galería no enseña la barra de años")
+	if botonDeLaPantalla(w.Canvas().Content(), "2019") != nil {
+		t.Error("los años siguen encima de las fotos")
+	}
+	if !pulsarOpcion(t, a, "gallery.jumpToDate") {
+		t.Fatal("con dos años la galería no ofrece saltar a una fecha")
+	}
+	pulsar := func(rotulo string) {
+		t.Helper()
+		var b *ui.Boton
+		recorrer(w.Canvas().Overlays().Top(), fyne.Position{}, func(o fyne.CanvasObject, _ fyne.Position) {
+			if d, es := o.(*ui.Dialogo); es {
+				b = botonDeLaPantalla(d.Cuerpo, rotulo)
+			}
+		})
+		if b == nil {
+			t.Fatalf("el diálogo no tiene %q", rotulo)
+		}
+		test.Tap(b)
 	}
 	a.scroll.Offset.Y = 300
-	test.Tap(b2019)
+	pulsar("2019")
 	if a.g.desde != "2019" || a.scroll.Offset.Y != 0 {
 		t.Fatalf("tras pulsar 2019: desde %q, desplazamiento %v", a.g.desde, a.scroll.Offset.Y)
 	}
 	if contar(s, "GET /api/v1/timeline?desde=2019&limit=100") != 1 {
 		t.Errorf("pulsar 2019 tiene que pedir `timeline?desde=2019`: %v", s.vistas())
 	}
+	pulsar(conInicial(i18n.FormatMonthShort(a.v.T.Locale(), time.Date(2001, 3, 1, 0, 0, 0, 0, time.UTC))))
+	if a.g.desde != "2019-03" || w.Canvas().Overlays().Top() != nil {
+		t.Errorf("elegir marzo deja desde=%q y el diálogo abierto: %v", a.g.desde, w.Canvas().Overlays().Top() != nil)
+	}
+	test.Tap(botonDeLaPantalla(cabeceraPuesta(a), a.v.Traduce("gallery.latest")))
+	if a.g.desde != "" || botonDeLaPantalla(cabeceraPuesta(a), a.v.Traduce("gallery.latest")) != nil {
+		t.Errorf("la vuelta a lo último deja desde=%q", a.g.desde)
+	}
+	a.saltarA("2019")
 	a.buscar("x")
 	if a.g.desde != "" {
 		t.Error("buscar es en toda la galería: el año tiene que olvidarse")
 	}
+	if pulsarOpcion(t, a, "gallery.jumpToDate") {
+		t.Error("con una búsqueda en marcha se ofrece saltar de fecha")
+	}
 }
 
 // TestLosAnyosLleganAunqueSeBusqueAntes: si se escribe en el buscador antes de que lleguen
-// los años, la respuesta no se tira (buscar sube `gen`, que es de la línea, no de la
-// barra), y al borrar la búsqueda la barra está ahí.
+// los años, la respuesta no se tira (buscar sube `gen`, que es de la línea, no de los
+// años), y al borrar la búsqueda se puede saltar.
 func TestLosAnyosLleganAunqueSeBusqueAntes(t *testing.T) {
 	s := &servicioFalso{
 		fotos: fotosDelServicio(30), porPagina: 10,
 		anyos: []api.TimelineYear{{Year: 2024, Count: 20}, {Year: 2019, Count: 10}},
 	}
-	a, w := appDePrueba(t, s)
+	a, _ := appDePrueba(t, s)
 	var cola []func()
 	a.lanzar = func(f func()) { cola = append(cola, f) }
 	a.Arrancar()
@@ -1477,32 +1559,29 @@ func TestLosAnyosLleganAunqueSeBusqueAntes(t *testing.T) {
 	if len(a.anyos) != 2 {
 		t.Fatalf("los años se perdieron por buscar antes de que llegasen: %v", a.anyos)
 	}
-	if botonDeLaPantalla(w.Canvas().Content(), "2019") == nil {
-		t.Error("al borrar la búsqueda la galería no enseña la barra de años")
+	if !pulsarOpcion(t, a, "gallery.jumpToDate") {
+		t.Error("al borrar la búsqueda la galería no ofrece saltar a una fecha")
 	}
 }
 
-// TestLaBarraDeAnyosSeParteEnAncho: en una ventana ancha la barra es `flex-wrap` (como la
-// web por encima de `md`): con treinta años no ensancha el mínimo de la página y baja a
-// otra línea. Por debajo de `md`, una fila que se desliza.
-func TestLaBarraDeAnyosSeParteEnAncho(t *testing.T) {
+// TestLosSaltosDeFechaSeParten: treinta años bajan de línea en lo que mide el diálogo, sin
+// ensancharlo.
+func TestLosSaltosDeFechaSeParten(t *testing.T) {
 	var anyos []api.TimelineYear
 	for y := 2026; y > 1996; y-- {
 		anyos = append(anyos, api.TimelineYear{Year: y, Count: 1})
 	}
 	v := vistaDePrueba(t, nil)
-	v.Ventana = 1280
-	b := BarraDeAnyos(v, anyos, "", nil)
-	_, caja := CajaGaleria(v.Ventana)
-	if m := b.MinSize(); m.Width > caja+0.5 {
-		t.Errorf("la barra pide %v de ancho y la caja mide %v", m.Width, caja)
+	const ancho = 320
+	b := SaltosDeFecha(v, anyos, "2015-11", func(string) {})
+	una := ui.AltoA(SaltosDeFecha(v, anyos[:2], "2015-11", func(string) {}), ancho)
+	if alto := ui.AltoA(b, ancho); alto <= una {
+		t.Errorf("treinta años miden %v de alto y dos %v: no se parten", alto, una)
 	}
-	una := BarraDeAnyos(v, anyos[:2], "", nil).MinSize().Height
-	if alto := b.MinSize().Height; alto <= una {
-		t.Errorf("treinta años en %v de ancho caben en una línea de %v: no se parte (%v)", caja, una, alto)
-	}
-	v.Ventana = 400
-	if tira, ok := BarraDeAnyos(v, anyos, "", nil).(*fyne.Container).Objects[0].(*ui.TiraDeslizable); !ok || tira.Difuminar != "bg" {
-		t.Errorf("en el teléfono la barra es una TiraDeslizable con Difuminar=\"bg\"")
-	}
+	b.Resize(fyne.NewSize(ancho, ui.AltoA(b, ancho)))
+	recorrer(b, fyne.Position{}, func(o fyne.CanvasObject, p fyne.Position) {
+		if x, ok := o.(*ui.Boton); ok && p.X+x.Size().Width > ancho+0.5 {
+			t.Errorf("«%s» acaba en %v y el diálogo mide %d", x.Texto, p.X+x.Size().Width, ancho)
+		}
+	})
 }

@@ -192,12 +192,16 @@ func TestLaBajadaDe0034SeNiegaConEntrada(t *testing.T) {
 		}
 		return v
 	}
-	// Lo posterior a la 0034, si lo hay, se baja antes de sembrar.
-	for version() > 34 {
-		if err := mg.Steps(-1); err != nil {
-			t.Fatalf("bajar hasta la 0034: %v", err)
+	// Lo posterior a la 0034, si lo hay, se baja antes de sembrar y tras cada arranque.
+	bajarHasta34 := func() {
+		t.Helper()
+		for version() > 34 {
+			if err := mg.Steps(-1); err != nil {
+				t.Fatalf("bajar hasta la 0034: %v", err)
+			}
 		}
 	}
+	bajarHasta34()
 	if v := version(); v != 34 {
 		t.Fatalf("la base está en la %d; esta prueba es de la 0034", v)
 	}
@@ -218,10 +222,11 @@ func TestLaBajadaDe0034SeNiegaConEntrada(t *testing.T) {
 	if v := version(); v != 34 {
 		t.Fatalf("tras forzar la 34, la base está en la %d", v)
 	}
-	// Con la 34 forzada, arrancar (Up) no vuelve a aplicar nada.
+	// Con la 34 forzada, arrancar (Up) no vuelve a aplicarla: solo lo posterior.
 	if err := mg.Up(); err != nil {
 		t.Fatalf("tras forzar la 34, el arranque falló: %v", err)
 	}
+	bajarHasta34()
 	if got := filasDeEntradaDeCalendar(t, admin, "acme", ""); len(got) != 6 {
 		t.Fatalf("la bajada que se negó tocó la entrada: %v", got)
 	}

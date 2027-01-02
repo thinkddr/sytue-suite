@@ -24,6 +24,7 @@ import {
   type MatrixRecoveryUI,
   type MatrixSessionAdapter,
 } from '@sytue/offline/matrix';
+import { takeAutoSignIn } from './auto-sign-in.js';
 import { buildSignInUrl } from './entrar-para-desbloquear.js';
 
 /** Like `closing.finally(() => client.closeAndDrain())`: the drain always runs and is
@@ -77,6 +78,14 @@ export interface MatrixGateHost {
   translate?: (key: MatrixGateMessage) => string;
   bootstrap: (signal?: AbortSignal) => Promise<MatrixBootstrap>;
   begin: (bootstrap: MatrixBootstrap) => Promise<void>;
+  /**
+   * A browser without a device of this account connects by itself, with the Sytue ID
+   * session the person already has, instead of waiting for «Set up this device» (ADR
+   * 0100). Once per tab: if it comes back without one, the button stays.
+   */
+  autoBegin?: boolean;
+  /** A full-page return can arrive before Safari releases the previous document's store. */
+  retryInitialLock?: boolean;
   session: MatrixSessionAdapter;
   /**
    * Where the account's recovery key is kept, wrapped with the unlock key of the
@@ -229,6 +238,8 @@ export function MatrixDeviceGate({
   const loadingRef = useRef<Promise<void> | null>(null);
   const lifetimeRef = useRef<AbortController | null>(null);
   const preparedRef = useRef<{ client: SuiteMatrix; job: Promise<void> } | null>(null);
+  // Going to connect this browser by itself (`autoBegin`): the page is being replaced.
+  const leavingRef = useRef(false);
 
   const fail = useCallback((failure: unknown): void => {
     // A device that needs the key later (an owner key it lost) and has no unlock key
@@ -394,6 +405,19 @@ export function MatrixDeviceGate({
     const controller = new AbortController();
     lifetimeRef.current = controller;
     let unregisterLogout: (() => void) | undefined;
+    let retryPending = false;
+    let retryFrame: number | undefined;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const retryWhenVisible = () => {
+      if (disposed || document.visibilityState === 'hidden') return;
+      document.removeEventListener('visibilitychange', retryWhenVisible);
+      retryFrame = window.requestAnimationFrame(() => {
+        if (disposed) return;
+        retryTimer = setTimeout(() => {
+          if (!disposed) setTick((value) => value + 1);
+        }, 1200);
+      });
+    };
     const job = async (): Promise<void> => {
       if (disposed) return;
       setBusy(true);
@@ -408,13 +432,14 @@ export function MatrixDeviceGate({
       setSas(null);
       preparedRef.current = null;
       setError(null);
-      let bootstrapped = false;
+      let bootstrapped: MatrixBootstrap | null = null;
+      leavingRef.current = false;
       try {
         const data = await host.bootstrap(controller.signal);
         if (data.actor !== actor || (tenant !== undefined && data.tenant !== tenant))
           throw new MatrixSecurityError('identity');
         if (disposed) return;
-        bootstrapped = true;
+        bootstrapped = data;
         setBootstrap(data);
         const lifecycle: { closed?: () => void } = {};
         const custody = host.custody ?? host.session.custody;
@@ -477,7 +502,28 @@ export function MatrixDeviceGate({
             }),
         };
         uiRef.current = ui;
-        const instance = await (host.open ?? openMatrix)(data, ui, host.session);
+        let instance: SuiteMatrix;
+        try {
+          instance = await (host.open ?? openMatrix)(data, ui, host.session);
+        } catch (failure) {
+          // Re-enter through bootstrap and the same exclusive lock, once. Never
+          // replay prepare, verification, consent or any operation on an open device.
+          if (
+            !disposed &&
+            tick === 0 &&
+            host.retryInitialLock &&
+            failure instanceof MatrixSecurityError &&
+            failure.reason === 'locked'
+          ) {
+            // Safari can preload a suggested URL while the old page is still
+            // active. Start the grace period on the new page's first visible frame.
+            retryPending = true;
+            document.addEventListener('visibilitychange', retryWhenVisible);
+            retryWhenVisible();
+            return;
+          }
+          throw failure;
+        }
         if (disposed) {
           instance.close();
           return;
@@ -549,13 +595,20 @@ export function MatrixDeviceGate({
           );
         }
       } catch (failure) {
-        if (
-          !disposed &&
-          !(bootstrapped && failure instanceof MatrixSecurityError && failure.reason === 'login')
-        )
-          fail(failure);
+        const unconnected =
+          bootstrapped && failure instanceof MatrixSecurityError && failure.reason === 'login';
+        if (disposed) return;
+        if (!unconnected) fail(failure);
+        else if (bootstrapped && host.autoBegin && takeAutoSignIn('matrix-device', Date.now())) {
+          // The page is about to leave: it keeps waiting instead of flashing the button.
+          leavingRef.current = true;
+          await host.begin(bootstrapped).catch((error: unknown) => {
+            leavingRef.current = false;
+            if (!disposed) fail(error);
+          });
+        }
       } finally {
-        if (!disposed) setBusy(false);
+        if (!disposed && !leavingRef.current && !retryPending) setBusy(false);
       }
     };
     // A single persistent crypto store cannot be opened by two concurrent mounts.
@@ -565,6 +618,9 @@ export function MatrixDeviceGate({
     return () => {
       unregisterLogout?.();
       disposed = true;
+      document.removeEventListener('visibilitychange', retryWhenVisible);
+      if (retryFrame !== undefined) window.cancelAnimationFrame(retryFrame);
+      clearTimeout(retryTimer);
       controller.abort();
       setReady(false);
       setBootstrap(null);
@@ -592,6 +648,17 @@ export function MatrixDeviceGate({
       );
     };
   }, [actor, tenant, tick, fail, refresh, automatic, host]);
+  useEffect(() => {
+    // «Back» from Sytue ID can restore this page as it left: waiting for a trip that
+    // already ended. Mounting again offers the button.
+    const restored = (event: PageTransitionEvent): void => {
+      if (!event.persisted || !leavingRef.current) return;
+      leavingRef.current = false;
+      setTick((value) => value + 1);
+    };
+    window.addEventListener('pageshow', restored);
+    return () => window.removeEventListener('pageshow', restored);
+  }, []);
   useEffect(() => {
     // A confirmation given for one device never carries over to the next one.
     setResetting(false);

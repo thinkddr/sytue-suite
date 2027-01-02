@@ -1,16 +1,20 @@
 Conte a história; o diapositivo acompanha.
 
-• Temas de apresentação com a identidade da sua organização.
-• Vista de apresentador com notas e o diapositivo seguinte.
-• Imagens, formas, gráficos e SmartArt.
+• Temas, esquemas e modelos globais personalizados com a identidade da sua organização.
+• Vista de apresentador com notas, ponteiro laser, caneta em direto e emissão no Cast.
+• 62 formas, fusão vetorial, efeitos, gráficos, SmartArt e equações.
 • Exportação para ODP, PPTX e PDF; abrir ficheiros do PowerPoint.
-• Temas e paletas coerentes com a marca da sua organização.
-• Tela com formas, imagens, gráficos, SmartArt e conectores.
-• Apresentar em ecrã inteiro com vista de apresentador e notas.
-• Colaboração em tempo real com presença e comentários.
-• Diapositivos com fundos, cartazes e esquemas.
-• Exportação para ODP, PPTX e PDF.
-• Abrir ficheiros do PowerPoint a partir do Drive.
-• Gravação automática com versões.
+• Temas e paletas personalizados com a marca da sua organização, esquemas próprios, edição do modelo global e avisos de contraste.
+• 62 formas do Office com alças amarelas, fusão de formas e desenho à mão livre, gradientes, SmartArt, gráficos, conectores e equações.
+• Efeitos visuais em formas, imagens e texto: sombras exteriores e interiores, brilho, contornos suaves, reflexo, bisel, efeitos de texto, recorte/substituição e brilho/contraste/recolorir.
+• Galeria de 24 estilos de tabela, secções com nome na barra de diapositivos, vista de esquema e reutilização de diapositivos de outras apresentações com secções e comentários.
+• Vídeo e áudio incorporados com corte na aplicação, legendas WebVTT multilingues e narração de voz por diapositivo.
+• Apresentações personalizadas, ensaio de temporizações, animações e transições (limpar, cobrir, descobrir, dividir, caixa) com duração e atraso.
+• Apresente em direto através do Sytue Cast, agendando a emissão e sincronizando o diapositivo ativo.
+• Colaboração em tempo real com presença, comentários ancorados ao diapositivo, anular/refazer global e chamadas diretamente da apresentação.
+• Proteja diapositivos, objetos ou o modelo global contra alterações, com ou sem palavra-passe.
+• Verificador de acessibilidade incluindo o modelo global, localizar e substituir nas notas do orador e impressão de folhetos ou páginas de notas.
+• Exportação para ODP, PPTX e PDF; abrir ficheiros do PowerPoint e Impress a partir do Drive.
+• Gravação automática com histórico completo de versões.
 
 Cifrado em trânsito (TLS 1.3). A infraestrutura da Sytue está na UE. A localização dos serviços externos depende do respetivo fornecedor.

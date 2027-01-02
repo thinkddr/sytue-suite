@@ -36,6 +36,7 @@ func (c *transferMailCrypto) PutStorageObjectAt(ctx context.Context, target stor
 func mailTransferLease(ctx context.Context) (func(), error) { return func() {}, ctx.Err() }
 
 func TestMailCatalogTransferRewritesRealRepositoryDocumentsAndRetainsReceiptUntilVerified(t *testing.T) {
+	t.Parallel()
 	f := setupImport(t)
 	for i, row := range f.source.rows {
 		if row.Kind != "message" || row.ID != "live" {
@@ -234,6 +235,7 @@ func TestMailCatalogTransferRewritesRealRepositoryDocumentsAndRetainsReceiptUnti
 }
 
 func TestMailHistoricalSourceNeverImportsMissingReceiptAfterIdentityFreeze(t *testing.T) {
+	t.Parallel()
 	f := setupImport(t)
 	f.repo.Close()
 	f.crypto.identity = storage.LegacyIdentity
@@ -257,6 +259,7 @@ func TestMailHistoricalSourceNeverImportsMissingReceiptAfterIdentityFreeze(t *te
 }
 
 func TestMailProjectionComparisonPermitsOnlyOuterMessageOrderAndPreservesExactEnvelope(t *testing.T) {
+	t.Parallel()
 	before, _ := json.Marshal(MessageDocument{Kind: messageKind, Envelope: []byte(`{ "future":9007199254740993 }`), MIME: storage.Reference{RoomID: "!mail:test", EventID: "$mime"}})
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(before, &fields); err != nil {
@@ -303,6 +306,7 @@ func (s *enrollingMailSource) BeginPrivateStorageMigration(_ context.Context, sc
 }
 
 func TestMailHistoricalEnrollmentRetainsAcceptedSourceEpochAndBlocksUnreconciledCatalog(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"lost-ack", "unreconciled-catalog", "shared", "ingress-unavailable"} {
 		t.Run(fault, func(t *testing.T) {
 			f := setupImport(t)

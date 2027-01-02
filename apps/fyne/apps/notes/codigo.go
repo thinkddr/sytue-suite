@@ -94,7 +94,7 @@ func pintarAdornoNuevo(a Adorno, v tema.Variante) []fyne.CanvasObject {
 		t.Resize(t.MinSize())
 		return []fyne.CanvasObject{t}
 	case adornoVineta, adornoNumero, adornoCasilla, adornoFilo, adornoFondo, adornoRegla, adornoCaja,
-		adornoPanel, adornoIcono, adornoCabecera, adornoDecision, adornoEtiqueta:
+		adornoPanel, adornoIcono, adornoCabecera, adornoDecision, adornoEtiqueta, adornoCorreo:
 	}
 	return nil
 }

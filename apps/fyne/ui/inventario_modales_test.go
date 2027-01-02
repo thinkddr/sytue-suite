@@ -50,7 +50,7 @@ var capasPropias = []string{
 	// El reproductor de Cast a pantalla completa en el teléfono: una capa a toda la
 	// pantalla, por encima de la barra de la suite, que no es un diálogo (sin velo ni
 	// foco atrapado). Es `ui.Descartable`, así que «atrás» y Escape la cierran.
-	"apps/cast/app_movil.go: Overlays().Add",
+	"apps/cast/ampliado.go: Overlays().Add",
 	"apps/photos/app_visor.go: Overlays().Add",
 	// Los selectores de ficheros del SISTEMA en el teléfono: el `dialog` de Fyne abre ahí
 	// el del sistema, que se cierra con su propio «atrás».
@@ -232,6 +232,33 @@ func TestNadiePreguntaAlDispositivo(t *testing.T) {
 			if llamada.MatchString(l) && !strings.HasPrefix(strings.TrimSpace(l), "//") {
 				rel, _ := filepath.Rel(raiz, p)
 				t.Errorf("%s:%d llama a `fyne.CurrentDevice()`: usa `ui.EsTactil()`", rel, i+1)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestNingunTipoEnvuelveUnContenedor: Fyne pinta lo de dentro de un `*fyne.Container` o de un
+// widget y de nada más. Un tipo propio con el contenedor embebido se coloca, ocupa su sitio y
+// contesta a las pruebas, pero en pantalla sale EN BLANCO.
+//
+// Visto: la vista previa de la máscara de Calcus y la cuenta «2 de 5» del buscador de Notes.
+func TestNingunTipoEnvuelveUnContenedor(t *testing.T) {
+	raiz, err := filepath.Abs("..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = filepath.WalkDir(raiz, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") || strings.Contains(p, "/upstream/") {
+			return err
+		}
+		for i, l := range strings.Split(string(leer(t, p)), "\n") {
+			if codigo, _, _ := strings.Cut(l, "//"); strings.HasPrefix(l, "\t") && strings.Trim(codigo, " \t*") == "fyne.Container" {
+				rel, _ := filepath.Rel(raiz, p)
+				t.Errorf("%s:%d embebe un fyne.Container: no se pinta; ponlo en un campo o haz un widget", rel, i+1)
 			}
 		}
 		return nil

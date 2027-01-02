@@ -91,6 +91,33 @@ test('el mes dice cuántas fotos tiene, menos el último mientras queden página
   expect(titulos[1]).not.toContain(t('gallery.photoCount', { count: 1 }));
 });
 
+test('las opciones van en un menú: el tamaño de las fotos y saltar a una fecha', async () => {
+  con([foto('a')], (_, ruta) =>
+    ruta.includes('/timeline/years')
+      ? {
+          years: [
+            { year: 2026, count: 1 },
+            { year: 2019, count: 4 },
+          ],
+        }
+      : undefined,
+  );
+  await galeria();
+  await pulsar(t('gallery.options'));
+  const grande = [...document.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"]')].find(
+    (x) => x.textContent === t('gallery.tile_l'),
+  );
+  await pulsar(grande);
+  expect(
+    document.querySelector<HTMLElement>('ul.filas')?.style.getPropertyValue('--fila-escala'),
+  ).toBe('1.6');
+  await pulsar(t('gallery.jumpToDate'));
+  await pulsar('2019');
+  expect(servicio.pedidos.some((p) => p.ruta.includes('desde=2019'))).toBe(true);
+  // Con el año puesto se sigue eligiendo: salen sus meses.
+  expect(document.querySelectorAll('[role="dialog"] [role="group"] button')).toHaveLength(12);
+});
+
 test('la búsqueda entra en la barra de direcciones y sale al borrarla', async () => {
   con([foto('a')]);
   window.history.replaceState(null, '', '/?otro=1');
@@ -212,6 +239,8 @@ test('un recuerdo se mira con las fotos de su año, y se guarda como álbum', as
     return undefined;
   });
   await galeria();
+  const recuerdo = document.querySelector<HTMLElement>('[data-recuerdos] li')!;
+  await pulsar(recuerdo.querySelector<HTMLElement>('[aria-haspopup="menu"]'));
   await pulsar(t('similar.saveAlbum'));
   // El nombre propuesto es su fecha.
   expect(document.querySelector<HTMLInputElement>('#sytue-prompt')?.value).toBe(
@@ -222,7 +251,7 @@ test('un recuerdo se mira con las fotos de su año, y se guarda como álbum', as
     servicio.pedidos.find((p) => p.metodo === 'POST' && p.ruta.endsWith('/assets'))?.cuerpo,
   ).toEqual({ ids: ['r1', 'r2'] });
 
-  await pulsar('r1.jpg');
+  await pulsar(recuerdo.querySelector('button'));
   await enElVisor('Delete');
   expect(pedidos('DELETE')).toEqual(['/assets/r1']);
   expect(visor()).toContain('r2.jpg');

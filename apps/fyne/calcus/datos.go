@@ -5,11 +5,11 @@ package calcus
 
 import (
 	"maps"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula/analisis"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
@@ -212,6 +212,7 @@ func (l *Libro) Estructura(cmd, lado string, c1, f1, c2, f2 int) {
 		return Celda{C: n, F: k.F}, ok
 	}
 	l.antesDeEstructura(true)
+	rejilla := l.rejillaDe()
 	l.anotar()
 	l.pasado[len(l.pasado)-1].estructural = true
 	h := l.h()
@@ -254,7 +255,9 @@ func (l *Libro) Estructura(cmd, lado string, c1, f1, c2, f2 int) {
 		}
 	}
 	l.f.nombres = moverNombres(l.f.nombres, h.nombre, l.f.hojas[0].nombre, d)
+	l.moverVistas(h.nombre, d)
 	l.restaurar(l.f)
+	l.seguirCeldas(rejilla, &d)
 	l.trasEstructura(true)
 }
 
@@ -303,11 +306,26 @@ func moverReferenciasAjenas(h *hojaLibro, d formula.Desplazamiento) {
 		}
 		h.validaciones = vals
 	}
+	// Los gráficos que leen de aquella hoja siguen a sus datos; sin ellos, se van.
+	var graficos []Grafico
+	for _, g := range h.graficos {
+		if g.Sheet == d.Hoja {
+			var ok bool
+			if g, ok = g.ConRangos(func(ref string) (string, bool) {
+				r := d.MoverReferencia(ref)
+				return r, r != formula.RefRota
+			}); !ok {
+				continue
+			}
+		}
+		graficos = append(graficos, g)
+	}
+	h.graficos = graficos
 }
 
 // seguirHojaRenombrada es `renombrarHoja` de nombres.ts en una hoja del libro: lo que cita a
 // `viejo` por su nombre —las fórmulas de las celdas, del formato condicional y de las
-// validaciones, y las tablas dinámicas que leen de ella— pasa a decir `nuevo`. Sin esto,
+// validaciones, y las tablas dinámicas y los gráficos que leen de ella— pasa a decir `nuevo`. Sin esto,
 // cada `=Ventas!B4` se quedaba apuntando a una hoja que no existe.
 func seguirHojaRenombrada(h *hojaLibro, viejo, nuevo string) {
 	var celdas map[Celda]string
@@ -337,6 +355,12 @@ func seguirHojaRenombrada(h *hojaLibro, viejo, nuevo string) {
 			h.dinamicas[i].SourceSheet = nuevo
 		}
 	}
+	h.graficos = mapear(h.graficos, func(g Grafico) Grafico {
+		if g.Sheet == viejo {
+			g.Sheet = nuevo
+		}
+		return g
+	})
 }
 
 // moverObjetos es `moverObjetos` de `refshift.ts`: las tablas, los minigráficos, los
@@ -360,7 +384,10 @@ func moverObjetos(h *hojaLibro, d formula.Desplazamiento) {
 	columna := func(c int) (int, bool) { return moverColumna(c, d) }
 	h.proteccion = moverRangos(h.proteccion, vivo)
 	moverEstructura(h, d, vivo)
+	h.impresion = h.impresion.Mover(vivo)
+	antes := h.tablas
 	h.tablas = moverTablas(h.tablas, vivo)
+	seguirExternas(h, antes)
 	h.dinamicas = moverDinamicas(h, d, true)
 	if h.proteccion == nil || h.proteccion.AutoFilter {
 		h.filtro = moverAutofiltro(h.filtro, vivo, columna)
@@ -380,8 +407,11 @@ func moverObjetos(h *hojaLibro, d formula.Desplazamiento) {
 	}
 	var graficos []Grafico
 	for _, g := range h.graficos {
-		if r, ok := vivo(g.Range); ok {
-			g.Range = r
+		if g.Sheet != "" { // sus datos no están aquí
+			graficos = append(graficos, g)
+			continue
+		}
+		if g, ok := g.ConRangos(vivo); ok {
 			graficos = append(graficos, g)
 		}
 	}
@@ -516,7 +546,7 @@ func moverColumna(c int, d formula.Desplazamiento) (int, bool) {
 }
 
 // reCombinada es la combinada que de verdad combina algo: dos extremos con fila y columna.
-var reCombinada = regexp.MustCompile(`[A-Z]+\d+:[A-Z]+\d+`)
+var reCombinada = expresion.Perezosa(`[A-Z]+\d+:[A-Z]+\d+`)
 
 // moverEstructura es lo que ningún permiso gobierna: el esquema, las combinadas y los
 // anchos y altos, que siguen a sus filas y columnas pase lo que pase.
@@ -536,6 +566,13 @@ func moverEstructura(h *hojaLibro, d formula.Desplazamiento, vivo func(string) (
 		}
 	}
 	h.fusiones = fusiones
+	var vigiladas []string
+	for _, x := range h.vigiladas {
+		if r, ok := vivo(x); ok {
+			vigiladas = append(vigiladas, compacto(r))
+		}
+	}
+	h.vigiladas = vigiladas
 }
 
 // moverReglas es el formato condicional y las validaciones: su rango, con las reglas de
@@ -663,31 +700,41 @@ func moverAutofiltro(af *Autofiltro, vivo func(string) (string, bool), columna f
 	}
 	k, _ := formula.ParseRangeRef(r)
 	nuevo := &Autofiltro{Row: k.R1, C1: k.C1, C2: k.C2}
-	for clave, lista := range af.Excl {
+	nuevo.Excl, nuevo.Cond = moverCriterios(af.Excl, af.Cond, columna)
+	return nuevo
+}
+
+// moverCriterios es el de `refshift.ts`: los valores excluidos y las condiciones, por columna,
+// siguen a la suya; una borrada se lleva los que tuviera. Lo usan el autofiltro y las vistas
+// de filtro de cada persona, que no viven en el modelo.
+func moverCriterios(excl map[string][]string, cond map[string]CondFiltro, columna func(int) (int, bool)) (map[string][]string, map[string]CondFiltro) {
+	var excluidos map[string][]string
+	for clave, lista := range excl {
 		c, err := strconv.Atoi(clave)
 		if err != nil || len(lista) == 0 {
 			continue
 		}
 		if n, ok := columna(c); ok {
-			if nuevo.Excl == nil {
-				nuevo.Excl = map[string][]string{}
+			if excluidos == nil {
+				excluidos = map[string][]string{}
 			}
-			nuevo.Excl[strconv.Itoa(n)] = lista
+			excluidos[strconv.Itoa(n)] = lista
 		}
 	}
-	for clave, cond := range af.Cond {
+	var condiciones map[string]CondFiltro
+	for clave, una := range cond {
 		c, err := strconv.Atoi(clave)
 		if err != nil {
 			continue
 		}
 		if n, ok := columna(c); ok {
-			if nuevo.Cond == nil {
-				nuevo.Cond = map[string]CondFiltro{}
+			if condiciones == nil {
+				condiciones = map[string]CondFiltro{}
 			}
-			nuevo.Cond[strconv.Itoa(n)] = cond
+			condiciones[strconv.Itoa(n)] = una
 		}
 	}
-	return nuevo
+	return excluidos, condiciones
 }
 
 // moverIndice es el `mapPos` de `applyStructural`: dónde va una celda, o false si cae en

@@ -815,6 +815,12 @@ func (mq *maquetaXFA) documento(origen *PDFDoc) *PDFDoc {
 			fuentes[pdfName("XL"+strconv.Itoa(i))] = pdfRef{Num: num}
 		}
 	}
+	for i, vis := range mq.m.visor {
+		if vis == nil || len(vis.anchos) == 0 {
+			continue
+		}
+		fuentes[pdfName("XV"+strconv.Itoa(i))] = v.nuevo(vis.fuente())
+	}
 	imagenes := pdfDict{}
 	for i, img := range mq.m.imagenes {
 		if mascara, ok := img.Dict["SMask"].(*pdfStream); ok {

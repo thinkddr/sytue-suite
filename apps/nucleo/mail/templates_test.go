@@ -12,6 +12,7 @@ import (
 // Las plantillas de respuesta viven cifradas en el repositorio privado, con los
 // mismos topes y el mismo nombre único que el servicio.
 func TestPrivateReplyTemplatesKeepServiceRules(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	ctx := t.Context()

@@ -97,6 +97,18 @@ func TestLaGaleriaEnsenaPortadasYAbreLaFicha(t *testing.T) {
 		t.Errorf("la galería no enseña sus tarjetas o pinta la rejilla:\n%s", got)
 	}
 
+	// Al mover el borde de la ventana no se guarda un recorte por cada ancho recorrido.
+	// VISTO EN ROJO sin tirar los de antes: seis para una portada.
+	tam := w.Canvas().Size()
+	for i := range 5 {
+		w.Resize(tam.AddWidthHeight(float32(-10*(i+1)), 0))
+		p.Repintar()
+	}
+	if n := len(p.abierta.portadas.recortadas); n != 1 {
+		t.Errorf("tras cambiar de ancho hay %d recortes de una portada", n)
+	}
+	w.Resize(tam)
+
 	test.Tap(tarjetas["Abrir Persona 2"])
 	abierta := false
 	enCapas(w, func(o fyne.CanvasObject) {

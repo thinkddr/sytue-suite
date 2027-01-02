@@ -89,6 +89,7 @@ func assertEmails(t *testing.T, what string, got, want []string) {
 }
 
 func TestDynamicGroups_SCIMEnterpriseYRecalculo(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: itSCIMOrg, Name: "SCIM Org"})
 	if err != nil {

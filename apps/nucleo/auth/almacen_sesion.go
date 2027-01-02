@@ -196,14 +196,21 @@ func (a *AlmacenSesion) MigrarYCargar(ctx context.Context, permitirSinEmisor boo
 //
 //nolint:contextcheck // Los callbacks del llavero no reciben contexto; su consulta D-Bus tiene plazo propio.
 func (a *AlmacenSesion) MigrarYCargarCon(ctx context.Context, permitirSinEmisor bool, cargarCuentaActual func(*AlmacenSesion) (Tokens, error)) (Tokens, error) {
-	if cargarCuentaActual == nil {
-		cargarCuentaActual = (*AlmacenSesion).Cargar
-	}
 	soltar, err := ajustes.CerrojoSesion(ctx)
 	if err != nil {
 		return Tokens{}, err
 	}
 	defer soltar()
+	return a.MigrarYCargarBajoCerrojo(permitirSinEmisor, cargarCuentaActual)
+}
+
+// MigrarYCargarBajoCerrojo permite leer también las marcas de la sesión antes
+// de que otra app cambie los tokens. Quien llama debe tener ajustes.CerrojoSesion
+// durante toda la operación. Para leer solo los tokens, usar MigrarYCargar.
+func (a *AlmacenSesion) MigrarYCargarBajoCerrojo(permitirSinEmisor bool, cargarCuentaActual func(*AlmacenSesion) (Tokens, error)) (Tokens, error) {
+	if cargarCuentaActual == nil {
+		cargarCuentaActual = (*AlmacenSesion).Cargar
+	}
 	if compartida, err := migrarCompartida(a, permitirSinEmisor); compartida {
 		if err != nil {
 			return Tokens{}, err

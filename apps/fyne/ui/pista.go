@@ -610,7 +610,7 @@ func (r *pistaRenderer) Layout(t fyne.Size) {
 		// hay ventana que valga y la burbuja va sin acotar, como en la v1. El precio es
 		// un control pegado EXACTAMENTE a la esquina, que se queda sin volteo.
 		if abs = d.AbsolutePositionForObject(r.p); !abs.IsZero() {
-			ventana = c.Size()
+			_, ventana = c.InteractiveArea()
 			// Un emergente recorta lo que lleva: su pista tiene que caber en él.
 			if cp, es := c.Overlays().Top().(*capa); es {
 				if e, es := cp.panel.(*Emergente); es {

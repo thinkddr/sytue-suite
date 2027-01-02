@@ -4,8 +4,10 @@
 package ui
 
 import (
+	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 )
@@ -30,6 +32,39 @@ func TestElParrafoOptativoPartePalabrasSinRomperGrafemas(t *testing.T) {
 			if w := Medir(linea, p.Escalon, p.Peso).Width; w > ancho {
 				t.Fatalf("la línea %q ocupa %g y solo caben %g", linea, w, ancho)
 			}
+		}
+	}
+}
+
+func TestRecorteRespetaGrafemasYAncho(t *testing.T) {
+	for _, g := range []string{"a\u0301", "👩‍👩‍👧‍👦", "🇪🇸"} {
+		for _, fin := range []string{"", "…"} {
+			for ancho := float32(1); ancho < 80; ancho += 4 {
+				texto, w := truncado(strings.Repeat(g, 5), tema.TextoBase, Normal.Cara(), ancho, fin)
+				if w > ancho || strings.ReplaceAll(strings.TrimSuffix(texto, fin), g, "") != "" {
+					t.Fatalf("en %v se ve %q (%v)", ancho, texto, w)
+				}
+			}
+		}
+	}
+}
+
+// Las anchuras de los emoji dependen de la fuente del sistema. Comprueba
+// los cortes incluso si en esa plataforma ninguna caja cae dentro de un emoji.
+func TestRecorteRespetaGrafemasYAnchoSinFuente(t *testing.T) {
+	const familia = "👩‍👩‍👧‍👦"
+	for _, grupos := range [][]string{
+		{familia, familia, familia},
+		{"🙂", "👩🏽‍💻", "🇪🇸", "a\u0301"},
+		{"a\u200d", "b"},
+	} {
+		texto := strings.Join(grupos, "")
+		cortes := make([]int, len(grupos)+1)
+		for i, g := range grupos {
+			cortes[i+1] = cortes[i] + utf8.RuneCountInString(g)
+		}
+		if got := cortesGrafemas([]rune(texto)); !slices.Equal(got, cortes) {
+			t.Errorf("en %q los cortes son %v, se esperaban %v", texto, got, cortes)
 		}
 	}
 }

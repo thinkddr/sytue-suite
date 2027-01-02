@@ -71,7 +71,13 @@ public final class AvisosSistema extends BroadcastReceiver {
         }
         String permiso = "android.permission.POST_NOTIFICATIONS";
         if (Build.VERSION.SDK_INT >= 33 && ctx instanceof Activity && ctx.checkSelfPermission(permiso) != 0) {
-            ((Activity) ctx).requestPermissions(new String[] {permiso}, 7413);
+            // La sesión puede haberse abierto en una goroutine de trabajo.
+            Activity actividad = (Activity) ctx;
+            actividad.runOnUiThread(() -> {
+                if (!actividad.isFinishing() && !actividad.isDestroyed() && actividad.checkSelfPermission(permiso) != 0) {
+                    actividad.requestPermissions(new String[] {permiso}, 7413);
+                }
+            });
         }
     }
 

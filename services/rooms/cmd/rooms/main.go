@@ -215,6 +215,7 @@ func run() error {
 
 	if cfg.HubBaseURL != "" && cfg.HubInternalSecret != "" {
 		logger.Info("notificaciones a Sytue Hub habilitadas", "hub_url", cfg.HubBaseURL)
+		go svc.RunExternalAlerts(ctx)
 	}
 
 	hub := ws.NewHub(ephemeral)

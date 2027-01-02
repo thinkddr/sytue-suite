@@ -50,7 +50,9 @@ type Pantalla struct {
 	crear  *ui.Boton
 
 	// buscar es el campo de búsqueda de la lista, el MISMO entre repintados.
-	buscar *ui.Entrada
+	buscar        *ui.Entrada
+	permisoLista  int
+	soloFavoritas bool
 	// plantilla es la elegida para la base que se va a crear; vacía, ninguna (plantillas.go).
 	plantilla string
 

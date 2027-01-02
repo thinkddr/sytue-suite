@@ -366,12 +366,12 @@ func Load(defaultPort string) (Config, error) {
 		TenantsPermitidos:             l.GetCSVDefault("TENANTS_PERMITIDOS", OrganizacionDeLaPlataforma),
 		RunnerMode:                    l.GetDefault("RUNNER_MODE", ""),
 		BuildkitImage:                 l.GetDefault("BUILDKIT_IMAGE", "moby/buildkit:v0.35.1-rootless@sha256:7d02292556e66feea6d2d89b7ec143503b57e4f59a4efc6b7ece8547e4d3e5be"),
-		HTTPTaskImage:                 l.GetDefault("HTTP_TASK_IMAGE", "alpine/curl:8.24.0@sha256:4ad24d80f9df9753fcb9fc88242bb74b9144b42cfd06ef5d564a3a6a00095d66"),
+		HTTPTaskImage:                 l.GetDefault("HTTP_TASK_IMAGE", "alpine/curl:8.24.0@sha256:c0385d58fcf456154d1fb1570dcccc4447bd2ca73c4130f2ecb85a37a5af53ac"),
 		CraneImage:                    l.GetDefault("CRANE_IMAGE", "gcr.io/go-containerregistry/crane:v0.22.1@sha256:1f968817b95790bed063f71175aa6b8ff879fa17064020415f3e18bb6e6a36e1"),
 
 		// Pinneadas por tag (no :latest); en prod, re-pinnear por digest tras
 		// verificar con un build vivo (como KANIKO_IMAGE).
-		CNBBuilderImage: l.GetDefault("CNB_BUILDER_IMAGE", "paketobuildpacks/builder-jammy-base:0.4.722@sha256:c52d219ef49d59f8b52b722b946d561d0c66d89a35a221c121828a0d938a9378"),
+		CNBBuilderImage: l.GetDefault("CNB_BUILDER_IMAGE", "paketobuildpacks/builder-jammy-base:0.4.723@sha256:c6c691efacd71c3c1f4b5bbe6a670e1f89d40846ff1d09b34e671afd2cdedab4"),
 		CNBGitImage:     l.GetDefault("CNB_GIT_IMAGE", "alpine/git:2.56.1@sha256:6b1d697616ee661cada7b2eb3e46202087ccb6aa14cdee2b316b3cf0f2930d06"),
 		CNBRunImage:     l.Get("CNB_RUN_IMAGE"),
 

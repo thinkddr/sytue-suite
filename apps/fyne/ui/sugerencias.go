@@ -118,11 +118,11 @@ func (s *Sugerencias) elegir(i int) {
 // colocar la pone bajo el campo, o encima si ahí hay más sitio, sin que la tape el teclado del
 // teléfono.
 func (s *Sugerencias) colocar(ventana fyne.Size) (fyne.Position, fyne.Size) {
-	origen, _ := s.lienzo.InteractiveArea()
-	campo := fyne.CurrentApp().Driver().AbsolutePositionForObject(s.campo).Subtract(origen)
-	ventana.Height -= tapadoEnCapa(s.lienzo, s.capa, ventana)
+	// En el driver móvil la posición ya es relativa al área interactiva.
+	campo := fyne.CurrentApp().Driver().AbsolutePositionForObject(s.campo)
+	ventana.Height -= tapadoEnCapa(s.lienzo)
 	tam := s.MinSize()
-	tam.Width = min(tam.Width, ventana.Width-2*MargenVentana)
+	tam.Width = min(tam.Width, max(ventana.Width-2*MargenVentana, 0))
 	pos, tope := encajarMenu(campo, s.campo.Size(), tam, ventana, true, false, tema.Espacio(1))
 	return pos, fyne.NewSize(tam.Width, min(tam.Height, tope))
 }

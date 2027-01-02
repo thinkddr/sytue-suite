@@ -762,6 +762,11 @@ func (r *seccionRenderer) Layout(t fyne.Size) {
 			v.Resize(m)
 			x -= tema.Espacio(0.5) // gap-0.5 entre acciones
 		}
+		// El título fijo y el plegable de escritorio comparten la separación
+		// hasta la primera acción.
+		if len(s.Acciones) > 0 && (r.plegador == nil || !EsTactil()) {
+			x += tema.Espacio(0.5) - tema.Espacio(2)
+		}
 		switch {
 		case r.plegador != nil:
 			m := r.plegador.MinSize()
@@ -787,11 +792,7 @@ func (r *seccionRenderer) Layout(t fyne.Size) {
 			r.rotulo.Colocar(inicio, tema.Espacio(1)+(linea-tema.TextoXS.Linea)/2)
 			// `min-w-0 truncate`, con el `gap-2` hasta las acciones: en el cajón del
 			// teléfono «CUENTAS DE CORREO EXTERNAS» llegaba al borde y se salía.
-			cabe := x - inicio
-			if len(s.Acciones) > 0 {
-				cabe += tema.Espacio(0.5) - tema.Espacio(2)
-			}
-			r.rotulo.Recortar(cabe)
+			r.rotulo.Recortar(x - inicio)
 		}
 	}
 	if s.AlPlegar != nil && !s.Abierta {
@@ -1101,6 +1102,16 @@ func (f *FilaLateral) metrica() metricaFila {
 	if f.CajaIcono > 0 {
 		m.cajaIcono = f.CajaIcono
 	}
+	if f.Compacta && !f.Plegada && !EsTactil() {
+		// El pie comparte ejes con los destinos. Centrar el glifo pequeño en su
+		// columna sin estirarlo ni aumentar la altura de la fila compacta.
+		m.px, m.pxDer = RellenoNav(), RellenoNav()
+		if f.Icono != nil || f.Punto.A > 0 {
+			ajuste := (CajaIcono - m.cajaIcono) / 2
+			m.px += ajuste
+			m.hueco += ajuste
+		}
+	}
 	if f.conAccion() {
 		m.pxDer = tema.Espacio(9) // `action && !collapsed && 'pr-9'`
 		if EsTactil() {
@@ -1201,9 +1212,8 @@ func MedidaFilaLateral(f *FilaLateral) fyne.Size {
 // veintiséis idiomas cortaba rótulos fijos de la suite —«Buzones compartidos y
 // delegación» en alemán, «Ver estos archivos en tu ordenador» en neerlandés— (web, PR
 // #844). Las ramas de un árbol (Notepads) siguen en una línea, como en la web.
-//
-// ponytail: una palabra más larga que la fila entera se sale en vez de partirse
-// (`break-words`); ningún rótulo de los veintiséis catálogos llega a eso a 231.
+// En escritorio también se parten los nombres de carpetas sin espacios para
+// que nunca se pinten sobre el contador o la acción.
 func (f *FilaLateral) lineasRotulo(m metricaFila, cabe float32) []string {
 	if f.Rama != nil {
 		return []string{recorta(f.Rotulo, m.texto, m.peso, cabe)}
@@ -1211,7 +1221,10 @@ func (f *FilaLateral) lineasRotulo(m metricaFila, cabe float32) []string {
 	if f.RecorteEnMedio {
 		return []string{recortaEnMedio(f.Rotulo, m.texto, m.peso, cabe)}
 	}
-	if l := LineasDe(&Parrafo{Texto: f.Rotulo, Escalon: m.texto, Peso: m.peso, Lineas: 2}, cabe); len(l) > 0 {
+	if !EsTactil() && cabe <= 0 {
+		return []string{""}
+	}
+	if l := LineasDe(&Parrafo{Texto: f.Rotulo, Escalon: m.texto, Peso: m.peso, Lineas: 2, PartirPalabras: !EsTactil()}, cabe); len(l) > 0 {
 		return l
 	}
 	return []string{""}
@@ -1291,17 +1304,9 @@ func (f *FilaLateral) CreateRenderer() fyne.WidgetRenderer {
 		rotulo:  Texto(f.Rotulo, m.texto, m.peso, enTinta(texto, f.Inerte)),
 		rotulo2: Texto("", m.texto, m.peso, enTinta(texto, f.Inerte)),
 	}
-	if f.Activa && f.Rama == nil {
-		r.barra = canvas.NewRectangle(tema.Color("sidebar-indicator", v))
-		r.contacto = NuevaSombra(tema.SombraXS, f.radio())
-		r.filete = canvas.NewRectangle(nil)
-		r.objetos = append(r.objetos, r.contacto.Objeto(), r.filete)
-	}
 	r.objetos = append(r.objetos, r.aro.Objetos()...)
 	r.objetos = append(r.objetos, r.caja.Objetos()...)
-	if r.barra != nil {
-		r.objetos = append(r.objetos, r.barra)
-	}
+	r.prepararSeleccion(v)
 	r.pintarContacto(v)
 	switch {
 	case f.Icono != nil:
@@ -1381,13 +1386,28 @@ func (r *filaRenderer) tenirIcono(texto color.NRGBA) {
 	}
 }
 
+// prepararSeleccion conserva el orden de las capas incluso si la fila se
+// selecciona después de su primer dibujo. Solo las filas que se han seleccionado
+// llegan a necesitar sombra, filete e indicador.
+func (r *filaRenderer) prepararSeleccion(v tema.Variante) {
+	if !r.f.Activa || r.f.Rama != nil || r.barra != nil {
+		return
+	}
+	r.barra = canvas.NewRectangle(tema.Color("sidebar-indicator", v))
+	r.contacto = NuevaSombra(tema.SombraXS, r.f.radio())
+	r.filete = canvas.NewRectangle(nil)
+	i := len(r.aro.Objetos()) + len(r.caja.Objetos())
+	r.objetos = slices.Insert(r.objetos, i, fyne.CanvasObject(r.barra))
+	r.objetos = slices.Insert(r.objetos, 0, r.contacto.Objeto(), fyne.CanvasObject(r.filete))
+}
+
 // pintarContacto enseña el filete y la sombra de la fila activa: solo en «papel», y no con
 // el foco (`:not(:focus-visible)`), que ahí va el aro.
 func (r *filaRenderer) pintarContacto(v tema.Variante) {
 	if r.filete == nil {
 		return
 	}
-	no := !tema.EsPapel() || r.f.enfocado
+	no := !tema.EsPapel() || r.f.enfocado || (!EsTactil() && !r.f.Activa)
 	r.filete.FillColor, r.filete.Hidden = BordeSobre("border-subtle", "sidebar-bg", v), no
 	r.filete.CornerRadius = r.f.radio() + tema.Borde
 	r.contacto.CambiarRadio(r.f.radio())
@@ -1408,19 +1428,7 @@ func (r *filaRenderer) Layout(t fyne.Size) {
 	f, m := r.f, r.f.metrica()
 	r.aro.Colocar(t)
 	r.caja.Redimensionar(t)
-	if r.barra != nil {
-		// «Estás aquí»: `before:top-2 before:bottom-2 before:left-0 before:w-[3px]`.
-		margen := tema.Espacio(2)
-		r.barra.Move(fyne.NewPos(0, margen))
-		r.barra.Resize(fyne.NewSize(AnchoSenal(), max(t.Height-2*margen, 0)))
-		r.barra.CornerRadius = AnchoSenal() / 2 // `rounded-full`
-		r.barra.Hidden = AnchoSenal() <= 0
-		r.filete.Move(fyne.NewPos(-tema.Borde, -tema.Borde))
-		r.filete.Resize(fyne.NewSize(t.Width+2*tema.Borde, t.Height+2*tema.Borde))
-		if !r.filete.Hidden {
-			r.contacto.Ajustar(fyne.NewPos(0, 0), t, tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
-		}
-	}
+	r.colocarSeleccion(t)
 	centrado := func(o fyne.CanvasObject, x, lado float32) {
 		o.Move(fyne.NewPos(x, (t.Height-lado)/2))
 		o.Resize(fyne.NewSize(lado, lado))
@@ -1474,6 +1482,11 @@ func (r *filaRenderer) Layout(t fyne.Size) {
 		der -= m.hueco
 	}
 	lineas := f.lineasRotulo(m, der-x)
+	// Los hijos con sangría reciben menos ancho que el menú al medirlos.
+	// Si solo queda una línea de alto, la segunda invadiría las filas vecinas.
+	if !EsTactil() && len(lineas) > 1 && t.Height < 2*m.texto.Linea {
+		lineas = []string{recorta(f.Rotulo, m.texto, m.peso, der-x)}
+	}
 	f.recortado = len(lineas) == 1 && lineas[0] != f.Rotulo
 	y := (t.Height - float32(len(lineas))*m.texto.Linea) / 2
 	r.rotulo.Text = lineas[0]
@@ -1485,6 +1498,22 @@ func (r *filaRenderer) Layout(t fyne.Size) {
 	}
 	tachar(r.tacha, f.Tachada, lineas[0], m, x, y)
 	tachar(r.tacha2, f.Tachada && len(lineas) > 1, ultima(lineas), m, x, y+m.texto.Linea)
+}
+
+func (r *filaRenderer) colocarSeleccion(t fyne.Size) {
+	if r.barra != nil {
+		// «Estás aquí»: `before:top-2 before:bottom-2 before:left-0 before:w-[3px]`.
+		margen := tema.Espacio(2)
+		r.barra.Move(fyne.NewPos(0, margen))
+		r.barra.Resize(fyne.NewSize(AnchoSenal(), max(t.Height-2*margen, 0)))
+		r.barra.CornerRadius = AnchoSenal() / 2 // `rounded-full`
+		r.barra.Hidden = AnchoSenal() <= 0 || (!EsTactil() && !r.f.Activa)
+		r.filete.Move(fyne.NewPos(-tema.Borde, -tema.Borde))
+		r.filete.Resize(fyne.NewSize(t.Width+2*tema.Borde, t.Height+2*tema.Borde))
+		if !r.filete.Hidden {
+			r.contacto.Ajustar(fyne.NewPos(0, 0), t, tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
+		}
+	}
 }
 
 func ultima(l []string) string { return l[len(l)-1] }
@@ -1516,6 +1545,9 @@ func (r *filaRenderer) Refresh() {
 	r.aro.Ver(f.enfocado)
 	r.aro.Pintar(v)
 	r.fondo.hacia(enTinta(fondo, f.Inerte), r.pintarFondo)
+	if !EsTactil() {
+		r.prepararSeleccion(v)
+	}
 	if r.barra != nil {
 		r.barra.FillColor = tema.Color("sidebar-indicator", v)
 		r.barra.Refresh()
@@ -1791,9 +1823,20 @@ func galonDe(abierta bool) iconos.Icono {
 	return iconos.ChevronDerecha
 }
 
-// MedidaPlegador es el `pl-1`, el galón, el `gap-1` y el rótulo.
+// columnasPlegador mantiene la distribución compacta del cajón táctil. En
+// escritorio el galón y el título caen sobre el icono y el texto de los destinos.
+func columnasPlegador() (galon, titulo float32) {
+	inicio := tema.Espacio(1)
+	if EsTactil() {
+		return inicio, inicio + LadoGalon + tema.Espacio(1)
+	}
+	return inicio + (CajaIcono-LadoGalon)/2, inicio + CajaIcono + huecoFila
+}
+
+// MedidaPlegador incluye el galón y el rótulo.
 func MedidaPlegador(titulo string) fyne.Size {
-	ancho := tema.Espacio(1) + LadoGalon + tema.Espacio(1) + MedirVersal(titulo, tema.TextoXS, SemiNegrita)
+	_, x := columnasPlegador()
+	ancho := x + MedirVersal(titulo, tema.TextoXS, SemiNegrita)
 	return fyne.NewSize(ancho, max(tema.TextoXS.Linea, LadoGalon))
 }
 
@@ -1823,13 +1866,19 @@ func (r *plegadorRenderer) MinSize() fyne.Size           { return MedidaPlegador
 func (r *plegadorRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *plegadorRenderer) Destroy()                     {}
 
-// Layout pone el galón, el `gap-1` y el rótulo. El `pl-1` compensa el `-ml-1` que le
-// puso la sección.
+// Layout pone el galón y el rótulo dentro del espacio que dejan las acciones.
 func (r *plegadorRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
-	x := tema.Espacio(1)
-	r.galon.Colocar(x, (t.Height-LadoGalon)/2, LadoGalon)
-	x += LadoGalon + tema.Espacio(1)
+	galon, x := columnasPlegador()
+	r.galon.Colocar(galon, (t.Height-LadoGalon)/2, LadoGalon)
+	if !EsTactil() {
+		r.rotulo.Recortar(max(t.Width-x, 0))
+		if t.Width-x < Medir("…", tema.TextoXS, SemiNegrita).Width {
+			for _, letra := range r.rotulo.letras {
+				letra.Hide()
+			}
+		}
+	}
 	r.rotulo.Colocar(x, (t.Height-tema.TextoXS.Linea)/2)
 }
 

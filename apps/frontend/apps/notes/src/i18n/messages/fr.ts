@@ -8,6 +8,10 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const fr: AppCatalog<typeof en> = {
+  'notebook.review': 'Revue du carnet',
+  'notebook.titles': 'Titres en double',
+  'notebook.bodies': 'Texte en double',
+  'notebook.untagged': 'Sans étiquette',
   'tasks.title': 'Tâches',
   'tasks.cancelled': 'Annulées',
   'tasks.empty.open': 'Aucune tâche en attente',

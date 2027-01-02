@@ -6,6 +6,10 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const et: AppCatalog<typeof en> = {
+  'notebook.review': 'Märkmiku ülevaade',
+  'notebook.titles': 'Korduvad pealkirjad',
+  'notebook.bodies': 'Korduv tekst',
+  'notebook.untagged': 'Siltideta',
   'tasks.title': 'Ülesanded',
   'tasks.cancelled': 'Tühistatud',
   'tasks.empty.open': 'Ootel ülesandeid pole',

@@ -157,6 +157,34 @@ func idDeProducto(p string) string {
 	return "eu.sytue." + p
 }
 
+// RecibioAvisoExterno evita que el sondeo de respaldo de Rooms vuelva a
+// anunciar un directo ya recibido por la campana. La fecha del sondeo y la
+// del aviso proceden del servidor. Leer o silenciar el aviso no lo reactiva.
+func (b *BarraSuite) RecibioAvisoExterno(servicio string, desde time.Time) bool {
+	a := b.avisos
+	if a == nil || servicio == "" {
+		return false
+	}
+	return a.recibioAvisoExterno(a.org(), servicio, desde)
+}
+
+func (a *avisosBarra) recibioAvisoExterno(org, servicio string, desde time.Time) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, n := range a.items {
+		if n.Source != "rooms" || n.Type != "rooms.message" || n.CreatedAt.Before(desde) || n.Historic || (n.Organization != "" && n.Organization != org) {
+			continue
+		}
+		if u, err := api.EnLaApp("rooms", n.URL); err == nil {
+			destino := api.LeerDestinoServicioRooms(u)
+			if destino.Servicio == servicio && (destino.Organizacion == "" || destino.Organizacion == org) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // anunciar saca el aviso al sistema operativo si le toca, y apunta que ya salió.
 func (a *avisosBarra) anunciar(n api.HubNotification) {
 	app := fyne.CurrentApp()

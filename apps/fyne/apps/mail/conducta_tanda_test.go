@@ -446,8 +446,11 @@ func TestLosAdjuntosDeTodaLaConversacion(t *testing.T) {
 		}
 		return slices.ContainsFunc(c.Overlays().List(), mirar)
 	}
-	if fecha := FechaLarga(b.P.Locale, s.hilo[0].ReceivedAt); !haySubtexto(w.Canvas(), fecha) {
-		t.Errorf("la fila no usa FechaLarga (%q)", fecha)
+	// La API entrega instantes en UTC y Mail los muestra en la zona del dispositivo.
+	for _, m := range s.hilo {
+		if fecha := FechaLarga(b.P.Locale, m.ReceivedAt.Local()); !haySubtexto(w.Canvas(), fecha) {
+			t.Errorf("la fila del mensaje %s no muestra la fecha local completa (%q)", m.ID, fecha)
+		}
 	}
 	if bt := ofrece(w, b.P.T.T("reader.downloadAll", nil)); bt == nil || bt.Inerte {
 		t.Error("con dos adjuntos no ofrece bajarlos todos activos")

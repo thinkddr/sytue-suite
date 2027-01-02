@@ -293,5 +293,5 @@ func (l *App) ajustesNovedades(w fyne.Window) fyne.CanvasObject {
 		l.Fallo(w, l.Novedades.Encender(si))
 		l.enseñarNovedad()
 	}
-	return container.NewVBox(encender, ayuda(l.nov(explicacion)), container.NewHBox(buscar, accion), resultado)
+	return columnaAjustes(encender, ayuda(l.nov(explicacion)), buscar, accion, resultado)
 }

@@ -2388,7 +2388,7 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
   {
     id: 'notes-encontrar-y-organizar',
     nombre:
-      'Búsquedas recientes y filtros, crear desde «Ir a», cuadernos favoritos, vista de mes y bloqueo por inactividad',
+      'Búsquedas recientes y filtros, crear desde «Ir a», favoritos, mes, autobloqueo, borrado de ramas y revisión del cuaderno con estadísticas y lotes',
     producto: 'notes',
     web: true,
     // 2026-12-24: favoritos y recientes son de cada dispositivo. Sin ventana real ni teléfono.
@@ -2399,7 +2399,8 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
   // --- Rooms ---------------------------------------------------------------
   {
     id: 'rooms-conexiones-oauth',
-    nombre: 'Conectar cuentas, compartir mensajes de canal y enlaces de Google Meet',
+    nombre:
+      'Conectar cuentas, libretas, chats y archivos de Slack, Teams, Zoom y Google Chat, reuniones de Zoom, Teams y Google Meet',
     producto: 'rooms',
     web: true,
     escritorio: 'planificado',
@@ -3491,7 +3492,7 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
   {
     id: 'bases-vistas-ampliadas',
     nombre:
-      'Campos visibles y su orden, varios filtros y varios órdenes por vista, agrupar filas en grupos plegables, color de fila, ancho y cálculo de cada columna, sumar y plegar el tablero, y gráfico de la tabla',
+      'Campos visibles y su orden, varios filtros y varios órdenes por vista, agrupar filas en grupos plegables, color de fila, ancho y cálculo de cada columna, sumar y plegar el tablero, y gráfico de la tabla, análisis agrupado, estadística de pares, transformaciones y exportación',
     producto: 'bases',
     web: true,
     // 2026-12-22: campos, filtros, orden y agrupación van en la vista y los ve todo el

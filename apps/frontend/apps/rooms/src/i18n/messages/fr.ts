@@ -13,10 +13,27 @@ import type { en } from './en.js';
 export const fr: AppCatalog<typeof en> = {
   'matrix.notYetEncrypted':
     'Pas encore disponible dans les conversations chiffrées de bout en bout.',
-  'external.title': 'Canaux externes',
+  'external.title': 'Applications connectées',
   'external.body':
-    'Lisez et répondez dans Slack, Teams et Google Chat. Le fournisseur traite ces messages ; ils ne sont pas chiffrés de bout en bout par Rooms.',
+    'Lisez et répondez dans Slack, Zoom, Teams et Google Chat. Le fournisseur traite ces messages ; ils ne sont pas chiffrés de bout en bout par Rooms.',
+  'external.linked': 'Compte associé',
+  'external.chatUnavailable':
+    'Impossible de charger les conversations. Vérifiez que votre compte a accès à {provider} ou ajoutez un autre compte.',
   'external.addAccount': 'Ajouter un compte',
+  'external.readChannels': 'Autoriser la lecture des canaux',
+  'external.allChannels': 'Tous les canaux',
+  'external.zoom.assistance': 'Aide et assistance',
+  'external.zoom.help': 'Zoom dans Rooms',
+  'external.zoom.start':
+    'Un compte Zoom est nécessaire. Dans les applications connectées, choisissez Zoom pour les messages directs ou les appels vidéo. Connectez-vous et autorisez Sytue One à accéder à votre compte.',
+  'external.zoom.use':
+    'Ouvrez un contact ou un canal pour envoyer un message ou joindre des fichiers. Rooms affiche les discussions des 28 derniers jours. Zoom traite les messages et les fichiers.',
+  'external.zoom.support':
+    'Indiquez à quelle étape le problème survient et quel appareil vous utilisez. Ne communiquez ni mots de passe ni messages privés.',
+  'external.zoom.body':
+    'Créez un lien Zoom avec votre propre compte Zoom et partagez-le où vous voulez.',
+  'external.zoom.unknown':
+    'La réunion a peut-être été créée. Vérifiez dans Zoom avant d’en créer une autre.',
   'external.unavailable': 'La connexion à {provider} n’est pas encore configurée.',
   'external.open': 'Ouvrir la conversation',
   'external.protection': '{provider} · sans chiffrement de bout en bout Rooms',

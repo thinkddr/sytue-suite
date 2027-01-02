@@ -6,6 +6,10 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const fi: AppCatalog<typeof en> = {
+  'notebook.review': 'Muistikirjan katsaus',
+  'notebook.titles': 'Toistuvat otsikot',
+  'notebook.bodies': 'Toistuva teksti',
+  'notebook.untagged': 'Ei tunnisteita',
   'tasks.title': 'Tehtävät',
   'tasks.cancelled': 'Perutut',
   'tasks.empty.open': 'Ei avoimia tehtäviä',

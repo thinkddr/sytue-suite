@@ -3,8 +3,21 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { HttpError, teamsMeetingAppURL, type ExternalMeetingAccount } from '@sytue/api-clients';
 import { useT as useCommonT } from '@sytue/i18n/preact';
 import { Badge, Button, FieldGroup, InlineHelp, Select } from '@sytue/ui';
+import { ExternalDirectory, ServiceHeading } from './ExternalDirectory.js';
+import { ZoomHelp } from './ZoomHelp.js';
+import { externalAccountsFor } from '../lib/externalAccess.js';
+import { copyToClipboard } from '../lib/clipboard.js';
 import type { T } from '../i18n/index.js';
 import { externalConversations as api } from '../client/externalConversations.js';
+
+export const videoProviders = ['zoom', 'microsoft-teams', 'google-meet'] as const;
+export function videoName(provider: ExternalMeetingAccount['provider']): string {
+  return provider === 'zoom'
+    ? 'Zoom'
+    : provider === 'microsoft-teams'
+      ? 'Microsoft Teams'
+      : 'Google Meet';
+}
 
 export interface MeetingChannel {
   id: string;
@@ -32,7 +45,7 @@ interface Props {
 export function ExternalMeetings(props: Props) {
   return (
     <>
-      {(['google-meet', 'microsoft-teams'] as const)
+      {videoProviders
         .filter((provider) => !props.onlyProvider || props.onlyProvider === provider)
         .map((provider) => (
           <MeetingBlock key={provider} {...props} provider={provider} />
@@ -55,7 +68,9 @@ function MeetingBlock({
 }: Props & { provider: ExternalMeetingAccount['provider'] }) {
   const commonT = useCommonT();
   const teams = provider === 'microsoft-teams';
-  const name = teams ? 'Microsoft Teams' : 'Google Meet';
+  const name = videoName(provider);
+  const zoom = provider === 'zoom';
+  const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [link, setLink] = useState('');
   const [error, setError] = useState<
@@ -64,11 +79,17 @@ function MeetingBlock({
     | 'external.teamsMeeting.unprotected'
     | 'appConnection.failed'
     | 'external.meet.failed'
+    | 'external.zoom.unknown'
+    | 'meetings.createFailed'
     | 'share.failed'
   >('');
   const [instance, setInstance] = useState('');
   const [pending, setPending] = useState('');
-  const [channel, setChannel] = useState(activeChannelId ?? '');
+  const [channel, setChannel] = useState(
+    channels.some((c) => c.id === activeChannelId && c.kind !== 'direct' && !c.archived)
+      ? (activeChannelId ?? '')
+      : '',
+  );
   const [shared, setShared] = useState(false);
   const current = useRef('');
   const alive = useRef(true);
@@ -78,10 +99,7 @@ function MeetingBlock({
   const transaction = useRef<{ channel: string; url: string; id: string } | null>(null);
   const entries = meetings.filter((item) => item.provider === provider);
   const accounts = useMemo(
-    () =>
-      meetings.filter(
-        (item) => item.provider === provider && item.instance_id && (teams || item.connected),
-      ),
+    () => externalAccountsFor(meetings, provider).filter((item) => teams || item.connected),
     [meetings, provider, teams],
   );
   const available = entries.some((item) => item.available && !item.disabled_by_org);
@@ -111,6 +129,7 @@ function MeetingBlock({
     setInstance(id);
     setPending('');
     setLink('');
+    setCopied(false);
     setError('');
     setShared(false);
     scope.current = null;
@@ -122,6 +141,7 @@ function MeetingBlock({
     setBusy(true);
     setError('');
     setLink('');
+    setCopied(false);
     setShared(false);
     scope.current = null;
     transaction.current = null;
@@ -133,7 +153,7 @@ function MeetingBlock({
         writing = true;
         const result = teams
           ? await api.protectedTeamsMeeting(id, selected.account_id ?? '')
-          : await api.meeting(id);
+          : await api.meeting(id, provider);
         owner?.assertCurrent();
         if (alive.current && current.current === id) {
           scope.current = owner ?? null;
@@ -156,21 +176,31 @@ function MeetingBlock({
       const code = err instanceof HttpError ? err.code : undefined;
       // Any missing response after a write may mean Microsoft accepted it.
       // Never turn a transport/parse error into another POST.
-      if (teams && writing && (code === 'external_meeting_unknown' || !code)) {
+      if ((teams || zoom) && writing && (code === 'external_meeting_unknown' || !code)) {
         uncertain.current.add(id);
-        setError('external.teamsMeeting.unknown');
+        setError(zoom ? 'external.zoom.unknown' : 'external.teamsMeeting.unknown');
       } else
         setError(
           teams && code === 'external_meeting_unprotected'
             ? 'external.teamsMeeting.unprotected'
-            : teams
-              ? 'appConnection.failed'
-              : 'external.meet.failed',
+            : zoom && writing
+              ? 'meetings.createFailed'
+              : teams || zoom
+                ? 'appConnection.failed'
+                : 'external.meet.failed',
         );
     } finally {
       if (alive.current) setBusy(false);
     }
   }
+  async function copyInvitation() {
+    const id = current.current;
+    const ok = await copyToClipboard(link);
+    if (!alive.current || id !== current.current) return;
+    setCopied(ok);
+    if (!ok) setError('share.failed');
+  }
+
   async function share() {
     const owner = scope.current;
     if (busy || !link || !channel || !owner || shared) return;
@@ -197,18 +227,23 @@ function MeetingBlock({
   if (!entries.length) return null;
   const channelChoices = channels.filter((item) => item.kind !== 'direct' && !item.archived);
   return (
-    <section class="border-border mt-4 space-y-3 border-t pt-4" aria-label={name}>
-      <h3 class="text-text text-sm font-semibold">{t('link.joinMeeting', { provider: name })}</h3>
-      <p class="text-text-muted text-sm">
-        {t(teams ? 'external.teamsMeeting.body' : 'external.meet.body')}
-      </p>
+    <section class="space-y-4" aria-label={name}>
+      <ServiceHeading
+        name={name}
+        connected={Boolean(selected?.connected)}
+        t={t}
+        detail={t(
+          zoom ? 'external.zoom.body' : teams ? 'external.teamsMeeting.body' : 'external.meet.body',
+        )}
+      />
+      {zoom && <ZoomHelp t={t} />}
       {accounts.length ? (
         <FieldGroup
-          htmlFor={teams ? `meeting-${provider}` : 'external-meet-account'}
+          htmlFor={teams || zoom ? `meeting-${provider}` : 'external-meet-account'}
           label={commonT('account.menu')}
         >
           <Select
-            id={teams ? `meeting-${provider}` : 'external-meet-account'}
+            id={teams || zoom ? `meeting-${provider}` : 'external-meet-account'}
             value={instance}
             disabled={busy}
             onChange={(event) => choose(event.currentTarget.value)}
@@ -228,7 +263,7 @@ function MeetingBlock({
       {!available ? <InlineHelp>{t('external.unavailable', { provider: name })}</InlineHelp> : null}
       <div class="flex flex-wrap gap-2">
         <Button
-          variant="secondary"
+          variant="primary"
           disabled={
             busy ||
             Boolean(selected?.disabled_by_org) ||
@@ -244,8 +279,10 @@ function MeetingBlock({
               : selected?.connected || (!teams && accounts.length > 0 && !pending)
                 ? teams
                   ? 'external.teamsMeeting.create'
-                  : 'external.meet.create'
-                : teams
+                  : zoom
+                    ? 'meetings.new'
+                    : 'external.meet.create'
+                : teams || zoom
                   ? 'appConnection.authorize'
                   : 'external.meet.connect',
           )}
@@ -256,6 +293,9 @@ function MeetingBlock({
           </Button>
         ) : null}
       </div>
+      {zoom && selected?.connected && !selected.disabled_by_org && (
+        <ExternalDirectory key={instance} instance={instance} t={t} invitation={link} />
+      )}
       {link ? (
         <div class="space-y-2">
           {teams ? <Badge tone="success">{t('external.teamsMeeting.verified')}</Badge> : null}
@@ -265,14 +305,10 @@ function MeetingBlock({
               href={teams ? teamsMeetingAppURL(link) : link}
               {...(!teams ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
             >
-              {teams ? t('action.open') : link}
+              {teams || zoom ? t('action.open') : link}
             </a>
-            <Button
-              size="xs"
-              variant="ghost"
-              onClick={() => void navigator.clipboard?.writeText(link)}
-            >
-              {t('action.copy')}
+            <Button size="xs" variant="ghost" onClick={() => void copyInvitation()}>
+              {t(copied ? 'meetings.linkCopied' : 'action.copy')}
             </Button>
           </div>
           {scope.current && channelChoices.length ? (

@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
@@ -111,8 +112,9 @@ func botonDelPie(de *dialogoExterno, texto string) *ui.Boton {
 // por cada nube ni enlace aparte en el pie.
 func TestAnadirAlmacenamientoEsUnaSolaEntrada(t *testing.T) {
 	for _, c := range []struct {
-		admin, personal, sale bool
-	}{{false, false, false}, {false, true, true}, {true, false, true}} {
+		admin, personal bool
+		entradas        int
+	}{{false, false, 0}, {false, true, 1}, {true, false, 1}, {true, true, 1}} {
 		s := &servicioExterno{admin: c.admin}
 		p := pantallaDePrueba(t, s.servidor(t))
 		p.cargarExterno()
@@ -122,9 +124,16 @@ func TestAnadirAlmacenamientoEsUnaSolaEntrada(t *testing.T) {
 		if c.personal {
 			p.lateral.Nubes = &api.NubesPersonales{Providers: []api.ProveedorNube{{Provider: "dropbox", Available: true}}}
 		}
-		lat := p.lateral.Objeto(tema.Claro)
-		if contieneTexto(lat, p.tr.T("storage.add", nil)) != c.sale {
-			t.Errorf("%+v: «Añadir almacenamiento» sale=%v", c, !c.sale)
+		lat := lateralMontado(p)
+		rotulo := p.tr.T("storage.add", nil)
+		entradas := 0
+		recorrer(lat, func(o fyne.CanvasObject) {
+			if texto, ok := o.(*canvas.Text); ok && texto.Visible() && texto.Text == rotulo {
+				entradas++
+			}
+		})
+		if entradas != c.entradas {
+			t.Errorf("%+v: «Añadir almacenamiento» aparece %d veces", c, entradas)
 		}
 		if contieneTexto(lat, "Dropbox") {
 			t.Errorf("%+v: sigue habiendo una fila por proveedor", c)

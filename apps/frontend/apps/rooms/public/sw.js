@@ -7,8 +7,8 @@
  *   por-usuario y autenticadas): pasa directa a la red — «network-first» degenerado a
  *   network-only, seguro para datos privados.
  * - Web Push (RFC 8291): el navegador descifra el payload y aquí se muestra la
- *   notificación (salvo que la app esté abierta: entonces la propia página avisa in-app,
- *   evitando duplicar). Al pulsarla se enfoca/abre el canal (deep-link).
+ *   notificación. Para los directos externos se agrupa por servicio y se conserva la
+ *   conversación abierta. Para canales de Rooms la página abierta se encarga del aviso.
  * - Actualización controlada: skipWaiting + clients.claim para activar la versión nueva
  *   sin dejar dos SW conviviendo; al activar se purgan las cachés viejas.
  *
@@ -182,18 +182,32 @@ async function showPush(event) {
   } catch {
     data = {};
   }
-  // Dedupe: si la app está ABIERTA en alguna pestaña, la página ya muestra su aviso
-  // in-app (mención/DM). El push del SO cubre la app CERRADA — evita duplicar.
-  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-  const appOpen = windows.some((c) => sameOrigin(c.url));
-  if (appOpen) return;
-
-  await self.registration.showNotification(data.title || 'Sytue Rooms', {
+  // La ventana de silencio se evalúa en la hora local del dispositivo.
+  if (Number.isInteger(data.dndStart) && Number.isInteger(data.dndEnd)) {
+    const now = new Date();
+    const minute = now.getHours() * 60 + now.getMinutes();
+    const { dndStart: start, dndEnd: end } = data;
+    if (
+      start < end
+        ? minute >= start && minute < end
+        : start > end && (minute >= start || minute < end)
+    )
+      return;
+  }
+  // Una pestaña en reposo, una guía pública o el selector de cuentas no
+  // sustituyen una notificación. El sondeo de respaldo comparte la etiqueta.
+  const external = externalDestination(data.url);
+  if (!external) {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (windows.some((c) => sameOrigin(c.url))) return;
+  }
+  const title = data.title || 'Sytue Rooms';
+  await self.registration.showNotification(external ? title + ' · ' + external.name : title, {
     body: data.body || '',
-    tag: data.tag || 'sytue-rooms',
+    tag: external ? external.tag : data.tag || 'sytue-rooms',
     icon: `${BASE}/icon-maskable.svg`,
     badge: `${BASE}/icon-maskable.svg`,
-    data: { url: data.url || '/' },
+    data: { url: external?.path || data.url || '/' },
   });
 }
 
@@ -202,6 +216,58 @@ self.addEventListener('notificationclick', (event) => {
   const url = (event.notification.data && event.notification.data.url) || '/';
   event.waitUntil(focusOrOpen(url));
 });
+
+// Solo se transportan el servicio y la organización de Rooms. Nunca reenviar al cliente una URL arbitraria,
+// una cuenta, un consentimiento, un destinatario ni el contenido del mensaje.
+function externalDestination(href) {
+  try {
+    const u = new URL(href, self.location.origin);
+    if (
+      u.origin !== self.location.origin ||
+      u.username ||
+      u.password ||
+      u.searchParams.getAll('connect-external').length !== 1 ||
+      u.searchParams.getAll('service').length !== 1 ||
+      u.searchParams.get('connect-external') !== '1'
+    )
+      return;
+    let org = '';
+    if (u.pathname !== '/' && u.pathname !== BASE + '/') {
+      if (!u.pathname.startsWith(BASE + '/')) return;
+      const route = u.pathname.slice(BASE.length + 1);
+      const match = /^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\/$/.exec(route);
+      if (!match || /^(?:auth|api|matrix|share|pip|channels|healthz)\//.test(route)) return;
+      org = match[1];
+    }
+    const service = u.searchParams.get('service');
+    const names = new Map([
+      ['slack', 'Slack'],
+      ['zoom', 'Zoom'],
+      ['google-chat', 'Google Chat'],
+      ['microsoft-teams', 'Microsoft Teams'],
+    ]);
+    if (!names.has(service)) return;
+    return {
+      service,
+      name: names.get(service),
+      org,
+      tag: 'rooms-external-' + service + (org ? '-' + org : ''),
+      path: BASE + (org ? '/' + org : '') + '/?connect-external=1&service=' + service,
+    };
+  } catch {
+    return;
+  }
+}
+
+function isChatWindow(client, org) {
+  if (!sameOrigin(client.url)) return false;
+  const path = new URL(client.url).pathname;
+  if (!path.startsWith(BASE + '/')) return false;
+  const route = path.slice(BASE.length + 1);
+  if (org && !route.startsWith(org + '/')) return false;
+  if (/^(?:auth|api|matrix|share|pip|_astro)(?:\/|$)/.test(route)) return false;
+  return /^(?:[a-z0-9][a-z0-9-]*\/)?(?:channels\/[^/]+\/?)?$/.test(route);
+}
 
 async function focusOrOpen(url) {
   // El destino viene en el aviso push. Hoy lo compone el servidor y es una ruta de
@@ -219,6 +285,27 @@ async function focusOrOpen(url) {
   }
   const full = destino.href;
   const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const external = externalDestination(full);
+  if (external) {
+    // Recargar el chat interrumpe llamadas y borra borradores de terceros.
+    // La pestaña de Rooms decide cómo presentar el aviso en su sesión actual.
+    for (const c of windows) {
+      if (!isChatWindow(c, external.org) || typeof c.postMessage !== 'function') continue;
+      try {
+        await c.focus();
+        c.postMessage({
+          type: 'rooms:open-external',
+          service: external.service,
+          ...(external.org ? { org: external.org } : {}),
+        });
+        return;
+      } catch {
+        // La pestaña puede haber desaparecido entre matchAll y focus.
+      }
+    }
+    await self.clients.openWindow(new URL(external.path, self.location.origin).href);
+    return;
+  }
   for (const c of windows) {
     if (sameOrigin(c.url)) {
       await c.focus();

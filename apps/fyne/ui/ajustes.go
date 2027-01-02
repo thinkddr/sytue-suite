@@ -104,74 +104,55 @@ const (
 	BaseTituloSeccionAjustes float32 = 48 * 0.25 * tema.Rem
 )
 
-// partida dice si las acciones bajan a su renglón: no caben al lado de la base.
-func (c *cabeceraAjustes) partida(ancho float32) bool {
-	if len(c.acciones) == 0 {
-		return false
+// colocar mide y sitúa los mismos renglones. Si las acciones bajan, pueden
+// necesitar varias filas o un botón más estrecho que su tamaño preferido.
+func (c *cabeceraAjustes) colocar(x, y, ancho float32, mover bool) float32 {
+	acciones := visibles(c.acciones)
+	natural := Fila{Hueco: HuecoAccionesAjustes}.MinSize(acciones).Width
+	abajo := c.base+c.hueco+natural > ancho
+	col := ancho
+	if !abajo && len(acciones) > 0 {
+		col -= natural + c.hueco
 	}
-	w, _ := c.anchoAcciones()
-	return c.base+c.hueco+w > ancho
-}
+	texto := c.colocarTexto(x, y, col, mover)
+	if len(acciones) == 0 {
+		return texto
+	}
 
-func (c *cabeceraAjustes) anchoAcciones() (w, h float32) {
-	for i, a := range c.acciones {
-		m := a.MinSize()
-		if i > 0 {
-			w += HuecoAccionesAjustes
+	fila := FilaAuto{Hueco: HuecoAccionesAjustes, SaltoFila: HuecoAccionesAjustes, Partir: true, Derecha: len(acciones)}
+	ax, ay, disponible := ancho-natural, float32(0), natural
+	if abajo {
+		ax, disponible = 0, ancho
+		if texto > 0 {
+			ay = texto + c.hueco
 		}
-		w += m.Width
-		h = max(h, m.Height)
 	}
-	return w, h
+	alto := fila.AltoCon(acciones, disponible)
+	if mover {
+		fila.colocarDesde(acciones, fyne.NewPos(x+ax, y+ay), fyne.NewSize(disponible, alto))
+	}
+	return max(texto, ay+alto)
 }
 
-func (c *cabeceraAjustes) columna(ancho float32) float32 {
-	if len(c.acciones) == 0 || c.partida(ancho) {
-		return ancho
+func (c *cabeceraAjustes) colocarTexto(x, y, ancho float32, mover bool) float32 {
+	titulo := MedidaParrafo(c.titulo, ancho)
+	if mover {
+		c.titulo.Move(fyne.NewPos(x, y))
+		c.titulo.Resize(titulo)
 	}
-	w, _ := c.anchoAcciones()
-	return max(ancho-w-c.hueco, 0)
-}
-
-func (c *cabeceraAjustes) altoTexto(col float32) float32 {
-	h := AltoParrafo(c.titulo, col)
-	if c.desc != nil && c.desc.Texto != "" {
-		h += c.margen + AltoParrafo(c.desc, min(col, AnchoLecturaAjustes))
+	h := titulo.Height
+	if c.desc.Texto != "" {
+		if h > 0 {
+			h += c.margen
+		}
+		desc := MedidaParrafo(c.desc, min(ancho, AnchoLecturaAjustes))
+		if mover {
+			c.desc.Move(fyne.NewPos(x, y+h))
+			c.desc.Resize(desc)
+		}
+		h += desc.Height
 	}
 	return h
-}
-
-func (c *cabeceraAjustes) alto(ancho float32) float32 {
-	_, h := c.anchoAcciones()
-	if c.partida(ancho) {
-		return c.altoTexto(ancho) + c.hueco + h
-	}
-	return max(c.altoTexto(c.columna(ancho)), h)
-}
-
-// poner coloca la cabecera y devuelve dónde acaba.
-func (c *cabeceraAjustes) poner(x, y, ancho float32) float32 {
-	col := c.columna(ancho)
-	h := AltoParrafo(c.titulo, col)
-	c.titulo.Move(fyne.NewPos(x, y))
-	c.titulo.Resize(fyne.NewSize(col, h))
-	if c.desc != nil && c.desc.Texto != "" {
-		w := min(col, AnchoLecturaAjustes)
-		c.desc.Move(fyne.NewPos(x, y+h+c.margen))
-		c.desc.Resize(fyne.NewSize(w, AltoParrafo(c.desc, w)))
-	}
-	wa, ha := c.anchoAcciones()
-	ax, ay := x+ancho-wa, y
-	if c.partida(ancho) {
-		ax, ay = x, y+c.altoTexto(ancho)+c.hueco
-	}
-	for _, a := range c.acciones {
-		m := a.MinSize()
-		a.Move(fyne.NewPos(ax, ay+(ha-m.Height)/2))
-		a.Resize(m)
-		ax += m.Width + HuecoAccionesAjustes
-	}
-	return y + c.alto(ancho)
 }
 
 func (c *cabeceraAjustes) objetos() []fyne.CanvasObject {
@@ -263,6 +244,7 @@ func (m *MarcoAjustes) cabecera() *cabeceraAjustes {
 			margen: MargenEntradaAjustes,
 			base:   BaseTituloMarcoAjustes,
 		}
+		m.cab.titulo.PartirPalabras, m.cab.desc.PartirPalabras = true, true
 	}
 	m.cab.titulo.Texto, m.cab.desc.Texto, m.cab.acciones = m.Titulo, m.Descripcion, m.Acciones
 	return m.cab
@@ -278,12 +260,8 @@ func (m *MarcoAjustes) colocar(ventana float32, mover bool) float32 {
 	}
 	x, ancho := cajaAjustes(ventana, corte)
 	y := MargenMarcoAjustesY
-	if mover {
-		y = cab.poner(x, y, ancho)
-	} else {
-		y += cab.alto(ancho)
-	}
-	if m.Aviso != nil {
+	y += cab.colocar(x, y, ancho, mover)
+	if m.Aviso != nil && m.Aviso.Visible() {
 		y += MargenAvisoAjustes
 		h := AltoA(m.Aviso, ancho)
 		if mover {
@@ -293,6 +271,9 @@ func (m *MarcoAjustes) colocar(ventana float32, mover bool) float32 {
 		y += h
 	}
 	for _, s := range m.Secciones {
+		if !s.Visible() {
+			continue
+		}
 		y += MargenMarcoAjustesY // el `mt-6` antes de la primera y el `gap-6` entre ellas
 		h := AltoA(s, ancho)
 		if mover {
@@ -409,10 +390,12 @@ func (s *SeccionAjustes) hueco() float32 {
 	return HuecoSeccionAjustes
 }
 
-// MedidaSeccionAjustes es lo que ocupa la sección a ese ancho. El ancho no baja de lo
-// que piden las acciones o el cuerpo con el marco de la tarjeta. Es la única cuenta.
+// MedidaSeccionAjustes mide al ancho real de la tarjeta, aunque el cuerpo o
+// las acciones prefieran más. Solo antes del primer reparto se usa el natural.
 func MedidaSeccionAjustes(s *SeccionAjustes, ancho float32) fyne.Size {
-	ancho = max(ancho, s.anchoMinimo())
+	if ancho <= 0 {
+		ancho = s.anchoMinimo()
+	}
 	return fyne.NewSize(ancho, s.colocar(0, 0, ancho, false))
 }
 
@@ -425,21 +408,26 @@ func (s *SeccionAjustes) AltoPara(ancho float32) float32 {
 func (s *SeccionAjustes) cabecera() *cabeceraAjustes {
 	if s.cab == nil {
 		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+		letra := smRelajada
+		if EsTactil() {
+			letra = baseRelajada
+		}
 		s.cab = &cabeceraAjustes{
 			titulo: NuevoParrafo("", EscalonTitulo(4), PesoTitulo(4), "text", v),
-			desc:   NuevoParrafo("", smRelajada, Normal, "text-muted", v),
+			desc:   NuevoParrafo("", letra, Normal, "text-muted", v),
 			hueco:  HuecoSeccionPlana,
 			margen: MargenDescSeccionAjustes,
 			base:   BaseTituloSeccionAjustes,
 		}
+		s.cab.titulo.PartirPalabras, s.cab.desc.PartirPalabras = true, true
 	}
 	s.cab.titulo.Texto, s.cab.desc.Texto, s.cab.acciones = s.Titulo, s.Descripcion, s.Acciones
 	return s.cab
 }
 
 func (s *SeccionAjustes) anchoMinimo() float32 {
-	w, _ := s.cabecera().anchoAcciones()
-	if s.Cuerpo != nil {
+	w := Fila{Hueco: HuecoAccionesAjustes}.MinSize(visibles(s.Acciones)).Width
+	if s.Cuerpo != nil && s.Cuerpo.Visible() {
 		w = max(w, s.Cuerpo.MinSize().Width)
 	}
 	return w + 2*s.marco()
@@ -451,13 +439,12 @@ func (s *SeccionAjustes) colocar(x, y, ancho float32, mover bool) float32 {
 	marco := s.marco()
 	interior := max(ancho-2*marco, 0)
 	cy := y + marco
-	if mover {
-		cy = cab.poner(x+marco, cy, interior)
-	} else {
-		cy += cab.alto(interior)
-	}
-	if s.Cuerpo != nil {
-		cy += s.hueco()
+	altoCabecera := cab.colocar(x+marco, cy, interior, mover)
+	cy += altoCabecera
+	if s.Cuerpo != nil && s.Cuerpo.Visible() {
+		if altoCabecera > 0 {
+			cy += s.hueco()
+		}
 		h := AltoA(s.Cuerpo, interior)
 		if mover {
 			s.Cuerpo.Move(fyne.NewPos(x+marco, cy))

@@ -6,6 +6,10 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const lt: AppCatalog<typeof en> = {
+  'notebook.review': 'Užrašinės apžvalga',
+  'notebook.titles': 'Pasikartojantys pavadinimai',
+  'notebook.bodies': 'Pasikartojantis tekstas',
+  'notebook.untagged': 'Be žymų',
   'tasks.title': 'Užduotys',
   'tasks.cancelled': 'Atšauktos',
   'tasks.empty.open': 'Nėra laukiančių užduočių',

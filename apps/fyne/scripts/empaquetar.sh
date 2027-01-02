@@ -127,7 +127,7 @@ linux | linux-tienda | windows | windows-tienda | macos | macappstore | android 
 iossimulator) shift ;;
 # `empaquetar.sh plist-simulador <app>` imprime el Info.plist base de ese .app: el test
 # lo valida en cualquier sistema sin compilar nada.
-plist-simulador) shift ;;
+plist-simulador | secciones-humo) shift ;;
 # `empaquetar.sh nombre-movil <app>` imprime el nombre bajo el icono en iOS y Android.
 nombre-movil) shift ;;
 # `empaquetar.sh nombre-apple <app>` imprime su nombre en las tiendas de Apple («Sytue One»
@@ -233,7 +233,7 @@ esac
 # ADR 0099).
 tienda_apple=""
 case "$plataforma" in
-android | android-sin-firmar | ios | iossimulator | macappstore | windows-tienda | linux-tienda | xcode | plist-simulador | derechos-tienda | refresco-ios | nombre-apple | etiquetas-apple | plist-tienda) tienda_apple=si ;;
+android | android-sin-firmar | ios | iossimulator | macappstore | windows-tienda | linux-tienda | xcode | plist-simulador | secciones-humo | derechos-tienda | refresco-ios | nombre-apple | etiquetas-apple | plist-tienda) tienda_apple=si ;;
 esac
 # La Mac App Store es macOS con otra firma y otra caja; windows-tienda y linux-tienda
 # empaquetan las siete apps por separado (una por paquete) con las secciones del conjunto.
@@ -365,6 +365,28 @@ con_secciones() { # <dir de la app>
   c="$(conjunto_de "$1")" || return 1
   for n in $c; do printf '%s\n' "$FYNE/$ARBOL/$n"; done
 }
+
+# Esquemas URL de las secciones contenidas cuando conjunto_activo está encendido
+# (`sytue-docs`, `sytue-sheets`… en Sytue One; `sytue-contacts` en Sytue Mail).
+esquemas_secciones() { # <dir de la app> -> esquemas separados por espacios
+  local ds d s
+  conjunto_activo "$1" || return 0
+  ds="$(con_secciones "$1")" || return 1
+  while IFS= read -r d; do
+    [ "$d" != "$1" ] || continue
+    s="$(metadato "$d" esquema)"
+    [ -z "$s" ] || printf '%s ' "$s"
+  done <<<"$ds"
+}
+
+# Las pruebas de arranque abren también las secciones de cada binario.
+# La edición Office trae un .app o un AAB por producto.
+if [ "$plataforma" = secciones-humo ]; then
+  case "${1:?falta la app}" in office-*) exit 0 ;; esac
+  [[ "$1" =~ ^[a-z]+$ ]] && [ -f "$FYNE/$ARBOL/$1/FyneApp.toml" ] || exit 1
+  esquemas_secciones "$FYNE/$ARBOL/$1" || exit 1
+  exit 0
+fi
 
 # «si» si la app o, con sus secciones (`con_secciones`), alguna de ellas declara `<clave> =
 # "si"`: los ficheros que elige la persona y la fototeca. Nada si ninguna.
@@ -1635,7 +1657,7 @@ D
 # como el identificador, que es el `app_id` de Wayland y el WM_CLASS que pone la app en X11.
 desktop_integracion() { # <dir de la app> <.desktop> <carpeta share del bundle>
   local app esquema producto tabla=accionesSuite coletilla="" ejecutable id textos acciones clave ruta
-  local nombres="" grupos="" palabras=""
+  local nombres="" grupos="" palabras="" icono
   app="$(basename "$1")"
   esquema="$(metadato "$1" esquema)"
   producto="${esquema#*-}"
@@ -1650,6 +1672,9 @@ desktop_integracion() { # <dir de la app> <.desktop> <carpeta share del bundle>
 Keywords[es]=$(palabras_menu "$producto" es)
 $(sed -n -e '/^e[ns] /d' -e 's/, /;/g' -e 's/^\([a-z]*\) \(.*\)/Keywords[\1]=\2;/p' <<<"$textos")"
   fi
+  # El lanzador puede mostrar la acción fuera del menú de la aplicación.
+  # Hereda su icono, incluida la ruta que fijan los distintos empaquetados.
+  icono="$(sed -n 's/^Icon=//p' "$2" | head -1)"
   acciones="$(acciones_menu "$tabla" "$producto")"
   while read -r clave ruta; do
     [ -n "$clave" ] || continue
@@ -1659,6 +1684,7 @@ $(sed -n -e '/^e[ns] /d' -e 's/, /;/g' -e 's/^\([a-z]*\) \(.*\)/Keywords[\1]=\2;
     grupos="$grupos
 [Desktop Action ${clave##*.}]
 $textos
+Icon=${icono:-$id}
 Exec=$ejecutable \"$esquema:$ruta\"
 "
   done <<<"$acciones"
@@ -2548,7 +2574,9 @@ java_android() { # <android.jar> <carpeta>
   }
   # Listas en arrays y no `$(find …)` troceado: una ruta con espacios se partiría. Con
   # `while read` y no mapfile, que bash 3.2 (el de macOS) no tiene.
-  java_propias=()
+  # Esta fuente siempre se genera antes de javac. Arrancar con ella evita
+  # expandir una lista inicialmente vacía en el Bash 3.2 de macOS.
+  java_propias=("$dex_tmp/generated/GoNativeActivity.java")
   while IFS= read -r fuente; do java_propias+=("$fuente"); done < <(find "$FYNE/android/java" -name '*.java')
   # Pins finales por paquete, no la firma de subida del AAB. La activación queda en
   # el catálogo revisado; nunca la cambia un env del runner ni una preferencia.
@@ -2562,10 +2590,33 @@ java_android() { # <android.jar> <carpeta>
     herramienta_go android-sesion java "$dex_tmp/generated/eu/sytue/nativo/SesionFirmas.java" --fyne "$FYNE"
   fi
   java_propias+=("$dex_tmp/generated/eu/sytue/nativo/SesionFirmas.java")
+  # El punto de entrada JNI es privado de GoNativeActivity. Conservar su receptor
+  # y su vía de reserva, pero alimentar el lienzo con la misma área que Gestos.
+  # Sólo se genera la actividad del dex, sin tocar la caché ni vendor. Si cambia
+  # el contrato del fork, fallar en java-android antes de publicar las dos ediciones.
+  for fuente in "$fork_fyne"/internal/driver/mobile/app/*.java; do
+    if [ "${fuente##*/}" != GoNativeActivity.java ]; then
+      java_propias+=("$fuente")
+    fi
+  done
+  if ! awk '
+    /insetsChanged\(insets\.getSystemWindowInsetTop\(\), insets\.getSystemWindowInsetBottom\(\),/ {
+      if (getline <= 0 || !/insets\.getSystemWindowInsetLeft\(\), insets\.getSystemWindowInsetRight\(\)\);/) exit 1
+      print "            Rect m = eu.sytue.nativo.AreaSegura.margenes(getWindow().getDecorView(), insets);"
+      print "            insetsChanged(m.top, m.bottom, m.left, m.right);"
+      llamadas++
+      next
+    }
+    { print }
+    END { if (llamadas != 1) exit 1 }
+  ' "$fork_fyne/internal/driver/mobile/app/GoNativeActivity.java" >"$dex_tmp/generated/GoNativeActivity.java"; then
+    echo "::error::ha cambiado el envío de márgenes de GoNativeActivity; revisar AreaSegura." >&2
+    exit 1
+  fi
   # `-encoding UTF-8`: los comentarios van en castellano, y un JDK con el locale en ASCII
   # (el contenedor del frontal) no compila ni una clase sin él.
   "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -cp "$ANDROID_JAR" -d "$dex_tmp/cls" \
-    "$fork_fyne"/internal/driver/mobile/app/*.java ${java_propias[@]+"${java_propias[@]}"} >/dev/null
+    "${java_propias[@]}" >/dev/null
   # El cliente WebDAV del proveedor de Drive es Java sin Android: su prueba corre aquí, en
   # la JVM del mismo JDK, antes de meterlo en ninguna APK.
   "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -d "$dex_tmp/prueba" \
@@ -2612,7 +2663,9 @@ java_android() { # <android.jar> <carpeta>
     "$FYNE/android/java/eu/sytue/nativo/AvisosReglas.java" "$FYNE/android/prueba/eu/sytue/nativo/AvisosReglasPrueba.java"
   "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba" eu.sytue.nativo.AvisosReglasPrueba
   "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -d "$dex_tmp/prueba" \
+    "$FYNE/android/java/eu/sytue/nativo/Margenes.java" "$FYNE/android/prueba/eu/sytue/nativo/MargenesPrueba.java" \
     "$FYNE/android/java/eu/sytue/nativo/GestosRegion.java" "$FYNE/android/prueba/eu/sytue/nativo/GestosRegionPrueba.java"
+  "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba" eu.sytue.nativo.MargenesPrueba
   "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba" eu.sytue.nativo.GestosRegionPrueba
   "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -d "$dex_tmp/prueba" \
     "$FYNE/android/java/eu/sytue/nativo/SesionTrabajo.java" "$FYNE/android/prueba/eu/sytue/nativo/SesionTrabajoPrueba.java"
@@ -3283,19 +3336,6 @@ categoria_linux() { # <app>
   rooms) printf '%s\n' "Network;Chat;VideoConference;" ;;
   *) printf '%s\n' "Office;Utility;" ;;
   esac
-}
-
-# Esquemas URL de las secciones contenidas cuando conjunto_activo está encendido
-# (`sytue-docs`, `sytue-sheets`… en Sytue One; `sytue-contacts` en Sytue Mail).
-esquemas_secciones() { # <dir de la app> -> esquemas separados por espacios
-  local ds d s
-  conjunto_activo "$1" || return 0
-  ds="$(con_secciones "$1")" || return 1
-  while IFS= read -r d; do
-    [ "$d" != "$1" ] || continue
-    s="$(metadato "$d" esquema)"
-    [ -z "$s" ] || printf '%s ' "$s"
-  done <<<"$ds"
 }
 
 # EL Info.plist DE macOS E iOS: lo que ni la CLI de Fyne ni Xcode escriben solos. Lo usan

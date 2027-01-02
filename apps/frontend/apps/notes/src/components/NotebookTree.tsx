@@ -41,6 +41,7 @@ const ACCION_DE_CUADERNO = cx(SIDEBAR_ACTION_CLASS, '-my-[2px]');
 
 /** El «…» de un cuaderno: el mismo en el árbol y en «Favoritos». */
 export interface AccionesDeCuaderno {
+  eliminar?: (nb: Notebook) => (() => void) | undefined;
   onSettings: (nb: Notebook) => void;
   onNewChild: (nb: Notebook) => void;
   /** «Mover cuaderno a…»: lo mismo que arrastrar, sin arrastrar (teclado, lector, dedo). */
@@ -555,6 +556,7 @@ function MenuDeCuaderno({
   t,
   nb,
   tabIndex = 0,
+  eliminar,
   onSettings,
   onNewChild,
   onMoveNotebook,
@@ -563,6 +565,7 @@ function MenuDeCuaderno({
   favoritos = [],
   onFavorito,
 }: AccionesDeCuaderno & { t: T; nb: Notebook; tabIndex?: number }): JSX.Element {
+  const borrar = eliminar?.(nb);
   return (
     <MenuDeAcciones
       label={t('notebook.settings')}
@@ -597,6 +600,11 @@ function MenuDeCuaderno({
         </MenuItem>
       ) : null}
       <MenuItem onClick={() => onSettings(nb)}>{t('notebook.settings')}</MenuItem>
+      {borrar ? (
+        <MenuItem danger onClick={borrar}>
+          {t('notebook.delete')}
+        </MenuItem>
+      ) : null}
     </MenuDeAcciones>
   );
 }

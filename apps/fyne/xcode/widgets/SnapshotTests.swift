@@ -41,6 +41,16 @@ struct SnapshotContractTests {
                 FileHandle.standardError.write(Data(("not ok - " + description + "\n").utf8))
             }
         }
+        require(SytueWidgetLayout.fill(width: 3, fraction: 0.1, minimum: 6) == 3
+                && SytueWidgetLayout.fill(width: 100, fraction: 0.5, minimum: 6) == 50
+                && SytueWidgetLayout.fill(width: 50, fraction: .nan, minimum: 6) == 0,
+                "progress stays in the track even in tiny widgets")
+        require(SytueWidgetLayout.prefersBlack(on: "#fef08a")
+                && !SytueWidgetLayout.prefersBlack(on: "#1e3a8a")
+                && !SytueWidgetLayout.prefersBlack(on: ""), "event labels adapt to their background")
+        require(SytueWidgetLayout.monogram("  izmir", locale: Locale(identifier: "tr")) == "İ"
+                && SytueWidgetLayout.monogram("👩‍💻 Ada") == "👩‍💻"
+                && SytueWidgetLayout.monogram("  ") == "•", "avatar uses one localized grapheme")
         // Docus solo tiene «create» (con su pregunta) además de abrir: ni «search», que ya no
         // es una acción, ni el «compose» de Mail, ni una URL.
         let local = SytueWidgetActions.routes(product: "docs", scheme: "sytue-docs", declared: ["open", "search", "compose", "create", "https://example.test"])

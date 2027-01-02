@@ -72,6 +72,9 @@ func TestPersonalMeetInventoryAndSelectionStayWithTheirOwner(t *testing.T) {
 		if item["name"] == "" || item["name"] == nil {
 			t.Fatal("missing account label")
 		}
+		if item["pending_consent"] != (id == draft) {
+			t.Fatal("wrong consent status")
+		}
 		if id == draft && item["connected"] != false {
 			t.Fatal("pending account presented as connected")
 		}

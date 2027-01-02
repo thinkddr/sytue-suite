@@ -218,3 +218,22 @@ func (h *HuecoTeclado) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	objs[0].Move(fyne.NewPos(0, 0))
 	objs[0].Resize(fyne.NewSize(t.Width, max(t.Height-h.Alto, objs[0].MinSize().Height)))
 }
+
+// revelarFila desplaza lo justo para mostrar una fila del contenido.
+// El foco del teclado permanece en el campo que controla la lista.
+func revelarFila(s *container.Scroll, fila fyne.CanvasObject) {
+	y, alto := fila.Position().Y, fila.Size().Height
+	visible := s.Size().Height
+	if visible <= 0 || alto <= 0 {
+		return
+	}
+	off := s.Offset.Y
+	if y < off || alto > visible {
+		off = y
+	} else if y+alto > off+visible {
+		off = y + alto - visible
+	}
+	if off != s.Offset.Y {
+		s.ScrollToOffset(fyne.NewPos(s.Offset.X, off))
+	}
+}

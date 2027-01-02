@@ -538,6 +538,68 @@ public final class WidgetSnapshot {
         }
     }
 
+    /** Con solo la cuota, hasta un cuerpo de una fila puede mostrar la barra completa. */
+    static boolean mostrarCuota(float alto, boolean soloCuota) {
+        return alto >= (soloCuota ? 20f : 44f);
+    }
+
+    static String cuotaLeida(String titulo, long porcentaje, Locale locale) {
+        return leido(titulo, java.text.NumberFormat.getPercentInstance(locale).format(porcentaje / 100.0));
+    }
+
+    /** Un tercio del espacio corresponde a la etiqueta derecha como máximo.
+     * Se descuenta también el relleno de la cápsula y el hueco delante de ella. */
+    static float anchoInsignia(float disponible, float escala) {
+        return Math.max(0f, Math.min(58f * escala, disponible / 3f - 14f * escala));
+    }
+
+    /** Conserva las marcas combinantes del nombre incluso si el contacto usa NFD. */
+    static String inicial(String nombre, Locale idioma) {
+        String texto = nombre == null ? "" : nombre.trim();
+        if (texto.isEmpty()) {
+            return "•";
+        }
+        java.text.BreakIterator letras = java.text.BreakIterator.getCharacterInstance(idioma);
+        letras.setText(texto);
+        return texto.substring(0, letras.next()).toUpperCase(idioma);
+    }
+
+    /** Reparte hasta tres contadores en dos pisos si el lanzador deja más alto que ancho. */
+    static int columnas(int cuantos, float ancho, float alto) {
+        int n = Math.min(3, cuantos);
+        if (n <= 1) {
+            return n;
+        }
+        int caben = Math.max(1, (int) ((ancho + 6) / 78));
+        int filas = Math.max(1, (int) ((alto + 6) / 40));
+        return Math.min(n, Math.max(caben, (n + filas - 1) / filas));
+    }
+
+    /** Las filas son imágenes. A diferencia del título en sp, necesitan
+     * aplicar la preferencia del usuario sin sobrepasar su alto real. */
+    static float escalaTexto(float letra, float altoFila, boolean dosLineas) {
+        float limite = altoFila / (dosLineas ? 26f : 17f);
+        return Math.max(1f, Math.min(letra, Math.min(1.5f, limite)));
+    }
+
+    /** En meses de seis semanas el punto debe dejar libre la cifra del día. */
+    static float radioEvento(float altoFila, float anchoDia, float escala, boolean compacto) {
+        float deseado = Math.max(1f, (compacto ? 1.5f : 1.9f) * escala);
+        return Math.min(deseado, Math.min(altoFila * 0.095f, anchoDia * 0.16f));
+    }
+
+    /** Tinta legible sobre colores arbitrarios de agendas y aplicaciones.
+     * Compara el contraste con blanco y negro en luminancia lineal sRGB. */
+    static int tintaSobre(int color) {
+        double luz = 0.2126 * canal(color >> 16) + 0.7152 * canal(color >> 8) + 0.0722 * canal(color);
+        return luz > 0.179 ? 0xff000000 : 0xffffffff;
+    }
+
+    private static double canal(int valor) {
+        double c = (valor & 255) / 255.0;
+        return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    }
+
     /** El texto que lee TalkBack: las partes que hay, sin repetir ninguna. */
     static String leido(String... partes) {
         StringBuilder texto = new StringBuilder();

@@ -6,7 +6,9 @@ package bases
 // paridad-web: apps/frontend/apps/bases/src/pages/base/[id].astro
 
 import (
+	"cmp"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -183,40 +185,65 @@ func (p *Pantalla) contarEntrada(e api.BasesAuditEntry, c contextoActividad) ent
 // filtrarBases son las bases cuyo nombre o descripción contienen lo escrito, con la
 // regla de `plegar` («cafe» encuentra «Café»). Sin texto, todas.
 func filtrarBases(bases []api.BasesBase, q string) []api.BasesBase {
-	q = strings.TrimSpace(q)
+	coincide := buscarPalabras(q)
 	if q == "" {
 		return bases
 	}
 	var out []api.BasesBase
 	for _, b := range bases {
-		if buscar.Contiene(b.Name, q) || buscar.Contiene(b.Description, q) {
+		if coincide(b.Name, b.Description, b.HostOrg) {
 			out = append(out, b)
 		}
 	}
 	return out
 }
 
+func buscarPalabras(q string) func(...string) bool {
+	partes := strings.Fields(buscar.Plegar(q))
+	return func(campos ...string) bool {
+		if len(partes) == 0 {
+			return true
+		}
+		texto := buscar.Plegar(strings.Join(campos, " "))
+		for _, parte := range partes {
+			if !strings.Contains(texto, parte) {
+				return false
+			}
+		}
+		return true
+	}
+}
+
 // ordenarBases son las favoritas primero y, dentro de cada grupo, por nombre o por el
 // último cambio (`ordenarBases` de la web).
 func ordenarBases(bases []api.BasesBase, favoritas []string, orden string) []api.BasesBase {
+	ids := map[string]bool{}
+	for _, id := range favoritas {
+		ids[id] = true
+	}
 	out := slices.Clone(bases)
 	slices.SortStableFunc(out, func(a, b api.BasesBase) int {
-		fa, fb := slices.Contains(favoritas, a.ID), slices.Contains(favoritas, b.ID)
+		fa, fb := ids[a.ID], ids[b.ID]
 		switch {
 		case fa && !fb:
 			return -1
 		case fb && !fa:
 			return 1
 		case orden == ordenNombre:
-			return strings.Compare(buscar.Plegar(a.Name), buscar.Plegar(b.Name))
+			return cmp.Or(strings.Compare(buscar.Plegar(a.Name), buscar.Plegar(b.Name)), strings.Compare(a.ID, b.ID))
 		}
-		return b.UpdatedAt.Compare(a.UpdatedAt)
+		if n := b.UpdatedAt.Compare(a.UpdatedAt); n != 0 {
+			return n
+		}
+		return cmp.Or(strings.Compare(buscar.Plegar(a.Name), buscar.Plegar(b.Name)), strings.Compare(a.ID, b.ID))
 	})
 	return out
 }
 
 // panelActividad es el panel lateral con la actividad de la base abierta.
 type panelActividad struct {
+	q    *ui.Entrada
+	mias *ui.Eleccion
 	p    *Pantalla
 	base string
 	ctx  contextoActividad
@@ -236,6 +263,10 @@ func (p *Pantalla) abrirActividad() *panelActividad {
 	if p.Yo != nil {
 		a.ctx.yo = p.Yo()
 	}
+	a.q = ui.NuevaEntrada(p.t("grid.search"))
+	a.q.Rotulo = p.t("grid.search")
+	a.q.AlCambiar(func(string) { a.rehacer() })
+	a.mias = ui.NuevaCasilla(p.t("activity.you"), func(bool) { a.rehacer() })
 	nombre := b.Datos.Name
 	if nombre == "" {
 		nombre = p.t("nav.title")
@@ -271,8 +302,16 @@ func (a *panelActividad) llegan(es []api.BasesAuditEntry, err error, permisos []
 		a.fallo = a.p.mensajeDeError(err)
 	} else {
 		a.fallo = ""
-		a.entradas = append(a.entradas, es...)
-		a.hayMas = len(es) >= paginaActividad
+		n := len(a.entradas)
+		vistos := map[int64]bool{}
+		for _, e := range es {
+			if vistos[e.ID] || n > 0 && e.ID >= a.entradas[n-1].ID {
+				continue
+			}
+			vistos[e.ID] = true
+			a.entradas = append(a.entradas, e)
+		}
+		a.hayMas = len(a.entradas) > n && len(es) >= paginaActividad
 	}
 	a.rehacer()
 }
@@ -280,10 +319,13 @@ func (a *panelActividad) llegan(es []api.BasesAuditEntry, err error, permisos []
 // cargarMas pide las anteriores a la última que se ve.
 func (a *panelActividad) cargarMas() {
 	p := a.p
-	if a.cargando || len(a.entradas) == 0 || p.svc == nil {
+	if a.cargando || p.svc == nil {
 		return
 	}
-	antes := a.entradas[len(a.entradas)-1].ID
+	var antes int64
+	if n := len(a.entradas); n > 0 {
+		antes = a.entradas[n-1].ID
+	}
 	a.cargando = true
 	a.rehacer()
 	p.fondo(func() {
@@ -306,15 +348,16 @@ func (a *panelActividad) rehacer() {
 	case len(a.entradas) == 0 && a.fallo == "":
 		hijos = append(hijos, ui.NuevoParrafo(p.t("activity.empty"), tema.TextoSM, ui.Normal, "text-muted", v).A(ancho))
 	default:
-		filas := make([]fyne.CanvasObject, 0, 2*len(a.entradas))
-		for i, e := range a.entradas {
-			if i > 0 {
-				// `border-b border-border-subtle` entre entradas.
-				raya := canvas.NewRectangle(tema.Color("border-subtle", v))
-				raya.SetMinSize(fyne.NewSize(ancho, tema.Borde))
-				filas = append(filas, raya)
+		filas, n := a.filasVisibles(v, ancho)
+		if len(a.entradas) > 0 {
+			hijos = append(hijos, a.q)
+			if a.ctx.yo != "" {
+				hijos = append(hijos, a.mias)
 			}
-			filas = append(filas, a.fila(p.contarEntrada(e, a.ctx), v, ancho))
+			hijos = append(hijos, ui.NuevoRotulo(fmt.Sprintf("%d / %d", n, len(a.entradas)), tema.TextoSM, ui.Normal, "text-muted"))
+			if n == 0 {
+				hijos = append(hijos, ui.NuevoParrafo(p.t("grid.noMatches"), tema.TextoSM, ui.Normal, "text-muted", v).A(ancho))
+			}
 		}
 		hijos = append(hijos, container.New(ui.Columna{Hueco: tema.Espacio(3)}, filas...))
 	}
@@ -323,13 +366,42 @@ func (a *panelActividad) rehacer() {
 	}
 	a.d.CambiarCuerpo(container.New(ui.Columna{Hueco: tema.Espacio(4)}, hijos...))
 	pie := []fyne.CanvasObject{}
-	if a.hayMas {
-		mas := ui.NuevoBoton(p.t("activity.more"), a.cargarMas).Con(ui.Secundario, ui.TallaMD)
+	if a.hayMas || a.fallo != "" {
+		titulo := p.t("activity.more")
+		if a.fallo != "" {
+			titulo = p.t("report.retry")
+		}
+		mas := ui.NuevoBoton(titulo, a.cargarMas).Con(ui.Secundario, ui.TallaMD)
 		mas.Cargando = a.cargando
 		pie = append(pie, mas)
 	}
 	pie = append(pie, ui.NuevoBoton(p.t("ui.close"), func() { a.d.Cerrar() }))
 	a.d.CambiarPie(container.New(ui.Fila{Hueco: ui.HuecoPieDialogo}, pie...))
+}
+
+func (a *panelActividad) filasVisibles(v tema.Variante, ancho float32) ([]fyne.CanvasObject, int) {
+	p := a.p
+	filas := make([]fyne.CanvasObject, 0, 2*len(a.entradas))
+	coincide := buscarPalabras(a.q.Texto())
+	n := 0
+	for _, e := range a.entradas {
+		if a.mias.Marcada && e.Actor != a.ctx.yo {
+			continue
+		}
+		c := p.contarEntrada(e, a.ctx)
+		if !coincide(c.Quien, c.Que, c.Sobre, i18n.FormatDateTime(p.tr.Locale(), c.At.Local())) {
+			continue
+		}
+		if n > 0 {
+			// `border-b border-border-subtle` entre entradas.
+			raya := canvas.NewRectangle(tema.Color("border-subtle", v))
+			raya.SetMinSize(fyne.NewSize(ancho, tema.Borde))
+			filas = append(filas, raya)
+		}
+		n++
+		filas = append(filas, a.fila(c, v, ancho))
+	}
+	return filas, n
 }
 
 // fila es una entrada: «Quién · Qué», de qué trata y cuándo.
@@ -339,8 +411,7 @@ func (a *panelActividad) fila(c entradaContada, v tema.Variante, ancho float32) 
 		ui.NuevoParrafo(c.Quien+" · "+c.Que, tema.TextoSM, ui.Normal, "text", v).A(ancho),
 	}
 	if c.Sobre != "" {
-		sobre := ui.NuevoRotulo(c.Sobre, tema.TextoSM, ui.Normal, "text-muted")
-		sobre.Truncar = true
+		sobre := ui.NuevoParrafo(c.Sobre, tema.TextoSM, ui.Normal, "text-muted", v).A(ancho)
 		partes = append(partes, sobre)
 	}
 	partes = append(partes, ui.NuevoRotulo(i18n.FormatDateTime(p.tr.Locale(), c.At.Local()), tema.TextoXS, ui.Normal, "text-muted"))

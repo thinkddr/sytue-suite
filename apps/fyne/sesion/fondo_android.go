@@ -110,7 +110,7 @@ func Java_eu_sytue_nativo_TareaFondo_ejecutar(env *C.JNIEnv, _ C.jclass, context
 // JobService.onStopJob para cortar el contexto de la ronda en curso cuanto antes.
 //
 //export Java_eu_sytue_nativo_TareaFondo_cancelar
-func Java_eu_sytue_nativo_TareaFondo_cancelar(_ *C.JNIEnv, _ C.jclass) {
+func Java_eu_sytue_nativo_TareaFondo_cancelar(env *C.JNIEnv, cls C.jclass) {
 	defer func() { _ = recover() }()
 	tareaFondoCancelMu.Lock()
 	parar := tareaFondoCancel

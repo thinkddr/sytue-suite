@@ -346,13 +346,18 @@ func TestLosVistosSalenEnElMenu(t *testing.T) {
 	if got := nombres(a.Pantalla.Recientes); !iguales(got, []string{"Luis", "Ana"}) {
 		t.Errorf("recientes %v", got)
 	}
-	textos := textosHondos(a.Pantalla.menu())
+	// El menú montado tiene el ancho del carril. Una copia sin colocar
+	// mide cero y el recorte de los rótulos solo deja las iniciales.
+	textos := textosHondos(a.Pantalla.armazon.Menu)
 	if luis, ana := slices.Index(textos, "Luis"), slices.Index(textos, "Ana"); luis < 0 || ana < luis {
 		t.Errorf("el menú no los lleva del último al primero: %v", textos)
 	}
 	a.Vaciar()
 	if len(a.vistos) != 0 || len(a.Pantalla.Recientes) != 0 {
 		t.Errorf("tras vaciar quedan %v", a.vistos)
+	}
+	if quedan := textosHondos(a.Pantalla.armazon.Menu); slices.Contains(quedan, "Luis") || slices.Contains(quedan, "Ana") {
+		t.Errorf("tras cerrar sesión el menú aún enseña contactos: %v", quedan)
 	}
 }
 

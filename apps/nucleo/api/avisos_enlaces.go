@@ -43,6 +43,10 @@ func LeerCanal(u *url.URL) (canal, mensaje string, ok bool) {
 	}
 	resto := strings.Trim(strings.TrimPrefix(u.Path, "/rooms"), "/")
 	q := u.Query()
+	// Un aviso de proveedor no lleva un canal nativo al que se pueda contestar.
+	if q.Has("connect-external") {
+		return "", "", false
+	}
 	if c, hay := strings.CutPrefix(resto, "channels/"); hay && c != "" && !strings.Contains(c, "/") {
 		canal = c
 	} else if resto == "" {
@@ -66,6 +70,31 @@ func LeerDenuncias(u *url.URL) bool { return raizDeRoomsCon(u, "moderation") }
 // (`/rooms/?invitations=1`, con la organización detrás del prefijo o sin ella): el aviso a
 // quien invitan desde otra organización (`hubnotify.EnlaceInvitacionesRooms`, COM-15).
 func LeerInvitacionesRooms(u *url.URL) bool { return raizDeRoomsCon(u, "invitations") }
+
+// LeerServicioRooms only recognizes the provider chooser. A notification
+// cannot supply credentials, initiate consent or choose a recipient.
+func LeerServicioRooms(u *url.URL) string {
+	return LeerDestinoServicioRooms(u).Servicio
+}
+
+// DestinoServicioRooms conserva la organización hasta que la sesión esté lista.
+type DestinoServicioRooms struct{ Servicio, Organizacion string }
+
+func LeerDestinoServicioRooms(u *url.URL) DestinoServicioRooms {
+	if !raizDeRoomsCon(u, "connect-external") || u.Host != "" || u.User != nil || u.Fragment != "" || (u.Path != "/rooms" && !strings.HasPrefix(u.Path, "/rooms/")) {
+		return DestinoServicioRooms{}
+	}
+	q, err := url.ParseQuery(u.RawQuery)
+	if err != nil || len(q) != 2 || len(q["connect-external"]) != 1 || len(q["service"]) != 1 {
+		return DestinoServicioRooms{}
+	}
+	v := q.Get("service")
+	switch v {
+	case "slack", "microsoft-teams", "google-chat", "zoom":
+		return DestinoServicioRooms{Servicio: v, Organizacion: strings.Trim(strings.TrimPrefix(u.Path, "/rooms"), "/")}
+	}
+	return DestinoServicioRooms{}
+}
 
 // raizDeRoomsCon: el enlace es la raíz de Rooms, con org o sin ella, y `?<clave>=1`.
 func raizDeRoomsCon(u *url.URL, clave string) bool {

@@ -133,6 +133,22 @@ func (s *Suite) sinSesionPropia() bool {
 func (s *Suite) conectarEscena() {
 	s.mu.Lock()
 	pendiente := s.bloqueoPendiente
+	// iOS puede conectar la escena mientras Abrir aún está leyendo el llavero.
+	// Esperar fuera del hilo principal a saber si fue legible y a tener Sesion
+	// antes de soltar las cargas y los enlaces. Con escena desde el inicio
+	// OnFirstScene corre dentro de prepararFondo y no hay bloqueo pendiente.
+	if pendiente && s.abierta != nil {
+		select {
+		case <-s.abierta:
+		default:
+			s.mu.Unlock()
+			go func() {
+				<-s.abierta
+				fyne.Do(s.conectarEscena)
+			}()
+			return
+		}
+	}
 	ilegible := s.ilegibleAlAbrir
 	s.mu.Unlock()
 	if pendiente && (s.retenida.Load() || bloqueoPuesto(ajustes.Leer())) {
@@ -214,6 +230,7 @@ func (s *Suite) adoptarSesionGuardada() {
 		return
 	}
 	s.mu.Lock()
+	s.aplicarMarcaPropia()
 	anterior := s.generacionSesion
 	s.ilegibleAlAbrir = false
 	s.Sesion.Sincronizar(guardados)
@@ -290,6 +307,7 @@ func (s *Suite) CuandoHayaEscena(f func()) {
 func (s *Suite) vistoDistinto(e ajustes.Estado) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.aplicarMarcaPropia()
 	return e != s.visto
 }
 

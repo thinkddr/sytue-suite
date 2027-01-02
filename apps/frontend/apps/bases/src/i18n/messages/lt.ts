@@ -8,6 +8,18 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const lt: AppCatalog<typeof en> = {
+  'bases.favoritesOnly': 'Mėgstamiausi',
+  'chart.analysis': 'Analizė',
+  'chart.median': 'Mediana',
+  'chart.range': 'Plotis',
+  'chart.deviation': 'Standartinis nuokrypis',
+  'chart.running': 'Kaupiamoji suma',
+  'chart.outliers': 'Išskirtys',
+  'chart.prev': 'Ankstesnis',
+  'chart.next': 'Kitas',
+  'chart.variance': 'Dispersija',
+  'chart.mode': 'Moda',
+  'chart.target': 'Tikslas',
   'nav.title': 'Dashboards',
   'nav.bases': 'Mano duomenų bazės',
   'actions.more': 'Daugiau veiksmų',

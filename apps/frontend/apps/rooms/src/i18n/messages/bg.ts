@@ -7,10 +7,27 @@ import type { en } from './en.js';
 
 export const bg: AppCatalog<typeof en> = {
   'matrix.notYetEncrypted': 'Все още не е налично в разговори с криптиране от край до край.',
-  'external.title': 'Външни канали',
+  'external.title': 'Свързани приложения',
   'external.body':
-    'Четете и отговаряйте в Slack, Teams и Google Chat. Доставчикът обработва тези съобщения; те не използват шифроването от край до край на Rooms.',
+    'Четете и отговаряйте в Slack, Zoom, Teams и Google Chat. Доставчикът обработва тези съобщения; те не използват шифроването от край до край на Rooms.',
+  'external.linked': 'Свързан профил',
+  'external.chatUnavailable':
+    'Разговорите не се заредиха. Проверете дали профилът ви има достъп до {provider} или добавете друг профил.',
   'external.addAccount': 'Добавяне на акаунт',
+  'external.readChannels': 'Разрешаване на четенето на канали',
+  'external.allChannels': 'Всички канали',
+  'external.zoom.assistance': 'Помощ и поддръжка',
+  'external.zoom.help': 'Zoom в Rooms',
+  'external.zoom.start':
+    'Необходим е акаунт в Zoom. В свързаните приложения изберете Zoom за директни съобщения или видеоразговори. Влезте и разрешете достъпа на Sytue One.',
+  'external.zoom.use':
+    'Отворете контакт или канал, за да изпратите съобщение или да прикачите файлове. Rooms показва разговорите от последните 28 дни. Zoom обработва съобщенията и файловете.',
+  'external.zoom.support':
+    'Посочете на коя стъпка е възникнал проблемът и какво устройство използвате. Пропуснете паролите и личните съобщения.',
+  'external.zoom.body':
+    'Създайте връзка за Zoom със собствения си профил в Zoom и я споделете, където искате.',
+  'external.zoom.unknown':
+    'Срещата може да е създадена. Проверете в Zoom, преди да създадете друга.',
   'external.unavailable': 'Връзката с {provider} все още не е настроена.',
   'external.open': 'Отваряне на разговор',
   'external.protection': '{provider} · без шифроване от край до край на Rooms',

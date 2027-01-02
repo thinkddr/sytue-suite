@@ -7,10 +7,26 @@ import type { en } from './en.js';
 
 export const pl: AppCatalog<typeof en> = {
   'matrix.notYetEncrypted': 'Jeszcze niedostępne w rozmowach szyfrowanych end-to-end.',
-  'external.title': 'Kanały zewnętrzne',
+  'external.title': 'Połączone aplikacje',
   'external.body':
-    'Czytaj i odpowiadaj w Slack, Teams i Google Chat. Dostawca przetwarza te wiadomości; nie używają one szyfrowania end-to-end Rooms.',
+    'Czytaj i odpowiadaj w Slack, Zoom, Teams i Google Chat. Dostawca przetwarza te wiadomości; nie używają one szyfrowania end-to-end Rooms.',
+  'external.linked': 'Konto powiązane',
+  'external.chatUnavailable':
+    'Nie udało się wczytać rozmów. Sprawdź, czy Twoje konto ma dostęp do usługi {provider}, lub dodaj inne konto.',
   'external.addAccount': 'Dodaj konto',
+  'external.readChannels': 'Zezwól na czytanie kanałów',
+  'external.allChannels': 'Wszystkie kanały',
+  'external.zoom.assistance': 'Pomoc i wsparcie',
+  'external.zoom.help': 'Zoom w Rooms',
+  'external.zoom.start':
+    'Potrzebujesz konta Zoom. W połączonych aplikacjach wybierz Zoom do wiadomości bezpośrednich lub rozmów wideo. Zaloguj się i zezwól Sytue One na dostęp.',
+  'external.zoom.use':
+    'Otwórz kontakt lub kanał, aby wysłać wiadomość lub załączyć pliki. Rooms pokazuje czaty z ostatnich 28 dni. Zoom przetwarza wiadomości i pliki.',
+  'external.zoom.support':
+    'Napisz, na którym etapie wystąpił problem i z jakiego urządzenia korzystasz. Pomiń hasła i prywatne wiadomości.',
+  'external.zoom.body': 'Utwórz link Zoom na własnym koncie Zoom i udostępnij go, gdzie chcesz.',
+  'external.zoom.unknown':
+    'Spotkanie mogło zostać utworzone. Sprawdź Zoom, zanim utworzysz kolejne.',
   'external.unavailable': 'Połączenie z {provider} nie zostało jeszcze skonfigurowane.',
   'external.open': 'Otwórz rozmowę',
   'external.protection': '{provider} · bez szyfrowania end-to-end Rooms',

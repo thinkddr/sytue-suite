@@ -717,13 +717,13 @@ private struct SytueProgressBar: View {
 
     var body: some View {
         GeometryReader { geo in
-            let filled = CGFloat(min(1, max(0, fraction)))
+            let filled = SytueWidgetLayout.fill(width: geo.size.width, fraction: fraction, minimum: minimumFill)
             ZStack(alignment: .leading) {
                 Capsule()
                     .fill(track)
                 Capsule()
                     .fill(color)
-                    .frame(width: max(filled > 0 ? minimumFill : 0, geo.size.width * filled))
+                    .frame(width: filled)
                     .sytueAccentable()
             }
         }
@@ -794,6 +794,7 @@ private struct SytuePill: View {
     var body: some View {
         text
             .sytueFont(9.5, monospaced ? .semibold : .bold, digits: monospaced)
+            .minimumScaleFactor(0.85)
             .foregroundStyle(foreground)
             .lineLimit(1)
             .padding(.horizontal, 5)
@@ -833,13 +834,20 @@ private enum SytueRowKind {
 }
 
 private struct SytueStorageBarView: View {
+    @Environment(\.colorScheme) private var scheme
     let percent: Int64
     let brand: Color
     var compact = false
 
     private var barColor: Color {
-        if percent >= 95 { return Color(red: 0.86, green: 0.18, blue: 0.22) }
-        if percent >= 80 { return Color(red: 0.85, green: 0.47, blue: 0.02) }
+        if percent >= 95 {
+            return scheme == .dark ? Color(red: 0.99, green: 0.65, blue: 0.65)
+                                   : Color(red: 0.73, green: 0.11, blue: 0.11)
+        }
+        if percent >= 80 {
+            return scheme == .dark ? Color(red: 0.99, green: 0.83, blue: 0.30)
+                                   : Color(red: 0.57, green: 0.25, blue: 0.06)
+        }
         return brand
     }
 
@@ -854,6 +862,9 @@ private struct SytueStorageBarView: View {
                 Text(Double(percent) / 100.0, format: .percent.precision(.fractionLength(0)))
                     .font(.caption2.weight(.bold))
                     .foregroundStyle(barColor)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .layoutPriority(1)
                     .sytueAccentable()
             }
             SytueProgressBar(fraction: Double(min(100, max(0, percent))) / 100.0, color: barColor,
@@ -880,6 +891,34 @@ private struct SytueQuickActionsBar: View {
     let configuration: SytueWidgetConfiguration
     var iconOnly = false
 
+    private func icon(_ action: String) -> some View {
+        Image(systemName: SytueWidgetActions.symbol(for: action, product: configuration.product))
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(configuration.brandColor)
+            .frame(width: 26, height: 26)
+            .background(configuration.brandColor.opacity(0.14))
+            .clipShape(Circle())
+            .contentShape(Rectangle())
+            .sytueAccentable()
+    }
+
+    private func pill(_ action: String) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: SytueWidgetActions.symbol(for: action, product: configuration.product))
+                .font(.system(size: 10, weight: .semibold))
+            Text(LocalizedStringKey(SytueWidgetActions.label(for: action, product: configuration.product)))
+                .font(.caption2.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .foregroundStyle(configuration.brandColor)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(configuration.brandColor.opacity(0.13))
+        .clipShape(Capsule())
+        .sytueAccentable()
+    }
+
     private var secondaryActions: [String] {
         SytueWidgetActions.order.filter { $0 != "open" && configuration.actions[$0] != nil }
     }
@@ -890,31 +929,17 @@ private struct SytueQuickActionsBar: View {
                 if let destination = configuration.actions[action] {
                     Link(destination: destination) {
                         if iconOnly {
-                            Image(systemName: SytueWidgetActions.symbol(for: action, product: configuration.product))
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(configuration.brandColor)
-                                .frame(width: 24, height: 24)
-                                .background(configuration.brandColor.opacity(0.14))
-                                .clipShape(Circle())
-                                .sytueAccentable()
-                                .accessibilityLabel(Text(LocalizedStringKey(SytueWidgetActions.label(for: action, product: configuration.product))))
-                        } else {
-                            HStack(spacing: 4) {
-                                Image(systemName: SytueWidgetActions.symbol(for: action, product: configuration.product))
-                                    .font(.system(size: 10, weight: .semibold))
-                                Text(LocalizedStringKey(SytueWidgetActions.label(for: action, product: configuration.product)))
-                                    .font(.caption2.weight(.semibold))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.8)
+                            icon(action)
+                        } else if #available(iOSApplicationExtension 16.0, macOSApplicationExtension 13.0, *) {
+                            ViewThatFits(in: .horizontal) {
+                                pill(action).fixedSize(horizontal: true, vertical: false)
+                                icon(action)
                             }
-                            .foregroundStyle(configuration.brandColor)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(configuration.brandColor.opacity(0.13))
-                            .clipShape(Capsule())
-                            .sytueAccentable()
+                        } else {
+                            pill(action)
                         }
                     }
+                    .accessibilityLabel(Text(LocalizedStringKey(SytueWidgetActions.label(for: action, product: configuration.product))))
                 }
             }
         }
@@ -1061,7 +1086,8 @@ private struct SytueCalendarDayCell: View {
     }
 
     // El punto va DENTRO de la celda, debajo del número: en una línea aparte, un mes de cinco
-    // o seis semanas no cabía en el alto del widget. Hoy, en el compacto, sin punto.
+    // o seis semanas no cabía en el alto del widget. En el compacto, hoy
+    // lleva un anillo exterior para no tapar el número con el punto.
     var body: some View {
         ZStack {
             if isToday {
@@ -1070,20 +1096,30 @@ private struct SytueCalendarDayCell: View {
                     .frame(width: cellSize, height: cellSize)
                     .sytueAccentable()
             }
-            Text("\(day)")
+            Text(day, format: .number.grouping(.never))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
                 .font(.system(size: compact ? 9.5 : 10.5, weight: isToday ? .bold : (isBusy ? .semibold : .regular), design: .rounded))
                 .foregroundStyle(numberColor)
         }
         .frame(maxWidth: .infinity, minHeight: cellSize, maxHeight: cellSize)
         .overlay(alignment: .bottom) {
-            if isBusy && !(isToday && compact) {
+            if isBusy && isToday && compact {
+                Circle()
+                    .strokeBorder(brand, lineWidth: 0.9)
+                    .frame(width: cellSize + 3, height: cellSize + 3)
+                    .offset(y: 1.5)
+                    .privacySensitive()
+            } else if isBusy {
                 Circle()
                     .fill(isToday ? Color.white : dotColor)
                     .frame(width: compact ? 3 : 3.5, height: compact ? 3 : 3.5)
                     .privacySensitive()
             }
         }
-        .opacity(isPast ? 0.45 : 1)
+        .contentShape(Rectangle())
+        .opacity(isPast ? 0.55 : 1)
     }
 }
 
@@ -1106,7 +1142,9 @@ private struct SytueCalendarEventRow: View {
     // la cuenta atrás viva al lado (C5).
     @ViewBuilder private func when(_ timeLabel: String, ongoing: Bool) -> some View {
         if ongoing {
-            SytuePill(text: Text(LocalizedStringKey("widgets.now")), foreground: .white, background: accent)
+            SytuePill(text: Text(LocalizedStringKey("widgets.now")),
+                      foreground: SytueWidgetLayout.prefersBlack(on: item.colorText) ? .black : .white,
+                      background: accent)
                 .sytueAccentable()
         } else if isNext, let start = SytueWidgetDates.soonStart(item, at: referenceDate) {
             Text(timeLabel) + Text(verbatim: " · ") + Text(start, style: .relative)
@@ -1288,9 +1326,7 @@ private struct SytueProductItemRow: View {
 
     private var monogram: String {
         let source = !item.badgeText.isEmpty && product == "contacts" ? item.badgeText : item.title
-        let trimmed = source.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let first = trimmed.first else { return "•" }
-        return String(first).localizedUppercase
+        return SytueWidgetLayout.monogram(source)
     }
 
     private var accentBar: some View {
@@ -1318,13 +1354,18 @@ private struct SytueProductItemRow: View {
                     .frame(width: 22, height: 22)
                     .overlay(
                         Text(monogram)
-                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .sytueFont(10, .bold)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.65)
+                            .frame(width: 18, height: 18)
                             .foregroundStyle(accent)
+                            .accessibilityHidden(true)
                     )
                 if item.isUnread {
                     Circle()
                         .fill(accent)
                         .frame(width: 6.5, height: 6.5)
+                        .overlay(Circle().stroke(Color.primary.opacity(0.18), lineWidth: 0.75))
                         .sytueAccentable()
                 }
             }
@@ -1380,7 +1421,7 @@ private struct SytueProductItemRow: View {
                     .overlay(
                         Image(systemName: SytueWidgetPalette.symbol(forApp: item.badgeText))
                             .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(Color.white)
+                            .foregroundStyle(SytueWidgetLayout.prefersBlack(on: item.colorText) ? Color.black : Color.white)
                     )
                     .sytueAccentable()
                     .accessibilityLabel(Text(item.badgeText))
@@ -1395,7 +1436,7 @@ private struct SytueProductItemRow: View {
     @ViewBuilder private func trailingTime(_ text: String) -> some View {
         if !text.isEmpty {
             Text(text)
-                .sytueFont(10, .medium)
+                .sytueFont(10, .medium, digits: true)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
@@ -1426,6 +1467,9 @@ private struct SytueProductItemRow: View {
         } else if let badge, product != "notes" && !(product == "contacts" && item.badgeText.count <= 2) {
             badge
                 .sytueFont(9.5, .bold)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .truncationMode(.tail)
                 .foregroundStyle(toSign ? Color.white : accent)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
@@ -1456,9 +1500,13 @@ private struct SytueProductItemRow: View {
                         .lineLimit(1)
                 }
             }
-            Spacer(minLength: 4)
+            .layoutPriority(1)
+            Spacer(minLength: 2)
             trailing
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
+        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder private var content: some View {

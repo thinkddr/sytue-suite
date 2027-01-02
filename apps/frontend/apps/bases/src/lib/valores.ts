@@ -47,7 +47,11 @@ export function valorDeTexto(campo: BasesField, texto: string): BasesValue | und
       return Number.isFinite(n) && Math.abs(n) <= 1e15 ? n : undefined;
     }
     case 'date':
-      return /^\d{4}-\d{2}-\d{2}$/.test(t) && !Number.isNaN(Date.parse(t)) ? t : undefined;
+      return /^\d{4}-\d{2}-\d{2}$/.test(t) &&
+        !Number.isNaN(Date.parse(t)) &&
+        new Date(t).toISOString().slice(0, 10) === t
+        ? t
+        : undefined;
     case 'select':
       return campo.choices?.includes(t) ? t : undefined;
     case 'currency': {

@@ -323,3 +323,40 @@ func TestLaCabeceraTactilCambiaDeAnchoSinRecortarAcciones(t *testing.T) {
 		}
 	}
 }
+
+func TestCabeceraDeEscritorioConAccionesContextuales(t *testing.T) {
+	defer TactilDePrueba(false)()
+	primera, grupo, ultima := accionDe(72), accionDe(420), accionDe(72)
+	grupo.Hide()
+	c := NuevaCabeceraApp("Fotos", primera, grupo, ultima)
+	c.Icono = canvas.NewRectangle(color.NRGBA{})
+	c.Subtitulo = "7 elementos"
+	c.Ancho = 360
+	r := test.WidgetRenderer(c).(*cabeceraRenderer)
+	for _, mostrar := range []bool{false, true, false} {
+		esconder(grupo, !mostrar)
+		c.Resize(fyne.NewSize(c.Ancho, MedidaCabeceraApp(c).Height))
+		c.Refresh()
+		if r.desliza != mostrar {
+			t.Fatalf("con grupo visible=%v, tira visible=%v", mostrar, r.desliza)
+		}
+		if centro := c.Icono.Position().Y + c.Icono.Size().Height/2; centro != 23 {
+			t.Errorf("el centro del icono cae en %v y el del título en 23", centro)
+		}
+		if !mostrar {
+			if c.Size().Height != 65 || ultima.Position().X+ultima.Size().Width != c.Ancho-cabeceraPX ||
+				primera.Position().X+primera.Size().Width+huecoAcc != ultima.Position().X {
+				t.Errorf("el grupo oculto deja un hueco: alto %v, acciones en %v y %v", c.Size().Height, primera.Position(), ultima.Position())
+			}
+			continue
+		}
+		for _, boton := range []fyne.CanvasObject{ultima, primera} {
+			r.tira.Mostrar(boton)
+			p, s := boton.Position(), boton.Size()
+			const aro = ConHueco + grosorAro
+			if p.X < aro || p.Y < aro || p.X+s.Width+aro > r.tira.Size().Width || p.Y+s.Height+aro > r.tira.Size().Height {
+				t.Errorf("la tira de %v corta el aro de %v en %v", r.tira.Size(), s, p)
+			}
+		}
+	}
+}

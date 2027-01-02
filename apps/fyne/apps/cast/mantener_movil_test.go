@@ -64,3 +64,21 @@ func TestMantenerEnMovilSeleccionaVideoEnMisVideos(t *testing.T) {
 		t.Fatalf("elegidos=%v; quiero solo %s", a.ini.elegidos, tj.Video.ID)
 	}
 }
+
+// El primer toque debe llegar a la misma tarjeta que se mostró al abrir.
+// Inspeccionamos el primer árbol antes de que Capture procese repintados.
+func TestPrimeraRejillaDeCastUsaElAnchoReal(t *testing.T) {
+	a, w := appDePrueba(t, &servicioFalso{}, true)
+	w.Resize(fyne.NewSize(390, 744))
+	a.ruta = RutaInicio
+	a.ini.pedidos = true
+	a.ini.d.Mios = []api.CastVideo{videoDePrueba("v1", "Demo", "Ana", 1, time.Minute, 1)}
+	a.pintar()
+	tj := primeraTarjetaCast(a.scroll.Content)
+	if tj == nil {
+		t.Fatal("falta la tarjeta en la primera rejilla")
+	}
+	if ancho := ui.AreaUtil(w.Canvas()).Width; tj.v.Ventana != ancho {
+		t.Fatalf("el vídeo se dibujó para %.0f px en una ventana de %.0f px", tj.v.Ventana, ancho)
+	}
+}

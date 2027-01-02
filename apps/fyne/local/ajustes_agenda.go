@@ -69,7 +69,7 @@ func (l *App) altaAgenda(w fyne.Window, listo func()) {
 		default:
 			pista.SetText(l.T("nube.navegador"))
 		}
-		campos.Objects = []fyne.CanvasObject{widget.NewForm(items...)}
+		campos.Objects = []fyne.CanvasObject{formularioAjustes(items...)}
 		campos.Refresh()
 	}
 	quien.OnChanged = func(string) {

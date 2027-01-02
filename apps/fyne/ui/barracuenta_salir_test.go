@@ -221,16 +221,20 @@ func TestCerrarSesionSubeLoPendienteYApagaDescartarMientrasSube(t *testing.T) {
 	if !suite.Estado().Dentro() {
 		t.Fatal("pulsar «Descartar» mientras sube cerró la sesión a mitad de subida")
 	}
+	// La subida y el cierre son asíncronos. Esperamos la notificación de
+	// sesión y dejamos que el controlador procese los eventos pendientes.
+	var fuera atomic.Bool
+	suite.AlCambiar(func(e sesion.Estado) {
+		if !e.Dentro() {
+			fuera.Store(true)
+		}
+	})
 	liberar.Do(func() { close(soltar) })
-	limite := time.Now().Add(5 * time.Second)
-	for suite.Estado().Dentro() && time.Now().Before(limite) {
-		fyne.DoAndWait(func() {})
-		time.Sleep(10 * time.Millisecond)
-	}
+	esperarEstadoCuenta(t, fuera.Load, 30*time.Second, "no se notificó el cierre tras terminar la subida")
+	esperarCierreCuenta(t, c)
 	if suite.Estado().Dentro() {
 		t.Error("tras terminar de subir, la sesión sigue abierta")
 	}
-	esperarCierreCuenta(t, c)
 	if stateChecks.Load() != 1 {
 		t.Fatal("legacy capture was not explicitly classified before plaintext submission", stateChecks.Load())
 	}
@@ -414,10 +418,15 @@ func TestCerrarSesionMuestraFalloCompartidoYPermiteReintentar(t *testing.T) {
 func esperarCierreCuenta(t *testing.T, c *cuentaBarra) {
 	t.Helper()
 	terminado := func() bool { c.mu.Lock(); defer c.mu.Unlock(); return !c.cerrando }
+	esperarEstadoCuenta(t, terminado, 10*time.Second, "el cierre compartido no terminó")
+}
+
+func esperarEstadoCuenta(t *testing.T, terminado func() bool, maximo time.Duration, fallo string) {
+	t.Helper()
 	// La marca compartida requiere sincronizar el disco, que bajo race y la carga
 	// del CI puede tardar más que una animación. El presupuesto de respuesta de la
 	// interfaz se comprueba aparte en TestCerrarSesionNoBloqueaUIYNoDuplicaRetirada.
-	plazo := time.NewTimer(10 * time.Second)
+	plazo := time.NewTimer(maximo)
 	defer plazo.Stop()
 	paso := time.NewTicker(20 * time.Millisecond)
 	defer paso.Stop()
@@ -428,7 +437,7 @@ func esperarCierreCuenta(t *testing.T, c *cuentaBarra) {
 		}
 		select {
 		case <-plazo.C:
-			t.Fatal("el cierre compartido no terminó")
+			t.Fatal(fallo)
 		case <-paso.C:
 		}
 	}

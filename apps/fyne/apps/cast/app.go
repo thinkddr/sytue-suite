@@ -737,6 +737,13 @@ func (a *App) pantallaDeLaRuta() (fyne.CanvasObject, Seccion) {
 
 // pintar rehace la pantalla de la ruta actual.
 func (a *App) pintar() {
+	// La primera rejilla ya debe corresponder a la ventana. Si nace con el
+	// ancho de escritorio, medirVentana la sustituye durante el primer gesto.
+	if a.w != nil {
+		if ancho := ui.AreaUtil(a.w.Canvas()).Width; ancho > 0 {
+			a.v.Ventana = ancho
+		}
+	}
 	a.v.Variante = varianteActual()
 	if a.visor != nil {
 		a.visor.ponerVariante(a.v.Variante)

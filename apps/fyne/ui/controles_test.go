@@ -1184,3 +1184,16 @@ func TestUnAtajoQueElCampoNoConoceSubeAlLienzo(t *testing.T) {
 		t.Error("Ctrl+← se lo ha quitado la ventana al campo")
 	}
 }
+
+func TestCampoMonoCentraYRecortaConSuLetra(t *testing.T) {
+	p := CampoPropio{Texto: tema.TextoXS, Mono: true, Centrado: true, MargenX: 4}
+	e := NuevaEntrada("iiiiiiiiiiiiiiiiii").ConPropia(p)
+	tam := fyne.NewSize(72, p.Alto())
+	e.Resize(tam)
+	ancho := tam.Width - 2*(tema.Borde+p.MargenX)
+	if w := MedirConCara(e.editor.PlaceHolder, p.Texto, tema.Mono).Width; w > ancho {
+		t.Fatalf("marca de %v en %v", w, ancho)
+	}
+	e.PonerTexto("iii")
+	casi(t, "centrado con mono", e.env.Position().X, (tam.Width-MedirConCara("iii", p.Texto, tema.Mono).Width)/2)
+}

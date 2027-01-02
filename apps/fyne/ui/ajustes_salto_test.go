@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -42,5 +43,100 @@ func TestLasAccionesDeLaCabeceraBajanSiNoCaben(t *testing.T) {
 	m.Resize(fyne.NewSize(1280, m.AltoPara(1280)))
 	if p := boton.Position(); p.Y != cab.titulo.Position().Y && p.Y > cab.titulo.Position().Y+HuecoCabeceraAjustes {
 		t.Errorf("a 1280 el botón bajó (%v): con sitio va a la derecha del título", p)
+	}
+}
+
+// El ancho del grupo puede superar incluso el de la fila entera. La altura
+// que usa el desplazamiento debe incluir todas sus filas tras cada giro.
+func TestAjustesReparteAccionesSinInvadirElCuerpo(t *testing.T) {
+	for _, modo := range []string{"escritorio", "táctil"} {
+		t.Run(modo, func(t *testing.T) {
+			defer TactilDePrueba(modo == "táctil")()
+			accion := func(texto string, ancho float32) *Boton {
+				b := NuevoBoton(texto, nil)
+				b.Ancho = ancho
+				return b
+			}
+			primera, segunda := accion("Añadir cuenta", 168), accion("Importar datos", 160)
+			larga := accion("Guardar las preferencias", 470)
+			cuerpo := accion("Cambiar", 420)
+			s := NuevaSeccionAjustes("Notificaciones", "Elige cuándo recibir avisos.", cuerpo)
+			s.Acciones = []fyne.CanvasObject{larga}
+			m := NuevoMarcoAjustes("Cuentas", "Administra tus cuentas.", s)
+			m.Acciones = []fyne.CanvasObject{primera, segunda}
+			test.WidgetRenderer(m)
+			for _, ventana := range []float32{320, 1280, 320} {
+				m.Resize(MedidaMarcoAjustes(m, ventana))
+				x, ancho := CajaAjustes(ventana)
+				if w := MedidaSeccionAjustes(s, ancho).Width; !igual(w, ancho) {
+					t.Errorf("a %v la tarjeta exige %v en %v", ventana, w, ancho)
+				}
+				if ventana == 320 {
+					if !igual(primera.Position().X, x) || !igual(segunda.Position().X, x) ||
+						!igual(segunda.Position().Y, primera.Position().Y+primera.Size().Height+HuecoAccionesAjustes) {
+						t.Errorf("acciones a %v: %v y %v", ventana, primera.Position(), segunda.Position())
+					}
+					if !igual(s.Position().Y, segunda.Position().Y+segunda.Size().Height+MargenMarcoAjustesY) ||
+						!igual(larga.Size().Width, InteriorSeccionAjustes(ancho)) ||
+						!igual(cuerpo.Position().Y, larga.Position().Y+larga.Size().Height+HuecoSeccionAjustes) {
+						t.Errorf("la cabecera no deja sitio a la siguiente fila: tarjeta %v, acción %v, cuerpo %v", s.Position(), larga.Size(), cuerpo.Position())
+					}
+				} else if !igual(primera.Position().Y, segunda.Position().Y) || !igual(segunda.Position().X+segunda.Size().Width, x+ancho) {
+					t.Error("con sitio, las acciones deben quedar a la derecha y en la misma fila")
+				}
+				if !igual(m.Size().Height, s.Position().Y+s.Size().Height+MargenMarcoAjustesY) ||
+					!igual(s.Size().Height, cuerpo.Position().Y+cuerpo.Size().Height+s.marco()) {
+					t.Errorf("a %v el alto medido no coincide con lo colocado", ventana)
+				}
+			}
+		})
+	}
+}
+
+func TestAjustesOcultarControlesNoDejaHuecos(t *testing.T) {
+	accion, cuerpo := NuevoBoton("Guardar", nil), NuevoBoton("Editar", nil)
+	s := NuevaSeccionAjustes("Avisos", "", cuerpo)
+	s.Acciones = []fyne.CanvasObject{accion}
+	otra := NuevaSeccionAjustes("Avanzado", "", nil)
+	m := NuevoMarcoAjustes("Ajustes", "", s, otra)
+	m.Aviso = NuevoBoton("Actualizar", nil)
+	conTodo := m.AltoPara(320)
+	for _, o := range []fyne.CanvasObject{m.Aviso, otra, accion, cuerpo} {
+		o.Hide()
+	}
+	solo := NuevoMarcoAjustes("Ajustes", "", NuevaSeccionAjustes("Avisos", "", nil))
+	if got, quiero := m.AltoPara(320), solo.AltoPara(320); !igual(got, quiero) || got >= conTodo {
+		t.Errorf("ocultos mide %v, sin ellos %v, con ellos %v", got, quiero, conTodo)
+	}
+	for _, o := range []fyne.CanvasObject{m.Aviso, otra, accion, cuerpo} {
+		o.Show()
+	}
+	if !igual(m.AltoPara(320), conTodo) {
+		t.Error("al mostrarlos no recuperaron su espacio")
+	}
+}
+
+func TestAjustesReparteNombresLargosEnElTelefono(t *testing.T) {
+	defer TactilDePrueba(true)()
+	nombre := strings.Repeat("CuentaDeEquipo", 8)
+	s := NuevaSeccionAjustes(nombre, nombre, nil)
+	m := NuevoMarcoAjustes(nombre, nombre, s)
+	test.WidgetRenderer(m)
+	m.Resize(MedidaMarcoAjustes(m, 320))
+	if s.cabecera().desc.Escalon.Tam < baseRelajada.Tam {
+		t.Error("la descripción táctil queda por debajo de la letra base")
+	}
+	for _, cab := range []*cabeceraAjustes{m.cabecera(), s.cabecera()} {
+		for _, p := range []*Parrafo{cab.titulo, cab.desc} {
+			lineas := LineasDe(p, p.Size().Width)
+			if len(lineas) < 2 || strings.Join(lineas, "") != nombre || !igual(p.Size().Height, float32(len(lineas))*p.Escalon.Linea) {
+				t.Fatalf("reparto a %v: %q", p.Size(), lineas)
+			}
+			for _, linea := range lineas {
+				if Medir(linea, p.Escalon, p.Peso).Width > p.Size().Width+0.01 {
+					t.Fatalf("%q desborda %v", linea, p.Size().Width)
+				}
+			}
+		}
 	}
 }

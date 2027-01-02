@@ -1,3 +1,4 @@
+import { ServiceMark } from './ServiceMark.js';
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useT as useCommonT } from '@sytue/i18n/preact';
@@ -412,7 +413,7 @@ export function AppConnectionsWizard({
               {...(!item.available
                 ? { description: t('external.unavailable', { provider: item.name }) }
                 : {})}
-              icon="link"
+              media={<ServiceMark name={item.name} size={36} />}
               badge={item.connected ? <Badge tone="success">{t('meet.connected')}</Badge> : null}
               disabled={busy || (!item.available && !item.connected)}
               selected={providerKey === item.key}
@@ -440,7 +441,7 @@ export function AppConnectionsWizard({
       onNext: () => (awaitingReturnedAccount ? setReload((value) => value + 1) : authorize()),
       content: (
         <div class="border-border bg-bg-subtle flex items-center gap-3 rounded-lg border p-4">
-          <Icon name="lock" size={24} class="text-text-muted shrink-0" />
+          <ServiceMark name={provider?.name ?? ''} size={44} />
           <span class="text-text font-medium">{provider?.name}</span>
         </div>
       ),

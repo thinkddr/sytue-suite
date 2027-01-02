@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
@@ -22,13 +21,15 @@ import (
 // Las pestañas de Ajustes de los cimientos (§5.5): Cuentas, Red y Copia de seguridad.
 
 func negrita(texto string) *widget.Label {
-	return widget.NewLabelWithStyle(texto, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	l := widget.NewLabelWithStyle(texto, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	l.Wrapping = fyne.TextWrapWord
+	return l
 }
 
 // ajustesRed enseña a dónde puede conectarse la app ahora mismo y por qué, con el
 // interruptor «Sin conexión».
 func (l *App) ajustesRed(w fyne.Window) fyne.CanvasObject {
-	lista := container.NewVBox()
+	lista := columnaAjustes()
 	pintar := func() {
 		lista.RemoveAll()
 		ds := l.Red.Destinos()
@@ -53,7 +54,7 @@ func (l *App) ajustesRed(w fyne.Window) fyne.CanvasObject {
 			if d.Temporal {
 				por += " · " + l.T("red.temporal")
 			}
-			lista.Add(container.NewVBox(negrita(host), ayuda(por)))
+			lista.Add(filaAjustes(host, por))
 		}
 		lista.Refresh()
 	}
@@ -63,13 +64,13 @@ func (l *App) ajustesRed(w fyne.Window) fyne.CanvasObject {
 		pintar()
 	})
 	sin.SetChecked(l.Red.SinConexion())
-	return container.NewVBox(ayuda(l.T("red.ayuda")), sin, ayuda(l.T("red.sinConexion.ayuda")), widget.NewSeparator(), negrita(l.T("red.destinos")), lista)
+	return columnaAjustes(ayuda(l.T("red.ayuda")), sin, ayuda(l.T("red.sinConexion.ayuda")), widget.NewSeparator(), negrita(l.T("red.destinos")), lista)
 }
 
 // ajustesCopia crea, lista y restaura copias de seguridad.
 func (l *App) ajustesCopia(w fyne.Window, reabrir func()) fyne.CanvasObject {
-	caja := container.NewVBox(ayuda(l.T("copia.ayuda")))
-	crear := widget.NewButton(l.T("copia.crear"), func() {
+	caja := columnaAjustes(ayuda(l.T("copia.ayuda")))
+	crear := ui.NuevoBoton(l.T("copia.crear"), func() {
 		aviso := Espera(w, l.T("copia"), l.T("copia.creando"))
 		go func() {
 			ctx, parar := context.WithTimeout(context.Background(), time.Hour)
@@ -86,19 +87,21 @@ func (l *App) ajustesCopia(w fyne.Window, reabrir func()) fyne.CanvasObject {
 			})
 		}()
 	})
-	crear.Importance = widget.HighImportance
-	restaurar := widget.NewButton(l.T("copia.restaurarOtra"), func() {
+	crear.Con(ui.Primario, ui.TallaMD)
+	restaurar := botonAjustes(l.T("copia.restaurarOtra"), func() {
 		ElegirFichero(func(rutas []string) {
 			if len(rutas) > 0 {
 				l.confirmarRestaurar(w, rutas[0])
 			}
 		})
 	})
-	abrir := widget.NewButton(l.T("datos.abrir"), func() { l.Fallo(w, ficheros.Abrir(l.Copia.CarpetaCopias())) })
-	if Tactil() {
-		abrir.Hide()
+	acciones := []fyne.CanvasObject{crear, restaurar}
+	if !Tactil() {
+		acciones = append(acciones, botonAjustes(l.T("datos.abrir"), func() {
+			l.Fallo(w, ficheros.Abrir(l.Copia.CarpetaCopias()))
+		}))
 	}
-	caja.Add(container.NewHBox(crear, restaurar, abrir))
+	caja.Add(accionesAjustes(acciones...))
 	// Lo de esta app en formatos abiertos, para llevárselo a otro programa (AlExportarTodo).
 	l.mu.Lock()
 	exporta := l.exportarTodo != nil
@@ -107,7 +110,7 @@ func (l *App) ajustesCopia(w fyne.Window, reabrir func()) fyne.CanvasObject {
 		caja.Add(widget.NewSeparator())
 		caja.Add(negrita(l.T("copia.exportar")))
 		caja.Add(ayuda(l.T("copia.exportar.ayuda")))
-		caja.Add(container.NewHBox(widget.NewButton(l.T("copia.exportar")+"…", func() { l.exportarAbierto(w) })))
+		caja.Add(accionesAjustes(botonAjustes(l.T("copia.exportar")+"…", func() { l.exportarAbierto(w) })))
 	}
 	caja.Add(widget.NewSeparator())
 	caja.Add(negrita(l.T("copia.lista")))
@@ -121,8 +124,8 @@ func (l *App) ajustesCopia(w fyne.Window, reabrir func()) fyne.CanvasObject {
 	for _, c := range lista {
 		ruta := c.Ruta
 		detalle := c.Creada.Local().Format("2006-01-02 15:04") + " · " + i18n.FormatBytes(l.Idioma(), float64(c.Bytes))
-		caja.Add(container.NewBorder(nil, nil, nil, widget.NewButton(l.T("copia.restaurar"), func() { l.confirmarRestaurar(w, ruta) }),
-			container.NewVBox(widget.NewLabel(c.Nombre), ayuda(detalle))))
+		restaurar := botonAjustes(l.T("copia.restaurar"), func() { l.confirmarRestaurar(w, ruta) })
+		caja.Add(filaAjustes(c.Nombre, detalle, accionesAjustes(restaurar)))
 	}
 	return caja
 }
@@ -146,7 +149,7 @@ func (l *App) confirmarRestaurar(w fyne.Window, ruta string) {
 					texto += "\n\n" + l.T("copia.previa") + " " + previa
 				}
 				var d *ui.Dialogo
-				d = Ventana(w, l.T("copia"), container.NewVBox(ayuda(texto), widget.NewButton(l.T("copia.salir"), func() {
+				d = Ventana(w, l.T("copia"), columnaAjustes(ayuda(texto), widget.NewButton(l.T("copia.salir"), func() {
 					d.Cerrar()
 					l.A.Quit()
 				})), nil)

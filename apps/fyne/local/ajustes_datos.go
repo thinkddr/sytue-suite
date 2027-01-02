@@ -55,22 +55,22 @@ var (
 func (l *App) ajustesDatos(w fyne.Window) fyne.CanvasObject {
 	ruta := widget.NewLabel(l.Espacio.Rutas.Datos)
 	ruta.Wrapping = fyne.TextWrapBreak
-	cambiar := widget.NewButton(l.T("datos.cambiar"), func() {
+	cambiar := botonAjustes(l.T("datos.cambiar"), func() {
 		ElegirCarpeta(l.T("datos.carpeta"), func(elegida string) {
 			l.moverDatos(w, traslado.Destino(elegida, espacio.CarpetaDatos))
 		})
 	})
-	abrir := widget.NewButton(l.T("datos.abrir"), func() { l.Fallo(w, ficheros.Abrir(l.Espacio.Rutas.Datos)) })
+	abrir := botonAjustes(l.T("datos.abrir"), func() { l.Fallo(w, ficheros.Abrir(l.Espacio.Rutas.Datos)) })
 	secretos := l.T("datos.secretos.no")
 	if l.Secretos.EnLlavero() {
 		secretos = l.T("datos.secretos.si")
 	}
-	caja := container.NewVBox(negrita(l.T("datos.carpeta")), ruta)
+	caja := columnaAjustes(negrita(l.T("datos.carpeta")), ruta)
 	if Tactil() {
 		// En el teléfono la carpeta es la de la app: ni se abre ni se mueve.
 		caja.Add(ayuda(l.T("datos.ayuda")))
 	} else {
-		caja.Add(container.NewHBox(cambiar, abrir))
+		caja.Add(accionesAjustes(cambiar, abrir))
 		caja.Add(ayuda(l.T("datos.ayuda") + " " + l.T("datos.mover.ayuda")))
 	}
 	caja.Add(widget.NewSeparator())

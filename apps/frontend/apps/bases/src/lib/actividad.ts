@@ -15,7 +15,7 @@
  * Es el espejo de `apps/fyne/apps/bases/actividad.go`: las dos plataformas cuentan la
  * misma entrada con la misma frase.
  */
-import { contiene, plegar } from '@sytue/i18n';
+import { plegar } from '@sytue/i18n';
 import type {
   BasesAuditEntry,
   BasesBase,
@@ -157,9 +157,17 @@ export function contarEntrada(e: BasesAuditEntry, ctx: ContextoActividad, t: T):
  * («cafe» encuentra «Café»). Sin texto, todas.
  */
 export function filtrarBases(bases: readonly BasesBase[], q: string): BasesBase[] {
-  const limpio = q.trim();
-  if (!limpio) return [...bases];
-  return bases.filter((b) => contiene(b.name, limpio) || contiene(b.description ?? '', limpio));
+  const coincide = buscarPalabras(q);
+  return bases.filter((b) => coincide(b.name, b.description ?? '', b.host_org ?? ''));
+}
+
+export function buscarPalabras(q: string) {
+  const partes = plegar(q).trim().split(/\s+/).filter(Boolean);
+  return (...campos: string[]): boolean => {
+    if (!partes.length) return true;
+    const texto = plegar(campos.join(' '));
+    return partes.every((parte) => texto.includes(parte));
+  };
 }
 
 /**
@@ -171,13 +179,16 @@ export function ordenarBases(
   favoritas: readonly string[],
   orden: OrdenBases,
 ): BasesBase[] {
+  const ids = new Set(favoritas);
   const menor = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
   return [...bases].sort(
     (a, b) =>
-      Number(favoritas.includes(b.id)) - Number(favoritas.includes(a.id)) ||
+      Number(ids.has(b.id)) - Number(ids.has(a.id)) ||
       (orden === 'nombre'
         ? menor(plegar(a.name), plegar(b.name))
-        : menor(b.updated_at, a.updated_at)),
+        : menor(b.updated_at, a.updated_at)) ||
+      menor(plegar(a.name), plegar(b.name)) ||
+      menor(a.id, b.id),
   );
 }
 

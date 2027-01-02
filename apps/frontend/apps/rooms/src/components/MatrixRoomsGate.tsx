@@ -27,6 +27,9 @@ export function MatrixRoomsGate({
       bootstrap: matrixBootstrap,
       begin: beginMatrixSso,
       autoBegin: true,
+      retryInitialLock:
+        typeof window !== 'undefined' &&
+        new URLSearchParams(window.location.search).get('connect-external') === '1',
       session: roomsMatrixSessionAdapter,
       allowPeers: true,
       activate: (client) => {

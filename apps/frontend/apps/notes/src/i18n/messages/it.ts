@@ -8,6 +8,10 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const it: AppCatalog<typeof en> = {
+  'notebook.review': 'Revisione del taccuino',
+  'notebook.titles': 'Titoli duplicati',
+  'notebook.bodies': 'Testo duplicato',
+  'notebook.untagged': 'Senza etichette',
   'tasks.title': 'Attività',
   'tasks.cancelled': 'Annullate',
   'tasks.empty.open': 'Nessuna attività in sospeso',

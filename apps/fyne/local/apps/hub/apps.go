@@ -16,6 +16,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/apps/hub"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/local"
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
 )
 
@@ -67,7 +68,7 @@ type Instalada struct {
 //   - macOS: los `.app` de la carpeta del `.app` del Hub cuyo ejecutable es
 //     `Contents/MacOS/sytue-office-<app>`.
 //
-// En el móvil no hay Hub: cada app va por separado.
+// En el móvil no se buscan ejecutables, se abren las apps por su esquema.
 func Instaladas(exe, goos string) []Instalada {
 	if exe == "" {
 		return nil
@@ -149,6 +150,9 @@ func Orden(i Instalada, enlace, goos string) ([]string, error) {
 	if enlace != "" && !strings.HasPrefix(enlace, espacio.PrefijoEsquema) {
 		return nil, errors.New("hub: enlace ajeno a Sytue Office")
 	}
+	// Una app de la suite sin cuenta sigue registrada en el sistema
+	// con el esquema de la suite, también al abrirla con `open -a`.
+	enlace = api.EnlaceOfficeInstalado(enlace)
 	switch goos {
 	case "darwin":
 		// `open -a`: si ya está abierta, la trae delante y le entrega la URL vía

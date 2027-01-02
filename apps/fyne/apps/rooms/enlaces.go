@@ -18,7 +18,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
-	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
+	"git.sytue.eu/sytue/one/apps/nucleo/cuentas/chat"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -60,41 +60,11 @@ func EnlacesDe(cuerpo string, tope int) []string {
 }
 
 // Los proveedores de reunión externos (son marcas: no se traducen).
-var nombresProveedor = map[string]string{"zoom": "Zoom", "meet": "Google Meet", "teams": "Microsoft Teams", "webex": "Webex"}
+var nombresProveedor = map[string]string{"slack": "Slack", "zoom": "Zoom", "meet": "Google Meet", "teams": "Microsoft Teams", "webex": "Webex"}
 
-var (
-	reZoom  = expresion.Perezosa(`/(j|my|s|w)/`)
-	reMeet  = expresion.Perezosa(`^/[a-z]{3}-[a-z]{4}-[a-z]{3}$`)
-	reWebex = expresion.Perezosa(`/(meet|join|j\.php)`)
-)
-
-// ProveedorDeReunion es `proveedorDeReunion`: solo https y solo los hosts conocidos,
-// con la forma de ruta de una reunión.
+// ProveedorDeReunion comparte la validación con las invitaciones recibidas de Teams.
 func ProveedorDeReunion(crudo string) string {
-	u, err := url.Parse(strings.TrimSpace(crudo))
-	if err != nil || u.Scheme != "https" {
-		return ""
-	}
-	h := strings.ToLower(u.Hostname())
-	switch {
-	case h == "zoom.us" || strings.HasSuffix(h, ".zoom.us"):
-		if reZoom.MatchString(u.Path) {
-			return "zoom"
-		}
-	case h == "meet.google.com":
-		if reMeet.MatchString(u.Path) {
-			return "meet"
-		}
-	case h == "teams.microsoft.com" || h == "teams.live.com":
-		if strings.Contains(u.Path, "/meetup-join/") || strings.HasPrefix(u.Path, "/meet/") {
-			return "teams"
-		}
-	case h == "webex.com" || strings.HasSuffix(h, ".webex.com"):
-		if reWebex.MatchString(u.Path) {
-			return "webex"
-		}
-	}
-	return ""
+	return chat.ProveedorReunion(crudo)
 }
 
 // Las medidas de LinkPreview.tsx. HOJA.

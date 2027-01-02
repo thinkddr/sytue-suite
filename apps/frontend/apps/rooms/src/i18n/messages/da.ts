@@ -7,10 +7,25 @@ import type { en } from './en.js';
 
 export const da: AppCatalog<typeof en> = {
   'matrix.notYetEncrypted': 'Endnu ikke tilgængelig i end-to-end-krypterede samtaler.',
-  'external.title': 'Eksterne kanaler',
+  'external.title': 'Forbundne apps',
   'external.body':
-    'Læs og svar i Slack, Teams og Google Chat. Udbyderen behandler disse beskeder; de bruger ikke Rooms’ ende til ende-kryptering.',
+    'Læs og svar i Slack, Zoom, Teams og Google Chat. Udbyderen behandler disse beskeder; de bruger ikke Rooms’ ende til ende-kryptering.',
+  'external.linked': 'Konto tilknyttet',
+  'external.chatUnavailable':
+    'Samtalerne kunne ikke indlæses. Kontrollér, at din konto har adgang til {provider}, eller tilføj en anden konto.',
   'external.addAccount': 'Tilføj konto',
+  'external.readChannels': 'Tillad læsning af kanaler',
+  'external.allChannels': 'Alle kanaler',
+  'external.zoom.assistance': 'Hjælp og support',
+  'external.zoom.help': 'Zoom i Rooms',
+  'external.zoom.start':
+    'Du skal have en Zoom-konto. Vælg Zoom til direkte beskeder eller videoopkald under tilsluttede apps. Log ind, og giv Sytue One adgang.',
+  'external.zoom.use':
+    'Åbn en kontakt eller kanal for at sende en besked eller vedhæfte filer. Rooms viser chats fra de seneste 28 dage. Zoom behandler beskeder og filer.',
+  'external.zoom.support':
+    'Fortæl os, på hvilket trin problemet opstod, og hvilken enhed du bruger. Udelad adgangskoder og private beskeder.',
+  'external.zoom.body': 'Opret et Zoom-link med din egen Zoom-konto, og del det, hvor du vil.',
+  'external.zoom.unknown': 'Mødet kan være oprettet. Kontrollér Zoom, før du opretter et nyt.',
   'external.unavailable': 'Forbindelsen til {provider} er endnu ikke konfigureret.',
   'external.open': 'Åbn samtale',
   'external.protection': '{provider} · uden Rooms’ ende til ende-kryptering',

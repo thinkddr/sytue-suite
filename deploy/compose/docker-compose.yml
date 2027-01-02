@@ -394,7 +394,7 @@ services:
   # Esta imagen ya está en el catálogo (`managed-http-task`), espejada y firmada,
   # así que el cambio quita una dependencia de terceros en vez de añadirla.
   minio-init:
-    image: alpine/curl:8.24.0@sha256:4ad24d80f9df9753fcb9fc88242bb74b9144b42cfd06ef5d564a3a6a00095d66
+    image: alpine/curl:8.24.0@sha256:c0385d58fcf456154d1fb1570dcccc4447bd2ca73c4130f2ecb85a37a5af53ac
     networks: [backend]
     depends_on:
       s3:

@@ -118,8 +118,11 @@ func TestElMenuDeLinuxDeCadaApp(t *testing.T) {
 						t.Fatalf("la acción %q no tiene su grupo: %q", a, e.orden)
 					}
 					g := e.grupos[e.orden[i+1]]
-					if g["Name"] == "" || g["Name"] != g["Name[en]"] || g["Name[es]"] == g["Name"] || len(g) != 2+len(catalogos) {
+					if g["Name"] == "" || g["Name"] != g["Name[en]"] || g["Name[es]"] == g["Name"] || len(g) != 3+len(catalogos) {
 						t.Errorf("la acción %q no está en todos los idiomas: %v", a, g)
+					}
+					if g["Icon"] == "" || g["Icon"] != p["Icon"] {
+						t.Errorf("la acción %q perdió el icono del lanzador", a)
 					}
 					enlaces = append(enlaces, strings.TrimSuffix(strings.TrimPrefix(g["Exec"], `sytue-prueba "`+esquema+":"), `"`))
 				}

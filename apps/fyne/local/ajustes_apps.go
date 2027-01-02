@@ -12,14 +12,12 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/cuentas"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/exportar"
-	"git.sytue.eu/sytue/one/apps/nucleo/local/nube"
 )
 
 // Lo que cada app añade a los Ajustes de la cáscara (§5.5): una sección propia, quién
@@ -146,7 +144,7 @@ func (l *App) accionCuenta(w fyne.Window, origen, accion, id string) {
 // deja añadir, volver a entrar y quitar desde aquí: las de nube en el acto, las de
 // correo y mensajería con su app (en la misma app, sus diálogos; en otra, por su esquema).
 func (l *App) ajustesCuentas(w fyne.Window, reabrir func()) fyne.CanvasObject {
-	caja := container.NewVBox(ayuda(l.T("cuentas.ayuda")))
+	caja := columnaAjustes(ayuda(l.T("cuentas.ayuda")))
 	cs := l.Cuentas.Cuentas()
 	if len(cs) == 0 {
 		caja.Add(ayuda(l.T("cuentas.ninguna")))
@@ -162,19 +160,20 @@ func (l *App) ajustesCuentas(w fyne.Window, reabrir func()) fyne.CanvasObject {
 		}
 		detalle := strings.Join(servicios, ", ") + " · " + l.T("cuentas.desde."+c.Origen)
 		estado := widget.NewLabel(l.T("cuentas.ok"))
-		botones := container.NewHBox()
+		estado.Wrapping = fyne.TextWrapWord
+		var botones []fyne.CanvasObject
 		if c.Estado == cuentas.EstadoReconectar {
 			estado.SetText(l.T("cuentas.reconectar"))
 			estado.Importance = widget.WarningImportance
 			switch c.Origen {
 			case cuentas.OrigenNube:
 			case cuentas.OrigenAgenda:
-				botones.Add(widget.NewButton(l.T("cuentas.volver"), func() { l.reconectarAgenda(w, c, reabrir) }))
+				botones = append(botones, botonAjustes(l.T("cuentas.volver"), func() { l.reconectarAgenda(w, c, reabrir) }))
 			default:
-				botones.Add(widget.NewButton(l.T("cuentas.volver"), func() { l.accionCuenta(w, c.Origen, AccionReconectar, c.ID) }))
+				botones = append(botones, botonAjustes(l.T("cuentas.volver"), func() { l.accionCuenta(w, c.Origen, AccionReconectar, c.ID) }))
 			}
 		}
-		botones.Add(widget.NewButton(l.T("nube.quitar"), func() {
+		botones = append(botones, botonAjustes(l.T("nube.quitar"), func() {
 			if c.Origen == cuentas.OrigenAgenda {
 				l.quitarAgenda(w, c, reabrir)
 				return
@@ -189,19 +188,18 @@ func (l *App) ajustesCuentas(w fyne.Window, reabrir func()) fyne.CanvasObject {
 				reabrir()
 			})
 		}))
-		caja.Add(container.NewBorder(nil, nil, nil, container.NewHBox(estado, botones), container.NewVBox(negrita(titulo), ayuda(detalle))))
+		caja.Add(filaAjustes(titulo, detalle, estado, accionesAjustes(botones...)))
 	}
 	caja.Add(widget.NewSeparator())
 	caja.Add(negrita(l.T("cuentas.anadir")))
-	caja.Add(container.NewGridWithColumns(2,
-		widget.NewButton(l.T("servicio.correo"), func() { l.accionCuenta(w, cuentas.OrigenCorreo, AccionAnadir, "") }),
-		widget.NewButton(l.T("servicio.chat"), func() { l.accionCuenta(w, cuentas.OrigenChat, AccionAnadir, "") }),
-		widget.NewButton(l.T("agenda.anadir"), func() { l.altaAgenda(w, reabrir) }),
-		widget.NewButton(l.T("nube.sytue"), func() { l.altaDAV(w, nube.SytueDrive, reabrir) }),
-		widget.NewButton(l.T("nube.webdav"), func() { l.altaDAV(w, nube.WebDAV, reabrir) }),
-		widget.NewButton(l.T("nube.google"), func() { l.altaOAuth(w, nube.Google, l.Nube.Clientes.Google, reabrir) }),
-		widget.NewButton(l.T("nube.onedrive"), func() { l.altaOAuth(w, nube.OneDrive, l.Nube.Clientes.Microsoft, reabrir) }),
-	))
+	nube := l.botonesNube(w, reabrir)
+	altas := make([]fyne.CanvasObject, 0, 3+len(nube))
+	altas = append(altas,
+		botonAjustes(l.T("servicio.correo"), func() { l.accionCuenta(w, cuentas.OrigenCorreo, AccionAnadir, "") }),
+		botonAjustes(l.T("servicio.chat"), func() { l.accionCuenta(w, cuentas.OrigenChat, AccionAnadir, "") }),
+		botonAjustes(l.T("agenda.anadir"), func() { l.altaAgenda(w, reabrir) }),
+	)
+	caja.Add(proveedoresAjustes(append(altas, nube...)...))
 	return caja
 }
 

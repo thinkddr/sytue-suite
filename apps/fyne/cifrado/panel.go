@@ -131,7 +131,9 @@ type Panel struct {
 	salioSolo, conectoSolo bool
 	// falloAlAbrir: lo guardado en este dispositivo no abrió (sin red, sobre todo). Se
 	// reintenta abrirlo, que no da de alta otro dispositivo como sí hace conectar.
-	falloAlAbrir bool
+	falloAlAbrir        bool
+	falloSincronizacion bool
+	falloRevision       bool
 	// abriendo se cierra cuando la apertura acaba, abra o no. Lo protege c.mu.
 	abriendo chan struct{}
 }
@@ -373,12 +375,17 @@ func (c *Panel) revisar(ctx context.Context, generation uint64, client *mx.Clien
 	c.runWork(ctx, generation, false, func(job context.Context, worker *PanelWorkers) {
 		var err error
 		if wait {
-			err = client.WaitReady(job)
+			// La primera sincronización puede reintentar sin límite al volver
+			// del navegador sin red. Acotar la espera del panel, no la sesión.
+			primera, cancelar := context.WithTimeout(job, 45*time.Second)
+			err = client.WaitReady(primera)
+			cancelar()
 		}
 		var diag Diagnostico
 		if err == nil {
 			diag.Status, err = c.recoveryStatus(job, client)
 		}
+		falloSincronizacion := err != nil
 		if err == nil && (!diag.Status.Verified || diag.Status.RecoverySetupPending || custodia.Servicio != nil) {
 			diag, err = Diagnosticar(job, client, custodia)
 		}
@@ -395,7 +402,7 @@ func (c *Panel) revisar(ctx context.Context, generation uint64, client *mx.Clien
 				return
 			}
 			c.busy = false
-			c.status, c.diag = diag.Status, diag
+			c.aplicarRevision(diag, falloSincronizacion, err)
 			c.salidas = salidas
 			if err != nil {
 				c.falloCon("revisar", err)
@@ -409,6 +416,19 @@ func (c *Panel) revisar(ctx context.Context, generation uint64, client *mx.Clien
 			}
 		})
 	})
+}
+
+// Diagnosticar puede devolver un estado parcial (incluso Verified) si falla
+// la consulta de los envoltorios. No equivale a una clave desconocida ni a
+// una revisión completa. Tras sincronizar se reintenta con el mismo cliente.
+func (c *Panel) aplicarRevision(diag Diagnostico, falloSincronizacion bool, err error) {
+	c.diag.olvidar()
+	c.falloSincronizacion = falloSincronizacion
+	c.falloRevision = !falloSincronizacion && err != nil
+	if err != nil {
+		diag = Diagnostico{}
+	}
+	c.status, c.diag = diag.Status, diag
 }
 
 // salidasSinClave: sin clave, pregunta a Sytue ID qué salida tiene la cuenta
@@ -462,6 +482,9 @@ func (c *Panel) NotificarClave() {
 // listo: verificado y sin nada pendiente de la custodia. Una clave por envolver
 // no abre los datos hasta que la persona la protege o lo deja para otro momento.
 func (c *Panel) listo() bool {
+	if c.falloSincronizacion || c.falloRevision {
+		return false
+	}
 	return c.status.Verified && !c.status.RecoverySetupPending && c.diag.Paso != PasoProteger
 }
 
@@ -558,6 +581,7 @@ func (c *Panel) cerrar(revoke bool) {
 	}
 	c.diag.olvidar()
 	c.diag = Diagnostico{}
+	c.falloSincronizacion, c.falloRevision = false, false
 	c.salidas = api.SalidasDelCandado{}
 	c.anadiendo = false
 	c.comparison = ""
@@ -642,13 +666,7 @@ func (c *Panel) AbrirPanel() {
 	c.dialog.PieAncho = true // los botones van uno debajo de otro, a lo ancho
 	c.dialog.RotuloCerrar = c.t("action.close")
 	c.dialog.AlCerrar = func() {
-		if c.authWait != nil {
-			select {
-			case c.authWait <- false:
-			default:
-			}
-			c.authWait = nil
-		}
+		c.responderAutorizacion(c.authWait, false)
 		c.dialog.Cerrar()
 		c.dialog = nil
 	}
@@ -704,6 +722,13 @@ func (c *Panel) pintar() {
 	c.ponerTexto(ui.DesbloqueoCerrado, "matrix.subtitle")
 	c.footer.Objects = nil
 	switch {
+	case c.authWait != nil:
+		// El desafío sigue pendiente aunque se repinte al volver del navegador.
+		espera := c.authWait
+		c.ponerTexto(ui.DesbloqueoNavegador, "matrix.auth")
+		c.footer.Add(ui.NuevoBoton(c.t("matrix.authContinue"), func() {
+			c.responderAutorizacion(espera, true)
+		}))
 	case c.comparison != "":
 		c.ponerTexto(ui.DesbloqueoLlave, "matrix.compare")
 		c.body.Objects = append(c.body.Objects, c.emojis()...)
@@ -731,6 +756,17 @@ func (c *Panel) pintar() {
 		c.ponerTexto(ui.DesbloqueoAbriendo, "matrix.unlocking")
 	case c.busy:
 		c.ponerTexto(ui.DesbloqueoAbriendo, "matrix.waiting")
+	default:
+		c.pintarEstado()
+	}
+	c.actualizar()
+}
+
+func (c *Panel) pintarEstado() {
+	switch {
+	case c.falloSincronizacion:
+		c.ponerTexto(ui.DesbloqueoFallo, "matrix.failed")
+		c.footer.Add(c.boton("action.retry", c.reintentarAbrir))
 	case c.client != nil && c.diag.Paso == PasoIniciarSesion:
 		c.pintarSinClave()
 	case c.status.Verified && !c.status.RecoverySetupPending:
@@ -751,15 +787,14 @@ func (c *Panel) pintar() {
 		c.footer.Add(c.botonDe("matrix.connect", ui.Secundario, c.conectar))
 	case c.client == nil:
 		c.footer.Add(c.boton("matrix.connect", c.conectar))
-	case c.diag.Paso == PasoDesbloquear || c.diag.Paso == PasoCrear:
-		// Solo queda aquí si abrir o crear falló (red, servicio): se reintenta igual.
+	case c.falloRevision || c.diag.Paso == PasoDesbloquear || c.diag.Paso == PasoCrear:
+		// Falló la revisión, la apertura o la creación. Se reintenta en el mismo dispositivo.
 		c.ponerTexto(ui.DesbloqueoFallo, "matrix.failed")
 		c.footer.Add(c.boton("action.retry", c.Recuperar))
 		c.botonSoltarFuente()
 	default:
 		c.pintarClaveAjena()
 	}
-	c.actualizar()
 }
 
 // pintarClaveAjena es la cuenta con una clave que nadie aquí abre: ni envoltorio, ni la copia
@@ -1229,23 +1264,7 @@ func (c *Panel) uia(ctx context.Context, client *mx.Client) mautrix.UIACallback 
 			if ctx.Err() != nil {
 				return
 			}
-			c.authWait = continued
-			c.AbrirPanel() //nolint:contextcheck // UI rendering installs future actions scoped to the device lifecycle.
-			c.ponerTexto(ui.DesbloqueoNavegador, "matrix.auth")
-			b := ui.NuevoBoton(c.t("matrix.authContinue"), func() {
-				select {
-				case continued <- true:
-				default:
-				}
-			})
-			c.footer.Objects = []fyne.CanvasObject{b}
-			c.actualizar()
-			if c.Abrir == nil || c.Abrir(target) != nil {
-				select {
-				case continued <- false:
-				default:
-				}
-			}
+			c.abrirAutorizacion(target, continued) //nolint:contextcheck // La respuesta del navegador pertenece al ciclo del dispositivo.
 		})
 		select {
 		case ok := <-continued:
@@ -1253,9 +1272,37 @@ func (c *Panel) uia(ctx context.Context, client *mx.Client) mautrix.UIACallback 
 				return map[string]string{"session": challenge.Session}
 			}
 		case <-ctx.Done():
+			fyne.Do(func() { //nolint:contextcheck // Se retira el botón aunque haya terminado la operación.
+				c.responderAutorizacion(continued, false) //nolint:contextcheck // El panel se repinta con su propio contexto.
+			})
 		}
 		return nil
 	}
+}
+
+func (c *Panel) abrirAutorizacion(target string, espera chan bool) {
+	c.authWait = espera
+	switch {
+	case c.dialog != nil:
+		c.pintar()
+	case c.Discreto:
+		c.ensenar()
+	default:
+		c.AbrirPanel()
+	}
+	if c.dialog == nil || c.Abrir == nil || c.Abrir(target) != nil {
+		c.responderAutorizacion(espera, false)
+	}
+}
+
+// Solo puede responder una vez el botón del desafío vigente.
+func (c *Panel) responderAutorizacion(espera chan bool, continuar bool) {
+	if espera == nil || c.authWait != espera {
+		return
+	}
+	c.authWait = nil
+	espera <- continuar
+	c.pintar()
 }
 
 func (c *Panel) dispositivos() {

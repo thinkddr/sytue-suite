@@ -265,6 +265,12 @@ import { CreateChannelModal } from './CreateChannelModal.js';
 import { NewDmModal } from './NewDmModal.js';
 import { NotifySettingsModal } from './NotifySettingsModal.js';
 import { BlockedModal, ReportModal, ReportsModal } from './Moderation.js';
+import { EXTERNAL_CHAT_PROVIDERS, type ExternalChatProvider } from '@sytue/api-clients';
+import {
+  useExternalAlerts,
+  useExternalNotificationClick,
+  showExternalAlert,
+} from '../lib/useExternalAlerts.js';
 import { ExternalConversations } from './ExternalConversations.js';
 import { captureMatrixScope, assertMatrixScope } from '../client/matrix/messages.js';
 import { IntegrationsModal } from './IntegrationsModal.js';
@@ -803,10 +809,12 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
       new URLSearchParams(window.location.search).get('connect-app') === '1',
   );
 
+  const [externalService, setExternalService] = useState<ExternalChatProvider>();
   const [externalOpen, setExternalOpen] = useState(
     () =>
       typeof window !== 'undefined' &&
-      new URLSearchParams(window.location.search).get('connect-external') === '1',
+      new URLSearchParams(window.location.search).get('connect-external') === '1' &&
+      (!orgActual(import.meta.env.BASE_URL) || orgActual(import.meta.env.BASE_URL) === user.tenant),
   );
 
   // Denunciar y bloquear (ADR 0073). El bloqueo lo APLICA el servidor (no entrega
@@ -896,6 +904,50 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
     const { dndStart, dndEnd, pausedUntil } = notifyPrefsRef.current;
     return pausaActiva(pausedUntil) || inDndWindow(localMinutesNow(), dndStart, dndEnd);
   }
+
+  const externalAlertLive = useRef(false);
+  useEffect(() => {
+    externalAlertLive.current = true;
+    return () => {
+      externalAlertLive.current = false;
+    };
+  }, []);
+  const openExternal = useUltimo((service: ExternalChatProvider) => {
+    if (!externalAlertLive.current) return;
+    if (externalOpen) {
+      // Never discard an in-progress file selection, consent or unsent message.
+      toast.notify({
+        tone: 'info',
+        title: EXTERNAL_CHAT_PROVIDERS[service].name + ' · ' + t('notify.newMessage'),
+      });
+      return;
+    }
+    setExternalService(service);
+    setExternalOpen(true);
+  });
+  useExternalNotificationClick(user.tenant ?? '', (service) => openExternal.current(service));
+
+  function notifyExternal(service: ExternalChatProvider) {
+    const current = () =>
+      externalAlertLive.current &&
+      !inQuietHours() &&
+      dmNotifyRef.current &&
+      (!document.hasFocus() || document.visibilityState !== 'visible');
+    if (!current()) return;
+    const title = EXTERNAL_CHAT_PROVIDERS[service].name + ' · ' + t('notify.newMessage');
+    void showExternalAlert(user.tenant ?? '', service, title, current, () =>
+      openExternal.current(service),
+    ).then((shown) => {
+      if (!shown && current()) toast.notify({ tone: 'info', title });
+    });
+  }
+  useExternalAlerts(
+    user.id,
+    user.tenant ?? '',
+    dmAlerts.browserEnabled,
+    notifyExternal,
+    inQuietHours,
+  );
 
   /** Lanza una notificación del navegador por una mención o palabra clave (fire-and-forget). */
   function notifyMention(msg: ChatMessage): void {
@@ -5913,7 +5965,11 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
       {/* Ola 15: integraciones (webhooks entrantes/salientes + bots). */}
       {externalOpen ? (
         <ExternalConversations
-          onClose={() => setExternalOpen(false)}
+          requestedService={externalService}
+          onClose={() => {
+            setExternalOpen(false);
+            setExternalService(undefined);
+          }}
           t={t}
           meetingChannels={channels}
           activeChannelId={active?.id}

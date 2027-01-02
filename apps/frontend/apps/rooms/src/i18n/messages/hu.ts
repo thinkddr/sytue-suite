@@ -7,10 +7,27 @@ import type { en } from './en.js';
 
 export const hu: AppCatalog<typeof en> = {
   'matrix.notYetEncrypted': 'Végponttól végpontig titkosított beszélgetésekben még nem érhető el.',
-  'external.title': 'Külső csatornák',
+  'external.title': 'Csatlakoztatott alkalmazások',
   'external.body':
-    'Olvasson és válaszoljon a Slack, Teams és Google Chat felületén. Ezeket az üzeneteket a szolgáltató kezeli; nem használják a Rooms végpontok közötti titkosítását.',
+    'Olvasson és válaszoljon a Slack, Zoom, Teams és Google Chat felületén. Ezeket az üzeneteket a szolgáltató kezeli; nem használják a Rooms végpontok közötti titkosítását.',
+  'external.linked': 'Fiók társítva',
+  'external.chatUnavailable':
+    'A beszélgetések nem tölthetők be. Ellenőrizze, hogy a fiókja hozzáfér-e a(z) {provider} szolgáltatáshoz, vagy adjon hozzá másik fiókot.',
   'external.addAccount': 'Fiók hozzáadása',
+  'external.readChannels': 'Csatornák olvasásának engedélyezése',
+  'external.allChannels': 'Minden csatorna',
+  'external.zoom.assistance': 'Súgó és támogatás',
+  'external.zoom.help': 'Zoom a Roomsban',
+  'external.zoom.start':
+    'Zoom-fiók szükséges. A csatlakoztatott alkalmazásoknál válassza a Zoomot a közvetlen üzenetekhez vagy a videohívásokhoz. Jelentkezzen be, és engedélyezze a Sytue One hozzáférését.',
+  'external.zoom.use':
+    'Üzenet küldéséhez vagy fájl csatolásához nyisson meg egy névjegyet vagy csatornát. A Rooms az elmúlt 28 nap beszélgetéseit mutatja. Az üzeneteket és a fájlokat a Zoom kezeli.',
+  'external.zoom.support':
+    'Írja meg, melyik lépésnél történt a hiba, és milyen eszközt használ. Jelszót és privát üzenetet ne küldjön.',
+  'external.zoom.body':
+    'Hozzon létre Zoom-linket a saját Zoom-fiókjával, és ossza meg, ahol szeretné.',
+  'external.zoom.unknown':
+    'Lehet, hogy az értekezlet már létrejött. Újabb létrehozása előtt nézze meg a Zoom alkalmazásban.',
   'external.unavailable': 'A(z) {provider} kapcsolata még nincs beállítva.',
   'external.open': 'Beszélgetés megnyitása',
   'external.protection': '{provider} · a Rooms végpontok közötti titkosítása nélkül',

@@ -18,12 +18,15 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/local"
+	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	almacen "git.sytue.eu/sytue/one/apps/nucleo/local/correo"
@@ -63,28 +66,87 @@ func ayuda(texto string) *widget.Label {
 	return l
 }
 
-// Bienvenida es lo que se ve sin ninguna cuenta: qué es esto y el botón de añadir.
-func (g *Gestor) Bienvenida() fyne.CanvasObject {
-	titulo := widget.NewLabelWithStyle(g.t("bienvenida.titulo"), fyne.TextAlignCenter, fyne.TextStyle{Bold: true})
-	titulo.SizeName = theme.SizeNameSubHeadingText
-	texto := widget.NewLabel(g.t("bienvenida.texto"))
-	texto.Wrapping, texto.Alignment = fyne.TextWrapWord, fyne.TextAlignCenter
-	anadir := widget.NewButtonWithIcon(g.t("anadir"), theme.ContentAddIcon(), func() { g.Anadir("") })
-	anadir.Importance = widget.HighImportance
-	pres := almacen.Preajustes()
-	botones := make([]fyne.CanvasObject, 0, len(pres))
-	for _, p := range pres {
-		botones = append(botones, widget.NewButton(g.nombreDe(p), func() { g.Anadir(p.Proveedor) }))
+// Los logotipos se incluyen en la aplicación. Abrir la lista de
+// proveedores no debe ocasionar consultas a sus servidores.
+func insignia(p almacen.Preajuste, v tema.Variante) fyne.CanvasObject {
+	switch p.Proveedor {
+	case almacen.ProveedorSytue:
+		return iconos.Marca(iconos.Mail, 32, v).Objeto()
+	case almacen.ProveedorIMAP:
+		return iconos.Trazo(iconos.Correo, 24, "text-muted", v).Objeto()
 	}
-	icono := widget.NewIcon(theme.MailComposeIcon())
-	caja := container.NewVBox(
-		container.NewCenter(container.NewGridWrap(fyne.NewSize(64, 64), icono)),
-		titulo, texto,
-		container.NewCenter(anadir),
-		container.NewCenter(container.NewGridWithColumns(3, botones...)),
-		ayuda(g.t("bienvenida.privado")),
+	if img := logoProveedor(p.Proveedor); img != nil {
+		logo := canvas.NewImageFromImage(ui.RecorteCuadradoRedondeado(img, 0.22))
+		logo.SetMinSize(ui.MedidaAvatar(ui.AvatarSM))
+		logo.FillMode = canvas.ImageFillContain
+		return logo
+	}
+	return ui.NuevoAvatar(p.Nombre).Con(ui.AvatarSM)
+}
+
+func (g *Gestor) proveedores(v tema.Variante) fyne.CanvasObject {
+	// El separador ya marca el límite. En escritorio el espacio entre
+	// proveedores forma parte de la fila y también responde al clic.
+	alto, hueco := float32(52), float32(0)
+	if ui.EsTactil() {
+		alto, hueco = 46, theme.Padding()
+	}
+	filas := container.New(ui.Columna{Hueco: hueco})
+	for i, p := range almacen.Preajustes() {
+		if i > 0 {
+			filas.Add(widget.NewSeparator())
+		}
+		nombre := g.nombreDe(p)
+		marca := container.NewGridWrap(fyne.NewSize(40, 32), container.NewCenter(insignia(p, v)))
+		flecha := iconos.Trazo(iconos.ChevronDerecha, 16, "text-muted", v).Objeto()
+		rotulo := ui.NuevoRotulo(nombre, tema.TextoBase, ui.SemiNegrita, "text")
+		rotulo.Truncar = true
+		contenido := container.NewBorder(nil, nil, container.NewCenter(marca), container.NewCenter(flecha),
+			container.NewVBox(layout.NewSpacer(), rotulo, layout.NewSpacer()))
+		fila := ui.NuevaFilaPulsable(nombre, contenido, func() { g.Anadir(p.Proveedor) })
+		fila.AltoMinimo = alto
+		filas.Add(fila)
+	}
+	return ui.PanelPlano(ui.MargenXY(6, 4), filas)
+}
+
+// Bienvenida ofrece la detección por dirección o la elección del proveedor.
+func (g *Gestor) Bienvenida() fyne.CanvasObject {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	anadir := ui.NuevoBoton(g.t("anadir"), func() { g.Anadir("") }).Con(ui.Primario, ui.TallaLG)
+	titulo := ui.NuevoParrafo(g.t("bienvenida.titulo"), tema.Texto2XL, ui.SemiNegrita, "text", v)
+	texto := ui.NuevoParrafo(g.t("bienvenida.texto"), tema.TextoBase, ui.Normal, "text-muted", v)
+	privado := ui.NuevoParrafo(g.t("bienvenida.privado"), tema.TextoSM, ui.Normal, "text-muted", v)
+	titulo.Alineacion, texto.Alineacion, privado.Alineacion = fyne.TextAlignCenter, fyne.TextAlignCenter, fyne.TextAlignCenter
+	caja := ui.PilaBloques(
+		ui.Bloque{Obj: container.NewCenter(iconos.Marca(iconos.Mail, 52, v).Objeto()), Margen: tema.Espacio(3)},
+		ui.Bloque{Obj: titulo, Margen: tema.Espacio(2)},
+		ui.Bloque{Obj: texto, Margen: tema.Espacio(5)},
+		ui.Bloque{Obj: anadir, Margen: tema.Espacio(5)},
+		ui.Bloque{Obj: ui.NuevoRotulo(g.t("proveedor"), tema.TextoSM, ui.SemiNegrita, "text-muted"), Margen: tema.Espacio(2)},
+		ui.Bloque{Obj: g.proveedores(v), Margen: tema.Espacio(4)},
+		ui.Bloque{Obj: privado},
 	)
-	return container.NewCenter(container.NewGridWrap(fyne.NewSize(min(560, max(g.W.Canvas().Size().Width-32, 280)), 420), caja))
+	return container.NewVScroll(container.New(columnaAlta{}, caja))
+}
+
+// columnaAlta limita el ancho de lectura, incluso al girar el teléfono.
+// El scroll necesita el alto de los párrafos a su ancho real.
+type columnaAlta struct{}
+
+func (columnaAlta) MinSize(obj []fyne.CanvasObject) fyne.Size {
+	return fyne.NewSize(0, ui.AltoA(obj[0], max(240, obj[0].Size().Width))+40)
+}
+
+func (columnaAlta) Layout(obj []fyne.CanvasObject, t fyne.Size) {
+	tope := float32(520)
+	if ui.EsTactil() {
+		tope = 460
+	}
+	ancho := min(tope, max(1, t.Width-36))
+	alto := ui.AltoA(obj[0], ancho)
+	obj[0].Move(fyne.NewPos((t.Width-ancho)/2, max(20, (t.Height-alto)/2)))
+	obj[0].Resize(fyne.NewSize(ancho, alto))
 }
 
 // Gestionar abre la lista de cuentas: estado, volver a entrar, quitar y añadir.
@@ -101,7 +163,15 @@ func (g *Gestor) Gestionar() {
 		} else if c.Error != "" {
 			estado = g.t("estado.sinred")
 		}
-		nombre := widget.NewLabelWithStyle(c.Titulo(), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+		nombre := ui.NuevoRotulo(c.Titulo(), tema.TextoBase, ui.SemiNegrita, "text")
+		nombre.Truncar = true
+		datos := container.NewVBox(nombre)
+		if c.Titulo() != c.Direccion {
+			direccion := ui.NuevoRotulo(c.Direccion, tema.TextoSM, ui.Normal, "text-muted")
+			direccion.Truncar = true
+			datos.Add(direccion)
+		}
+		datos.Add(ayuda(estado))
 		quitar := widget.NewButtonWithIcon(g.t("quitar"), theme.DeleteIcon(), func() {
 			local.Confirmar(g.W, g.t("quitar.titulo"), g.t("quitar.texto"), g.t("cancelar"), g.t("quitar"), true, func() {
 				if err := g.B.Quitar(c.ID); err != nil {
@@ -111,10 +181,17 @@ func (g *Gestor) Gestionar() {
 				g.cambio()
 			})
 		})
-		fila := container.NewBorder(nil, nil, nil, container.NewHBox(
-			widget.NewButtonWithIcon(g.t("reconectar"), theme.ViewRefreshIcon(), func() { d.Cerrar(); g.editar(c) }), quitar),
-			container.NewVBox(nombre, ayuda(estado)))
-		lista.Add(fila)
+		volver := widget.NewButtonWithIcon(g.t("reconectar"), theme.ViewRefreshIcon(), func() { d.Cerrar(); g.editar(c) })
+		if c.Estado == almacen.EstadoReconectar {
+			volver.Importance = widget.HighImportance
+		}
+		p, ok := almacen.PreajusteDe(c.Proveedor)
+		var marca fyne.CanvasObject = ui.NuevoAvatar(c.Titulo())
+		if ok {
+			marca = insignia(p, tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
+		}
+		cabecera := container.NewBorder(nil, nil, container.NewCenter(marca), nil, datos)
+		lista.Add(container.NewVBox(cabecera, container.NewGridWithColumns(2, volver, quitar)))
 		lista.Add(widget.NewSeparator())
 	}
 	if len(g.B.Cuentas()) == 0 {
@@ -123,7 +200,11 @@ func (g *Gestor) Gestionar() {
 	anadir := widget.NewButtonWithIcon(g.t("anadir"), theme.ContentAddIcon(), func() { d.Cerrar(); g.Anadir("") })
 	anadir.Importance = widget.HighImportance
 	sincronizar := widget.NewButtonWithIcon(g.t("sincronizar"), theme.ViewRefreshIcon(), func() { g.B.SincronizarYa(); d.Cerrar() })
-	pie := container.NewVBox(container.NewHBox(anadir, sincronizar), ayuda(g.t("privado")))
+	lista.Add(ayuda(g.t("privado")))
+	pie := container.NewHBox(anadir, sincronizar)
+	if local.Tactil() {
+		pie = container.NewVBox(anadir, sincronizar)
+	}
 	d = local.Ventana(g.W, g.t("cuentas"), lista, pie)
 }
 
@@ -252,17 +333,24 @@ func (g *Gestor) formulario(c almacen.Cuenta, existente bool) {
 	sievePuerto.SetPlaceHolder(strconv.Itoa(almacen.PuertoSieve))
 	usuarioE.SetPlaceHolder(g.t("usuario.ayuda"))
 	cliente := widget.NewEntry()
-	cliente.SetPlaceHolder(g.t("cliente.ayuda"))
+	datosCliente := container.NewVBox(ayuda(g.t("cliente.ayuda")), control(cliente))
+	clave := ui.GrupoCampo(g.t("contrasena"), false, control(contrasena), "", "")
 	nota := ayuda("")
 	sinCifrar := ayuda(g.t("sinCifrar"))
 	sinCifrar.Hide()
 	enlace := widget.NewHyperlink("", nil)
+	enlace.Wrapping = fyne.TextWrapWord
 	enlace.Hide()
 	proveedor := widget.NewSelect(nombres, nil)
+	marca := container.NewCenter()
 	elegido := false // la persona eligió proveedor: la dirección ya no lo cambia
 	var actual almacen.Preajuste
 
 	ponerServidores := func(p almacen.Preajuste) {
+		if actual.Proveedor != p.Proveedor {
+			marca.Objects = []fyne.CanvasObject{insignia(p, tema.De(fyne.CurrentApp().Settings().ThemeVariant()))}
+			marca.Refresh()
+		}
 		actual = p
 		imapHost.SetText(p.IMAP.Host)
 		smtpHost.SetText(p.SMTP.Host)
@@ -274,16 +362,16 @@ func (g *Gestor) formulario(c almacen.Cuenta, existente bool) {
 		smtpSeg.Poner(cmpOr(p.SMTP.Seguridad, almacen.SeguridadSTARTTLS))
 		oauth := p.Acceso == almacen.AccesoMicrosoft
 		if oauth {
-			contrasena.Disable()
+			clave.Hide()
 			nota.SetText(g.t("microsoft.nota"))
 		} else {
-			contrasena.Enable()
+			clave.Show()
 			nota.SetText(g.t("contrasena.nota"))
 		}
 		if oauth && nube.ClienteMicrosoft == "" {
-			cliente.Show()
+			datosCliente.Show()
 		} else {
-			cliente.Hide()
+			datosCliente.Hide()
 		}
 		enlace.Hide()
 		if p.ContrasenaApp != "" {
@@ -317,6 +405,7 @@ func (g *Gestor) formulario(c almacen.Cuenta, existente bool) {
 	direccion.OnChanged = func(s string) {
 		if !elegido && !existente {
 			elegir(almacen.Detectar(s).Proveedor)
+			elegido = false // el cambio automático también dispara OnChanged
 			if actual.Proveedor == almacen.ProveedorIMAP {
 				ponerServidores(almacen.Detectar(s))
 			}
@@ -357,8 +446,10 @@ func (g *Gestor) formulario(c almacen.Cuenta, existente bool) {
 	imapSeg.OnChanged, smtpSeg.OnChanged = verSinCifrar, verSinCifrar
 	// «Buscar los servidores» del dominio (autoconfig y SRV), solo al pulsarlo.
 	hallado := ayuda("")
+	hallado.Hide()
 	var buscar *widget.Button
 	buscar = widget.NewButton(g.t("buscar"), func() {
+		hallado.Show()
 		dir := strings.TrimSpace(direccion.Text)
 		if g.L.Red.SinConexion() {
 			hallado.SetText(g.t("buscar.sinred"))
@@ -391,24 +482,17 @@ func (g *Gestor) formulario(c almacen.Cuenta, existente bool) {
 	})
 	imapHost.SetPlaceHolder("imap.example.org")
 	smtpHost.SetPlaceHolder("smtp.example.org")
-	avanzado := widget.NewAccordion(widget.NewAccordionItem(g.t("servidores"), container.NewVBox(container.NewHBox(buscar), hallado, widget.NewForm(
-		widget.NewFormItem("IMAP", filaServidor(imapHost, imapPuerto, imapSeg.Select)),
-		widget.NewFormItem("SMTP", filaServidor(smtpHost, smtpPuerto, smtpSeg.Select)),
-		widget.NewFormItem(g.t("usuario"), usuarioE),
-	), sinCifrar,
-		// Debajo y con su rótulo encima: en el formulario, un rótulo largo ensancharía la
-		// columna de los rótulos y estrecharía los servidores de IMAP y SMTP.
-		widget.NewLabelWithStyle(g.t("sieve"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
-		container.NewBorder(nil, nil, nil, sized(sievePuerto, AnchoPuerto), sieveHost))))
-	form := widget.NewForm(
-		widget.NewFormItem(g.t("proveedor"), proveedor),
-		widget.NewFormItem(g.t("direccion"), direccion),
-		widget.NewFormItem(g.t("nombre"), nombre),
-		widget.NewFormItem(g.t("contrasena"), contrasena),
-		widget.NewFormItem("", container.NewVBox(nota, enlace)),
-		widget.NewFormItem("", cliente),
-	)
-	cuerpo := container.NewVBox(form, avanzado)
+	servidores := container.NewVBox(buscar, hallado,
+		ui.GrupoCampo("IMAP", false, filaServidor(imapHost, imapPuerto, imapSeg.Select), "", ""),
+		ui.GrupoCampo("SMTP", false, filaServidor(smtpHost, smtpPuerto, smtpSeg.Select), "", ""),
+		sinCifrar, ui.GrupoCampo(g.t("usuario"), false, control(usuarioE), "", ""),
+		ui.GrupoCampo(g.t("sieve"), false, container.NewBorder(nil, nil, nil, sized(control(sievePuerto), AnchoPuerto), control(sieveHost)), "", ""))
+	avanzado := widget.NewAccordion(widget.NewAccordionItem(g.t("servidores"), servidores))
+	cuerpo := container.NewVBox(
+		ui.GrupoCampo(g.t("proveedor"), false, container.NewBorder(nil, nil, marca, nil, control(proveedor)), "", ""),
+		ui.GrupoCampo(g.t("direccion"), true, control(direccion), "", ""),
+		ui.GrupoCampo(g.t("nombre"), false, control(nombre), "", ""),
+		clave, nota, enlace, datosCliente, avanzado)
 	titulo := g.t("anadir")
 	if existente {
 		titulo = g.t("reconectar")
@@ -440,7 +524,12 @@ const AnchoPuerto float32 = 80
 // seguridad. Los tres en una fila dejaban el servidor en unos 60 píxeles en cualquier
 // idioma: el desplegable de la seguridad se llevaba el resto.
 func filaServidor(host, puerto *widget.Entry, seguridad *widget.Select) fyne.CanvasObject {
-	return container.NewVBox(host, container.NewBorder(nil, nil, sized(puerto, AnchoPuerto), nil, seguridad))
+	return container.NewVBox(control(host), container.NewBorder(nil, nil, sized(control(puerto), AnchoPuerto), nil, control(seguridad)))
+}
+
+// Las entradas y los desplegables comparten altura y superficie táctil.
+func control(o fyne.CanvasObject) fyne.CanvasObject {
+	return container.NewStack(ui.Espaciador(ui.SueloTactil(36)), o)
 }
 
 func sized(o fyne.CanvasObject, ancho float32) fyne.CanvasObject {
@@ -520,9 +609,9 @@ func (g *Gestor) probarYAnadir(ctx context.Context, c almacen.Cuenta, contrasena
 // veinticuatro idiomas en textos_idiomas.go; TestLosTextosDeMailEstanEnTodosLosIdiomas
 // exige las mismas claves en todos.
 var textos = map[string][2]string{ // clave: {es, en}
-	"bienvenida.titulo":         {"Tu correo, en este equipo", "Your email, on this device"},
-	"bienvenida.texto":          {"Conecta tus cuentas de Outlook, Gmail, iCloud, Yahoo, Sytue Mail o cualquier IMAP. El correo se descarga aquí y puedes leerlo y escribir sin conexión: se envía cuando vuelva la red.", "Connect your Outlook, Gmail, iCloud, Yahoo, Sytue Mail or any IMAP account. Mail is downloaded here so you can read and write offline: it is sent when you are back online."},
-	"bienvenida.privado":        {"Sin cuenta de Sytue y sin servidores de Sytue: la app solo habla con los servidores de las cuentas que añadas.", "No Sytue account and no Sytue servers: the app only talks to the servers of the accounts you add."},
+	"bienvenida.titulo":         {"Tu correo en este equipo", "Your email on this device"},
+	"bienvenida.texto":          {"Lee y escribe sin conexión. Tus mensajes se enviarán cuando vuelva la red.", "Read and write offline. Your messages will be sent when you reconnect."},
+	"bienvenida.privado":        {"No necesitas una cuenta de Sytue. Mail se conecta directamente a tu proveedor.", "You don’t need a Sytue account. Mail connects directly to your provider."},
 	"privado":                   {"Las contraseñas se guardan en el llavero del sistema; el correo, en claro en tu carpeta de Sytue Office.", "Passwords are kept in the system keychain; mail is stored unencrypted in your Sytue Office folder."},
 	"anadir":                    {"Añadir cuenta de correo", "Add mail account"},
 	"buscar":                    {"Buscar los servidores", "Find the servers"},

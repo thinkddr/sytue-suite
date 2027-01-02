@@ -84,6 +84,8 @@ export interface MatrixGateHost {
    * 0100). Once per tab: if it comes back without one, the button stays.
    */
   autoBegin?: boolean;
+  /** A full-page return can arrive before Safari releases the previous document's store. */
+  retryInitialLock?: boolean;
   session: MatrixSessionAdapter;
   /**
    * Where the account's recovery key is kept, wrapped with the unlock key of the
@@ -403,6 +405,19 @@ export function MatrixDeviceGate({
     const controller = new AbortController();
     lifetimeRef.current = controller;
     let unregisterLogout: (() => void) | undefined;
+    let retryPending = false;
+    let retryFrame: number | undefined;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const retryWhenVisible = () => {
+      if (disposed || document.visibilityState === 'hidden') return;
+      document.removeEventListener('visibilitychange', retryWhenVisible);
+      retryFrame = window.requestAnimationFrame(() => {
+        if (disposed) return;
+        retryTimer = setTimeout(() => {
+          if (!disposed) setTick((value) => value + 1);
+        }, 1200);
+      });
+    };
     const job = async (): Promise<void> => {
       if (disposed) return;
       setBusy(true);
@@ -487,7 +502,28 @@ export function MatrixDeviceGate({
             }),
         };
         uiRef.current = ui;
-        const instance = await (host.open ?? openMatrix)(data, ui, host.session);
+        let instance: SuiteMatrix;
+        try {
+          instance = await (host.open ?? openMatrix)(data, ui, host.session);
+        } catch (failure) {
+          // Re-enter through bootstrap and the same exclusive lock, once. Never
+          // replay prepare, verification, consent or any operation on an open device.
+          if (
+            !disposed &&
+            tick === 0 &&
+            host.retryInitialLock &&
+            failure instanceof MatrixSecurityError &&
+            failure.reason === 'locked'
+          ) {
+            // Safari can preload a suggested URL while the old page is still
+            // active. Start the grace period on the new page's first visible frame.
+            retryPending = true;
+            document.addEventListener('visibilitychange', retryWhenVisible);
+            retryWhenVisible();
+            return;
+          }
+          throw failure;
+        }
         if (disposed) {
           instance.close();
           return;
@@ -572,7 +608,7 @@ export function MatrixDeviceGate({
           });
         }
       } finally {
-        if (!disposed && !leavingRef.current) setBusy(false);
+        if (!disposed && !leavingRef.current && !retryPending) setBusy(false);
       }
     };
     // A single persistent crypto store cannot be opened by two concurrent mounts.
@@ -582,6 +618,9 @@ export function MatrixDeviceGate({
     return () => {
       unregisterLogout?.();
       disposed = true;
+      document.removeEventListener('visibilitychange', retryWhenVisible);
+      if (retryFrame !== undefined) window.cancelAnimationFrame(retryFrame);
+      clearTimeout(retryTimer);
       controller.abort();
       setReady(false);
       setBootstrap(null);

@@ -6,6 +6,7 @@ package sesion
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -121,6 +122,9 @@ func TestSalirCancelaYEsperaTareasAlmacenamientoAntesDeVaciarCache(t *testing.T)
 	enCurso := make(chan struct{})
 	cancelada := make(chan struct{})
 	soltarLimpieza := make(chan struct{})
+	soltar := sync.OnceFunc(func() { close(soltarLimpieza) })
+	defer soltar()
+	escritura := make(chan error, 1)
 
 	ctx, fin := s.IniciarTareaAlmacenamiento(context.Background())
 	go func() {
@@ -135,7 +139,7 @@ func TestSalirCancelaYEsperaTareasAlmacenamientoAntesDeVaciarCache(t *testing.T)
 		// desechable, no un diario de subidas: el diseño de la rama protege los
 		// diarios durable frente al vaciado (solo el descarte explícito los borra),
 		// y el borrador es justamente lo que el vaciado sí se lleva.
-		_ = alm.Write("ada/", notas.EspacioBorradores, "job-en-vuelo", map[string]string{"id": "job-en-vuelo"})
+		escritura <- alm.Write("ada/", notas.EspacioBorradores, "job-en-vuelo", map[string]string{"id": "job-en-vuelo"})
 	}()
 
 	<-enCurso
@@ -146,7 +150,7 @@ func TestSalirCancelaYEsperaTareasAlmacenamientoAntesDeVaciarCache(t *testing.T)
 
 	select {
 	case <-cancelada:
-	case <-time.After(5 * time.Second):
+	case <-time.After(plazoCuelgue):
 		t.Fatal("SalirConError no canceló la tarea activa de almacenamiento")
 	}
 	if !errors.Is(context.Cause(ctx), ErrSesionCerrada) {
@@ -167,13 +171,21 @@ func TestSalirCancelaYEsperaTareasAlmacenamientoAntesDeVaciarCache(t *testing.T)
 	case <-time.After(30 * time.Millisecond):
 	}
 
-	close(soltarLimpieza)
+	soltar()
+	select {
+	case err := <-escritura:
+		if err != nil {
+			t.Fatalf("escribir el borrador antes del cierre: %v", err)
+		}
+	case <-time.After(plazoCuelgue):
+		t.Fatal("la tarea no terminó de escribir el borrador")
+	}
 	select {
 	case err := <-cierre:
 		if err != nil {
 			t.Fatalf("SalirConError: %v", err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(plazoCuelgue):
 		t.Fatal("SalirConError no terminó tras finalizar la tarea")
 	}
 

@@ -203,3 +203,125 @@ func TestLaListaDeUnSelectorSinAnchoNoCortaNada(t *testing.T) {
 		t.Errorf("con su ancho, la lista mide %v", a)
 	}
 }
+
+func TestSelectorBuscaPorInicialYCadena(t *testing.T) {
+	s := NuevoSelector([]string{"Inicio", "Álava", "Almería", "Asturias"}, nil)
+	s.TypedRune('a')
+	if s.Elegida != 1 {
+		t.Fatal("no encontró Álava")
+	}
+	s.TypedRune('A')
+	if s.Elegida != 2 {
+		t.Fatal("no avanzó a Almería")
+	}
+	s.TypedRune('s')
+	if s.Elegida != 3 {
+		t.Fatal("no afinó la búsqueda")
+	}
+	s.FocusLost()
+	s.TypedRune('i')
+	if s.Elegida != 0 {
+		t.Fatal("conservó el prefijo tras perder el foco")
+	}
+}
+
+func TestSelectorPaginaConUnaFilaEnComun(t *testing.T) {
+	s := NuevoSelector(make([]string, 20), nil)
+	p := s.lista()
+	p.Resize(fyne.NewSize(220, altoFilas(5)+2*p.margenInterior()))
+	p.TypedKey(&fyne.KeyEvent{Name: fyne.KeyPageDown})
+	if s.Elegida != 4 {
+		t.Fatalf("elegida %d", s.Elegida)
+	}
+	p.TypedKey(&fyne.KeyEvent{Name: fyne.KeyPageUp})
+	if s.Elegida != 0 {
+		t.Fatal("no volvió al principio")
+	}
+}
+
+func TestDesactivarSelectorRecogeLista(t *testing.T) {
+	s := NuevoSelector([]string{"Uno", "Dos"}, nil)
+	w := test.NewTempWindow(t, s)
+	w.Resize(fyne.NewSize(500, 350))
+	s.Alternar()
+	if s.abierto == nil {
+		t.Fatal("no abrió")
+	}
+	p := s.abierto.panel.(*panelLista)
+	s.Disable()
+	p.hijos[1].(*opcion).Tapped(nil)
+	if s.abierto != nil || w.Canvas().Overlays().Top() != nil || s.Elegida != 0 {
+		t.Fatal("la lista desactivada sigue operativa")
+	}
+}
+
+func TestDesplazarSelectorSoloMueveFilas(t *testing.T) {
+	s := NuevoSelector(make([]string, 20), nil)
+	p := s.lista()
+	p.Resize(fyne.NewSize(260, altoFilas(5)))
+	fila := p.hijos[3].(*opcion)
+	r := test.WidgetRenderer(fila).(*opcionRenderer)
+	r.texto.Text = "sin repintar"
+	y := fila.Position().Y
+	p.desplazar(altoFilaSelector(), p.Size().Height)
+	if fila.Position().Y != y-altoFilaSelector() || r.texto.Text != "sin repintar" {
+		t.Fatal("el scroll no conservó la fila")
+	}
+}
+
+func TestSelectorCambiaDeHojaAListaSinPerderEleccion(t *testing.T) {
+	telefono(t)
+	s := NuevoSelector(make([]string, 40), nil)
+	s.Elegida = 30
+	w := test.NewTempWindow(t, container.NewWithoutLayout(s))
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(390, 844))
+	s.Resize(fyne.NewSize(320, 44))
+	s.Alternar()
+	defer s.Alternar()
+	cp := s.abierto.capa
+	p := cp.panel.(*panelLista)
+	cp.Resize(fyne.NewSize(844, 390))
+	if p.hoja || !cp.TapThrough() || p.Size().Width >= 844 {
+		t.Fatal("sigue como hoja en horizontal")
+	}
+	fila := p.hijos[30]
+	if fila.Position().Y < 0 || fila.Position().Y+fila.Size().Height > p.Size().Height {
+		t.Fatal("elección fuera de la vista")
+	}
+	cp.Resize(fyne.NewSize(390, 844))
+	if !p.hoja || cp.TapThrough() || p.Size().Width != 390 || s.Elegida != 30 {
+		t.Fatal("no recuperó la hoja")
+	}
+}
+
+func TestListaDelSelectorCabeAlEstrecharEscritorio(t *testing.T) {
+	s := NuevoSelector([]string{"A", "B"}, nil)
+	s.Ancho = 600
+	w := test.NewTempWindow(t, container.NewWithoutLayout(s))
+	w.Resize(fyne.NewSize(900, 600))
+	s.Resize(fyne.NewSize(100, 35))
+	s.Alternar()
+	defer s.Alternar()
+	cp := s.abierto.capa
+	cp.Resize(fyne.NewSize(300, 400))
+	if cp.panel.Size().Width > 300-2*MargenVentana {
+		t.Fatal("lista fuera de la ventana")
+	}
+	cp.Resize(fyne.NewSize(900, 600))
+	if cp.panel.Size().Width < 600 {
+		t.Fatal("no recuperó el ancho")
+	}
+}
+
+func TestOpcionesAccesiblesConTitulo(t *testing.T) {
+	s := NuevoSelector([]string{"Coincidencias", "Una descripción muy larga de la zona horaria"}, nil)
+	s.titulada = true
+	p := s.lista()
+	p.Resize(fyne.NewSize(100, 120))
+	titulo := p.hijos[0].(fyne.Accessible)
+	accion := p.hijos[1].(fyne.Accessible)
+	if titulo.AccessibilityRole() != fyne.AccessibleRoleText || accion.AccessibilityRole() != fyne.AccessibleRoleButton || accion.AccessibilityLabel() != s.Opciones[1] {
+		t.Fatal("la lectura no distingue el título o corta el nombre")
+	}
+}

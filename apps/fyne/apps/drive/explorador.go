@@ -837,15 +837,58 @@ func (e *Explorador) vacio(v tema.Variante) fyne.CanvasObject {
 	cta := ui.NuevoBoton(e.t("files.empty.cta"), e.AlSubir).Con(ui.Primario, ui.TallaSM)
 	cta.Inerte = e.SinRed()
 	conGlifo(cta, glifoSubir, v)
+	x.Accion = cta
 	if e.AlNuevaCarpeta != nil {
 		nueva := ui.NuevoBoton(e.t("files.new.folder"), e.AlNuevaCarpeta).Con(ui.Secundario, ui.TallaSM)
 		nueva.Inerte = e.SinRed()
 		conGlifo(nueva, glifoCarpeta, v)
-		x.Accion = container.New(ui.Fila{Hueco: tema.Espacio(2)}, cta, nueva)
-	} else {
-		x.Accion = cta
+		if ui.EsTactil() {
+			x.AccionSecundaria = nueva
+		} else {
+			x.Accion = container.New(ui.Fila{Hueco: tema.Espacio(2)}, cta, nueva)
+		}
+	}
+	if ui.EsTactil() {
+		// El estado vacío ya tiene márgenes y reparte los botones en dos filas
+		// cuando no caben juntos. El dibujo cede su sitio antes que las acciones.
+		l := &carpetaVaciaTactil{contenido: &vacioAncho{x: x}, conNuevo: !e.SinRed()}
+		s := container.NewVScroll(container.New(l.contenido, x))
+		ui.RevelarFocoEnScroll(s, x.Accion)
+		ui.RevelarFocoEnScroll(s, x.AccionSecundaria)
+		return container.New(l, canvas.NewRectangle(tema.Color(ui.FondoHoja, v)), s)
 	}
 	return centrar(x, v)
+}
+
+// carpetaVaciaTactil recibe el hueco real bajo la cabecera, dentro del área
+// segura. En una pantalla baja el contenido puede desplazarse hasta el último
+// botón sin que quede bajo el «+» o la barra de gestos del sistema.
+type carpetaVaciaTactil struct {
+	contenido *vacioAncho
+	conNuevo  bool
+}
+
+func (*carpetaVaciaTactil) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.Size{} }
+
+func (l *carpetaVaciaTactil) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	objs[0].Resize(t)
+	disponible := t.Height
+	if l.conNuevo {
+		// El propio estado ya deja MargenYVacio debajo de los botones.
+		// Incluso en horizontal hay que poder ver el último botón entero
+		// cuando el desplazamiento llega a su tope.
+		minimo := ui.SueloTactilBarra + ui.MargenYVacio
+		disponible -= min(ui.ReservaFlotante-ui.MargenYVacio, max(t.Height-minimo, 0))
+	}
+	l.contenido.ancho = t.Width
+	x := l.contenido.x
+	x.Ilustracion.Show()
+	if x.MedidaVacio(t.Width) > disponible {
+		x.Ilustracion.Hide()
+	}
+	alto := min(x.MedidaVacio(t.Width), disponible)
+	objs[1].Move(fyne.NewPos(0, (disponible-alto)/2))
+	objs[1].Resize(fyne.NewSize(t.Width, alto))
 }
 
 // AnchoIlustracion es el `size = 160` por defecto de Illustration.tsx: el tope de

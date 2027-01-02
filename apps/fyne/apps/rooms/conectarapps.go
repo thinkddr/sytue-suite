@@ -657,7 +657,8 @@ func (c *conexionRooms) pintar() {
 		for _, p := range proveedoresRooms {
 			tarjeta := ui.NuevaTarjetaEleccion(p.nombre, "", func() { c.elegida = p.clave; c.pintar() })
 			tarjeta.Elegida, tarjeta.Inerte, tarjeta.Ancho = c.elegida == p.clave, c.ocupado, max(180, min(520, c.lienzo.Size().Width-48))
-			hijos = append(hijos, tarjeta)
+			tarjeta.Ancho = max(140, tarjeta.Ancho-52)
+			hijos = append(hijos, container.NewBorder(nil, nil, avatarServicio(p.nombre), nil, tarjeta))
 		}
 	case c.paso == 4:
 		switch {

@@ -414,6 +414,29 @@ public final class WidgetSnapshotPrueba {
                 && WidgetSnapshot.altoDelCuerpo(200, true, true, 1.5f) < WidgetSnapshot.altoDelCuerpo(200, true, true, 1f),
                 "the body is what the layout leaves, less with larger text");
         check(WidgetSnapshot.cabeElPie(200, true, 1f) && !WidgetSnapshot.cabeElPie(110, true, 1f), "no footer in a flat widget");
+        check(WidgetSnapshot.mostrarCuota(27, true) && !WidgetSnapshot.mostrarCuota(27, false)
+                && WidgetSnapshot.mostrarCuota(44, false), "a short storage-only widget is never blank");
+        check("Storage, 42%".equals(WidgetSnapshot.cuotaLeida("Storage", 42, java.util.Locale.US)),
+                "storage strip has a localized spoken value");
+        check(WidgetSnapshot.anchoInsignia(90, 1) == 16 && WidgetSnapshot.anchoInsignia(180, 2) == 32
+                && WidgetSnapshot.anchoInsignia(500, 1) == 58 && WidgetSnapshot.anchoInsignia(20, 1) == 0,
+                "badges leave room for the title at every density");
+        check("E\u0301".equals(WidgetSnapshot.inicial(" e\u0301va", java.util.Locale.ROOT))
+                && "İ".equals(WidgetSnapshot.inicial("izmir", java.util.Locale.forLanguageTag("tr")))
+                && "•".equals(WidgetSnapshot.inicial(null, java.util.Locale.ROOT)), "localized avatar initials");
+        check(WidgetSnapshot.columnas(3, 100, 140) == 1 && WidgetSnapshot.columnas(3, 160, 90) == 2
+                && WidgetSnapshot.columnas(3, 300, 90) == 3 && WidgetSnapshot.columnas(3, 100, 35) == 3
+                && WidgetSnapshot.columnas(0, 100, 200) == 0, "counter grid adapts to both dimensions");
+        check(WidgetSnapshot.escalaTexto(1, 34, true) == 1
+                && WidgetSnapshot.escalaTexto(2, 34, false) == 1.5f
+                && WidgetSnapshot.escalaTexto(2, 34, true) < 1.31f
+                && WidgetSnapshot.escalaTexto(1.2f, 32, true) == 1.2f, "font scale is bounded by the row");
+        check(WidgetSnapshot.radioEvento(9, 14, 1, true) < 1
+                && WidgetSnapshot.radioEvento(32, 30, 1, false) == 1.9f,
+                "calendar event dots fit a six-week month");
+        check(WidgetSnapshot.tintaSobre(0xfffef08a) == 0xff000000
+                && WidgetSnapshot.tintaSobre(0xff1e3a8a) == 0xffffffff
+                && WidgetSnapshot.tintaSobre(0xff00ff00) == 0xff000000, "contrast follows the actual background");
         boolean cabe = true;
         for (int alto = 27; alto <= 500; alto++) {
             for (int cuantas = 1; cuantas <= WidgetSnapshot.MAX_ITEMS; cuantas++) {

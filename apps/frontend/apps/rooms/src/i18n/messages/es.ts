@@ -11,10 +11,26 @@ import type { en } from './en.js';
 
 export const es: AppCatalog<typeof en> = {
   'matrix.notYetEncrypted': 'Aún no disponible en conversaciones cifradas de extremo a extremo.',
-  'external.title': 'Canales externos',
+  'external.title': 'Apps conectadas',
   'external.body':
-    'Lee y responde en Slack, Teams y Google Chat. El proveedor procesa estos mensajes; no usan el cifrado E2E de Rooms.',
+    'Lee y responde en Slack, Zoom, Teams y Google Chat. El proveedor procesa estos mensajes; no usan el cifrado E2E de Rooms.',
+  'external.linked': 'Cuenta vinculada',
+  'external.chatUnavailable':
+    'No se cargaron las conversaciones. Comprueba que tu cuenta tenga acceso a {provider} o añade otra cuenta.',
   'external.addAccount': 'Añadir cuenta',
+  'external.readChannels': 'Permitir leer los canales',
+  'external.allChannels': 'Todos los canales',
+  'external.zoom.assistance': 'Ayuda y soporte',
+  'external.zoom.help': 'Zoom en Rooms',
+  'external.zoom.start':
+    'Necesitas una cuenta de Zoom. En Apps conectadas, elige Zoom en Mensajes directos o Videollamadas. Inicia sesión y permite el acceso a Sytue One.',
+  'external.zoom.use':
+    'Abre un contacto o canal para enviar un mensaje o adjuntar archivos. Rooms muestra los chats de los últimos 28 días. Zoom procesa los mensajes y archivos.',
+  'external.zoom.support':
+    'Cuéntanos en qué paso te quedaste y qué dispositivo usas. Omite las contraseñas y los mensajes privados.',
+  'external.zoom.body':
+    'Crea una reunión con tu cuenta de Zoom. Elige a quién invitar cuando tengas el enlace.',
+  'external.zoom.unknown': 'La reunión puede haberse creado. Comprueba Zoom antes de crear otra.',
   'external.unavailable': 'La conexión con {provider} aún no está configurada.',
   'external.open': 'Abrir conversación',
   'external.protection': '{provider} · sin cifrado E2E de Rooms',

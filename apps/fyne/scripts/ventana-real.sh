@@ -5,7 +5,7 @@
 # ventana-real.sh — abre las apps de Fyne en una ventana DE VERDAD (GL por Mesa, no el
 # pintor de software de los tests), las recorre y guarda capturas.
 #
-#   apps/fyne/scripts/ventana-real.sh [--x11|--wayland] [--sin-sesion] [--salida DIR]
+#   apps/fyne/scripts/ventana-real.sh [--x11|--wayland] [--sin-cuenta] [--salida DIR]
 #                                     [--bin DIR] [--color COLOR]
 #                                     [--escribe] [--alto N] [--menu-cuenta]
 #                                     [--idioma-y Y] [--pasos-en MODO] [app…]
@@ -20,8 +20,8 @@
 #
 # POR APP: a 1280 hace el recorrido de `pasos` (lista, abrir un elemento, un diálogo, un
 # menú; cada `foto` es una captura) y después la pantalla de inicio a 1280 y a 360, en
-# claro, en oscuro y en traslúcido. Con `--sin-sesion` no entra: es lo que ve quien aún
-# no ha iniciado sesión. Con `--color cobalto` las capturas salen en ese color de la
+# claro, en oscuro y en traslúcido. Con `--sin-cuenta` (también `--sin-sesion`) abre el
+# espacio local sin entrar en Sytue ID. Con `--color cobalto` las capturas salen en ese color de la
 # suite, que es un eje aparte del tema (sin él, el de la casa).
 #
 # NO ESCRIBE NADA. Las apps corren con `SYTUE_SOLO_LECTURA=1`: cortan antes de la red toda
@@ -114,7 +114,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
   --x11) modo=x11 ;;
   --wayland) modo=wayland ;;
-  --sin-sesion) sesion=no ;;
+  --sin-sesion | --sin-cuenta) sesion=no ;;
   --salida) SALIDA="$2"; shift ;;
   --bin) BIN="$2"; shift ;;
   --color) COLOR="$2"; shift ;;
@@ -169,6 +169,7 @@ done
 
 # --- Compilar ------------------------------------------------------------------
 if [ -z "$BIN" ]; then
+  bash "$FYNE/scripts/preparar-livekit.sh"
   BIN="$SALIDA/bin"
   mkdir -p "$BIN"
   CLI="$(command -v fyne || echo "$HOME/go/bin/fyne")"
@@ -272,7 +273,11 @@ fi
 DISPLAY=${DISPLAY:-} glxinfo -B 2>/dev/null | grep -E 'renderer string|version string' >"$SALIDA/$modo/gl.txt" || true
 
 # --- Una app ---------------------------------------------------------------------------
-tema() { printf '{"tema":"%s","color":"%s"}\n' "$1" "$COLOR" >"$XDG_CONFIG_HOME/sytue/ajustes.json"; sleep 3; } # la vigila cada 2 s
+# El perfil nuevo abre sin cuenta por defecto. El recorrido conectado debe
+# pedir explícitamente la cuenta en cada cambio de tema (ADR 0116).
+modo_cuenta=equipo
+[ "$sesion" = no ] || modo_cuenta=cuenta
+tema() { printf '{"tema":"%s","color":"%s","modo":"%s"}\n' "$1" "$COLOR" "$modo_cuenta" >"$XDG_CONFIG_HOME/sytue/ajustes.json"; sleep 3; } # la vigila cada 2 s
 # Una ventana es su id de X11 o, en sway, el pid de la app: sway la coloca en 0,0, así que
 # las coordenadas de los pasos valen igual en los dos.
 ventana() { # <pid> → id
@@ -619,6 +624,7 @@ desbloquear() {
 
 # Solo lectura salvo que se pida escribir (ver la cabecera).
 [ "$escribe" = si ] || export SYTUE_SOLO_LECTURA=1
+mal=0
 for a in "${apps[@]}"; do
   tema claro
   "$BIN/$a" >"$SALIDA/$modo/$a.log" 2>&1 &
@@ -631,12 +637,15 @@ for a in "${apps[@]}"; do
     sleep 0.5
   done
   if [ -z "$w" ]; then
+    mal=1
     echo "$a: sin ventana" | tee -a "$SALIDA/$modo/resumen.txt"
     kill "$app" 2>/dev/null || true
     continue
   fi
-  entrar
-  sleep 8 # los datos de producción
+  if [ "$sesion" = si ]; then
+    entrar
+    sleep 8 # los datos de producción
+  fi
   desbloquear "$a" "$w"
   mover "$w" 1279 743 # el puntero, en una esquina: en medio deja una fila «encima»
   for t in claro oscuro traslucido; do
@@ -661,7 +670,13 @@ for a in "${apps[@]}"; do
   done
   tema "$pasosEn"
   medir "$w" 1280 "$ALTO"
-  [ "$sesion" = no ] || recorrer "$a" "$w"
+  if [ "$sesion" = si ]; then
+    recorrer "$a" "$w"
+  elif [ -s "$SALIDA/login-url" ] || [ -s "$SALIDA/matrix-url" ] || grep -Fq 'sincuenta: la app no se pudo abrir sin cuenta' "$SALIDA/$modo/$a.log"; then
+    echo "$a: error de apertura o inicio de sesión inesperado" | tee -a "$SALIDA/$modo/resumen.txt"
+    rm -f "$SALIDA/login-url" "$SALIDA/matrix-url"
+    mal=1
+  fi
   kill "$app" 2>/dev/null || true
   wait "$app" 2>/dev/null || true
   echo "$a: capturas en $SALIDA/$modo/$a-*.png" | tee -a "$SALIDA/$modo/resumen.txt"
@@ -675,3 +690,4 @@ if [ "$escribe" = si ] && [ "$sesion" = si ]; then
     esac
   done
 fi
+exit "$mal"

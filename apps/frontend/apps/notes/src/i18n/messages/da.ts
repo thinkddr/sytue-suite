@@ -6,6 +6,10 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const da: AppCatalog<typeof en> = {
+  'notebook.review': 'Oversigt over notesbog',
+  'notebook.titles': 'Dublerede titler',
+  'notebook.bodies': 'Dubleret tekst',
+  'notebook.untagged': 'Uden mærker',
   'tasks.title': 'Opgaver',
   'tasks.cancelled': 'Annullerede',
   'tasks.empty.open': 'Ingen ventende opgaver',

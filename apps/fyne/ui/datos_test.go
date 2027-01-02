@@ -332,7 +332,10 @@ func TestElTruncadoEsElMasLargoQueCabe(t *testing.T) {
 	for cabe := float32(4); cabe < Medir(completo, tema.TextoSM, SemiNegrita).Width+4; cabe += 3.5 {
 		quiero := completo
 		if Medir(completo, tema.TextoSM, SemiNegrita).Width > cabe {
-			quiero = "…"
+			quiero = ""
+			if Medir("…", tema.TextoSM, SemiNegrita).Width <= cabe {
+				quiero = "…"
+			}
 			for i := len(runas) - 1; i > 0; i-- {
 				if c := string(runas[:i]) + "…"; Medir(c, tema.TextoSM, SemiNegrita).Width <= cabe {
 					quiero = c
@@ -1153,5 +1156,38 @@ func TestElParrafoDelVacioNoAcabaEnUnaPalabraSuelta(t *testing.T) {
 				t.Errorf("%q: la línea %q no vale", x, l)
 			}
 		}
+	}
+}
+
+func TestInicialesRespetanGrafemas(t *testing.T) {
+	if Iniciales("a\u0301lvarez") != "A\u0301L" || Iniciales("👩‍💻 Doe") != "👩‍💻D" || InicialSola(" @e\u0301va") != "E\u0301" {
+		t.Fatal("se cortó una inicial compuesta")
+	}
+	a := NuevoAvatar("WW")
+	a.Resize(a.MinSize())
+	r := test.WidgetRenderer(a).(*avatarRenderer)
+	if r.iniciales.Position().X < 0 {
+		t.Fatal("las iniciales se salen del avatar")
+	}
+}
+
+func TestMedidorSeActualizaSinCambiarLaVentana(t *testing.T) {
+	m := NuevoMedidor("Cuota", 0.2, "20 %")
+	m.Resize(fyne.NewSize(200, 68))
+	r := test.WidgetRenderer(m).(*medidorRenderer)
+	m.Fraccion, m.Porcentaje = 0.8, "80 %"
+	m.Refresh()
+	if r.lleno.Size().Width != 160 || r.pct.Text != "80 %" {
+		t.Fatal("relleno o porcentaje obsoleto")
+	}
+	m.Cuanto = "80 GB"
+	m.Refresh()
+	if r.cuanto == nil || r.cuanto.Text != "80 GB" {
+		t.Fatal("falta la cantidad recibida")
+	}
+	m.Cuanto = ""
+	m.Refresh()
+	if r.cuanto != nil || len(r.Objects()) != 4 {
+		t.Fatal("quedó un pie obsoleto")
 	}
 }

@@ -90,6 +90,13 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	if err != nil {
 		return nil, err
 	}
+	// La señal del Hub no lleva mensajes. Avisa únicamente al receptor de
+	// la identidad montada, que comprueba la entrega antes de anunciarla.
+	s.AlCambiarDatos("mail", func() {
+		if host.Current(identidad) != nil && host.despertarReceptor != nil {
+			host.despertarReceptor()
+		}
+	})
 	s.AlFondo(func() {
 		if box := host.Current(identidad); box != nil {
 			box.EnSegundoPlano()

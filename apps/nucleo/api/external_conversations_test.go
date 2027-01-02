@@ -171,3 +171,25 @@ func TestExternalChatPreservesOrganizationPolicyStatus(t *testing.T) {
 		}
 	}
 }
+
+func TestZoomConsentSeparatesChatFromMeeting(t *testing.T) {
+	for _, purpose := range []string{"chat", ""} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var in map[string]string
+			if json.NewDecoder(r.Body).Decode(&in) != nil || in["purpose"] != purpose || in["instance_id"] != "mine" || in["return_to"] != "native-rooms" || in["provider"] != "zoom" {
+				t.Errorf("wrong scope request: %v", in)
+			}
+			_ = json.NewEncoder(w).Encode(map[string]string{"instance_id": "mine", "authorize_url": "https://zoom.us/oauth/authorize?state=nonce"})
+		}))
+		gateway := NewIntegraciones(srv.URL, &sesionFalsa{tokens: []string{"bearer"}}, nil)
+		start := gateway.ExternalChatStart
+		if purpose == "" {
+			start = gateway.ExternalMeetingStart
+		}
+		_, err := start(t.Context(), "zoom", "mine")
+		srv.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}

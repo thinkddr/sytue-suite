@@ -8,6 +8,18 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const hr: AppCatalog<typeof en> = {
+  'bases.favoritesOnly': 'Favoriti',
+  'chart.analysis': 'Analiza',
+  'chart.median': 'Medijan',
+  'chart.range': 'Raspon',
+  'chart.deviation': 'Standardna devijacija',
+  'chart.running': 'Kumulativni zbroj',
+  'chart.outliers': 'Izdvojene vrijednosti',
+  'chart.prev': 'Prethodno',
+  'chart.next': 'Sljedeće',
+  'chart.variance': 'Varijanca',
+  'chart.mode': 'Mod',
+  'chart.target': 'Cilj',
   'nav.title': 'Dashboards',
   'nav.bases': 'Moje baze',
   'actions.more': 'Više radnji',

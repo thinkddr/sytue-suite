@@ -7,10 +7,26 @@ import type { en } from './en.js';
 
 export const ga: AppCatalog<typeof en> = {
   'matrix.notYetEncrypted': 'Níl sé ar fáil fós i gcomhráite atá criptithe ó cheann ceann.',
-  'external.title': 'Cainéil sheachtracha',
+  'external.title': 'Aipeanna nasctha',
   'external.body':
-    'Léigh agus freagair in Slack, Teams agus Google Chat. Próiseálann an soláthraí na teachtaireachtaí seo; ní úsáideann siad criptiú ceann go ceann Rooms.',
+    'Léigh agus freagair in Slack, Zoom, Teams agus Google Chat. Próiseálann an soláthraí na teachtaireachtaí seo; ní úsáideann siad criptiú ceann go ceann Rooms.',
+  'external.linked': 'Cuntas nasctha',
+  'external.chatUnavailable':
+    'Níorbh fhéidir na comhráite a lódáil. Seiceáil an bhfuil rochtain ag do chuntas ar {provider} nó cuir cuntas eile leis.',
   'external.addAccount': 'Cuir cuntas leis',
+  'external.readChannels': 'Ceadaigh léamh na gcainéal',
+  'external.allChannels': 'Gach cainéal',
+  'external.zoom.assistance': 'Cabhair agus tacaíocht',
+  'external.zoom.help': 'Zoom in Rooms',
+  'external.zoom.start':
+    'Teastaíonn cuntas Zoom uait. Sna haipeanna nasctha, roghnaigh Zoom le haghaidh teachtaireachtaí díreacha nó físghlaonna. Sínigh isteach agus tabhair rochtain do Sytue One.',
+  'external.zoom.use':
+    'Oscail teagmhálaí nó cainéal chun teachtaireacht a sheoladh nó comhaid a cheangal. Taispeánann Rooms comhráite na 28 lá deiridh. Próiseálann Zoom na teachtaireachtaí agus na comhaid.',
+  'external.zoom.support':
+    'Inis dúinn cén chéim ar tháinig an fhadhb chun cinn agus cén gléas a úsáideann tú. Fág pasfhocail agus teachtaireachtaí príobháideacha ar lár.',
+  'external.zoom.body': 'Cruthaigh nasc Zoom le do chuntas Zoom féin agus roinn é áit ar bith.',
+  'external.zoom.unknown':
+    'Seans gur cruthaíodh an cruinniú. Seiceáil Zoom sula gcruthaíonn tú ceann eile.',
   'external.unavailable': 'Níl an nasc le {provider} cumraithe fós.',
   'external.open': 'Oscail comhrá',
   'external.protection': '{provider} · gan criptiú ceann go ceann Rooms',

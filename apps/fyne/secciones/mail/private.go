@@ -40,10 +40,11 @@ type mailStorage struct {
 	libretas  libretas
 	slot      *fyne.Container
 	// libretaPedida: el buzón necesitó la libreta y no estaba abierta.
-	libretaPedida bool
-	buzon         *mailUI.Buzon
-	identity      string
-	onMount       func(*mailUI.Buzon)
+	libretaPedida     bool
+	buzon             *mailUI.Buzon
+	identity          string
+	onMount           func(*mailUI.Buzon)
+	despertarReceptor func()
 }
 
 func newMailStorage(s *sesion.Suite, application fyne.App, window fyne.Window, translator *i18n.Translator) (*mailStorage, error) {
@@ -202,6 +203,7 @@ func (h *mailStorage) mount(ctx context.Context, s *sesion.Suite, application fy
 	identity := sesion.IdentidadDeCuenta(s.URL("id"), scope.Subject, scope.Tenant)
 	box.CambiarSesion(ctx, identity)
 	h.buzon, h.identity = box, identity
+	h.despertarReceptor = repository.WakeReceiver
 	if h.onMount != nil {
 		h.onMount(box)
 	}
@@ -234,6 +236,7 @@ func (h *mailStorage) mount(ctx context.Context, s *sesion.Suite, application fy
 			box.Parar()
 			if h.buzon == box {
 				h.buzon, h.identity = nil, ""
+				h.despertarReceptor = nil
 			}
 		},
 		Join: func(ctx context.Context) error {

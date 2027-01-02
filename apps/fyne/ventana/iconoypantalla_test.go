@@ -161,3 +161,22 @@ func TestElTamanoDeTextoDelSistema(t *testing.T) {
 		}
 	}
 }
+
+func TestIconoEnPausaNoDespiertaPorIntervalos(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var enviados []float64
+		p := progresos{enviar: func(f float64) error { enviados = append(enviados, f); return nil }}
+		p.poner("archivo", 0.5)
+		time.Sleep(2 * ritmoProgreso)
+		synctest.Wait()
+		if p.pintando {
+			t.Error("el pintor sigue vivo sin cambios")
+		}
+		p.poner("archivo", 0.5)
+		p.poner("archivo", -1)
+		synctest.Wait()
+		if !slices.Equal(enviados, []float64{0.5, -1}) {
+			t.Fatalf("se enviaron %v", enviados)
+		}
+	})
+}

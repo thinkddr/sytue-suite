@@ -25,3 +25,6 @@ export function conMarca(
   const { [clave]: _previa, ...resto } = data ?? {};
   return puesta ? { ...resto, [clave]: true } : resto;
 }
+
+/** Clave de `note.data` con las palabras que se quieren escribir en la nota. */
+export const CLAVE_OBJETIVO = 'objetivo_palabras';

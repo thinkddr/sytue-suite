@@ -409,12 +409,10 @@ func (b *BarraSuite) Montar(contenido fyne.CanvasObject) fyne.CanvasObject {
 		laterales:        [2]*canvas.Rectangle{canvas.NewRectangle(color.NRGBA{}), canvas.NewRectangle(color.NRGBA{})},
 		navegacionSegura: [2]*canvas.Rectangle{canvas.NewRectangle(color.NRGBA{}), canvas.NewRectangle(color.NRGBA{})},
 	}
-	objetos := []fyne.CanvasObject{m.baseSegura}
-	for i := range m.cuerpoSeguro {
-		m.cuerpoSeguro[i] = NuevoFondoSuite(tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
-		objetos = append(objetos, m.cuerpoSeguro[i])
+	objetos := []fyne.CanvasObject{
+		m.baseSegura, m.navegacionSegura[0], m.navegacionSegura[1],
+		m.superior, m.esquinaSuperior, m.laterales[0], m.laterales[1], contenido,
 	}
-	objetos = append(objetos, m.navegacionSegura[0], m.navegacionSegura[1], m.superior, m.esquinaSuperior, m.laterales[0], m.laterales[1], contenido)
 	m.contenido = len(objetos) - 1
 	// La navegación de un conjunto, encima del contenido y debajo de la
 	// barra, que sigue siendo la última: sus paneles cuelgan sobre todo lo demás.
@@ -1335,11 +1333,17 @@ func (r *barraSuiteRenderer) layoutAncho(t fyne.Size, lado, y, desplaza, canalon
 	r.b.cuenta.boton.Move(fyne.NewPos(x, y))
 	r.b.cuenta.boton.Resize(fyne.NewSize(lado, lado))
 
-	x -= MargenCuentaBarra + HuecoAccionesBarra + MargenDivisorBarra + tema.Borde
-	r.divisor.Move(fyne.NewPos(x, (AltoBarraSuite()-AltoDivisorBarra)/2))
-	r.divisor.Resize(fyne.NewSize(tema.Borde, AltoDivisorBarra))
+	// En escritorio el divisor sigue la altura del glifo. El avatar es
+	// más ancho que la campana y su margen extra iguala el aire visible.
+	margen, alto := float32(MargenDivisorBarra), float32(AltoDivisorBarra)
+	if !EsTactil() && t.Width >= Estrecho {
+		margen, alto = tema.Espacio(1.5), TamGlifoBarra
+	}
+	x -= MargenCuentaBarra + HuecoAccionesBarra + margen + tema.Borde
+	r.divisor.Move(fyne.NewPos(x, (AltoBarraSuite()-alto)/2))
+	r.divisor.Resize(fyne.NewSize(tema.Borde, alto))
 
-	x -= MargenDivisorBarra + HuecoAccionesBarra + lado
+	x -= margen + HuecoAccionesBarra + lado
 	r.b.avisos.colocar(fyne.NewPos(x, y), lado)
 
 	// La marca, con su nombre solo desde `sm:` (640 de ventana, con el rem de 16), salvo
@@ -1401,7 +1405,6 @@ type montaje struct {
 	barra            *BarraSuite
 	baseSegura       *canvas.Rectangle
 	esquinaSuperior  *canvas.Rectangle
-	cuerpoSeguro     [3]*FondoSuite // izquierda, derecha y pie, sin solaparse
 	navegacionSegura [2]*canvas.Rectangle
 	// lateral e inferior son la navegación de un conjunto (ConNavegacion): el carril a la
 	// izquierda en ancho y las pestañas abajo en el teléfono. nil en una app suelta.
@@ -1503,57 +1506,53 @@ func (m *montaje) colocarFondoSeguro(barra fyne.CanvasObject, t fyne.Size) {
 // colocarFondo prolonga solo la pintura fuera del área segura, sin mover ningún
 // control: también tiene que encajar al girar el teléfono.
 func (m *montaje) colocarFondo(t fyne.Size, segura fyne.Position, total fyne.Size) {
-	m.superior.Hide()
-	m.baseSegura.Hide()
-	m.esquinaSuperior.Hide()
-	for _, o := range m.cuerpoSeguro {
-		o.Hide()
-	}
-	for _, o := range m.navegacionSegura {
-		o.Hide()
-	}
-	for _, o := range m.laterales {
-		o.Hide()
-	}
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	// La misma base opaca que el canvas, también bajo la cabecera, y el lienzo de la
-	// suite prolongado en los insets: la hoja conserva su pintura.
+	// FondoSuite ya es plano (ADR 0092). La base cubre también los tres
+	// márgenes del cuerpo, sin pintar otra vez el mismo bg encima.
 	ponerFondoSeguro(m.baseSegura, fyne.NewPos(-segura.X, -segura.Y), total, tema.Color("bg", v))
+	if segura.IsZero() && t == total {
+		// El escritorio no tiene franjas. Al volver de una zona con recorte,
+		// retirar la pintura anterior una sola vez.
+		for _, o := range []*canvas.Rectangle{
+			m.superior, m.esquinaSuperior, m.laterales[0], m.laterales[1],
+			m.navegacionSegura[0], m.navegacionSegura[1],
+		} {
+			if o.Visible() {
+				o.Hide()
+			}
+		}
+		return
+	}
 	alto := m.barra.MinSize().Height
 	if m.barra.enCabeceraLimpia {
 		alto = AltoBarraMovilCircular
 	}
-	derecha, pie := max(total.Width-segura.X-t.Width, 0), max(total.Height-segura.Y-t.Height, 0)
-	referencia := fyne.NewSize(t.Width, max(t.Height-alto, 0))
-	for i, zona := range []struct {
-		pos fyne.Position
-		tam fyne.Size
-	}{
-		{fyne.NewPos(-segura.X, alto), fyne.NewSize(segura.X, referencia.Height+pie)},
-		{fyne.NewPos(t.Width, alto), fyne.NewSize(derecha, referencia.Height+pie)},
-		{fyne.NewPos(0, t.Height), fyne.NewSize(t.Width, pie)},
-	} {
-		f := m.cuerpoSeguro[i]
-		f.PonerVariante(v)
-		f.Move(zona.pos)
-		f.Resize(zona.tam)
-		esconder(f, zona.tam.Width <= 0 || zona.tam.Height <= 0)
-		f.Refresh()
-	}
+	pie := max(total.Height-segura.Y-t.Height, 0)
 	m.colocarCabeceraSegura(t, segura, total, alto, v)
-	m.colocarNavegacionSegura(t, segura, referencia.Height+pie, pie, alto, v)
+	m.colocarNavegacionSegura(t, segura, max(t.Height-alto, 0)+pie, pie, alto, v)
 }
 
 func ponerFondoSeguro(o *canvas.Rectangle, pos fyne.Position, tam fyne.Size, tinta color.NRGBA) {
-	o.FillColor = tinta
+	if tam.Width <= 0 || tam.Height <= 0 {
+		if o.Visible() {
+			o.Hide()
+		}
+		return
+	}
 	o.Move(pos)
 	o.Resize(tam)
-	esconder(o, tam.Width <= 0 || tam.Height <= 0)
-	o.Refresh()
+	if o.FillColor != tinta {
+		o.FillColor = tinta
+		o.Refresh()
+	}
+	if !o.Visible() {
+		o.Show()
+	}
 }
 
 func (m *montaje) colocarCabeceraSegura(t fyne.Size, segura fyne.Position, total fyne.Size, alto float32, v tema.Variante) {
 	if m.barra.enCabeceraLimpia {
+		m.esquinaSuperior.Hide()
 		sup := tema.Color("surface", v)
 		ponerFondoSeguro(m.superior, fyne.NewPos(-segura.X, -segura.Y), fyne.NewSize(total.Width, segura.Y), sup)
 		ponerFondoSeguro(m.laterales[0], fyne.NewPos(-segura.X, 0), fyne.NewSize(segura.X, alto), sup)
@@ -1568,6 +1567,8 @@ func (m *montaje) colocarCabeceraSegura(t fyne.Size, segura fyne.Position, total
 		anchoMarca := medidaMarcaBarra(m.barra.marca.producto, conNombre, m.barra.marcaEnBarra).Width
 		esquina = min(m.barra.anchoEsquinaPintada(t.Width, anchoMarca), t.Width)
 		ponerFondoSeguro(m.esquinaSuperior, fyne.NewPos(-segura.X, -segura.Y), fyne.NewSize(segura.X+esquina, segura.Y), marca)
+	} else {
+		m.esquinaSuperior.Hide()
 	}
 	x, ancho := -segura.X, total.Width
 	if esquina > 0 {
@@ -1579,22 +1580,24 @@ func (m *montaje) colocarCabeceraSegura(t fyne.Size, segura fyne.Position, total
 }
 
 func (m *montaje) colocarNavegacionSegura(t fyne.Size, segura fyne.Position, altoCuerpo, pie, altoBarra float32, v tema.Variante) {
-	if t.Width < Estrecho {
-		return
-	}
 	ancho, token := float32(0), fondoEsquina
-	a := armazonEn(ContenidoMontado(m.barra.montado))
-	switch {
-	case m.lateral != nil: // el carril de un conjunto va pegado al borde, delante del armazón
-		ancho, token = m.lateral.MinSize().Width, "rail"
-	case a == nil:
-		return
-	case a.Carril != nil:
-		ancho, token = a.Carril.MinSize().Width, "rail"
-	case a.Menu != nil:
-		ancho = a.Menu.MinSize().Width
+	if t.Width >= Estrecho {
+		a := armazonEn(ContenidoMontado(m.barra.montado))
+		switch {
+		case m.lateral != nil:
+			ancho, token = m.lateral.MinSize().Width, "rail"
+		case a != nil && a.Carril != nil:
+			ancho, token = a.Carril.MinSize().Width, "rail"
+		case a != nil && a.Menu != nil:
+			ancho = a.Menu.MinSize().Width
+		}
 	}
 	if ancho <= 0 {
+		for _, o := range m.navegacionSegura {
+			if o.Visible() {
+				o.Hide()
+			}
+		}
 		return
 	}
 	tinta := tema.Color(token, v)
@@ -1793,10 +1796,20 @@ func MedidaMarcaBarra(p iconos.Producto, conNombre bool) fyne.Size {
 	return medidaMarcaBarra(p, conNombre, false)
 }
 
+// En escritorio el nombre acompaña a la marca en la letra base de lectura.
+// La barra táctil conserva la versión compacta junto al selector.
+func nombreMarcaBarra() (tema.Escalon, float32) {
+	if EsTactil() {
+		return tema.TextoSM, HuecoMarca
+	}
+	return tema.TextoBase, tema.Espacio(2)
+}
+
 func medidaMarcaBarra(p iconos.Producto, conNombre, conGalon bool) fyne.Size {
 	ancho := RellenoMarcaIzq + iconos.MarcaMD + RellenoMarcaDer
 	if conNombre {
-		ancho += HuecoMarca + Medir(p.NombreCorto(), tema.TextoSM, SemiNegrita).Width
+		letra, hueco := nombreMarcaBarra()
+		ancho += hueco + Medir(p.NombreCorto(), letra, SemiNegrita).Width
 	}
 	if conGalon {
 		ancho += HuecoGalonMarca + TamGalonMarca
@@ -1842,11 +1855,12 @@ func (m *marcaBarra) MinSize() fyne.Size {
 
 func (m *marcaBarra) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	letra, _ := nombreMarcaBarra()
 	r := &marcaBarraRenderer{
 		m:        m,
 		placa:    canvas.NewRectangle(color.NRGBA{}),
 		dibujo:   iconos.Marca(m.producto, iconos.MarcaMD, v),
-		nombre:   Texto(m.producto.NombreCorto(), tema.TextoSM, SemiNegrita, tema.Color("sidebar-fg", v)),
+		nombre:   Texto(m.producto.NombreCorto(), letra, SemiNegrita, tema.Color("sidebar-fg", v)),
 		galon:    iconos.Trazo(iconos.ChevronAbajo, TamGalonMarca, "sidebar-fg", v),
 		producto: m.producto,
 	}
@@ -1891,9 +1905,10 @@ func (r *marcaBarraRenderer) Layout(t fyne.Size) {
 	r.dibujo.Colocar(RellenoMarcaIzq, (t.Height-iconos.MarcaMD)/2, iconos.MarcaMD)
 	x := RellenoMarcaIzq + iconos.MarcaMD
 	if r.m.conNombre {
-		x += HuecoMarca
-		ColocarTexto(r.nombre, tema.TextoSM, x, (t.Height-tema.TextoSM.Linea)/2)
-		x += Medir(r.m.producto.NombreCorto(), tema.TextoSM, SemiNegrita).Width
+		letra, hueco := nombreMarcaBarra()
+		x += hueco
+		ColocarTexto(r.nombre, letra, x, (t.Height-letra.Linea)/2)
+		x += r.nombre.Size().Width
 	}
 	if r.m.conGalon {
 		r.galon.Colocar(x+HuecoGalonMarca, (t.Height-TamGalonMarca)/2, TamGalonMarca)

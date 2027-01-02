@@ -134,11 +134,23 @@ func NombreOneDrive(nombre string) string {
 // otro con el mismo nombre ([NombreOneDrive]). Pide `Files.ReadWrite` (o `.All`): sin
 // él, Graph dice 403.
 func (g *Graph) SubirOneDrive(ctx context.Context, nombre string, f Fichero) (ElementoDrive, error) {
-	nombre = NombreOneDrive(nombre)
-	if nombre == "" || f.Tamano > MaxSubidaTeams || f.Abrir == nil {
+	return g.subirDrive(ctx, "/me/drive/root:/"+url.PathEscape(CarpetaTeams)+"/", nombre, f)
+}
+
+// SubirCarpetaTeams hereda los permisos del directorio del canal.
+func (g *Graph) SubirCarpetaTeams(ctx context.Context, carpeta, nombre string, f Fichero) (ElementoDrive, error) {
+	if !strings.HasPrefix(carpeta, "/drives/") || strings.ContainsAny(carpeta, "?#\\") || strings.Contains(carpeta, "..") {
 		return ElementoDrive{}, ErrEntrada
 	}
-	ruta := "/me/drive/root:/" + url.PathEscape(CarpetaTeams) + "/" + url.PathEscape(nombre) + ":/content"
+	return g.subirDrive(ctx, carpeta+":/", nombre, f)
+}
+
+func (g *Graph) subirDrive(ctx context.Context, prefijo, nombre string, f Fichero) (ElementoDrive, error) {
+	nombre = NombreOneDrive(nombre)
+	if nombre == "" || nombre == "." || nombre == ".." || f.Tamano > MaxSubidaTeams || f.Abrir == nil {
+		return ElementoDrive{}, ErrEntrada
+	}
+	ruta := prefijo + url.PathEscape(nombre) + ":/content"
 	var e ElementoDrive
 	if err := g.c().pedir(ctx, http.MethodPut, g.url(ruta, url.Values{"@microsoft.graph.conflictBehavior": {"rename"}}), f, &e); err != nil {
 		return e, err

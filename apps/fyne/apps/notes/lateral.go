@@ -92,7 +92,9 @@ const (
 // habla con el servicio, que es lo que hace que los guardianes de píxel no necesiten
 // red.
 type Lateral struct {
-	tr *i18n.Translator
+	PuedeBorrar func(Cuaderno) bool
+	AlBorrar    func(Cuaderno)
+	tr          *i18n.Translator
 
 	// Cuadernos son todos, con su `Padre`; el árbol se arma aquí.
 	Cuadernos []Cuaderno
@@ -446,6 +448,11 @@ func (l *Lateral) menuCuaderno(c Cuaderno) *ui.Menu {
 		es = append(es, ui.NuevoElementoMenu(t(claveFavorito(slices.Contains(l.Favoritos, c.ID)), nil), iconos.Ninguno, func() { l.AlFavorito(c) }))
 	}
 	es = append(es, ui.NuevoElementoMenu(t("notebook.settings", nil), iconos.Ninguno, func() { llamar1(l.AlAjustes, c) }))
+	if l.PuedeBorrar != nil && l.PuedeBorrar(c) {
+		e := ui.NuevoElementoMenu(t("notebook.delete", nil), iconos.Ninguno, func() { llamar1(l.AlBorrar, c) })
+		e.Peligro = true
+		es = append(es, e)
+	}
 	m := ui.NuevoMenu(es...)
 	m.Rotulo = t("notebook.settings", nil)
 	return m

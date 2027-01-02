@@ -32,8 +32,10 @@ func atajoPara(goos, atajo string) string {
 	if goos != "darwin" && goos != "ios" {
 		return atajo
 	}
-	return strings.NewReplacer("Ctrl+Y", "⌘⇧Z", "Ctrl+", "⌘", "Ctrl ", "⌘", "Mayús+", "⇧").Replace(atajo)
+	return modificadoresApple.Replace(atajo)
 }
+
+var modificadoresApple = strings.NewReplacer("Ctrl+Y", "⌘⇧Z", "Ctrl+", "⌘", "Ctrl ", "⌘", "Mayús+", "⇧", "Shift+", "⇧", "Alt+", "⌥")
 
 // Tecla es el `<kbd>` de la suite: la pastilla con el nombre de un atajo. Es la `Kbd`
 // de `@sytue/ui`.
@@ -122,16 +124,23 @@ func TeclaCromo(texto string) *Tecla {
 	return t
 }
 
+func (t *Tecla) bordeInterior() float32 {
+	if t.Borde != "" {
+		return tema.Borde
+	}
+	return 0
+}
+
+func (t *Tecla) margenX() float32 { return t.RellenoX + t.bordeInterior() }
+
 // MedidaTecla es lo que ocupa: el texto con su relleno y el borde por dentro, nunca
 // menos que `Minimo`. Es la única cuenta —la usan `MinSize`, el renderer y el guardián.
 func MedidaTecla(t *Tecla) fyne.Size {
-	borde := float32(0)
-	if t.Borde != "" {
-		borde = tema.Borde
-	}
+	margen := t.margenX()
 	m := fyne.NewSize(
-		Medir(t.Texto, t.Escalon, t.Peso).Width+2*(t.RellenoX+borde),
-		t.Escalon.Linea+2*(t.RellenoY+borde))
+		Medir(t.Texto, t.Escalon, t.Peso).Width+2*margen,
+		t.Escalon.Linea+2*(t.RellenoY+t.bordeInterior()),
+	)
 	return fyne.NewSize(max(m.Width, t.Minimo.Width), max(m.Height, t.Minimo.Height))
 }
 
@@ -187,15 +196,14 @@ func (r *teclaRenderer) Destroy()                     {}
 // relleno, va al medio (`justify-center` de la ventana de atajos).
 func (r *teclaRenderer) Layout(t fyne.Size) {
 	r.caja.Redimensionar(t)
-	ancho := Medir(r.t.Texto, r.t.Escalon, r.t.Peso).Width
+	ancho := Truncar(r.rotulo, r.t.Texto, r.t.Escalon, r.t.Peso, max(t.Width-2*r.t.margenX(), 0))
 	ColocarTexto(r.rotulo, r.t.Escalon, (t.Width-ancho)/2, (t.Height-r.t.Escalon.Linea)/2)
 }
 
 func (r *teclaRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r.caja.Pintar(r.t.colores(v))
-	r.rotulo.Text = r.t.Texto
 	r.rotulo.Color = tema.Color(r.t.Tinta, v)
-	r.rotulo.Refresh()
 	r.Layout(r.t.Size())
+	r.rotulo.Refresh()
 }

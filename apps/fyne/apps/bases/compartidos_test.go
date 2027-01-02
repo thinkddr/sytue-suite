@@ -355,3 +355,16 @@ func TestLasPlantillasValenEnTodosLosIdiomas(t *testing.T) {
 		}
 	}
 }
+
+func TestHojasConComillas(t *testing.T) {
+	if got := bloque("\uFEFF\"a\tb\"\t\"c\"\"d\r\ne\"\rf\tg\r"); !reflect.DeepEqual(got, [][]string{{"a\tb", "c\"d\ne"}, {"f", "g"}}) {
+		t.Errorf("bloque = %q", got)
+	}
+	h, ok := leerCsv("\n\"a,b,c\";d\r1;2\r")
+	if !ok || !slices.Equal(h.cabecera, []string{"a,b,c", "d"}) {
+		t.Errorf("hoja = %v", h)
+	}
+	if !buscarPalabras("CAFE pedidos")("Pedidos de ayer", "Café") {
+		t.Error("faltan palabras")
+	}
+}

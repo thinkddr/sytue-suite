@@ -30,6 +30,29 @@ func (s *Store) SavePushSubscription(ctx context.Context, subject string, sub do
 	})
 }
 
+// ExternalPushTargets looks up only the signed-in owner's subscriptions.
+// No internal channel or membership is created for a personal external DM.
+func (s *Store) ExternalPushTargets(ctx context.Context, subject string) ([]domain.PushTarget, error) {
+	var targets []domain.PushTarget
+	t := tenancy.MustFrom(ctx)
+	err := s.pool.InTenantTx(ctx, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT r.subject,r.endpoint,r.p256dh,r.auth_key FROM push_subscriptions r WHERE r.tenant=$1 AND r.subject=$2`+sinPausa, t.Slug, subject)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var target domain.PushTarget
+			if err := rows.Scan(&target.Subject, &target.Endpoint, &target.P256dh, &target.Auth); err != nil {
+				return err
+			}
+			targets = append(targets, target)
+		}
+		return rows.Err()
+	})
+	return targets, err
+}
+
 // DeletePushSubscription borra una suscripción por (subject, endpoint). La usan tanto el
 // desuscribir del usuario como la limpieza del enviador cuando el servicio de push reporta
 // la suscripción caduca (404/410). Idempotente (borrar lo inexistente no es error).

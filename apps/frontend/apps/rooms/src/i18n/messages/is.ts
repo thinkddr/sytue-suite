@@ -7,10 +7,27 @@ import type { en } from './en.js';
 
 export const is: AppCatalog<typeof en> = {
   'matrix.notYetEncrypted': 'Ekki enn í boði í dulkóðuðum samtölum frá enda til enda.',
-  'external.title': 'Ytri rásir',
+  'external.title': 'Tengd forrit',
   'external.body':
-    'Lestu og svaraðu í Slack, Teams og Google Chat. Þjónustuveitan vinnur úr þessum skilaboðum; þau nota ekki enda á milli dulkóðun Rooms.',
+    'Lestu og svaraðu í Slack, Zoom, Teams og Google Chat. Þjónustuveitan vinnur úr þessum skilaboðum; þau nota ekki enda á milli dulkóðun Rooms.',
+  'external.linked': 'Reikningur tengdur',
+  'external.chatUnavailable':
+    'Ekki tókst að hlaða samtölum. Athugaðu hvort reikningurinn hafi aðgang að {provider} eða bættu við öðrum reikningi.',
   'external.addAccount': 'Bæta við reikningi',
+  'external.readChannels': 'Leyfa lestur rása',
+  'external.allChannels': 'Allar rásir',
+  'external.zoom.assistance': 'Hjálp og aðstoð',
+  'external.zoom.help': 'Zoom í Rooms',
+  'external.zoom.start':
+    'Þú þarft Zoom-reikning. Veldu Zoom fyrir bein skilaboð eða myndsímtöl í tengdum forritum. Skráðu þig inn og veittu Sytue One aðgang.',
+  'external.zoom.use':
+    'Opnaðu tengilið eða rás til að senda skilaboð eða hengja skrár við. Rooms sýnir spjall síðustu 28 daga. Zoom vinnur úr skilaboðum og skrám.',
+  'external.zoom.support':
+    'Segðu okkur í hvaða skrefi vandinn kom upp og hvaða tæki þú notar. Slepptu lykilorðum og einkaskilaboðum.',
+  'external.zoom.body':
+    'Búðu til Zoom-tengil með þínum eigin Zoom-reikningi og deildu honum hvar sem þú vilt.',
+  'external.zoom.unknown':
+    'Fundurinn gæti hafa verið búinn til. Athugaðu Zoom áður en þú býrð til annan.',
   'external.unavailable': 'Tengingin við {provider} hefur ekki verið sett upp enn.',
   'external.open': 'Opna samtal',
   'external.protection': '{provider} · án enda á milli dulkóðunar Rooms',

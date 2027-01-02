@@ -8,6 +8,18 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const bg: AppCatalog<typeof en> = {
+  'bases.favoritesOnly': 'Любими',
+  'chart.analysis': 'Анализ',
+  'chart.median': 'Медиана',
+  'chart.range': 'Размах',
+  'chart.deviation': 'Стандартно отклонение',
+  'chart.running': 'Натрупана сума',
+  'chart.outliers': 'Нетипични стойности',
+  'chart.prev': 'Предишно',
+  'chart.next': 'Следващо',
+  'chart.variance': 'Дисперсия',
+  'chart.mode': 'Мода',
+  'chart.target': 'Цел',
   'nav.title': 'Dashboards',
   'nav.bases': 'Моите бази',
   'actions.more': 'Още действия',

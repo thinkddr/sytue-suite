@@ -178,7 +178,7 @@ type Dialogo =
   | { tipo: 'descripcion' }
   | { tipo: 'duplicarTabla' }
   | { tipo: 'anadirCsv' }
-  | { tipo: 'grafico' }
+  | { tipo: 'grafico'; analisis?: boolean }
   | { tipo: 'valorEnLote' }
   | { tipo: 'varios'; registro: BasesRecord; campo: BasesField }
   | { tipo: 'adjuntos'; registro: string; campo: BasesField };
@@ -2002,6 +2002,14 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                             </MenuItem>
                           </>
                         ) : null}
+                        {campos.length ? (
+                          <MenuItem
+                            icon={<Icon name="chart" size={16} />}
+                            onClick={() => setDialogo({ tipo: 'grafico', analisis: true })}
+                          >
+                            {t('chart.analysis')}
+                          </MenuItem>
+                        ) : null}
                         {camposRepartibles(campos).length > 0 ? (
                           <MenuItem
                             icon={<Icon name="chart" size={16} />}
@@ -2486,6 +2494,8 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
       ) : null}
       {dialogo?.tipo === 'grafico' ? (
         <DialogoGrafico
+          analisis={!!dialogo.analisis}
+          locale={locale}
           t={t}
           tabla={activa}
           campos={campos}

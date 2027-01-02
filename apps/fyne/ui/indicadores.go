@@ -284,7 +284,7 @@ func (m *Medidor) lineasPie(ancho float32) []string {
 	if ancho <= 0 || Medir(todo, tema.TextoXS, Normal).Width <= ancho {
 		return []string{todo}
 	}
-	return LineasDe(NuevoParrafo(todo, tema.TextoXS, Normal, m.tokenAtenuado(), tema.De(fyne.CurrentApp().Settings().ThemeVariant())), ancho)
+	return LineasDe(&Parrafo{Texto: todo, Escalon: tema.TextoXS, Peso: Normal, PartirPalabras: true}, ancho)
 }
 
 // AltoPara es lo que mide a ese ancho, con el pie en las líneas que pida.
@@ -352,15 +352,7 @@ func (m *Medidor) CreateRenderer() fyne.WidgetRenderer {
 	r.canal.CornerRadius = AltoBarra / 2
 	r.lleno.CornerRadius = AltoBarra / 2
 	r.objetos = []fyne.CanvasObject{r.rotulo, r.pct, r.canal, r.lleno}
-	if m.conPie() {
-		tinta := tema.Color("text", v)
-		if m.SobreCromo {
-			tinta = tema.Color("sidebar-fg", v)
-		}
-		r.cuanto = Texto(m.Cuanto, tema.TextoXS, Normal, tinta)
-		r.nota = Texto(m.notaEscrita(), tema.TextoXS, Normal, atenuado)
-		r.objetos = append(r.objetos, r.cuanto, r.nota)
-	}
+	r.actualizarPie(v)
 	return r
 }
 
@@ -423,12 +415,35 @@ func (r *medidorRenderer) Objects() []fyne.CanvasObject {
 }
 func (r *medidorRenderer) Destroy() {}
 
+// Los datos de cuota pueden llegar después del primer dibujo.
+func (r *medidorRenderer) actualizarPie(v tema.Variante) {
+	if !r.m.conPie() {
+		if r.cuanto != nil {
+			r.objetos = r.objetos[:len(r.objetos)-2]
+			r.cuanto, r.nota = nil, nil
+			r.mas = nil
+		}
+		return
+	}
+	tinta := tema.Color("text", v)
+	if r.m.SobreCromo {
+		tinta = tema.Color("sidebar-fg", v)
+	}
+	atenuado := tema.Color(r.m.tokenAtenuado(), v)
+	if r.cuanto == nil {
+		r.cuanto = Texto(r.m.Cuanto, tema.TextoXS, Normal, tinta)
+		r.nota = Texto(r.m.notaEscrita(), tema.TextoXS, Normal, atenuado)
+		r.objetos = append(r.objetos, r.cuanto, r.nota)
+	}
+	r.cuanto.Color, r.nota.Color = tinta, atenuado
+}
+
 func (r *medidorRenderer) Layout(t fyne.Size) {
 	m := r.m
 	e := tema.TextoXS
 	// `justify-between`: el porcentaje pegado a la derecha, el rótulo a la
 	// izquierda y truncado con lo que le deje el hueco de `gap-2`.
-	anchoPct := Medir(m.Porcentaje, e, Normal).Width
+	anchoPct := Truncar(r.pct, m.Porcentaje, e, Normal, max(0, t.Width))
 	const huecoFila = 2 * 0.25 * tema.Rem
 	Truncar(r.rotulo, m.Rotulo, e, Normal, t.Width-anchoPct-huecoFila)
 	ColocarTexto(r.rotulo, e, 0, 0)
@@ -467,13 +482,10 @@ func (r *medidorRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	atenuado := tema.Color(m.tokenAtenuado(), v)
 	r.rotulo.Color, r.pct.Color = atenuado, atenuado
-	r.pct.Text = m.Porcentaje
 	r.canal.FillColor = r.m.colorCanal(v)
 	r.lleno.FillColor = tema.Color(m.tokenRelleno(), v)
-	if r.cuanto != nil {
-		r.nota.Color = atenuado
-		r.Layout(m.Size())
-	}
+	r.actualizarPie(v)
+	r.Layout(m.Size())
 	for _, o := range r.objetos {
 		o.Refresh()
 	}
@@ -750,7 +762,8 @@ func (v *Vacio) lineas(ancho float32) []string {
 		tope = AnchoDescripcionCompacto
 	}
 	cabe := min(ancho-2*v.margenX(), tope)
-	return RepartirBonito(v.Descripcion, v.escalonParrafo(), Normal, cabe)
+	lineas := RepartirBonito(v.Descripcion, v.escalonParrafo(), Normal, cabe)
+	return ajustarPalabras(lineas, v.escalonParrafo(), Normal, cabe)
 }
 
 // lineasTitulo es el `<h3>` repartido en lo que deja el `px-6`: sin `max-w`, pasa de
@@ -762,7 +775,7 @@ func (v *Vacio) lineasTitulo(ancho float32) []string {
 		return []string{v.Titulo}
 	}
 	if l := Repartir(v.Titulo, v.escalonTitulo(), v.pesoTitulo(), ancho-2*v.margenX()); len(l) > 0 {
-		return l
+		return ajustarPalabras(l, v.escalonTitulo(), v.pesoTitulo(), ancho-2*v.margenX())
 	}
 	return []string{v.Titulo}
 }

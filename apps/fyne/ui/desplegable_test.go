@@ -878,3 +878,115 @@ func TestLaNotaDeUnItemVaAlOtroExtremo(t *testing.T) {
 		t.Errorf("la nota va en %v y la web la pinta en text-subtle", r.nota.Color)
 	}
 }
+
+func TestNotaYAccionCompartenElAnchoSinPisarse(t *testing.T) {
+	e := NuevoElementoMenu("Programar recordatorio para mañana", iconos.Ninguno, nil)
+	e.Nota = "miércoles, 15 de septiembre"
+	r := test.WidgetRenderer(e).(*elementoRenderer)
+	e.Resize(fyne.NewSize(180, 44))
+	e.Refresh()
+	if r.rotulo.Text == "" || r.nota.Text == "" || r.rotulo.Position().X+r.rotulo.MinSize().Width > r.nota.Position().X {
+		t.Fatal("la acción y la fecha se pisan")
+	}
+	e.Resize(fyne.NewSize(800, 44))
+	if r.rotulo.Text != e.Texto || r.nota.Text != e.Nota {
+		t.Fatal("se perdió texto al ensanchar")
+	}
+}
+
+func TestExtremosDelMenuSaltanLosInertes(t *testing.T) {
+	b := NuevoBoton("Acciones", nil)
+	w := test.NewTempWindow(t, b)
+	w.Resize(fyne.NewSize(1100, 500))
+	a := NuevoElementoMenu("Uno", iconos.Ninguno, nil)
+	z := NuevoElementoMenu("Último", iconos.Ninguno, nil)
+	fuera := NuevoElementoMenu("Fuera", iconos.Ninguno, nil)
+	fuera.Inerte = true
+	m := NuevoMenu(NuevoSeparadorMenu(), a, z, fuera)
+	m.Mostrar(b)
+	a.TypedKey(&fyne.KeyEvent{Name: fyne.KeyEnd})
+	if w.Canvas().Focused() != z {
+		t.Fatal("Fin no llegó a la última acción")
+	}
+	z.TypedKey(&fyne.KeyEvent{Name: fyne.KeyHome})
+	if w.Canvas().Focused() != a {
+		t.Fatal("Inicio no volvió a la primera acción")
+	}
+}
+
+func TestPaginacionDelMenuNoCircula(t *testing.T) {
+	b := NuevoBoton("Opciones", nil)
+	w := test.NewTempWindow(t, b)
+	w.Resize(fyne.NewSize(1100, 500))
+	filas := make([]fyne.CanvasObject, 0, 40)
+	for range 40 {
+		filas = append(filas, NuevoElementoMenu("Destino", iconos.Ninguno, nil))
+	}
+	m := NuevoMenu(filas...)
+	m.Mostrar(b)
+	primero := m.elemento(0)
+	primero.TypedKey(&fyne.KeyEvent{Name: fyne.KeyPageUp})
+	if w.Canvas().Focused() != primero {
+		t.Fatal("retrocedió más allá del principio")
+	}
+	primero.TypedKey(&fyne.KeyEvent{Name: fyne.KeyPageDown})
+	got := w.Canvas().Focused()
+	if got == primero || got == m.elemento(1) || got == m.elemento(39) {
+		t.Fatal("no avanzó una página")
+	}
+	got.TypedKey(&fyne.KeyEvent{Name: fyne.KeyPageUp})
+	if w.Canvas().Focused() != primero {
+		t.Fatal("no volvió al principio")
+	}
+
+	primero.TypedKey(&fyne.KeyEvent{Name: fyne.KeyEnd})
+	ultimo := m.elemento(39)
+	ultimo.TypedKey(&fyne.KeyEvent{Name: fyne.KeyPageDown})
+	if w.Canvas().Focused() != ultimo {
+		t.Fatal("avanzó más allá del final")
+	}
+	ultimo.TypedKey(&fyne.KeyEvent{Name: fyne.KeyPageUp})
+	got = w.Canvas().Focused()
+	if got == nil || got == primero || got == m.elemento(38) || got == ultimo {
+		t.Fatal("no retrocedió una página")
+	}
+	got.TypedKey(&fyne.KeyEvent{Name: fyne.KeyPageDown})
+	if w.Canvas().Focused() != ultimo {
+		t.Fatal("no volvió al final")
+	}
+}
+
+func TestPrefijoDeMenuOmiteInertesYTildes(t *testing.T) {
+	b := NuevoBoton("Acciones", nil)
+	w := test.NewTempWindow(t, b)
+	w.Resize(fyne.NewSize(1100, 500))
+	a := NuevoElementoMenu("Inicio", iconos.Ninguno, nil)
+	z := NuevoElementoMenu("Álbum", iconos.Ninguno, func() { t.Fatal("activación inesperada") })
+	fuera := NuevoElementoMenu("Abrir", iconos.Ninguno, nil)
+	fuera.Inerte = true
+	m := NuevoMenu(a, fuera, z)
+	m.Mostrar(b)
+	a.TypedRune('a')
+	if w.Canvas().Focused() != z {
+		t.Fatal("no encontró Álbum")
+	}
+}
+
+func TestReemplazarMenuConservaAccion(t *testing.T) {
+	b := NuevoBoton("Acciones", nil)
+	w := test.NewTempWindow(t, b)
+	w.Resize(fyne.NewSize(1100, 500))
+	a := NuevoElementoMenu("Abrir", iconos.Ninguno, nil)
+	m := NuevoMenu(a)
+	m.Mostrar(b)
+	nuevo := NuevoElementoMenu("Abrir", iconos.Ninguno, nil)
+	otro := NuevoElementoMenu("Guardar", iconos.Ninguno, nil)
+	m.Reemplazar(otro, nuevo)
+	if w.Canvas().Focused() != nuevo || a.menu != nil {
+		t.Fatal("el foco quedó en una acción retirada")
+	}
+	m.Reemplazar(otro)
+	if w.Canvas().Focused() != otro {
+		t.Fatal("al retirar la acción se perdió el foco")
+	}
+}

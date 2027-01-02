@@ -1166,9 +1166,19 @@ func (p *Pantalla) borrarCuaderno(c Cuaderno) {
 		p.avisar(ui.AvisoPeligro, p.tr.T("note.saveFailed", nil), p.motivo(err))
 		return
 	}
-	p.olvidarRecordada(c.ID) // su clave recordada ya no abre nada
-	p.enHilo(func() {
-		if p.activo.ID == c.ID {
+	var ids map[string]bool
+	p.enHiloEsperar(func() {
+		ids = ramaDe(p.cuadernos, c.ID)
+		if p.eliminados == nil {
+			p.eliminados = map[string]bool{}
+		}
+		for id := range ids {
+			p.eliminados[id] = true
+		}
+		p.olvidarRama(ids)
+		p.cuadernos = slices.DeleteFunc(slices.Clone(p.cuadernos), func(x Cuaderno) bool { return ids[x.ID] })
+		if ids[p.activo.ID] {
+			p.olvidarClaveActiva()
 			if p.edicion != nil {
 				p.descartarEdicion(p.edicion.nota) // se ha ido con el cuaderno: no hay dónde guardarlo
 			}
@@ -1177,6 +1187,9 @@ func (p *Pantalla) borrarCuaderno(c Cuaderno) {
 		p.avisos.Notificar(ui.NuevoAviso(ui.AvisoExito,
 			p.tr.T("notebook.deleted", i18n.Vars{"title": cmp.Or(c.Titulo, p.tr.T("notebook.untitled", nil))}), ""))
 	})
+	for id := range ids {
+		p.olvidarRecordada(id)
+	}
 	p.cargarCuadernos()
 }
 

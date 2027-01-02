@@ -771,6 +771,11 @@ func (d *Dialogo) CambiarCuerpo(cuerpo fyne.CanvasObject) {
 		d.margen.Objects = []fyne.CanvasObject{d.fluido}
 	}
 	d.desplazador.Offset = fyne.Position{}
+	// En horizontal o con el teclado abierto se desplaza el panel entero.
+	// El siguiente paso debe empezar arriba también al volver a girar.
+	if d.r != nil && d.r.desborde != nil {
+		d.r.desborde.Offset = fyne.Position{}
+	}
 	d.cambiado()
 }
 
@@ -850,23 +855,9 @@ func (d *Dialogo) Mostrar(c fyne.Canvas) {
 		// `items-center justify-center` del contenedor que lo envuelve.
 		return fyne.NewPos((lienzo.Width-tam.Width)/2, (lienzo.Height-tam.Height)/2), tam
 	})
-	// `md:shadow-[var(--shadow-xl)]` de Modal.tsx, con el radio del mismo panel. La hoja
-	// no la lleva; si la ventana se estrecha con el diálogo abierto, la esconde `Layout`.
-	//
-	// ponytail: una ventana que se ensancha con la hoja abierta deja la tarjeta sin
-	// sombra hasta el siguiente diálogo; crearla en `Layout` si alguna vez se nota.
-	if !enHoja(AreaUtil(c)) {
-		d.capa.sombra = NuevaSombra(tema.SombraXL, d.radio(c.Size())).SinInterior()
-	}
+	d.capa.conHoja("panel-surface", NuevaSombra(tema.SombraXL, d.radio(AreaUtil(c))).SinInterior())
 	d.capa.alDescartar = d.Descartar
 	d.previo = mostrar(c, d.capa)
-	if enHoja(d.capa.Size()) {
-		// Lo que queda debajo de la capa hasta el borde de la pantalla —la barra de inicio
-		// del iPhone, que `InteractiveArea` deja fuera— es de la hoja, no de la pantalla
-		// de debajo: la `env(safe-area-inset-bottom)` de la web.
-		d.capa.faldon = canvas.NewRectangle(tema.Color("panel-surface", tema.De(fyne.CurrentApp().Settings().ThemeVariant())))
-		d.capa.Refresh()
-	}
 	switch f := d.focoInicial(); {
 	case f == fyne.Focusable(d):
 		d.dar(c, d)
@@ -885,7 +876,7 @@ func (d *Dialogo) Mostrar(c fyne.Canvas) {
 	// opacidad de GRUPO del panel entero (ver fundido.go). La hoja sube desde abajo
 	// (`sytue-hoja-in`, 220 ms desde `translateY(100%)`).
 	switch {
-	case d.capa.faldon != nil:
+	case enHoja(d.capa.Size()):
 		d.capa.entrar(c, DuracionHoja, d.Size().Height, 1, 1)
 	case d.Colocacion == DialogoDerecha:
 		d.capa.entrarLateral(c, DuracionDialogo, 16)
@@ -1239,14 +1230,6 @@ func (r *dialogoRenderer) Layout(t fyne.Size) {
 	} else {
 		r.caja.Redimensionar(t)
 	}
-	if s := d.capa.sombraDe(); s != nil {
-		s.CambiarRadio(radio)
-		if hoja {
-			s.Objeto().Hide()
-		} else {
-			s.Objeto().Show()
-		}
-	}
 	if d.margen != nil {
 		d.margen.Layout = d.margenCuerpo()
 	}
@@ -1380,10 +1363,6 @@ func (r *dialogoRenderer) Refresh() {
 	r.fileteCabecera.Refresh()
 	r.asa.FillColor = tema.Color("border-strong", v)
 	r.asa.Refresh()
-	if f := r.d.capa.faldonDe(); f != nil {
-		f.FillColor = tema.Color("panel-surface", v)
-		f.Refresh()
-	}
 	r.titulo.Tinta = tema.Color("text", v)
 	if r.filete != nil {
 		r.filete.FillColor = fileteDialogo(v)

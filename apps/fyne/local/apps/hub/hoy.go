@@ -12,7 +12,6 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/apps/hub"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
-	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/indice"
 )
@@ -103,7 +102,7 @@ func (p *Portada) pintarHoy() {
 	h := p.hoy
 	p.mu.Unlock()
 	l := p.T.Locale()
-	p.rotuloHoy.Text = strings.ToUpper(p.tx("hoy") + " · " + i18n.FormatWeekdayDayMonth(l, p.Ahora()))
+	p.rotuloHoy.Texto = strings.ToUpper(p.tx("hoy") + " · " + i18n.FormatWeekdayDayMonth(l, p.Ahora()))
 	p.rotuloHoy.Refresh()
 	hoy := FilasHoy(l, h)
 	filas := make([]fyne.CanvasObject, 0, len(hoy))
@@ -117,8 +116,7 @@ func (p *Portada) pintarHoy() {
 		filas = append(filas, fila)
 	}
 	if len(filas) == 0 {
-		v := ui.NuevoVacio(p.tx("hoy.vacio"), p.tx("hoy.vacio.texto"))
-		v.Compacto = true
+		v := vacioPortada(p.tx("hoy.vacio"), p.tx("hoy.vacio.texto"), iconos.Calendario)
 		filas = []fyne.CanvasObject{v}
 	}
 	p.cajaHoy.Objects = filas

@@ -72,7 +72,7 @@ type ReaccionGraph struct {
 // guiones, sin las imágenes que rastrean).
 func (m MensajeGraph) Texto() string {
 	if m.Body.Type == "html" {
-		return htmltext.Text(m.Body.Content)
+		return textoConInvitaciones(htmltext.Text(m.Body.Content), m.Body.Content)
 	}
 	return m.Body.Content
 }

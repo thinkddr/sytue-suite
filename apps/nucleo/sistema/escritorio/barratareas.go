@@ -9,6 +9,7 @@ import (
 	"image/color"
 	"math"
 	"strconv"
+	"sync"
 	"sync/atomic"
 
 	"golang.org/x/image/font"
@@ -41,6 +42,10 @@ func textoInsignia(n int) string {
 	return strconv.Itoa(n)
 }
 
+// El archivo tipográfico es inmutable. Cada repintado crea su propia cara
+// al tamaño actual del icono y comparte el análisis de la fuente.
+var fuenteInsignia = sync.OnceValues(func() (*opentype.Font, error) { return opentype.Parse(gobold.TTF) })
+
 // dibujarInsignia es el círculo con su número, de `lado` píxeles; nil si no hay nada que
 // contar.
 func dibujarInsignia(n, lado int) image.Image {
@@ -59,7 +64,7 @@ func dibujarInsignia(n, lado int) image.Image {
 			img.SetNRGBA(x, y, c)
 		}
 	}
-	letra, err := opentype.Parse(gobold.TTF)
+	letra, err := fuenteInsignia()
 	if err != nil {
 		return img
 	}

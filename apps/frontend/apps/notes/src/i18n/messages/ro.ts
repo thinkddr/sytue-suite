@@ -6,6 +6,10 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const ro: AppCatalog<typeof en> = {
+  'notebook.review': 'Prezentare generală a caietului',
+  'notebook.titles': 'Titluri duplicate',
+  'notebook.bodies': 'Text duplicat',
+  'notebook.untagged': 'Fără etichete',
   'tasks.title': 'Sarcini',
   'tasks.cancelled': 'Anulate',
   'tasks.empty.open': 'Nicio sarcină în așteptare',

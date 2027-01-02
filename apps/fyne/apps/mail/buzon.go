@@ -224,10 +224,8 @@ type Buzon struct {
 	avisadosSytue       map[string]bool
 	baseSytueLista      bool
 	pidiendoBaseSytue   bool
-	externasBase        map[string]int
-	externasCarpetaBase map[string]bool
-	externasAvisadas    map[string]bool
-	externasEnCurso     map[string]bool
+	externasBase        map[string]*vigiliaBuzon
+	avisoExterno        *api.MailMessage
 	pararVigiliaExterna func()
 
 	ctx         context.Context
@@ -605,6 +603,11 @@ func (b *Buzon) Arrancar(ctx context.Context) {
 	b.ctx = ctx
 	ciclo := b.ciclo + 1
 	b.ciclo = ciclo
+	// Los callbacks del ciclo anterior ya no pueden soltar sus peticiones.
+	b.pidiendoBaseSytue = false
+	for _, v := range b.externasBase {
+		v.enCurso = false
+	}
 	b.juntando = 0 // los del ciclo anterior ya no contestan
 	// Los guardados del ciclo anterior ya no contestan: sus copias vuelven a ser de
 	// «Redactar».
@@ -1307,13 +1310,18 @@ func (b *Buzon) pintarLista() {
 // también con uno de Sytue (abreRedactor), y el de una cuenta se lee. Un resultado de
 // búsqueda siempre se lee.
 func (b *Buzon) Abrir(c Conversacion) {
+	b.abrirConversacion(c, nil)
+}
+
+// Si se pulsó un aviso antiguo, el sobre puede estar fuera de la página visible.
+func (b *Buzon) abrirConversacion(c Conversacion, hilo []api.MailMessage) {
 	if abreRedactor(b.externa, b.rolVista(), c.Ultimo.ID, b.consulta != "") {
 		b.abrirBorrador(c.Ultimo)
 		return
 	}
 	b.soltarLeidos(c)
 	b.hiloID = c.HiloID
-	b.hilo = nil
+	b.hilo = hilo
 	b.ponerLector(esExterno(c.Ultimo.ID))
 	// Uno de una cuenta POP3 mezclado en un buzón unificado se lee sin triaje.
 	b.P.Lector.SoloLectura = b.P.Bandeja.SoloLectura || b.sinAcciones(c.Ultimo.ID)

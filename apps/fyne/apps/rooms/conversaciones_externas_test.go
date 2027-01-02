@@ -352,3 +352,128 @@ func TestLaIndisponibilidadGlobalDeChatNoSeConfundeConPolitica(t *testing.T) {
 		t.Error("no se explica la falta de configuración del proveedor")
 	}
 }
+
+func TestSeleccionCanalesFuturosYExclusiones(t *testing.T) {
+	s := api.ExternalChannelSelection{All: true, IDs: []string{"D123"}}
+	if !canalVisible(s, "C999") || canalVisible(s, "D123") {
+		t.Fatal("Todos debe incluir páginas futuras salvo las exclusiones")
+	}
+	s.All = false
+	if canalVisible(s, "C999") || !canalVisible(s, "D123") {
+		t.Fatal("La selección manual solo incluye las conversaciones elegidas")
+	}
+}
+
+func TestConsentirNoConfirmaLaLecturaDeConversaciones(t *testing.T) {
+	c := &conversacionExterna{accesoCanales: map[string]bool{"a": false, "b": true}}
+	for _, caso := range []struct {
+		ids   []string
+		clave string
+	}{
+		{nil, ""},
+		{[]string{"a", "b"}, "appConnection.review"},
+		{[]string{"b"}, "meet.connected"},
+		{[]string{"b", "c"}, "external.linked"},
+	} {
+		if got := c.estadoAcceso(caso.ids); got != caso.clave {
+			t.Errorf("%v: %s", caso.ids, got)
+		}
+	}
+	c.accesoCanales["a"] = true
+	if c.estadoAcceso([]string{"a", "b"}) != "meet.connected" {
+		t.Error("el reintento correcto debe quitar el aviso")
+	}
+}
+
+func TestNombreCuentaSinIdentificadorTecnico(t *testing.T) {
+	a := api.ExternalChatAccount{Provider: "zoom", Name: "Zoom", AccountID: "cuenta-tecnica", InstanceID: "a"}
+	b := a
+	b.InstanceID = "b"
+	c := &conversacionExterna{}
+	c.cuentas.Items = []api.ExternalChatAccount{a}
+	if etiqueta := c.nombreCuentaExterna(a); etiqueta != "Zoom" {
+		t.Fatalf("cuenta única %q", etiqueta)
+	}
+	c.cuentas.Items = append(c.cuentas.Items, b)
+	if c.nombreCuentaExterna(a) != "Zoom · 1" || c.nombreCuentaExterna(b) != "Zoom · 2" {
+		t.Fatal("cuentas indistinguibles")
+	}
+	b.WorkspaceName = "Equipo"
+	c.cuentas.Items[1] = b
+	if c.nombreCuentaExterna(b) != "Zoom · Equipo" {
+		t.Fatal("falta el nombre del equipo")
+	}
+}
+
+func TestNoSeDesconectaUnaCuentaSinConsentimiento(t *testing.T) {
+	sala, _ := salaDePrueba(t, servicioConDos())
+	w := test.NewWindow(sala.P.Objeto())
+	t.Cleanup(w.Close)
+	const teams = "microsoft-teams"
+	c := &conversacionExterna{sa: sala, ctx: t.Context(), lienzo: w.Canvas(), proveedor: teams, proveedorMeet: teams, instancia: "draft", cuentaMeet: "draft", paso: 1}
+	c.cuentas.Providers = []api.ExternalChatProvider{{Provider: teams, Available: true}}
+	sinCuentas := len(c.pasoCuentas())
+	c.cuentas.Items = []api.ExternalChatAccount{{InstanceID: "draft", Provider: teams, PendingConsent: true}}
+	c.cuentas.Meetings = []api.ExternalMeeting{{InstanceID: "draft", Provider: teams, PendingConsent: true, Available: true}}
+	if len(c.pasoCuentas()) != sinCuentas {
+		t.Fatal("un intento rechazado ofrece seleccionar, añadir o desconectar una cuenta")
+	}
+	if cards, enabled, has := c.tarjetasMeet(); !enabled || has || len(cards) != 0 || c.meetElegida() != nil {
+		t.Fatal("se ofrece elegir una reunión con autorización pendiente")
+	}
+	c.cuentas.Items[0].PendingConsent = false
+	c.cuentas.Items[0].Connected = true
+	c.cuentas.Meetings[0].PendingConsent = false
+	if len(c.pasoCuentas()) <= sinCuentas || !c.ampliaChatMeet(c.meetElegida()) {
+		t.Fatal("se perdió una cuenta que puede ampliar el consentimiento")
+	}
+}
+
+func TestElegirCuentaNoAbreOtraAutorizacion(t *testing.T) {
+	sala, _ := salaDePrueba(t, servicioConDos())
+	w := test.NewWindow(sala.P.Objeto())
+	t.Cleanup(w.Close)
+	var altas atomic.Int32
+	sala.AutorizarConversaciones = func(_ context.Context, _, _ string) (string, error) {
+		altas.Add(1)
+		return "", api.ErrOAuthDenied
+	}
+	c := &conversacionExterna{
+		sa: sala, ctx: t.Context(), lienzo: w.Canvas(), cuerpo: container.NewStack(), pie: container.NewStack(), proveedor: "slack", paso: 1,
+		cuentas: api.ExternalChatAccounts{
+			Providers: []api.ExternalChatProvider{{Provider: "slack", Available: true}},
+			Items: []api.ExternalChatAccount{
+				{InstanceID: "a", Provider: "slack", Connected: true},
+				{InstanceID: "b", Provider: "slack", Connected: true},
+				{InstanceID: "otro", Provider: "zoom", Connected: true},
+				{InstanceID: "borrador", Provider: "slack", PendingConsent: true},
+			},
+		},
+	}
+	c.d = ui.NuevoDialogo("Conectar", c.cuerpo).Con(ui.DialogoLG, c.pie)
+	inactivo := func() bool {
+		acciones := c.accionesPaso()
+		return acciones[len(acciones)-1].(*ui.Boton).Inerte
+	}
+	if !inactivo() || c.requiereConsentimiento() {
+		t.Error("continuar sin escoger cuenta ofrece abrir otra autorización")
+	}
+	c.avanzar()
+	if altas.Load() != 0 {
+		t.Fatal("se inició OAuth sin elegir añadir cuenta")
+	}
+	c.instancia = "b"
+	if inactivo() || c.requiereConsentimiento() {
+		t.Fatal("no se puede usar la cuenta elegida")
+	}
+	c.instancia = ""
+	c.cuentas.Items = c.cuentas.Items[2:]
+	if inactivo() || !c.requiereConsentimiento() {
+		t.Fatal("otra app o un borrador impide el primer consentimiento")
+	}
+	c.cuentas.Items = append(c.cuentas.Items, api.ExternalChatAccount{Provider: "slack", InstanceID: "renovar"})
+	c.elegirConversaciones("slack", nil)
+	if c.instancia != "renovar" || inactivo() || !c.requiereConsentimiento() {
+		t.Fatal("debe reutilizarse la única cuenta que necesita permisos")
+	}
+}

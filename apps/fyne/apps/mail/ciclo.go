@@ -15,6 +15,9 @@ func (b *Buzon) EnSegundoPlano() {
 		b.pararSondeo = nil
 	}
 	b.pararRefrescoExterno()
+	for _, v := range b.externasBase {
+		v.actualizada = false
+	}
 	b.programarVigiliaExterna()
 }
 
@@ -26,7 +29,11 @@ func (b *Buzon) EnPrimerPlano() {
 	}
 	b.segundoPlano = false
 	b.llegada()
+	b.ComprobarLlegadasPrivadas()
 	// La carpeta externa a la vista vuelve a su refresco de 30 s: el proveedor no avisa.
 	b.programarExterna()
-	b.programarVigiliaExterna()
+	// iOS puede haber suspendido los temporizadores mientras la app estaba
+	// oculta. Reconciliar al volver sin esperar otro intervalo de sondeo.
+	b.pararVigiliaExternas()
+	b.vueltaVigiliaExterna()
 }

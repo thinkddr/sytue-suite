@@ -523,7 +523,7 @@ func (in *Inbound) deliverTo(ctx context.Context, rcpt string, body *inboundBody
 		return fmt.Errorf("delivery: admitir destinatario: %w", err)
 	}
 	if private != nil {
-		return in.persistPrivateInbound(tctx, *private, body.raw)
+		return in.persistPrivateInbound(tctx, *private, body.raw, junk)
 	}
 
 	// Notificar a Hub/cliente (nuevo correo) vía outbox de eventos sobre Postgres.

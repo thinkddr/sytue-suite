@@ -3,6 +3,9 @@ package integrationshttp
 
 import (
 	"context"
+	"errors"
+	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -12,57 +15,220 @@ import (
 	"git.sytue.eu/sytue/one/services/integrations/internal/connector"
 )
 
-// The first page lists the user's teams/channels. A separate fixed cursor then
-// lists personal/group chats, including their server-issued continuation token.
-func externalTeamsChannels(ctx context.Context, rt connector.Runtime, cursor string) (externalChannelPage, error) {
-	page := externalChannelPage{Items: []externalChannel{}}
+// Graph may deny one team while allowing chats and other teams. Keep separate
+// continuations. Only a team already present in joinedTeams can be queried.
+const teamsPerPage = 5
+
+type teamsPage struct {
+	channels, chats bool
+	after, token    string
+}
+
+func parseTeamsPage(cursor string) (teamsPage, error) {
 	if cursor == "" {
-		channels, err := listTeamsRooms(ctx, rt)
-		if err != nil {
+		return teamsPage{channels: true, chats: true}, nil
+	}
+	kind, rest, ok := strings.Cut(cursor, ":")
+	if !ok {
+		return teamsPage{}, httpx.ErrBadRequest
+	}
+	if kind == "chats" {
+		return teamsPage{chats: true, token: rest}, nil
+	}
+	p := teamsPage{channels: true, after: rest}
+	if kind == "both" {
+		p.chats = true
+		p.after, p.token, ok = strings.Cut(rest, ":")
+		if !ok {
+			return teamsPage{}, httpx.ErrBadRequest
+		}
+	} else if kind != "teams" {
+		return teamsPage{}, httpx.ErrBadRequest
+	}
+	if p.after != "" {
+		if id, err := uuid.Parse(p.after); err != nil || id.String() != p.after {
+			return teamsPage{}, httpx.ErrBadRequest
+		}
+	}
+	return p, nil
+}
+
+func (p teamsPage) cursor() string {
+	switch {
+	case p.channels && p.chats:
+		return "both:" + p.after + ":" + p.token
+	case p.chats:
+		return "chats:" + p.token
+	case p.channels:
+		return "teams:" + p.after
+	default:
+		return ""
+	}
+}
+
+func teamsPermissionDenied(err error) bool {
+	provider, ok := errors.AsType[*httpx.Error](err)
+	return ok && provider.Code == "rooms_provider_permission"
+}
+
+func externalTeamsChannels(ctx context.Context, rt connector.Runtime, self, cursor string) (externalChannelPage, error) {
+	page := externalChannelPage{Items: []externalChannel{}}
+	work, err := parseTeamsPage(cursor)
+	if err != nil {
+		return page, err
+	}
+	g := roomsGraph(rt)
+	var chatErr, channelErr error
+	if work.chats {
+		chats, next, e := g.PaginaChats(ctx, work.token)
+		if e != nil {
+			chatErr = roomsProviderError(e)
+			if teamsPermissionDenied(chatErr) {
+				work.chats = false
+			}
+			if cuentaschat.Estado(e) == http.StatusTooManyRequests {
+				return page, chatErr
+			}
+		} else if err := work.appendChats(&page, chats, next, self); err != nil {
 			return page, err
 		}
-		for _, ch := range channels {
-			page.Items = append(page.Items, externalChannel{ID: ch.ID, Name: ch.Name, Kind: "channel", Capabilities: externalCapabilities("microsoft-teams", ch.ID)})
+	}
+	if work.channels {
+		channelErr = work.readChannels(ctx, rt, &page)
+	}
+	if len(page.Items) == 0 {
+		if chatErr != nil {
+			return page, chatErr
 		}
-		page.NextCursor = "chats:"
-		return page, nil
+		if channelErr != nil && !work.chats {
+			return page, channelErr
+		}
 	}
-	token, ok := strings.CutPrefix(cursor, "chats:")
-	if !ok {
-		return page, httpx.ErrBadRequest
+	page.NextCursor = work.cursor()
+	if !externalValidCursor(page.NextCursor) {
+		return page, httpx.ErrUnavailable.WithCode("external_provider_response")
 	}
-	chats, next, err := roomsGraph(rt).PaginaChats(ctx, token)
+	return page, nil
+}
+
+func (p *teamsPage) appendChats(page *externalChannelPage, chats []cuentaschat.ChatGraph, next, self string) error {
+	token, err := externalGraphNext(next, "/v1.0/me/chats")
 	if err != nil {
-		return page, roomsProviderError(err)
+		return err
 	}
+	if token != "" && token == p.token {
+		return httpx.ErrUnavailable.WithCode("external_provider_response")
+	}
+	p.token, p.chats = token, token != ""
 	for _, chat := range chats {
 		if !externalTeamsChatID(chat.ID) {
 			continue
 		}
-		name := chat.Tema
-		if name == "" {
-			names := []string{}
-			for _, member := range chat.Miembros {
-				if member.Nombre != "" {
-					names = append(names, member.Nombre)
-				}
-			}
-			name = strings.Join(names, ", ")
-		}
-		if name == "" {
-			name = chat.ID
-		}
-		remote := "chat/" + chat.ID
-		page.Items = append(page.Items, externalChannel{ID: remote, Name: name, Kind: "direct", Capabilities: externalCapabilities("microsoft-teams", remote)})
+		page.Items = append(page.Items, externalChannel{ID: cuentaschat.RemotoChat(chat.ID), Name: teamsChatName(chat, self), Kind: "direct"})
 	}
-	next, err = externalGraphNext(next, "/v1.0/me/chats")
+	return nil
+}
+
+func teamsChatName(chat cuentaschat.ChatGraph, self string) string {
+	if name := strings.TrimSpace(chat.Tema); name != "" {
+		return name
+	}
+	var names []string
+	for _, m := range chat.Miembros {
+		if self != "" && strings.EqualFold(m.Usuario, self) && len(chat.Miembros) > 1 {
+			continue
+		}
+		name := strings.TrimSpace(m.Nombre)
+		if name == "" {
+			name = contactEmail(m.Correo)
+		}
+		if name != "" {
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		return chat.ID
+	}
+	return strings.Join(names, ", ")
+}
+
+func (p *teamsPage) readChannels(ctx context.Context, rt connector.Runtime, page *externalChannelPage) error {
+	teams, err := joinedTeams(ctx, rt)
 	if err != nil {
-		return page, err
+		if teamsPermissionDenied(err) {
+			p.channels = false
+		}
+		return err
 	}
-	if next != "" {
-		page.NextCursor = "chats:" + next
+	for n := range teams {
+		teams[n].ID = strings.ToLower(teams[n].ID)
 	}
-	return page, nil
+	slices.SortFunc(teams, func(a, b graphRoom) int { return strings.Compare(a.ID, b.ID) })
+	n := 0
+	var denied error
+	for _, team := range teams {
+		if team.ID <= p.after {
+			continue
+		}
+		id, err := uuid.Parse(team.ID)
+		if err != nil || id.String() != team.ID {
+			continue
+		}
+		if n == teamsPerPage {
+			return nil
+		}
+		n++
+		items, err := teamChannels(ctx, rt, team.ID)
+		if err != nil {
+			if !teamsPermissionDenied(err) {
+				return err
+			}
+			denied = err
+		}
+		p.after = team.ID
+		for _, item := range items {
+			remote := team.ID + "/" + item.ID
+			if validRoomsTeamsID(remote) {
+				page.Items = append(page.Items, externalChannel{ID: remote, Name: team.Name + " / " + item.Name, Kind: "channel"})
+			}
+		}
+	}
+	p.channels = false
+	return denied
+}
+
+// Never POST the same member twice or guess a self-chat ID. A summary with
+// incomplete membership must not redirect private notes to a different person.
+func teamsOwnChat(ctx context.Context, g *cuentaschat.Graph, self string) (string, error) {
+	token := ""
+	for range cuentaschat.MaxPaginas {
+		chats, next, err := g.PaginaChats(ctx, token)
+		if err != nil {
+			return "", roomsProviderError(err)
+		}
+		for _, chat := range chats {
+			if chat.Tipo != "oneOnOne" || !externalTeamsChatID(chat.ID) || len(chat.Miembros) != 1 || !strings.EqualFold(chat.Miembros[0].Usuario, self) {
+				continue
+			}
+			remote := cuentaschat.RemotoChat(chat.ID)
+			members, err := g.MiembrosDe(ctx, remote)
+			if err != nil {
+				return "", roomsProviderError(err)
+			}
+			if len(members) == 1 && strings.EqualFold(members[0].Usuario, self) {
+				return remote, nil
+			}
+		}
+		prev := token
+		token, err = externalGraphNext(next, "/v1.0/me/chats")
+		if err != nil {
+			return "", err
+		}
+		if token == "" || token == prev {
+			break
+		}
+	}
+	return "", httpx.ErrNotFound
 }
 
 // Las comprobaciones de los identificadores, la ruta de los mensajes y el mensaje de
@@ -83,13 +249,22 @@ func externalTeamsMessageID(id string) bool { return cuentaschat.IDMensajeTeamsV
 type teamsExternalMessage = cuentaschat.MensajeGraph
 
 func externalTeamsMessageDTO(msg teamsExternalMessage, remote, self string) externalMessage {
-	return externalMessage{ID: msg.ID, RemoteID: remote, AuthorID: msg.From.User.ID, AuthorName: msg.From.User.Name, Text: msg.Texto(), CreatedAt: msg.Created, Edited: msg.Edited != nil, ThreadID: msg.ReplyTo, Owned: self != "" && msg.From.User.ID == self}
+	out := externalMessage{ID: msg.ID, RemoteID: remote, AuthorID: msg.From.User.ID, AuthorName: msg.From.User.Name, Text: msg.Texto(), CreatedAt: msg.Created, Edited: msg.Edited != nil, ThreadID: msg.ReplyTo, Owned: self != "" && msg.From.User.ID == self}
+	for _, item := range msg.Attachments {
+		if item.Referencia() {
+			out.addFile(item.ID, item.Nombre)
+		}
+	}
+	return out
 }
 
 func externalTeamsMessages(ctx context.Context, conn connector.Instance, rt connector.Runtime, remote, cursor, thread string) (externalMessagePage, error) {
 	path, err := externalTeamsPath(remote, thread)
 	if err != nil {
 		return externalMessagePage{}, err
+	}
+	if !strings.HasPrefix(remote, "chat/") && !teamsServiceEnabled(conn.Config, teamsChannelService) {
+		return externalMessagePage{Items: []externalMessage{}}, nil
 	}
 	msgs, next, err := roomsGraph(rt).PaginaMensajes(ctx, remote, thread, cursor, externalGraphPage)
 	if err != nil {

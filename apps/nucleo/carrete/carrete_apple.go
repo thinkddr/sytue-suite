@@ -21,6 +21,7 @@ package carrete
 #import <Photos/Photos.h>
 #import <Network/Network.h>
 #include <stdatomic.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -177,23 +178,26 @@ static char *sytue_carrete_copiar(const char *id, const char *destino, int *canc
 		o.networkAccessAllowed = YES;
 		dispatch_semaphore_t listo = dispatch_semaphore_create(0);
 		__block NSString *motivo = nil;
-		NSURL *url = [NSURL fileURLWithPath:ruta];
-		PHAssetResourceDataRequestID req = [[PHAssetResourceManager defaultManager]
-		    writeDataForAssetResource:r
-		                       toFile:url
-		                      options:o
-		            completionHandler:^(NSError *e) {
-			            if (e) motivo = e.localizedDescription ?: @"error de PhotoKit";
-			            dispatch_semaphore_signal(listo);
-		            }];
-		for (;;) {
-			if (dispatch_semaphore_wait(listo, dispatch_time(DISPATCH_TIME_NOW, 200 * (int64_t)NSEC_PER_MSEC)) == 0) {
-				break;
-			}
+		// writeDataForAssetResource devuelve void. La variante por bloques permite
+		// cancelar la descarga sin cargar el vídeo entero en memoria.
+		const char *nombre = ruta.fileSystemRepresentation;
+		FILE *archivo = nombre ? fopen(nombre, "wx") : NULL;
+		if (!archivo) return strdup("no se pudo crear el fichero de destino");
+		PHAssetResourceManager *manager = [PHAssetResourceManager defaultManager];
+		PHAssetResourceDataRequestID req = [manager requestDataForAssetResource:r options:o
+			dataReceivedHandler:^(NSData *datos) {
+				if (!motivo && fwrite(datos.bytes, 1, datos.length, archivo) != datos.length)
+					motivo = @"no se pudo escribir el original";
+			} completionHandler:^(NSError *e) {
+				if (fclose(archivo) && !motivo) motivo = @"no se pudo cerrar el original";
+				if (e && !motivo) motivo = e.localizedDescription ?: @"error de PhotoKit";
+				dispatch_semaphore_signal(listo);
+			}];
+		while (dispatch_semaphore_wait(listo, dispatch_time(DISPATCH_TIME_NOW, 200 * (int64_t)NSEC_PER_MSEC))) {
 			if (cancelado && __atomic_load_n(cancelado, __ATOMIC_ACQUIRE)) {
-				[[PHAssetResourceManager defaultManager] cancelDataRequest:req];
-				// Esperar brevemente a que PhotoKit entregue el callback de cancelación.
-				dispatch_semaphore_wait(listo, dispatch_time(DISPATCH_TIME_NOW, 2 * (int64_t)NSEC_PER_SEC));
+				[manager cancelDataRequest:req];
+				// El descriptor pertenece al callback. Se puede retirar el
+				// temporal aunque PhotoKit aún esté terminando la escritura.
 				return strdup("cancelado");
 			}
 		}
@@ -347,8 +351,13 @@ func abrir(ctx context.Context, e Elemento) (string, func(), error) {
 	cancelado := (*C.int)(C.calloc(1, C.sizeof_int))
 	defer C.free(unsafe.Pointer(cancelado))
 	hecho := make(chan struct{})
-	defer close(hecho)
+	fin := make(chan struct{})
+	defer func() {
+		close(hecho)
+		<-fin
+	}()
 	go func() {
+		defer close(fin)
 		select {
 		case <-ctx.Done():
 			C.sytue_carrete_marcar_cancelado(cancelado)
@@ -361,6 +370,9 @@ func abrir(ctx context.Context, e Elemento) (string, func(), error) {
 			return "", limpiar, ctx.Err()
 		}
 		return "", limpiar, errors.New("carrete: " + C.GoString(motivo))
+	}
+	if err := ctx.Err(); err != nil {
+		return "", limpiar, err
 	}
 	return ruta, limpiar, nil
 }

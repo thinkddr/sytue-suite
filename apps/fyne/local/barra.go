@@ -5,10 +5,8 @@ package local
 
 import (
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/layout"
-	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
@@ -24,11 +22,10 @@ import (
 // servicio que los atienda (D-28).
 func (l *App) Montar(w fyne.Window, p iconos.Producto, contenido fyne.CanvasObject) fyne.CanvasObject {
 	marca := iconos.Marca(p, 24, tema.De(l.A.Settings().ThemeVariant())).Objeto()
-	nombre := canvas.NewText(rotuloDe(p), theme.Color(theme.ColorNameForeground))
-	nombre.TextStyle = fyne.TextStyle{Bold: true}
+	nombre := NombreDeBarra(rotuloDe(p))
 	var nube *ui.Boton
 	nube = BotonDeBarra(l.T("nube"), iconos.Nube, func() { l.MenuNube(w, nube) })
-	barra := container.NewHBox(container.NewCenter(marca), nombre)
+	barra := container.NewHBox(container.NewCenter(marca), container.NewCenter(nombre))
 	if otras := l.botonDeApps(); otras != nil {
 		barra.Add(otras)
 	}
@@ -38,7 +35,24 @@ func (l *App) Montar(w fyne.Window, p iconos.Producto, contenido fyne.CanvasObje
 	barra.Add(BotonDeBarra(l.T("ajustes"), iconos.Ajustes, func() { l.MostrarAjustes(w) }))
 	w.SetOnClosed(l.Cerrar)
 	l.PonerMenu(w)
-	return container.NewBorder(container.NewVBox(ui.NuevaBarraVentana(container.NewPadded(barra)), widget.NewSeparator()), nil, nil, nil, contenido)
+	return container.NewBorder(container.NewVBox(ui.NuevaBarraVentana(MargenDeBarra(barra)), widget.NewSeparator()), nil, nil, nil, contenido)
+}
+
+// NombreDeBarra vuelve a tomar el color de texto cuando el sistema
+// comunica el tema después de crear la ventana, como en Android.
+func NombreDeBarra(nombre string) *ui.Parrafo {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	ancho := ui.Medir(nombre, tema.TextoBase, ui.SemiNegrita).Width
+	return ui.NuevoParrafo(nombre, tema.TextoBase, ui.SemiNegrita, "text", v).A(ancho).Recortado(1)
+}
+
+// MargenDeBarra alinea la marca y la última acción con el interior de
+// los paneles. En el teléfono se reserva todo el ancho para los controles.
+func MargenDeBarra(barra fyne.CanvasObject) *fyne.Container {
+	if Tactil() {
+		return container.NewPadded(barra)
+	}
+	return (&ui.EnCaja{Margen: ui.MargenXY(tema.Espacio(5), tema.Espacio(2))}).Contenedor(barra)
 }
 
 // rotuloDe es el nombre de la app en su barra: el de la edición lleva «Office»; una app de
@@ -96,6 +110,11 @@ func GuardarAlCerrar(w fyne.Window, antes func(seguir func()) bool) {
 func BotonDeBarra(rotulo string, glifo iconos.Icono, alPulsar func()) *ui.Boton {
 	b := ui.NuevoBoton(rotulo, alPulsar).Con(ui.Fantasma, ui.TallaSM).ConIcono(glifo, 0)
 	b.Atenuado = true
+	if Tactil() {
+		// El lector de pantalla conserva el nombre aunque en la barra
+		// estrecha solo quepa el icono con su área táctil completa.
+		b.SoloIcono, b.Rotulo, b.Texto = true, rotulo, ""
+	}
 	return b
 }
 

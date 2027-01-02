@@ -19,20 +19,24 @@ import (
 	"git.sytue.eu/sytue/one/services/integrations/internal/consent"
 	"git.sytue.eu/sytue/one/services/integrations/internal/domain"
 	"git.sytue.eu/sytue/one/services/integrations/internal/manifest"
+	"git.sytue.eu/sytue/one/services/integrations/internal/store"
 )
 
 const (
 	tmplSlackChat           = "slack-chat"
+	tmplZoomRooms           = "zoom-rooms"
 	tmplTeamsChat           = "microsoft-teams-chat"
 	tmplGoogleConversations = "google-chat-conversations"
 )
 
 func externalChatTemplate(key string) bool {
-	return key == tmplSlackChat || key == tmplTeamsChat || key == tmplGoogleConversations
+	return key == tmplSlackChat || key == tmplTeamsChat || key == tmplGoogleConversations || key == tmplZoomRooms
 }
 
 func externalChatProvider(key string) string {
 	switch key {
+	case tmplZoomRooms:
+		return "zoom"
 	case tmplSlackChat:
 		return "slack"
 	case tmplTeamsChat:
@@ -46,6 +50,8 @@ func externalChatProvider(key string) string {
 
 func externalChatKey(provider string) string {
 	switch provider {
+	case "zoom":
+		return tmplZoomRooms
 	case "slack":
 		return tmplSlackChat
 	case "microsoft-teams":
@@ -78,30 +84,36 @@ func (h *Handlers) authorizeOAuthFinish(ctx context.Context, id string) error {
 }
 
 func (h *Handlers) externalChatConnection(r *http.Request) (connector.Instance, connector.Runtime, error) {
-	id := chi.URLParam(r, "instance")
+	actor, _ := authn.FromContext(r.Context())
+	return h.personalChatConnection(r.Context(), chi.URLParam(r, "instance"), actor.Subject)
+}
+
+func (h *Handlers) personalChatConnection(ctx context.Context, id, subject string) (connector.Instance, connector.Runtime, error) {
 	if _, err := uuid.Parse(id); err != nil {
 		return connector.Instance{}, connector.Runtime{}, httpx.ErrBadRequest
 	}
-	actor, _ := authn.FromContext(r.Context())
-	if err := h.store.RequireExternalChatActor(r.Context(), id, actor.Subject); err != nil {
+	if err := h.store.RequireExternalChatActor(ctx, id, subject); err != nil {
 		return connector.Instance{}, connector.Runtime{}, toAPIError(err)
 	}
-	conn, _, err := h.oauthConnection(r.Context(), id, externalChatTemplate)
+	conn, _, err := h.oauthConnection(ctx, id, externalChatTemplate)
 	if err != nil {
 		return connector.Instance{}, connector.Runtime{}, err
 	}
-	if conn.TemplateKey == tmplTeamsChat && !teamsServiceEnabled(conn.Config, teamsChatService) {
+	if (conn.TemplateKey == tmplTeamsChat && !teamsServiceEnabled(conn.Config, teamsChatService)) || (conn.TemplateKey == tmplZoomRooms && !zoomChatGranted(conn.Config)) {
 		return connector.Instance{}, connector.Runtime{}, httpx.ErrConflict.WithCode("external_chat_not_granted")
 	}
-	if err := h.integracionEncendida(r.Context(), externalChatProvider(conn.TemplateKey)); err != nil {
+	if err := h.integracionEncendida(ctx, externalChatProvider(conn.TemplateKey)); err != nil {
 		return connector.Instance{}, connector.Runtime{}, err
 	}
-	return conn, h.egressRuntime(conn, log.From(r.Context())), nil
+	return conn, h.egressRuntime(conn, log.From(ctx)), nil
 }
 
 func externalCapabilities(provider, remote string) map[string]bool {
-	// Google Chat solo concede chat.messages.create: leer, editar y borrar piden
-	// chat.messages, un permiso restringido que exige auditoría de seguridad externa.
+	// Los consentimientos antiguos de Google solo permiten enviar. La capacidad
+	// de lectura se calcula para la cuenta concreta en conversationCapabilities.
+	if provider == "zoom" {
+		return map[string]bool{"read": true, "send": true, "edit": false, "delete": false, "attachments": false, "threads": false, "e2ee": false}
+	}
 	readable := provider != "google-chat"
 	editable := readable && (provider != "microsoft-teams" || strings.HasPrefix(remote, "chat/"))
 	return map[string]bool{"read": readable, "send": true, "threads": provider != "microsoft-teams" || !strings.HasPrefix(remote, "chat/"), "edit": editable, "delete": editable, "attachments": false, "e2ee": false}
@@ -121,7 +133,7 @@ func (h *Handlers) ExternalChatAccounts(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	providers := []map[string]any{}
-	for _, key := range []string{tmplSlackChat, tmplTeamsChat, tmplGoogleConversations} {
+	for _, key := range []string{tmplSlackChat, tmplTeamsChat, tmplGoogleConversations, tmplZoomRooms} {
 		template, err := h.store.GetTemplate(r.Context(), key)
 		available := false
 		if err == nil && template.Enabled {
@@ -137,6 +149,13 @@ func (h *Handlers) ExternalChatAccounts(w http.ResponseWriter, r *http.Request) 
 	httpx.JSON(w, r, http.StatusOK, map[string]any{"items": items, "providers": providers, "meetings": meetings})
 }
 
+// OAuth starts by creating an instance. A cancelled flow must remain
+// identifiable on return, but it is not an account that can be disconnected.
+// A Teams chat or Zoom meeting grant is a real account even before adding scopes.
+func pendingExternalConsent(inst domain.AppInstance) bool {
+	return inst.Status == domain.StatusDraft && !inst.HasSecrets
+}
+
 func externalChatAccountSummaries(instances []domain.AppInstance) []map[string]any {
 	items := []map[string]any{}
 	for _, inst := range instances {
@@ -146,26 +165,46 @@ func externalChatAccountSummaries(instances []domain.AppInstance) []map[string]a
 			if inst.TemplateKey == tmplTeamsChat && !teamsServiceEnabled(cfg, teamsChatService) {
 				continue
 			}
-			items = append(items, map[string]any{"instance_id": inst.ID, "provider": externalChatProvider(inst.TemplateKey), "name": inst.Name, "connected": inst.Status == domain.StatusActive && inst.HasSecrets, "mode": "external-chat", "workspace_name": cfg[roomsTeamName], "account_id": cfg["_external_user_id"]})
+			items = append(items, map[string]any{
+				"instance_id": inst.ID, "provider": externalChatProvider(inst.TemplateKey), "name": inst.Name,
+				"connected":       inst.Status == domain.StatusActive && inst.HasSecrets && (inst.TemplateKey != tmplZoomRooms || zoomChatGranted(cfg)),
+				"pending_consent": pendingExternalConsent(inst),
+				"mode":            "external-chat", "workspace_name": cfg[roomsTeamName], "account_id": cfg["_external_user_id"],
+			})
 		}
 	}
 	return items
 }
 
-func (h *Handlers) externalMeetingAccounts(ctx context.Context, instances []domain.AppInstance, off map[string]bool) []map[string]any {
-	_, _, flowErr := h.externalChatFlow(ctx, tmplGoogleMeet)
-	meetAvailable := flowErr == nil && h.oauthCipher.Enabled() && !off["google-meet"]
-	meetings := []map[string]any{}
-	for _, inst := range instances {
-		if inst.TemplateKey == tmplGoogleMeet {
-			meetings = append(meetings, map[string]any{
-				"provider": "google-meet", "disabled_by_org": off["google-meet"], "available": meetAvailable,
-				"instance_id": inst.ID, "name": inst.Name, "connected": inst.Status == domain.StatusActive && inst.HasSecrets,
-			})
-		}
+func keyMeetingProvider(key string) string {
+	switch key {
+	case tmplGoogleMeet:
+		return "google-meet"
+	case tmplZoomRooms:
+		return "zoom"
 	}
-	if len(meetings) == 0 {
-		meetings = append(meetings, map[string]any{"provider": "google-meet", "disabled_by_org": off["google-meet"], "available": meetAvailable})
+	return ""
+}
+
+func (h *Handlers) externalMeetingAccounts(ctx context.Context, instances []domain.AppInstance, off map[string]bool) []map[string]any {
+	meetings := []map[string]any{}
+	for _, key := range []string{tmplGoogleMeet, tmplZoomRooms} {
+		provider := keyMeetingProvider(key)
+		_, _, flowErr := h.externalChatFlow(ctx, key)
+		available := flowErr == nil && h.oauthCipher.Enabled() && !off[provider]
+		before := len(meetings)
+		for _, inst := range instances {
+			if inst.TemplateKey == key {
+				meetings = append(meetings, map[string]any{
+					"provider": provider, "disabled_by_org": off[provider], "available": available,
+					"instance_id": inst.ID, "name": inst.Name, "connected": inst.Status == domain.StatusActive && inst.HasSecrets,
+					"pending_consent": pendingExternalConsent(inst),
+				})
+			}
+		}
+		if len(meetings) == before {
+			meetings = append(meetings, map[string]any{"provider": provider, "disabled_by_org": off[provider], "available": available})
+		}
 	}
 	_, _, teamsFlowErr := h.externalChatFlow(ctx, tmplTeamsChat)
 	teamsAvailable := teamsFlowErr == nil && h.oauthCipher.Enabled() && !off["microsoft-teams"]
@@ -184,7 +223,8 @@ func teamsMeetingAccounts(instances []domain.AppInstance, available, disabled bo
 		meetings = append(meetings, map[string]any{
 			"provider": "microsoft-teams", "disabled_by_org": disabled, "available": available,
 			"instance_id": inst.ID, "name": inst.Name, "account_id": cfg["_external_user_id"], "e2ee_required": true,
-			"connected": inst.Status == domain.StatusActive && inst.HasSecrets && teamsServiceEnabled(cfg, teamsMeetService),
+			"connected":       inst.Status == domain.StatusActive && inst.HasSecrets && teamsServiceEnabled(cfg, teamsMeetService),
+			"pending_consent": pendingExternalConsent(inst),
 		})
 	}
 	if len(meetings) == 0 {
@@ -197,7 +237,7 @@ func teamsMeetingAccounts(instances []domain.AppInstance, available, disabled bo
 }
 
 // ExternalChatMeeting — POST /api/v1/external-conversations/meeting — crea una reunión
-// de Google Meet con la cuenta PERSONAL de quien la pide, sin pasar por Admin. Devuelve
+// con la cuenta PERSONAL de quien la pide, sin pasar por Admin. Devuelve
 // el enlace; Rooms no lo mete en ninguna conversación por su cuenta.
 func (h *Handlers) ExternalChatMeeting(w http.ResponseWriter, r *http.Request) {
 	var req externalMeetingRequest
@@ -213,7 +253,12 @@ func (h *Handlers) ExternalChatMeeting(w http.ResponseWriter, r *http.Request) {
 		h.externalTeamsMeeting(w, r, req)
 		return
 	}
-	if req.Provider != "" && req.Provider != "google-meet" || r.Method != http.MethodPost || req.ID != "" || req.E2EE != nil && *req.E2EE {
+	key, err := personalMeetingTemplate(req)
+	if err != nil {
+		httpx.Fail(w, r, err)
+		return
+	}
+	if r.Method != http.MethodPost || req.ID != "" || req.E2EE != nil && *req.E2EE {
 		httpx.Fail(w, r, httpx.ErrBadRequest)
 		return
 	}
@@ -223,7 +268,7 @@ func (h *Handlers) ExternalChatMeeting(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := h.integracionEncendida(r.Context(), "google-meet"); err != nil {
+	if err := h.plantillaEncendida(r.Context(), key); err != nil {
 		httpx.Fail(w, r, err)
 		return
 	}
@@ -233,22 +278,41 @@ func (h *Handlers) ExternalChatMeeting(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, toAPIError(err))
 		return
 	}
-	id, err := personalMeetAccount(instances, req.Instance)
+	id, err := personalMeetAccount(instances, key, req.Instance)
 	if err != nil {
 		httpx.Fail(w, r, err)
 		return
 	}
-	conn, _, err := h.oauthConnection(r.Context(), id, func(k string) bool { return k == tmplGoogleMeet })
+	conn, _, err := h.oauthConnection(r.Context(), id, func(k string) bool { return k == key })
 	if err != nil {
 		httpx.Fail(w, r, err)
 		return
 	}
-	u, err := createRoomsMeeting(r.Context(), h.egressRuntime(conn, log.From(r.Context())))
+	rt := h.egressRuntime(conn, log.From(r.Context()))
+	var u string
+	if key == tmplZoomRooms {
+		u, err = createZoomMeeting(r.Context(), rt)
+	} else {
+		u, err = createRoomsMeeting(r.Context(), rt)
+	}
 	if err != nil {
 		httpx.Fail(w, r, err)
 		return
 	}
+	w.Header().Set("Cache-Control", "no-store")
 	httpx.JSON(w, r, http.StatusCreated, map[string]string{"url": u})
+}
+
+func personalMeetingTemplate(req externalMeetingRequest) (string, error) {
+	switch req.Provider {
+	case "", "google-meet":
+		return tmplGoogleMeet, nil
+	case "zoom":
+		if req.Instance != "" {
+			return tmplZoomRooms, nil
+		}
+	}
+	return "", httpx.ErrBadRequest
 }
 
 func (h *Handlers) externalTeamsMeeting(w http.ResponseWriter, r *http.Request, req externalMeetingRequest) {
@@ -292,20 +356,20 @@ func (h *Handlers) externalTeamsMeeting(w http.ResponseWriter, r *http.Request, 
 }
 
 // instances has already been filtered by tenant and the authenticated owner.
-func personalMeetAccount(instances []domain.AppInstance, requested string) (string, error) {
+func personalMeetAccount(instances []domain.AppInstance, key, requested string) (string, error) {
 	id := ""
 	for _, inst := range instances {
-		if inst.TemplateKey != tmplGoogleMeet || (requested != "" && inst.ID != requested) {
+		if inst.TemplateKey != key || (requested != "" && inst.ID != requested) {
 			continue
 		}
 		if inst.Status != domain.StatusActive || !inst.HasSecrets {
 			if requested != "" {
-				return "", httpx.ErrConflict.WithCode("meeting_not_connected").WithMessage("Connect your Google account first.")
+				return "", httpx.ErrConflict.WithCode("meeting_not_connected").WithMessage("Connect your meeting account first.")
 			}
 			continue
 		}
 		if id != "" {
-			return "", httpx.ErrConflict.WithCode("meeting_account_required").WithMessage("Choose the Google account for this meeting.")
+			return "", httpx.ErrConflict.WithCode("meeting_account_required").WithMessage("Choose the account for this meeting.")
 		}
 		id = inst.ID
 	}
@@ -315,7 +379,17 @@ func personalMeetAccount(instances []domain.AppInstance, requested string) (stri
 	if requested != "" {
 		return "", httpx.ErrForbidden
 	}
-	return "", httpx.ErrConflict.WithCode("meeting_not_connected").WithMessage("Connect your Google account first.")
+	return "", httpx.ErrConflict.WithCode("meeting_not_connected").WithMessage("Connect your meeting account first.")
+}
+
+func externalChatSection(key, purpose, returnTo string) string {
+	if returnTo != "" && returnTo != "rooms" {
+		return returnTo
+	}
+	if key == tmplTeamsChat && purpose == teamsMeetService || key == tmplZoomRooms && purpose == "" {
+		return teamsMeetingSection
+	}
+	return "external-chat"
 }
 
 func (h *Handlers) ExternalChatConnect(w http.ResponseWriter, r *http.Request) {
@@ -331,7 +405,6 @@ func (h *Handlers) ExternalChatConnect(w http.ResponseWriter, r *http.Request) {
 	}
 	key := externalChatKey(req.Provider)
 	if req.Provider == "google-meet" {
-		// Las reuniones de Meet también las conecta cada persona: ver ExternalChatMeeting.
 		key = tmplGoogleMeet
 	}
 	if !validExternalChatRequest(key, req.Purpose, req.ReturnTo) {
@@ -367,16 +440,14 @@ func (h *Handlers) ExternalChatConnect(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	section := req.ReturnTo
-	if section == "" {
-		section = "rooms"
-	}
-	if section == "rooms" {
-		section = "external-chat"
-		if key == tmplTeamsChat && req.Purpose == teamsMeetService {
-			section = teamsMeetingSection
+	if key == tmplZoomRooms {
+		var cfg map[string]string
+		_ = json.Unmarshal(inst.Config, &cfg)
+		if req.Purpose == teamsChatService || (inst.Status == domain.StatusActive && inst.HasSecrets && zoomChatGranted(cfg)) {
+			flow.Scopes = append(flow.Scopes, zoomChatScopes...)
 		}
 	}
+	section := externalChatSection(key, req.Purpose, req.ReturnTo)
 	tenant := tenancy.MustFrom(r.Context())
 	start, err := consent.Begin(cipher, flow, tenant.Slug, actor.Subject, inst.ID, h.oauthRedirectURI(), section, time.Now())
 	if err != nil {
@@ -443,7 +514,16 @@ func (h *Handlers) ExternalChatChannels(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	httpx.JSON(w, r, http.StatusOK, result)
+	actor, _ := authn.FromContext(r.Context())
+	selection, err := h.store.ChannelSelection(r.Context(), chi.URLParam(r, "instance"), actor.Subject, conn.Config["_external_user_id"])
+	if err != nil {
+		httpx.Fail(w, r, toAPIError(err))
+		return
+	}
+	httpx.JSON(w, r, http.StatusOK, struct {
+		externalChannelPage
+		Selection store.ExternalChannelSelection `json:"selection"`
+	}{result, selection})
 }
 
 func (h *Handlers) ExternalChatMessages(w http.ResponseWriter, r *http.Request) {
@@ -515,7 +595,7 @@ func (h *Handlers) ExternalChatDisconnect(w http.ResponseWriter, r *http.Request
 		httpx.Fail(w, r, err)
 		return
 	}
-	if !externalChatTemplate(inst.TemplateKey) {
+	if !externalChatTemplate(inst.TemplateKey) && keyMeetingProvider(inst.TemplateKey) == "" {
 		httpx.Fail(w, r, httpx.ErrNotFound)
 		return
 	}

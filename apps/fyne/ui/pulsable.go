@@ -331,3 +331,12 @@ func (p *pulsable) Enfocado() bool { return p.enfocado }
 // fuera de este paquete: la fila de Calendar enseña su kebab mientras el foco o el
 // puntero están en él, y sin el aviso lo escondía nada más llegarle el foco.
 func (p *pulsable) AlCambiarEstado(f func()) { p.alCambio = f }
+
+// nombreConDetalle distingue resultados homónimos sin recortar el
+// contexto que solo cabe parcialmente en la fila visual.
+func nombreConDetalle(nombre, detalle string) string {
+	if detalle == "" || nombre == detalle {
+		return nombre
+	}
+	return nombre + ", " + detalle
+}

@@ -92,12 +92,17 @@ func TestElAltaDeMisBasesVaSeparadaDeLaLista(t *testing.T) {
 		t.Errorf("«Crear base» lleva el icono %v; quiero el «+»", p.crear.Icono)
 	}
 	var filete *ui.Liso
+	var permisos *ui.Selector
 	var primera *tarjetaBase
 	recorrer(w.Canvas().Content(), func(o fyne.CanvasObject) {
 		switch x := o.(type) {
 		case *ui.Liso:
 			if x.Token == "border-subtle" && filete == nil {
 				filete = x
+			}
+		case *ui.Selector:
+			if x.Rotulo == p.t("share.role") {
+				permisos = x
 			}
 		case *tarjetaBase:
 			if primera == nil {
@@ -120,8 +125,14 @@ func TestElAltaDeMisBasesVaSeparadaDeLaLista(t *testing.T) {
 	if d := buscar.Y - (abs(filete).Y + tema.Borde); d != tema.Espacio(6) {
 		t.Errorf("el buscador va a %g del filete; quiero %g", d, tema.Espacio(6))
 	}
-	// `gap-3` entre el buscador y la lista.
-	if d := abs(primera).Y - (buscar.Y + p.buscar.Size().Height); d != tema.Espacio(3) {
-		t.Errorf("la lista va a %g del buscador; quiero %g", d, tema.Espacio(3))
+	// Cada fila del bloque conserva el mismo espacio al introducir los filtros.
+	if permisos == nil {
+		t.Fatal("falta la fila de filtros de permisos y favoritas")
+	}
+	if d := abs(permisos).Y - (buscar.Y + p.buscar.Size().Height); d != tema.Espacio(3) {
+		t.Errorf("los filtros van a %g del buscador, quiero %g", d, tema.Espacio(3))
+	}
+	if d := abs(primera).Y - (abs(permisos).Y + permisos.Size().Height); d != tema.Espacio(3) {
+		t.Errorf("la lista va a %g de los filtros, quiero %g", d, tema.Espacio(3))
 	}
 }

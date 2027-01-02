@@ -266,3 +266,36 @@ func TestLaVentanaEsperaAQueSeGuarde(t *testing.T) {
 		t.Errorf("cerradas %d", v.cerradas)
 	}
 }
+
+func TestBarraLocalMovilConservaElNombreYElAreaTactil(t *testing.T) {
+	defer ui.TactilDePrueba(true)()
+	a := test.NewTempApp(t)
+	a.Settings().SetTheme(tema.Sytue{})
+	for _, rotulo := range []string{"Nube", "Ajustes", "Traer desde Sytue", "Exportar todo"} {
+		b := BotonDeBarra(rotulo, iconos.Ajustes, func() {})
+		tam := b.MinSize()
+		if b.AccessibilityLabel() != rotulo || !b.SoloIcono || tam.Width != tam.Height || tam.Width < ui.SueloTactilBarra {
+			t.Errorf("%s: nombre accesible %q y tamaño %v", rotulo, b.AccessibilityLabel(), tam)
+		}
+	}
+}
+
+func TestNombreDeBarraSigueElTemaAlArrancar(t *testing.T) {
+	a := test.NewTempApp(t)
+	a.Settings().SetTheme(tema.Sytue{})
+	t.Cleanup(func() { tema.Elegir("") })
+	tema.Elegir("oscuro")
+	nombre := NombreDeBarra("Sytue Calendar")
+	tam := nombre.MinSize()
+	for _, modo := range []string{"claro", "oscuro"} {
+		tema.Elegir(modo)
+		nombre.Refresh()
+		v := tema.De(a.Settings().ThemeVariant())
+		if nombre.Tinta != tema.Color("text", v) || nombre.MinSize() != tam {
+			t.Fatalf("nombre en %s: tinta %v, tamaño %v", modo, nombre.Tinta, nombre.MinSize())
+		}
+		if lineas := ui.LineasDe(nombre, tam.Width); len(lineas) != 1 || lineas[0] != nombre.Texto {
+			t.Fatalf("nombre truncado en %s: %v", modo, lineas)
+		}
+	}
+}

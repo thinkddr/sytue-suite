@@ -3,13 +3,16 @@
 package sesion
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"testing"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
@@ -50,5 +53,49 @@ func TestMatrixStorageReturnBelongsToTheNativeAppAndPendingFlow(t *testing.T) {
 		if !s.recibirMatrix(own) {
 			t.Fatal("unsolicited callback was retained for navigation")
 		}
+	}
+}
+
+func TestRoomsNoAbreElNavegadorCanceladoYRecibeLaVueltaDelReintento(t *testing.T) {
+	a := test.NewApp()
+	defer a.Quit()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"state": "actual", "authorize_url": "https://rooms.sytue.eu/rooms/matrix/native/start?state=actual",
+		})
+	}))
+	defer server.Close()
+	start, err := api.NewRooms(server.URL, nil, server.Client()).MatrixNativeStart(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Suite{compartida: &compartida{apex: "sytue.eu"}}
+	abiertas := make(chan string, 2)
+	anterior := enlace(t, "sytue-rooms://matrix/callback?state=anterior&ticket=viejo")
+	actual := enlace(t, "sytue-rooms://matrix/callback?state=actual&ticket=nuevo")
+	s.app = appDispositivoFalso{App: a, movil: true, esquema: "sytue-rooms", abrir: func(u *url.URL) error {
+		abiertas <- u.String()
+		// El SO puede entregar un enlace antiguo al reanudar la aplicación.
+		s.recibirURL(anterior)
+		s.recibirURL(actual)
+		return nil
+	}}
+	cancelado, cancelar := context.WithCancel(t.Context())
+	cancelar()
+	if _, err := s.MatrixBrowserReturn(cancelado, start); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelación: %v", err)
+	}
+	fyne.DoAndWait(func() {})
+	if len(abiertas) != 0 {
+		t.Fatal("abrió el navegador de una autorización ya cancelada")
+	}
+	ctx, parar := context.WithTimeout(t.Context(), plazoCuelgue)
+	defer parar()
+	vuelta, err := s.MatrixBrowserReturn(ctx, start)
+	if err != nil || !start.Accepts(vuelta) || vuelta.Ticket != "nuevo" {
+		t.Fatalf("no llegó la vuelta del reintento: %v", err)
+	}
+	if len(abiertas) != 1 || <-abiertas != start.AuthorizeURL {
+		t.Fatal("el reintento debe abrir su propia autorización una sola vez")
 	}
 }

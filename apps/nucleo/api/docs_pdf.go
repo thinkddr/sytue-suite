@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"mime/multipart"
 	"net/http"
 	"net/url"
 	"slices"
@@ -556,42 +555,21 @@ func formularioPDFCon(ruta string, campos map[string]string, partes []PDFParte, 
 	if total > PDFMaxBytes {
 		return Request{}, ErrPDFGrande
 	}
-	var cuerpo bytes.Buffer
-	cuerpo.Grow(total + 1024)
-	w := multipart.NewWriter(&cuerpo)
-	for _, d := range todas {
-		parte, err := w.CreateFormFile(d.Campo, d.Nombre)
-		if err != nil {
-			return Request{}, err
-		}
-		if _, err := parte.Write(d.Datos); err != nil {
-			return Request{}, err
-		}
-	}
+	valores := url.Values{}
 	// Si llegan varias, el motor las toma por el orden de los ficheros.
 	suyas := slices.ContainsFunc(docs, func(d PDFFichero) bool { return d.Clave != "" })
 	if suyas {
 		for _, d := range docs {
-			if err := w.WriteField("clave", cmp.Or(d.Clave, campos["clave"])); err != nil {
-				return Request{}, err
-			}
+			valores.Add("clave", cmp.Or(d.Clave, campos["clave"]))
 		}
 	}
 	for k, v := range campos {
 		if v == "" || suyas && k == "clave" {
 			continue
 		}
-		if err := w.WriteField(k, v); err != nil {
-			return Request{}, err
-		}
+		valores.Add(k, v)
 	}
-	if err := w.Close(); err != nil {
-		return Request{}, fmt.Errorf("api: cerrar el formulario: %w", err)
-	}
-	return Request{
-		Method: http.MethodPost, Path: ruta, Body: cuerpo.Bytes(),
-		Header: http.Header{"Content-Type": {w.FormDataContentType()}},
-	}, nil
+	return formularioArchivos(ruta, valores, todas)
 }
 
 // PDFEnBlanco es un PDF 1.4 de una página A4 vacía, escrito a mano: es `pdfEnBlanco` de

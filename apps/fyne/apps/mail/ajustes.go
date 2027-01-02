@@ -231,8 +231,15 @@ var listasDeDirecciones = map[string]listaDeDirecciones{
 	"important-senders": {"vip.empty", "vip.removeNamed"},
 }
 
-// lista es el cuerpo de una de esas filas: la frase de que no hay ninguna o la caja con una
-// línea por dirección. Va debajo del texto, a todo el ancho.
+// textoAjuste deja leer también cadenas sin espacios, como una dirección cuyo
+// dominio distingue dos cuentas con el mismo nombre.
+func textoAjuste(texto string, peso ui.Peso, v tema.Variante) *ui.Parrafo {
+	p := ui.NuevoParrafo(texto, tema.TextoSM, peso, "text", v)
+	p.PartirPalabras = true
+	return p
+}
+
+// lista muestra una fila por dirección, debajo del texto y a todo el ancho.
 func (p *PaginaAjustes) lista(clave string, l listaDeDirecciones, v tema.Variante) fyne.CanvasObject {
 	t := p.T
 	if len(p.Direcciones[clave]) == 0 {
@@ -249,7 +256,7 @@ func (p *PaginaAjustes) lista(clave string, l listaDeDirecciones, v tema.Variant
 		p.botones[clave+" "+d] = quitar
 		filas = append(filas, container.New(
 			ui.Margen{Izq: tema.Espacio(3), Der: tema.Espacio(1), Arr: tema.Espacio(1), Abj: tema.Espacio(1)},
-			container.New(filaConCola{}, ui.NuevoParrafo(d, tema.TextoSM, ui.Normal, "text", v).Recortado(1), quitar)))
+			container.New(ui.FilaAuto{Hueco: tema.Espacio(1), Partir: true, Elastico: 1, Derecha: 1}, textoAjuste(d, ui.Normal, v), quitar)))
 	}
 	return enCajaConFiletes(filas)
 }
@@ -271,7 +278,7 @@ func (p *PaginaAjustes) selector(clave string) *ui.Selector {
 				p.AlCambiarDeshacer(p.Deshacer)
 			}
 		})
-		s.Elegida, s.Ancho = slices.Index(OpcionesDeshacer, p.Deshacer), anchoSelectorDeshacer
+		s.Elegida, s.Ancho = slices.Index(OpcionesDeshacer, p.Deshacer), max(anchoSelectorDeshacer, s.MinSize().Width)
 		s.Rotulo = t.T("settings.undoSendTitle", nil)
 	case "auto-advance":
 		rotulos := map[string]string{
@@ -302,7 +309,7 @@ func (p *PaginaAjustes) selector(clave string) *ui.Selector {
 				p.AlCambiarDensidad(p.Densidad)
 			}
 		})
-		s.Elegida, s.Ancho = max(slices.Index(densidades, p.Densidad), 0), anchoSelectorAvance
+		s.Elegida, s.Ancho = max(slices.Index(densidades, p.Densidad), 0), max(anchoSelectorAvance, s.MinSize().Width)
 		s.Rotulo = t.T("settings.densityTitle", nil)
 	default:
 		if e, hay := elecciones[clave]; hay {
@@ -348,7 +355,7 @@ func (p *PaginaAjustes) Objeto(v tema.Variante) fyne.CanvasObject {
 				f.linea = canvas.NewRectangle(tema.Color("border", v))
 				objetos = append(objetos, f.linea)
 			}
-			f.titulo = ui.NuevoRotulo(t.T(e.titulo, nil), tema.TextoSM, ui.SemiNegrita, "text")
+			f.titulo = textoAjuste(t.T(e.titulo, nil), ui.SemiNegrita, v)
 			objetos = append(objetos, f.titulo)
 			if e.descripcion != "" {
 				f.desc = ui.NuevoParrafo(t.T(e.descripcion, nil), snug, ui.Normal, "text-muted", v)
@@ -431,7 +438,7 @@ func (p *PaginaAjustes) Selector(clave string) *ui.Selector { return p.selectore
 type filaAjuste struct {
 	clave    string
 	linea    *canvas.Rectangle
-	titulo   *ui.Rotulo
+	titulo   *ui.Parrafo
 	insignia *ui.Insignia
 	desc     *ui.Parrafo // nil si el título ya lo dice todo
 	detalle  *ui.Parrafo
@@ -493,10 +500,7 @@ func (f *filaAjuste) medir(ancho float32) float32 {
 	if !f.apilada {
 		f.anchoText = ancho - b.Width - tema.Espacio(4)
 	}
-	texto := f.altoCabeza() + tema.Espacio(0.5) + f.altoDesc()
-	if f.detalle != nil {
-		texto += tema.Espacio(0.5) + ui.AltoParrafo(f.detalle, f.anchoText)
-	}
+	texto := f.altoTexto()
 	if f.apilada {
 		return 2*tema.Espacio(3) + texto + tema.Espacio(2) + b.Height
 	}
@@ -528,12 +532,16 @@ func (f *filaAjuste) altoInsignia() float32 {
 // insigniaAbajo dice si la insignia baja de línea porque no cabe tras el título
 // (`flex-wrap gap-2`): en el teléfono, «En este dispositivo» se salía de la tarjeta.
 func (f *filaAjuste) insigniaAbajo() bool {
-	return f.insignia != nil && f.titulo.MinSize().Width+tema.Espacio(2)+f.insignia.MinSize().Width > f.anchoText
+	return f.insignia != nil && f.anchoTitulo()+tema.Espacio(2)+f.insignia.MinSize().Width > f.anchoText
 }
 
-// altoCabeza es el del título con su insignia, en una línea o en dos.
+func (f *filaAjuste) anchoTitulo() float32 {
+	return ui.Medir(f.titulo.Texto, f.titulo.Escalon, f.titulo.Peso).Width
+}
+
+// altoCabeza incluye todas las líneas del título y su insignia.
 func (f *filaAjuste) altoCabeza() float32 {
-	h := f.titulo.MinSize().Height
+	h := ui.AltoParrafo(f.titulo, f.anchoText)
 	if f.insigniaAbajo() {
 		return h + tema.Espacio(2) + f.altoInsignia()
 	}
@@ -543,8 +551,11 @@ func (f *filaAjuste) altoCabeza() float32 {
 // colocar pone la fila ya medida en su caja.
 func (f *filaAjuste) colocar(x, y, ancho, alto float32) {
 	b := f.medidaControl(ancho)
-	// Apilado, un selector no pasa del ancho de la fila (el `max-w-full` de la web).
+	// Debajo del texto, los selectores comparten el mismo borde derecho.
 	b.Width = min(b.Width, ancho)
+	if _, selector := f.control.(*ui.Selector); selector && f.apilada {
+		b.Width = ancho
+	}
 	texto := alto - 2*tema.Espacio(3)
 	if f.apilada {
 		texto -= tema.Espacio(2) + b.Height
@@ -555,19 +566,22 @@ func (f *filaAjuste) colocar(x, y, ancho, alto float32) {
 		yt += (texto - f.altoTexto()) / 2
 	}
 	linea := f.altoCabeza()
-	tt := f.titulo.MinSize()
-	f.titulo.Resize(fyne.NewSize(min(tt.Width, f.anchoText), tt.Height))
+	tt := ui.MedidaParrafo(f.titulo, f.anchoText)
+	if f.insignia != nil && !f.insigniaAbajo() {
+		tt.Width = f.anchoTitulo()
+	}
+	f.titulo.Resize(tt)
 	switch {
 	case f.insigniaAbajo():
 		f.titulo.Move(fyne.NewPos(x, yt))
 		is := f.insignia.MinSize()
 		f.insignia.Move(fyne.NewPos(x, yt+linea-is.Height))
-		f.insignia.Resize(is)
+		f.insignia.Resize(fyne.NewSize(min(is.Width, f.anchoText), is.Height))
 	default:
 		f.titulo.Move(fyne.NewPos(x, yt+(linea-tt.Height)/2))
 		if f.insignia != nil {
 			is := f.insignia.MinSize()
-			f.insignia.Move(fyne.NewPos(x+min(tt.Width, f.anchoText)+tema.Espacio(2), yt+(linea-is.Height)/2))
+			f.insignia.Move(fyne.NewPos(x+tt.Width+tema.Espacio(2), yt+(linea-is.Height)/2))
 			f.insignia.Resize(is)
 		}
 	}

@@ -150,7 +150,7 @@ func MostrarPopover(disparador, contenido fyne.CanvasObject) *Emergente {
 	// El clic de fuera cierra SIN devolver el foco al disparador: se lo robaría a
 	// donde la persona acaba de pulsar (`restoreRef = false` de la web).
 	e.capa = nuevaCapa(nuevoVeloCruzado(func() { e.cerrar(false) }), e, func(ventana fyne.Size) (fyne.Position, fyne.Size) {
-		disponible := fyne.NewSize(ventana.Width, max(ventana.Height-tapadoEnCapa(c, e.capa, ventana), 0))
+		disponible := fyne.NewSize(ventana.Width, max(ventana.Height-tapadoEnCapa(c), 0))
 		tam := MedidaEmergente(contenido, e.relleno)
 		tam.Width = max(min(tam.Width, disponible.Width-2*MargenVentana), 0)
 		interior := max(tam.Width-2*(tema.Borde+e.relleno), 0)
@@ -525,6 +525,11 @@ func (f *Flotante) MostrarEntera() {
 // ShowAtPosition lo enseña con su esquina en `p`, en coordenadas de la ventana.
 func (f *Flotante) ShowAtPosition(p fyne.Position) {
 	f.pos = p
+	f.mostrarAnclado(false, func(fyne.Size) (fyne.Position, fyne.Size) { return f.pos, f.tam })
+}
+
+// mostrarAnclado vuelve a consultar el ancla al cambiar de tamaño la capa.
+func (f *Flotante) mostrarAnclado(admiteHoja bool, coloca func(fyne.Size) (fyne.Position, fyne.Size)) {
 	if f.capa != nil || f.c == nil {
 		return
 	}
@@ -534,10 +539,21 @@ func (f *Flotante) ShowAtPosition(p fyne.Position) {
 			f.alCerrar()
 		}
 	}
-	f.capa = nuevaCapa(nuevoVeloCruzado(cerrar), f.panel, func(fyne.Size) (fyne.Position, fyne.Size) {
+	velo := nuevoVeloCruzado(cerrar)
+	f.capa = nuevaCapa(velo, f.panel, func(t fyne.Size) (fyne.Position, fyne.Size) {
+		if hoja := admiteHoja && enHoja(t); hoja != velo.Opaco {
+			velo.Opaco, velo.cruzado = hoja, !hoja
+			velo.Refresh()
+		}
+		f.pos, f.tam = coloca(t)
 		return f.pos, f.tam
 	})
-	f.capa.sombra = NuevaSombra(tema.SombraMD, tema.RadioLG)
+	sombra := NuevaSombra(tema.SombraMD, tema.RadioLG)
+	if admiteHoja {
+		f.capa.conHoja(cmp.Or(f.Fondo, "menu-surface"), sombra)
+	} else {
+		f.capa.sombra = sombra
+	}
 	f.capa.alDescartar = cerrar
 	f.previo = mostrar(f.c, f.capa)
 }

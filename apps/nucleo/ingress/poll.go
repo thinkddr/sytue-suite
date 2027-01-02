@@ -113,6 +113,15 @@ func (w *Worker) retainedPage() ([]string, string, error) {
 	return page, page[len(page)-1], nil
 }
 
+// Wake coalesces change notifications into one early poll by the running
+// worker. It never starts another receiver or bypasses the work lease.
+func (w *Worker) Wake() {
+	select {
+	case w.wake <- struct{}{}:
+	default:
+	}
+}
+
 // Run resumes private receipt work while the owning application is active.
 // The caller owns this lifetime and cancels it when backgrounded or detached.
 // Every page reacquires and validates its persistent session witness via Poll.
@@ -133,6 +142,8 @@ func (w *Worker) Run(ctx context.Context, changed func(PollResult, error)) error
 		case <-ctx.Done():
 			timer.Stop()
 			return ctx.Err()
+		case <-w.wake:
+			timer.Stop()
 		case <-timer.C:
 		}
 	}

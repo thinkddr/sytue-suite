@@ -3,7 +3,7 @@
   "tier": "tier2",
   "manifest": {
     "name": "Google Chat",
-    "description": "Escribe en tus conversaciones de Google Chat desde Rooms, con los permisos de tu cuenta.",
+    "description": "Consulta tus contactos, abre conversaciones y responde en Google Chat desde Rooms.",
     "category": "Comunicación",
     "color": "#00832D",
     "icon": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#00832D\" stroke-width=\"2\" stroke-linejoin=\"round\"><path d=\"M4 4h16v12H9l-5 5V4Z\"/><path d=\"M8 8h8M8 12h5\"/></svg>",
@@ -21,7 +21,10 @@
       "scopes": [
         "openid",
         "https://www.googleapis.com/auth/chat.spaces.readonly",
-        "https://www.googleapis.com/auth/chat.messages.create"
+        "https://www.googleapis.com/auth/chat.messages.create",
+        "https://www.googleapis.com/auth/chat.spaces.create",
+        "https://www.googleapis.com/auth/chat.messages.readonly",
+        "https://www.googleapis.com/auth/contacts.readonly"
       ],
       "authorize_params": {
         "access_type": "offline",

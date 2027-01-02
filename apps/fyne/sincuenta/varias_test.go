@@ -194,6 +194,28 @@ func TestVariasSinCuentaEnElTelefonoUnaEncima(t *testing.T) {
 	quiero(t, diario, "docs:guarda", "docs:cerrada")
 }
 
+func TestVariasSinCuentaFalloTrasCrearVentanaEnElTelefono(t *testing.T) {
+	c, _, diario := casaDePrueba(t, true)
+	docs := c.de("docs")
+	ejecutar := docs.app.Ejecutar
+	docs.app.Ejecutar = func(a fyne.App) error {
+		a.Lifecycle().SetOnEnteredForeground(func() { t.Error("revivió la app fallida") })
+		w := a.NewWindow("incompleta")
+		w.SetOnClosed(func() { *diario = append(*diario, "incompleta:cerrada") })
+		return errors.New("no se pudo abrir el almacén")
+	}
+	*diario = nil
+	abrirDentro(t, "sytue-docs:/")
+	quiero(t, diario, "incompleta:cerrada")
+	if c.encima != nil || docs.w != nil || docs.ciclo.entrar != nil {
+		t.Fatal("la app fallida conserva su ventana o su ciclo de vida")
+	}
+	abrirDentro(t, "sytue-pdf:/")
+	docs.app.Ejecutar = ejecutar
+	abrirDentro(t, "sytue-docs:/")
+	quiero(t, diario, "pdf:arranca", "pdf:sytue-pdf:/", "pdf:guarda", "pdf:cerrada", "docs:arranca", "docs:sytue-docs:/")
+}
+
 // TestVariasSinCuentaRetieneURLHastaArrancarYReintentaFallo: una URL que llega antes de
 // OnStarted no se pierde ni se entrega sin ventana principal; y si una app secundaria
 // falla al abrir, su hueco queda limpio para volver a intentarlo.

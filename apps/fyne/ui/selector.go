@@ -60,6 +60,7 @@ func MedidaSelector(t TallaCampo, ancho float32) fyne.Size {
 // metiendo las filas en el panel con desplazamiento que traiga la familia de emergentes.
 type Selector struct {
 	widget.BaseWidget
+	prefijo  prefijoLista
 	Opciones []string
 	Elegida  int
 	Talla    TallaCampo
@@ -138,7 +139,17 @@ func (s *Selector) Valor() string {
 }
 
 // Inerte es `disabled`.
-func (s *Selector) Inerte(si bool) { s.inerte = si; s.encima = false; s.Refresh() }
+func (s *Selector) Inerte(si bool) {
+	s.inerte = si
+	s.encima = false
+	if si {
+		s.prefijo = prefijoLista{}
+		if s.abierto != nil {
+			s.Alternar()
+		}
+	}
+	s.Refresh()
+}
 
 // Disabled saca del tabulador el selector inerte.
 func (s *Selector) Disabled() bool { return s.inerte }
@@ -260,6 +271,7 @@ func (s *Selector) ancla() fyne.CanvasObject {
 
 // Alternar abre la lista si está cerrada y la cierra si está abierta.
 func (s *Selector) Alternar() {
+	s.prefijo = prefijoLista{}
 	if s.abierto != nil {
 		s.abierto.Hide()
 		s.abierto = nil
@@ -269,36 +281,43 @@ func (s *Selector) Alternar() {
 	if c == nil || len(s.Opciones) == 0 || s.inerte {
 		return
 	}
-	hoja := EsTactil() && enHoja(AreaUtil(c))
-	lista := s.listaConModo(hoja)
+	tactil := EsTactil()
+	lista := s.listaConModo(tactil && enHoja(AreaUtil(c)))
 	// Por `panel` y no por `s.abierto`, que al cerrarse es nil: a la capa se le puede pedir
 	// sitio con la lista ya cerrada.
 	panel := NuevoFlotante(lista, c)
 	s.abierto = panel
 	panel.AlCerrar(func() { s.abierto = nil })
-	if hoja {
-		panel.MostrarEnHoja(func(ventana fyne.Size) (fyne.Position, fyne.Size) {
+	anchoInicial := lista.ancho
+	var sitio SitioAncla
+	panel.mostrarAnclado(tactil, func(ventana fyne.Size) (fyne.Position, fyne.Size) {
+		hoja := tactil && enHoja(ventana)
+		lista.cambiarModo(hoja)
+		disponible := max(ventana.Height-tapadoEnCapa(c), 0)
+		var pos fyne.Position
+		var visible float32
+		if hoja {
 			lista.ancho = ventana.Width
+			visible = min(lista.MinSize().Height, FraccionAltoHojaMenu*disponible)
+			pos = fyne.NewPos(0, disponible-visible)
+		} else {
+			abs, mide := sitio.De(s.ancla())
+			lista.ancho = min(max(anchoInicial, mide.Width), max(0, ventana.Width-2*MargenVentana))
 			natural := lista.MinSize()
-			disponible := max(ventana.Height-tapadoEnCapa(c, panel.capa, ventana), 0)
-			visible := min(natural.Height, FraccionAltoHojaMenu*disponible)
-			lista.desplazado = min(lista.desplazado, max(natural.Height-visible, 0))
-			return fyne.NewPos(0, disponible-visible), fyne.NewSize(ventana.Width, visible)
-		})
-		lista.centrar(s.Elegida, lista.Size().Height)
-		enfocar(c, lista)
-		return
+			var tope float32
+			pos, tope = encajarMenu(abs, mide, natural, fyne.NewSize(ventana.Width, disponible), true, false, tema.Espacio(1))
+			visible = min(natural.Height, tope)
+		}
+		if visible != lista.Size().Height {
+			// Al cambiar el alto, mantenemos la elección a la vista sin
+			// interceptar el desplazamiento del dedo en la misma geometría.
+			lista.desplazado = lista.centrado(s.Elegida, visible)
+		}
+		return pos, fyne.NewSize(lista.ancho, visible)
+	})
+	if lista.hoja {
+		panel.capa.entrar(c, DuracionHoja, lista.Size().Height, 1, 1)
 	}
-	// El panel se queda en el hueco bajo el selector —o encima, si ahí hay más sitio—
-	// y lo que no cabe se desplaza por dentro, con la elegida a la vista: la misma
-	// cuenta que un menú (`EncajarMenu`).
-	natural := lista.MinSize()
-	pos, tope := encajarMenu(fyne.CurrentApp().Driver().AbsolutePositionForObject(s.ancla()), s.ancla().Size(),
-		natural, c.Size(), true, false, tema.Espacio(1))
-	tam := fyne.NewSize(natural.Width, min(natural.Height, tope))
-	lista.centrar(s.Elegida, tam.Height)
-	panel.Resize(tam)
-	panel.ShowAtPosition(pos)
 	// Con la lista abierta el teclado es de su capa: se enfoca el panel, que le pasa las
 	// teclas al selector. Sin esto, tras abrirla con el ratón las flechas no llegaban.
 	enfocar(c, lista)
@@ -329,6 +348,7 @@ func (s *Selector) avisarFoco() {
 // FocusLost lo apaga y cierra la lista: un desplegable abierto sin foco es un panel
 // huérfano flotando sobre la pantalla.
 func (s *Selector) FocusLost() {
+	s.prefijo = prefijoLista{}
 	s.enfocado = false
 	if s.abierto != nil {
 		s.abierto.Hide()
@@ -338,11 +358,29 @@ func (s *Selector) FocusLost() {
 	s.avisarFoco()
 }
 
-// TypedRune abre la lista con la barra espaciadora, como un `<select>` del navegador.
+// TypedRune busca la opción desde el teclado y conserva el espacio para abrir.
 func (s *Selector) TypedRune(r rune) {
+	if s.inerte {
+		return
+	}
 	if r == ' ' {
 		s.Alternar()
+		return
 	}
+	i := s.prefijo.buscarDesde(r, s.Elegida, len(s.Opciones), func(i int) string {
+		if s.apagada(i) {
+			return ""
+		}
+		return s.Opciones[i]
+	})
+	if i >= 0 {
+		s.elegir(i)
+	}
+}
+
+func (s *Selector) elegirConTecla(i int) {
+	s.prefijo = prefijoLista{}
+	s.elegir(i)
 }
 
 // TypedKey mueve la elección con las flechas y abre o cierra con Intro y Escape, que es
@@ -350,13 +388,13 @@ func (s *Selector) TypedRune(r rune) {
 func (s *Selector) TypedKey(e *fyne.KeyEvent) {
 	switch e.Name {
 	case fyne.KeyUp:
-		s.elegir(s.Elegida - 1)
+		s.elegirConTecla(s.Elegida - 1)
 	case fyne.KeyDown:
-		s.elegir(s.Elegida + 1)
+		s.elegirConTecla(s.Elegida + 1)
 	case fyne.KeyHome:
-		s.elegir(0)
+		s.elegirConTecla(0)
 	case fyne.KeyEnd:
-		s.elegir(len(s.Opciones) - 1)
+		s.elegirConTecla(len(s.Opciones) - 1)
 	case fyne.KeyReturn, fyne.KeyEnter:
 		s.Alternar()
 	case fyne.KeyEscape, mobile.KeyBack:
@@ -508,6 +546,7 @@ type panelLista struct {
 	hoja  bool
 	// desplazado es lo que las filas han subido dentro del panel.
 	desplazado float32
+	r          *panelRenderer
 }
 
 var (
@@ -515,6 +554,18 @@ var (
 	_ fyne.Draggable  = (*panelLista)(nil)
 	_ fyne.Focusable  = (*panelLista)(nil)
 )
+
+func (p *panelLista) cambiarModo(hoja bool) {
+	if p.hoja == hoja {
+		return
+	}
+	p.hoja = hoja
+	for _, h := range p.hijos {
+		if o, ok := h.(*opcion); ok {
+			o.hoja = hoja
+		}
+	}
+}
 
 func (p *panelLista) margenInterior() float32 {
 	if p.hoja {
@@ -556,15 +607,17 @@ func (p *panelLista) desplazar(a, visible float32) {
 	a = max(min(a, p.MinSize().Height-visible), 0)
 	if a != p.desplazado {
 		p.desplazado = a
-		p.Refresh()
+		if p.r != nil {
+			p.r.colocarFilas(p.Size())
+			canvas.Refresh(p)
+		}
 	}
 }
 
-// centrar deja la fila `i` a media altura de un panel de ese alto: al abrir, la elegida
-// está a la vista aunque sea la doscientas.
-func (p *panelLista) centrar(i int, visible float32) {
+// centrado deja la fila elegida a mitad del panel, sin rebasar los extremos.
+func (p *panelLista) centrado(i int, visible float32) float32 {
 	h := altoFilaSelector()
-	p.desplazar(float32(i)*h-visible/2+h/2, visible)
+	return max(0, min(p.margenInterior()+float32(i)*h-visible/2+h/2, p.MinSize().Height-visible))
 }
 
 // revelar trae la fila `i` a la vista si ha quedado fuera, sin mover nada si ya se ve.
@@ -582,17 +635,44 @@ func (p *panelLista) revelar(i int) {
 
 // El panel se enfoca al abrirse y le pasa las teclas al selector, que es de quien son:
 // las flechas mueven la elección, Intro y Escape cierran.
-func (p *panelLista) FocusGained()     {}
-func (p *panelLista) FocusLost()       {}
-func (p *panelLista) TypedRune(r rune) { p.s.TypedRune(r) }
+func (p *panelLista) FocusGained() {}
+func (p *panelLista) FocusLost()   {}
+func (p *panelLista) TypedRune(r rune) {
+	antes := p.s.Elegida
+	p.s.TypedRune(r)
+	p.actualizarEleccion(antes)
+}
 
-func (p *panelLista) TypedKey(e *fyne.KeyEvent) {
-	p.s.TypedKey(e)
-	if p.s.abierto == nil {
-		return // se ha cerrado
+func (p *panelLista) actualizarEleccion(antes int) {
+	if p.s.abierto == nil || p.s.abierto.panel != p || p.s.Elegida == antes {
+		return
 	}
 	p.revelar(p.s.Elegida)
-	p.Refresh()
+	for _, i := range []int{antes, p.s.Elegida} {
+		if i >= 0 && i < len(p.hijos) {
+			p.hijos[i].Refresh()
+		}
+	}
+}
+
+// saltoPagina conserva una fila de referencia entre páginas consecutivas.
+func saltoPagina(tecla fyne.KeyName, alto, fila float32) int {
+	paso := max(1, int(alto/fila)-1)
+	if tecla == fyne.KeyPageUp {
+		return -paso
+	}
+	return paso
+}
+
+func (p *panelLista) TypedKey(e *fyne.KeyEvent) {
+	antes := p.s.Elegida
+	if e.Name == fyne.KeyPageUp || e.Name == fyne.KeyPageDown {
+		paso := saltoPagina(e.Name, p.Size().Height-2*p.margenInterior(), altoFilaSelector())
+		p.s.elegirConTecla(max(0, min(p.s.Elegida+paso, len(p.hijos)-1)))
+	} else {
+		p.s.TypedKey(e)
+	}
+	p.actualizarEleccion(antes)
 }
 
 func (p *panelLista) CreateRenderer() fyne.WidgetRenderer {
@@ -608,6 +688,7 @@ func (p *panelLista) CreateRenderer() fyne.WidgetRenderer {
 	}
 	// El borde otra vez, encima: las filas que se desplazan pasan por debajo de él.
 	r.marco.StrokeWidth, r.marco.CornerRadius = tema.Borde, radio
+	p.r = r
 	r.objetos = slices.Concat(p.fondo.Objetos(), p.hijos, r.aviso.objetos(), []fyne.CanvasObject{r.marco})
 	r.Refresh()
 	return r
@@ -625,7 +706,11 @@ func (r *panelRenderer) IsClip() {}
 
 func (r *panelRenderer) MinSize() fyne.Size           { return r.p.MinSize() }
 func (r *panelRenderer) Objects() []fyne.CanvasObject { return r.objetos }
-func (r *panelRenderer) Destroy()                     {}
+func (r *panelRenderer) Destroy() {
+	if r.p.r == r {
+		r.p.r = nil
+	}
+}
 
 // Refresh repinta las filas: la elegida cambia con las flechas con la lista abierta.
 func (r *panelRenderer) Refresh() {
@@ -646,6 +731,7 @@ func (r *panelRenderer) Layout(t fyne.Size) {
 	if r.p.hoja {
 		radio = tema.Forma("radius-card")
 	}
+	r.aviso.radio = max(radio-tema.Borde, 0)
 	r.p.fondo.CambiarRadio(radio)
 	r.marco.CornerRadius = radio
 	abajo := radio
@@ -672,12 +758,19 @@ func (r *panelRenderer) Layout(t fyne.Size) {
 		r.marco.Move(fyne.Position{})
 		r.marco.Resize(t)
 	}
+	r.colocarFilas(t)
+}
+
+// El desplazamiento conserva textos, colores y marcas. Solo se mueven las
+// filas y cambia el aviso del borde inferior.
+func (r *panelRenderer) colocarFilas(t fyne.Size) {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r.aviso.colocar(t, QuedaMasAbajo(r.p.MinSize().Height, r.p.desplazado, t.Height), v)
 	m := r.p.margenInterior()
 	alto := altoFilaSelector()
 	for i, h := range r.p.hijos {
 		h.Move(fyne.NewPos(m, m+float32(i)*alto-r.p.desplazado))
-		h.Resize(fyne.NewSize(t.Width-2*m, alto))
+		h.Resize(fyne.NewSize(max(t.Width-2*m, 0), alto))
 	}
 }
 
@@ -698,6 +791,17 @@ var (
 	_ desktop.Hoverable = (*opcion)(nil)
 )
 
+// AccessibilityLabel conserva el nombre entero aunque se dibuje truncado.
+func (o *opcion) AccessibilityLabel() string { return o.rotulo }
+
+// AccessibilityRole distingue el título de las sugerencias de las filas pulsables.
+func (o *opcion) AccessibilityRole() fyne.AccessibleRole {
+	if o.s.titulada && o.i == 0 {
+		return fyne.AccessibleRoleText
+	}
+	return fyne.AccessibleRoleButton
+}
+
 var margenXOpcion = tema.Espacio(3)
 
 func nuevaOpcionConModo(s *Selector, i int, rotulo string, ancho float32, hoja bool) *opcion {
@@ -712,7 +816,7 @@ func (o *opcion) MinSize() fyne.Size {
 }
 
 func (o *opcion) Tapped(*fyne.PointEvent) {
-	if o.s.titulada && o.i == 0 {
+	if o.s.inerte || (o.s.titulada && o.i == 0) {
 		return
 	}
 	if o.s.alTocar != nil {

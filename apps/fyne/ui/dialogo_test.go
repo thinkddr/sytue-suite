@@ -796,6 +796,11 @@ func TestElDialogoConPocaAlturaNoPierdeCabeceraNiAcciones(t *testing.T) {
 	if y := r.partes.Position().Y + d.aspa.Position().Y; y < 0 || y+d.aspa.Size().Height > d.Size().Height {
 		t.Errorf("no se alcanza el aspa al volver arriba: y=%v, panel=%v", y, d.Size())
 	}
+	r.desborde.ScrollToBottom()
+	d.CambiarCuerpo(cuerpoDe(900))
+	if d.Desplazador().Offset.Y != 0 {
+		t.Error("el paso nuevo conserva el desplazamiento del anterior")
+	}
 	// El driver hace este resize al desaparecer el teclado o girar la pantalla.
 	d.capa.Resize(fyne.NewSize(320, 700))
 	d.capa.Refresh()

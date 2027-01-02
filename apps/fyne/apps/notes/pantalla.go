@@ -43,6 +43,8 @@ import (
 // se rellenan esos campos y se vuelve a pintar. Es lo que hace que los guardianes de
 // píxel no necesiten ni red ni servicio.
 type Pantalla struct {
+	borrandoCuaderno       bool
+	eliminados             map[string]bool
 	lifetime               vidaPantalla
 	erroresEdiciones       map[string]borradorEdicion
 	avisoBorradorBloqueado bool // solo se accede en el hilo de la interfaz
@@ -984,9 +986,13 @@ func (p *Pantalla) sincronizar() {
 func (p *Pantalla) sincronizarMenu() {
 	b := p.barra
 	b.AlReemplazar, b.AlArchivos, b.AlConcentrarse, b.AlAutobloqueo, b.AlFavorito = nil, nil, nil, nil, nil
+	b.AlRevision, b.AlBorrarCuaderno = nil, nil
 	b.AlTamano = p.dialogoTamanoTexto
 	if p.activo.ID == "" {
 		return
+	}
+	if p.ofreceBorrado(p.activo) {
+		b.AlBorrarCuaderno = func() { p.confirmarBorrado(p.activo) }
 	}
 	b.Favorito = slices.Contains(p.recuerdos.favoritos, p.activo.ID)
 	if p.activo.Crudo.DailyDate == "" { // un día no está en el carril
@@ -998,6 +1004,7 @@ func (p *Pantalla) sincronizarMenu() {
 	if p.bloqueado {
 		return
 	}
+	b.AlRevision = func() { p.trasGuardar(func() error { p.enHilo(p.dialogoRevision); return nil }) }
 	b.AlArchivos, b.AlConcentrarse = p.dialogoArchivos, p.alternarConcentracion
 	if p.puedeEscribir() {
 		b.AlReemplazar = func() {
@@ -1194,6 +1201,7 @@ func (p *Pantalla) cargarCuadernos() {
 			return
 		}
 		if err == nil {
+			cuadernos = slices.DeleteFunc(cuadernos, func(c Cuaderno) bool { return p.eliminados[c.ID] })
 			p.cuadernos = cuadernos // si falla, siguen los que se veían
 		}
 		p.lateral.Fase = FaseDe(err, p.hayRed(), len(cuadernos))
@@ -1434,6 +1442,7 @@ func (p *Pantalla) enganchar() {
 	}
 	l.AlNuevoCuaderno = func() { p.dialogoAjustes(nil, "") }
 	l.AlNuevoDentro = func(c Cuaderno) { p.dialogoAjustes(nil, c.ID) }
+	l.PuedeBorrar, l.AlBorrar = p.ofreceBorrado, p.confirmarBorrado
 	l.AlAjustes = func(c Cuaderno) { p.dialogoAjustes(&c, "") }
 	// El «…» de cada fila: «Mover cuaderno a…» con las mismas condiciones que el de la
 	// página, y sin tener que abrir antes el cuaderno.

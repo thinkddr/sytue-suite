@@ -62,7 +62,7 @@ func updateInstanceTx(ctx context.Context, tx pgx.Tx, id, name string, config js
 	return scanInstance(tx.QueryRow(ctx, `UPDATE app_instances
 		SET name=$2,config=($3::jsonb - $6::text - $7::text)
           || jsonb_strip_nulls(jsonb_build_object($6::text,config->$6::text,$7::text,config->$7::text)),
-          status=$4,level_enabled=$5,updated_at=now()
+          status=$4,level_enabled=$5,updated_at=now(),external_counts_enc=NULL,external_check_at=NULL
 		WHERE org_id=current_setting('app.tenant',true) AND id=$1 RETURNING `+instanceCols,
 		id, name, coalesceJSON(config), string(status), coalesceStrings(levels), ConfigKeyConsentimiento, ConfigKeyConsentGeneration), out)
 }

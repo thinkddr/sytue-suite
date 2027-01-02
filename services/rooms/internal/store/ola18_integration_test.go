@@ -270,3 +270,27 @@ func TestPushAPersonaDeOtraOrganizacion(t *testing.T) {
 		t.Fatalf("mantenimiento ve %d suscripciones de quien no es externo", vistas)
 	}
 }
+
+func TestExternalPushTargetsStayWithSubscriber(t *testing.T) {
+	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
+	st := store.New(h.Pool, nil)
+	ctx := tenantCtx("acme")
+	for _, user := range []string{"alice", "bob"} {
+		if err := st.SavePushSubscription(ctx, user, subFor(user)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := st.ExternalPushTargets(ctx, "alice"); err != nil || len(got) != 1 || got[0].Subject != "alice" {
+		t.Fatalf("target mismatch: %v", err)
+	}
+	if got, err := st.ExternalPushTargets(tenantCtx("other"), "alice"); err != nil || len(got) != 0 {
+		t.Fatal("wrong organization")
+	}
+	until := time.Now().Add(time.Hour)
+	if _, err := st.SetNotifyPause(ctx, "alice", &until); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := st.ExternalPushTargets(ctx, "alice"); err != nil || len(got) != 0 {
+		t.Fatal("pause ignored")
+	}
+}

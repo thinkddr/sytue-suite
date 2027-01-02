@@ -280,13 +280,16 @@ func (s *Service) entregarWebPush(ctx context.Context, msg pushPayload) {
 		log.From(ctx).Warn("push: no se pudieron leer las suscripciones", "error", err)
 		return
 	}
-	if len(targets) == 0 {
+	s.sendPushTargets(ctx, ps, targets, pushMessageJSON(msg))
+}
+
+func (s *Service) sendPushTargets(ctx context.Context, ps pushStore, targets []domain.PushTarget, payload []byte) {
+	if s.push == nil || ps == nil || len(targets) == 0 {
 		return
 	}
 	if len(targets) > pushMaxTargets {
 		targets = targets[:pushMaxTargets]
 	}
-	payload := pushMessageJSON(msg)
 	for _, t := range targets {
 		if err := s.sendOnePush(ctx, t, payload); err != nil {
 			if errors.Is(err, errPushGone) {

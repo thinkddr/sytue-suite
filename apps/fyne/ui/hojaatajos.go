@@ -40,7 +40,7 @@ type GrupoDeAtajos struct {
 // botón `cerrar` («Cerrar», ya traducido) en el pie. Devuelve el diálogo.
 func MostrarHojaAtajos(lienzo fyne.Canvas, titulo, cerrar string, grupos []GrupoDeAtajos) *Dialogo {
 	ancho := AnchoCuerpoTalla(DialogoMD, fyne.NewSize(AreaUtil(lienzo).Width, 0))
-	columna := ColumnaTeclasAtajos(grupos, ancho)
+	columna := medirColumnaAtajos(grupos)
 	secciones := make([]fyne.CanvasObject, 0, len(grupos))
 	for _, g := range grupos {
 		secciones = append(secciones, nuevaSeccionAtajos(g, ancho, columna))
@@ -78,6 +78,16 @@ var AltoFilaAtajo = 2*rellenoFilaAtajo + max(LadoTecla, tema.TextoSM.Linea)
 // mide lo que la combinación más ancha, sin pasar de media hoja; y nunca menos que la
 // tecla más ancha, que no se parte (`fit-content`: el mínimo de su contenido manda).
 func ColumnaTeclasAtajos(grupos []GrupoDeAtajos, ancho float32) float32 {
+	return medirColumnaAtajos(grupos).para(ancho)
+}
+
+// Las combinaciones se miden una vez para toda la hoja. Al girar o
+// redimensionar solo cambia el límite de media sección.
+type columnaAtajos struct{ minima, entera float32 }
+
+func (c columnaAtajos) para(ancho float32) float32 { return max(c.minima, min(c.entera, ancho/2)) }
+
+func medirColumnaAtajos(grupos []GrupoDeAtajos) columnaAtajos {
 	var entera, minima float32
 	for _, g := range grupos {
 		for _, a := range g.Atajos {
@@ -93,7 +103,7 @@ func ColumnaTeclasAtajos(grupos []GrupoDeAtajos, ancho float32) float32 {
 			entera = max(entera, fila)
 		}
 	}
-	return max(minima, min(entera, ancho/2))
+	return columnaAtajos{minima: minima, entera: entera}
 }
 
 // anchosTeclas es lo que mide cada tecla de la combinación, ya dibujada.
@@ -123,10 +133,10 @@ type seccionAtajos struct {
 	widget.BaseWidget
 	g       GrupoDeAtajos
 	ancho   float32
-	columna float32
+	columna columnaAtajos
 }
 
-func nuevaSeccionAtajos(g GrupoDeAtajos, ancho, columna float32) *seccionAtajos {
+func nuevaSeccionAtajos(g GrupoDeAtajos, ancho float32, columna columnaAtajos) *seccionAtajos {
 	s := &seccionAtajos{g: g, ancho: ancho, columna: columna}
 	s.ExtendBaseWidget(s)
 	return s
@@ -134,26 +144,30 @@ func nuevaSeccionAtajos(g GrupoDeAtajos, ancho, columna float32) *seccionAtajos 
 
 // anchoTexto es lo que le queda a la descripción a ese ancho de sección.
 func (s *seccionAtajos) anchoTexto(ancho float32) float32 {
-	return max(ancho-s.columna-huecoFilaAtajo, 0)
+	return max(ancho-s.columna.para(ancho)-huecoFilaAtajo, 0)
 }
 
 // altoFilaAtajo es una fila a ese ancho de descripción: el `py-1.5` y lo más alto de
 // sus dos columnas, teclas (con sus líneas) o descripción (con las suyas).
-func (s *seccionAtajos) altoFilaAtajo(a AtajoDeTeclado, anchoTexto float32) float32 {
-	teclas := altoTeclas(len(lineasTeclas(anchosTeclas(a.Teclas), s.columna)))
-	texto := float32(len(Repartir(a.Descripcion, tema.TextoSM, Normal, anchoTexto))) * tema.TextoSM.Linea
+func (s *seccionAtajos) altoFilaAtajo(a AtajoDeTeclado, ancho float32) float32 {
+	teclas := altoTeclas(len(lineasTeclas(anchosTeclas(a.Teclas), s.columna.para(ancho))))
+	texto := AltoParrafo(&Parrafo{Texto: a.Descripcion, Escalon: tema.TextoSM, Peso: Normal, PartirPalabras: true}, s.anchoTexto(ancho))
 	return 2*rellenoFilaAtajo + max(teclas, texto, LadoTecla, tema.TextoSM.Linea)
 }
 
 func (s *seccionAtajos) MinSize() fyne.Size {
+	return fyne.NewSize(s.ancho, s.AltoPara(s.ancho))
+}
+
+func (s *seccionAtajos) AltoPara(ancho float32) float32 {
 	alto := tema.TextoXS.Linea + bajoRotuloAtajos
 	for i, a := range s.g.Atajos {
 		if i > 0 {
 			alto += tema.Borde
 		}
-		alto += s.altoFilaAtajo(a, s.anchoTexto(s.ancho))
+		alto += s.altoFilaAtajo(a, ancho)
 	}
-	return fyne.NewSize(s.ancho, alto)
+	return alto
 }
 
 func (s *seccionAtajos) CreateRenderer() fyne.WidgetRenderer {
@@ -175,6 +189,7 @@ func (s *seccionAtajos) CreateRenderer() fyne.WidgetRenderer {
 		// Un párrafo y no un `canvas.Text`: en la hoja del teléfono una descripción larga
 		// se parte en líneas, como el `<dd>` de la web, en vez de salirse por el canto.
 		texto := NuevoParrafoConTinta(a.Descripcion, tema.TextoSM, Normal, tema.Color("text", v))
+		texto.PartirPalabras = true
 		r.teclas, r.textos = append(r.teclas, fila), append(r.textos, texto)
 		r.objetos = append(r.objetos, texto)
 	}
@@ -204,7 +219,7 @@ func (r *seccionAtajosRenderer) Layout(t fyne.Size) {
 			r.filetes[i-1].Resize(fyne.NewSize(t.Width, tema.Borde))
 			y += tema.Borde
 		}
-		alto := r.s.altoFilaAtajo(a, anchoTexto)
+		alto := r.s.altoFilaAtajo(a, t.Width)
 		// Las dos columnas van centradas en la fila (`items-center`): una combinación de
 		// dos líneas junto a una descripción de una, y al revés.
 		teclas := r.teclas[i]
@@ -212,7 +227,7 @@ func (r *seccionAtajosRenderer) Layout(t fyne.Size) {
 		for j, k := range teclas {
 			anchos[j] = k.MinSize().Width
 		}
-		lineas := lineasTeclas(anchos, r.s.columna)
+		lineas := lineasTeclas(anchos, r.s.columna.para(t.Width))
 		yt := y + (alto-altoTeclas(len(lineas)))/2
 		for _, linea := range lineas {
 			x := float32(0)
@@ -229,7 +244,7 @@ func (r *seccionAtajosRenderer) Layout(t fyne.Size) {
 		}
 		texto := r.textos[i]
 		m := MedidaParrafo(texto, anchoTexto)
-		texto.Move(fyne.NewPos(r.s.columna+huecoFilaAtajo, y+(alto-m.Height)/2))
+		texto.Move(fyne.NewPos(r.s.columna.para(t.Width)+huecoFilaAtajo, y+(alto-m.Height)/2))
 		texto.Resize(m)
 		y += alto
 	}

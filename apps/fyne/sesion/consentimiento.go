@@ -44,6 +44,12 @@ func (s *Suite) AutorizarConversaciones(ctx context.Context, gateway *api.Integr
 	})
 }
 
+func (s *Suite) AutorizarCanalesTeams(ctx context.Context, gateway *api.Integraciones, instance string) (string, error) {
+	return s.autorizarCuenta(ctx, gateway, "native-rooms", func(ctx context.Context) (api.OAuthAuthorization, error) {
+		return gateway.ExternalTeamsChannelsStart(ctx, instance)
+	})
+}
+
 func (s *Suite) AutorizarReunion(ctx context.Context, gateway *api.Integraciones, provider, instance string) (string, error) {
 	return s.autorizarCuenta(ctx, gateway, "native-rooms", func(ctx context.Context) (api.OAuthAuthorization, error) {
 		return gateway.ExternalMeetingStart(ctx, provider, instance)

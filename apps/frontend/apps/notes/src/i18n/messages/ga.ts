@@ -6,6 +6,10 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const ga: AppCatalog<typeof en> = {
+  'notebook.review': 'Forbhreathnú ar an leabhar nótaí',
+  'notebook.titles': 'Teidil dhúblacha',
+  'notebook.bodies': 'Téacs dúblach',
+  'notebook.untagged': 'Gan chlibeanna',
   'tasks.title': 'Tascanna',
   'tasks.cancelled': 'Curtha ar ceal',
   'tasks.empty.open': 'Níl aon tascanna ar feitheamh',

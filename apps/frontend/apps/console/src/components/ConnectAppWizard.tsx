@@ -76,6 +76,7 @@ export const PLANTILLAS_DE_PRODUCTO: ReadonlySet<string> = new Set([
   'microsoft-teams-chat',
   'google-chat-conversations',
   'google-meet',
+  'zoom-rooms',
   'whatsapp-business',
   // Sytue Mail: cuentas personales
   'gmail-mail',

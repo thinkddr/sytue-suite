@@ -417,6 +417,15 @@ func (r *Application) ReadyRepository(ctx context.Context) (*privateMail.Reposit
 	return r.core, nil
 }
 
+// WakeReceiver advances the next authenticated poll after a Hub change signal.
+func (r *Application) WakeReceiver() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.ready && r.worker != nil {
+		r.worker.Wake()
+	}
+}
+
 func (r *Application) RunReceiver(ctx context.Context, changed func(ingress.PollResult, error)) error {
 	if err := r.resources.Check(ctx); err != nil {
 		return err

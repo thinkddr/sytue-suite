@@ -669,6 +669,9 @@ func (p *Pantalla) historiaEnMenu() []fyne.CanvasObject {
 func (p *Pantalla) cifrasEnMenu() []fyne.CanvasObject {
 	b := p.abierta
 	var acciones []fyne.CanvasObject
+	if (b.vista() == nil || b.vista().Kind != api.BasesForm) && len(b.Campos) > 0 {
+		acciones = append(acciones, ui.NuevoElementoMenu(p.t("chart.analysis"), iconos.Grafico, func() { p.abrirGrafico(true) }))
+	}
 	if (b.vista() == nil || b.vista().Kind != api.BasesForm) && len(camposRepartibles(b.Campos)) > 0 {
 		acciones = append(acciones, ui.NuevoElementoMenu(p.t("chart.title"), iconos.Grafico, p.dialogoGrafico))
 	}

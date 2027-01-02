@@ -4,6 +4,7 @@
 package mail
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -124,10 +125,15 @@ func (c *correoExterno) ponerICloud() {
 // Apple Mail. Si no carga, la sección lo dice y deja reintentar: antes el fallo se
 // tragaba y la sección se quedaba vacía sin decir por qué (B4).
 func (b *Buzon) cargarExternas() {
+	b.consultarExternas(false)
+}
+
+// La vigilia conserva la lista visible durante un fallo temporal del proveedor.
+func (b *Buzon) consultarExternas(vigilia bool) {
 	if b.CorreoExterno == nil {
 		return
 	}
-	if b.P.Menu.EstadoExternas == Error {
+	if !vigilia && b.P.Menu.EstadoExternas == Error {
 		b.P.Menu.EstadoExternas = Cargando
 		b.P.Refrescar()
 	}
@@ -137,6 +143,10 @@ func (b *Buzon) cargarExternas() {
 		pendiente := b.externasPendientes
 		b.externasPendientes = nil
 		if err != nil {
+			if vigilia && pendiente == nil {
+				b.programarVigiliaExterna()
+				return
+			}
 			b.P.Menu.EstadoExternas = Error
 			b.P.Refrescar()
 			b.alLlegarElResumen() // la recordada no se puede abrir: Recibidos
@@ -149,8 +159,12 @@ func (b *Buzon) cargarExternas() {
 		}
 		b.resumenExternas = v
 		b.P.Menu.EstadoExternas = Listo
-		b.pintarExternas()
-		b.observarResumenExterno(v, true)
+		if vigilia && b.segundoPlano {
+			b.ponerArbol()
+		} else {
+			b.pintarExternas()
+		}
+		b.observarResumenExterno(v)
 		b.programarVigiliaExterna()
 		b.alLlegarElResumen()
 		if pendiente != nil && resumenCaducado(v, pendiente.Items) {
@@ -820,10 +834,7 @@ func (c *correoExterno) anadir() {
 // foco pendiente (c.foco), o nil.
 func (c *correoExterno) pintarCuentas() (lista *fyne.Container, objetivo fyne.Focusable) {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	// usar es la acción de un botón de la lista: tocarla responde al foco pendiente.
-	usar := func(f func()) func() {
-		return func() { c.foco = ""; f() }
-	}
+	margen := tema.Borde + tema.Espacio(3)
 	lista = container.New(ui.Columna{Hueco: tema.Espacio(3)}, c.parrafo(c.t("externalMail.body"), tema.TextoSM, "text-muted"))
 	if len(c.cuentas.Items) == 0 && c.errorClave == "" { // si no se han podido leer, no se sabe
 		vacio := ui.NuevoVacio(c.t("externalMail.empty"), "")
@@ -831,11 +842,19 @@ func (c *correoExterno) pintarCuentas() (lista *fyne.Container, objetivo fyne.Fo
 		lista.Add(vacio)
 	}
 	for _, a := range c.cuentas.Items {
+		// El lector de pantalla debe distinguir los botones de dos buzones,
+		// incluso cuando comparten nombre.
+		accion := func(clave string, hacer func()) *ui.Boton {
+			b := c.boton(clave, func() { c.foco = ""; hacer() })
+			b.Rotulo = b.Texto + " · " + cmp.Or(a.Address, a.Name, a.ProviderName())
+			return b
+		}
 		nombre := ui.NuevoParrafo(a.Name, tema.TextoBase, ui.Medio, "text", v)
+		nombre.PartirPalabras = true
 		direccion := c.parrafo(strings.Join(slices.DeleteFunc([]string{a.Address, a.ProviderName()}, func(s string) bool { return s == "" }), " · "), tema.TextoSM, "text-muted")
 		direccion.PartirPalabras = true
 		textos := container.New(ui.Columna{}, nombre, direccion)
-		conectar := c.boton("externalMail.connect", usar(func() { c.reconectar(a) })).Con(ui.Fantasma, ui.TallaMD)
+		conectar := accion("externalMail.connect", func() { c.reconectar(a) }).Con(ui.Fantasma, ui.TallaMD)
 		conectar.Inerte = conectar.Inerte || !c.disponibleEn(a.Provider)
 		botones := make([]fyne.CanvasObject, 0, 3)
 		primero := conectar
@@ -850,24 +869,46 @@ func (c *correoExterno) pintarCuentas() (lista *fyne.Container, objetivo fyne.Fo
 			}
 			textos.Add(container.New(ui.Margen{Arr: tema.Espacio(1)},
 				c.parrafo(c.t("linkedServices.connected")+": "+strings.Join(nombres, " · "), tema.TextoXS, "text-muted")))
-			primero = c.boton("externalMail.open", usar(func() { c.abrirCuenta(a) }))
+			primero = accion("externalMail.open", func() { c.abrirCuenta(a) })
 			botones = append(botones, primero)
 		}
 		if a.InstanceID == c.foco {
 			objetivo = primero
 		}
-		botones = append(botones, conectar, c.boton("externalMail.disconnect", usar(func() { c.desconectar(a) })).Con(ui.Fantasma, ui.TallaMD))
-		fila := ui.FilaAuto{Hueco: tema.Espacio(2), SaltoFila: tema.Espacio(2), Partir: true, Elastico: 1, Derecha: 1 + len(botones)}
-		dentro := container.New(fila, append([]fyne.CanvasObject{textos}, botones...)...)
-		if enTelefono(c.b) {
-			// Al lado de dos botones al nombre le quedaban 60 px: van debajo.
-			fila.Elastico, fila.Derecha = 0, len(botones)
-			dentro = container.New(ui.Columna{Hueco: tema.Espacio(2)}, textos, container.New(fila, botones...))
-		}
+		botones = append(botones, conectar, accion("externalMail.disconnect", func() { c.desconectar(a) }).Con(ui.Fantasma, ui.TallaMD))
+		acciones := container.New(ui.Flujo{Hueco: tema.Espacio(2)}, botones...)
+		dentro := container.New(filaCuentaExterna{}, textos, acciones)
 		caja := ui.NuevaCaja(tema.Color("surface-raised", v), tema.Color("border", v), tema.RadioLG)
-		lista.Add(ui.DentroDeCaja(caja, ui.MargenXY(tema.Borde+tema.Espacio(3), tema.Borde+tema.Espacio(3)), dentro))
+		lista.Add(ui.DentroDeCaja(caja, ui.MargenXY(margen, margen), dentro))
 	}
 	return lista, objetivo
+}
+
+// filaCuentaExterna baja las acciones cuando dejan poco espacio para
+// identificar el buzón. Se decide al colocar, también al girar el móvil.
+type filaCuentaExterna struct{}
+
+func (filaCuentaExterna) reparto(objs []fyne.CanvasObject, ancho float32) interface {
+	fyne.Layout
+	AltoCon([]fyne.CanvasObject, float32) float32
+} {
+	hueco := tema.Espacio(2)
+	if ancho-objs[1].MinSize().Width-hueco < BaseTextoFilaAjuste {
+		return ui.Columna{Hueco: hueco}
+	}
+	return ui.FilaAuto{Hueco: hueco, Partir: true, Elastico: 1, Derecha: 1}
+}
+
+func (f filaCuentaExterna) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	return fyne.NewSize(0, f.AltoCon(objs, BaseTextoFilaAjuste))
+}
+
+func (f filaCuentaExterna) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
+	return f.reparto(objs, ancho).AltoCon(objs, ancho)
+}
+
+func (f filaCuentaExterna) Layout(objs []fyne.CanvasObject, tam fyne.Size) {
+	f.reparto(objs, tam.Width).Layout(objs, tam)
 }
 
 // pintarAsistente pone el paso en curso y devuelve el asistente y su barra, que va en el

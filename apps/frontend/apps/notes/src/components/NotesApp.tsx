@@ -103,6 +103,7 @@ import {
   cuadernosFavoritos,
   type AccionesDeCuaderno,
 } from './NotebookTree.js';
+import { Revision } from './Revision.js';
 import { ArchivosDelCuaderno } from './ArchivosDelCuaderno.js';
 import { ReemplazarEnCuaderno } from './ReemplazarEnCuaderno.js';
 import { UnaDeVarias } from './UnaDeVarias.js';
@@ -181,6 +182,7 @@ import {
   anotarReciente,
   anotarTablero,
   conBusqueda,
+  olvidarRama,
   guardarAutobloqueo,
   guardarBusquedas,
   guardarPlantillas,
@@ -220,6 +222,7 @@ import {
   diaSinConexion,
   encolar,
   esFalloDeRed,
+  olvidarNotas,
   guardarCuadernos,
   guardarNotas,
   leerCuadernos,
@@ -238,6 +241,7 @@ import {
   moverCuadernoA,
   type CambioCuaderno,
   type ColocacionCuaderno,
+  ramaDe,
 } from '../client/cuadernos.js';
 import { reponerFamilia } from '../client/arbol.js';
 
@@ -701,21 +705,21 @@ function NotesView({
 
   // --- Carga ---------------------------------------------------------------
 
+  const eliminados = useRef(new Set<string>());
   const cargarArbol = useCallback(async () => {
     setCargandoArbol(true);
     try {
       // Sin red, la última lista que llegó: es lo que permite leer sin conexión.
-      const lista = await api.listNotebooks().then(
-        (l) => {
-          void guardarCuadernos(almacen, l).catch(() => undefined);
-          return l;
-        },
+      const recibida = await api.listNotebooks().then(
+        (l) => l,
         async (err: unknown) => {
           const guardada = await leerCuadernos(almacen).catch(() => null);
           if (!guardada) throw err;
           return guardada;
         },
       );
+      const lista = recibida.filter((n) => !eliminados.current.has(n.id));
+      void guardarCuadernos(almacen, lista).catch(() => undefined);
       setNotebooks(lista);
       // Aquí y no al empezar: mientras se reintenta, el carril sigue diciendo qué pasa.
       setErrorArbol(false);
@@ -770,8 +774,8 @@ function NotesView({
     api
       .listNotes(id)
       .then((n) => {
+        if (!vivo || eliminados.current.has(id)) return;
         void guardarNotas(almacen, id, n).catch(() => undefined);
-        if (!vivo) return;
         setNotes(n);
         setCuadernoLeido(id);
       })
@@ -3062,8 +3066,105 @@ function NotesView({
     setActivo(nb);
     setVista('notebook');
   };
+  const borrando = useRef(false);
+  const borrarCuaderno = async (nb: Notebook) => {
+    if (borrando.current || offline || !user.id || user.id !== nb.owner_sub || nb.read_only) return;
+    borrando.current = true;
+    try {
+      const ids = ramaDe(notebooks, nb.id);
+      if (
+        activo &&
+        ids.has(activo.id) &&
+        (conflicto || loteOcupado || importando || !(await asentar()))
+      ) {
+        toast.notify({ tone: 'warning', title: t('note.saveFailed') });
+        return;
+      }
+      const rama = notebooks.filter((n) => ids.has(n.id));
+      const title = nb.title || t('notebook.untitled');
+      const count = rama.reduce(
+        (total, n) => total + (n.id === cuadernoLeido ? notes.length : n.note_count),
+        0,
+      );
+      const detalle = [
+        t('notebook.deleteConfirm', { title }),
+        t('quickOpen.notebooks') + ' · ' + ids.size,
+        t('notebook.notes', { count }),
+      ];
+      const hijos = rama.filter((n) => n.id !== nb.id);
+      if (hijos.length)
+        detalle.push(
+          hijos
+            .slice(0, 4)
+            .map((n) => n.title || t('notebook.untitled'))
+            .join(', ') + (hijos.length > 4 ? '…' : ''),
+        );
+      if (rama.some((n) => n.encrypted)) detalle.push(t('move.encrypted'));
+      if (
+        cola.some((c) =>
+          c.notebook_id
+            ? ids.has(c.notebook_id)
+            : c.date && rama.some((n) => n.daily_date === c.date),
+        ) ||
+        rama.some((n) => captureDraftsRef.current.get(n.id)?.trim()) ||
+        (activo && ids.has(activo.id) && borradorCifrado.current)
+      ) {
+        toast.notify({ tone: 'warning', title: t('capture.pending') });
+        return;
+      }
+      if (
+        !(await confirmar({
+          titulo: t('notebook.delete'),
+          mensaje: detalle.join(' · '),
+          confirmLabel: t('common.delete'),
+          tone: 'danger',
+        }))
+      )
+        return;
+      await api.deleteNotebook(nb.id);
+      for (const n of rama)
+        if (n.encrypted && n.crypto) void llaves.bloquear({ id: n.id, crypto: n.crypto });
+      for (const id of ids) {
+        eliminados.current.add(id);
+        void olvidarNotas(almacen, id).catch(() => undefined);
+      }
+      const datos = olvidarRama(almacen, ids);
+      setRecientes(datos.recientes);
+      setFavoritos(datos.favoritos);
+      setPlantillas(datos.plantillas);
+      setTableros(datos.tableros);
+      setOrdenes(datos.ordenes);
+      const quedan = notebooks.filter((n) => !ids.has(n.id));
+      setNotebooks((prev) => prev.filter((n) => !ids.has(n.id)));
+      void guardarCuadernos(almacen, quedan).catch(() => undefined);
+      setAjustes((prev) => (prev?.nb && ids.has(prev.nb.id) ? null : prev));
+      const visibles = cuadernosEnArbol(quedan);
+      setActivo((prev) =>
+        prev && ids.has(prev.id)
+          ? (visibles.find((n) => n.id === nb.parent_id) ?? visibles[0] ?? null)
+          : prev,
+      );
+      toast.notify({ tone: 'success', title: t('notebook.deleted', { title }) });
+      await cargarArbol();
+    } catch (err) {
+      toast.notify({
+        tone: 'danger',
+        title:
+          err instanceof api.NotesApiError && err.code === 'notebook_owner_only'
+            ? t('notebook.ownerOnly')
+            : t('note.saveFailed'),
+      });
+    } finally {
+      borrando.current = false;
+    }
+  };
+  const eliminar = (nb: Notebook) =>
+    !offline && !migrando && !nb.read_only && user.id && user.id === nb.owner_sub
+      ? () => void borrarCuaderno(nb)
+      : undefined;
   /** Lo que ofrece el «…» de un cuaderno en el carril, en el árbol y en «Favoritos». */
   const accionesDeCuaderno: AccionesDeCuaderno = {
+    eliminar,
     onSettings: (nb) => setAjustes({ nb }),
     onNewChild: (nb) => setAjustes({ nb: null, parentId: nb.id }),
     ...(offline || duplicando
@@ -3980,6 +4081,7 @@ function NotesView({
         onOrden={cambiarOrden}
         onNueva={() => void crearNota('text')}
         onAjustes={() => setAjustes({ nb: activo })}
+        onBorrarCuaderno={eliminar(activo)}
         {...(!offline && !reordenandoCuadernos && puedeMoverCuaderno(activo)
           ? { onMoverCuaderno: () => setCuadernoAMover(activo) }
           : {})}
@@ -4634,6 +4736,28 @@ function NotesView({
         </div>
       </AppShell>
 
+      {dialogo === 'revision' && activo && !bloqueado && cuadernoLeido === activo.id ? (
+        <Revision
+          t={t}
+          locale={locale}
+          notas={notasEnClaro}
+          onAbrir={irANota}
+          onClose={() => setDialogo(null)}
+          onSeleccionar={
+            offline || migrando || activo.read_only
+              ? undefined
+              : (ids) => {
+                  setDialogo(null);
+                  setFiltro('');
+                  setFiltroEstado(null);
+                  setEnfoque('all');
+                  cambiarOcultarTerminadas(false);
+                  setVistaDiario('day');
+                  setMarcadas(ids);
+                }
+          }
+        />
+      ) : null}
       {dialogo === 'archivos' && activo && !bloqueado ? (
         <ArchivosDelCuaderno
           t={t}
@@ -4719,41 +4843,7 @@ function NotesView({
                 },
               }
             : {})}
-          {...(ajustes.nb && user.id !== '' && ajustes.nb.owner_sub === user.id
-            ? {
-                onDelete: () => {
-                  const nb = ajustes.nb!;
-                  void confirmar({
-                    titulo: t('notebook.delete'),
-                    mensaje: t('notebook.deleteConfirm', { title: nb.title }),
-                    confirmLabel: t('common.delete'),
-                    tone: 'danger',
-                  }).then(async (ok) => {
-                    if (!ok) return;
-                    try {
-                      await api.deleteNotebook(nb.id);
-                      setAjustes(null);
-                      setActivo(null);
-                      toast.notify({
-                        tone: 'success',
-                        title: t('notebook.deleted', {
-                          title: nb.title || t('notebook.untitled'),
-                        }),
-                      });
-                      await cargarArbol();
-                    } catch (err) {
-                      toast.notify({
-                        tone: 'danger',
-                        title:
-                          err instanceof api.NotesApiError && err.code === 'notebook_owner_only'
-                            ? t('notebook.ownerOnly')
-                            : t('note.saveFailed'),
-                      });
-                    }
-                  });
-                },
-              }
-            : {})}
+          {...(ajustes.nb && eliminar(ajustes.nb) ? { onDelete: eliminar(ajustes.nb)! } : {})}
         />
       ) : null}
 
@@ -5157,7 +5247,7 @@ function NotesView({
 }
 
 /** Los diálogos que abre el «…» del cuaderno. */
-type DialogoDeCuaderno = 'archivos' | 'reemplazar' | 'tamano' | 'autobloqueo';
+type DialogoDeCuaderno = 'revision' | 'archivos' | 'reemplazar' | 'tamano' | 'autobloqueo';
 
 /** Barra del cuaderno: crear, filtrar, ajustes y candado. */
 function BarraDeCuaderno({
@@ -5173,6 +5263,7 @@ function BarraDeCuaderno({
   onFiltroEstado,
   onOrden,
   onNueva,
+  onBorrarCuaderno,
   onAjustes,
   onMoverCuaderno,
   compartir,
@@ -5211,6 +5302,7 @@ function BarraDeCuaderno({
   onFiltroEstado: (v: string | null) => void;
   onOrden: (v: Orden) => void;
   onNueva: () => void;
+  onBorrarCuaderno?: (() => void) | undefined;
   onAjustes: () => void;
   /** «Mover cuaderno a…»; sin él (solo lectura, sin red) no se ofrece. */
   onMoverCuaderno?: () => void;
@@ -5470,6 +5562,16 @@ function BarraDeCuaderno({
         <MenuItem
           onClick={() => {
             cerrar();
+            onDialogo('revision');
+          }}
+        >
+          {t('notebook.review')}
+        </MenuItem>
+      )}
+      {bloqueado ? null : (
+        <MenuItem
+          onClick={() => {
+            cerrar();
             onDialogo('archivos');
           }}
         >
@@ -5556,6 +5658,17 @@ function BarraDeCuaderno({
       >
         {t('notebook.settings')}
       </MenuItem>
+      {onBorrarCuaderno ? (
+        <MenuItem
+          danger
+          onClick={() => {
+            cerrar();
+            onBorrarCuaderno();
+          }}
+        >
+          {t('notebook.delete')}
+        </MenuItem>
+      ) : null}
       {/* La hoja de «?» (atajos-app.ts), también a la vista: quien no sabe que «?» la abre
           no la encuentra. Con el dedo no hay teclado al que enseñársela. */}
       {dedo ? null : (

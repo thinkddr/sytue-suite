@@ -1,0 +1,93 @@
+---
+/* SPDX-License-Identifier: Apache-2.0 */
+// Disponible antes de autorizar la cuenta desde Zoom Marketplace.
+import { APP_VIEWPORT } from '@sytue/config';
+import { htmlLangAttrs } from '@sytue/i18n';
+import { withBase } from '@sytue/ui';
+import { zoomGuideSteps } from '../components/ZoomHelp.js';
+import { ServiceMark } from '../components/ServiceMark.js';
+import { roomsT } from '../i18n/index.js';
+import '../styles/app.css';
+
+export const prerender = false;
+const { lang, dir } = htmlLangAttrs(Astro.locals.locale);
+const t = roomsT(Astro.locals.locale);
+const base = import.meta.env.BASE_URL;
+const icon = withBase(base, '/favicon.svg');
+const provider = { provider: 'Zoom' };
+const steps = zoomGuideSteps(t);
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+---
+
+<!doctype html>
+<html lang={lang} dir={dir} data-cromo="papel">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content={APP_VIEWPORT} />
+    <meta name="robots" content="noindex,nofollow" />
+    <link rel="icon" href={icon} type="image/svg+xml" />
+    <title>{t('external.zoom.help')} · {t('app.name')}</title>
+  </head>
+  <body class="bg-surface text-text min-h-dvh overflow-y-auto antialiased">
+    <main class="mx-auto max-w-2xl px-6 pt-8 pb-16 sm:px-10 sm:pt-14">
+      <header class="border-border flex flex-wrap items-center justify-between gap-4 border-b pb-5">
+        <span class="flex items-center gap-2 font-semibold">
+          <img alt="" src={icon} width="30" height="30" />
+          {t('app.name')}
+        </span>
+        <a
+          href="#support"
+          class="text-primary-text inline-flex min-h-11 items-center text-sm font-medium hover:underline"
+        >
+          {t('external.zoom.assistance')}
+        </a>
+      </header>
+      <div class="mt-10 flex items-center gap-4">
+        <ServiceMark name="Zoom" size={54} decorative />
+        <h1 class="text-3xl font-semibold tracking-tight sm:text-4xl">{t('external.zoom.help')}</h1>
+      </div>
+      <ol class="mt-8 space-y-8">
+        {steps.map(([heading, body, note], i) => (
+          <li class="flex items-start gap-4">
+            <span
+              aria-hidden="true"
+              class="bg-primary/10 text-primary-text flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold"
+            >
+              {i + 1}
+            </span>
+            <div class="min-w-0">
+              <h2 class="text-lg leading-8 font-semibold">{heading}</h2>
+              <p class="mt-1 leading-relaxed">{body}</p>
+              {note && <p class="text-text-muted mt-2 text-sm leading-relaxed">{note}</p>}
+              {(i === 0 || i === 3) && (
+                <a
+                  class="bg-primary text-on-primary mt-4 inline-flex min-h-11 items-center gap-2 rounded-control px-5 py-2 font-semibold"
+                  href={withBase(
+                    base,
+                    i === 0
+                      ? '/?connect-external=1&service=zoom'
+                      : '/?connect-external=1&service=zoom&meeting=1',
+                  )}
+                >
+                  {t(i === 0 ? 'sidebar.directMessages' : 'external.meet.title')} · Zoom
+                  <span aria-hidden="true">→</span>
+                </a>
+              )}
+            </div>
+          </li>
+        ))}
+      </ol>
+      <section id="support" class="border-border mt-10 scroll-mt-5 rounded-2xl border p-6">
+        <h2 class="text-lg font-semibold">{t('external.zoom.assistance')}</h2>
+        <p class="mt-2 leading-relaxed">{t('external.chatUnavailable', provider)}</p>
+        <p class="text-text-muted mt-3 text-sm leading-relaxed">{t('external.zoom.support')}</p>
+        <a
+          class="text-primary-text mt-2 inline-flex min-h-11 items-center font-medium hover:underline"
+          href="mailto:soporte@sytue.eu"
+        >
+          soporte@sytue.eu
+        </a>
+      </section>
+    </main>
+  </body>
+</html>

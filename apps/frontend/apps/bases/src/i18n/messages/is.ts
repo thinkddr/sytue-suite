@@ -8,6 +8,18 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const is: AppCatalog<typeof en> = {
+  'bases.favoritesOnly': 'Uppáhald',
+  'chart.analysis': 'Greining',
+  'chart.median': 'Miðgildi',
+  'chart.range': 'Spönn',
+  'chart.deviation': 'Staðalfrávik',
+  'chart.running': 'Uppsöfnuð summa',
+  'chart.outliers': 'Útlagar',
+  'chart.prev': 'Fyrra',
+  'chart.next': 'Næsta',
+  'chart.variance': 'Dreifni',
+  'chart.mode': 'Tíðasta gildi',
+  'chart.target': 'Markmið',
   'nav.title': 'Dashboards',
   'nav.bases': 'Gagnagrunnarnir mínir',
   'actions.more': 'Fleiri aðgerðir',

@@ -15,12 +15,26 @@
  */
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { Button, FieldGroup, Modal, Skeleton, Textarea, EmptyState } from '@sytue/ui';
+import {
+  Button,
+  Checkbox,
+  Input,
+  FieldGroup,
+  Modal,
+  Skeleton,
+  Textarea,
+  EmptyState,
+} from '@sytue/ui';
 import { formatDateTime, type Locale } from '@sytue/i18n';
 import type { BasesAuditEntry, BasesPermission, BasesTable } from '@sytue/api-clients/bases';
 import type { T } from '../i18n/index.js';
 import { cliente, mensajeDeError } from '../lib/api.js';
-import { MAX_DESCRIPCION, PAGINA_ACTIVIDAD, contarEntrada } from '../lib/actividad.js';
+import {
+  MAX_DESCRIPCION,
+  PAGINA_ACTIVIDAD,
+  contarEntrada,
+  buscarPalabras,
+} from '../lib/actividad.js';
 
 export function PanelActividad(p: {
   t: T;
@@ -40,7 +54,13 @@ export function PanelActividad(p: {
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState('');
 
+  const [q, setQ] = useState('');
+  const [mias, setMias] = useState(false);
   useEffect(() => {
+    setEntradas(null);
+    setError('');
+    setPermisos([]);
+    setHayMas(false);
     let vivo = true;
     void (async () => {
       const [es, ps] = await Promise.allSettled([
@@ -50,7 +70,7 @@ export function PanelActividad(p: {
       if (!vivo) return;
       if (ps.status === 'fulfilled') setPermisos(ps.value);
       if (es.status === 'fulfilled') {
-        setEntradas(es.value);
+        setEntradas([...new Map(es.value.map((e) => [e.id, e])).values()]);
         setHayMas(es.value.length >= PAGINA_ACTIVIDAD);
       } else {
         setEntradas([]);
@@ -64,16 +84,19 @@ export function PanelActividad(p: {
 
   async function cargarMas(): Promise<void> {
     const ultima = entradas?.at(-1);
-    if (!ultima || cargando) return;
+    if (cargando) return;
     setCargando(true);
     setError('');
     try {
       const mas = await cliente().listAudit(p.baseId, {
-        before: ultima.id,
+        ...(ultima ? { before: ultima.id } : {}),
         limit: PAGINA_ACTIVIDAD,
       });
-      setEntradas((es) => [...(es ?? []), ...mas]);
-      setHayMas(mas.length >= PAGINA_ACTIVIDAD);
+      const nuevas = [
+        ...new Map(mas.filter((e) => !ultima || e.id < ultima.id).map((e) => [e.id, e])).values(),
+      ];
+      setEntradas((es) => [...(es ?? []), ...nuevas]);
+      setHayMas(nuevas.length > 0 && mas.length >= PAGINA_ACTIVIDAD);
     } catch (e) {
       setError(mensajeDeError(e, t));
     } finally {
@@ -82,6 +105,11 @@ export function PanelActividad(p: {
   }
 
   const ctx = { yo: p.yo, tablas: p.tablas, permisos };
+  const coincide = buscarPalabras(q);
+  const visibles = (entradas ?? [])
+    .filter((e) => !mias || e.actor === p.yo)
+    .map((e) => contarEntrada(e, ctx, t))
+    .filter((c) => coincide(c.quien, c.que, c.sobre, formatDateTime(p.locale, c.at)));
   return (
     <Modal
       open
@@ -95,39 +123,64 @@ export function PanelActividad(p: {
         ) : entradas.length === 0 && !error ? (
           <EmptyState compact title={t('activity.empty')} />
         ) : (
-          <ol aria-label={t('activity.listLabel')} class="flex flex-col">
-            {entradas.map((e) => {
-              const c = contarEntrada(e, ctx, t);
-              return (
-                <li
-                  key={c.id}
-                  class="border-border-subtle flex flex-col gap-0.5 border-b py-3 last:border-b-0"
-                >
-                  <span class="text-text text-sm">
-                    <span class="font-semibold">{c.quien}</span> · {c.que}
+          <>
+            {entradas.length > 0 && (
+              <>
+                <Input
+                  type="search"
+                  aria-label={t('grid.search')}
+                  placeholder={t('grid.search')}
+                  value={q}
+                  onInput={(e) => setQ(e.currentTarget.value)}
+                />
+                <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  {p.yo && (
+                    <Checkbox
+                      label={t('activity.you')}
+                      checked={mias}
+                      onChange={(e) => setMias(e.currentTarget.checked)}
+                    />
+                  )}
+                  <span role="status">
+                    {visibles.length} / {entradas.length}
                   </span>
-                  {c.sobre ? (
-                    <span class="text-text-muted truncate text-sm" title={c.sobre}>
-                      {c.sobre}
+                </div>
+                {!visibles.length && <p>{t('grid.noMatches')}</p>}
+              </>
+            )}
+            <ol aria-label={t('activity.listLabel')} class="flex flex-col">
+              {visibles.map((c) => {
+                return (
+                  <li
+                    key={c.id}
+                    class="border-border-subtle flex flex-col gap-0.5 border-b py-3 last:border-b-0"
+                  >
+                    <span class="text-text text-sm">
+                      <span class="font-semibold">{c.quien}</span> · {c.que}
                     </span>
-                  ) : null}
-                  <time class="text-text-muted text-xs" dateTime={c.at}>
-                    {formatDateTime(p.locale, c.at)}
-                  </time>
-                </li>
-              );
-            })}
-          </ol>
+                    {c.sobre ? (
+                      <span class="text-text-muted text-sm break-words" title={c.sobre}>
+                        {c.sobre}
+                      </span>
+                    ) : null}
+                    <time class="text-text-muted text-xs" dateTime={c.at}>
+                      {formatDateTime(p.locale, c.at)}
+                    </time>
+                  </li>
+                );
+              })}
+            </ol>
+          </>
         )}
         {error ? (
           <p role="alert" class="text-danger-text text-sm">
             {error}
           </p>
         ) : null}
-        {hayMas ? (
+        {hayMas || error || cargando ? (
           <div>
             <Button variant="secondary" loading={cargando} onClick={() => void cargarMas()}>
-              {t('activity.more')}
+              {error ? t('report.retry') : t('activity.more')}
             </Button>
           </div>
         ) : null}

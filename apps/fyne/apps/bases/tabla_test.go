@@ -926,9 +926,9 @@ func TestQuienSoloLeeNoEdita(t *testing.T) {
 			t.Errorf("un lector ve %s", no)
 		}
 	}
-	// El «⋯» de la tabla, a un lector, solo le da lo que no escribe: el gráfico, los totales
+	// El «⋯» de la tabla, a un lector, solo le da acciones de lectura, como el análisis, el gráfico, los totales
 	// y la hoja de atajos.
-	if acciones := elementosDe(t, w, "Personas"); !slices.Equal(acciones, []string{"Gráfico", "Ver totales", "Atajos de teclado"}) {
+	if acciones := elementosDe(t, w, "Personas"); !slices.Equal(acciones, []string{"Análisis", "Gráfico", "Ver totales", "Atajos de teclado"}) {
 		t.Errorf("un lector tiene en el menú de la tabla %v", acciones)
 	}
 	cerrarMenus(w)

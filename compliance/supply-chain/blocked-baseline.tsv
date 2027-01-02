@@ -211,3 +211,8 @@ gitea.com	deploy/sytue-git/bin/preflight.sh
 # ec.europa.eu sigue blocked hasta acreditar su distribucion solo UE, como en VIES.
 # Ruta exacta.
 ec.europa.eu	apps/nucleo/listaconfianza/listaconfianza.go
+zoom.us	services/integrations/db/seeds/templates/zoom-rooms.json
+api.zoom.us	services/integrations/internal/http/external_chat_zoom.go
+file.zoom.us	services/integrations/internal/http/external_chat_zoom_files.go
+people.googleapis.com	services/integrations/internal/http/external_chat_contacts.go
+www.googleapis.com	services/integrations/internal/http/external_chat_google.go

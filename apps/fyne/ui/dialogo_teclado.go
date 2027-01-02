@@ -47,30 +47,20 @@ func (d *Dialogo) tapadoPorTeclado(lienzo fyne.Size) float32 {
 		return 0
 	}
 	tapa := d.teclado
-	if c := lienzoDe(d.capa); c != nil {
-		debajo := c.Size().Height - d.capa.Position().Y - lienzo.Height
-		tapa -= max(debajo, 0)
+	if c := d.capa.lienzo; c != nil {
+		tapa -= margenInferior(c)
 	}
 	// Siempre queda sitio para la cabecera: un teclado que lo tapara todo dejaría la
 	// hoja sin aspa.
 	return min(max(tapa, 0), max(lienzo.Height-HuecoHoja-AltoCabeceraDialogo(), 0))
 }
 
-// tapadoEnCapa calcula cuánto pisa el teclado en pantalla dentro de la capa `cp` de
-// tamaño `lienzo`. En escritorio o sin teclado devuelve 0.
-func tapadoEnCapa(c fyne.Canvas, cp *capa, lienzo fyne.Size) float32 {
+// tapadoEnCapa descuenta sólo el teclado que pisa el área interactiva.
+func tapadoEnCapa(c fyne.Canvas) float32 {
 	if !esMovil() || c == nil || AltoTeclado == nil {
 		return 0
 	}
-	tapa := AltoTeclado(c)
-	if tapa <= 0 {
-		return 0
-	}
-	if cp != nil {
-		debajo := c.Size().Height - cp.Position().Y - lienzo.Height
-		tapa -= max(debajo, 0)
-	}
-	return max(tapa, 0)
+	return max(AltoTeclado(c)-margenInferior(c), 0)
 }
 
 // ponerTeclado apoya la hoja sobre un teclado que tapa `alto` y deja a la vista el campo

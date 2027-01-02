@@ -5,6 +5,7 @@ package hub
 
 import (
 	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -12,11 +13,16 @@ import (
 	"strings"
 	"testing"
 
+	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
 
+	"git.sytue.eu/sytue/one/apps/fyne/apps/hub"
+	"git.sytue.eu/sytue/one/apps/fyne/local"
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/biblioteca"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/indice"
 )
 
@@ -249,5 +255,134 @@ func TestLaPortadaAbreCadaCosaEnSuApp(t *testing.T) {
 	p.Buscar("")
 	if r, _ := p.Elementos(); r != "Reciente" {
 		t.Fatal("vaciar la caja no vuelve a lo reciente")
+	}
+}
+
+type sistemaMovil struct {
+	abiertas []string
+	err      error
+}
+
+func (s *sistemaMovil) OpenURL(u *url.URL) error {
+	s.abiertas = append(s.abiertas, u.String())
+	return s.err
+}
+
+func TestHubMovilSinCuentaAbreElCatalogoPorEsquema(t *testing.T) {
+	a := test.NewTempApp(t)
+	defer ui.TactilDePrueba(true)()
+	defer espacio.Incrustar()()
+	t.Setenv("SYTUE_IDIOMA", "es")
+	l := &local.App{A: a, Espacio: &espacio.Espacio{}}
+	tr, err := l.Traductor()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := NuevaPortada(tr, t.TempDir(), nil)
+	sistema := &sistemaMovil{}
+	p.AbrirSistema = func(enlace string) error { return api.AbrirEnOffice(sistema, enlace) }
+	w := a.NewWindow("Hub")
+	w.SetContent(barra(l, w, "Sytue Hub", p, &Traedor{}, &Exportador{}))
+	w.Resize(fyne.NewSize(320, 640))
+	if ancho := w.Content().MinSize().Width; ancho > 320 {
+		t.Errorf("en el teléfono la portada exige %.0f px de ancho", ancho)
+	}
+	rejilla, ok := p.rejilla().(*fyne.Container)
+	if !ok || len(rejilla.Objects) != len(catalogo) {
+		t.Fatal("sin ejecutables hermanos no se puede abrir el catálogo móvil")
+	}
+	rejilla.Resize(fyne.NewSize(312, 600))
+	if ancho := rejilla.Objects[0].Size().Width; ancho != 312 {
+		t.Errorf("la tesela mide %.0f en una columna de 312", ancho)
+	}
+	for i, o := range rejilla.Objects {
+		tesela, ok := o.(*hub.TeselaApp)
+		if !ok {
+			t.Fatalf("tesela %d: %T", i, o)
+		}
+		tesela.AlPulsar()
+		if len(sistema.abiertas) != i+1 || sistema.abiertas[i] != api.Esquema(catalogo[i].Producto)+":/" {
+			t.Fatalf("tesela %s: %v", catalogo[i].Producto, sistema.abiertas)
+		}
+	}
+	sistema.err = errors.New("sin app")
+	var aviso string
+	p.Aviso = func(titulo, _ string) { aviso = titulo }
+	p.Abrir(indice.Elemento{Producto: "drive"})
+	if aviso == "" || len(sistema.abiertas) != len(catalogo)+1 {
+		t.Fatal("sin app instalada debe avisar sin abrir la web")
+	}
+}
+
+func TestOneSinCuentaRespetaLasSeccionesYLaFechaDeCalendarExterno(t *testing.T) {
+	test.NewTempApp(t)
+	defer ui.TactilDePrueba(true)()
+	defer espacio.Incrustar()()
+	tr, err := i18n.New("es", i18n.Common())
+	if err != nil {
+		t.Fatal(err)
+	}
+	docus := catalogo[slices.IndexFunc(catalogo, func(a App) bool { return a.Carpeta == "docus" })]
+	var abierta bool
+	apps, lanzar := deEsteBinario([]local.AppDentro{{Marca: docus.Marca, Abrir: func(string) error {
+		abierta = true
+		return nil
+	}}})
+	p := NuevaPortada(tr, t.TempDir(), apps)
+	p.Lanzar = lanzar
+	sistema := &sistemaMovil{}
+	p.AbrirSistema = func(enlace string) error { return api.AbrirEnOffice(sistema, enlace) }
+	rejilla, ok := p.rejilla().(*fyne.Container)
+	if !ok || len(rejilla.Objects) != len(catalogo) {
+		t.Fatal("deben aparecer las secciones de One y las apps externas sin duplicados")
+	}
+	tesela, ok := rejilla.Objects[0].(*hub.TeselaApp)
+	if !ok {
+		t.Fatalf("sección del conjunto: %T", rejilla.Objects[0])
+	}
+	tesela.AlPulsar()
+	p.AbrirDia("2027-01-03")
+	if !abierta || !slices.Equal(sistema.abiertas, []string{"sytue-calendar:/?date=2027-01-03"}) {
+		t.Fatalf("sección abierta=%v, aperturas del sistema=%q", abierta, sistema.abiertas)
+	}
+}
+
+func TestHubDeEscritorioSinCuentaUsaElEsquemaInstalado(t *testing.T) {
+	defer espacio.Incrustar()()
+	for _, so := range []string{"linux", "windows", "darwin"} {
+		for _, app := range catalogo {
+			orden, err := Orden(Instalada{App: app, Destino: app.Carpeta}, espacio.Esquema(app.Producto)+":/abrir?id=7", so)
+			if err != nil || len(orden) == 0 || orden[len(orden)-1] != api.Esquema(app.Producto)+":/abrir?id=7" {
+				t.Fatalf("%s, %s: %q, %v", so, app.Carpeta, orden, err)
+			}
+		}
+	}
+}
+
+func TestPortadaDeEscritorioReparteLosPanelesAlBuscarYRedimensionar(t *testing.T) {
+	a := test.NewTempApp(t)
+	tr, err := i18n.New(i18n.Locale("es"), i18n.Common())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := NuevaPortada(tr, t.TempDir(), nil)
+	w := a.NewWindow("One")
+	defer w.Close()
+	w.SetPadded(false)
+	w.SetContent(p.Objeto())
+	w.Resize(fyne.NewSize(1280, 800))
+	pos := a.Driver().AbsolutePositionForObject
+	izq, der := pos(p.cajaHoy), pos(p.lista)
+	if izq.Y != der.Y || izq.X+p.cajaHoy.Size().Width >= der.X || p.lista.Size().Width <= 0 {
+		t.Fatalf("paneles en ancho: hoy %v, reciente %v", izq, der)
+	}
+	p.Buscar("consulta")
+	if p.paneles.Objects[0].Visible() || pos(p.lista).X != izq.X || p.lista.Size().Width <= der.X-izq.X {
+		t.Fatalf("resultados sin extender: %v %v", pos(p.lista), p.lista.Size())
+	}
+	p.Buscar("")
+	w.Resize(fyne.NewSize(700, 800))
+	if !p.paneles.Objects[0].Visible() || pos(p.cajaHoy).Y+p.cajaHoy.Size().Height >= pos(p.lista).Y || pos(p.lista).X != pos(p.cajaHoy).X {
+		t.Fatalf("paneles en estrecho: hoy %v, reciente %v", pos(p.cajaHoy), pos(p.lista))
 	}
 }

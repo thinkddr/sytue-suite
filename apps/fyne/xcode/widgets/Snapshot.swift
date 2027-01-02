@@ -75,6 +75,30 @@ enum SytueWidgetActions {
     }
 }
 
+// Medidas que no dependen de la extensión ni de una pantalla conectada.
+enum SytueWidgetLayout {
+    // Negro o blanco según el contraste con el color real de la agenda.
+    static func prefersBlack(on hex: String) -> Bool {
+        guard SytueWidgetSnapshot.isHexColor(hex),
+              let rgb = UInt32(hex.dropFirst(), radix: 16) else { return false }
+        func channel(_ shift: Int) -> Double {
+            let c = Double((rgb >> shift) & 255) / 255
+            return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0) > 0.179
+    }
+
+    static func monogram(_ source: String, locale: Locale = .autoupdatingCurrent) -> String {
+        guard let first = source.trimmingCharacters(in: .whitespacesAndNewlines).first else { return "•" }
+        return String(first).uppercased(with: locale)
+    }
+
+    static func fill(width: CGFloat, fraction: Double, minimum: CGFloat) -> CGFloat {
+        guard width > 0, fraction.isFinite, fraction > 0 else { return 0 }
+        return min(width, max(minimum, width * CGFloat(min(1, fraction))))
+    }
+}
+
 struct SytueWidgetCounter: Decodable {
     let kind: String
     let value: Int64

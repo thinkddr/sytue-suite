@@ -6,6 +6,10 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const el: AppCatalog<typeof en> = {
+  'notebook.review': 'Επισκόπηση σημειωματαρίου',
+  'notebook.titles': 'Διπλοί τίτλοι',
+  'notebook.bodies': 'Διπλό κείμενο',
+  'notebook.untagged': 'Χωρίς ετικέτες',
   'tasks.title': 'Εργασίες',
   'tasks.cancelled': 'Ακυρωμένες',
   'tasks.empty.open': 'Δεν υπάρχουν εκκρεμείς εργασίες',

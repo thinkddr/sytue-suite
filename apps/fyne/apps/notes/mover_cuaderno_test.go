@@ -242,7 +242,7 @@ func TestElMasDeLaFilaMueveUnCuadernoSinAbrirlo(t *testing.T) {
 	_, mas := masDeFila(t, p, "hijo")
 	test.Tap(mas)
 	tr := p.tr.T
-	quiero := []string{tr("notebook.newChild", nil), tr("notebook.moveTo", nil), tr("notebook.duplicate", nil), tr("notebook.favourite", nil), tr("notebook.settings", nil)}
+	quiero := []string{tr("notebook.newChild", nil), tr("notebook.moveTo", nil), tr("notebook.duplicate", nil), tr("notebook.favourite", nil), tr("notebook.settings", nil), tr("notebook.delete", nil)}
 	if got := elementosDelMenu(w); !slices.Equal(got, quiero) {
 		t.Fatalf("el «…» de la fila ofrece %q; quiero %q", got, quiero)
 	}
@@ -340,4 +340,55 @@ func TestLaFilaDelCuadernoNoSaltaAlPasarElRaton(t *testing.T) {
 	if antes != despues || cola != colaDespues {
 		t.Fatalf("la fila salta al pasar el ratón: %v → %v (cola %v → %v)", antes, despues, cola, colaDespues)
 	}
+}
+
+func TestRevisionDetectaRepetidas(t *testing.T) {
+	filas := revisarNotas([]Nota{
+		{Titulo: "Acta", Contenido: "<p>Jueves</p>", Tipo: "todo"},
+		{Titulo: "ÁCTA", Contenido: "<b>Jueves</b>", Tipo: "todo", Cancelada: true},
+		{Titulo: "", Contenido: ""},
+		{Titulo: "", Contenido: ""},
+	})
+	for i := 1; i <= 2; i++ {
+		if len(cribarRevision(filas, "", i, 0, false)) != 2 {
+			t.Fatalf("repetidas, filtro %d: %v", i, filas)
+		}
+	}
+	if len(cribarRevision(filas, "jueves acta", 13, 0, false)) != 1 {
+		t.Fatal("una cancelada no es pendiente")
+	}
+}
+
+func TestBorrarRamaDesdeElArbol(t *testing.T) {
+	falso := &servicioFalso{respuesta: map[string]string{
+		"GET /notebooks": `{"notebooks":[{"id":"a","owner_sub":"ada"},{"id":"hijo","parent_id":"a","owner_sub":"ada"},{"id":"b","owner_sub":"ada"}]}`,
+	}}
+	srv := httptest.NewServer(falso)
+	t.Cleanup(srv.Close)
+	p, _ := pantallaDelArbol(t, srv)
+	raiz := p.cuadernos[0]
+	p.activo = p.cuadernos[2]
+	p.recuerdos.favoritos = []string{"a", "hijo", "b"}
+	ajeno := raiz
+	ajeno.Crudo.OwnerSub = "otra"
+	if p.ofreceBorrado(ajeno) || !p.ofreceBorrado(raiz) {
+		t.Fatal("el menú no respeta al propietario")
+	}
+	p.borradores = map[string]string{"hijo": "sin enviar"}
+	detalle, pendiente := p.detalleBorrado(raiz)
+	if !pendiente || !strings.Contains(detalle, "HIJO") {
+		t.Fatalf("falta un descendiente o su borrador en %q", detalle)
+	}
+	p.confirmarBorrado(raiz)
+	if slices.Contains(falso.rutas(), "DELETE /notebooks/a") {
+		t.Fatal("envió un borrado con capturas pendientes")
+	}
+	delete(p.borradores, "hijo")
+	p.borrarCuaderno(raiz)
+	esperarVeces(t, falso, "GET /notebooks", 1)
+	fyne.DoAndWait(func() {
+		if p.activo.ID != "b" || !slices.Equal(p.recuerdos.favoritos, []string{"b"}) || len(p.cuadernos) != 1 || p.cuadernos[0].ID != "b" {
+			t.Errorf("estado tras la respuesta obsoleta: %s %v %v", p.activo.ID, p.recuerdos.favoritos, idsCuadernos(p.cuadernos))
+		}
+	})
 }

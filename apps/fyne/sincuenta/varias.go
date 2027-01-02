@@ -228,7 +228,14 @@ func (c *casa) abrir(v *vecina, u *url.URL) {
 		}
 		if err != nil {
 			slog.Error("sincuenta: la app no se pudo abrir sin cuenta", "app", v.app.Producto, "error", err)
-			v.w = nil
+			// Contacts crea su ventana antes de abrir la libreta. Si falla,
+			// cerrarla también debe retirar c.encima y su ciclo de vida:
+			// el siguiente cambio de app en el móvil intentaría cerrarla de nuevo.
+			if v.w != nil {
+				v.w.Close()
+			} else {
+				c.cerrada(v)
+			}
 			ventanaDeFallo(c.orden[0].App, err).Show()
 			return
 		}

@@ -54,11 +54,19 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/local/libreta"
 )
 
-func Ejecutar(a fyne.App) error {
+func Ejecutar(a fyne.App) (err error) {
 	l, err := local.Abrir(a, "contacts")
 	if err != nil {
 		return err
 	}
+	// Antes de Montar aún no hay SetOnClosed que libere la copia única,
+	// la vuelta del navegador y la libreta. En Mail se puede reintentar
+	// sin que termine el proceso.
+	defer func() {
+		if err != nil {
+			l.Cerrar()
+		}
+	}()
 	tema.ElegirCromo(tema.CromoPapel)
 	t, err := l.Traductor(catalogos.Contacts())
 	if err != nil {

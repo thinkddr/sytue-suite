@@ -135,3 +135,14 @@ func TestElTituloDeLaMiniaturaAcabaEnCero(t *testing.T) {
 		t.Errorf("acaba en %v", x[256:])
 	}
 }
+
+func TestMiniaturaRespetaElUltimoCaracterUTF16(t *testing.T) {
+	u := make([]uint16, 260)
+	u[258], u[259] = 0xd83d, 0xdcc4
+	if x := tituloMiniatura(u); x[258] != 0 {
+		t.Fatal("queda medio carácter")
+	}
+	if x := tituloMiniatura(u[1:]); x[257] != 0xd83d || x[258] != 0xdcc4 || x[259] != 0 {
+		t.Fatal("se perdió una pareja completa")
+	}
+}

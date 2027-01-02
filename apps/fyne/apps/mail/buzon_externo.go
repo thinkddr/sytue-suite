@@ -242,6 +242,8 @@ func (b *Buzon) primeraPaginaExterna(ctx context.Context, v VistaExterna, fuente
 
 // cargarListaExterna es la rama externa de cargarLista (el efecto de `selectedExternal`).
 func (b *Buzon) cargarListaExterna(vista int, v VistaExterna) {
+	aviso := b.avisoExterno
+	b.avisoExterno = nil
 	b.mezcla, b.mezclaCaida, b.errorExterno, b.masExternos = nil, false, "", false
 	b.pararRefrescoExterno()
 	b.ponerAvisoExterno()
@@ -272,10 +274,12 @@ func (b *Buzon) cargarListaExterna(vista int, v VistaExterna) {
 			return
 		}
 		b.mensajes, b.cursor, b.mezcla, b.mezclaCaida = p.mensajes, p.cursor, p.mezcla, p.caidas
-		b.registrarBaseExterna(v, p.mensajes)
+		b.notificarDePaginaExterna(v, p.mensajes)
 		b.ponerAvisoExterno()
 		b.pintarLista()
-		if h := b.hiloPedido; h != "" {
+		if aviso != nil {
+			b.abrirSobreExterno(*aviso)
+		} else if h := b.hiloPedido; h != "" {
 			b.hiloPedido = ""
 			for _, c := range b.P.Bandeja.Conversaciones {
 				if c.HiloID == h || c.Ultimo.ID == h {

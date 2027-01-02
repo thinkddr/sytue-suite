@@ -7,10 +7,27 @@ import type { en } from './en.js';
 
 export const cs: AppCatalog<typeof en> = {
   'matrix.notYetEncrypted': 'Zatím není dostupné v konverzacích s koncovým šifrováním.',
-  'external.title': 'Externí kanály',
+  'external.title': 'Připojené aplikace',
   'external.body':
-    'Čtěte a odpovídejte ve Slacku, Teams a Google Chatu. Tyto zprávy zpracovává poskytovatel; nepoužívají koncové šifrování Rooms.',
+    'Čtěte a odpovídejte ve Slack, Zoomu, Teams a Google Chatu. Tyto zprávy zpracovává poskytovatel; nepoužívají koncové šifrování Rooms.',
+  'external.linked': 'Účet propojen',
+  'external.chatUnavailable':
+    'Konverzace se nepodařilo načíst. Ověřte, zda má váš účet přístup ke službě {provider}, nebo přidejte jiný účet.',
   'external.addAccount': 'Přidat účet',
+  'external.readChannels': 'Povolit čtení kanálů',
+  'external.allChannels': 'Všechny kanály',
+  'external.zoom.assistance': 'Nápověda a podpora',
+  'external.zoom.help': 'Zoom v Rooms',
+  'external.zoom.start':
+    'Potřebujete účet Zoom. V připojených aplikacích vyberte Zoom pro přímé zprávy nebo videohovory. Přihlaste se a povolte přístup aplikaci Sytue One.',
+  'external.zoom.use':
+    'Otevřete kontakt nebo kanál a odešlete zprávu nebo přiložte soubory. Rooms zobrazuje konverzace za posledních 28 dní. Zprávy a soubory zpracovává Zoom.',
+  'external.zoom.support':
+    'Napište nám, při kterém kroku nastal problém a jaké zařízení používáte. Vynechte hesla a soukromé zprávy.',
+  'external.zoom.body':
+    'Vytvořte odkaz Zoom se svým vlastním účtem Zoom a sdílejte ho, kde chcete.',
+  'external.zoom.unknown':
+    'Schůzka již mohla být vytvořena. Před vytvořením další ji zkontrolujte v Zoom.',
   'external.unavailable': 'Připojení k {provider} ještě není nastaveno.',
   'external.open': 'Otevřít konverzaci',
   'external.protection': '{provider} · bez koncového šifrování Rooms',

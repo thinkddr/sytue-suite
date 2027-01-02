@@ -7,6 +7,10 @@
  * compilación de es/fr/de/it en vez de salir sin traducir.
  */
 export const en = {
+  'notebook.review': 'Notebook review',
+  'notebook.titles': 'Duplicate titles',
+  'notebook.bodies': 'Duplicate text',
+  'notebook.untagged': 'Untagged',
   'tasks.title': 'Tasks',
   'tasks.cancelled': 'Cancelled',
   'tasks.empty.open': 'No pending tasks',

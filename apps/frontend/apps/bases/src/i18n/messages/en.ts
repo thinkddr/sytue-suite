@@ -7,6 +7,18 @@
  * salir sin traducir.
  */
 export const en = {
+  'bases.favoritesOnly': 'Favourites',
+  'chart.analysis': 'Analysis',
+  'chart.median': 'Median',
+  'chart.range': 'Range',
+  'chart.deviation': 'Standard deviation',
+  'chart.running': 'Running total',
+  'chart.outliers': 'Outliers',
+  'chart.prev': 'Previous',
+  'chart.next': 'Next',
+  'chart.variance': 'Variance',
+  'chart.mode': 'Mode',
+  'chart.target': 'Target',
   'nav.title': 'Dashboards',
   'nav.bases': 'My bases',
   'actions.more': 'More actions',

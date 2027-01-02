@@ -8,6 +8,18 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const lv: AppCatalog<typeof en> = {
+  'bases.favoritesOnly': 'Izlase',
+  'chart.analysis': 'Analīze',
+  'chart.median': 'Mediāna',
+  'chart.range': 'Amplitūda',
+  'chart.deviation': 'Standartnovirze',
+  'chart.running': 'Uzkrātā summa',
+  'chart.outliers': 'Izlecošās vērtības',
+  'chart.prev': 'Iepriekšējais',
+  'chart.next': 'Nākamais',
+  'chart.variance': 'Dispersija',
+  'chart.mode': 'Moda',
+  'chart.target': 'Mērķis',
   'nav.title': 'Dashboards',
   'nav.bases': 'Manas datubāzes',
   'actions.more': 'Vairāk darbību',

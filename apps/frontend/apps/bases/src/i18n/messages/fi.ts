@@ -8,6 +8,18 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const fi: AppCatalog<typeof en> = {
+  'bases.favoritesOnly': 'Suosikit',
+  'chart.analysis': 'Analyysi',
+  'chart.median': 'Mediaani',
+  'chart.range': 'Vaihteluväli',
+  'chart.deviation': 'Keskihajonta',
+  'chart.running': 'Kertyvä summa',
+  'chart.outliers': 'Poikkeavat arvot',
+  'chart.prev': 'Edellinen',
+  'chart.next': 'Seuraava',
+  'chart.variance': 'Varianssi',
+  'chart.mode': 'Moodi',
+  'chart.target': 'Tavoite',
   'nav.title': 'Dashboards',
   'nav.bases': 'Omat tietokannat',
   'actions.more': 'Lisää toimintoja',

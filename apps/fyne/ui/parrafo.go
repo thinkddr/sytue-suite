@@ -158,12 +158,8 @@ func LineasDe(t *Parrafo, ancho float32) []string {
 		return nil
 	}
 	lineas := Repartir(t.Texto, t.Escalon, t.Peso, ancho)
-	if t.PartirPalabras && ancho > 0 {
-		partidas := make([]string, 0, len(lineas))
-		for _, linea := range lineas {
-			partidas = append(partidas, partirPalabra(linea, t.Escalon, t.Peso, ancho)...)
-		}
-		lineas = partidas
+	if t.PartirPalabras {
+		lineas = ajustarPalabras(lineas, t.Escalon, t.Peso, ancho)
 	}
 	if t.Lineas <= 0 || len(lineas) <= t.Lineas {
 		return lineas

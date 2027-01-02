@@ -6,6 +6,10 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const hu: AppCatalog<typeof en> = {
+  'notebook.review': 'Jegyzetfüzet áttekintése',
+  'notebook.titles': 'Ismétlődő címek',
+  'notebook.bodies': 'Ismétlődő szöveg',
+  'notebook.untagged': 'Címke nélkül',
   'tasks.title': 'Feladatok',
   'tasks.cancelled': 'Visszavont',
   'tasks.empty.open': 'Nincs függő feladat',

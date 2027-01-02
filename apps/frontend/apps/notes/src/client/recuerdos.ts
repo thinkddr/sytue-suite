@@ -199,3 +199,21 @@ export const leerAutobloqueo = (userId: string) =>
 
 export const guardarAutobloqueo = (userId: string, v: MinutosDeBloqueo): void =>
   guardar(clave(userId, 'autobloqueo'), v);
+
+/** Tras el DELETE confirmado, sin tocar las preferencias de otros cuadernos o cuentas. */
+export function olvidarRama(userId: string, ids: ReadonlySet<string>) {
+  const conservar = (id: string) => !ids.has(id);
+  const rec = (r: Reciente) => conservar(r.cuaderno);
+  const mapa = (m: Record<string, string>) =>
+    Object.fromEntries(Object.entries(m).filter(([id]) => conservar(id)));
+  const datos = {
+    favoritos: leerFavoritos(userId).filter(conservar),
+    recientes: leerRecientes(userId).filter(rec),
+    plantillas: leerPlantillas(userId).filter(rec),
+    tableros: mapa(leerTableros(userId)),
+    ordenes: mapa(leerOrdenes(userId)),
+    plegados: [...leerPlegados(userId)].filter(conservar),
+  };
+  for (const k of Object.keys(datos) as (keyof typeof datos)[]) guardar(clave(userId, k), datos[k]);
+  return datos;
+}

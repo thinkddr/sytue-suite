@@ -669,3 +669,91 @@ func TestDiscretoQuitaSoloLoQueSacoSolo(t *testing.T) {
 		t.Fatal("cerró el que abrió la persona")
 	}
 }
+
+func TestSinPrimeraSincronizacionPermiteReabrirElDispositivo(t *testing.T) {
+	c, _ := panelEn(t, 320)
+	c.ctx = t.Context()
+	c.client = &mx.Client{}
+	defer func() { c.client = nil; c.Cerrar() }()
+	c.falloSincronizacion = true
+	c.AbrirPanel()
+	if boton(t, c, "action.retry").Inerte || c.listo() {
+		t.Fatal("sin sincronización debe poder reintentarse sin dar el dispositivo por verificado")
+	}
+}
+
+func TestRevisionIncompletaNoOfreceRestablecerNiAnunciaElDispositivo(t *testing.T) {
+	c, _ := panelEn(t, 320)
+	c.ctx = t.Context()
+	c.client = &mx.Client{}
+	defer func() { c.client = nil; c.Cerrar() }()
+	listas := 0
+	c.AlLista = func(context.Context) { listas++ }
+	c.AbrirPanel()
+	for _, verificado := range []bool{false, true} {
+		diag := Diagnostico{Status: mx.VerificationStatus{HasIdentity: true, Verified: verificado}}
+		c.aplicarRevision(diag, false, errors.New("sin red al consultar los envoltorios"))
+		c.pintar()
+		c.lista()
+		if boton(t, c, "action.retry").Inerte || c.Verificado() || listas != 0 ||
+			slices.Contains(textos(c), c.t("matrix.reset")) || slices.Contains(textos(c), c.t("matrix.unknownKey")) {
+			t.Fatalf("diagnóstico parcial con Verified=%v: %q, avisos=%d", verificado, textos(c), listas)
+		}
+	}
+	c.aplicarRevision(Diagnostico{Status: mx.VerificationStatus{Verified: true}}, false, nil)
+	c.pintar()
+	c.lista()
+	if !c.Verificado() || listas != 1 || slices.Contains(textos(c), c.t("action.retry")) {
+		t.Fatalf("tras reintentar: %q, avisos=%d", textos(c), listas)
+	}
+}
+
+func TestContinuarAutorizacionSobreviveAlRepintadoYNoSeReutiliza(t *testing.T) {
+	c, _ := panelEn(t, 320)
+	c.ctx = t.Context()
+	c.Discreto, c.busy = true, true
+	defer c.Cerrar()
+	var aperturas int
+	c.Abrir = func(string) error { aperturas++; return nil }
+	primera := make(chan bool, 1)
+	c.abrirAutorizacion("https://example.org", primera)
+	c.pintar()
+	continuar := boton(t, c, "matrix.authContinue")
+	if continuar.Inerte || aperturas != 1 || !c.salioSolo {
+		t.Fatal("al volver del navegador debe poder continuarse sin abrirlo otra vez")
+	}
+	continuar.AlPulsar()
+	if !recibirAtendiendo(t, primera) || c.authWait != nil || slices.Contains(textos(c), c.t("matrix.authContinue")) {
+		t.Fatal("no terminó la primera autorización")
+	}
+	segunda := make(chan bool, 1)
+	c.abrirAutorizacion("https://example.org", segunda)
+	continuar.AlPulsar()
+	if len(primera) != 0 || len(segunda) != 0 || c.authWait != segunda {
+		t.Fatal("un botón antiguo respondió otra vez")
+	}
+	c.dialog.AlCerrar()
+	if recibirAtendiendo(t, segunda) || c.authWait != nil {
+		t.Fatal("cerrar debe cancelar la autorización")
+	}
+}
+
+func TestAutorizacionSinLienzoONavegadorNoDejaUnaEspera(t *testing.T) {
+	c, _ := panelEn(t, 320)
+	c.ctx = t.Context()
+	c.busy = true
+	defer c.Cerrar()
+	c.Abrir = func(string) error { return errors.New("no se pudo abrir el navegador") }
+	for _, sinLienzo := range []bool{true, false} {
+		lienzo := c.Lienzo
+		if sinLienzo {
+			c.Lienzo = nil
+		}
+		espera := make(chan bool, 1)
+		c.abrirAutorizacion("https://example.org", espera)
+		c.Lienzo = lienzo
+		if recibirAtendiendo(t, espera) || c.authWait != nil {
+			t.Fatalf("quedó esperando, sin lienzo=%v", sinLienzo)
+		}
+	}
+}

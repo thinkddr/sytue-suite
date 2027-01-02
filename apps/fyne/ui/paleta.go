@@ -578,6 +578,13 @@ func (p *PaletaDeLaSuite) Teclear(k *fyne.KeyEvent) bool {
 		p.Mover(1)
 	case k.Name == fyne.KeyUp:
 		p.Mover(-1)
+	case k.Name == fyne.KeyPageDown || k.Name == fyne.KeyPageUp:
+		if p.disp == nil || p.disp.desplaza == nil || p.disp.lista == nil {
+			return false
+		}
+		salto := saltoPagina(k.Name, p.disp.desplaza.Size().Height, AltoFilaPaleta())
+		p.cursor = max(0, min(p.Cursor()+salto, len(p.disp.lista.filas)-1))
+		p.marcar()
 	case k.Name == fyne.KeyHome:
 		p.cursor = 0
 		p.marcar()
@@ -597,8 +604,6 @@ func (p *PaletaDeLaSuite) Teclear(k *fyne.KeyEvent) bool {
 
 // ---- la capa ----
 
-func enHojaPaleta(lienzo fyne.Size) bool { return lienzo.Width > 0 && lienzo.Width < Estrecho }
-
 // mostrar cuelga la capa del lienzo, si lo hay, y le da el foco al campo (el
 // `autofocus` de la web).
 func (p *PaletaDeLaSuite) mostrar() {
@@ -606,17 +611,15 @@ func (p *PaletaDeLaSuite) mostrar() {
 	if c == nil {
 		return
 	}
-	p.disp = &panelPaleta{p: p, hoja: enHojaPaleta(AreaUtil(c))}
+	p.disp = &panelPaleta{p: p, hoja: enHoja(AreaUtil(c))}
 	p.panel = container.New(p.disp)
 	p.rehacer()
 	p.capa = nuevaCapa(NuevoVelo(true, p.Cerrar), p.panel, p.colocar)
-	if !enHojaPaleta(AreaUtil(c)) {
-		p.capa.sombra = NuevaSombra(tema.SombraXL, tema.Forma("radius-card")).SinInterior()
-	}
+	p.capa.conHoja("menu-surface", NuevaSombra(tema.SombraXL, tema.Forma("radius-card")).SinInterior())
 	p.capa.alDescartar = p.Cerrar
 	p.previo = mostrar(c, p.capa)
 	enfocar(c, p.campo)
-	if enHojaPaleta(AreaUtil(c)) {
+	if p.disp.hoja {
 		p.capa.entrar(c, DuracionHoja, p.panel.Size().Height, 1, 1)
 		return
 	}
@@ -626,13 +629,13 @@ func (p *PaletaDeLaSuite) mostrar() {
 // colocar es la geometría de la capa: la tarjeta de 560 a 12 dvh, o la hoja desde
 // `HuecoHoja` hasta abajo.
 func (p *PaletaDeLaSuite) colocar(lienzo fyne.Size) (fyne.Position, fyne.Size) {
-	if hoja := enHojaPaleta(lienzo); p.disp != nil && p.disp.hoja != hoja {
+	if hoja := enHoja(lienzo); p.disp != nil && p.disp.hoja != hoja {
 		// La ventana ha cruzado los 768 con la paleta abierta: la hoja lleva «Cancelar»
 		// y no el pie, así que se rehace entera.
 		p.disp.hoja = hoja
 		p.rehacer()
 	}
-	if enHojaPaleta(lienzo) {
+	if enHoja(lienzo) {
 		return fyne.NewPos(0, HuecoHoja), fyne.NewSize(lienzo.Width, max(lienzo.Height-HuecoHoja, 0))
 	}
 	ancho := min(AnchoPaleta, lienzo.Width-2*tema.Espacio(4))
@@ -662,7 +665,9 @@ func (p *PaletaDeLaSuite) marcar() {
 			f.Refresh()
 		}
 	}
-	p.panel.Refresh()
+	if cur >= 0 && cur < len(p.disp.lista.filas) && p.disp.desplaza != nil {
+		revelarFila(p.disp.desplaza, p.disp.lista.filas[cur])
+	}
 }
 
 // rehacer construye los hijos del panel con el estado de ahora. El campo es el MISMO de
@@ -686,7 +691,9 @@ func (p *PaletaDeLaSuite) rehacer() {
 	opciones := p.Opciones()
 	l.vacio, l.lista, l.desplaza = nil, nil, nil
 	if len(opciones) == 0 {
-		l.vacio = NuevoParrafo(p.Vacio(), tema.TextoSM, Normal, "text-muted", v)
+		l.vacio = NuevoParrafo(p.Vacio(), tema.TextoSM, Normal, "text-muted", v).Recortado(3)
+		l.vacio.PartirPalabras = true
+		l.vacio.Alineacion = fyne.TextAlignCenter
 		hijos = append(hijos, l.vacio)
 	} else {
 		cursor := min(max(p.cursor, 0), len(opciones)-1)
@@ -764,6 +771,9 @@ func (l *panelPaleta) altoPie() float32 {
 // con su `p-1.5` y el pie. Quien lo coloca lo acota al `max-h-[70dvh]`.
 func (l *panelPaleta) altoNatural() float32 {
 	lista := AltoVacioPaleta
+	if l.vacio != nil {
+		lista = max(lista, 2*tema.Espacio(6)+AltoParrafo(l.vacio, AnchoPaleta-2*(tema.Borde+ListaPaletaP)))
+	}
 	if l.lista != nil {
 		lista, _, _ = l.lista.colocar(0, false)
 	}
@@ -816,10 +826,12 @@ func (l *panelPaleta) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 	if l.pie != nil {
 		l.pie.colocar(lado, abajo, t.Width-2*lado)
 	}
-	ancho := t.Width - 2*lado - 2*ListaPaletaP
+	ancho := max(0, t.Width-2*lado-2*ListaPaletaP)
 	if l.vacio != nil {
-		l.vacio.Move(fyne.NewPos(lado+ListaPaletaP+(ancho-Medir(l.vacio.Texto, tema.TextoSM, Normal).Width)/2, fy+tema.Espacio(6)))
-		l.vacio.Resize(fyne.NewSize(ancho, tema.TextoSM.Linea))
+		tam := MedidaParrafo(l.vacio, ancho)
+		margen := min(tema.Espacio(6), max(0, (abajo-fy-tam.Height)/2))
+		l.vacio.Move(fyne.NewPos(lado+ListaPaletaP, fy+margen))
+		l.vacio.Resize(tam)
 	}
 	if l.desplaza != nil {
 		// La lista llena lo que queda del panel menos su `p-1.5` de abajo, y la fila del
@@ -909,7 +921,7 @@ type opcionPaleta struct {
 
 func nuevaOpcionPaleta(rotulo, pista string, icono iconos.Icono, resaltada bool, alPulsar func()) *opcionPaleta {
 	f := &opcionPaleta{rotulo: rotulo, pista: pista, icono: icono, resaltada: resaltada}
-	f.Nombre, f.AlPulsar = rotulo, alPulsar
+	f.Nombre, f.AlPulsar = nombreConDetalle(rotulo, pista), alPulsar
 	f.ExtendBaseWidget(f)
 	return f
 }

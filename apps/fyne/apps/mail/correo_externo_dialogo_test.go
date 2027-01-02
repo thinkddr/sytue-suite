@@ -100,7 +100,17 @@ func TestDesconectarEsperaYSeCierra(t *testing.T) {
 	tr := b.P.T
 	pregunta := func() bool { return diceEnCapas(w, tr.T("externalMail.disconnectBody", nil)) }
 	b.abrirCorreoExterno()
-	ofrece(w, tr.T("externalMail.disconnect", nil)).AlPulsar()
+	// La fila identifica el buzón en el nombre accesible. La confirmación
+	// que se abre después lleva solo el verbo.
+	rotulo := tr.T("externalMail.disconnect", nil) + " · ana@example.eu"
+	desconectar := ofrece(w, rotulo)
+	if desconectar == nil {
+		t.Fatalf("no se ofrece %q en la lista de cuentas", rotulo)
+	}
+	desconectar.Tapped(&fyne.PointEvent{})
+	if !pregunta() {
+		t.Fatal("al pulsar desconectar no se abre la confirmación")
+	}
 
 	contestar := enCola(b)
 	confirmar(t, b, "externalMail.disconnect")

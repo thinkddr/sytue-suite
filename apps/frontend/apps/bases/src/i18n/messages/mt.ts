@@ -8,6 +8,18 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const mt: AppCatalog<typeof en> = {
+  'bases.favoritesOnly': 'Favoriti',
+  'chart.analysis': 'Analiżi',
+  'chart.median': 'Medjan',
+  'chart.range': 'Firxa',
+  'chart.deviation': 'Devjazzjoni standard',
+  'chart.running': 'Total kumulattiv',
+  'chart.outliers': 'Valuri anomali',
+  'chart.prev': 'Ta’ qabel',
+  'chart.next': 'Li jmiss',
+  'chart.variance': 'Varjanza',
+  'chart.mode': 'Moda',
+  'chart.target': 'Mira',
   'nav.title': 'Dashboards',
   'nav.bases': 'Id-databases tiegħi',
   'actions.more': 'Aktar azzjonijiet',

@@ -11,6 +11,9 @@ import type { SytueUser } from '@sytue/auth';
 import { contiene } from '@sytue/i18n';
 import type { Note, Notebook, Reminder, Tag } from '@sytue/api-clients';
 import { NotesApp } from './NotesApp.js';
+import { nota } from './nota-de-prueba.js';
+
+export { nota };
 
 const savedFetch = globalThis.fetch;
 const browser = window as unknown as { happyDOM: { setURL: (url: string) => void } };
@@ -51,28 +54,6 @@ export const nb = (id: string, title: string, extra: Partial<Notebook> = {}): No
   updated_at: '2026-10-20T12:00:00Z',
   ...extra,
 });
-export const nota = (id: string, title: string, extra: Partial<Note> = {}): Note => ({
-  id,
-  notebook_id: 'nb',
-  owner_sub: 'owner',
-  kind: 'text',
-  title,
-  content: `<p>about ${title}</p>`,
-  x: 0,
-  y: 0,
-  col: 0,
-  position: 0,
-  width: 320,
-  collapsed: false,
-  checked: false,
-  pinned: false,
-  visibility: 'personal',
-  indexable: false,
-  created_at: '2026-10-20T12:00:00Z',
-  updated_at: '2026-10-20T12:00:00Z',
-  ...extra,
-});
-
 export interface Mundo {
   cuadernos: Notebook[];
   notas: Note[];

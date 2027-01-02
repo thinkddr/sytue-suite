@@ -10,12 +10,12 @@ import (
 	"image/color"
 	"math"
 	"strings"
-	"unicode/utf8"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
+	"github.com/go-text/typesetting/segmenter"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
@@ -133,15 +133,25 @@ func Iniciales(nombre string) string {
 	case 0:
 		return "?"
 	case 1:
-		r := []rune(partes[0])
-		if len(r) > 2 {
-			r = r[:2]
-		}
-		return strings.ToUpper(string(r))
+		return inicialesDe(partes[0], 2)
 	}
-	primera, _ := utf8.DecodeRuneInString(partes[0])
-	ultima, _ := utf8.DecodeRuneInString(partes[len(partes)-1])
-	return strings.ToUpper(string(primera) + string(ultima))
+	return inicialesDe(partes[0], 1) + inicialesDe(partes[len(partes)-1], 1)
+}
+
+// Las iniciales son grafemas. Una tilde combinante o un emoji compuesto
+// no consumen el espacio de la letra siguiente.
+func inicialesDe(texto string, n int) string {
+	var seg segmenter.Segmenter
+	seg.Init([]rune(texto))
+	it := seg.GraphemeIterator()
+	var iniciales strings.Builder
+	for range n {
+		if !it.Next() {
+			break
+		}
+		iniciales.WriteString(string(it.Grapheme().Text))
+	}
+	return strings.ToUpper(iniciales.String())
 }
 
 // InicialSola es el `singleInitial()` de Avatar.tsx: la primera letra o dígito en
@@ -151,13 +161,12 @@ func InicialSola(nombre string) string {
 	if limpio == "" {
 		return "?"
 	}
-	for _, r := range limpio {
+	for i, r := range limpio {
 		if (r >= '0' && r <= '9') || (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z') || r > 127 {
-			return strings.ToUpper(string(r))
+			return inicialesDe(limpio[i:], 1)
 		}
 	}
-	r, _ := utf8.DecodeRuneInString(limpio)
-	return strings.ToUpper(string(r))
+	return inicialesDe(limpio, 1)
 }
 
 // ColorAvatar es el `bgFor()` de Avatar.tsx: el mismo hash que los cursores y las marcas
@@ -412,8 +421,13 @@ func (r *avatarRenderer) Layout(t fyne.Size) {
 			escalaIni = 0.44
 		}
 		r.escalon = tema.Escalon{Tam: redondear(p * escalaIni), Linea: redondear(p * escalaIni)}
-		r.iniciales.TextSize = r.escalon.Tam
 		ancho := Medir(r.iniciales.Text, r.escalon, SemiNegrita).Width
+		if limite := p * 0.84; limite > 0 && ancho > limite {
+			r.escalon.Tam *= limite / ancho
+			r.escalon.Linea = r.escalon.Tam
+			ancho = Medir(r.iniciales.Text, r.escalon, SemiNegrita).Width
+		}
+		r.iniciales.TextSize = r.escalon.Tam
 		ColocarTexto(r.iniciales, r.escalon, (p-ancho)/2, (p-r.escalon.Linea)/2)
 	}
 	if r.a.Presencia != SinPresencia {

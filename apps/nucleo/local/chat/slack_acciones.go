@@ -6,7 +6,6 @@ package chat
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -349,39 +348,6 @@ func (s *Slack) adjuntosDe(out *api.RoomsMessage, m mensajeSlack) {
 	}
 }
 
-// subirUno sube un fichero por el camino de 2024 (`files.getUploadURLExternal` y la
-// dirección que da) y devuelve su identificador; se comparte después, al completar.
-func (s *Slack) subirUno(ctx context.Context, f Fichero) (string, error) {
-	var r struct {
-		URL string `json:"upload_url"`
-		ID  string `json:"file_id"`
-	}
-	if err := s.api(ctx, "files.getUploadURLExternal", url.Values{"filename": {f.Nombre}, "length": {strconv.FormatInt(f.Tamano, 10)}}, &r); err != nil {
-		return "", err
-	}
-	rc, err := f.Abrir()
-	if err != nil {
-		return "", err
-	}
-	defer rc.Close()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, r.URL, rc)
-	if err != nil {
-		return "", err
-	}
-	req.ContentLength = f.Tamano
-	req.Header.Set("Content-Type", cmp.Or(f.Tipo, "application/octet-stream"))
-	resp, err := s.HTTP.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("chat: Slack no aceptó el fichero (%d)", resp.StatusCode)
-	}
-	return r.ID, nil
-}
-
 // EnviarFicheros sube los ficheros y los comparte en el canal (o en el hilo) con el
 // texto como comentario (`files.completeUploadExternal`). Slack publica el mensaje por
 // su cuenta; se busca su `ts` en el fichero compartido para devolverlo.
@@ -392,27 +358,12 @@ func (s *Slack) EnviarFicheros(ctx context.Context, canal, raiz, texto string, f
 	if err := s.asegurar(ctx); err != nil {
 		return api.RoomsMessage{}, err
 	}
-	type uno struct {
-		ID    string `json:"id"`
-		Title string `json:"title"`
+	archivos := make([]cchat.ArchivoSlack, len(fs))
+	for i, f := range fs {
+		archivos[i] = cchat.ArchivoSlack{Nombre: f.Nombre, Fichero: cchat.Fichero{Tipo: f.Tipo, Tamano: f.Tamano, Abrir: f.Abrir}}
 	}
-	var subidos []uno
-	for _, f := range fs {
-		id, err := s.subirUno(ctx, f)
-		if err != nil {
-			return api.RoomsMessage{}, err
-		}
-		subidos = append(subidos, uno{ID: id, Title: f.Nombre})
-	}
-	raw, _ := json.Marshal(subidos)
-	p := url.Values{"files": {string(raw)}, "channel_id": {canal}}
-	if strings.TrimSpace(texto) != "" {
-		p.Set("initial_comment", texto)
-	}
-	if raiz != "" {
-		p.Set("thread_ts", raiz)
-	}
-	if err := s.api(ctx, "files.completeUploadExternal", p, nil); err != nil {
+	subidos, err := s.cliente(s.Token).CompartirFicheros(ctx, canal, raiz, texto, archivos, s.HTTP)
+	if err != nil {
 		return api.RoomsMessage{}, err
 	}
 	// Compartir es asíncrono: se mira unas pocas veces dónde quedó.
@@ -420,7 +371,7 @@ func (s *Slack) EnviarFicheros(ctx context.Context, canal, raiz, texto string, f
 		var r struct {
 			File ficheroSlack `json:"file"`
 		}
-		if s.api(ctx, "files.info", url.Values{"file": {subidos[0].ID}}, &r) == nil {
+		if s.api(ctx, "files.info", url.Values{"file": {subidos[0]}}, &r) == nil {
 			ts := ""
 			if v := r.File.Shares.Public[canal]; len(v) > 0 {
 				ts = v[0].TS
@@ -440,9 +391,9 @@ func (s *Slack) EnviarFicheros(ctx context.Context, canal, raiz, texto string, f
 		}
 	}
 	// No se supo a tiempo: un mensaje provisional; el de verdad llega por la escucha.
-	m := api.RoomsMessage{ID: "subida-" + subidos[0].ID, ChannelID: canal, AuthorSub: Yo, Body: texto, CreatedAt: time.Now()}
+	m := api.RoomsMessage{ID: "subida-" + subidos[0], ChannelID: canal, AuthorSub: Yo, Body: texto, CreatedAt: time.Now()}
 	for i, f := range fs {
-		m.Attachments = append(m.Attachments, api.RoomsAttachment{FileID: subidos[i].ID, Name: f.Nombre, ContentType: f.Tipo, SizeBytes: f.Tamano})
+		m.Attachments = append(m.Attachments, api.RoomsAttachment{FileID: subidos[i], Name: f.Nombre, ContentType: f.Tipo, SizeBytes: f.Tamano})
 	}
 	if raiz != "" {
 		m.ParentID = &raiz

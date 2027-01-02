@@ -423,6 +423,41 @@ func TestElVigilanteNoVaciaLaSesionTrasFaceID(t *testing.T) {
 	}
 }
 
+func TestEscenaDuranteAbrirRecuperaElLlaveroAntesDeCargar(t *testing.T) {
+	aparte(t)
+	app := test.NewApp()
+	defer app.Quit()
+	escena := &EscenaDePrueba{}
+	escena.Bloquear(true)
+	leer := cargarAlmacen
+	t.Cleanup(func() { cargarAlmacen = leer })
+	var lecturas atomic.Int32
+	cargarAlmacen = func(*auth.AlmacenSesion) (auth.Tokens, error) {
+		// Fallan la migración y la lectura de respaldo. La primera escena
+		// llega cuando la segunda ya ha fallado pero Abrir aún no lo sabe.
+		n := lecturas.Add(1)
+		if n == 2 {
+			escena.Bloquear(false)
+			escena.Conectar()
+		}
+		if n <= 2 {
+			return auth.Tokens{}, errors.New("errSecInteractionNotAllowed")
+		}
+		return auth.Tokens{Access: "a1", Refresh: "r1", Subject: "ana", Expiry: time.Now().Add(time.Hour)}, nil
+	}
+
+	s := Abrir(appSinEscena{widgetApp{app}, escena}, "sytue.eu")
+	var cargada, dentroAlCargar atomic.Bool
+	s.CuandoHayaEscena(func() {
+		dentroAlCargar.Store(s.Estado().Sujeto == "ana")
+		cargada.Store(true)
+	})
+	esperarEscena(t, &cargada)
+	if !dentroAlCargar.Load() || s.fueIlegibleAlAbrir() {
+		t.Fatal("la primera pantalla se abrió antes de recuperar la cuenta del llavero")
+	}
+}
+
 // TestLanzadaEnFrioBloqueadaAdoptaSesionAlConectarEscena: iOS lanza la app de madrugada
 // en segundo plano con el teléfono bloqueado (`ilegibleAlAbrir`) y el bloqueo biométrico
 // apagado. Al abrirla por la mañana (`conectarEscena`), adopta la sesión y su clave de

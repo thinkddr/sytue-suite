@@ -93,6 +93,15 @@ func NuevaTarjeta(titulo string, cuerpo fyne.CanvasObject) *Tarjeta {
 	return t
 }
 
+// PanelPlano conserva la superficie del tema en vigor, también cuando el
+// sistema la comunica después de abrir la ventana. El contenido se mide
+// al ancho disponible dentro del margen.
+func PanelPlano(m Margen, cuerpo fyne.CanvasObject) *fyne.Container {
+	fondo := NuevaTarjeta("", nil)
+	fondo.Plana = true
+	return (&EnCaja{Fondo: fondo, Margen: m}).Contenedor(cuerpo)
+}
+
 // AltoCabecera es lo que ocupa la cabecera de una tarjeta con título, línea incluida.
 // Con el título vacío es 0.
 func AltoCabecera(titulo string) float32 {

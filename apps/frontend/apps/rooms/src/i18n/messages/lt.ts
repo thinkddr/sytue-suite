@@ -7,10 +7,27 @@ import type { en } from './en.js';
 
 export const lt: AppCatalog<typeof en> = {
   'matrix.notYetEncrypted': 'Kol kas negalima pokalbiuose su ištisiniu šifravimu.',
-  'external.title': 'Išoriniai kanalai',
+  'external.title': 'Prijungtos programos',
   'external.body':
-    'Skaitykite ir atsakykite „Slack“, „Teams“ ir „Google Chat“. Šiuos pranešimus apdoroja teikėjas; jie nenaudoja ištisinio „Rooms“ šifravimo.',
+    'Skaitykite ir atsakykite „Slack, Zoom“, „Teams“ ir „Google Chat“. Šiuos pranešimus apdoroja teikėjas; jie nenaudoja ištisinio „Rooms“ šifravimo.',
+  'external.linked': 'Paskyra susieta',
+  'external.chatUnavailable':
+    'Nepavyko įkelti pokalbių. Patikrinkite, ar paskyra turi prieigą prie „{provider}“, arba pridėkite kitą paskyrą.',
   'external.addAccount': 'Pridėti paskyrą',
+  'external.readChannels': 'Leisti skaityti kanalus',
+  'external.allChannels': 'Visi kanalai',
+  'external.zoom.assistance': 'Pagalba ir palaikymas',
+  'external.zoom.help': '„Zoom“ programoje „Rooms“',
+  'external.zoom.start':
+    'Reikia „Zoom“ paskyros. Prijungtose programose pasirinkite „Zoom“ tiesioginėms žinutėms arba vaizdo skambučiams. Prisijunkite ir suteikite „Sytue One“ prieigą.',
+  'external.zoom.use':
+    'Atverkite adresatą arba kanalą, kad išsiųstumėte žinutę ar pridėtumėte failų. „Rooms“ rodo pastarųjų 28 dienų pokalbius. Žinutes ir failus apdoroja „Zoom“.',
+  'external.zoom.support':
+    'Parašykite, kuriame veiksme kilo problema ir kokį įrenginį naudojate. Nenurodykite slaptažodžių ir privačių žinučių.',
+  'external.zoom.body':
+    'Sukurkite „Zoom“ nuorodą savo „Zoom“ paskyra ir bendrinkite ją, kur norite.',
+  'external.zoom.unknown':
+    'Susitikimas jau gali būti sukurtas. Prieš kurdami kitą patikrinkite „Zoom“.',
   'external.unavailable': 'Ryšys su {provider} dar nesukonfigūruotas.',
   'external.open': 'Atverti pokalbį',
   'external.protection': '{provider} · be ištisinio „Rooms“ šifravimo',

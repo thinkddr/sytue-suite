@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"context"
 	"fmt"
 	"image"
 	"image/color"
@@ -1122,5 +1123,77 @@ func TestElPanelEscondidoDelBuscadorNoPintaSuSombra(t *testing.T) {
 	if !r.sombra.hecha || r.sombra.ancho != p.Size().Width || r.sombra.alto != p.Size().Height {
 		t.Errorf("al abrirse, la sombra del panel no está hecha a su tamaño %v (hecha %v, %g×%g)",
 			p.Size(), r.sombra.hecha, r.sombra.ancho, r.sombra.alto)
+	}
+}
+
+func TestCerrarBusquedaInvalidaInclusoLaMismaConsulta(t *testing.T) {
+	b := barraPrueba(t).buscador
+	b.mu.Lock()
+	b.hits = []api.HubHit{{Title: "Anterior"}}
+	b.termino = "informe"
+	b.preparar(time.Hour)
+	if len(b.hits) != 0 || b.activa != -1 {
+		t.Error("siguen activos resultados anteriores")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	anterior := b.cancelar
+	b.cancelar = func() { anterior(); cancel() }
+	b.mu.Unlock()
+	b.cerrar()
+	if ctx.Err() == nil {
+		t.Fatal("la petición sigue viva")
+	}
+	b.buscar(ctx, "informe")
+	if b.estado != enReposo || b.alTeclear(&fyne.KeyEvent{Name: fyne.KeyDown}) {
+		t.Fatal("una respuesta tardía reactivó el buscador")
+	}
+}
+
+func TestRecorrerResultadosConservaFilasYRevelaLaActiva(t *testing.T) {
+	p := nuevoPanelBarra()
+	hijos := make([]fyne.CanvasObject, 1, 13)
+	hijos[0] = nuevaCabeceraGrupo("mail", true)
+	for range 12 {
+		hijos = append(hijos, nuevaFilaResultado("Correo", "Detalle", nil))
+	}
+	p.Poner(hijos)
+	p.Resize(fyne.NewSize(320, 180))
+	primero := p.hijos[1]
+	p.marcar(0)
+	p.marcar(11)
+	if p.hijos[1] != primero || primero.(*filaResultado).marcada || !p.hijos[12].(*filaResultado).marcada || p.r.desplaza.Offset.Y == 0 {
+		t.Fatal("el último resultado no está visible y marcado")
+	}
+	p.marcar(0)
+	if p.r.desplaza.Offset.Y > primero.Position().Y {
+		t.Fatal("no volvió al primer resultado")
+	}
+}
+
+func TestBarraEscritorioAlineaMarcaYAcciones(t *testing.T) {
+	defer TactilDePrueba(false)()
+	t.Cleanup(func() { tema.Elegir("") })
+	b := barraPrueba(t)
+	r := test.WidgetRenderer(b).(*barraSuiteRenderer)
+	nombre := test.WidgetRenderer(b.marca).(*marcaBarraRenderer).nombre
+	for _, modo := range []string{"claro", "oscuro"} {
+		tema.Elegir(modo)
+		b.Refresh()
+		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+		if nombre.TextSize != 14 || nombre.Position().X != RellenoMarcaIzq+iconos.MarcaMD+8 ||
+			nombre.Color != tema.Color("sidebar-fg", v) || nombre.Hidden {
+			t.Errorf("marca en %s: letra %v en %v, tinta %v", modo, nombre.TextSize, nombre.Position(), nombre.Color)
+		}
+		for _, ancho := range []float32{768, 1024, 1440} {
+			b.Resize(fyne.NewSize(ancho, AltoBarraSuite()))
+			campana, cuenta := b.avisos.boton, b.cuenta.boton
+			d := r.divisor
+			izq := d.Position().X - (campana.Position().X + (campana.Size().Width+TamGlifoBarra)/2)
+			der := cuenta.Position().X + (cuenta.Size().Width-MedidaAvatar(AvatarXS).Width)/2 - (d.Position().X + d.Size().Width)
+			if izq != 18 || der != izq || d.Size().Height != TamGlifoBarra ||
+				d.Position().Y+d.Size().Height/2 != AltoBarraSuite()/2 || d.FillColor != tema.Color("chrome-divider", v) {
+				t.Errorf("divisor en %s a %v: %v en %v, márgenes %v y %v", modo, ancho, d.Size(), d.Position(), izq, der)
+			}
+		}
 	}
 }

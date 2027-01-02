@@ -145,11 +145,13 @@ type Sala struct {
 	CuentasApps             *api.Integraciones
 	AutorizarApp            func(context.Context, string, string) (string, error)
 	AutorizarAppNueva       func(context.Context, string) (string, error)
+	AutorizarCanalesTeams   func(context.Context, string) (string, error)
 	AutorizarConversaciones func(context.Context, string, string) (string, error)
 	AutorizarReunion        func(context.Context, string, string) (string, error)
 	GeneracionSesion        func() string
 	comprobarWhatsApp       func(string)
 	cerrarConexionApps      func()
+	pararAvisosExternos     context.CancelFunc
 	// Apex es el dominio de la suite, del que sale el enlace a un mensaje.
 	Apex string
 	// Org es la organización activa de la sesión, leída VIVA del token: encabeza el
@@ -228,6 +230,9 @@ type Sala struct {
 	// AvisarSistema saca el aviso del sistema operativo de una llamada entrante con la
 	// ventana sin foco (`escritorio.Avisar`); nil, no sale.
 	AvisarSistema func(titulo, cuerpo string)
+	// El sondeo es el respaldo de la campana. Al pulsar solo abre el proveedor
+	// en la misma sesión que recibió el aviso.
+	AvisarExterno func(servicio, titulo, cuerpo string, desde time.Time, abrir func())
 	// LlamarAtencion hace saltar o parpadear el icono cuando sale ese aviso
 	// (`ventana.LlamarAtencion`); nil, no lo hace.
 	LlamarAtencion func()
@@ -301,6 +306,7 @@ type Sala struct {
 	// invitacionesPorEnlace: el aviso de una invitación pide la lista, no el aviso que
 	// lleva a ella (COM-15).
 	invitacionesPorEnlace bool
+	servicioPorEnlace     api.DestinoServicioRooms
 	mostrados             map[string]bool
 	// separador es el mensaje ante el que va «Nuevos mensajes», o "".
 	separador string
@@ -605,6 +611,10 @@ func (sa *Sala) Arrancar(ctx context.Context) {
 	sa.cargarBloqueados()
 	sa.cargarEmojisOrg()
 	sa.arrancada = true
+	if destino := sa.servicioPorEnlace; destino.Servicio != "" {
+		sa.servicioPorEnlace = api.DestinoServicioRooms{}
+		sa.AbrirServicioPorEnlace(destino)
+	}
 	if sa.denunciasPendientes {
 		sa.denunciasPendientes = false
 		sa.AbrirDenuncias()
@@ -625,6 +635,7 @@ func (sa *Sala) Arrancar(ctx context.Context) {
 
 // Parar cierra el tiempo real y los temporizadores. Es el `return () => …` del efecto.
 func (sa *Sala) Parar() {
+	sa.detenerAvisosExternos()
 	sa.MandarBorrados()
 	sa.cancelarAdjuntos()
 	sa.pararSonido()
@@ -843,6 +854,7 @@ func SumaNoVisto(enFondo bool, m api.RoomsMessage, yo string, c Canal) bool {
 // El sondeo de la llamada del canal abierto se para: la franja no la ve nadie.
 func (sa *Sala) EnSegundoPlano() {
 	sa.enFondo = true
+	sa.iniciarAvisosExternos()
 	sa.pararSondeoLlamada()
 	sa.pararSondeoVisto()
 	if sa.llamada != nil {

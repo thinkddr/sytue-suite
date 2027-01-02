@@ -8,6 +8,18 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const et: AppCatalog<typeof en> = {
+  'bases.favoritesOnly': 'Lemmikud',
+  'chart.analysis': 'Analüüs',
+  'chart.median': 'Mediaan',
+  'chart.range': 'Ulatus',
+  'chart.deviation': 'Standardhälve',
+  'chart.running': 'Jooksev summa',
+  'chart.outliers': 'Erindid',
+  'chart.prev': 'Eelmine',
+  'chart.next': 'Järgmine',
+  'chart.variance': 'Dispersioon',
+  'chart.mode': 'Mood',
+  'chart.target': 'Eesmärk',
   'nav.title': 'Dashboards',
   'nav.bases': 'Minu andmebaasid',
   'actions.more': 'Rohkem toiminguid',

@@ -189,3 +189,7 @@ export function diaSinConexion(
     }
   );
 }
+
+export function olvidarNotas(owner: string, id: string): Promise<void> {
+  return deleteOfflineValue(owner, NOTAS, id);
+}

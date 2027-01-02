@@ -92,6 +92,11 @@ func (a *avisosBarra) accionesDe(n api.HubNotification, reunion bool) []escritor
 	a.mu.Lock()
 	conApp := a.alActuar[n.Type] != nil
 	a.mu.Unlock()
+	// La respuesta rápida solo existe si la app puede entregar el texto en
+	// un canal nativo. El selector de una cuenta externa no es un destinatario.
+	if conApp && (n.Type == "rooms.message" || n.Type == "rooms.mention") {
+		conApp = a.canalDeRooms(n)
+	}
 	var r []escritorio.Accion
 	for _, id := range idsDeAcciones(n.Type, conApp, texto, reunion) {
 		// Unirse y contestar un correo siguen en la ventana; lo demás se hace sin ella delante.
@@ -103,6 +108,15 @@ func (a *avisosBarra) accionesDe(n api.HubNotification, reunion bool) []escritor
 		r = append(r, x)
 	}
 	return r
+}
+
+func (a *avisosBarra) canalDeRooms(n api.HubNotification) bool {
+	if n.Source != "rooms" || (n.Organization != "" && n.Organization != a.org()) {
+		return false
+	}
+	u, err := api.EnLaApp("rooms", n.URL)
+	_, _, canal := api.LeerCanal(u)
+	return err == nil && canal
 }
 
 func rotuloDeAccion(t *i18n.Translator, id string) string {
@@ -127,6 +141,10 @@ func (a *avisosBarra) actuar(n api.HubNotification, id, texto, reunion string) {
 	a.mu.Lock()
 	f := a.alActuar[n.Type]
 	a.mu.Unlock()
+	if (n.Type == "rooms.message" || n.Type == "rooms.mention") && !a.canalDeRooms(n) {
+		// Incluye acciones antiguas, guardadas antes de actualizar la app.
+		f = nil
+	}
 	switch {
 	case f != nil && f(n, id, texto):
 		go a.leido(n.ID)

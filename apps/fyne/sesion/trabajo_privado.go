@@ -556,6 +556,7 @@ func (s *Suite) salirProtegidoConTestigo(ctx context.Context, discard bool, witn
 		work.Close()
 	}
 	s.mu.Lock()
+	s.aplicarMarcaPropia()
 	s.generacionSesion = ""
 	s.mu.Unlock()
 	s.aplicarSesionCerrada(ctx)

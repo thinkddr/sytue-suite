@@ -7,10 +7,26 @@ import type { en } from './en.js';
 
 export const sl: AppCatalog<typeof en> = {
   'matrix.notYetEncrypted': 'V pogovorih s šifriranjem od konca do konca še ni na voljo.',
-  'external.title': 'Zunanji kanali',
+  'external.title': 'Povezane aplikacije',
   'external.body':
-    'Berite in odgovarjajte v Slacku, Teams in Google Chatu. Ta sporočila obdeluje ponudnik; ne uporabljajo šifriranja Rooms od konca do konca.',
+    'Berite in odgovarjajte v Slack, Zoomu, Teams in Google Chatu. Ta sporočila obdeluje ponudnik; ne uporabljajo šifriranja Rooms od konca do konca.',
+  'external.linked': 'Račun je povezan',
+  'external.chatUnavailable':
+    'Pogovorov ni bilo mogoče naložiti. Preverite, ali ima račun dostop do storitve {provider}, ali dodajte drug račun.',
   'external.addAccount': 'Dodaj račun',
+  'external.readChannels': 'Dovoli branje kanalov',
+  'external.allChannels': 'Vsi kanali',
+  'external.zoom.assistance': 'Pomoč in podpora',
+  'external.zoom.help': 'Zoom v Rooms',
+  'external.zoom.start':
+    'Potrebujete račun Zoom. Med povezanimi aplikacijami izberite Zoom za neposredna sporočila ali videoklice. Prijavite se in omogočite dostop aplikaciji Sytue One.',
+  'external.zoom.use':
+    'Odprite stik ali kanal, da pošljete sporočilo ali priložite datoteke. Rooms prikaže pogovore zadnjih 28 dni. Sporočila in datoteke obdeluje Zoom.',
+  'external.zoom.support':
+    'Sporočite, pri katerem koraku je prišlo do težave in katero napravo uporabljate. Izpustite gesla in zasebna sporočila.',
+  'external.zoom.body': 'Ustvarite povezavo Zoom s svojim računom Zoom in jo delite, kjer želite.',
+  'external.zoom.unknown':
+    'Sestanek je morda že ustvarjen. Preden ustvarite novega, preverite Zoom.',
   'external.unavailable': 'Povezava s ponudnikom {provider} še ni nastavljena.',
   'external.open': 'Odpri pogovor',
   'external.protection': '{provider} · brez šifriranja Rooms od konca do konca',

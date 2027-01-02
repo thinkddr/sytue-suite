@@ -109,3 +109,34 @@ test('con los resúmenes de la página: wasm_exec.js y core.wasm a la vez, sin m
     `fetch core.wasm?module=vault&sha256=${sha(nuevo)}`,
   ]);
 });
+
+test('Mail usa su propia huella sin pedir antes el manifiesto', async () => {
+  const pedidos: string[] = [];
+  let terminar!: () => void;
+  const fin = new Promise<void>((resolve) => (terminar = resolve));
+  Object.assign(globalThis, {
+    location: { origin },
+    postMessage: (message: { type: string }) => {
+      if (message.type === 'failed') terminar();
+    },
+    fetch: (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      pedidos.push(url.pathname.split('/').pop()! + url.search);
+      return Promise.resolve(new Response(null, { status: 412 }));
+    },
+  });
+  const module = 'mail';
+  await import('./worker.ts?' + module);
+  const onmessage = (globalThis as unknown as { onmessage: (event: unknown) => void }).onmessage;
+  onmessage({
+    origin: '',
+    data: {
+      type: 'initialize',
+      assetBaseURL: base,
+      module,
+      digests: { wasm_sha256: viejo, runtime_sha256: runtime },
+    },
+  });
+  await fin;
+  expect(pedidos).toEqual([`core.wasm?module=mail&sha256=${viejo}`, 'manifest.json?module=mail']);
+});

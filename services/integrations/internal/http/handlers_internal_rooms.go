@@ -314,8 +314,16 @@ func validRoomsGraphURL(raw string) bool {
 		(u.Port() == "" || u.Port() == "443") && strings.HasPrefix(u.Path, "/v1.0/")
 }
 
+func joinedTeams(ctx context.Context, rt connector.Runtime) ([]graphRoom, error) {
+	return listGraphRooms(ctx, rt, roomsGraphAPI+"/me/joinedTeams?$select=id,displayName")
+}
+
+func teamChannels(ctx context.Context, rt connector.Runtime, team string) ([]graphRoom, error) {
+	return listGraphRooms(ctx, rt, roomsGraphAPI+"/teams/"+url.PathEscape(team)+"/channels?$select=id,displayName")
+}
+
 func listTeamsRooms(ctx context.Context, rt connector.Runtime) ([]roomsDestination, error) {
-	teams, err := listGraphRooms(ctx, rt, roomsGraphAPI+"/me/joinedTeams?$select=id,displayName")
+	teams, err := joinedTeams(ctx, rt)
 	if err != nil {
 		return nil, err
 	}
@@ -324,7 +332,7 @@ func listTeamsRooms(ctx context.Context, rt connector.Runtime) ([]roomsDestinati
 		if _, err := uuid.Parse(team.ID); err != nil {
 			continue
 		}
-		channels, err := listGraphRooms(ctx, rt, roomsGraphAPI+"/teams/"+url.PathEscape(team.ID)+"/channels?$select=id,displayName")
+		channels, err := teamChannels(ctx, rt, team.ID)
 		if err != nil {
 			return nil, err
 		}

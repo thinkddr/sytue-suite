@@ -6,6 +6,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import {
   assertWizardLayout,
   assertWizardAccessibility,
+  connectedApp,
   openWizardFixture,
 } from "./lib/wizard-checks.mjs";
 const base = process.env.ROOMS_URL;
@@ -106,12 +107,8 @@ async function scenario(name, options, run) {
   });
   try {
     await openWizardFixture(page, `${base}?lang=en`);
-    await page
-      .getByRole("button", { name: "External channels", exact: true })
-      .click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByText("Microsoft Teams meeting", { exact: true }).click();
-    await dialog.getByRole("button", { name: "Continue", exact: true }).click();
+    const { dialog, button } = await connectedApp(page, "Video meetings", "Microsoft Teams");
+    await button.click();
     const block = page.getByRole("region", {
       name: "Microsoft Teams",
       exact: true,

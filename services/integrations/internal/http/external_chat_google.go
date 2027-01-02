@@ -5,11 +5,48 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"strings"
 
 	cuentaschat "git.sytue.eu/sytue/one/apps/nucleo/cuentas/chat"
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
 	"git.sytue.eu/sytue/one/services/integrations/internal/connector"
 )
+
+const (
+	googleReadKey   = "_google_chat_read"
+	googleReadScope = "https://www.googleapis.com/auth/chat.messages.readonly"
+)
+
+func externalGoogleMessages(ctx context.Context, conn connector.Instance, rt connector.Runtime, remote, cursor, thread string) (externalMessagePage, error) {
+	page := externalMessagePage{Items: []externalMessage{}}
+	if !roomsSpaceName.MatchString(remote) || thread != "" && (!externalGoogleThread.MatchString(thread) || !strings.HasPrefix(thread, remote+"/threads/")) {
+		return page, httpx.ErrBadRequest
+	}
+	if conn.Config[googleReadKey] != "yes" {
+		return page, nil
+	}
+	var out struct {
+		Messages []googleExternalMessage `json:"messages"`
+		Next     string                  `json:"nextPageToken"` //nolint:tagliatelle // Google Chat
+	}
+	q := url.Values{"pageSize": {"50"}, "orderBy": {"createTime desc"}}
+	if cursor != "" {
+		q.Set("pageToken", cursor)
+	}
+	if thread != "" {
+		q.Set("filter", "thread.name = "+thread)
+	}
+	if err := roomsGoogleChat(rt).Pedir(ctx, http.MethodGet, remote+"/messages?"+q.Encode(), nil, &out); err != nil {
+		return page, roomsProviderError(err)
+	}
+	for _, msg := range out.Messages {
+		if msg.DeleteTime == nil && cuentaschat.NombreMensaje.MatchString(msg.Name) && strings.HasPrefix(msg.Name, remote+"/messages/") && (thread == "" || msg.Thread.Name == thread) {
+			page.Items = append(page.Items, externalGoogleMessageDTO(msg, remote, conn.Config["_external_user_id"]))
+		}
+	}
+	page.NextCursor = out.Next
+	return page, nil
+}
 
 func externalGoogleChannels(ctx context.Context, rt connector.Runtime, cursor string) (externalChannelPage, error) {
 	var out struct {
@@ -50,7 +87,15 @@ func externalGoogleChannels(ctx context.Context, rt connector.Runtime, cursor st
 type googleExternalMessage = cuentaschat.MensajeGoogle
 
 func externalGoogleMessageDTO(msg googleExternalMessage, remote, self string) externalMessage {
-	return externalMessage{ID: msg.Name, RemoteID: remote, AuthorID: msg.Sender.Name, AuthorName: msg.Sender.DisplayName, Text: msg.Text, CreatedAt: msg.CreateTime, ThreadID: msg.Thread.Name, Edited: msg.UpdateTime != nil, Owned: self != "" && msg.Sender.Name == self}
+	out := externalMessage{ID: msg.Name, RemoteID: remote, AuthorID: msg.Sender.Name, AuthorName: msg.Sender.DisplayName, Text: msg.Text, CreatedAt: msg.CreateTime, ThreadID: msg.Thread.Name, Edited: msg.UpdateTime != nil, Owned: self != "" && msg.Sender.Name == self}
+	for _, item := range msg.Attachment {
+		id := ""
+		if item.Datos != nil {
+			id = item.Name
+		}
+		out.addFile(id, item.ContentName)
+	}
+	return out
 }
 
 func externalGoogleSend(ctx context.Context, conn connector.Instance, rt connector.Runtime, in externalWrite) (externalMessage, error) {

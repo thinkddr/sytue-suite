@@ -54,21 +54,21 @@ func (l *App) mostrarAjustes(w fyne.Window, delante string) {
 	secciones := l.seccionesApp()
 	items := make([]*container.TabItem, 0, 8+len(secciones))
 	items = append(items,
-		container.NewTabItem(l.T("perfil"), l.ajustesPerfil(w)),
-		container.NewTabItem(l.T("ia"), l.ajustesIA(w)),
-		container.NewTabItem(l.T("nube"), l.ajustesNube(w, reabrir)),
-		container.NewTabItem(l.T("cuentas"), container.NewVScroll(l.ajustesCuentas(w, reabrir))),
-		container.NewTabItem(l.T("datos"), l.ajustesDatos(w)),
-		container.NewTabItem(l.T("copia"), container.NewVScroll(l.ajustesCopia(w, reabrir))),
-		container.NewTabItem(l.T("red"), container.NewVScroll(l.ajustesRed(w))),
+		pestanaAjustes(l.T("perfil"), l.ajustesPerfil(w)),
+		pestanaAjustes(l.T("ia"), l.ajustesIA(w)),
+		pestanaAjustes(l.T("nube"), l.ajustesNube(w, reabrir)),
+		pestanaAjustes(l.T("cuentas"), l.ajustesCuentas(w, reabrir)),
+		pestanaAjustes(l.T("datos"), l.ajustesDatos(w)),
+		pestanaAjustes(l.T("copia"), l.ajustesCopia(w, reabrir)),
+		pestanaAjustes(l.T("red"), l.ajustesRed(w)),
 	)
 	for _, s := range secciones {
-		items = append(items, container.NewTabItem(s.titulo, container.NewVScroll(s.crear(w))))
+		items = append(items, pestanaAjustes(s.titulo, s.crear(w)))
 	}
 	if espacio.Incrustada() {
-		items = append(items, container.NewTabItem("Sytue", container.NewVScroll(l.ajustesConectar(w))))
+		items = append(items, pestanaAjustes("Sytue", l.ajustesConectar(w)))
 	}
-	items = append(items, container.NewTabItem(l.T("acerca"), container.NewVScroll(l.acercaDe(w))))
+	items = append(items, pestanaAjustes(l.T("acerca"), l.acercaDe(w)))
 	pestañas = container.NewAppTabs(items...)
 	for _, it := range items {
 		if delante != "" && it.Text == delante {
@@ -85,8 +85,8 @@ func (l *App) mostrarAjustes(w fyne.Window, delante string) {
 // ajustesConectar es la pestaña de las apps de siempre para conectarse a Sytue, que es
 // opcional (ADR 0116).
 func (l *App) ajustesConectar(w fyne.Window) fyne.CanvasObject {
-	conectar := widget.NewButton(ui.TextoModo(l.Idioma(), "conectar"), func() { l.Conectar(w) })
-	return container.NewVBox(ayuda(ui.AyudaDeConectar(l.Idioma())), container.NewHBox(conectar))
+	conectar := botonAjustes(ui.TextoModo(l.Idioma(), "conectar"), func() { l.Conectar(w) })
+	return columnaAjustes(ayuda(ui.AyudaDeConectar(l.Idioma())), accionesAjustes(conectar))
 }
 
 func ayuda(texto string) *widget.Label {
@@ -122,7 +122,7 @@ func (l *App) ajustesPerfil(w fyne.Window) fyne.CanvasObject {
 			tm.SetSelectedIndex(i)
 		}
 	}
-	guardar := widget.NewButton(l.T("guardar"), func() {
+	guardar := ui.NuevoBoton(l.T("guardar"), func() {
 		p.Nombre, p.Correo = strings.TrimSpace(nombre.Text), strings.TrimSpace(correo.Text)
 		p.Idioma = ""
 		if i := idioma.SelectedIndex(); i > 0 {
@@ -137,13 +137,13 @@ func (l *App) ajustesPerfil(w fyne.Window) fyne.CanvasObject {
 		l.A.Settings().SetTheme(l.A.Settings().Theme()) // repinta con el tema nuevo
 		Info(w, l.T("ajustes"), l.T("reiniciar"))
 	})
-	guardar.Importance = widget.HighImportance
-	return container.NewVBox(
-		widget.NewForm(widget.NewFormItem(l.T("perfil.nombre"), nombre), widget.NewFormItem(l.T("perfil.correo"), correo)),
+	guardar.Con(ui.Primario, ui.TallaMD)
+	return columnaAjustes(
+		formularioAjustes(widget.NewFormItem(l.T("perfil.nombre"), nombre), widget.NewFormItem(l.T("perfil.correo"), correo)),
 		ayuda(l.T("perfil.ayuda")),
 		widget.NewSeparator(),
-		widget.NewForm(widget.NewFormItem(l.T("idioma"), idioma), widget.NewFormItem(l.T("tema"), tm)),
-		container.NewHBox(guardar),
+		formularioAjustes(widget.NewFormItem(l.T("idioma"), idioma), widget.NewFormItem(l.T("tema"), tm)),
+		accionesAjustes(guardar),
 	)
 }
 
@@ -158,7 +158,7 @@ func (l *App) ajustesIA(w fyne.Window) fyne.CanvasObject {
 	clave.SetText(l.IA.Clave())
 	destino := ayuda("")
 	notaSistema := ayuda("")
-	form := widget.NewForm()
+	form := container.NewStack()
 	elegido := 0
 	refrescar := func(i int) {
 		elegido = i
@@ -167,18 +167,29 @@ func (l *App) ajustesIA(w fyne.Window) fyne.CanvasObject {
 			modelo.SetText(p.Modelo)
 			direccion.SetText(p.URL)
 		}
-		form.Items = nil
+		var campos []*widget.FormItem
 		if p.ID != asistente.Ninguno {
-			form.Append(l.T("ia.modelo"), modelo)
+			campos = append(campos, widget.NewFormItem(l.T("ia.modelo"), modelo))
 		}
 		if p.EditaURL {
-			form.Append(l.T("ia.url"), direccion)
+			campos = append(campos, widget.NewFormItem(l.T("ia.url"), direccion))
 		}
 		if p.Clave {
-			form.Append(l.T("ia.clave"), clave)
+			campos = append(campos, widget.NewFormItem(l.T("ia.clave"), clave))
 		}
-		form.Refresh()
-		notaSistema.SetText(l.notaIASistema(p))
+		if len(campos) == 0 {
+			form.Hide()
+		} else {
+			form.Objects = []fyne.CanvasObject{formularioAjustes(campos...)}
+			form.Show()
+			form.Refresh()
+		}
+		if nota := l.notaIASistema(p); nota != "" {
+			notaSistema.SetText(nota)
+			notaSistema.Show()
+		} else {
+			notaSistema.Hide()
+		}
 	}
 	sel := widget.NewSelect(nombres, nil)
 	sel.OnChanged = func(string) { refrescar(sel.SelectedIndex()) }
@@ -207,27 +218,29 @@ func (l *App) ajustesIA(w fyne.Window) fyne.CanvasObject {
 	if l.IA.Activa() {
 		destino.SetText(l.T("ia.destino") + l.DestinoIA())
 	}
-	guardar := widget.NewButton(l.T("guardar"), func() { guardarCfg() })
-	guardar.Importance = widget.HighImportance
-	probar := widget.NewButton(l.T("ia.probar"), nil)
-	probar.OnTapped = func() {
+	guardar := ui.NuevoBoton(l.T("guardar"), func() { guardarCfg() })
+	guardar.Con(ui.Primario, ui.TallaMD)
+	probar := botonAjustes(l.T("ia.probar"), nil)
+	probar.AlPulsar = func() {
 		if !guardarCfg() || !l.IA.Activa() {
 			return
 		}
 		probar.Disable()
-		probar.SetText(l.T("ia.probando"))
+		probar.Texto = l.T("ia.probando")
+		probar.Refresh()
 		go func() {
 			ctx, parar := context.WithTimeout(context.Background(), 90*time.Second)
 			defer parar()
 			_, err := l.IA.Probar(ctx)
 			fyne.Do(func() {
 				probar.Enable()
-				probar.SetText(l.T("ia.probar"))
+				probar.Texto = l.T("ia.probar")
+				probar.Refresh()
 				l.avisarPruebaIA(w, err)
 			})
 		}()
 	}
-	return container.NewVBox(ayuda(l.T("ia.ayuda")), widget.NewForm(widget.NewFormItem(l.T("ia.proveedor"), sel)), form, notaSistema, destino, container.NewHBox(guardar, probar))
+	return columnaAjustes(ayuda(l.T("ia.ayuda")), formularioAjustes(widget.NewFormItem(l.T("ia.proveedor"), sel)), form, notaSistema, destino, accionesAjustes(guardar, probar))
 }
 
 // notaIASistema es lo que se dice debajo al elegir la IA del sistema en el Mac y en
@@ -326,7 +339,7 @@ func (l *App) nombreIAMovil(goos string, e asistente.EstadoSistema) string {
 func (l *App) DestinoIA() string { return l.IA.DestinoCon(l.NombreIA, l.T("ia.enEsteEquipo")) }
 
 func (l *App) ajustesNube(w fyne.Window, reabrir func()) fyne.CanvasObject {
-	caja := container.NewVBox(ayuda(l.T("nube.ayuda")), widget.NewLabelWithStyle(l.T("nube.cuentas"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}))
+	caja := columnaAjustes(ayuda(l.T("nube.ayuda")), negrita(l.T("nube.cuentas")))
 	cuentas := l.Nube.Cuentas()
 	if len(cuentas) == 0 {
 		caja.Add(ayuda(l.T("nube.ninguna")))
@@ -337,18 +350,16 @@ func (l *App) ajustesNube(w fyne.Window, reabrir func()) fyne.CanvasObject {
 		if c.Usuario != "" {
 			detalle += " — " + c.Usuario
 		}
-		caja.Add(container.NewBorder(nil, nil, nil, widget.NewButton(l.T("nube.quitar"), func() {
+		quitar := botonAjustes(l.T("nube.quitar"), func() {
 			l.Fallo(w, l.Nube.Quitar(id))
 			reabrir()
-		}), widget.NewLabel(detalle)))
+		})
+		caja.Add(filaAjustes(detalle, "", accionesAjustes(quitar)))
 	}
 	caja.Add(widget.NewSeparator())
-	caja.Add(widget.NewButton(l.T("nube.sytue"), func() { l.altaDAV(w, nube.SytueDrive, reabrir) }))
-	caja.Add(widget.NewButton(l.T("nube.webdav"), func() { l.altaDAV(w, nube.WebDAV, reabrir) }))
-	caja.Add(widget.NewButton(l.T("nube.google"), func() { l.altaOAuth(w, nube.Google, l.Nube.Clientes.Google, reabrir) }))
-	caja.Add(widget.NewButton(l.T("nube.onedrive"), func() { l.altaOAuth(w, nube.OneDrive, l.Nube.Clientes.Microsoft, reabrir) }))
+	caja.Add(proveedoresAjustes(l.botonesNube(w, reabrir)...))
 	caja.Add(widget.NewSeparator())
-	caja.Add(widget.NewLabelWithStyle(l.T("nube.sincronizadas"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}))
+	caja.Add(negrita(l.T("nube.sincronizadas")))
 	sinc := nube.Sincronizadas()
 	if len(sinc) == 0 {
 		caja.Add(ayuda(l.T("nube.sincronizadas.no")))
@@ -357,11 +368,21 @@ func (l *App) ajustesNube(w fyne.Window, reabrir func()) fyne.CanvasObject {
 		ruta := c.Ruta
 		// Los datos se llevan a una carpeta «Sytue Office» dentro de la sincronizada, con
 		// todo lo que hay (ajustes_datos.go).
-		caja.Add(container.NewBorder(nil, nil, nil, widget.NewButton(l.T("nube.usar"), func() {
+		usar := botonAjustes(l.T("nube.usar"), func() {
 			l.moverDatos(w, filepath.Join(ruta, espacio.CarpetaDatos))
-		}), widget.NewLabel(c.Nombre+" — "+ruta)))
+		})
+		caja.Add(filaAjustes(c.Nombre, ruta, accionesAjustes(usar)))
 	}
 	return caja
+}
+
+func (l *App) botonesNube(w fyne.Window, reabrir func()) []fyne.CanvasObject {
+	return []fyne.CanvasObject{
+		botonAjustes(l.T("nube.sytue"), func() { l.altaDAV(w, nube.SytueDrive, reabrir) }),
+		botonAjustes(l.T("nube.webdav"), func() { l.altaDAV(w, nube.WebDAV, reabrir) }),
+		botonAjustes(l.T("nube.google"), func() { l.altaOAuth(w, nube.Google, l.Nube.Clientes.Google, reabrir) }),
+		botonAjustes(l.T("nube.onedrive"), func() { l.altaOAuth(w, nube.OneDrive, l.Nube.Clientes.Microsoft, reabrir) }),
+	}
 }
 
 func (l *App) altaDAV(w fyne.Window, tipo string, listo func()) {
@@ -443,8 +464,8 @@ func (l *App) altaOAuth(w fyne.Window, tipo, cliente string, listo func()) {
 func (l *App) acercaDe(w fyne.Window) fyne.CanvasObject {
 	m := l.A.Metadata()
 	enlace, _ := url.Parse("https://github.com/thinkddr/sytue-suite")
-	caja := container.NewVBox(
-		widget.NewLabelWithStyle(m.Name+" "+m.Version, fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+	caja := columnaAjustes(
+		negrita(m.Name+" "+m.Version),
 		ayuda(l.T("acerca.texto")),
 		ayuda(l.Espacio.Rutas.Ajustes),
 		widget.NewHyperlink("Apache-2.0", enlace),

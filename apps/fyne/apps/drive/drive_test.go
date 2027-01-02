@@ -354,6 +354,15 @@ func recorrer(o fyne.CanvasObject, f func(fyne.CanvasObject)) {
 	}
 }
 
+// lateralMontado deja que el armazón asigne al menú su ancho real. En un
+// lateral sin colocar el ancho es cero y los rótulos se recortan por completo.
+func lateralMontado(p *Pantalla) fyne.CanvasObject {
+	arm := ui.NuevoArmazon(nil)
+	arm.Menu = p.lateral.Objeto(p.variante())
+	p.win.SetContent(arm)
+	return arm.Menu
+}
+
 // contieneTexto busca un rótulo en el árbol. Es lo que permite comprobar que una fase
 // escribe SU texto sin depender de dónde lo coloque el layout.
 func contieneTexto(o fyne.CanvasObject, busca string) bool {

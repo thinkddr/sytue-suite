@@ -420,12 +420,12 @@ func botonDerecha(texto string, alPulsar func(), cargando, inerte bool) fyne.Can
 func filaAcceso(g api.MailGrant, rotulo, quitar string, alQuitar func(), telefono bool, v tema.Variante) fyne.CanvasObject {
 	x := ui.NuevoBoton(quitar, alQuitar).Con(ui.Fantasma, ui.TallaSM)
 	x.SoloIcono, x.Icono, x.TamIcono = true, iconos.Cerrar, 16
-	quien := textoRecortado(g.Grantee, tema.TextoSM, ui.Normal, "text", v)
-	puede := ui.NuevoRotulo(rotulo, tema.TextoXS, ui.Normal, "text-subtle")
+	quien := textoAjuste(g.Grantee, ui.Normal, v)
 	if telefono {
-		return filaAlias(container.New(ui.Columna{}, quien, puede), x)
+		return filaAlias(container.New(ui.Columna{}, quien, ui.NuevoParrafo(rotulo, tema.TextoXS, ui.Normal, "text-subtle", v)), x)
 	}
 	// `flex shrink-0 items-center gap-2`: el permiso centrado con el aspa.
+	puede := ui.NuevoRotulo(rotulo, tema.TextoXS, ui.Normal, "text-subtle")
 	return filaAlias(quien, container.New(extremosIzq{hueco: tema.Espacio(2)}, puede, x))
 }
 
@@ -518,7 +518,8 @@ func (g *dialogoCompartidos) seccionGestiono(v tema.Variante) fyne.CanvasObject 
 		filas := make([]fyne.CanvasObject, 0, len(gs))
 		for _, x := range gs {
 			gestionar := ui.NuevoBoton(t.T("shared.manageAccess", nil), func() { g.abrirACL(x) }).Con(ui.Secundario, ui.TallaSM)
-			filas = append(filas, filaAlias(textoRecortado(x.Address, tema.TextoSM, ui.Medio, "text", v), gestionar))
+			gestionar.Rotulo = gestionar.Texto + " · " + x.Address
+			filas = append(filas, filaAlias(textoAjuste(x.Address, ui.Medio, v), gestionar))
 		}
 		lista = enCajaConFiletes(filas)
 	} else {
@@ -618,10 +619,10 @@ func (g *dialogoCompartidos) vistaACL(v tema.Variante) fyne.CanvasObject {
 		g.pintar()
 	}).Con(ui.Fantasma, ui.TallaSM)
 	atras.SoloIcono, atras.Icono, atras.TamIcono = true, iconos.ChevronIzquierda, 18
-	cabeza := container.New(extremosIzq{hueco: tema.Espacio(2)}, atras,
+	cabeza := container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Partir: true, Elastico: 2, Derecha: 2}, atras,
 		container.New(ui.Columna{},
 			ui.NuevoVersal(t.T("shared.aclHeading", nil), tema.TextoXS, ui.SemiNegrita, tema.Color("text-subtle", v)).Objeto(),
-			textoRecortado(g.editando.Address, tema.TextoSM, ui.Medio, "text", v)))
+			textoAjuste(g.editando.Address, ui.Medio, v)))
 
 	var lista fyne.CanvasObject
 	switch {

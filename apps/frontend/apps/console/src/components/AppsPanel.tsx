@@ -115,6 +115,7 @@ const BUILTIN_NAMES: Record<string, string> = {
   'microsoft-teams': 'Microsoft Teams',
   'google-chat': 'Google Chat',
   'google-meet': 'Google Meet',
+  zoom: 'Zoom',
   gmail: 'Gmail',
   microsoft: 'Microsoft Outlook',
   yahoo: 'Yahoo Mail',

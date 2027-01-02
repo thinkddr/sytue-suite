@@ -13,6 +13,7 @@ import (
 
 	"git.sytue.eu/sytue/one/platform/pkg/authn"
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
+	"git.sytue.eu/sytue/one/platform/pkg/hubnotify"
 	"git.sytue.eu/sytue/one/platform/pkg/keycrypto"
 	"git.sytue.eu/sytue/one/services/integrations/internal/config"
 	"git.sytue.eu/sytue/one/services/integrations/internal/connector"
@@ -130,6 +131,7 @@ func NewRouter(d Deps) http.Handler {
 			in.Get("/internal/v1/storage/token", h.InternalStorageToken)
 			in.Get("/internal/v1/storage/personal-capacity", h.InternalPersonalStorageCapacity)
 			in.Get("/internal/v1/rooms/destinations", h.InternalRoomsDestinations)
+			in.Post(hubnotify.RoomsAlertsPath, h.InternalExternalAlerts)
 			in.Post("/internal/v1/rooms/messages", h.InternalRoomsMessage)
 			in.Post("/internal/v1/rooms/meetings", h.InternalRoomsMeeting)
 			in.Get("/internal/v1/rooms/whatsapp/account", h.InternalWhatsAppAccount)
@@ -187,9 +189,15 @@ func NewRouter(d Deps) http.Handler {
 		api.Get("/personal-storage/{instance}/content", h.PersonalStorageDownload)
 		api.Post("/personal-storage/{instance}/content", h.PersonalStorageUpload)
 		api.With(httpx.RateLimit(httpx.RateLimitConfig{Limiter: httpx.NewTokenBucket(0.1, 4), KeyFunc: authn.RateKey})).Post("/external-conversations/connect", h.ExternalChatConnect)
+		api.Get("/external-conversations/{instance}/contacts", h.ExternalContacts)
+		api.Post("/external-conversations/{instance}/direct", h.ExternalDirect)
+		api.With(httpx.RateLimit(httpx.RateLimitConfig{Limiter: httpx.NewTokenBucket(0.5, 12), KeyFunc: authn.RateKey})).Get("/external-conversations/{instance}/activity", h.ExternalChatActivity)
 		api.Get("/external-conversations/{instance}/channels", h.ExternalChatChannels)
+		api.Post("/external-conversations/{instance}/channels", h.ExternalChatSelection)
 		api.Get("/external-conversations/{instance}/messages", h.ExternalChatMessages)
 		api.Post("/external-conversations/{instance}/messages", h.ExternalChatSend)
+		api.Post("/external-conversations/{instance}/files", h.ExternalChatUpload)
+		api.Get("/external-conversations/{instance}/files", h.ExternalChatDownload)
 		api.Post("/external-conversations/{instance}/actions", h.ExternalChatAction)
 		api.Delete("/external-conversations/{instance}", h.ExternalChatDisconnect)
 		// Búsqueda federada sobre los SaaS conectados de la org: fan-out concurrente a

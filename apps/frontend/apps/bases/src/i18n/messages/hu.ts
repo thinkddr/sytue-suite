@@ -8,6 +8,18 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const hu: AppCatalog<typeof en> = {
+  'bases.favoritesOnly': 'Kedvencek',
+  'chart.analysis': 'Elemzés',
+  'chart.median': 'Medián',
+  'chart.range': 'Terjedelem',
+  'chart.deviation': 'Szórás',
+  'chart.running': 'Göngyölített összeg',
+  'chart.outliers': 'Kiugró értékek',
+  'chart.prev': 'Előző',
+  'chart.next': 'Következő',
+  'chart.variance': 'Variancia',
+  'chart.mode': 'Módusz',
+  'chart.target': 'Cél',
   'nav.title': 'Dashboards',
   'nav.bases': 'Adatbázisaim',
   'actions.more': 'További műveletek',

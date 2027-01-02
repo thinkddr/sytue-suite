@@ -91,6 +91,7 @@ func TestLoad_validatesCatalog(t *testing.T) {
 		"google-chat-conversations": {manifest.IdentityNone, manifest.ProvisioningNone, "", "tier2"},
 		"microsoft-teams-rooms":     {manifest.IdentityNone, manifest.ProvisioningNone, "", "tier2"},
 		"google-chat":               {manifest.IdentityNone, manifest.ProvisioningNone, "", "tier2"},
+		"zoom-rooms":                {manifest.IdentityNone, manifest.ProvisioningNone, "", "tier2"},
 		"google-meet":               {manifest.IdentityNone, manifest.ProvisioningNone, "", "tier2"},
 		"dropbox":                   {manifest.IdentitySAML, manifest.ProvisioningNone, "", "tier2"},
 		"asana":                     {manifest.IdentitySAML, manifest.ProvisioningNone, "", "tier2"},
@@ -314,8 +315,9 @@ func TestRoomsPideSoloLosPermisosQueConsume(t *testing.T) {
 	want := map[string]string{
 		"slack-rooms":           "incoming-webhook",
 		"microsoft-teams-rooms": "offline_access User.Read Team.ReadBasic.All Channel.ReadBasic.All ChannelMessage.Send",
-		"microsoft-teams-chat":  "offline_access User.Read Team.ReadBasic.All Channel.ReadBasic.All ChannelMessage.Send Chat.ReadWrite",
+		"microsoft-teams-chat":  "offline_access User.Read Team.ReadBasic.All Channel.ReadBasic.All ChannelMessage.Send Chat.ReadWrite User.ReadBasic.All Files.ReadWrite",
 		"google-chat":           "https://www.googleapis.com/auth/chat.spaces.readonly https://www.googleapis.com/auth/chat.messages.create",
+		"zoom-rooms":            "meeting:write:meeting team_chat:read:list_contacts",
 		"google-meet":           "https://www.googleapis.com/auth/meetings.space.created",
 	}
 	for _, seed := range list {

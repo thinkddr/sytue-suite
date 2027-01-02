@@ -25,9 +25,12 @@ import (
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/local"
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/red"
+	"git.sytue.eu/sytue/one/apps/nucleo/sistema"
 )
 
 // Espera es lo que se deja correr a la app tras montarse, para que lo que arranca detrás
@@ -48,6 +51,8 @@ var Espera = 1500 * time.Millisecond
 //     o no deja sus ajustes en `<config>/sytue-office` y sus datos en `~/Sytue Office`.
 //
 // Con SYTUE_ARRANQUE_CAPTURAS=<carpeta>, deja allí la captura de la pantalla inicial.
+// Con SYTUE_ARRANQUE_TACTIL=1 recorre la interfaz y el almacén de móvil en el
+// driver de pruebas. Los puentes de Android e iOS siguen necesitando el sistema real.
 func Arrancar(t *testing.T, app string, principal func()) {
 	t.Helper()
 	arrancar(t, app, principal)
@@ -103,6 +108,7 @@ func ArrancarConjuntoSinCuenta(t *testing.T, app string, cuantas int, principal 
 			if len(nuevas) != 1 {
 				t.Fatalf("%s: a la vez %d abre %d ventanas", x.Marca.Clave(), vez+1, len(nuevas))
 			}
+			comprobarPantalla(t, x.Marca.Clave(), nuevas[0])
 			foto := nuevas[0].Canvas().Capture()
 			if dir := os.Getenv("SYTUE_ARRANQUE_CAPTURAS"); dir != "" {
 				guardar(t, filepath.Join(dir, app+"-"+x.Marca.Clave()+".png"), foto)
@@ -143,6 +149,7 @@ func arrancar(t *testing.T, app string, principal func()) {
 		"HOME": casa, "USERPROFILE": casa, "XDG_CONFIG_HOME": config, "XDG_CACHE_HOME": cache,
 		"XDG_DATA_HOME": filepath.Join(casa, ".local", "share"), "XDG_RUNTIME_DIR": filepath.Join(casa, "run"),
 		"APPDATA": config, "LOCALAPPDATA": cache, "TMPDIR": filepath.Join(casa, "tmp"),
+		"TMP": filepath.Join(casa, "tmp"), "TEMP": filepath.Join(casa, "tmp"),
 		"SYTUE_IDIOMA": "es", "SYTUE_OFFICE_DATOS": "",
 	} {
 		t.Setenv(clave, valor)
@@ -171,9 +178,15 @@ func arrancar(t *testing.T, app string, principal func()) {
 		intentos = append(intentos, i)
 		mu.Unlock()
 	}))
+	if os.Getenv("SYTUE_ARRANQUE_TACTIL") == "1" {
+		t.Cleanup(ui.TactilDePrueba(true))
+	}
 	var a fyne.App
 	t.Cleanup(local.AppDePrueba(func(string) fyne.App {
 		a = test.NewApp()
+		if local.Tactil() && filepath.Clean(a.Storage().RootURI().Path()) != filepath.Join(casa, "tmp") {
+			t.Fatalf("%s: la raíz móvil de pruebas está fuera de su casa", app)
+		}
 		return a
 	}))
 	transporte, transporteAPI := http.DefaultTransport, api.Transporte
@@ -206,6 +219,7 @@ func arrancar(t *testing.T, app string, principal func()) {
 		// Lo que se cierra detrás (almacenes, índices) antes de borrar la carpeta.
 		time.Sleep(200 * time.Millisecond)
 	})
+	comprobarPantalla(t, app, w)
 	foto := w.Canvas().Capture()
 	if dir := os.Getenv("SYTUE_ARRANQUE_CAPTURAS"); dir != "" {
 		guardar(t, filepath.Join(dir, app+".png"), foto)
@@ -224,6 +238,18 @@ func arrancar(t *testing.T, app string, principal func()) {
 	comprobarCarpetas(t, app, casa, config)
 }
 
+// La ventana de error de sincuenta también tiene contenido y colores. Ni
+// esa ventana ni una secundaria que no llegó a montarse cuentan como un inicio.
+func comprobarPantalla(t *testing.T, app string, w fyne.Window) {
+	t.Helper()
+	if w.Content() == nil || w.Title() == ui.TextoModo(i18n.Negotiate(sistema.Idioma(), ""), "arranque") {
+		t.Fatalf("%s: no se pudo abrir la app (ventana %q)", app, w.Title())
+	}
+	if local.Tactil() {
+		w.Resize(fyne.NewSize(390, 844))
+	}
+}
+
 // comprobarPortero: la red del proceso, a cargo del portero (lo que no pase por él falla
 // cerrado).
 func comprobarPortero(t *testing.T, app string) {
@@ -240,13 +266,22 @@ func comprobarPortero(t *testing.T, app string) {
 // secreto guardado.
 func comprobarCarpetas(t *testing.T, app, casa, config string) {
 	t.Helper()
-	for _, d := range []string{filepath.Join(config, espacio.Carpeta), filepath.Join(casa, espacio.CarpetaDatos)} {
+	ajustes, datos := filepath.Join(config, espacio.Carpeta), filepath.Join(casa, espacio.CarpetaDatos)
+	if local.Tactil() {
+		// El driver de pruebas da os.TempDir() como raíz de la app de Fyne.
+		raiz := filepath.Join(casa, "tmp")
+		if espacio.Incrustada() {
+			raiz = filepath.Join(raiz, espacio.Carpeta)
+		}
+		ajustes, datos = filepath.Join(raiz, "ajustes"), filepath.Join(raiz, "datos")
+	}
+	for _, d := range []string{ajustes, datos} {
 		if fi, err := os.Stat(d); err != nil || !fi.IsDir() {
 			t.Errorf("%s: no está %s: %v", app, d, err)
 		}
 	}
 	// Ningún secreto sin configurar nada: la carpeta de reserva del llavero, vacía o sin hacer.
-	if es, _ := os.ReadDir(filepath.Join(config, espacio.Carpeta, "secretos")); len(es) > 0 {
+	if es, _ := os.ReadDir(filepath.Join(ajustes, "secretos")); len(es) > 0 {
 		t.Errorf("%s: recién instalada guarda %d secretos", app, len(es))
 	}
 }

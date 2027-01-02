@@ -287,3 +287,17 @@ func TestLasSugerenciasConTituloYAccion(t *testing.T) {
 		t.Errorf("la acción se hace %d veces y el campo dice %q", hechas, uno.Texto())
 	}
 }
+
+func TestLaCamaraNoDesplazaDosVecesLasSugerencias(t *testing.T) {
+	w, campo, _, s := campoConSugerencias(t, "Mario")
+	w.Canvas().(interface {
+		SetInteractiveInsets(left, top, right, bottom float32)
+	}).SetInteractiveInsets(60, 44, 20, 76)
+	campo.Move(fyne.NewPos(90, 110))
+	w.Canvas().Focused().TypedRune('M')
+	t.Cleanup(s.Cerrar)
+	pos := s.Position()
+	if quiero := campo.Position().AddXY(0, campo.Size().Height+tema.Espacio(1)); pos != quiero {
+		t.Errorf("sugerencias en %v, bajo el campo es %v", pos, quiero)
+	}
+}

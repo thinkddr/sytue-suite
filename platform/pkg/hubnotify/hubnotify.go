@@ -107,6 +107,10 @@ func New(baseURL, secret string) *Client {
 // Send entrega la notificación al Hub por el endpoint interno /internal/notifications.
 // Si c es nil, es una no-op y devuelve nil.
 func (c *Client) Send(ctx context.Context, n Notification) error {
+	return c.sendWithReceipt(ctx, n, nil)
+}
+
+func (c *Client) sendWithReceipt(ctx context.Context, n Notification, receipt any) error {
 	if c == nil {
 		return nil
 	}
@@ -117,7 +121,7 @@ func (c *Client) Send(ctx context.Context, n Notification) error {
 		n.Level = "info"
 	}
 	n.Title = RecortarTitulo(n.Title)
-	return c.post(ctx, "/internal/notifications", n)
+	return c.postLee(ctx, "/internal/notifications", n, receipt)
 }
 
 // ErrRechazado es el Hub diciendo que ese aviso está mal (400, 413, 422): repetirlo da lo

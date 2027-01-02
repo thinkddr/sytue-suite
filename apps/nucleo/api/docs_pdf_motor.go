@@ -42,12 +42,7 @@ import (
 
 // PDFParte es un fichero del formulario que no es el documento: la imagen de una firma,
 // el XFDF que se importa, el `.p12` con que se firma.
-type PDFParte struct {
-	// Campo es el nombre del campo multipart que espera el motor (`imagen`, `datos`…).
-	Campo  string
-	Nombre string
-	Datos  []byte
-}
+type PDFParte = ArchivoFormulario
 
 // PDFRespuesta es lo que contesta el motor, tal cual: el cuerpo y las cabeceras, que es
 // donde comprimir y reconocer dejan su resumen (`X-Sytue-Ahorro`, `X-Sytue-Ocr-Paginas`…).

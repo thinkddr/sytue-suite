@@ -6,6 +6,7 @@ package bases
 // paridad-web: apps/frontend/apps/bases/src/pages/index.astro
 
 import (
+	"fmt"
 	"image/color"
 	"slices"
 	"strings"
@@ -156,6 +157,9 @@ func (p *Pantalla) objetoLista(v tema.Variante) fyne.CanvasObject {
 	}
 	if p.Fallo != "" {
 		hijos = append(hijos, alerta(p.Fallo, v))
+		if len(p.Lista) == 0 && !p.Cargando {
+			hijos = append(hijos, ui.NuevoBoton(p.t("report.retry"), p.cargarLista))
+		}
 	}
 	switch {
 	case p.Cargando:
@@ -170,29 +174,67 @@ func (p *Pantalla) objetoLista(v tema.Variante) fyne.CanvasObject {
 		// aunque la lista se quede en una. El buscador y su lista son UN bloque (`flex
 		// flex-col gap-3`): a los 24 del resto de la página, el buscador quedaba tan
 		// lejos de lo que filtra como del alta de arriba.
-		var bloque []fyne.CanvasObject
-		q := strings.TrimSpace(p.buscar.Texto())
-		if len(p.Lista) > 1 || p.buscar.Texto() != "" {
-			bloque = append(bloque, p.buscadorYOrden())
-		}
-		g := p.recuerdosGenerales()
-		vistas := ordenarBases(filtrarBases(p.Lista, q), g.Favoritas, g.Orden)
-		if len(vistas) == 0 && q != "" {
-			bloque = append(bloque, ui.NuevoParrafo(p.t("bases.noMatches", i18n.Vars{"q": q}), tema.TextoSM, ui.Normal, "text-muted", v).A(p.anchoContenido()))
-		}
-		filas := make([]fyne.CanvasObject, 0, len(vistas))
-		for _, b := range vistas {
-			filas = append(filas, container.New(conFavorita{}, p.tarjeta(b), p.botonFavorita(b)))
-		}
-		if len(filas) > 0 {
-			bloque = append(bloque, container.New(ui.Columna{Hueco: tema.Espacio(2)}, filas...))
-		}
+		bloque := p.resultadosLista(v)
 		if len(bloque) > 0 {
 			hijos = append(hijos, container.New(ui.Columna{Hueco: tema.Espacio(3)}, bloque...))
 		}
 	}
 	return container.New(acotado{Max: anchoLista, Margen: p.margenPagina()},
 		container.New(ui.Columna{Hueco: tema.Espacio(6)}, hijos...))
+}
+
+func (p *Pantalla) resultadosLista(v tema.Variante) []fyne.CanvasObject {
+	var bloque []fyne.CanvasObject
+	q := strings.TrimSpace(p.buscar.Texto())
+	g := p.recuerdosGenerales()
+	roles := []string{"*", "owner", "editor", "commenter", "viewer", ""}
+	favoritas := map[string]bool{}
+	for _, id := range g.Favoritas {
+		favoritas[id] = true
+	}
+	vistas := ordenarBases(filtrarBases(p.Lista, q), g.Favoritas, g.Orden)
+	vistas = slices.DeleteFunc(vistas, func(b api.BasesBase) bool {
+		return p.permisoLista != 0 && b.Role != roles[p.permisoLista] || p.soloFavoritas && !favoritas[b.ID]
+	})
+	filtrado := p.permisoLista != 0 || p.soloFavoritas
+	if len(p.Lista) > 1 || p.buscar.Texto() != "" || filtrado {
+		bloque = append(bloque, p.buscadorYOrden(), p.filtrosLista(roles, filtrado, len(vistas)))
+	}
+	if len(vistas) == 0 && q == "" && filtrado {
+		bloque = append(bloque, ui.NuevoParrafo(p.t("grid.noMatches"), tema.TextoSM, ui.Normal, "text-muted", v).A(p.anchoContenido()))
+	}
+	if len(vistas) == 0 && q != "" {
+		bloque = append(bloque, ui.NuevoParrafo(p.t("bases.noMatches", i18n.Vars{"q": q}), tema.TextoSM, ui.Normal, "text-muted", v).A(p.anchoContenido()))
+	}
+	filas := make([]fyne.CanvasObject, 0, len(vistas))
+	for _, b := range vistas {
+		filas = append(filas, container.New(conFavorita{}, p.tarjeta(b), p.botonFavorita(b)))
+	}
+	if len(filas) > 0 {
+		bloque = append(bloque, container.New(ui.Columna{Hueco: tema.Espacio(2)}, filas...))
+	}
+	return bloque
+}
+
+func (p *Pantalla) filtrosLista(roles []string, filtrado bool, n int) fyne.CanvasObject {
+	permiso := ui.NuevoSelector([]string{p.t("share.role"), p.t("role.owner"), p.t("role.editor"), p.t("role.commenter"), p.t("role.viewer"), p.t("bases.partial")}, func(i int) {
+		if i >= 0 && i < len(roles) {
+			p.permisoLista = i
+			p.Repintar()
+		}
+	})
+	permiso.Elegida, permiso.Rotulo = p.permisoLista, p.t("share.role")
+	favorita := ui.NuevaCasilla(p.t("bases.favoritesOnly"), func(si bool) { p.soloFavoritas = si; p.Repintar() })
+	favorita.Marcada = p.soloFavoritas
+	filtros := []fyne.CanvasObject{permiso, container.New(ui.Fila{Hueco: tema.Espacio(3)}, favorita, ui.NuevoRotulo(fmt.Sprintf("%d / %d", n, len(p.Lista)), tema.TextoSM, ui.Normal, "text-muted"))}
+	if filtrado || p.buscar.Texto() != "" {
+		filtros = append(filtros, ui.NuevoBoton(p.t("report.clearSelection"), func() { p.permisoLista = 0; p.soloFavoritas = false; p.buscar.PonerTexto(""); p.Repintar() }).Con(ui.Fantasma, ui.TallaSM))
+	}
+	columnas := len(filtros)
+	if p.tam.Width > 0 && p.tam.Width < ui.CorteSM {
+		columnas = 1
+	}
+	return container.New(ui.Rejilla{Fijas: columnas, Hueco: tema.Espacio(2)}, filtros...)
 }
 
 // buscadorYOrden es la búsqueda de la lista y, a su lado, cómo se ordena: lo último

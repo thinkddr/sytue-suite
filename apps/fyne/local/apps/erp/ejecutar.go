@@ -27,6 +27,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/local"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
@@ -97,7 +98,7 @@ func Ejecutar(a fyne.App) error {
 		p.PonerNombre(n)
 	}
 
-	w.SetContent(l.Montar(w, iconos.ERP, container.NewBorder(franjaVerifactu(string(idioma)), nil, nil, nil, p.Objeto())))
+	w.SetContent(l.Montar(w, iconos.ERP, conFranjaVerifactu(string(idioma), p.Objeto())))
 	local.GuardarAlCerrar(w, p.AntesDeCerrar)
 	p.Arrancar()
 	// Una vista del ERP (`?clase=vista&id=tareas`), como el aviso de una tarea asignada.
@@ -134,13 +135,22 @@ func abrirERP(l *local.App) (*localerp.Servidor, error) {
 	return s, nil
 }
 
-// franjaVerifactu dice, siempre a la vista, que las facturas salen sin VERI*FACTU.
-func franjaVerifactu(idioma string) fyne.CanvasObject {
-	texto := widget.NewLabel(localerp.AvisoVerifactu(idioma))
-	texto.Wrapping = fyne.TextWrapWord
-	texto.Importance = widget.WarningImportance
-	icono := widget.NewIcon(theme.WarningIcon())
-	return container.NewVBox(container.NewBorder(nil, nil, container.NewPadded(icono), nil, texto), widget.NewSeparator())
+// conFranjaVerifactu reserva al aviso las líneas que ocupa al ancho actual.
+// Una altura fija solaparía el menú del ERP al girar el teléfono.
+func conFranjaVerifactu(idioma string, contenido fyne.CanvasObject) fyne.CanvasObject {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	texto := ui.NuevoParrafo(localerp.AvisoVerifactu(idioma), tema.TextoSM, ui.Normal, "warning-text", v)
+	icono := container.NewPadded(widget.NewIcon(theme.WarningIcon()))
+	franja := container.NewPadded(container.NewBorder(nil, nil, icono, nil, texto))
+	return ui.PilaBloques(
+		ui.Bloque{Obj: franja, Alto: func(ancho float32) float32 {
+			pad := theme.Padding()
+			disponible := max(ancho-icono.MinSize().Width-3*pad, 1)
+			return max(icono.MinSize().Height, ui.AltoParrafo(texto, disponible)) + 2*pad
+		}},
+		ui.Bloque{Obj: widget.NewSeparator()},
+		ui.Bloque{Obj: contenido, Llenar: true, Alto: func(float32) float32 { return 0 }},
+	)
 }
 
 // elegirFicheros abre el selector del sistema —bloquea, así que va aparte— y le pasa a

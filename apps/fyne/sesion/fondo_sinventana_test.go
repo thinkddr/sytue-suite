@@ -418,7 +418,7 @@ func TestLaEntradaJNIEsLaDeJava(t *testing.T) {
 	}
 	if !strings.Contains(tarea, "static native void cancelar();") ||
 		!strings.Contains(entrada, "//export Java_eu_sytue_nativo_TareaFondo_cancelar") ||
-		!strings.Contains(entrada, "func Java_eu_sytue_nativo_TareaFondo_cancelar(_ *C.JNIEnv, _ C.jclass)") {
+		!strings.Contains(entrada, "func Java_eu_sytue_nativo_TareaFondo_cancelar(env *C.JNIEnv, cls C.jclass)") {
 		t.Error("la exportación de Go no casa con TareaFondo.cancelar")
 	}
 	if !strings.Contains(tarea, "public static void programar(Context ctx, String producto, boolean activa, boolean conDatos)") ||

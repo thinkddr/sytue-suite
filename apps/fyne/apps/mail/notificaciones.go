@@ -78,9 +78,6 @@ func (b *Buzon) resetearAvisosCorreo() {
 	b.baseSytueLista = false
 	b.pidiendoBaseSytue = false
 	b.externasBase = nil
-	b.externasCarpetaBase = nil
-	b.externasAvisadas = nil
-	b.externasEnCurso = nil
 }
 
 func (b *Buzon) pararVigiliaExternas() {
@@ -120,7 +117,7 @@ func (b *Buzon) iniciarBaseSytue() {
 }
 
 func (b *Buzon) registrarBaseSytue(carpeta string, ms []api.MailMessage) {
-	if b.NotificarSistema == nil {
+	if b.NotificarSistema == nil || b.baseSytueLista {
 		return
 	}
 	inbox, ok := b.carpetaDeRol("inbox")
@@ -165,13 +162,16 @@ func (b *Buzon) ComprobarLlegadasPrivadas() {
 			b.avisadosSytue = map[string]bool{}
 		}
 		var nuevos []api.MailMessage
+		cabecera := true
 		for _, m := range ms {
 			if m.ID == "" {
 				continue
 			}
-			ya := b.avisadosSytue[m.ID]
+			if b.avisadosSytue[m.ID] {
+				cabecera = false
+			}
 			b.avisadosSytue[m.ID] = true
-			if !ya && !m.Has(api.MailFlagSeen) {
+			if cabecera && !m.Has(api.MailFlagSeen) {
 				nuevos = append(nuevos, m)
 			}
 		}
@@ -237,18 +237,11 @@ func (b *Buzon) vueltaVigiliaExterna() {
 	if b.NotificarSistema == nil || b.CorreoExterno == nil || b.ctx == nil || b.ctx.Err() != nil {
 		return
 	}
-	pedir(b, b.CorreoExterno.MailSummary, func(v []api.ExternalMailAccountSummary, err error) {
-		if err == nil {
-			b.resumenExternas = v
-			b.P.Menu.EstadoExternas = Listo
-			b.ponerArbol()
-			b.observarResumenExterno(v, true)
-			if !b.segundoPlano {
-				b.P.Refrescar()
-			}
-		}
-		b.programarVigiliaExterna()
-	})
+	// Comparte la consulta con el diálogo para respetar las cuentas que
+	// se quiten o reconecten mientras el resumen va de camino.
+	if !b.cargandoExternas {
+		b.consultarExternas(true)
+	}
 }
 
 func carpetaEntradaExterna(c api.ExternalMailAccountSummary) (api.ExternalMailFolder, bool) {
@@ -263,191 +256,127 @@ func tituloCuentaExterna(c api.ExternalMailAccountSummary) string {
 	return cmp.Or(strings.TrimSpace(c.Address), strings.TrimSpace(c.Name), api.MailProviderNames[c.Provider])
 }
 
-// observarResumenExterno actualiza la línea base de no leídos de cada cuenta externa y,
-// cuando `puedeAvisar` es cierto y sube el contador de alguna Entrada, lee su primera
-// página para avisar al sistema operativo de los mensajes recién llegados.
-func (b *Buzon) observarResumenExterno(resumen []api.ExternalMailAccountSummary, puedeAvisar bool) {
+// Cada entrada tiene su propio historial, incluso si dos proveedores devuelven
+// el mismo identificador. Un cambio de dirección o de carpeta lo invalida.
+type vigiliaBuzon struct {
+	direccion, carpeta   string
+	vistos               map[string]bool
+	enCurso, actualizada bool
+}
+
+// La primera página es la autoridad. El total y los no leídos pueden quedarse
+// iguales al entrar y salir un mensaje en la misma ronda. Un fallo de lectura
+// conserva la última página confirmada para que la próxima ronda lo recupere.
+func (b *Buzon) observarResumenExterno(resumen []api.ExternalMailAccountSummary) {
 	if b.NotificarSistema == nil {
 		return
 	}
-	if b.externasBase == nil {
-		b.externasBase = map[string]int{}
-	}
-	activas := make(map[string]bool, len(resumen))
+	activas := make(map[string]*vigiliaBuzon, len(resumen))
 	for _, c := range resumen {
-		activas[c.InstanceID] = true
-		if !c.Connected || c.State != api.ExternalMailOK {
+		if !c.Connected || !c.ServesMail() {
+			continue
+		}
+		id := c.InstanceID
+		v := b.externasBase[id]
+		if v != nil && v.direccion != c.Address {
+			v = nil
+		}
+		if c.State != api.ExternalMailOK {
+			// Una caída temporal del proveedor no equivale a quitar la cuenta.
+			if v != nil {
+				activas[id] = v
+			}
 			continue
 		}
 		inbox, ok := carpetaEntradaExterna(c)
 		if !ok {
 			continue
 		}
-		noLeidos := int(inbox.Unread)
-		antes, vista := b.externasBase[c.InstanceID]
-		b.externasBase[c.InstanceID] = noLeidos
-		if !vista {
-			continue // primera vez que se ve la cuenta: solo fijar base, sin ráfaga inicial
+		if v == nil || v.carpeta != inbox.ID {
+			v = &vigiliaBuzon{direccion: c.Address, carpeta: inbox.ID}
 		}
-		if puedeAvisar && noLeidos > antes {
-			b.comprobarLlegadasExternas(c, inbox.ID, noLeidos-antes)
-		}
+		activas[id] = v
 	}
-	for id := range b.externasBase {
-		if !activas[id] {
-			delete(b.externasBase, id)
-			delete(b.externasCarpetaBase, id)
+	b.externasBase = activas
+	for _, c := range resumen {
+		if v := activas[c.InstanceID]; v != nil && c.State == api.ExternalMailOK {
+			b.comprobarLlegadasExternas(c, v)
 		}
 	}
 }
 
-func (b *Buzon) comprobarLlegadasExternas(c api.ExternalMailAccountSummary, carpeta string, delta int) {
-	if b.CorreoExterno == nil || b.NotificarSistema == nil {
+func (b *Buzon) comprobarLlegadasExternas(c api.ExternalMailAccountSummary, v *vigiliaBuzon) {
+	if b.CorreoExterno == nil || v.enCurso {
 		return
 	}
-	if b.externasEnCurso == nil {
-		b.externasEnCurso = map[string]bool{}
-	}
-	if b.externasEnCurso[c.InstanceID] {
+	// Aprovecha la página ya recibida de la vista, nunca una petición
+	// pendiente que aún puede fallar o cancelarse al cambiar de carpeta.
+	if v.actualizada && !b.segundoPlano && b.enReposoExterno() && b.externa != nil && b.externa.Cuenta == c.InstanceID && b.externa.Carpeta == v.carpeta {
+		v.actualizada = false
 		return
 	}
-	b.externasEnCurso[c.InstanceID] = true
-	dir := c.Address
-	titulo := tituloCuentaExterna(c)
+	v.actualizada = false
+	v.enCurso = true
 	pedir(b, func(ctx context.Context) (api.ExternalMailPage, error) {
-		return b.CorreoExterno.MailMessages(ctx, c.InstanceID, carpeta, "", dir)
+		return b.CorreoExterno.MailMessages(ctx, c.InstanceID, v.carpeta, "", v.direccion)
 	}, func(pg api.ExternalMailPage, err error) {
-		delete(b.externasEnCurso, c.InstanceID)
-		if err != nil {
+		v.enCurso = false
+		if err != nil || b.externasBase[c.InstanceID] != v {
 			return
 		}
-		b.procesarLlegadasExternas(c.InstanceID, carpeta, titulo, pg.Items, delta)
+		actual, ok := b.cuentaExterna(c.InstanceID)
+		if ok && actual.Connected && actual.Address == v.direccion {
+			b.emitirAvisosExternos(c.InstanceID, v.carpeta, tituloCuentaExterna(c), v.llegadas(pg.Items))
+		}
 	})
 }
 
-func claveExternaAviso(cuenta, id string) string { return cuenta + "\x00" + id }
-
-func (b *Buzon) procesarLlegadasExternas(cuenta, carpeta, tituloCuenta string, items []api.ExternalMailMessage, delta int) {
-	if b.NotificarSistema == nil {
-		return
+// Las páginas llegan de más reciente a más antigua. Si se borró un correo,
+// al final de la página puede asomar otro histórico que nunca habíamos visto.
+// Solo son llegadas los nuevos que preceden al primer mensaje conocido.
+func (v *vigiliaBuzon) llegadas(items []api.ExternalMailMessage) []api.ExternalMailMessage {
+	avisar := v.vistos != nil
+	if !avisar {
+		v.vistos = map[string]bool{}
 	}
-	if b.externasAvisadas == nil {
-		b.externasAvisadas = map[string]bool{}
-	}
-	if b.externasCarpetaBase == nil {
-		b.externasCarpetaBase = map[string]bool{}
-	}
-	baseLista := b.externasCarpetaBase[cuenta]
 	var nuevos []api.ExternalMailMessage
 	for _, m := range items {
 		if m.ID == "" {
 			continue
 		}
-		k := claveExternaAviso(cuenta, m.ID)
-		ya := b.externasAvisadas[k]
-		b.externasAvisadas[k] = true
-		if !ya && !m.Seen {
+		if v.vistos[m.ID] {
+			avisar = false
+		}
+		v.vistos[m.ID] = true
+		if avisar && !m.Seen {
 			nuevos = append(nuevos, m)
 		}
 	}
-	b.externasCarpetaBase[cuenta] = true
-	podarVistos(b.externasAvisadas, items, func(m api.ExternalMailMessage) string { return claveExternaAviso(cuenta, m.ID) })
-	if !baseLista {
-		if delta <= 0 {
-			return
-		}
-		if len(nuevos) > delta {
-			nuevos = nuevos[:delta]
-		}
-	}
-	if len(nuevos) > 0 {
-		b.emitirAvisosExternos(cuenta, carpeta, tituloCuenta, nuevos)
-	}
+	podarVistos(v.vistos, items, func(m api.ExternalMailMessage) string { return m.ID })
+	return nuevos
 }
 
-// registrarBaseExterna siembra los mensajes ya cargados al abrir una Entrada externa o
-// el buzón unificado de entrada para evitar avisos repetidos.
-func (b *Buzon) registrarBaseExterna(v VistaExterna, ms []api.MailMessage) {
-	if b.NotificarSistema == nil || !b.vistaEsEntradaExterna(v) {
-		return
-	}
-	if b.externasAvisadas == nil {
-		b.externasAvisadas = map[string]bool{}
-	}
-	if b.externasCarpetaBase == nil {
-		b.externasCarpetaBase = map[string]bool{}
-	}
-	for _, m := range ms {
-		if o, ok := origenExterno(m.ID); ok {
-			b.externasAvisadas[claveExternaAviso(o.Cuenta, o.ID)] = true
-			b.externasCarpetaBase[o.Cuenta] = true
-		}
-	}
-	if !v.Mezclada() && v.Cuenta != "" {
-		b.externasCarpetaBase[v.Cuenta] = true
-	}
-}
-
-// notificarDePaginaExterna detecta correos nuevos al refrescar cada 30 s una Entrada
-// externa o el buzón unificado, incluso si otro correo se leyó en otro dispositivo y el
-// total de no leídos no subió.
+// La vista y la vigilia usan el mismo historial. La mezcla de varias cuentas
+// nunca sirve de primera página, porque no necesariamente las muestra todas.
 func (b *Buzon) notificarDePaginaExterna(v VistaExterna, ms []api.MailMessage) {
-	if b.NotificarSistema == nil || !b.vistaEsEntradaExterna(v) {
+	base := b.externasBase[v.Cuenta]
+	if b.NotificarSistema == nil || v.Mezclada() || base == nil || base.carpeta != v.Carpeta {
 		return
 	}
-	if b.externasAvisadas == nil {
-		b.externasAvisadas = map[string]bool{}
-	}
-	if b.externasCarpetaBase == nil {
-		b.externasCarpetaBase = map[string]bool{}
-	}
-	type grupo struct {
-		carpeta string
-		items   []api.ExternalMailMessage
-	}
-	porCuenta := map[string]*grupo{}
-	var orden []string
+	items := make([]api.ExternalMailMessage, 0, len(ms))
 	for _, m := range ms {
 		o, ok := origenExterno(m.ID)
-		if !ok {
+		if !ok || o.Cuenta != v.Cuenta || o.Carpeta != v.Carpeta {
 			continue
 		}
-		k := claveExternaAviso(o.Cuenta, o.ID)
-		ya := b.externasAvisadas[k]
-		b.externasAvisadas[k] = true
-		if !b.externasCarpetaBase[o.Cuenta] || ya || m.Has(api.MailFlagSeen) {
-			continue
-		}
-		g := porCuenta[o.Cuenta]
-		if g == nil {
-			g = &grupo{carpeta: o.Carpeta}
-			porCuenta[o.Cuenta] = g
-			orden = append(orden, o.Cuenta)
-		}
-		ext := api.ExternalMailMessage{ID: o.ID, Subject: m.Subject, Snippet: m.Preview, Date: m.ReceivedAt.Format(time.RFC3339)}
+		ext := api.ExternalMailMessage{ID: o.ID, Subject: m.Subject, Snippet: m.Preview, Date: m.ReceivedAt.Format(time.RFC3339), Seen: m.Has(api.MailFlagSeen)}
 		if m.From != "" || m.FromName != "" {
 			ext.From = []api.ExternalMailAddress{{Name: m.FromName, Email: m.From}}
 		}
-		g.items = append(g.items, ext)
+		items = append(items, ext)
 	}
-	for _, cuenta := range orden {
-		g := porCuenta[cuenta]
-		titulo := cuenta
-		if a, ok := b.cuentaExterna(cuenta); ok {
-			titulo = cmp.Or(strings.TrimSpace(a.Address), strings.TrimSpace(a.Name), api.MailProviderNames[a.Provider])
-		}
-		b.emitirAvisosExternos(cuenta, g.carpeta, titulo, g.items)
-	}
-}
-
-func (b *Buzon) vistaEsEntradaExterna(v VistaExterna) bool {
-	if v.Mezclada() {
-		return v.Unificado == "inbox"
-	}
-	if f, ok := b.carpetaExterna(v.Cuenta, func(f api.ExternalMailFolder) bool { return f.ID == v.Carpeta }); ok {
-		return f.Role == "inbox"
-	}
-	return false
+	base.actualizada = true
+	b.emitirAvisosExternos(v.Cuenta, v.Carpeta, base.direccion, base.llegadas(items))
 }
 
 func (b *Buzon) emitirAvisosExternos(cuenta, carpeta, tituloCuenta string, nuevos []api.ExternalMailMessage) {
@@ -480,7 +409,7 @@ func (b *Buzon) emitirAvisosExternos(cuenta, carpeta, tituloCuenta string, nuevo
 			cuerpo = asunto + " · " + tituloCuenta
 		}
 		b.NotificarSistema(AvisoCorreo{
-			Clave:          escritorio.ClaveDeAviso("mail", "ext-"+cuenta+"-"+msg.ID),
+			Clave:          escritorio.ClaveDeAviso("mail", "ext", cuenta, carpeta, msg.ID),
 			Titulo:         b.P.T.T("notifications.kind.mail.message.received", i18n.Vars{"from": de}),
 			Cuerpo:         cuerpo,
 			CuentaExterna:  cuenta,
@@ -498,21 +427,24 @@ func (b *Buzon) emitirAvisosExternos(cuenta, carpeta, tituloCuenta string, nuevo
 func (b *Buzon) AbrirMensajeExterno(cuenta, carpeta string, m api.ExternalMailMessage) {
 	b.dejarAjustes()
 	sobre := sobreExterno(cuenta, carpeta, m)
-	id := sobre.ID
 	if b.externa != nil && !b.externa.Mezclada() && b.externa.Cuenta == cuenta && b.externa.Carpeta == carpeta && b.P.Bandeja.Estado == Listo {
-		for _, c := range b.P.Bandeja.Conversaciones {
-			if c.HiloID == id || c.Ultimo.ID == id {
-				b.Abrir(c)
-				return
-			}
-		}
-		if cs := AgruparPorHilo([]Mensaje{MensajeDe(sobre)}); len(cs) > 0 {
-			b.Abrir(cs[0])
-		}
+		b.abrirSobreExterno(sobre)
 		return
 	}
-	b.hiloPedido = id
+	b.avisoExterno = &sobre
 	b.ElegirExterna(cuenta, carpeta)
+}
+
+func (b *Buzon) abrirSobreExterno(sobre api.MailMessage) {
+	for _, c := range b.P.Bandeja.Conversaciones {
+		if c.Ultimo.ID == sobre.ID {
+			b.Abrir(c)
+			return
+		}
+	}
+	if cs := AgruparPorHilo([]Mensaje{MensajeDe(sobre)}); len(cs) > 0 {
+		b.abrirConversacion(cs[0], []api.MailMessage{sobre})
+	}
 }
 
 func podarVistos[T any](vistos map[string]bool, recientes []T, clave func(T) string) {

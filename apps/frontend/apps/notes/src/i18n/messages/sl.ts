@@ -6,6 +6,10 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const sl: AppCatalog<typeof en> = {
+  'notebook.review': 'Pregled beležnice',
+  'notebook.titles': 'Podvojeni naslovi',
+  'notebook.bodies': 'Podvojeno besedilo',
+  'notebook.untagged': 'Brez oznak',
   'tasks.title': 'Opravila',
   'tasks.cancelled': 'Preklicana',
   'tasks.empty.open': 'Ni odprtih opravil',

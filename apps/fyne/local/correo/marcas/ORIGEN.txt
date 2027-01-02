@@ -1,0 +1,7 @@
+Los iconos de las aplicaciones son marcas de sus respectivos titulares.
+Se incluyen los originales del App Store y de Apple para identificar el
+proveedor sin solicitar imágenes a terceros al abrir la pantalla.
+Outlook     https://apps.apple.com/es/app/id951937596
+Gmail       https://apps.apple.com/es/app/id422689480
+Yahoo Mail  https://apps.apple.com/es/app/id577586159
+Apple       https://www.apple.com/apple-touch-icon.png

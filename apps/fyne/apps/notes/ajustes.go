@@ -4,9 +4,11 @@
 package notes
 
 import (
+	"cmp"
 	"encoding/json"
 	"image/color"
 	"slices"
+	"strconv"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -248,14 +250,9 @@ func (p *Pantalla) cerrarAjustes() {
 func (p *Pantalla) accionesIzquierdaAjustes(c *Cuaderno) []fyne.CanvasObject {
 	t := p.tr.T
 	var borrar fyne.CanvasObject
-	if c != nil && p.esDuenoCuaderno(c) {
+	if c != nil && p.esDuenoCuaderno(c) && p.hayRed() && !c.Crudo.ReadOnly && !p.migrando && !p.borrandoCuaderno {
 		borrar = ui.NuevoBoton(t("notebook.delete", nil), func() {
-			p.confirmar(t("notebook.delete", nil), t("notebook.deleteConfirm", i18n.Vars{"title": c.Titulo}),
-				t("common.delete", nil), func() {
-					p.cerrarAjustes()
-					cuaderno := *c
-					p.iniciar(func() { p.borrarCuaderno(cuaderno) })
-				})
+			p.confirmarBorrado(*c)
 		}).Con(ui.Peligro, ui.TallaMD)
 	}
 	// Archivar va junto a borrar, como en la web: solo su dueño y nunca un diario.
@@ -349,7 +346,8 @@ func (p *Pantalla) cuerpoAjustes(c *Cuaderno, emoji, titulo *ui.Entrada, f *form
 				container.New(ui.Fila{}, Glifo(d.Glifo, 20, "text-muted", v)),
 				ui.NuevoParrafo(t(d.D.ClaveI18n(), nil), tema.TextoBase, ui.Medio, "text", v),
 				ui.NuevoParrafo(t(d.D.ClaveI18n()+".hint", nil), tema.TextoXS, ui.Normal, "text-subtle", v)),
-			t(d.D.ClaveI18n(), nil), f.disposicion == clave, func() { f.disposicion = clave; repintar() }, v))
+			t(d.D.ClaveI18n(), nil), f.disposicion == clave, func() { f.disposicion = clave; repintar() }, v,
+		))
 	}
 	disposicion := leyenda(t("layout.label", nil),
 		container.New(rejillaAjustes{ventana: func() float32 { return p.win.Canvas().Size().Width }}, dispos...), v)
@@ -370,7 +368,8 @@ func (p *Pantalla) cuerpoAjustes(c *Cuaderno, emoji, titulo *ui.Entrada, f *form
 					f.visibilidad = clave
 					f.indexable = defectoIndexable(clave, f.cifrado)
 					repintar()
-				}, v))
+				}, v,
+			))
 		}
 		visibilidad := leyenda(t("visibility.label", nil),
 			container.New(ui.Columna{Hueco: HuecoVisibilidad}, vis...), v)
@@ -486,4 +485,103 @@ func (p *Pantalla) cajaIndice(c *Cuaderno, f *formAjustes, repintar func(), v te
 // sangrado2 es un `pl-N` sobre un hijo.
 func sangrado2(lado float32, o fyne.CanvasObject) fyne.CanvasObject {
 	return container.New(ui.Margen{Izq: lado}, o)
+}
+
+func (p *Pantalla) ofreceBorrado(c Cuaderno) bool {
+	return p.esMio(c.Crudo.OwnerSub) && !c.Crudo.ReadOnly && p.hayRed() && !p.migrando && !p.borrandoCuaderno
+}
+
+func (p *Pantalla) confirmarBorrado(c Cuaderno) {
+	if !p.ofreceBorrado(c) {
+		return
+	}
+	t := p.tr.T
+	if p.edicion != nil && ramaDe(p.cuadernos, c.ID)[p.activo.ID] {
+		p.trasGuardar(func() error {
+			p.enHilo(func() {
+				if p.edicion == nil {
+					p.confirmarBorrado(c)
+				}
+			})
+			return nil
+		})
+		return
+	}
+	detalle, pendientes := p.detalleBorrado(c)
+	if pendientes {
+		p.avisar(ui.AvisoPeligro, t("capture.pending", nil), "")
+		return
+	}
+	p.confirmar(t("notebook.delete", nil), detalle, t("common.delete", nil), func() {
+		if !p.ofreceBorrado(c) {
+			return
+		}
+		if actual, pendientes := p.detalleBorrado(c); pendientes || actual != detalle {
+			p.confirmarBorrado(c)
+			return
+		}
+		p.cerrarAjustes()
+		p.borrandoCuaderno = true
+		p.iniciar(func() { defer p.enHilo(func() { p.borrandoCuaderno = false; p.Repintar() }); p.borrarCuaderno(c) })
+	})
+}
+
+func (p *Pantalla) detalleBorrado(c Cuaderno) (string, bool) {
+	t := p.tr.T
+	ids := ramaDe(p.cuadernos, c.ID)
+	var hijos []string
+	notas := 0
+	cifrado := c.Cifrado
+	pendientes := p.pendientesRama(ids)
+	for _, x := range p.cuadernos {
+		if !ids[x.ID] {
+			continue
+		}
+		if x.ID == p.cuadernoLeido {
+			notas += len(p.notas)
+		} else {
+			notas += x.Notas
+		}
+		if x.ID != c.ID && len(hijos) < 4 {
+			hijos = append(hijos, cmp.Or(x.Titulo, t("notebook.untitled", nil)))
+		}
+		cifrado = cifrado || x.Cifrado
+	}
+	partes := []string{t("notebook.deleteConfirm", i18n.Vars{"title": cmp.Or(c.Titulo, t("notebook.untitled", nil))}), t("quickOpen.notebooks", nil) + " · " + strconv.Itoa(len(ids)), t("notebook.notes", i18n.Vars{"count": notas})}
+	if len(hijos) > 0 {
+		partes = append(partes, strings.Join(hijos, ", "))
+	}
+	if cifrado {
+		partes = append(partes, t("move.encrypted", nil))
+	}
+	return strings.Join(partes, " · "), pendientes
+}
+
+func (p *Pantalla) pendientesRama(ids map[string]bool) bool {
+	if ids[p.activo.ID] && p.campoCaptura != nil && strings.TrimSpace(p.campoCaptura.Texto()) != "" {
+		return true
+	}
+	for _, d := range p.erroresEdiciones {
+		if ids[d.NotebookID] {
+			return true
+		}
+	}
+	dias := map[string]bool{}
+	for _, x := range p.cuadernos {
+		if !ids[x.ID] {
+			continue
+		}
+		if strings.TrimSpace(p.borradorGuardado(x.ID)) != "" {
+			return true
+		}
+		if x.Crudo.DailyDate != "" {
+			dias[x.Crudo.DailyDate] = true
+		}
+	}
+	for _, q := range p.cola {
+		if ids[q.Cuaderno] || dias[q.Fecha] {
+			return true
+		}
+	}
+	return false
 }

@@ -61,6 +61,10 @@ done
 # `www` es el sitio de MARCA, no un producto: lleva el logotipo de la casa (grafito
 # y laton), que es distinto de los quince colores de producto.
 apps="$root/apps/frontend/apps"
+# Los símbolos de los servicios externos se incluyen en ambos clientes, sin
+# consultar un CDN al mostrar una cuenta, contacto o canal.
+mkdir -p "$apps/rooms/public/servicios"
+cp -f "$root"/apps/fyne/apps/rooms/servicios/*.svg "$apps/rooms/public/servicios/"
 
 # EL .ico NO ES NOSTALGIA. El SVG lo declara el HTML y basta para un navegador
 # que lo parsea; pero cuando algo pide `/favicon.ico` a pelo —previsualizacion de

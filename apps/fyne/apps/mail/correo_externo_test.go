@@ -792,3 +792,35 @@ func TestLasCasillasDeServiciosNombranElServicio(t *testing.T) {
 		}
 	}
 }
+
+func TestAccionesDeCuentasExternasIdentificanCadaBuzon(t *testing.T) {
+	c := correoDePrueba(t, &correoFalso{})
+	c.cuentas = cuentaGmailNueva()
+	c.cuentas.Items[0].Name = "Trabajo"
+	otra := c.cuentas.Items[0]
+	otra.InstanceID, otra.Address = "otra", "otra@example.eu"
+	c.cuentas.Items = append(c.cuentas.Items, otra)
+	c.pintar()
+	for i, cuenta := range c.cuentas.Items {
+		for _, clave := range []string{"externalMail.open", "externalMail.connect", "externalMail.disconnect"} {
+			b := botonDeCuenta(t, c, i, clave)
+			if !strings.Contains(b.AccessibilityLabel(), cuenta.Address) {
+				t.Errorf("el botón %q no identifica a %s", b.AccessibilityLabel(), cuenta.Address)
+			}
+		}
+	}
+}
+
+func TestLaCuentaExternaSeReparteAlGirar(t *testing.T) {
+	test.NewTempApp(t)
+	texto := textoAjuste("ana@example.eu", ui.Medio, tema.Claro)
+	acciones := container.New(ui.Flujo{Hueco: tema.Espacio(2)}, ui.NuevoBoton("Conectar", nil), ui.NuevoBoton("Desconectar", nil))
+	fila := container.New(filaCuentaExterna{}, texto, acciones)
+	for _, ancho := range []float32{760, 240, 760} {
+		fila.Resize(fyne.NewSize(ancho, ui.AltoA(fila, ancho)))
+		debajo := acciones.Position().Y >= texto.Position().Y+texto.Size().Height
+		if debajo != (ancho == 240) || acciones.Position().Y+acciones.Size().Height > fila.Size().Height {
+			t.Errorf("a %v el texto mide %v y las acciones quedan en %v con tamaño %v", ancho, texto.Size(), acciones.Position(), acciones.Size())
+		}
+	}
+}

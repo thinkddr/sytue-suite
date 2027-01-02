@@ -12,9 +12,9 @@ import "testing"
 // VISTO EN ROJO (2026-10-21): devolviendo "zoom" a `integracionesDeSerie`, el test lo
 // nombra. Deshecho.
 func TestCadaInterruptorDeSerieApagaAlgo(t *testing.T) {
-	plantillas := make([]string, 0, 7+len(personalStorageProviders)+len(mailProviderTemplates))
+	plantillas := make([]string, 0, 8+len(personalStorageProviders)+len(mailProviderTemplates))
 	plantillas = append(plantillas,
-		tmplSlackRooms, tmplTeamsRooms, tmplGoogleChat, tmplGoogleMeet,
+		tmplSlackRooms, tmplTeamsRooms, tmplGoogleChat, tmplGoogleMeet, tmplZoomRooms,
 		tmplSlackChat, tmplTeamsChat, tmplGoogleConversations,
 	)
 	for _, k := range personalStorageProviders {

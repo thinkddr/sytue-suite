@@ -313,8 +313,14 @@ func (f FilaAuto) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
 // Layout coloca los de la izquierda desde el margen y los de la derecha pegados al
 // final, en su orden; partida, fila a fila.
 func (f FilaAuto) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	f.colocarDesde(objs, fyne.Position{}, t)
+}
+
+// colocarDesde también sirve a las cabeceras que pintan las acciones directamente
+// en el marco, sin un contenedor intermedio.
+func (f FilaAuto) colocarDesde(objs []fyne.CanvasObject, origen fyne.Position, t fyne.Size) {
 	if !f.Partir {
-		f.colocarFila(objs, 0, len(objs), 0, t.Width, t.Height)
+		f.colocarFila(objs, 0, len(objs), origen, t.Width, t.Height)
 		return
 	}
 	cortes := f.filas(objs, t.Width)
@@ -325,14 +331,14 @@ func (f FilaAuto) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 			fin = cortes[i+1]
 		}
 		h := f.altoFila(objs, c, fin, t.Width)
-		f.colocarFila(objs, c, fin, y, t.Width, h)
+		f.colocarFila(objs, c, fin, origen.AddXY(0, y), t.Width, h)
 		y += h + f.SaltoFila
 	}
 }
 
-// colocarFila coloca los hijos [desde, hasta) en una fila de ese ancho y alto a la
-// altura y, centrados en vertical.
-func (f FilaAuto) colocarFila(objs []fyne.CanvasObject, desde, hasta int, y, ancho, alto float32) {
+// colocarFila coloca los hijos [desde, hasta) a partir de origen, centrados
+// en vertical en la fila de ese ancho y alto.
+func (f FilaAuto) colocarFila(objs []fyne.CanvasObject, desde, hasta int, origen fyne.Position, ancho, alto float32) {
 	anchos := f.anchosFila(objs, desde, hasta, ancho)
 	hueco := f.Hueco
 	if n := hasta - desde; f.Entre && n > 1 {
@@ -346,7 +352,7 @@ func (f FilaAuto) colocarFila(objs []fyne.CanvasObject, desde, hasta int, y, anc
 		o, w := objs[i], anchos[i-desde]
 		h := f.altoHijo(o, w)
 		o.Resize(fyne.NewSize(w, h))
-		o.Move(fyne.NewPos(x, y+(alto-h)/2))
+		o.Move(origen.AddXY(x, (alto-h)/2))
 		return x + w + hueco
 	}
 	x := float32(0)

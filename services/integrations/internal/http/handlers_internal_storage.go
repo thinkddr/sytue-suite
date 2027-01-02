@@ -10,12 +10,14 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"time"
 
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
 	"git.sytue.eu/sytue/one/platform/pkg/log"
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
 	"git.sytue.eu/sytue/one/services/integrations/internal/connector"
+	"git.sytue.eu/sytue/one/services/integrations/internal/consent"
 	"git.sytue.eu/sytue/one/services/integrations/internal/domain"
 	"git.sytue.eu/sytue/one/services/integrations/internal/store"
 )
@@ -149,7 +151,7 @@ func (h *Handlers) oauthConnection(ctx context.Context, id string, allowed func(
 	if conn.Secrets[store.SecretKeyBearer] == "" || m.OAuth == nil {
 		return connector.Instance{}, time.Time{}, httpx.ErrConflict.WithMessage("The account is not connected: grant consent first.")
 	}
-	if externalMailOAuth(inst.TemplateKey) || inst.TemplateKey == tmplTeamsChat {
+	if externalMailOAuth(inst.TemplateKey) || inst.TemplateKey == tmplTeamsChat || inst.TemplateKey == tmplZoomRooms {
 		cfg = conn.Config
 	}
 	expires, _ := time.Parse(time.RFC3339, cfg[configKeyExpires])
@@ -168,7 +170,7 @@ func (h *Handlers) oauthConnection(ctx context.Context, id string, allowed func(
 	if secret := h.clientSecretFor(ctx, inst.TemplateKey, id, m.OAuth.TokenURL); secret != "" {
 		form.Set("client_secret", secret)
 	}
-	tok, err := postTokenForm(ctx, h.egressRuntime(conn, log.From(ctx)), flow.TokenURL, form)
+	tok, err := requestToken(ctx, h.egressRuntime(conn, log.From(ctx)), flow.TokenURL, form)
 	if err != nil {
 		return connector.Instance{}, time.Time{}, httpx.ErrUnavailable.WithMessage("The provider did not renew the account connection.")
 	}
@@ -182,10 +184,34 @@ func (h *Handlers) saveOAuthRefresh(ctx context.Context, inst *domain.AppInstanc
 	if externalMailOAuth(inst.TemplateKey) {
 		return h.saveMailOAuthRefresh(ctx, inst, conn, tok)
 	}
+	if inst.TemplateKey == tmplGoogleConversations {
+		patch := map[string]string{}
+		scopes, err := consent.ParseScopes(tok.Scope)
+		if err != nil {
+			return connector.Instance{}, time.Time{}, httpx.ErrConflict.WithCode("external_reconnect_required")
+		}
+		if scopes != nil && !slices.Contains(scopes, googleReadScope) {
+			patch[googleReadKey] = ""
+			patch["_external_alerts"] = ""
+		}
+		return h.savePersonalOAuthRefresh(ctx, inst, conn, tok, patch)
+	}
+	if inst.TemplateKey == tmplZoomRooms {
+		patch := map[string]string{}
+		if zoomChatGranted(conn.Config) && !zoomScopesGranted(tok.Scope) {
+			patch[zoomChatKey] = ""
+			patch["_external_alerts"] = ""
+			patch[zoomEmailKey] = ""
+		}
+		return h.savePersonalOAuthRefresh(ctx, inst, conn, tok, patch)
+	}
 	if inst.TemplateKey == tmplTeamsChat {
 		patch, err := narrowedTeamsServices(conn.Config, tok.Scope)
 		if err != nil {
 			return connector.Instance{}, time.Time{}, err
+		}
+		if !canPollPersonalChat(inst.TemplateKey, patch) {
+			patch["_external_alerts"] = ""
 		}
 		return h.savePersonalOAuthRefresh(ctx, inst, conn, tok, patch)
 	}

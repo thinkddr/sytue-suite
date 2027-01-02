@@ -1,7 +1,7 @@
 # metric	max	note
 # Techos de dependencias y superficie de cadena de suministro (ratchet).
 # Superar un techo rompe el gate de security CI; bajar un valor permite apretar el techo.
-blocked_baseline_rows	165	apps/fyne/sustitutos/protoyaml/go.{mod,sum} (proxy/sum.golang.org): sustituye buf.build/go/protoyaml y ahorra 5 MB en Rooms y Cast
+blocked_baseline_rows	170	Rooms (892d6d42be y 723a13b659) suma cinco pares de host y ruta ya inventariados para el acceso consentido a Zoom (OAuth, API y archivos), Google People y el alcance de lectura de Google Chat
 bun_overrides:apps/frontend/package.json	24	domutils 4.1.2 (GHSA-42h4-gpjh-8xhf): css-select sigue en ^2 y ^3
 bun_overrides:apps/mobile/rooms/package.json	13	plist 5.2.2 (GHSA-rwwr-mcmf-whxp): Capacitor, native-run, trapeze y simple-plist siguen en ^3; domutils 4.1.2 (GHSA-42h4-gpjh-8xhf): css-select sigue en ^2 y ^3
 bun_overrides:apps/mobile/suite/package.json	13	plist 5.2.2 (GHSA-rwwr-mcmf-whxp): Capacitor, native-run, trapeze y simple-plist siguen en ^3; domutils 4.1.2 (GHSA-42h4-gpjh-8xhf): css-select sigue en ^2 y ^3

@@ -12,9 +12,10 @@
  * Puro y sin dependencias: se prueba con `bun test`.
  */
 
-export type ProveedorExterno = 'zoom' | 'meet' | 'teams' | 'webex';
+export type ProveedorExterno = 'slack' | 'zoom' | 'meet' | 'teams' | 'webex';
 
 const NOMBRES: Record<ProveedorExterno, string> = {
+  slack: 'Slack',
   zoom: 'Zoom',
   meet: 'Google Meet',
   teams: 'Microsoft Teams',
@@ -38,19 +39,40 @@ export function proveedorDeReunion(raw: string): ProveedorExterno | null {
   } catch {
     return null;
   }
-  if (u.protocol !== 'https:') return null;
-  const h = u.hostname.toLowerCase();
-  if (h === 'zoom.us' || h.endsWith('.zoom.us'))
-    return /\/(j|my|s|w)\//.test(u.pathname) ? 'zoom' : null;
+  if (u.protocol !== 'https:' || u.username || u.password || u.port || /[\\\s]/.test(raw.trim()))
+    return null;
+  const h = u.hostname;
+  if (/(^|\.)zoom\.(us|com)$/.test(h))
+    return /^\/(?:[jsw]\/\d+|my\/[a-zA-Z0-9._-]+|wc\/(?:join\/\d+|\d+\/join))\/?$/.test(u.pathname)
+      ? 'zoom'
+      : null;
+  if (h === 'app.slack.com')
+    return /^\/huddle\/[ET][A-Z0-9]+\/[CDG][A-Z0-9]+\/?$/.test(u.pathname) ? 'slack' : null;
   if (h === 'meet.google.com')
-    return /^\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/.test(u.pathname) ? 'meet' : null;
-  if (h === 'teams.microsoft.com' || h === 'teams.live.com') {
-    return u.pathname.includes('/meetup-join/') || u.pathname.startsWith('/meet/') ? 'teams' : null;
+    return /^\/[a-z]{3}-[a-z]{4}-[a-z]{3}\/?$/.test(u.pathname) ? 'meet' : null;
+  if (h === 'teams.microsoft.com' || h === 'teams.live.com' || h === 'teams.cloud.microsoft') {
+    return /^\/(?:meet\/[^/]+|(?:l\/)?meetup-join\/[^/]+(?:\/0)?)\/?$/.test(u.pathname)
+      ? 'teams'
+      : null;
   }
   if (h === 'webex.com' || h.endsWith('.webex.com')) {
     return /\/(meet|join|j\.php)/.test(u.pathname) ? 'webex' : null;
   }
   return null;
+}
+
+/** Acepta una invitación completa y enlaces <url|título> de Slack. No se
+ * consulta el destino ni se modifica la codificación de la clave. */
+export function invitaciones(texto: string): string[] {
+  const urls = new Set<string>();
+  let vistos = 0;
+  for (const [raw] of texto.matchAll(/https:\/\/[^\s<>|"'«»]+/gi)) {
+    if (++vistos > 64) break;
+    const url = raw.replace(/[.,;:!?)\]}»”]+$/u, '').replaceAll('&amp;', '&');
+    if (proveedorDeReunion(url)) urls.add(url);
+    if (urls.size === 4) break;
+  }
+  return [...urls];
 }
 
 export type DestinoCompartir = 'whatsapp' | 'email' | 'teams';

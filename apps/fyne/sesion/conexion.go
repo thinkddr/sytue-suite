@@ -201,6 +201,7 @@ func (s *Suite) Conexion(producto string, privadas ...string) (*offline.Monitor,
 // It contains no token and is checked only around fallback/persistence, not per byte.
 func (s *Suite) scopeCache() string {
 	s.mu.Lock()
+	s.aplicarMarcaPropia()
 	generation := s.generacionSesion
 	s.mu.Unlock()
 	if generation == "" || ajustes.Leer().Sesion != generation {

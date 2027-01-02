@@ -125,3 +125,21 @@ export async function assertWizardAccessibility({ page }, selector = '[role="dia
 export function errorDelDialogo(dialog) {
   return dialog.getByRole('alert').and(dialog.locator(':not([aria-live])'));
 }
+
+// Teams aparece tanto en chats como en reuniones. Localiza el servicio
+// dentro de su sección y deja al escenario comprobar si se puede abrir.
+export async function connectedApp(page, group, service) {
+  const title = { name: 'Connected apps', exact: true };
+  const entry = page.getByRole('button', title);
+  await entry.waitFor({ timeout: 60000 });
+  await entry.click();
+  const dialog = page.getByRole('dialog', title);
+  const section = dialog.locator('section').filter({
+    has: page.getByRole('heading', { name: group, exact: true }),
+  });
+  const button = section.getByRole('button').filter({
+    has: page.getByText(service, { exact: true }),
+  });
+  await expect(button).toBeVisible();
+  return { dialog, button };
+}

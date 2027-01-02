@@ -130,6 +130,7 @@ type compartida struct {
 	mu               sync.Mutex
 	visto            ajustes.Estado
 	generacionSesion string
+	marcaPropia      atomic.Pointer[marcasSesion]
 	// epocaSesion es la época de identidad adoptada con generacionSesion
 	// (ajustes.MarcarIdentidad): solo cambia cuando cambia quién, no al renovar.
 	epocaSesion string
@@ -477,14 +478,16 @@ func (s *Suite) Estado() Estado {
 }
 
 func (s *Suite) estado() Estado {
+	sujeto := s.Sesion.Subject()
+	s.aplicarMarcaPropia()
 	return Estado{
-		Sujeto:           s.Sesion.Subject(),
+		Sujeto:           sujeto,
 		GeneracionSesion: s.generacionSesion,
 		EpocaSesion:      s.epocaSesion,
 		Tema:             s.visto.Tema,
 		Color:            s.color(s.visto.Ajustes),
 		ColorPropio:      s.visto.Color,
-		ConOrganizacion:  s.Sesion.Subject() != "" && !s.Sesion.EsCuentaPersonal(),
+		ConOrganizacion:  sujeto != "" && !s.Sesion.EsCuentaPersonal(),
 		ColorOrg:         cmp.Or(s.Sesion.ColorDeOrg(), tokens.ColorDeCadaApp),
 		Idioma:           s.visto.Idioma,
 		Presencia:        s.presencia,
@@ -812,10 +815,23 @@ func (s *Suite) entrar(ctx context.Context, transition *privateTransition) error
 	return s.entrarCon(ctx, transition, auth.PeticionLogin{})
 }
 
+// terminarEntrada se difiere antes de preparar la transición. Así los receptores
+// de AlCambiar pueden registrar el trabajo de la bóveda desde el primer aviso:
+// el cierre de la transición y la reserva del navegador ya han terminado.
+func (s *Suite) terminarEntrada(confirmada bool) {
+	s.mu.Lock()
+	s.entrando, s.autorizando = false, ""
+	s.mu.Unlock()
+	if confirmada {
+		s.avisar()
+	}
+}
+
 func (s *Suite) entrarCon(ctx context.Context, transition *privateTransition, peticion auth.PeticionLogin) error {
 	var (
-		nuevos auth.Tokens
-		err    error
+		nuevos                     auth.Tokens
+		err                        error
+		committed, remoteConfirmed bool
 	)
 	if transition == nil {
 		s.mu.Lock()
@@ -832,18 +848,10 @@ func (s *Suite) entrarCon(ctx context.Context, transition *privateTransition, pe
 		}
 		s.entrando = true
 		s.mu.Unlock()
-		defer func() {
-			s.mu.Lock()
-			s.entrando, s.autorizando = false, ""
-			s.mu.Unlock()
-		}()
-	}
-	var committed, remoteConfirmed bool
-	if transition == nil {
+		defer func() { s.terminarEntrada(committed) }()
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, auth.EsperaDe(peticion))
 		defer cancel()
-		var err error
 		transition, err = s.prepararTransicionPrivada(ctx, cancel, nil)
 		if err != nil {
 			return err
@@ -901,6 +909,7 @@ func (s *Suite) entrarCon(ctx context.Context, transition *privateTransition, pe
 	s.prepararAvisos()
 	guardados, marcas, errLectura := s.leerSesion(ctx)
 	s.mu.Lock()
+	s.aplicarMarcaPropia()
 	if errLectura == nil {
 		s.Sesion.Sincronizar(guardados)
 		s.generacionSesion, s.epocaSesion = marcas.generacion, marcas.epoca
@@ -911,7 +920,6 @@ func (s *Suite) entrarCon(ctx context.Context, transition *privateTransition, pe
 	visto := s.visto.Ajustes
 	s.mu.Unlock()
 	s.repintar(visto) // la organización de quien entra trae su color y su forma
-	s.avisar()
 	return nil
 }
 
@@ -979,32 +987,25 @@ func (s *Suite) migrarYLeerSesion(ctx context.Context, permitirSinEmisor bool) (
 	if s.almacen == nil {
 		return s.leerSesion(ctx)
 	}
-	if s.sinSesionPropia() {
-		// Con el bloqueo puesto antes de la escena la sesión no se adopta todavía,
-		// pero la entrada legada sigue debiendo migrarse para que adoptarSesionGuardada
-		// la encuentre en s.almacen tras pasar el bloqueo.
-		if _, err := s.almacen.MigrarYCargarCon(ctx, permitirSinEmisor, cargarAlmacen); err != nil {
-			slog.Warn("sesion: no se pudo migrar la sesión guardada", "error", err)
+	// La misma toma del cerrojo debe cubrir los tokens y su marca. Si otra
+	// app cambia de cuenta entre ambos, el vigilante cree haber visto ya la
+	// nueva generación y la ventana se queda con los tokens anteriores.
+	retenida := s.sinSesionPropia()
+	cargar := func() (auth.Tokens, error) {
+		tokens, err := s.almacen.MigrarYCargarBajoCerrojo(permitirSinEmisor, cargarAlmacen)
+		if retenida {
+			// Antes de pasar el bloqueo de la escena, migrar la entrada legada
+			// sin adoptar la cuenta ni confirmar la época en su nombre.
+			return auth.Tokens{}, err
 		}
-		return s.leerSesion(ctx)
+		return tokens, err
 	}
-	guardados, err := s.almacen.MigrarYCargarCon(ctx, permitirSinEmisor, cargarAlmacen)
+	guardados, marcas, err := leerSesionGuardada(ctx, cargar, s.almacen, !retenida)
 	if err != nil {
 		slog.Warn("sesion: no se pudo migrar la sesión guardada", "error", err)
 		return s.leerSesion(ctx)
 	}
-	e := ajustes.Leer()
-	if e.EpocaConfirmada != e.Sesion {
-		soltar, lockErr := ajustes.CerrojoSesion(ctx)
-		if lockErr == nil {
-			defer soltar()
-			if err := ajustes.MarcarIdentidad(s.almacen.IdentidadWidgets(guardados)); err != nil {
-				slog.Warn("sesion: no se ha podido confirmar la época de los widgets", "error", err)
-			}
-			e = ajustes.Leer()
-		}
-	}
-	return guardados, marcasSesion{generacion: e.Sesion, epoca: e.Epoca}, nil
+	return guardados, marcas, nil
 }
 
 // guardarSesion guarda los tokens en el almacén seguro y apunta en memoria la marca
@@ -1017,12 +1018,20 @@ func (s *Suite) guardarSesion(t auth.Tokens) error {
 	if err := s.almacen.Guardar(t); err != nil {
 		return err
 	}
+	// auth.Session aún tiene su mutex y el cerrojo del llavero. Estado toma
+	// primero Suite.mu y luego Session.mu. Esperar aquí a Suite.mu atascaría
+	// ambos hilos al renovar durante el arranque o al volver del navegador.
 	e := ajustes.Leer()
-	s.mu.Lock()
-	s.generacionSesion, s.epocaSesion = e.Sesion, e.Epoca
-	s.visto.Sesion, s.visto.Epoca = e.Sesion, e.Epoca
-	s.mu.Unlock()
+	s.marcaPropia.Store(&marcasSesion{generacion: e.Sesion, epoca: e.Epoca})
 	return nil
+}
+
+// Con Suite.mu tomado. La marca y la época siempre se publican juntas.
+func (s *Suite) aplicarMarcaPropia() {
+	if m := s.marcaPropia.Swap(nil); m != nil {
+		s.generacionSesion, s.epocaSesion = m.generacion, m.epoca
+		s.visto.Sesion, s.visto.Epoca = m.generacion, m.epoca
+	}
 }
 
 func (s *Suite) cargarSesion() (auth.Tokens, error) {
@@ -1347,6 +1356,7 @@ var trasLeerAlAplicar = func() {}
 // aplicarYa es aplicar con `aplicando` ya tomado.
 func (s *Suite) aplicarYa(e ajustes.Estado) {
 	s.mu.Lock()
+	s.aplicarMarcaPropia()
 	// También cuando solo cambia la época: es otra app confirmando o rotando la
 	// identidad de una sesión que escribió una compilación anterior.
 	cambioSesion := e.Sesion != s.visto.Sesion || e.Epoca != s.visto.Epoca
@@ -1577,6 +1587,7 @@ func sinGraficos(a fyne.App, e ajustes.Estado) {
 func (s *Suite) aplicarSesionCerrada(ctx context.Context) {
 	guardados, marcas, errLectura := s.leerSesion(ctx)
 	s.mu.Lock()
+	s.aplicarMarcaPropia()
 	if errLectura == nil {
 		s.Sesion.Sincronizar(guardados)
 		s.generacionSesion, s.epocaSesion = marcas.generacion, marcas.epoca

@@ -8,6 +8,18 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const ro: AppCatalog<typeof en> = {
+  'bases.favoritesOnly': 'Favorite',
+  'chart.analysis': 'Analiză',
+  'chart.median': 'Mediană',
+  'chart.range': 'Amplitudine',
+  'chart.deviation': 'Abatere standard',
+  'chart.running': 'Total cumulat',
+  'chart.outliers': 'Valori aberante',
+  'chart.prev': 'Anterior',
+  'chart.next': 'Următor',
+  'chart.variance': 'Varianță',
+  'chart.mode': 'Mod',
+  'chart.target': 'Obiectiv',
   'nav.title': 'Dashboards',
   'nav.bases': 'Bazele mele',
   'actions.more': 'Mai multe acțiuni',

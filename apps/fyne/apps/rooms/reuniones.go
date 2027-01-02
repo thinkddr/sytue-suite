@@ -21,6 +21,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/cuentas/chat"
 	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
@@ -203,7 +204,11 @@ func (p *HojaReuniones) EntrarPorEnlace() {
 		return
 	}
 	crudo := strings.TrimSpace(p.enlace.Texto())
-	if ProveedorDeReunion(crudo) != "" {
+	if urls := chat.Invitaciones(crudo); len(urls) > 0 {
+		if len(urls) > 1 {
+			return
+		}
+		crudo = urls[0]
 		if p.AlAbrirExterno != nil {
 			p.AlAbrirExterno(crudo)
 		}
@@ -274,13 +279,28 @@ func meta(s string, v tema.Variante) *ui.Parrafo {
 	return ui.NuevoParrafo(s, escalonMeta, ui.Normal, "text-muted", v)
 }
 
-// construirCuerpo son las tres secciones.
-//
-//nolint:gocyclo // Las secciones visibles dependen explícitamente de cada estado de reunión.
 func (p *HojaReuniones) construirCuerpo(v tema.Variante) fyne.CanvasObject {
-	t := p.T
 	sep := func() fyne.CanvasObject { return canvas.NewRectangle(tema.Color("border-subtle", v)) }
+	col := &columnaReuniones{secciones: [][]bloqueReunion{
+		p.bloquesNuevaReunion(v),
+		p.bloquesEnlace(v),
+		p.bloquesActivas(v),
+	}}
+	objs := []fyne.CanvasObject{}
+	for i, s := range col.secciones {
+		for _, b := range s {
+			objs = append(objs, b.o)
+		}
+		if i < len(col.secciones)-1 {
+			col.seps = append(col.seps, sep())
+			objs = append(objs, col.seps[i])
+		}
+	}
+	return container.NewVScroll(container.New(col, objs...))
+}
 
+func (p *HojaReuniones) bloquesNuevaReunion(v tema.Variante) []bloqueReunion {
+	t := p.T
 	crearRotulo := t.T("meetings.create", nil)
 	if p.Ocupado == "create" {
 		crearRotulo = t.T("meetings.creating", nil)
@@ -322,7 +342,11 @@ func (p *HojaReuniones) construirCuerpo(v tema.Variante) fyne.CanvasObject {
 		}
 		nueva = append(nueva, bloqueReunion{o: container.New(&filaEnvuelta{hueco: tema.Espacio(1.5)}, chips...), arriba: tema.Espacio(2)})
 	}
+	return nueva
+}
 
+func (p *HojaReuniones) bloquesEnlace(v tema.Variante) []bloqueReunion {
+	t := p.T
 	entrarRotulo := t.T("meetings.join", nil)
 	if p.Ocupado == "join" {
 		entrarRotulo = t.T("meetings.joining", nil)
@@ -334,13 +358,30 @@ func (p *HojaReuniones) construirCuerpo(v tema.Variante) fyne.CanvasObject {
 		{o: meta(t.T("meetings.joinByLinkHint", nil), v), arriba: tema.Espacio(1)},
 		{o: container.New(filaFlexible{hueco: tema.Espacio(2)}, p.enlace, entrar), arriba: tema.Espacio(3)},
 	}
-	switch prov := ProveedorDeReunion(p.enlace.Texto()); {
+	urls := chat.Invitaciones(p.enlace.Texto())
+	switch {
+	case len(urls) > 1:
+		entrar.Inerte = true
+		for _, raw := range urls {
+			proveedor := ProveedorDeReunion(raw)
+			card := NuevaTarjetaEnlace(t, api.RoomsUnfurl{URL: raw}, proveedor, nil, func() {
+				if p.AlAbrirExterno != nil {
+					p.AlAbrirExterno(raw)
+				}
+			})
+			enlace = append(enlace, bloqueReunion{o: card, arriba: tema.Espacio(2)})
+		}
 	case p.ErrorEnlace:
 		enlace = append(enlace, bloqueReunion{o: ui.NuevoRotulo(t.T("meetings.linkInvalid", nil), tema.TextoXS, ui.Normal, "danger-text"), arriba: tema.Espacio(2)})
-	case prov != "":
+	case len(urls) == 1:
+		prov := ProveedorDeReunion(urls[0])
 		enlace = append(enlace, bloqueReunion{o: meta(t.T("meetings.external", i18n.Vars{"provider": nombresProveedor[prov]}), v), arriba: tema.Espacio(2)})
 	}
+	return enlace
+}
 
+func (p *HojaReuniones) bloquesActivas(v tema.Variante) []bloqueReunion {
+	t := p.T
 	activas := []bloqueReunion{{o: titular(t.T("meetings.active", nil))}}
 	switch {
 	case p.Estado == Error:
@@ -361,18 +402,7 @@ func (p *HojaReuniones) construirCuerpo(v tema.Variante) fyne.CanvasObject {
 			activas = append(activas, bloqueReunion{o: p.tarjeta(m, v), arriba: hueco})
 		}
 	}
-	col := &columnaReuniones{secciones: [][]bloqueReunion{nueva, enlace, activas}}
-	objs := []fyne.CanvasObject{}
-	for i, s := range col.secciones {
-		for _, b := range s {
-			objs = append(objs, b.o)
-		}
-		if i < len(col.secciones)-1 {
-			col.seps = append(col.seps, sep())
-			objs = append(objs, col.seps[i])
-		}
-	}
-	return container.NewVScroll(container.New(col, objs...))
+	return activas
 }
 
 // tarjeta es una reunión en marcha: `rounded-lg border p-3`.

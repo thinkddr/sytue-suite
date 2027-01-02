@@ -8,6 +8,18 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const cs: AppCatalog<typeof en> = {
+  'bases.favoritesOnly': 'Oblíbené',
+  'chart.analysis': 'Analýza',
+  'chart.median': 'Medián',
+  'chart.range': 'Rozpětí',
+  'chart.deviation': 'Směrodatná odchylka',
+  'chart.running': 'Průběžný součet',
+  'chart.outliers': 'Odlehlé hodnoty',
+  'chart.prev': 'Předchozí',
+  'chart.next': 'Další',
+  'chart.variance': 'Rozptyl',
+  'chart.mode': 'Modus',
+  'chart.target': 'Cíl',
   'nav.title': 'Dashboards',
   'nav.bases': 'Moje databáze',
   'actions.more': 'Další akce',

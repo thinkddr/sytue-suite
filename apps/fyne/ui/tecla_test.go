@@ -164,3 +164,17 @@ func TestLaTeclaDelCromoPintaElCarril(t *testing.T) {
 		t.Errorf("la tecla pinta %v y el carril es %v", relleno, tema.Color("sidebar-bg", tema.Claro))
 	}
 }
+
+func TestTeclaEstrechaConservaSuTextoOriginal(t *testing.T) {
+	k := TeclaSuperficie("Retroceso")
+	r := test.WidgetRenderer(k).(*teclaRenderer)
+	k.Resize(fyne.NewSize(42, 22))
+	k.Refresh()
+	if r.rotulo.Position().X < 0 || r.rotulo.Text == k.Texto || r.rotulo.Text == "" {
+		t.Fatal("la tecla no se ajustó")
+	}
+	k.Resize(k.MinSize())
+	if r.rotulo.Text != k.Texto {
+		t.Fatal("la tecla no recuperó su nombre")
+	}
+}

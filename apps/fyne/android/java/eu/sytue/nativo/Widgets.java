@@ -280,7 +280,7 @@ public final class Widgets extends AppWidgetProvider {
             DisplayMetrics metrics = ctx.getResources().getDisplayMetrics();
             // La hora como la tiene el teléfono (12 o 24 h), y el mismo «ahora» para todo.
             Textos textos = new Textos(labels, locale, android.text.format.DateFormat.getTimeFormat(ctx),
-                    new Date(now * 1000L));
+                    new Date(now * 1000L), ctx.getResources().getConfiguration().fontScale);
             long repintar = WidgetSnapshot.proximoRepintado(snapshot, now, zona);
             List<String> superficies = new ArrayList<>();
 
@@ -403,7 +403,7 @@ public final class Widgets extends AppWidgetProvider {
         // El pie: fuera del Calendar pequeño, para dar todo el alto a los eventos, y de uno
         // tan bajo (un teléfono en horizontal) que con él no quedan dos filas.
         int actionsRowId = resource(ctx, "id", "sytue_widget_actions");
-        float letra = ctx.getResources().getConfiguration().fontScale;
+        float letra = t.letra;
         boolean conFecha = !actualizado.isEmpty();
         boolean pie = !("calendar".equals(product) && estrecho && alto < 260)
                 && WidgetSnapshot.cabeElPie(alto, conFecha, letra);
@@ -460,8 +460,10 @@ public final class Widgets extends AppWidgetProvider {
         final Locale locale;
         final DateFormat hora;
         final Date now;
+        final float letra;
 
-        Textos(JSONObject labels, Locale locale, DateFormat hora, Date now) {
+        Textos(JSONObject labels, Locale locale, DateFormat hora, Date now, float letra) {
+            this.letra = letra;
             this.labels = labels;
             this.locale = locale;
             this.hora = hora;
@@ -575,7 +577,8 @@ public final class Widgets extends AppWidgetProvider {
         }
         if (reparto.barra) {
             String almacenamiento = t.labels.getString("storage_percent");
-            mostrarImagen(views, resource(ctx, "id", "sytue_widget_strip"), night, "", oscuro -> {
+            mostrarImagen(views, resource(ctx, "id", "sytue_widget_strip"), night,
+                    WidgetSnapshot.cuotaLeida(almacenamiento, almacen, t.locale), oscuro -> {
                 Bitmap barra = lienzo(dpW, WidgetSnapshot.ALTO_BARRA - 2, s);
                 drawStorageBar(new Canvas(barra), almacen, almacenamiento, t.locale, brandColor(product, oscuro),
                         oscuro, textoApagado(oscuro), 0f, 0f, barra.getWidth(), barra.getHeight(), s);
@@ -859,7 +862,7 @@ public final class Widgets extends AppWidgetProvider {
 
         TextPaint monthPaint = textPaint(compact ? 10.5f * s : 11.5f * s, brand, true);
         float headerH = compact ? 14f * s : 16f * s;
-        CharSequence monthEllipsized = TextUtils.ellipsize(monthTitle, monthPaint, w, TextUtils.TruncateAt.END);
+        CharSequence monthEllipsized = TextUtils.ellipsize(monthTitle, monthPaint, Math.max(0f, w - 4f * s), TextUtils.TruncateAt.END);
         canvas.drawText(monthEllipsized, 0, monthEllipsized.length(), x + 2f * s, y + headerH - 3f * s, monthPaint);
 
         int firstDayOfWeek = baseCal.getFirstDayOfWeek(); // 1=Sun .. 7=Sat
@@ -888,7 +891,8 @@ public final class Widgets extends AppWidgetProvider {
         float gridTop = weekHdrY + weekHdrH + 1f * s;
         float availH = Math.max(24f * s, h - (gridTop - y));
         float rowH = availH / weekRows;
-        float dayFontPx = Math.min(compact ? 9.5f * s : 10.5f * s, rowH * 0.62f);
+        float dayFontPx = Math.min(compact ? 9.5f * s : 10.5f * s, Math.min(rowH * 0.62f, colW * 0.65f));
+        NumberFormat dias = NumberFormat.getIntegerInstance(locale);
 
         // C2: sábado y domingo, con la columna sobre un fondo muy suave y los días apagados.
         boolean[] finDeSemana = new boolean[7];
@@ -904,13 +908,13 @@ public final class Widgets extends AppWidgetProvider {
             }
             String sym = calDow < shortWeekdays.length && shortWeekdays[calDow] != null
                     ? shortWeekdays[calDow].trim() : "";
-            String initial = sym.isEmpty() ? "" : sym.substring(0, sym.offsetByCodePoints(0, 1)).toUpperCase(locale);
+            String initial = sym.isEmpty() ? "" : WidgetSnapshot.inicial(sym, locale);
             canvas.drawText(initial, x + col * colW + colW * 0.5f, weekHdrY + weekHdrH - 2.5f * s, dowPaint);
         }
 
         TextPaint dayPaint = textPaint(dayFontPx, textPrimary, false);
         dayPaint.setTextAlign(Paint.Align.CENTER);
-        TextPaint todayPaint = textPaint(dayFontPx, Color.WHITE, true);
+        TextPaint todayPaint = textPaint(dayFontPx, WidgetSnapshot.tintaSobre(brand), true);
         todayPaint.setTextAlign(Paint.Align.CENTER);
         Paint circlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -933,22 +937,22 @@ public final class Widgets extends AppWidgetProvider {
                 float radius = Math.min(colW, rowH) * 0.42f;
                 circlePaint.setColor(brand);
                 canvas.drawCircle(cx, cy, radius, circlePaint);
-                canvas.drawText(Integer.toString(day), cx, cy + textOffset, todayPaint);
+                canvas.drawText(dias.format(day), cx, cy + textOffset, todayPaint);
             } else {
                 int color = finDeSemana[col] ? textMuted : textPrimary;
                 dayPaint.setColor(pasado ? withAlpha(color, ALFA_PASADO) : color);
                 dayPaint.setFakeBoldText(isBusy);
-                canvas.drawText(Integer.toString(day), cx, cy + textOffset, dayPaint);
+                canvas.drawText(dias.format(day), cx, cy + textOffset, dayPaint);
             }
 
             if (isBusy) {
                 String hex = dayColors.get(Integer.toString(day));
-                int dotColor = isToday ? Color.WHITE : parseHexColor(hex, brand);
+                int dotColor = isToday ? WidgetSnapshot.tintaSobre(brand) : parseHexColor(hex, brand);
                 if (pasado) {
                     dotColor = withAlpha(dotColor, ALFA_PASADO);
                 }
                 dotPaint.setColor(dotColor);
-                float dotRadius = Math.max(1.4f, (compact ? 1.5f : 1.9f) * s);
+                float dotRadius = WidgetSnapshot.radioEvento(rowH, colW, s, compact);
                 // El de hoy, pegado al borde de su círculo: más arriba pisaba el número.
                 float circulo = Math.min(colW, rowH) * 0.42f;
                 if (isToday) {
@@ -1027,7 +1031,7 @@ public final class Widgets extends AppWidgetProvider {
         String pastilla = curso ? t.rotulo("now") : siguiente && !singleLine ? t.rotulo("next") : "";
         boolean conPastilla = false;
         if (!pastilla.isEmpty()) {
-            TextPaint pPaint = textPaint(8.5f * s, curso ? Color.WHITE : accent, true);
+            TextPaint pPaint = textPaint(8.5f * s, curso ? WidgetSnapshot.tintaSobre(accent) : accent, true);
             if (textRight - textLeft - pPaint.measureText(pastilla) > (curso ? 56f : 80f) * s) {
                 int fondo = curso ? accent : withAlpha(accent, night ? 54 : 34);
                 textRight = drawPastilla(canvas, pastilla, pPaint, fondo, textRight, y + h * 0.5f,
@@ -1040,12 +1044,14 @@ public final class Widgets extends AppWidgetProvider {
         }
         // En curso con su pastilla, la hora sobra; sin sitio para ella, se queda la hora.
         String timeText = curso && conPastilla ? "" : formatEventTime(item, t);
-        TextPaint titlePaint = textPaint(10.5f * s, textPrimary, true);
+        boolean dosLineas = !singleLine && !(timeText.isEmpty() && item.subtitle.isEmpty());
+        float fuente = s * WidgetSnapshot.escalaTexto(t.letra, h / s, dosLineas);
+        TextPaint titlePaint = textPaint(10.5f * fuente, textPrimary, true);
         if (!siguiente) {
             titlePaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         }
 
-        if (singleLine || timeText.isEmpty() && item.subtitle.isEmpty()) {
+        if (!dosLineas) {
             if (!timeText.isEmpty() && (textRight - textLeft) > 88f * s) {
                 TextPaint timePaint = textPaint(9.0f * s, textMuted, false);
                 float tw = Math.min(timePaint.measureText(timeText), (textRight - textLeft) * 0.42f);
@@ -1063,7 +1069,7 @@ public final class Widgets extends AppWidgetProvider {
             canvas.drawText(titleEl, 0, titleEl.length(), textLeft, y + h * 0.44f, titlePaint);
 
             String sub = !timeText.isEmpty() ? timeText : item.subtitle;
-            TextPaint subPaint = textPaint(9.0f * s, textMuted, false);
+            TextPaint subPaint = textPaint(9.0f * fuente, textMuted, false);
             CharSequence subEl = TextUtils.ellipsize(sub, subPaint, Math.max(12f, textRight - textLeft), TextUtils.TruncateAt.END);
             canvas.drawText(subEl, 0, subEl.length(), textLeft, y + h * 0.82f, subPaint);
         }
@@ -1080,8 +1086,12 @@ public final class Widgets extends AppWidgetProvider {
 
         float topY = 0f;
         Long storagePct = findStoragePercent(snapshot);
-        if (storagePct != null && h >= 44f * s) {
+        boolean soloCuota = snapshot.counters.size() == 1 && snapshot.items.isEmpty();
+        if (storagePct != null && WidgetSnapshot.mostrarCuota(h / s, soloCuota)) {
             float barBlockH = 20f * s;
+            if (soloCuota) {
+                topY = (h - barBlockH) / 2f;
+            }
             drawStorageBar(canvas, storagePct, t.labels.getString("storage_percent"), t.locale,
                     brand, night, textMuted, 0f, topY, w, barBlockH, s);
             topY += barBlockH + 4f * s;
@@ -1120,8 +1130,8 @@ public final class Widgets extends AppWidgetProvider {
             Locale locale, int brand, boolean night, int textMuted,
             float x, float y, float w, float h, float s) {
         long clamped = Math.max(0L, Math.min(100L, percent));
-        int fillCol = clamped >= 95 ? Color.parseColor("#DC2626")
-                : (clamped >= 80 ? Color.parseColor("#D97706") : brand);
+        int fillCol = clamped >= 95 ? Color.parseColor(night ? "#FCA5A5" : "#B91C1C")
+                : (clamped >= 80 ? Color.parseColor(night ? "#FCD34D" : "#92400E") : brand);
 
         String pctText = NumberFormat.getPercentInstance(locale).format(clamped / 100.0);
         TextPaint pctPaint = textPaint(9.5f * s, fillCol, true);
@@ -1129,7 +1139,7 @@ public final class Widgets extends AppWidgetProvider {
         canvas.drawText(pctText, x + w - pctW, y + 10f * s, pctPaint);
 
         TextPaint lblPaint = textPaint(9.5f * s, textMuted, false);
-        CharSequence lblEl = TextUtils.ellipsize(storageLabel, lblPaint, Math.max(20f, w - pctW - 8f * s), TextUtils.TruncateAt.END);
+        CharSequence lblEl = TextUtils.ellipsize(storageLabel, lblPaint, Math.max(0f, w - pctW - 8f * s), TextUtils.TruncateAt.END);
         canvas.drawText(lblEl, 0, lblEl.length(), x, y + 10f * s, lblPaint);
 
         float trackTop = y + 13.5f * s;
@@ -1197,10 +1207,15 @@ public final class Widgets extends AppWidgetProvider {
             avPaint.setColor(withAlpha(accent, night ? 56 : 36));
             canvas.drawCircle(cx, centerY, r, avPaint);
 
-            String glyph = "rooms".equals(product) ? "#" : firstGlyph(
+            String glyph = "rooms".equals(product) ? "#" : WidgetSnapshot.inicial(
                     "contacts".equals(product) && !item.badge.isEmpty() ? item.badge : item.title, t.locale);
             TextPaint gPaint = textPaint(9.5f * s, accent, true);
             gPaint.setTextAlign(Paint.Align.CENTER);
+            // Algunas mayúsculas ocupan dos letras (por ejemplo, ß).
+            float anchoGlifo = gPaint.measureText(glyph);
+            if (anchoGlifo > r * 1.6f) {
+                gPaint.setTextSize(gPaint.getTextSize() * r * 1.6f / anchoGlifo);
+            }
             Paint.FontMetrics fm = gPaint.getFontMetrics();
             canvas.drawText(glyph, cx, centerY - (fm.ascent + fm.descent) * 0.5f, gPaint);
 
@@ -1238,7 +1253,7 @@ public final class Widgets extends AppWidgetProvider {
                 drawIconoFoto(canvas, cursorX, centerY, lado, accent);
             } else {
                 drawIconoApp(canvas, cursorX, centerY, lado, accent,
-                        firstGlyph(item.badge.isEmpty() ? item.title : item.badge, t.locale));
+                        WidgetSnapshot.inicial(item.badge.isEmpty() ? item.title : item.badge, t.locale));
             }
             cursorX += lado + 6f * s;
         } else if (directo) {
@@ -1294,6 +1309,7 @@ public final class Widgets extends AppWidgetProvider {
             if (curso) {
                 pastilla = t.rotulo("now");
                 pastillaFondo = accent;
+                pastillaTexto = WidgetSnapshot.tintaSobre(accent);
             }
         } else if (actividad) {
             // H2: hace cuánto, en vez de la pastilla con el nombre de la app (va en el icono).
@@ -1313,10 +1329,11 @@ public final class Widgets extends AppWidgetProvider {
                 bPaint.setFontFeatureSettings("tnum");
             }
             rightLimit = drawPastilla(canvas, pastilla, bPaint, pastillaFondo, rightLimit, centerY,
-                    Math.min(15f * s, h - 4f * s), 58f * s, s) - 5f * s;
+                    Math.min(15f * s, h - 4f * s),
+                    WidgetSnapshot.anchoInsignia(rightLimit - cursorX, s), s) - 5f * s;
         } else if (!derecha.isEmpty() && (rightLimit - cursorX) > 84f * s) {
             TextPaint tPaint = textPaint(8.8f * s, textMuted, false);
-            float tw = Math.min(tPaint.measureText(derecha), 56f * s);
+            float tw = Math.min(tPaint.measureText(derecha), Math.min(56f * s, (rightLimit - cursorX) / 3f));
             CharSequence tEl = TextUtils.ellipsize(derecha, tPaint, tw + 2f * s, TextUtils.TruncateAt.END);
             float tx = rightLimit - tPaint.measureText(tEl, 0, tEl.length());
             Paint.FontMetrics fm = tPaint.getFontMetrics();
@@ -1329,13 +1346,14 @@ public final class Widgets extends AppWidgetProvider {
 
         // H5: lo que ya terminó, apagado y sin negrita.
         int titleCol = item.done || terminado ? textMuted : textPrimary;
-        TextPaint titlePaint = textPaint(10.5f * s, titleCol, !terminado && (item.unread || !item.done));
-        float availW = Math.max(12f, rightLimit - cursorX);
+        float fuente = s * WidgetSnapshot.escalaTexto(t.letra, h / s, twoLines);
+        TextPaint titlePaint = textPaint(10.5f * fuente, titleCol, !terminado && (item.unread || !item.done));
+        float availW = Math.max(0f, rightLimit - cursorX);
         CharSequence titleEl = TextUtils.ellipsize(item.title, titlePaint, availW, TextUtils.TruncateAt.END);
 
         if (twoLines) {
             canvas.drawText(titleEl, 0, titleEl.length(), cursorX, y + h * 0.44f, titlePaint);
-            TextPaint subPaint = textPaint(8.8f * s, textMuted, false);
+            TextPaint subPaint = textPaint(8.8f * fuente, textMuted, false);
             CharSequence subEl = TextUtils.ellipsize(linea2, subPaint, availW, TextUtils.TruncateAt.END);
             canvas.drawText(subEl, 0, subEl.length(), cursorX, y + h * 0.82f, subPaint);
         } else {
@@ -1351,6 +1369,9 @@ public final class Widgets extends AppWidgetProvider {
     private static float drawPastilla(Canvas canvas, String texto, TextPaint paint, int fondo,
             float derecha, float centroY, float alto, float maxAncho, float s) {
         CharSequence el = TextUtils.ellipsize(texto, paint, maxAncho, TextUtils.TruncateAt.END);
+        if (el.length() == 0) {
+            return derecha;
+        }
         float ancho = paint.measureText(el, 0, el.length()) + 9f * s;
         RectF pill = new RectF(derecha - ancho, centroY - alto * 0.5f, derecha, centroY + alto * 0.5f);
         Paint fondoPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1423,7 +1444,7 @@ public final class Widgets extends AppWidgetProvider {
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         paint.setColor(color);
         canvas.drawRoundRect(new RectF(x, arriba, x + lado, arriba + lado), lado * 0.24f, lado * 0.24f, paint);
-        TextPaint letra = textPaint(lado * 0.58f, Color.WHITE, true);
+        TextPaint letra = textPaint(lado * 0.58f, WidgetSnapshot.tintaSobre(color), true);
         letra.setTextAlign(Paint.Align.CENTER);
         Paint.FontMetrics fm = letra.getFontMetrics();
         canvas.drawText(inicial, x + lado * 0.5f, centroY - (fm.ascent + fm.descent) * 0.5f, letra);
@@ -1454,21 +1475,25 @@ public final class Widgets extends AppWidgetProvider {
     private static void drawCounterCards(Canvas canvas, List<WidgetSnapshot.Counter> list,
             JSONObject labels, Locale locale, int brand, boolean night,
             int textPrimary, int textMuted, float x, float y, float w, float h, float s) throws JSONException {
-        int cols = Math.min(3, list.size());
+        int cantidad = Math.min(3, list.size());
+        int cols = WidgetSnapshot.columnas(cantidad, w / s, h / s);
         if (cols <= 0) {
             return;
         }
         float gap = 6f * s;
         float cardW = (w - gap * (cols - 1)) / cols;
-        float cardH = Math.min(h, 58f * s);
-        float top = y + (h - cardH) * 0.5f;
+        int filas = (cantidad + cols - 1) / cols;
+        float cardH = Math.min((h - gap * (filas - 1)) / filas, 58f * s);
+        float inicio = y + (h - filas * cardH - (filas - 1) * gap) * 0.5f;
         NumberFormat intFmt = NumberFormat.getIntegerInstance(locale);
         Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
         bg.setColor(withAlpha(brand, night ? 40 : 22));
 
-        for (int i = 0; i < cols; i++) {
+        for (int i = 0; i < cantidad; i++) {
             WidgetSnapshot.Counter c = list.get(i);
-            float cx = x + i * (cardW + gap);
+            float top = inicio + (i / cols) * (cardH + gap);
+            int columnasFila = Math.min(cols, cantidad - (i / cols) * cols);
+            float cx = x + ((i % cols) + (cols - columnasFila) * 0.5f) * (cardW + gap);
             canvas.drawRoundRect(new RectF(cx, top, cx + cardW, top + cardH), 8f * s, 8f * s, bg);
 
             String numText = "storage_percent".equals(c.kind)
@@ -1485,6 +1510,12 @@ public final class Widgets extends AppWidgetProvider {
             }
 
             TextPaint vPaint = textPaint(Math.min(18f * s, cardH * 0.42f), brand, true);
+            vPaint.setFontFeatureSettings("tnum");
+            float anchoNumero = vPaint.measureText(numText);
+            if (anchoNumero > cardW - 12f * s) {
+                vPaint.setTextSize(Math.max(vPaint.getTextSize() * 0.7f,
+                        vPaint.getTextSize() * (cardW - 12f * s) / anchoNumero));
+            }
             CharSequence vEl = TextUtils.ellipsize(numText, vPaint, Math.max(10f, cardW - 12f * s), TextUtils.TruncateAt.END);
             canvas.drawText(vEl, 0, vEl.length(), cx + 6f * s, top + cardH * 0.52f, vPaint);
 
@@ -1698,18 +1729,6 @@ public final class Widgets extends AppWidgetProvider {
         return ca.get(Calendar.ERA) == cb.get(Calendar.ERA)
                 && ca.get(Calendar.YEAR) == cb.get(Calendar.YEAR)
                 && ca.get(Calendar.DAY_OF_YEAR) == cb.get(Calendar.DAY_OF_YEAR);
-    }
-
-    private static String firstGlyph(String raw, Locale locale) {
-        if (raw == null) {
-            return "•";
-        }
-        String trimmed = raw.trim();
-        if (trimmed.isEmpty()) {
-            return "•";
-        }
-        int end = trimmed.offsetByCodePoints(0, 1);
-        return trimmed.substring(0, end).toUpperCase(locale);
     }
 
     private static TextPaint textPaint(float px, int color, boolean bold) {

@@ -1355,3 +1355,92 @@ test('bootstrap failure with MatrixSecurityError(login) surfaces a retryable err
     await f.unmount();
   }
 });
+
+for (const transient of [true, false]) {
+  test(
+    'un retorno OAuth reintenta una sola vez la apertura ocupada y conserva la exclusión si sigue en uso (' +
+      transient +
+      ')',
+    async () => {
+      const f = fixture();
+      const open = f.host.open!;
+      const bootstrap = f.host.bootstrap;
+      let attempts = 0,
+        checks = 0;
+      f.host.retryInitialLock = true;
+      f.host.bootstrap = async (signal) => {
+        checks++;
+        return bootstrap(signal);
+      };
+      f.host.open = async (...args) => {
+        attempts++;
+        if (attempts === 1 || !transient) throw new MatrixSecurityError('locked');
+        return open(...args);
+      };
+      try {
+        await f.mount();
+        await until(() => attempts === 1);
+        expect(f.root.querySelector('[data-private]')).toBeNull();
+        await until(() =>
+          transient
+            ? f.root.querySelector('[data-private]') !== null
+            : !!f.root.textContent?.includes('matrix.tab'),
+        );
+        expect(checks).toBe(2);
+        expect(attempts).toBe(2);
+        expect(f.devices).toHaveLength(transient ? 1 : 0);
+        if (!transient) expect(f.root.querySelector('[data-private]')).toBeNull();
+      } finally {
+        await f.unmount();
+      }
+    },
+  );
+}
+test('sin retorno de consentimiento se conserva el aviso inmediato de otra pestaña', async () => {
+  const f = fixture();
+  let attempts = 0;
+  f.host.open = async () => {
+    attempts++;
+    throw new MatrixSecurityError('locked');
+  };
+  try {
+    await f.mount();
+    await until(() => !!f.root.textContent?.includes('matrix.tab'));
+    expect(attempts).toBe(1);
+    expect(f.root.querySelector('[data-private]')).toBeNull();
+  } finally {
+    await f.unmount();
+  }
+});
+
+test('un retorno precargado reserva su único reintento para la página visible', async () => {
+  const f = fixture();
+  const open = f.host.open!;
+  let attempts = 0;
+  const previous = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+  let visible = false;
+  Object.defineProperty(document, 'visibilityState', {
+    configurable: true,
+    get: () => (visible ? 'visible' : 'hidden'),
+  });
+  f.host.retryInitialLock = true;
+  f.host.open = async (...args) => {
+    if (++attempts === 1) throw new MatrixSecurityError('locked');
+    return open(...args);
+  };
+  try {
+    await f.mount();
+    await until(() => attempts === 1);
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 1300)));
+    expect(attempts).toBe(1);
+    expect(f.root.querySelector('[data-private]')).toBeNull();
+    visible = true;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await until(() => f.root.querySelector('[data-private]') !== null);
+    expect(attempts).toBe(2);
+  } finally {
+    if (previous) Object.defineProperty(document, 'visibilityState', previous);
+    else Reflect.deleteProperty(document, 'visibilityState');
+    await f.unmount();
+  }
+});

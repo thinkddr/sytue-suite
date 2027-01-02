@@ -43,10 +43,8 @@ static NSString *const sytuePosponer = @"sytue.posponer";
 // clic, el destino. Si lo que se ha pulsado es un botón, también su identificador y lo que
 // la persona haya escrito en él. Descartar el aviso (la «x») no es ninguna de las dos cosas.
 //
-// En macOS no implementa `willPresentNotification`, a propósito: sin ese método, con la app
-// delante el aviso no se enseña, que es lo que hacía el de Fyne y lo que hace cualquier
-// app del Mac —la ventana ya lo dice—. En iOS sí: allí el flujo del Hub solo vive con la
-// app delante, así que sin él un iPhone no enseñaba NINGÚN aviso.
+// En macOS, con la app delante, se muestran los avisos de Mail: puede haber
+// llegado correo en otra cuenta. En iOS el flujo del Hub vive en primer plano.
 @interface SytueDelegadoAvisos : NSObject <UNUserNotificationCenterDelegate>
 @end
 
@@ -78,19 +76,19 @@ static NSString *const sytuePosponer = @"sytue.posponer";
 	}
 	listo();
 }
-#if TARGET_OS_IPHONE
 - (void)userNotificationCenter:(UNUserNotificationCenter *)centro
        willPresentNotification:(UNNotification *)aviso
          withCompletionHandler:(void (^)(UNNotificationPresentationOptions))listo {
-	UNNotificationPresentationOptions o = aviso.request.content.sound != nil ? UNNotificationPresentationOptionSound : 0;
-	if (@available(iOS 14.0, *)) {
-		o |= UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionList;
-	} else {
-		o |= UNNotificationPresentationOptionAlert;
+#if !TARGET_OS_IPHONE
+	if (![aviso.request.content.threadIdentifier isEqualToString:@"sytue-mail"]) {
+		listo(UNNotificationPresentationOptionNone);
+		return;
 	}
+#endif
+	UNNotificationPresentationOptions o = aviso.request.content.sound != nil ? UNNotificationPresentationOptionSound : 0;
+	o |= UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionList;
 	listo(o);
 }
-#endif
 @end
 
 // sytueCentro es el centro de avisos con el delegado ya puesto, o nil sin identificador
@@ -317,6 +315,9 @@ func accionesDeAviso() (botones, texto bool) {
 // avisar lo enseña por `UNUserNotificationCenter` con el delegado de arriba, que
 // devuelve el enlace a [Pulsado] al hacer clic.
 func avisar(a Aviso) error {
+	if a.Destino.Origen == "mail" && a.Canal.ID == canalDefecto {
+		a.Canal.ID = "sytue-mail"
+	}
 	enlace := EnlaceDeAviso(cmp.Or(a.Esquema, "sytue"), apuntar(a), a.Destino)
 	return ponerApple(a.Clave, a.Canal, enlace, a.Titulo, a.Cuerpo, a.Acciones, 0, 0)
 }

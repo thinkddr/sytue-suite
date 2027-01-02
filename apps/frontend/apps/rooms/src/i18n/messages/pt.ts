@@ -7,10 +7,27 @@ import type { en } from './en.js';
 
 export const pt: AppCatalog<typeof en> = {
   'matrix.notYetEncrypted': 'Ainda não disponível em conversas encriptadas ponto a ponto.',
-  'external.title': 'Canais externos',
+  'external.title': 'Aplicações ligadas',
   'external.body':
-    'Lê e responde no Slack, Teams e Google Chat. O fornecedor processa estas mensagens; não usam a encriptação ponto a ponto do Rooms.',
+    'Lê e responde no Slack, Zoom, Teams e Google Chat. O fornecedor processa estas mensagens; não usam a encriptação ponto a ponto do Rooms.',
+  'external.linked': 'Conta associada',
+  'external.chatUnavailable':
+    'Não foi possível carregar as conversas. Verifique se a sua conta tem acesso a {provider} ou adicione outra conta.',
   'external.addAccount': 'Adicionar conta',
+  'external.readChannels': 'Permitir a leitura dos canais',
+  'external.allChannels': 'Todos os canais',
+  'external.zoom.assistance': 'Ajuda e suporte',
+  'external.zoom.help': 'Zoom no Rooms',
+  'external.zoom.start':
+    'É necessária uma conta Zoom. Nas aplicações ligadas, escolha Zoom para mensagens diretas ou videochamadas. Inicie sessão e autorize o acesso da Sytue One.',
+  'external.zoom.use':
+    'Abra um contacto ou canal para enviar uma mensagem ou anexar ficheiros. O Rooms mostra as conversas dos últimos 28 dias. O Zoom processa mensagens e ficheiros.',
+  'external.zoom.support':
+    'Indique em que passo surgiu o problema e que dispositivo utiliza. Omita palavras-passe e mensagens privadas.',
+  'external.zoom.body':
+    'Crie uma ligação do Zoom com a sua própria conta Zoom e partilhe-a onde quiser.',
+  'external.zoom.unknown':
+    'A reunião pode ter sido criada. Verifique no Zoom antes de criar outra.',
   'external.unavailable': 'A ligação ao {provider} ainda não está configurada.',
   'external.open': 'Abrir conversa',
   'external.protection': '{provider} · sem encriptação ponto a ponto do Rooms',

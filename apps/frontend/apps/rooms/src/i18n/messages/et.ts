@@ -7,10 +7,25 @@ import type { en } from './en.js';
 
 export const et: AppCatalog<typeof en> = {
   'matrix.notYetEncrypted': 'Otspunktkrüpteeritud vestlustes pole veel saadaval.',
-  'external.title': 'Välised kanalid',
+  'external.title': 'Ühendatud rakendused',
   'external.body':
-    'Lugege ja vastake Slackis, Teamsis ning Google Chatis. Neid sõnumeid töötleb teenusepakkuja; need ei kasuta Roomsi otspunktkrüptimist.',
+    'Lugege ja vastake Slack, Zoomis, Teamsis ning Google Chatis. Neid sõnumeid töötleb teenusepakkuja; need ei kasuta Roomsi otspunktkrüptimist.',
+  'external.linked': 'Konto lingitud',
+  'external.chatUnavailable':
+    'Vestlusi ei saanud laadida. Kontrollige, kas kontol on juurdepääs teenusele {provider}, või lisage teine konto.',
   'external.addAccount': 'Lisa konto',
+  'external.readChannels': 'Luba kanaleid lugeda',
+  'external.allChannels': 'Kõik kanalid',
+  'external.zoom.assistance': 'Abi ja tugi',
+  'external.zoom.help': 'Zoom Roomsi rakenduses',
+  'external.zoom.start':
+    'Vajate Zoomi kontot. Valige ühendatud rakendustes otsesõnumite või videokõnede jaoks Zoom. Logige sisse ja lubage Sytue One’ile juurdepääs.',
+  'external.zoom.use':
+    'Sõnumi saatmiseks või failide lisamiseks avage kontakt või kanal. Rooms näitab viimase 28 päeva vestlusi. Sõnumeid ja faile töötleb Zoom.',
+  'external.zoom.support':
+    'Kirjutage, millises etapis probleem tekkis ja millist seadet kasutate. Jätke paroolid ja privaatsõnumid välja.',
+  'external.zoom.body': 'Looge oma Zoom’i kontoga Zoomi link ja jagage seda, kus soovite.',
+  'external.zoom.unknown': 'Koosolek võib olla loodud. Enne uue loomist kontrolli Zoomi.',
   'external.unavailable': 'Ühendus teenusega {provider} ei ole veel seadistatud.',
   'external.open': 'Ava vestlus',
   'external.protection': '{provider} · ilma Roomsi otspunktkrüptimiseta',

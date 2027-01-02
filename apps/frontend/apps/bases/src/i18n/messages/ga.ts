@@ -8,6 +8,18 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const ga: AppCatalog<typeof en> = {
+  'bases.favoritesOnly': 'Ceanáin',
+  'chart.analysis': 'Anailís',
+  'chart.median': 'Airmheán',
+  'chart.range': 'Raon',
+  'chart.deviation': 'Diall caighdeánach',
+  'chart.running': 'Iomlán reatha',
+  'chart.outliers': 'Asluitigh',
+  'chart.prev': 'Roimhe seo',
+  'chart.next': 'Ar aghaidh',
+  'chart.variance': 'Athraitheas',
+  'chart.mode': 'Mód',
+  'chart.target': 'Sprioc',
   'nav.title': 'Dashboards',
   'nav.bases': 'Mo bhunachair',
   'actions.more': 'Tuilleadh gníomhartha',

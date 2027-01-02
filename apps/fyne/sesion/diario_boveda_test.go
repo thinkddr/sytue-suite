@@ -343,3 +343,47 @@ func TestUnaConsumidoraNoAbreElDiarioDeLaBovedaDeOtroProducto(t *testing.T) {
 		}
 	}
 }
+
+// El primer aviso de la vuelta OIDC ya debe poder abrir y registrar el diario.
+// El driver de prueba despacha en el acto, sin depender de cuánto tarde Fyne.
+func comprobarPrimeraEntradaBoveda(t *testing.T, s *Suite, producto string) {
+	t.Helper()
+	ctx := t.Context()
+	var comprobado bool
+	s.AlCambiar(func(e Estado) {
+		if !e.Dentro() || comprobado {
+			return
+		}
+		comprobado = true
+		scope := storage.Scope{Tenant: "acme", Subject: "ada", Product: producto}
+		testigo, err := s.TestigoTrabajo(ctx, scope)
+		if err != nil {
+			t.Errorf("%s: testigo del primer inicio: %v", producto, err)
+			return
+		}
+		diario, err := s.DiarioBoveda(ctx, producto, testigo)
+		if err != nil {
+			t.Errorf("%s: diario del primer inicio: %v", producto, err)
+			return
+		}
+		trabajo := &sessionPrivateWorkFixture{scope: scope, journal: diario}
+		quitar, err := s.RegistrarTrabajoPrivado(trabajo, testigo)
+		if err != nil {
+			t.Errorf("%s: registro del primer inicio: %v", producto, err)
+			return
+		}
+		defer quitar()
+		soltar, err := s.ArrendamientoTrabajoPrivado(testigo, scope)(ctx)
+		if err != nil {
+			t.Errorf("%s: primer acceso privado: %v", producto, err)
+			return
+		}
+		soltar()
+	})
+	if err := s.Entrar(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !comprobado {
+		t.Fatalf("%s no recibió la primera sesión", producto)
+	}
+}

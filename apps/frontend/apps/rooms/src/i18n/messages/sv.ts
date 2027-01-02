@@ -7,10 +7,25 @@ import type { en } from './en.js';
 
 export const sv: AppCatalog<typeof en> = {
   'matrix.notYetEncrypted': 'Ännu inte tillgängligt i end-to-end-krypterade konversationer.',
-  'external.title': 'Externa kanaler',
+  'external.title': 'Anslutna appar',
   'external.body':
-    'Läs och svara i Slack, Teams och Google Chat. Leverantören behandlar dessa meddelanden; de använder inte Rooms totalsträckskryptering.',
+    'Läs och svara i Slack, Zoom, Teams och Google Chat. Leverantören behandlar dessa meddelanden; de använder inte Rooms totalsträckskryptering.',
+  'external.linked': 'Konto länkat',
+  'external.chatUnavailable':
+    'Det gick inte att läsa in konversationerna. Kontrollera att ditt konto har åtkomst till {provider} eller lägg till ett annat konto.',
   'external.addAccount': 'Lägg till konto',
+  'external.readChannels': 'Tillåt läsning av kanaler',
+  'external.allChannels': 'Alla kanaler',
+  'external.zoom.assistance': 'Hjälp och support',
+  'external.zoom.help': 'Zoom i Rooms',
+  'external.zoom.start':
+    'Du behöver ett Zoom-konto. Välj Zoom för direktmeddelanden eller videosamtal under anslutna appar. Logga in och ge Sytue One åtkomst.',
+  'external.zoom.use':
+    'Öppna en kontakt eller kanal för att skicka ett meddelande eller bifoga filer. Rooms visar chattar från de senaste 28 dagarna. Zoom hanterar meddelanden och filer.',
+  'external.zoom.support':
+    'Berätta i vilket steg problemet uppstod och vilken enhet du använder. Utelämna lösenord och privata meddelanden.',
+  'external.zoom.body': 'Skapa en Zoom-länk med ditt eget Zoom-konto och dela den var du vill.',
+  'external.zoom.unknown': 'Mötet kan ha skapats. Kontrollera Zoom innan du skapar ett nytt.',
   'external.unavailable': 'Anslutningen till {provider} är inte konfigurerad ännu.',
   'external.open': 'Öppna konversation',
   'external.protection': '{provider} · utan Rooms totalsträckskryptering',

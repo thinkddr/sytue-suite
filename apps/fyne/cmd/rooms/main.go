@@ -123,6 +123,9 @@ func main() {
 	sala.AutorizarAppNueva = func(ctx context.Context, template string) (string, error) {
 		return s.AutorizarAppNueva(ctx, sala.CuentasApps, template, "native-rooms")
 	}
+	sala.AutorizarCanalesTeams = func(ctx context.Context, instance string) (string, error) {
+		return s.AutorizarCanalesTeams(ctx, sala.CuentasApps, instance)
+	}
 	sala.AutorizarConversaciones = func(ctx context.Context, provider, instance string) (string, error) {
 		return s.AutorizarConversaciones(ctx, sala.CuentasApps, provider, instance)
 	}
@@ -279,7 +282,7 @@ func main() {
 		_, _, esCanal := api.LeerCanal(u)
 		_, esReunion := api.LeerReunion(s.Apex(), u)
 		_, esWhatsApp := api.LeerRetornoWhatsApp(u)
-		return ok || esCanal || esReunion || api.LeerDenuncias(u) || esWhatsApp || api.LeerInvitacionesRooms(u) ||
+		return ok || esCanal || esReunion || api.LeerServicioRooms(u) != "" || api.LeerDenuncias(u) || esWhatsApp || api.LeerInvitacionesRooms(u) ||
 			api.LeerAccion("rooms", u) == "create"
 	})
 	s.AlAbrirURL(func(u *url.URL) {
@@ -292,6 +295,9 @@ func main() {
 		// El aviso de una mención o de un mensaje directo abre el canal en el mensaje.
 		if canal, mensaje, ok := api.LeerCanal(u); ok {
 			fyne.Do(func() { sala.IrAEnlace(canal, mensaje) })
+		}
+		if destino := api.LeerDestinoServicioRooms(u); destino.Servicio != "" {
+			fyne.Do(func() { sala.AbrirServicioPorEnlace(destino) })
 		}
 		// El aviso de una denuncia abre la cola de quien modera.
 		if api.LeerDenuncias(u) {
@@ -336,6 +342,17 @@ func main() {
 	// la ventana, donde esperan «Contestar» y «Rechazar».
 	sala.AvisarSistema = func(titulo, cuerpo string) {
 		go s.AvisarSistema(titulo, cuerpo, func() { fyne.Do(w.RequestFocus) })
+	}
+	sala.AvisarExterno = func(servicio, titulo, cuerpo string, desde time.Time, abrir func()) {
+		if barra.RecibioAvisoExterno(servicio, desde) {
+			return
+		}
+		go s.AvisarSistema(titulo, cuerpo, func() {
+			fyne.Do(func() {
+				w.RequestFocus()
+				abrir()
+			})
+		})
 	}
 	sala.LlamarAtencion = func() { ventana.LlamarAtencion(w) }
 	// «Responder» y «Marcar como leída» en el propio aviso. Con la sala sin arrancar —la

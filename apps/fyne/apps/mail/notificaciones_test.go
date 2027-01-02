@@ -92,6 +92,14 @@ func TestNotificacionesNativasDeBuzonesExternos(t *testing.T) {
 		t.Fatalf("aviso duplicado en segunda ronda: %d", len(avisos))
 	}
 
+	// Otra persona lee uno al mismo tiempo que llega otro. Unread no cambia.
+	ext.carpetas["nueva"][0].Total++
+	ext.paginas["nueva/INBOX/"] = api.ExternalMailPage{Items: []api.ExternalMailMessage{{ID: "g-nuevo-2"}}}
+	relojes[len(relojes)-1].f()
+	if len(avisos) != 2 || avisos[1].MensajeID != "g-nuevo-2" {
+		t.Fatalf("se perdió una llegada sin cambio de no leídos: %+v", avisos)
+	}
+
 	// 4) Pulsar el aviso abre la carpeta externa y el mensaje recién llegado.
 	b.EnPrimerPlano()
 	av.AlAbrir()
@@ -100,6 +108,10 @@ func TestNotificacionesNativasDeBuzonesExternos(t *testing.T) {
 	}
 	if want := "msg:" + idExterno(OrigenExterno{Cuenta: "nueva", Carpeta: "INBOX", ID: "g-nuevo-1"}); b.hiloID != want {
 		t.Fatalf("pulsar el aviso no abrió el mensaje externo: hiloID=%q, quiero %q", b.hiloID, want)
+	}
+
+	if len(ext.leidos) != 1 || ext.leidos[0] != "nueva/INBOX/g-nuevo-1 <ana@example.eu>" {
+		t.Fatalf("no leyó el mensaje que había salido de la primera página: %v", ext.leidos)
 	}
 
 	// 5) Ráfaga de 4 correos nuevos a la vez: se agrupa en un solo aviso, incluso con un
@@ -145,6 +157,8 @@ func TestNotificacionesNativasDeBovedaPrivada(t *testing.T) {
 		Keywords: []string{api.MailFlagSeen}, ReceivedAt: time.Now(),
 	}
 	s.paginas[""] = append([]api.MailMessage{nuevo, leido}, s.paginas[""]...)
+	// La lista puede acabar de refrescarse antes de la consulta de avisos.
+	b.registrarBaseSytue("in", s.paginas[""])
 	b.ComprobarLlegadasPrivadas()
 
 	if len(avisos) != 1 {
@@ -154,9 +168,64 @@ func TestNotificacionesNativasDeBovedaPrivada(t *testing.T) {
 		t.Fatalf("aviso privado inesperado: %+v", avisos[0])
 	}
 
+	// Al reanudar, un histórico que aparece al final de la página no es una llegada.
+	b.EnSegundoPlano()
+	s.paginas[""] = append(s.paginas[""], api.MailMessage{ID: "anterior", MailboxID: "in"})
+	b.EnPrimerPlano()
+
 	// Otra llamada tras un envío saliente no repite el aviso ya emitido.
 	b.ComprobarLlegadasPrivadas()
 	if len(avisos) != 1 {
 		t.Fatalf("aviso privado duplicado: %d", len(avisos))
+	}
+}
+
+// Cada cuenta tiene su propio historial. Total y Unread permanecen constantes
+// porque salen tantos mensajes como entran. La segunda cuenta falla una ronda.
+func TestAvisosDeDosCuentasTrasFalloSinCambioDeContadores(t *testing.T) {
+	ext := &correoFalso{
+		cuentas: cuentaGmailNueva(),
+		caidas:  map[string]bool{},
+		paginas: map[string]api.ExternalMailPage{},
+	}
+	ext.cuentas.Items = append(ext.cuentas.Items, cuentaExterna("otra", "dos@example.eu"))
+	for _, id := range []string{"nueva", "otra"} {
+		ext.paginas[id+"/INBOX/"] = api.ExternalMailPage{Items: []api.ExternalMailMessage{{ID: "previo"}}}
+	}
+	b := correoDePrueba(t, ext).b
+	w := test.NewWindow(b.P.Objeto())
+	t.Cleanup(w.Close)
+	var avisos []AvisoCorreo
+	b.ConNotificacionesSistema(func(a AvisoCorreo) { avisos = append(avisos, a) })
+	b.Arrancar(t.Context())
+	b.EnSegundoPlano()
+
+	ext.caidas["otra"] = true
+	for _, id := range []string{"nueva", "otra"} {
+		// El último mensaje acaba de entrar en la página, pero es anterior a "previo".
+		ext.paginas[id+"/INBOX/"] = api.ExternalMailPage{Items: []api.ExternalMailMessage{
+			{ID: "nuevo"}, {ID: "previo"}, {ID: "antiguo"},
+		}}
+	}
+	b.vueltaVigiliaExterna()
+	if len(avisos) != 1 || avisos[0].CuentaExterna != "nueva" || avisos[0].MensajeID != "nuevo" {
+		t.Fatalf("la caída de la otra cuenta afectó al primer buzón: %+v", avisos)
+	}
+	delete(ext.caidas, "otra")
+	b.EnPrimerPlano()
+	if len(avisos) != 2 || avisos[1].CuentaExterna != "otra" || avisos[1].MensajeID != "nuevo" || avisos[0].Clave == avisos[1].Clave {
+		t.Fatalf("no recuperó la llegada pendiente al volver: %+v", avisos)
+	}
+	b.vueltaVigiliaExterna()
+	if len(avisos) != 2 {
+		t.Fatalf("avisos duplicados: %+v", avisos)
+	}
+
+	// Si se sustituye la cuenta, el historial de la nueva dirección no es correo nuevo.
+	ext.cuentas.Items[1].Address = "sustituta@example.eu"
+	ext.paginas["otra/INBOX/"] = api.ExternalMailPage{Items: []api.ExternalMailMessage{{ID: "histórico"}}}
+	b.vueltaVigiliaExterna()
+	if len(avisos) != 2 {
+		t.Fatalf("anunció el historial de la nueva cuenta: %+v", avisos)
 	}
 }

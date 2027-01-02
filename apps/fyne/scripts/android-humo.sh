@@ -31,7 +31,14 @@ set -euo pipefail
 revisar() {
   local logcat="$1" paquete="$2"
   awk -v pq="$paquete" '
-    function nuestra(l) { return index(l, pq) > 0 }
+    function nuestra(l) {
+      # Los puntos son literales. Un proceso de «eu.sytue.mail2» no es Mail.
+      i = index(l, pq)
+      return i && substr(l, i + length(pq), 1) !~ /[[:alnum:]_.]/
+    }
+    # La ventana de error sigue viva, incluso cuando falló todo el arranque.
+    /sincuenta: la app no se pudo abrir sin cuenta/ { print; malas++; next }
+    /ANR in / && nuestra($0) { print; malas++; next }
     # FATAL EXCEPTION: el proceso va en una de las líneas siguientes («Process: x, PID: n»).
     /FATAL EXCEPTION/ { pendiente = $0; quedan = 4; next }
     quedan > 0 {
@@ -82,22 +89,36 @@ aabs=()
 while IFS= read -r aab; do aabs+=("$aab"); done < <(find "$dir" -maxdepth 1 -name 'sytue-*-android-sin-firmar.aab' | sort)
 [ "${#aabs[@]}" -gt 0 ] || { echo "::error::no hay ningún AAB en $dir" >&2; exit 1; }
 mkdir -p "$salida"
+# Solo el AVD efímero. Ni ANDROID_SERIAL ni un dispositivo USB ni otro
+# emulador pueden convertirse en el destino de una instalación o un borrado.
+avd="sytue-humo-$$"
+puerto="${SYTUE_HUMO_PUERTO:-5578}"
+[[ "$puerto" =~ ^[0-9]{4}$ ]] && (( puerto >= 5554 && puerto <= 5682 && puerto % 2 == 0 )) || {
+  echo "::error::puerto de consola de emulador inválido" >&2; exit 2; }
+serie="emulator-$puerto"
+en_emulador() { adb -s "$serie" "$@"; }
+es_nuestro() {
+  [ "$(en_emulador emu avd name 2>/dev/null | tr -d '\r' | sed -n '1p')" = "$avd" ]
+}
+dispositivos="$(adb devices)"
+if awk -v serie="$serie" '$1 == serie { encontrado = 1 } END { exit !encontrado }' <<<"$dispositivos"; then
+  echo "::error::$serie está ocupado. Elige otro puerto con SYTUE_HUMO_PUERTO." >&2
+  exit 1
+fi
 trabajo="$(mktemp -d)"
-avd=sytue-humo
 export ANDROID_AVD_HOME="$trabajo/avd"
 mkdir -p "$ANDROID_AVD_HOME"
 
 emulador_pid=""
 terminar() {
   if [ -n "$emulador_pid" ]; then
-    adb emu kill >/dev/null 2>&1 || true
-    sleep 5
     kill "$emulador_pid" 2>/dev/null || true
     wait "$emulador_pid" 2>/dev/null || true
   fi
   rm -rf "$trabajo"
 }
 trap terminar EXIT
+trap 'exit 143' INT TERM
 
 # La clave de depuración: de este job y de nadie más. Un APK sin firmar no se instala.
 keytool -genkeypair -keystore "$trabajo/humo.p12" -storetype PKCS12 -storepass android \
@@ -107,24 +128,49 @@ keytool -genkeypair -keystore "$trabajo/humo.p12" -storetype PKCS12 -storepass a
 # El emulador, sin ventana ni sonido y sin instantáneas: cada ronda empieza de cero.
 echo "no" | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n "$avd" \
   -k "$ANDROID_EMULADOR_IMAGEN" --device pixel_7 --force >/dev/null
-emulator -avd "$avd" -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data \
+emulator -avd "$avd" -port "$puerto" -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data \
   -gpu swiftshader_indirect -memory 4096 >"$salida/emulador.log" 2>&1 &
 emulador_pid=$!
-adb wait-for-device
 arranque=0
-until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
+until [ "$(en_emulador shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
   arranque=$((arranque + 5))
   [ "$arranque" -lt 600 ] || { echo "::error::el emulador no arrancó en 10 minutos (ver emulador.log)" >&2; exit 1; }
   kill -0 "$emulador_pid" 2>/dev/null || { echo "::error::el emulador se cerró al arrancar (ver emulador.log)" >&2; exit 1; }
   sleep 5
 done
+es_nuestro || { echo "::error::$serie no es el emulador de esta prueba" >&2; exit 1; }
 echo "emulador listo en ${arranque} s ($ANDROID_EMULADOR_IMAGEN)"
 # Sin animaciones y con la pantalla despierta: lo que se mide es la app.
 for a in window_animation_scale transition_animation_scale animator_duration_scale; do
-  adb shell settings put global "$a" 0 || true
+  en_emulador shell settings put global "$a" 0 || true
 done
-adb shell svc power stayon true || true
-adb shell input keyevent 82 || true
+en_emulador shell svc power stayon true || true
+en_emulador shell input keyevent 82 || true
+
+# El primer arranque y cada producto integrado deben mostrar una ventana
+# del paquete. Se conservan las capturas para revisar lo que dibujó Fyne.
+abrir_y_revisar() {
+  local nombre="$1" espera="$2" vivo
+  shift 2
+  en_emulador shell am start -W "$@" >"$salida/$nombre-inicio.txt" 2>&1 || true
+  sleep "$espera"
+  vivo="$(en_emulador shell pidof "$paquete" 2>/dev/null | tr -d '\r' || true)"
+  en_emulador logcat -d -v threadtime >"$salida/$nombre-logcat.txt"
+  en_emulador shell dumpsys window >"$salida/$nombre-ventanas.txt"
+  en_emulador exec-out screencap -p >"$salida/$nombre.png"
+  if ! revisar "$salida/$nombre-logcat.txt" "$paquete" >"$salida/$nombre-caidas.txt"; then
+    motivo="se cayó: $(head -1 "$salida/$nombre-caidas.txt")"
+  elif [ -z "$vivo" ]; then
+    motivo="a los $espera s su proceso ya no estaba"
+  elif ! grep -Fq 'Status: ok' "$salida/$nombre-inicio.txt"; then
+    motivo="el sistema no confirmó el arranque"
+  elif ! grep -F "$paquete/" "$salida/$nombre-ventanas.txt" | grep -E 'mCurrentFocus=|mFocusedApp=' >/dev/null; then
+    motivo="su ventana no está delante"
+  elif [ ! -s "$salida/$nombre.png" ]; then
+    motivo="sin captura de la ventana"
+  fi
+  [ -z "$motivo" ] || motivo="$nombre: $motivo"
+}
 
 fallidas=()
 resumen=()
@@ -137,23 +183,29 @@ for aab in "${aabs[@]}"; do
     --ks "$trabajo/humo.p12" --ks-pass pass:android --ks-key-alias humo --key-pass pass:android >/dev/null
   unzip -o -q "$trabajo/$app.apks" universal.apk -d "$trabajo/$app"
   echo "── $app ($paquete)"
-  if ! adb install -r -g "$trabajo/$app/universal.apk" >"$salida/$app-instalar.txt" 2>&1; then
+  es_nuestro || { echo "::error::se perdió el emulador de esta prueba" >&2; exit 1; }
+  if ! en_emulador install -r -g "$trabajo/$app/universal.apk" >"$salida/$app-instalar.txt" 2>&1; then
     echo "::error::$app no se instala: $(tail -1 "$salida/$app-instalar.txt")"
     fallidas+=("$app"); resumen+=("| $app | no se instala |"); continue
   fi
-  adb logcat -c || true
-  adb shell monkey -p "$paquete" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
-  sleep "$segundos"
-  vivo="$(adb shell pidof "$paquete" 2>/dev/null | tr -d '\r' || true)"
-  adb logcat -d -v threadtime >"$salida/$app-logcat.txt" 2>&1 || true
+  en_emulador logcat -c
   motivo=""
-  if ! revisar "$salida/$app-logcat.txt" "$paquete" >"$salida/$app-caidas.txt"; then
-    motivo="se cayó: $(head -1 "$salida/$app-caidas.txt")"
-  elif [ -z "$vivo" ]; then
-    motivo="a los $segundos s su proceso ya no estaba"
+  # El lanzador abre el componente de MAIN/LAUNCHER explícitamente. Un
+  # intento implícito de am start busca también DEFAULT y no lo encuentra.
+  actividad="$(en_emulador shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$paquete" | tr -d '\r' | tail -1)"
+  if [[ "$actividad" == "$paquete/"* ]]; then
+    abrir_y_revisar "$app" "$segundos" -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$actividad"
+  else
+    motivo="el sistema no encontró la actividad de inicio de $paquete"
   fi
-  adb shell am force-stop "$paquete" >/dev/null 2>&1 || true
-  adb uninstall "$paquete" >/dev/null 2>&1 || true
+  secciones="$(bash "$(dirname "$0")/empaquetar.sh" secciones-humo "$app")"
+  for esquema in $secciones; do
+    [ -z "$motivo" ] || break
+    echo "  $esquema"
+    abrir_y_revisar "$app-$esquema" 5 -a android.intent.action.VIEW -d "$esquema:/" -p "$paquete"
+  done
+  es_nuestro || { echo "::error::se perdió el emulador de esta prueba" >&2; exit 1; }
+  en_emulador uninstall "$paquete" >/dev/null
   if [ -n "$motivo" ]; then
     echo "::error::$app $motivo (logcat en $app-logcat.txt)"
     fallidas+=("$app"); resumen+=("| $app | $motivo |")

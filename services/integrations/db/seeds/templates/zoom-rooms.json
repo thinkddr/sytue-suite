@@ -1,0 +1,34 @@
+{
+  "key": "zoom-rooms",
+  "tier": "tier2",
+  "manifest": {
+    "name": "Zoom",
+    "description": "Crea una reunión de Zoom con tu cuenta y comparte la invitación desde Rooms.",
+    "category": "Comunicación",
+    "color": "#2D8CFF",
+    "icon": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#2D8CFF\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"6\" width=\"13\" height=\"12\" rx=\"2\"/><path d=\"m16 10 5-3v10l-5-3z\"/></svg>",
+    "identity": {
+      "kind": "none"
+    },
+    "provisioning": "none",
+    "launch": {
+      "kind": "url",
+      "url": "https://zoom.us/"
+    },
+    "oauth": {
+      "authorize_url": "https://zoom.us/oauth/authorize",
+      "token_url": "https://zoom.us/oauth/token",
+      "revoke_url": "https://zoom.us/oauth/revoke",
+      "scopes": [
+        "meeting:write:meeting",
+        "team_chat:read:list_contacts"
+      ]
+    },
+    "substitutes": [],
+    "hosts": [
+      "api.zoom.us",
+      "zoom.us",
+      "file.zoom.us"
+    ]
+  }
+}

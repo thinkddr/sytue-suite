@@ -130,19 +130,43 @@ func RepartirBonito(texto string, e tema.Escalon, p Peso, cabe float32) []string
 	return l
 }
 
+// cortesGrafemas devuelve los límites en runas, incluido el inicio del texto.
+func cortesGrafemas(texto []rune) []int {
+	var seg, local segmenter.Segmenter
+	seg.Init(texto)
+	cortes := make([]int, 0, len(texto)+1)
+	cortes = append(cortes, 0)
+	for it := seg.GraphemeIterator(); it.Next(); {
+		g := it.Grapheme()
+		fin := g.Offset + len(g.Text)
+		// Tras dos pictogramas consecutivos, go-text 0.3.5 pierde el inicio
+		// del segundo y puede cortar justo después del ZWJ (regla GB11).
+		// Revisa solo ese fragmento con la siguiente runa. Un ZWJ entre
+		// letras sí admite un corte y debe seguir admitiéndolo.
+		if fin < len(texto) && texto[fin-1] == '\u200d' {
+			local.Init(texto[g.Offset : fin+1])
+			parte := local.GraphemeIterator()
+			if parte.Next() && len(parte.Grapheme().Text) > len(g.Text) {
+				continue
+			}
+		}
+		cortes = append(cortes, fin)
+	}
+	return cortes
+}
+
 // partirPalabra completa el reparto normal solo si una palabra no cabe ni sola.
 // El segmentador ya usado por el motor de texto conserva acentos y secuencias emoji.
 func partirPalabra(texto string, e tema.Escalon, p Peso, cabe float32) []string {
 	if Medir(texto, e, p).Width <= cabe {
 		return []string{texto}
 	}
-	var seg segmenter.Segmenter
-	seg.Init([]rune(texto))
-	it := seg.GraphemeIterator()
+	runas := []rune(texto)
+	cortes := cortesGrafemas(runas)
 	var lineas []string
 	linea := ""
-	for it.Next() {
-		grafema := string(it.Grapheme().Text)
+	for i, fin := range cortes[1:] {
+		grafema := string(runas[cortes[i]:fin])
 		candidato := linea + grafema
 		if linea != "" && Medir(candidato, e, p).Width > cabe {
 			lineas = append(lineas, linea)
@@ -162,7 +186,7 @@ func partirPalabra(texto string, e tema.Escalon, p Peso, cabe float32) []string 
 //
 // Hay que escribirlo porque `canvas.Text` no trunca: quien lo hace en Fyne es
 // `widget.Label`, y los widgets de serie están fuera por la regla 1 del paquete. La
-// búsqueda es BINARIA sobre runas y no lineal porque cada tanteo es una llamada al
+// búsqueda es BINARIA sobre grafemas y no lineal porque cada tanteo es una llamada al
 // conformador: un asunto de correo largo son decenas de llamadas por fila, y las
 // filas son cinco mil.
 //
@@ -243,20 +267,36 @@ func truncado(completo string, e tema.Escalon, cara fyne.Resource, cabe float32,
 		return "", 0
 	}
 	runas := []rune(completo)
+	// La búsqueda binaria solo puede cortar entre grafemas. En ASCII
+	// los índices ya coinciden y no hace falta segmentar.
 	bajo, alto := 0, len(runas)
+	var cortes []int
+	if len(runas) != len(completo) {
+		cortes = cortesGrafemas(runas)
+		alto = len(cortes) - 1
+	}
+	prefijo := func(i int) string {
+		if cortes != nil {
+			i = cortes[i]
+		}
+		return string(runas[:i]) + fin
+	}
 	ancho := float32(0)
 	for bajo < alto {
 		medio := (bajo + alto + 1) / 2
-		cand := string(runas[:medio]) + fin
+		cand := prefijo(medio)
 		if w := medir(cand); w <= cabe {
 			bajo, ancho = medio, w
 			continue
 		}
 		alto = medio - 1
 	}
-	r := string(runas[:bajo]) + fin
+	r := prefijo(bajo)
 	if bajo == 0 {
 		ancho = medir(r)
+		if ancho > cabe {
+			return "", 0
+		}
 	}
 	return r, ancho
 }
@@ -356,4 +396,17 @@ func Lineas(texto string, e tema.Escalon, peso Peso, cabe float32) []string {
 		}
 	}
 	return fuera
+}
+
+// ajustarPalabras mantiene el reparto previo y parte solo las palabras
+// que desbordan una línea completa, sin separar grafemas.
+func ajustarPalabras(lineas []string, e tema.Escalon, p Peso, ancho float32) []string {
+	if ancho <= 0 {
+		return lineas
+	}
+	partidas := make([]string, 0, len(lineas))
+	for _, linea := range lineas {
+		partidas = append(partidas, partirPalabra(linea, e, p, ancho)...)
+	}
+	return partidas
 }

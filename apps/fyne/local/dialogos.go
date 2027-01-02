@@ -52,7 +52,7 @@ func Confirmar(w fyne.Window, titulo, texto, cancelar, verbo string, peligro boo
 // terminado (puede quedarse abierto si algo no valida).
 func Formulario(w fyne.Window, titulo, cancelar, verbo string, campos []*widget.FormItem, si func(d *ui.Dialogo)) *ui.Dialogo {
 	var d *ui.Dialogo
-	d = ui.Confirmacion(titulo, cancelar, verbo, false, widget.NewForm(campos...), nil, func() { si(d) })
+	d = ui.Confirmacion(titulo, cancelar, verbo, false, formularioAjustes(campos...), nil, func() { si(d) })
 	d.Mostrar(w.Canvas())
 	return d
 }

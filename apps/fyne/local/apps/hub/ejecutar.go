@@ -31,7 +31,7 @@
 //     cerradas, con las mismas funciones de cada una (exportar.go, `nucleo/local/exportar`).
 //   - HU-02: los Ajustes de la edición, los mismos de todas las apps (`local`).
 //
-// En el móvil no hay Hub: cada app va por separado.
+// En el móvil solo la suite de siempre lleva Hub, también sin cuenta (ADR 0116).
 package hub
 
 import (
@@ -41,9 +41,7 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
@@ -89,7 +87,6 @@ func Ejecutar(a fyne.App) error {
 		apps, lanzar = deEsteBinario(dentro)
 	}
 	p := NuevaPortada(t, l.Espacio.Rutas.Datos, apps)
-	p.Movil = movil && dentro == nil
 	p.Lanzar = lanzar
 	p.AbrirSistema = func(enlace string) error { return api.AbrirEnOffice(a, enlace) }
 	p.Aviso = func(titulo, cuerpo string) { local.Info(w, titulo, cuerpo) }
@@ -173,17 +170,22 @@ func (p *Portada) abrirElemento(c fyne.Canvas, clase, id string) {
 // el buscador de todas las apps en medio.
 func barra(l *local.App, w fyne.Window, nombre string, p *Portada, tr *Traedor, ex *Exportador) fyne.CanvasObject {
 	marca := iconos.Marca(iconos.One, 24, tema.De(l.A.Settings().ThemeVariant())).Objeto()
-	rotulo := canvas.NewText(nombre, theme.Color(theme.ColorNameForeground))
-	rotulo.TextStyle = fyne.TextStyle{Bold: true}
+	rotulo := local.NombreDeBarra(nombre)
 	// Los botones de la barra de la edición (local.BotonDeBarra), como en las demás apps.
 	traerB := local.BotonDeBarra(texto(l.Idioma(), "traer.boton"), iconos.Descargar, tr.Empezar)
 	exportarB := local.BotonDeBarra(texto(l.Idioma(), "exportar.boton"), iconos.Subir, ex.Empezar)
 	var nube *ui.Boton
 	nube = local.BotonDeBarra(l.T("nube"), iconos.Nube, func() { l.MenuNube(w, nube) })
 	ajustes := local.BotonDeBarra(l.T("ajustes"), iconos.Ajustes, func() { l.MostrarAjustes(w) })
-	izquierda := container.NewHBox(container.NewCenter(marca), rotulo, ui.Espaciador(0))
+	izquierda := container.NewHBox(container.NewCenter(marca), container.NewCenter(rotulo), ui.Espaciador(0))
 	derecha := container.NewHBox(traerB, exportarB, nube, ajustes)
-	b := container.NewBorder(nil, nil, izquierda, derecha, container.NewPadded(p.Buscador()))
+	var b *fyne.Container
+	if local.Tactil() {
+		// En un teléfono el buscador necesita una fila propia.
+		b = container.NewVBox(container.NewBorder(nil, nil, container.NewCenter(marca), derecha), p.Buscador())
+	} else {
+		b = container.NewBorder(nil, nil, izquierda, derecha, p.Buscador())
+	}
 	derecha.Add(l.BotonDeNovedades(b))
-	return container.NewBorder(container.NewVBox(ui.NuevaBarraVentana(container.NewPadded(b)), widget.NewSeparator()), nil, nil, nil, p.Objeto())
+	return container.NewBorder(container.NewVBox(ui.NuevaBarraVentana(local.MargenDeBarra(b)), widget.NewSeparator()), nil, nil, nil, p.Objeto())
 }

@@ -47,9 +47,12 @@ func PieSeguro(o fyne.CanvasObject) float32 {
 	if c == nil {
 		return 0
 	}
-	segura, total := areaDelLienzo(c)
-	_, util := c.InteractiveArea()
-	return max(total.Height-segura.Y-util.Height, 0)
+	return margenInferior(c) + pieDePrueba
+}
+
+func margenInferior(c fyne.Canvas) float32 {
+	pos, util := c.InteractiveArea()
+	return max(c.Size().Height-pos.Y-util.Height, 0)
 }
 
 func lienzoDelPie(o fyne.CanvasObject) fyne.Canvas {

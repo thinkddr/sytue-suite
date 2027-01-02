@@ -474,6 +474,10 @@ func (sa *Sala) bajar(ctx context.Context, canal string, a Adjunto) (string, err
 	if err != nil {
 		return "", err
 	}
+	return guardarAdjuntoDescargado(a, rc)
+}
+
+func guardarAdjuntoDescargado(a Adjunto, rc io.ReadCloser) (string, error) {
 	defer func() { _ = rc.Close() }()
 	carpeta, err := ficheros.Carpeta()
 	if err != nil {

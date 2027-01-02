@@ -68,16 +68,12 @@ func (s *Suite) CambiarOrganizacion(ctx context.Context, id string) error {
 	}
 	s.entrando = true
 	s.mu.Unlock()
-	defer func() {
-		s.mu.Lock()
-		s.entrando, s.autorizando = false, ""
-		s.mu.Unlock()
-	}()
+	committed, remoteConfirmed := false, false
+	defer func() { s.terminarEntrada(committed) }()
 	transition, err := s.prepararTransicionPrivada(ctx, cancel, nil)
 	if err != nil {
 		return err
 	}
-	committed, remoteConfirmed := false, false
 	defer func() {
 		if committed {
 			transition.completada()

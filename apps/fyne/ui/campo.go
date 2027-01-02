@@ -1337,13 +1337,11 @@ func (r *campoRenderer) Layout(t fyne.Size) {
 	}
 	der := tema.Borde + max(m.margen, r.e.MargenDerecho)
 	if p := r.e.Propia; p != nil && (p.Centrado || p.ADerecha) && !r.arriba {
-		// ponytail: se mide con Figtree normal; un campo Mono o de contraseña centrado
-		// quedaría corrido. Hoy solo lo usa el número de página de CertiPDF.
 		s := r.e.editor.Text
 		if s == "" {
 			s = r.e.marca
 		}
-		if hueco := t.Width - izq - der - Medir(s, m.texto, Normal).Width; hueco > 0 {
+		if hueco := t.Width - izq - der - MedirConCara(s, m.texto, r.e.temaEd.cara()).Width; hueco > 0 {
 			if p.ADerecha {
 				izq += max(hueco-AnchoCursor, 0) // el cursor va detrás de la última letra
 			} else {
@@ -1369,11 +1367,8 @@ func (r *campoRenderer) Layout(t fyne.Size) {
 	// La marca de agua que no cabe acaba en «…», como `text-overflow: ellipsis` en el
 	// `<input>` de la web: cortada a tijera («Comida con Ana el jueves a las 14») parecía
 	// el ejemplo entero.
-	//
-	// ponytail: se mide con la cara normal; un campo Mono con una marca larga cortaría
-	// unos píxeles antes o después.
 	if !r.arriba && r.e.marca != "" && t.Width > 0 {
-		if cabe := recorta(r.e.marca, m.texto, Normal, max(t.Width-izq-der, 0)); cabe != r.e.editor.PlaceHolder {
+		if cabe, _ := truncado(r.e.marca, m.texto, r.e.temaEd.cara(), max(t.Width-izq-der, 0), "…"); cabe != r.e.editor.PlaceHolder {
 			r.e.editor.PlaceHolder = cabe
 			r.e.editor.Refresh()
 		}
